@@ -13,8 +13,8 @@ final class WaitingChatsModel: ObservableObject {
             id = session.id
             title = session.title ?? session.projectName ?? "Chat \(session.id.suffix(8))"
             let agent = session.source == .codex ? "Codex" : "Claude"
-            detail = [agent, session.projectName == title ? nil : session.projectName].compactMap { $0 }.joined(
-                separator: " · ")
+            detail = [agent, session.projectName == title ? nil : session.projectName, session.gitBranch]
+                .compactMap { $0 }.joined(separator: " · ")
             canResetBeacon = session.source == .codex && session.pendingCodexQuestions?.isEmpty == false
         }
     }
@@ -39,6 +39,16 @@ final class WaitingChatsModel: ObservableObject {
         if let unavailableID, !waiting.contains(where: { $0.id == unavailableID }) { self.unavailableID = nil }
     }
 
+    func visibleRows(search: String, projectEntries: [ProjectBrowserEntry]) -> [Row] {
+        let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return rows }
+        let projectMatches = Set(projectEntries.lazy.filter { $0.matchesSearch(needle) }.map(\.id))
+        return rows.filter { row in
+            projectMatches.contains(row.id) || row.title.localizedCaseInsensitiveContains(needle)
+                || row.detail.localizedCaseInsensitiveContains(needle)
+        }
+    }
+
     func open(_ id: String) {
         guard rows.contains(where: { $0.id == id }) else { return }
         unavailableID = focus(id) == .raised ? nil : id
@@ -52,14 +62,17 @@ final class WaitingChatsModel: ObservableObject {
 
 struct WaitingChatsView: View {
     @ObservedObject var model: WaitingChatsModel
+    let search: String
+    let projectEntries: [ProjectBrowserEntry]
 
     var body: some View {
-        if model.rows.isEmpty {
-            Text("All caught up. No chats are waiting for a reply.")
+        let rows = model.visibleRows(search: search, projectEntries: projectEntries)
+        if rows.isEmpty {
+            Text(model.rows.isEmpty ? "All caught up. No chats are waiting for a reply." : "No matching chats")
                 .foregroundStyle(.secondary).padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(model.rows) { row in
+            List(rows) { row in
                 Button {
                     model.open(row.id)
                 } label: {

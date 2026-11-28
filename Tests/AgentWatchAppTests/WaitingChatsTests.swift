@@ -4,6 +4,7 @@ import XCTest
 
 @testable import AgentWatchApp
 @testable import AgentWatchCore
+@testable import AgentWatchLookup
 
 @MainActor
 final class WaitingChatsTests: XCTestCase {
@@ -32,6 +33,25 @@ final class WaitingChatsTests: XCTestCase {
         XCTAssertEqual(focused, [first.id, second.id])
         model.update([])
         XCTAssertTrue(model.rows.isEmpty)
+    }
+
+    func testSearchCanFindTerminalChatsAndKnownProjectFoldersWithoutCappingTheWaitingList() {
+        let now = Date(timeIntervalSince1970: 100)
+        var terminalChats = (1...25).map {
+            testSession(index: $0, phase: .waitingForUser, clientKind: .cli, lastObservedAt: now)
+        }
+        terminalChats[24].gitBranch = "Beacon-Fix"
+        let desktop = testSession(source: .codex, phase: .waitingForUser, clientKind: .desktop, lastObservedAt: now)
+        let root = URL(fileURLWithPath: "/workspace/shared-project")
+        let project = GitWorkingCopy(commonDirectory: root.appendingPathComponent(".git"), root: root)
+        let entries = [ProjectBrowserEntry(session: desktop, copy: project)]
+        let model = WaitingChatsModel(focus: { _ in .raised }, resetBeacon: { _ in })
+        model.update(terminalChats + [desktop])
+
+        XCTAssertEqual(model.visibleRows(search: "", projectEntries: entries).count, 26)
+        XCTAssertEqual(
+            model.visibleRows(search: "  beacon-fix ", projectEntries: entries).map(\.id), [terminalChats[24].id])
+        XCTAssertEqual(model.visibleRows(search: "shared-project", projectEntries: entries).map(\.id), [desktop.id])
     }
 
     func testCodexCanKeepWorkingWhileItsQuestionIsInTheList() {

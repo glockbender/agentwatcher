@@ -7,6 +7,14 @@ struct ProjectBrowserEntry: Identifiable, Equatable, Sendable {
     var session: SessionSnapshot
     let copy: GitWorkingCopy?
     var id: String { session.id }
+
+    func matchesSearch(_ needle: String) -> Bool {
+        let fields = [
+            session.title, session.projectName, session.gitBranch, session.source.rawValue, copy?.root.path,
+            copy?.projectURL.path,
+        ]
+        return fields.compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(needle) }
+    }
 }
 
 enum ProjectBrowserFilter: String, CaseIterable {
@@ -27,7 +35,7 @@ enum ProjectBrowserFilter: String, CaseIterable {
 }
 
 enum ProjectBrowserScope: Hashable {
-    case recent, waiting, project(URL), unknown, profiles
+    case recent, project(URL), unknown, profiles
 }
 
 enum WatchDestination: String, CaseIterable {
@@ -56,12 +64,7 @@ enum ProjectBrowserCatalog {
             case .unknown where entry.copy != nil: return false
             default: break
             }
-            let fields = [
-                row.title, row.projectName, row.gitBranch, row.source.rawValue, entry.copy?.root.path,
-                entry.copy?.projectURL.path,
-            ]
-            return filter.includes(row, now: now)
-                && (needle.isEmpty || fields.compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(needle) })
+            return filter.includes(row, now: now) && (needle.isEmpty || entry.matchesSearch(needle))
         }.sorted { left, right in
             let lhs = left.session
             let rhs = right.session
@@ -79,9 +82,11 @@ final class ProjectBrowserModel: ObservableObject {
     @Published var filter = ProjectBrowserFilter.all
     @Published var search = ""
 
-    func navigate(to scope: ProjectBrowserScope) {
-        self.scope = scope
-        filter = .all
+    var showsWaitingChats: Bool { (scope ?? .recent) == .recent && filter == .waiting }
+
+    func showRecent(filter: ProjectBrowserFilter) {
+        scope = .recent
+        self.filter = filter
         search = ""
         message = nil
     }
@@ -229,11 +234,11 @@ final class ProjectBrowserWindow: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    func present(_ scope: ProjectBrowserScope, on preferredScreen: NSScreen?) {
+    func presentRecent(filter: ProjectBrowserFilter, on preferredScreen: NSScreen?) {
         guard let window else { return }
-        model.navigate(to: scope)
+        model.showRecent(filter: filter)
         let wasKey = window.isKeyWindow
-        let showsWaiting = scope == .waiting
+        let showsWaiting = filter == .waiting
         let targetScreen =
             showsWaiting
             ? preferredScreen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
@@ -283,8 +288,6 @@ private struct ProjectBrowserView: View {
         NavigationSplitView {
             List(selection: $model.scope) {
                 Label("Recent", systemImage: "clock").tag(ProjectBrowserScope.recent)
-                Label("Waiting for you", systemImage: "bubble.left.and.exclamationmark.bubble.right")
-                    .tag(ProjectBrowserScope.waiting)
                 Label("Usage profiles", systemImage: "chart.bar").tag(ProjectBrowserScope.profiles)
                 Section("Projects") {
                     ForEach(projects, id: \.commonDirectory) { copy in
@@ -302,9 +305,7 @@ private struct ProjectBrowserView: View {
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 205)
         } detail: {
-            if model.scope == .waiting {
-                WaitingChatsView(model: waitingChats)
-            } else if model.scope == .profiles, let folders = model.folders {
+            if model.scope == .profiles, let folders = model.folders {
                 UsageProfilesView(
                     folders: folders, defaultClaudeUsage: model.claudeUsage, sessions: model.profileSessions,
                     readsTranscripts: model.readsTranscripts)
@@ -327,19 +328,28 @@ private struct ProjectBrowserView: View {
             Picker("Filter", selection: $model.filter) {
                 ForEach(ProjectBrowserFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
-            if model.entries.contains(where: { $0.session.phase.claimsWork }) {
-                TimelineView(.periodic(from: .now, by: 15)) { context in
-                    chatList(now: context.date)
-                }
+            if model.showsWaitingChats {
+                WaitingChatsView(model: waitingChats, search: model.search, projectEntries: model.entries)
             } else {
-                chatList(now: .now)
+                desktopChats
             }
-            if let message = model.message { Text(message).foregroundStyle(.secondary) }
-            Text(
-                "Observed desktop chats with a verified link. Recent shows up to \(ProjectBrowserCatalog.recentLimit). Closed chats are excluded."
-            )
-            .font(.caption).foregroundStyle(.secondary)
         }.padding()
+    }
+
+    @ViewBuilder
+    private var desktopChats: some View {
+        if model.entries.contains(where: { $0.session.phase.claimsWork }) {
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                chatList(now: context.date)
+            }
+        } else {
+            chatList(now: .now)
+        }
+        if let message = model.message { Text(message).foregroundStyle(.secondary) }
+        Text(
+            "Observed desktop chats with a verified link. Recent shows up to \(ProjectBrowserCatalog.recentLimit). Closed chats are excluded."
+        )
+        .font(.caption).foregroundStyle(.secondary)
     }
 
     @ViewBuilder
