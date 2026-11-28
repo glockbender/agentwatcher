@@ -71,11 +71,12 @@ It comes in two styles, chosen in **Settings… → Menu Bar**:
 <img src="docs/images/clip-counts.avif" alt="The same scene with the Counts icon: the one session moves from done to working, to needs you, and back to done" width="640">
 
 Click the date and time to open Notification Center, choose **Edit Widgets**, and add **Agent Watch**.
-The small widget opens **Projects & Recent**. The medium widget also has **Waiting for you**, which
-opens the same list of waiting chats as the beacon, and **Settings**. Both work when the menu bar icon is hidden.
+The small widget opens **Projects & Recent**. The medium widget also has shortcuts to
+**Waiting for you** in that window and to **Settings**. Both widgets work when the menu bar icon is hidden.
 
 An optional orange beacon appears when a chat is waiting for your reply. Choose **Full screen only** or **All modes** to show it on windowed desktops too.
-Click the ring and choose a chat to open it. Right-click it to open **Waiting Beacon Settings…**.
+Click the ring to open **Projects & Recent** on **Waiting for you**, then choose a chat.
+Right-click the ring to open **Waiting Beacon Settings…**.
 You can also open **Settings → Waiting Beacon** to turn it on, resize it, or choose its position.
 
 <img src="docs/images/full-screen-beacon.png" alt="An orange light on the rim of the waiting-chat beacon" width="56">

@@ -3,13 +3,13 @@ import AppKit
 @MainActor
 final class FullScreenDot: NSObject {
     private var panels: [WaitingBeaconPanel] = []
-    private let openWaiting: () -> Void
+    private let openWaiting: (NSScreen?) -> Void
     private let openSettings: () -> Void
     private var waitingCount = 0
     private var isEnabled = false
     private var scope = WaitingBeaconScope.fullScreenOnly
 
-    init(openWaiting: @escaping () -> Void, openSettings: @escaping () -> Void) {
+    init(openWaiting: @escaping (NSScreen?) -> Void, openSettings: @escaping () -> Void) {
         self.openWaiting = openWaiting
         self.openSettings = openSettings
         super.init()
@@ -134,7 +134,7 @@ final class FullScreenDot: NSObject {
 private final class WaitingBeaconPanel: NSPanel {
     let button: WaitingBeaconButton
 
-    init(openWaiting: @escaping () -> Void, openSettings: @escaping () -> Void) {
+    init(openWaiting: @escaping (NSScreen?) -> Void, openSettings: @escaping () -> Void) {
         button = WaitingBeaconButton(openSettings: openSettings, openWaiting: openWaiting)
         super.init(
             contentRect: button.bounds, styleMask: [.borderless, .nonactivatingPanel],
@@ -171,9 +171,9 @@ final class WaitingBeaconButton: NSButton {
     private let light = CALayer()
     private(set) var diameter: CGFloat = WidgetTheme.Timing.Dot().ringDiameter
     private let openSettings: () -> Void
-    private let openWaiting: () -> Void
+    private let openWaiting: (NSScreen?) -> Void
 
-    init(openSettings: @escaping () -> Void = {}, openWaiting: @escaping () -> Void) {
+    init(openSettings: @escaping () -> Void = {}, openWaiting: @escaping (NSScreen?) -> Void) {
         self.openSettings = openSettings
         self.openWaiting = openWaiting
         super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
@@ -213,7 +213,7 @@ final class WaitingBeaconButton: NSButton {
 
     @objc private func configure() { openSettings() }
 
-    @objc private func openList() { openWaiting() }
+    @objc private func openList() { openWaiting(window?.screen) }
 
     func showCount(_ count: Int) {
         title = count > 99 ? "99+" : String(count)

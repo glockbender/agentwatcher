@@ -168,9 +168,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.supervisor.focusSession(id: id, requireDesktopLink: true) ?? .nothingRaised
         },
         resetBeacon: { [weak self] id in self?.supervisor.resetCodexQuestionBeacon(forSessionWithID: id) })
-    private lazy var waitingWindow = WaitingChatsWindow(model: waitingChats)
     private lazy var fullScreenDot = FullScreenDot(
-        openWaiting: { [weak self] in self?.waitingWindow.present() },
+        openWaiting: { [weak self] screen in self?.navigate(to: .waiting, on: screen) },
         openSettings: { [weak self] in
             self?.settingsWindow.model.go(.waitingBeacon)
             self?.showWidgetSettings()
@@ -771,32 +770,27 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         return false
     }
 
-    private func navigate(to destination: WatchDestination) {
+    private func navigate(to destination: WatchDestination, on screen: NSScreen? = nil) {
         switch destination {
         case .projects: showProjects()
-        // The widget's link opens the same list as the beacon: one list of waiting chats.
-        case .waiting: waitingWindow.present()
+        case .waiting: presentProjects(.waiting, on: screen)
         case .settings: showWidgetSettings()
         }
     }
 
     func showProjects() { presentProjects(.recent) }
 
-    private func presentProjects(_ scope: ProjectBrowserScope) {
+    private func presentProjects(_ scope: ProjectBrowserScope, on screen: NSScreen? = nil) {
         if projectsWindow == nil {
             projectsWindow = ProjectBrowserWindow(
-                openSession: { [weak self] id in self?.focusSession(id: id) ?? .nothingRaised },
+                waitingChats: waitingChats,
                 settings: { [weak self] in self?.showWidgetSettings() }
             ) { [weak self] in
                 guard let self else { return }
                 updateProjects(supervisor.sessions, refresh: true)
             }
         }
-        projectsWindow?.model.navigate(to: scope)
-        let wasKey = projectsWindow?.window?.isKeyWindow == true
-        projectsWindow?.showWindow(nil)
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        if wasKey { updateProjects(supervisor.sessions, refresh: true) }
+        projectsWindow?.present(scope, on: screen)
     }
 
     private func updateProjects(_ sessions: [SessionSnapshot], refresh: Bool = false) {

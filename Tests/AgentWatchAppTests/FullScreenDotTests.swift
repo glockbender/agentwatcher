@@ -41,7 +41,7 @@ final class FullScreenDotTests: XCTestCase {
 
     func testBeaconIsAnActionWithAnAccessibleExactCountEvenWhenTheNumberIsAbbreviated() {
         var opened = 0
-        let beacon = WaitingBeaconButton { opened += 1 }
+        let beacon = WaitingBeaconButton { _ in opened += 1 }
         beacon.showCount(126)
         XCTAssertEqual(beacon.title, "99+")
         XCTAssertEqual(beacon.accessibilityLabel(), "126 chats waiting for a reply")
@@ -52,7 +52,7 @@ final class FullScreenDotTests: XCTestCase {
     func testBeaconSizeKeepsTheClickTargetAndItsContextMenuOpensSettings() throws {
         var settingsOpened = false
         var chatsOpened = false
-        let beacon = WaitingBeaconButton(openSettings: { settingsOpened = true }) { chatsOpened = true }
+        let beacon = WaitingBeaconButton(openSettings: { settingsOpened = true }) { _ in chatsOpened = true }
         XCTAssertEqual(beacon.diameter, 24)
         beacon.setDiameter(30)
         XCTAssertEqual(beacon.diameter, 30)
@@ -65,7 +65,7 @@ final class FullScreenDotTests: XCTestCase {
     }
 
     func testReduceMotionStopsTheOrbitAndKeepsTheCount() {
-        let beacon = WaitingBeaconButton {}
+        let beacon = WaitingBeaconButton { _ in }
         beacon.showCount(3)
         beacon.setRotating(true)
         XCTAssertTrue(beacon.isRotating)

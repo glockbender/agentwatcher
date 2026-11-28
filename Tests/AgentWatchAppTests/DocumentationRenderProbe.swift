@@ -79,7 +79,7 @@ final class DocumentationRenderProbe: XCTestCase {
 
     func testDrawTheWaitingBeacon() throws {
         let root = try outputDirectory()
-        let beacon = WaitingBeaconButton {}
+        let beacon = WaitingBeaconButton { _ in }
         beacon.showCount(2)
         try write(framed(beacon, padding: 6, color: .clear), "full-screen-beacon", in: root)
     }

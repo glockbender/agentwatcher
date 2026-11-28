@@ -33,10 +33,15 @@ final class ProjectBrowserTests: XCTestCase {
         model.scope = .profiles
         model.search = "an old search"
         model.filter = .quiet
-        model.navigate(to: .recent)
-        XCTAssertEqual(model.scope, .recent)
+        model.message = "An old opening error"
+        model.navigate(to: .waiting)
+        XCTAssertEqual(model.scope, .waiting)
         XCTAssertTrue(model.search.isEmpty)
         XCTAssertEqual(model.filter, .all)
+        XCTAssertNil(model.message)
+
+        model.navigate(to: .recent)
+        XCTAssertEqual(model.scope, .recent)
     }
 
     /// A new chat appearing while a click is being resolved rereads the list; the click still
