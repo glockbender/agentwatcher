@@ -609,7 +609,7 @@ public struct SessionStateEngine: Sendable {
         switch fact {
         case let .codexQuestionAsked(activityID, at):
             guard previous.source == .codex, previous.phase != .disconnected, previous.phase != .terminalClosed,
-                previous.codexQuestionsClearedAt.map({ at > $0 }) ?? true
+                previous.canTrackCodexQuestion(askedAt: at)
             else { return nil }
             next = previous
             var pending = next.pendingCodexQuestions ?? [:]
@@ -622,6 +622,11 @@ public struct SessionStateEngine: Sendable {
             }
             next = previous
             next.pendingCodexQuestions = pending.isEmpty ? nil : pending
+            next.lastObservedAt = at
+        case let .codexTextSubmitted(at):
+            guard previous.source == .codex else { return nil }
+            next = previous
+            next.noteCodexTextSubmitted(at: at)
             next.lastObservedAt = at
         case let .callReturned(activityID, at):
             next = SessionReducer.reduce(previous, event: .activityCompleted(id: activityID, at: at))
@@ -667,6 +672,16 @@ public struct SessionStateEngine: Sendable {
         var withoutAge = next
         withoutAge.lastObservedAt = previous.lastObservedAt
         return withoutAge == previous ? nil : next
+    }
+
+    @discardableResult
+    public mutating func resetCodexQuestionBeacon(forSessionWithID id: String, at moment: Date) -> SessionSnapshot? {
+        guard var snapshot = liveRow(id), snapshot.source == .codex,
+            snapshot.pendingCodexQuestions?.isEmpty == false
+        else { return nil }
+        snapshot.clearCodexQuestions(at: moment)
+        snapshots[id] = snapshot
+        return snapshot
     }
 
     /// Applies what a session said about itself in its own transcript.
@@ -938,8 +953,7 @@ public struct SessionStateEngine: Sendable {
         }
         guard var snapshot = liveRow(id), let evidence else { return nil }
         let verified = wait.codexQuestions.filter { key, askedAt in
-            evidence.openCodexQuestions.contains(key)
-                && (snapshot.codexQuestionsClearedAt.map { askedAt > $0 } ?? true)
+            evidence.openCodexQuestions.contains(key) && snapshot.canTrackCodexQuestion(askedAt: askedAt)
         }
         let blocking = snapshot.phase == .disconnected && SessionHistory.waitStillHolds(wait, evidence: evidence)
         guard blocking || !verified.isEmpty else { return nil }

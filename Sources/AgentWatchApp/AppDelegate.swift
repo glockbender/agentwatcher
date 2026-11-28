@@ -163,9 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host: self,
         version: updater.ownVersion
     )
-    private lazy var waitingChats = WaitingChatsModel { [weak self] id in
-        self?.supervisor.focusSession(id: id, requireDesktopLink: true) ?? .nothingRaised
-    }
+    private lazy var waitingChats = WaitingChatsModel(
+        focus: { [weak self] id in
+            self?.supervisor.focusSession(id: id, requireDesktopLink: true) ?? .nothingRaised
+        },
+        resetBeacon: { [weak self] id in self?.supervisor.resetCodexQuestionBeacon(forSessionWithID: id) })
     private lazy var waitingWindow = WaitingChatsWindow(model: waitingChats)
     private lazy var fullScreenDot = FullScreenDot(
         openWaiting: { [weak self] in self?.waitingWindow.present() },

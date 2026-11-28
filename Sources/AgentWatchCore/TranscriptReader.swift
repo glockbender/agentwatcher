@@ -30,6 +30,7 @@ public enum TranscriptFact: Equatable, Sendable {
     /// A Codex async question was delivered, or the user answered that exact question.
     case codexQuestionAsked(activityID: String, at: Date)
     case codexQuestionAnswered(activityID: String, at: Date)
+    case codexTextSubmitted(at: Date)
     /// The turn was interrupted by a person.
     ///
     /// Measured with a control: an interrupted turn delivers no hook at all — not `Stop`, not
@@ -45,7 +46,7 @@ public enum TranscriptFact: Equatable, Sendable {
         case let .workEnded(_, at): at
         case let .callStarted(_, _, at): at
         case let .codexQuestionAsked(_, at), let .codexQuestionAnswered(_, at): at
-        case let .turnInterrupted(at): at
+        case let .codexTextSubmitted(at), let .turnInterrupted(at): at
         }
     }
 
@@ -59,7 +60,8 @@ public enum TranscriptFact: Equatable, Sendable {
         switch self {
         case let .callReturned(id, _), let .callFailed(id, _), let .workEnded(id, _):
             return SessionReducer.dialogEnds(dialog, atActivityID: id)
-        case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered: return false
+        case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered, .codexTextSubmitted:
+            return false
         }
     }
 }
@@ -291,8 +293,18 @@ public enum TranscriptReader {
                     return .codexQuestionAsked(activityID: questionLabel(callID: raw, index: index), at: at)
                 }
             }
-            if item["type"] as? String == "UserMessage", let answers = codexAnswers(in: item, at: at) {
-                return answers
+            if item["type"] as? String == "UserMessage" {
+                if let answers = codexAnswers(in: item, at: at) {
+                    return answers
+                }
+                if let content = item["content"] as? [[String: Any]],
+                    content.contains(where: {
+                        guard $0["type"] as? String == "text", let text = $0["text"] as? String else { return false }
+                        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    })
+                {
+                    return [.codexTextSubmitted(at: at)]
+                }
             }
             return [.callReturned(activityID: HookCaptureRedactor.label(forRawIdentifier: raw), at: at)]
         default:

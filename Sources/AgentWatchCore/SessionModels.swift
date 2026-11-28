@@ -365,8 +365,10 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
 
     /// Desktop Codex can keep working after asking a question. Only the question identity is retained.
     public internal(set) var pendingCodexQuestions: [String: Date]?
-    /// Ignore older questions read from disk after their turn was cancelled.
+    /// Ignore questions through a reset or cancellation, even if the transcript brings them late.
     var codexQuestionsClearedAt: Date?
+    /// Ordinary messages and questions can share a timestamp. The transcript orders those records.
+    var codexTextSubmittedAt: Date?
 
     public var attention: SessionAttention { needsUserReply ? .needsPerson : phase.attention }
 

@@ -64,4 +64,67 @@ final class CodexQuestionStateTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(restored.snapshots[id]).needsUserReply)
     }
 
+    func testTextClearsEarlierQuestionsInThatChatAndDoesNotClearALaterQuestion() throws {
+        var engine = SessionStateEngine()
+        let id = try engine.ingest(event(.turnStarted, after: 0)).id
+        let other = try engine.ingest(
+            EventEnvelope(source: .codex, sessionID: "other", observedAt: start, kind: .turnStarted)
+        ).id
+        let older = TranscriptFact.codexQuestionAsked(activityID: "older", at: start + 1)
+        engine.apply(older, toSessionWithID: id)
+        engine.apply(older, toSessionWithID: other)
+        try engine.ingest(event(.turnStarted, after: 2))
+        XCTAssertTrue(engine.snapshots[id]?.needsUserReply == true)
+        engine.apply(.codexQuestionAsked(activityID: "newer", at: start + 4), toSessionWithID: id)
+        engine.apply(.codexTextSubmitted(at: start + 3), toSessionWithID: id)
+        engine.apply(older, toSessionWithID: id)
+        XCTAssertEqual(engine.snapshots[id]?.pendingCodexQuestions, ["newer": start + 4])
+        XCTAssertEqual(engine.snapshots[other]?.pendingCodexQuestions, ["older": start + 1])
+
+        engine.apply(.codexTextSubmitted(at: start + 5), toSessionWithID: id)
+        XCTAssertFalse(try XCTUnwrap(engine.snapshots[id]).needsUserReply)
+    }
+
+    func testManualResetSurvivesRestartAndKeepsABlockingPermission() throws {
+        var engine = SessionStateEngine()
+        let id = try engine.ingest(event(.turnStarted, after: 0)).id
+        let asked = TranscriptFact.codexQuestionAsked(activityID: "prior", at: start + 1)
+        engine.apply(asked, toSessionWithID: id)
+        try engine.ingest(
+            EventEnvelope(
+                source: .codex, sessionID: "thread", observedAt: start + 2, kind: .userInputRequired,
+                userInputRequestKind: .approval))
+
+        let reset = try XCTUnwrap(engine.resetCodexQuestionBeacon(forSessionWithID: id, at: start + 3))
+        XCTAssertNil(reset.pendingCodexQuestions)
+        XCTAssertEqual(reset.phase, .waitingForUser)
+        XCTAssertEqual(reset.unansweredDialogs.map(\.kind), [.approval])
+        XCTAssertEqual(reset.lastObservedAt, start + 2)
+        engine.apply(asked, toSessionWithID: id)
+        XCTAssertNil(engine.snapshots[id]?.pendingCodexQuestions)
+
+        var restored = SessionStateEngine()
+        restored.restore(SessionHistory.records(of: engine.snapshots.values))
+        XCTAssertTrue(restored.rememberedWaitsAwaitingEvidence[id]?.codexQuestions.isEmpty == true)
+
+        engine.apply(.codexQuestionAsked(activityID: "fresh", at: start + 4), toSessionWithID: id)
+        XCTAssertEqual(engine.snapshots[id]?.pendingCodexQuestions, ["fresh": start + 4])
+    }
+
+    func testQuestionAfterTextCanHaveTheSameTimestamp() throws {
+        var engine = SessionStateEngine()
+        let id = try engine.ingest(event(.turnStarted, after: 0)).id
+        let records = """
+            {"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"call_before","delivery":"async","questions":[{"title":"Before"}]}}}
+            {"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"item_reply","content":[{"type":"text","text":"Continue."}]}}}
+            {"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"call_after","delivery":"async","questions":[{"title":"After"}]}}}
+            """
+        let increment = try TranscriptReader.read(
+            increment: Data((records + "\n").utf8), source: .codex, observedAt: start + 2)
+        for fact in increment.facts { engine.apply(fact, toSessionWithID: id) }
+        engine.apply(.codexTextSubmitted(at: start + 1), toSessionWithID: id)
+        let after = HookCaptureRedactor.label(forRawIdentifier: "request_user_input_async:call_after:0")
+        XCTAssertEqual(engine.snapshots[id]?.pendingCodexQuestions, [after: start + 2])
+    }
+
 }

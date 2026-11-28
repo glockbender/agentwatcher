@@ -395,10 +395,25 @@ public enum SessionReducer {
 }
 
 extension SessionSnapshot {
-    fileprivate mutating func clearCodexQuestions(at moment: Date) {
+    mutating func clearCodexQuestions(at moment: Date) {
         guard source == .codex else { return }
         let boundary = max(moment, codexQuestionsClearedAt ?? moment)
         codexQuestionsClearedAt = boundary
+        removeCodexQuestions(through: boundary)
+    }
+
+    mutating func noteCodexTextSubmitted(at moment: Date) {
+        guard codexTextSubmittedAt.map({ moment >= $0 }) ?? true else { return }
+        codexTextSubmittedAt = moment
+        removeCodexQuestions(through: moment)
+    }
+
+    func canTrackCodexQuestion(askedAt: Date) -> Bool {
+        (codexQuestionsClearedAt.map { askedAt > $0 } ?? true)
+            && (codexTextSubmittedAt.map { askedAt >= $0 } ?? true)
+    }
+
+    private mutating func removeCodexQuestions(through boundary: Date) {
         let remaining = pendingCodexQuestions?.filter { $0.value > boundary }
         pendingCodexQuestions = remaining?.isEmpty == false ? remaining : nil
     }
