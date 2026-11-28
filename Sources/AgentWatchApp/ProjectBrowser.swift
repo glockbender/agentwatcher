@@ -27,7 +27,7 @@ enum ProjectBrowserFilter: String, CaseIterable {
 }
 
 enum ProjectBrowserScope: Hashable {
-    case recent, project(URL), unknown, profiles
+    case recent, waiting, project(URL), unknown, profiles
 }
 
 enum WatchDestination: String, CaseIterable {
@@ -208,10 +208,9 @@ final class ProjectBrowserModel: ObservableObject {
 @MainActor
 final class ProjectBrowserWindow: NSWindowController, NSWindowDelegate {
     let model = ProjectBrowserModel()
-    let refresh: () -> Void
+    private let refresh: () -> Void
 
-    init(openSession: @escaping (String) -> SessionClick, settings: @escaping () -> Void, refresh: @escaping () -> Void)
-    {
+    init(waitingChats: WaitingChatsModel, settings: @escaping () -> Void, refresh: @escaping () -> Void) {
         self.refresh = refresh
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 840, height: 540),
@@ -222,22 +221,56 @@ final class ProjectBrowserWindow: NSWindowController, NSWindowDelegate {
         window.center()
         super.init(window: window)
         window.contentView = NSHostingView(
-            rootView: ProjectBrowserView(model: model, refresh: refresh, openSession: openSession, settings: settings))
+            rootView: ProjectBrowserView(model: model, waitingChats: waitingChats, refresh: refresh, settings: settings)
+        )
         window.delegate = self
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
+    func present(_ scope: ProjectBrowserScope, on preferredScreen: NSScreen?) {
+        guard let window else { return }
+        model.navigate(to: scope)
+        let wasKey = window.isKeyWindow
+        let showsWaiting = scope == .waiting
+        let targetScreen =
+            showsWaiting
+            ? preferredScreen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+            : nil
+
+        // Waiting can open from another app's full-screen Space, including Split View.
+        window.collectionBehavior =
+            showsWaiting
+            ? [.moveToActiveSpace, .canJoinAllApplications, .fullScreenAuxiliary]
+            : [.moveToActiveSpace]
+        window.level = showsWaiting ? .floating : .normal
+        if let screen = targetScreen, !window.isVisible || !window.isOnActiveSpace || window.screen != screen {
+            let area = screen.visibleFrame
+            window.setFrameOrigin(
+                NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
+        }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if wasKey { refresh() }
+    }
+
     func windowDidBecomeKey(_ notification: Notification) { refresh() }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard let window, window.level == .floating else { return }
+        window.level = .normal
+        window.collectionBehavior = [.moveToActiveSpace]
+    }
 
     func windowWillClose(_ notification: Notification) { model.stop() }
 }
 
 private struct ProjectBrowserView: View {
     @ObservedObject var model: ProjectBrowserModel
+    let waitingChats: WaitingChatsModel
     let refresh: () -> Void
-    let openSession: (String) -> SessionClick
     let settings: () -> Void
 
     private var projects: [GitWorkingCopy] {
@@ -250,6 +283,8 @@ private struct ProjectBrowserView: View {
         NavigationSplitView {
             List(selection: $model.scope) {
                 Label("Recent", systemImage: "clock").tag(ProjectBrowserScope.recent)
+                Label("Waiting for you", systemImage: "bubble.left.and.exclamationmark.bubble.right")
+                    .tag(ProjectBrowserScope.waiting)
                 Label("Usage profiles", systemImage: "chart.bar").tag(ProjectBrowserScope.profiles)
                 Section("Projects") {
                     ForEach(projects, id: \.commonDirectory) { copy in
@@ -267,7 +302,9 @@ private struct ProjectBrowserView: View {
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 205)
         } detail: {
-            if model.scope == .profiles, let folders = model.folders {
+            if model.scope == .waiting {
+                WaitingChatsView(model: waitingChats)
+            } else if model.scope == .profiles, let folders = model.folders {
                 UsageProfilesView(
                     folders: folders, defaultClaudeUsage: model.claudeUsage, sessions: model.profileSessions,
                     readsTranscripts: model.readsTranscripts)

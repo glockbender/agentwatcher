@@ -1,5 +1,4 @@
 import AgentWatchCore
-import AppKit
 import SwiftUI
 
 @MainActor
@@ -40,11 +39,9 @@ final class WaitingChatsModel: ObservableObject {
         if let unavailableID, !waiting.contains(where: { $0.id == unavailableID }) { self.unavailableID = nil }
     }
 
-    func open(_ id: String) -> Bool {
-        guard rows.contains(where: { $0.id == id }) else { return false }
-        let opened = focus(id) == .raised
-        unavailableID = opened ? nil : id
-        return opened
+    func open(_ id: String) {
+        guard rows.contains(where: { $0.id == id }) else { return }
+        unavailableID = focus(id) == .raised ? nil : id
     }
 
     func resetBeacon(for id: String) {
@@ -53,44 +50,8 @@ final class WaitingChatsModel: ObservableObject {
     }
 }
 
-@MainActor
-final class WaitingChatsWindow: NSWindowController {
-    init(model: WaitingChatsModel) {
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 280),
-            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        panel.title = "Chats waiting for your reply"
-        panel.isReleasedWhenClosed = false
-        panel.contentMinSize = NSSize(width: 280, height: 120)
-        panel.collectionBehavior = [.moveToActiveSpace, .canJoinAllApplications, .fullScreenAuxiliary]
-        panel.level = .floating
-        super.init(window: panel)
-        panel.contentView = NSHostingView(
-            rootView: WaitingChatsView(model: model) { [weak panel] id in
-                if model.open(id) { panel?.orderOut(nil) }
-            })
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    func present() {
-        guard let window else { return }
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }),
-            !window.isVisible || window.screen != screen
-        {
-            let area = screen.visibleFrame
-            window.setFrameOrigin(
-                NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-    }
-}
-
-private struct WaitingChatsView: View {
+struct WaitingChatsView: View {
     @ObservedObject var model: WaitingChatsModel
-    let open: (String) -> Void
 
     var body: some View {
         if model.rows.isEmpty {
@@ -100,7 +61,7 @@ private struct WaitingChatsView: View {
         } else {
             List(model.rows) { row in
                 Button {
-                    open(row.id)
+                    model.open(row.id)
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {

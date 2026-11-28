@@ -24,11 +24,11 @@ final class WaitingChatsTests: XCTestCase {
 
         model.update([first, headless, second])
         XCTAssertEqual(model.rows.map(\.id), [second.id, first.id])
-        XCTAssertTrue(model.open(first.id))
+        model.open(first.id)
         model.update([third, second])
         XCTAssertEqual(model.rows.map(\.id), [third.id, second.id])
-        XCTAssertFalse(model.open(first.id))
-        XCTAssertTrue(model.open(second.id))
+        model.open(first.id)
+        model.open(second.id)
         XCTAssertEqual(focused, [first.id, second.id])
         model.update([])
         XCTAssertTrue(model.rows.isEmpty)
@@ -90,10 +90,10 @@ final class WaitingChatsTests: XCTestCase {
         var result = SessionClick.nothingRaised
         let model = WaitingChatsModel(focus: { _ in result }, resetBeacon: { _ in })
         model.update([session])
-        XCTAssertFalse(model.open(session.id))
+        model.open(session.id)
         XCTAssertEqual(model.unavailableID, session.id)
         result = .raised
-        XCTAssertTrue(model.open(session.id))
+        model.open(session.id)
         XCTAssertNil(model.unavailableID)
     }
 }
