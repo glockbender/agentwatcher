@@ -150,7 +150,8 @@ impl Suite {
         if self.has(&pid, &regex("Install and Relaunch")?) {
             return Err("Failed download offered installation".into());
         }
-        self.press(&pid, "OK")
+        self.press(&pid, "Cancel Update")
+            .or_else(|_| self.press(&pid, "OK"))
             .or_else(|_| self.press(&pid, "Cancel"))?;
         thread::sleep(Duration::from_secs(1));
         self.intact(&pid)
