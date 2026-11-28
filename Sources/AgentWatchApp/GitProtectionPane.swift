@@ -21,6 +21,12 @@ struct GitProtectionPane: View {
         let index: Int?
         let count: Int
     }
+    private struct DefaultSelection: Identifiable {
+        let rule: GitProtectionRules.DefaultRule
+        let operation: GitBranchOperation
+        let level: GitCheckLevel
+        var id: GitProtectionRules.DefaultRule { rule }
+    }
 
     @State private var rules: GitProtectionRules?
     @State private var settingsError: String?
@@ -39,6 +45,7 @@ struct GitProtectionPane: View {
     @State private var readingPreview = false
     @State private var confirmsLegacyRemoval = false
     @State private var editor: EditorSelection?
+    @State private var defaultEditor: DefaultSelection?
 
     private var enabled: Bool { rules?.enabled ?? true }
     private var activeRepository: GitProtectionRepository? { scope == .repository ? rulesRepository : nil }
@@ -50,7 +57,7 @@ struct GitProtectionPane: View {
         return rules?.global[operation] ?? []
     }
     private var canAddRule: Bool {
-        rules != nil && operation != .push && (scope == .all || activeRepository != nil)
+        rules != nil && (scope == .all || activeRepository != nil)
     }
 
     private var previewRequest: PreviewRequest { PreviewRequest(repository: previewRepository, branch: branch) }
@@ -66,7 +73,6 @@ struct GitProtectionPane: View {
         }
         .task { loadRules() }
         .task(id: previewRequest) { await readPreview(previewRequest) }
-        .onChange(of: operation) { if operation == .push { scope = .all } }
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder], onCompletion: acceptFolder)
         .sheet(item: $editor) { selection in
             GitProtectionRuleEditor(
@@ -77,6 +83,16 @@ struct GitProtectionPane: View {
                 canMoveLater: selection.index.map { $0 + 1 < selection.count } ?? false,
                 change: { try edit(selection, change: $0) }
             )
+        }
+        .sheet(item: $defaultEditor) { selection in
+            GitProtectionDefaultEditor(
+                rule: selection.rule, operation: selection.operation, currentLevel: selection.level
+            ) {
+                level in
+                guard var updated = rules else { throw SettingsError.missingDirectory }
+                updated.setDefaultLevel(level, for: selection.rule, operation: selection.operation)
+                try save(updated)
+            }
         }
         .alert("Turn off Git Protection?", isPresented: $confirmsDisable) {
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
@@ -90,7 +106,7 @@ struct GitProtectionPane: View {
             Button("Cancel", role: .cancel) {}
             Button("Remove Rule", role: .destructive) { removeLegacyRule() }
         } message: {
-            Text("Other rules and the remote’s default branch can still require the repository name.")
+            Text("Other rules and the remote’s default branch can still require a check.")
         }
     }
 
@@ -132,31 +148,18 @@ struct GitProtectionPane: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            if operation != .push {
-                Picker("Rule scope", selection: $scope) {
-                    Text("All repositories").tag(Scope.all)
-                    Text("One repository…").tag(Scope.repository)
-                }
-                if scope == .repository {
-                    LabeledContent("Repository") {
-                        repositoryButton(rulesRepository, use: .rules)
-                    }
-                    if let folderError, folderUse == .rules { errorText(folderError) }
-                }
+            Picker("Rule scope", selection: $scope) {
+                Text("All repositories").tag(Scope.all)
+                Text("One repository…").tag(Scope.repository)
             }
-            LabeledContent {
-                Text(operation.defaultLevel.title)
-            } label: {
-                Heading(title: scope == .all ? "Default" : "Inherited default", hint: "Branches with no matching rule")
+            if scope == .repository {
+                LabeledContent("Repository") {
+                    repositoryButton(rulesRepository, use: .rules)
+                }
+                if let folderError, folderUse == .rules { errorText(folderError) }
             }
-            LabeledContent {
-                Text(GitCheckLevel.name.title)
-            } label: {
-                Heading(
-                    title: "Protected branches",
-                    hint: operation == .push
-                        ? "main and master"
-                        : "main, master, the remote’s default branch, and branches protected in Git")
+            ForEach(GitProtectionRules.DefaultRule.allCases) { rule in
+                defaultRow(rule)
             }
             ForEach(currentRules) { rule in
                 let patterns = rule.patterns.joined(separator: " ")
@@ -174,14 +177,12 @@ struct GitProtectionPane: View {
                         .disabled(rules == nil)
                 }
             }
-            if operation != .push {
-                Button {
-                    openEditor()
-                } label: {
-                    Label("Add \(operation.ruleTitle)…", systemImage: "plus")
-                }
-                .disabled(!canAddRule)
+            Button {
+                openEditor()
+            } label: {
+                Label("Add \(operation.ruleTitle)…", systemImage: "plus")
             }
+            .disabled(!canAddRule)
         } header: {
             HStack {
                 Text("Branch rules")
@@ -192,12 +193,34 @@ struct GitProtectionPane: View {
             }
         } footer: {
             Footnote(
-                operation == .push
-                    ? "These built-in checks apply to ordinary pushes. Git can also require confirmation when it cannot determine the destination from the command."
-                    : scope == .all
-                        ? "The first matching rule applies. Protected branches always require at least the check shown above."
-                        : "The first matching repository rule can make the global check stricter. Linked working copies use the same rules."
+                scope == .all
+                    ? "The first matching pattern applies. Its check can strengthen the Protected branches rule."
+                    : "The first matching repository rule can make the global check stricter. Linked working copies use the same rules."
             )
+        }
+    }
+
+    private func defaultRow(_ rule: GitProtectionRules.DefaultRule) -> some View {
+        let level = rules?.defaultLevel(rule, for: operation) ?? rule.factoryLevel(for: operation)
+        return LabeledContent {
+            HStack {
+                Text(level.title)
+                if scope == .all {
+                    Button("Edit…") {
+                        defaultEditor = DefaultSelection(rule: rule, operation: operation, level: level)
+                    }
+                    .accessibilityLabel("Edit \(rule.title) for \(operation.title)")
+                    .disabled(rules == nil)
+                }
+            }
+        } label: {
+            Heading(
+                title: rule == .unmatched && scope == .repository ? "Inherited default" : rule.title,
+                hint: rule == .unmatched
+                    ? "Other branches with no matching rule"
+                    : operation == .push
+                        ? "main and master"
+                        : "main, master, the remote’s default branch, and branches protected in Git")
         }
     }
 
@@ -228,20 +251,18 @@ struct GitProtectionPane: View {
     }
 
     private func previewResult(_ evidence: GitDeletionPreview) -> (level: GitCheckLevel, reason: String) {
-        let choice = (rules ?? GitProtectionRules()).level(
-            for: operation, branch: branch, repository: previewRepository?.key)
+        let settings = rules ?? GitProtectionRules()
         let protected = evidence == .builtIn || (operation != .push && evidence != .dependsOnRemote)
-        if protected && choice.level <= .name {
-            switch evidence {
-            case .builtIn: return (.name, "Built-in protection for \(branch).")
-            case .projectRule: return (.name, "This branch is protected in the repository’s Git configuration.")
-            case .includedRule: return (.name, "This branch is protected in an included Git configuration file.")
-            case .dependsOnRemote: break
+        let key = previewRepository?.key
+        let choice = settings.level(for: operation, branch: branch, repository: key, protected: protected)
+        var reason =
+            choice.source.map { "Matches rule “\($0)”." }
+            ?? (protected ? "Uses the Protected branches rule." : "Uses the default for \(operation.title).")
+        if operation != .push && evidence == .dependsOnRemote {
+            let remoteLevel = settings.level(for: operation, branch: branch, repository: key, protected: true).level
+            if remoteLevel != choice.level {
+                reason += " If this is the remote’s default branch: \(remoteLevel.title)."
             }
-        }
-        var reason = choice.source.map { "Matches rule “\($0)”." } ?? "Uses the default for \(operation.title)."
-        if operation != .push && choice.level < .name {
-            reason += " If this is the remote’s default branch, the repository name is also required."
         }
         return (choice.level, reason)
     }
@@ -374,7 +395,7 @@ struct GitProtectionPane: View {
         }
         scoped[selection.operation] = list
         if let key {
-            updated.repositories[key] = scoped.forcePush.isEmpty && scoped.delete.isEmpty ? nil : scoped
+            updated.repositories[key] = scoped.isEmpty ? nil : scoped
         } else {
             updated.global = scoped
         }

@@ -1,4 +1,5 @@
 use crate::domain::{Plan, Risk};
+use crate::levels::Operation;
 use serde_json::{Value, json};
 
 pub struct Form {
@@ -53,10 +54,11 @@ fn context(plan: &Plan) -> String {
 
 fn risk_heading(plan: &Plan, risk: Risk) -> &'static str {
     match risk {
+        Risk::PushBranch => "Отправка в ветку",
         Risk::ProtectedBranch => "Основная ветка",
         Risk::ForceUpdate if plan.destination.starts_with("refs/tags/") => "Замена версии метки",
         Risk::ForceUpdate => "Принудительная отправка",
-        Risk::DeleteBranch => "Удаление обычной ветки",
+        Risk::DeleteBranch => "Удаление ветки",
         Risk::DeleteProtectedBranch => "Удаление защищённой ветки",
         Risk::DeleteTag => "Удаление метки",
     }
@@ -66,6 +68,10 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
     let name = reference_name(plan);
     let heading = risk_heading(plan, risk);
     let (consequence, permission) = match risk {
+        Risk::PushBranch => (
+            format!("Изменения будут отправлены в ветку «{name}» на сервере."),
+            "Отправить изменения",
+        ),
         Risk::ProtectedBranch => (
             format!("Изменение основной ветки «{name}» может затронуть работу других участников."),
             "Разрешить изменение основной ветки",
@@ -120,9 +126,10 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
     } else {
         "На этом шаге ничего не меняется. Далее: отдельное подтверждение следующего риска.".into()
     };
-    let title = match (single_click, plan.delete) {
-        (true, true) => "Удалить ветку?",
-        (true, false) => "Перезаписать историю ветки?",
+    let title = match (single_click, plan.operation) {
+        (true, Operation::Delete) => "Удалить ветку?",
+        (true, Operation::ForcePush) => "Перезаписать историю ветки?",
+        (true, Operation::Push) => "Отправить изменения?",
         (false, _) => "Можно продолжить?",
     };
     let mut decision = json!({"type":"string","title":title});

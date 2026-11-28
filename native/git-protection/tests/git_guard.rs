@@ -690,6 +690,67 @@ fn disabling_and_enabling_applies_to_both_clients_without_reinstalling() {
 }
 
 #[test]
+fn edited_defaults_apply_independently_in_both_hosts() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    bundle.branch_types(include_str!("fixtures/branch-rules-defaults.json"));
+    bundle.git(&repo, &["tag", "local-tag"]);
+
+    for host in ["claude", "codex"] {
+        let check = |command| {
+            bundle.invoke(
+                host,
+                &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+            )
+        };
+        assert!(check("git push origin HEAD:refs/heads/main").is_empty());
+        assert!(check("git push origin HEAD:refs/heads/sandbox/x").is_empty());
+        assert!(check("git push --force-if-includes origin HEAD:refs/heads/main").is_empty());
+        assert!(check("git push origin local-tag").is_empty());
+        assert!(
+            denial(&check("true && git push origin local-tag"))
+                .contains("push requires a branch check")
+        );
+        assert!(
+            denial(&check("git push legacy local-tag")).contains("push requires a branch check")
+        );
+        let ordinary = denial(&check("git push origin HEAD:refs/heads/agent/x"));
+        assert!(
+            ordinary.contains("push requires a branch check"),
+            "{ordinary}"
+        );
+        let force = denial(&check("git push origin +HEAD:refs/heads/main"));
+        assert!(
+            force.contains("force push. For one intended reference"),
+            "{force}"
+        );
+        let force_unmatched = denial(&check("git push -f origin HEAD:refs/heads/agent/x"));
+        assert!(
+            force_unmatched.contains("'agent/x' is forbidden"),
+            "{force_unmatched}"
+        );
+        let deletion = denial(&check("git push origin --delete refs/heads/trunk"));
+        assert!(deletion.contains("'trunk' is forbidden"), "{deletion}");
+        let deletion = denial(&check("git push origin --delete refs/heads/agent/kept"));
+        assert!(deletion.contains("'agent/kept' is forbidden"), "{deletion}");
+        let mixed = denial(&check(
+            "git push origin +HEAD:refs/heads/agent/x HEAD:refs/heads/agent/y",
+        ));
+        assert!(mixed.contains("'agent/x' is forbidden"), "{mixed}");
+        assert!(mixed.contains("push requires a branch check"), "{mixed}");
+        let scoped = denial(&check(
+            "git push --force-with-lease=main origin HEAD:refs/heads/main HEAD:refs/heads/agent/y",
+        ));
+        assert!(
+            scoped.contains("force push") && scoped.contains("push requires a branch check"),
+            "{scoped}"
+        );
+        assert!(!scoped.contains("forbidden"), "{scoped}");
+        assert!(check("git push origin HEAD:refs/tags/test").is_empty());
+    }
+}
+
+#[test]
 fn linked_worktrees_share_the_repository_rule_for_the_selected_operation() {
     let bundle = Bundle::new();
     let repo = bundle.repo_with_remote();

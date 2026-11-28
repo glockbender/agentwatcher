@@ -1,7 +1,7 @@
 use crate::confirmation::{self, Form};
 use crate::domain::{Arguments, Plan};
 use crate::git::Git;
-use crate::levels::Level;
+use crate::levels::{Level, Operation};
 use crate::process::{self, Cancellation};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -80,17 +80,20 @@ pub fn execute(
 }
 
 fn forbidden(plan: &Plan) -> String {
-    let operation = if plan.delete {
-        "deletion"
-    } else {
-        "force push"
+    let operation = match plan.operation {
+        Operation::Push => "push",
+        Operation::ForcePush => "force push",
+        Operation::Delete => "deletion",
     };
     let branch = plan
         .destination
         .strip_prefix("refs/heads/")
         .unwrap_or(&plan.destination);
-    let kind = plan.branch_type.as_deref().unwrap_or_default();
+    let rule = plan
+        .branch_type
+        .as_ref()
+        .map_or(String::new(), |kind| format!(" (branch rule '{kind}')"));
     format!(
-        "Agent Watch settings forbid the {operation} of branch '{branch}' (branch rule '{kind}'). Nothing was pushed and no window was shown. Do not call AgentWatchGit for it again."
+        "Agent Watch settings forbid the {operation} of branch '{branch}'{rule}. Nothing was pushed and no window was shown. Do not call AgentWatchGit for it again."
     )
 }

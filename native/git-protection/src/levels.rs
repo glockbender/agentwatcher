@@ -1,14 +1,13 @@
 //! Branch types from Agent Watch settings and the check level each one asks for.
 //!
-//! The app writes the table; this side only reads it. An agent runs as the same user and can
-//! edit the file, so nothing read here may lower the floor: `main`, `master`, the remote's
-//! default branch, branches listed in `mothership.protectedBranch` and tags. See ADR-0025.
+//! The app writes the table; this side only reads it. Branch defaults are configurable,
+//! including the minimum for protected branches. Tags use their own confirmation.
 
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// How a force push or a remote deletion of a branch is checked, weakest first.
+/// How a Git operation is checked, weakest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
@@ -55,6 +54,23 @@ fn settings_path() -> Option<PathBuf> {
 }
 const MAX_TABLE_BYTES: u64 = 1024 * 1024;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Operation {
+    Push,
+    ForcePush,
+    Delete,
+}
+
+impl Operation {
+    fn default_level(self) -> Level {
+        match self {
+            Self::Push => Level::None,
+            Self::ForcePush => Level::Name,
+            Self::Delete => Level::Click,
+        }
+    }
+}
+
 // Unknown fields are ignored, as the app's decoder ignores them, so both sides read one
 // file the same way.
 #[derive(Clone, Debug, Deserialize)]
@@ -72,25 +88,47 @@ struct LegacyTable {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OperationRules {
+    push: Option<Vec<BranchType>>,
     force_push: Vec<BranchType>,
     delete: Vec<BranchType>,
 }
 
 impl OperationRules {
-    fn for_operation(&self, delete: bool) -> &[BranchType] {
-        if delete {
-            &self.delete
-        } else {
-            &self.force_push
+    fn for_operation(&self, operation: Operation) -> &[BranchType] {
+        match operation {
+            Operation::Push => self.push.as_deref().unwrap_or_default(),
+            Operation::ForcePush => &self.force_push,
+            Operation::Delete => &self.delete,
         }
     }
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LevelOverrides {
+    push: Option<Level>,
+    force_push: Option<Level>,
+    delete: Option<Level>,
+}
+
+impl LevelOverrides {
+    fn get(&self, operation: Operation) -> Option<Level> {
+        match operation {
+            Operation::Push => self.push,
+            Operation::ForcePush => self.force_push,
+            Operation::Delete => self.delete,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BranchTypes {
     enabled: bool,
     global: OperationRules,
     repositories: HashMap<String, OperationRules>,
+    defaults: Option<LevelOverrides>,
+    protected_branches: Option<LevelOverrides>,
 }
 
 impl Default for BranchTypes {
@@ -99,6 +137,8 @@ impl Default for BranchTypes {
             enabled: true,
             global: OperationRules::default(),
             repositories: HashMap::new(),
+            defaults: None,
+            protected_branches: None,
         }
     }
 }
@@ -108,17 +148,36 @@ pub struct BranchRules<'a> {
     global: &'a [BranchType],
     local: &'a [BranchType],
     default: Level,
+    protected: Level,
+    has_default_override: bool,
 }
 
 impl<'a> BranchRules<'a> {
     pub fn has_none_or_forbid(self) -> bool {
-        self.global
-            .iter()
-            .chain(self.local)
-            .any(|rule| matches!(rule.level, Level::None | Level::Forbid))
+        matches!(self.default, Level::None | Level::Forbid)
+            || matches!(self.protected, Level::None | Level::Forbid)
+            || self
+                .global
+                .iter()
+                .chain(self.local)
+                .any(|rule| matches!(rule.level, Level::None | Level::Forbid))
     }
 
-    pub fn selected(self, branch: &str) -> (Level, Option<&'a BranchType>) {
+    pub fn customized(self) -> bool {
+        self.has_default_override
+            || self.protected != Level::Name
+            || !self.global.is_empty()
+            || !self.local.is_empty()
+    }
+
+    pub fn for_direct_push(mut self) -> Self {
+        if !self.has_default_override {
+            self.default = Level::Name;
+        }
+        self
+    }
+
+    pub fn selected(self, branch: &str, protected: bool) -> (Level, Option<&'a BranchType>) {
         let matching = |rules: &'a [BranchType]| {
             rules.iter().find(|rule| {
                 rule.patterns
@@ -127,13 +186,27 @@ impl<'a> BranchRules<'a> {
             })
         };
         let global = matching(self.global);
-        let level = global.map_or(self.default, |rule| rule.level);
+        let fallback = if protected {
+            self.protected
+        } else {
+            self.default
+        };
+        let level = global.map_or(fallback, |rule| rule.level);
+        let effective = if protected {
+            level.max(fallback)
+        } else {
+            level
+        };
         if let Some(local) = matching(self.local)
-            && local.level > level
+            && local.level > effective
         {
             return (local.level, Some(local));
         }
-        (level, global)
+        (effective, global.filter(|_| effective == level))
+    }
+
+    pub fn depends_on_protection(self, branch: &str) -> bool {
+        self.selected(branch, false).0 != self.selected(branch, true).0
     }
 }
 
@@ -174,6 +247,7 @@ impl BranchTypes {
                     global: OperationRules {
                         force_push: old.types.clone(),
                         delete: old.types,
+                        ..OperationRules::default()
                     },
                     ..Self::default()
                 })
@@ -191,13 +265,31 @@ impl BranchTypes {
         !self.repositories.is_empty()
     }
 
-    pub fn rules(&self, delete: bool, repository: Option<&str>) -> BranchRules<'_> {
+    pub fn has_push_rules(&self) -> bool {
+        self.rules(Operation::Push, None).customized()
+            || self
+                .repositories
+                .values()
+                .any(|rules| !rules.for_operation(Operation::Push).is_empty())
+    }
+
+    pub fn rules(&self, operation: Operation, repository: Option<&str>) -> BranchRules<'_> {
+        let default = self
+            .defaults
+            .as_ref()
+            .and_then(|levels| levels.get(operation));
         BranchRules {
-            global: self.global.for_operation(delete),
+            global: self.global.for_operation(operation),
             local: repository
                 .and_then(|key| self.repositories.get(key))
-                .map_or(&[], |rules| rules.for_operation(delete)),
-            default: if delete { Level::Click } else { Level::Name },
+                .map_or(&[], |rules| rules.for_operation(operation)),
+            default: default.unwrap_or(operation.default_level()),
+            protected: self
+                .protected_branches
+                .as_ref()
+                .and_then(|levels| levels.get(operation))
+                .unwrap_or(Level::Name),
+            has_default_override: default.is_some(),
         }
     }
 }
@@ -227,14 +319,19 @@ pub fn pattern_matches(pattern: &str, name: &str) -> bool {
     pattern[p..].iter().all(|&c| c == '*')
 }
 
-/// The level of a force push or deletion, before protected-branch checks.
-pub fn chosen(
+#[cfg(test)]
+fn chosen(
     types: &BranchTypes,
     branch: &str,
     delete: bool,
     repo: Option<&str>,
 ) -> (Level, Option<String>) {
-    let (level, rule) = types.rules(delete, repo).selected(branch);
+    let operation = if delete {
+        Operation::Delete
+    } else {
+        Operation::ForcePush
+    };
+    let (level, rule) = types.rules(operation, repo).selected(branch, false);
     (level, rule.map(|rule| rule.name.clone()))
 }
 
@@ -252,15 +349,6 @@ pub fn canonical_directory(folder: &Path, path: &str) -> Result<String, String> 
         .into_os_string()
         .into_string()
         .map_err(|_| "The repository's directory is not valid UTF-8.".into())
-}
-
-/// The floor raises a protected branch to `name`; nothing lowers it.
-pub fn with_floor(level: Level, protected: bool) -> Level {
-    if protected {
-        level.max(Level::Name)
-    } else {
-        level
-    }
 }
 
 #[cfg(test)]
@@ -324,13 +412,18 @@ mod tests {
                 {"name":"Late","patterns":["agent/x"],"level":"name"}]"#,
         );
         assert_eq!(
-            types.rules(true, None).selected("agent/x").1.unwrap().name,
+            types
+                .rules(Operation::Delete, None)
+                .selected("agent/x", false)
+                .1
+                .unwrap()
+                .name,
             "Drafts"
         );
         assert_eq!(
             types
-                .rules(true, None)
-                .selected("feature/y")
+                .rules(Operation::Delete, None)
+                .selected("feature/y", false)
                 .1
                 .unwrap()
                 .name,
@@ -378,11 +471,14 @@ mod tests {
 
     #[test]
     fn the_floor_never_goes_below_name() {
-        for level in [Level::None, Level::Click, Level::Name] {
-            assert_eq!(with_floor(level, true), Level::Name);
-        }
-        assert_eq!(with_floor(Level::Forbid, true), Level::Forbid);
-        assert_eq!(with_floor(Level::None, false), Level::None);
+        let types = table(
+            r#"[{"name":"Allow","patterns":["main"],"level":"none"},
+            {"name":"Block","patterns":["master"],"level":"forbid"}]"#,
+        );
+        let rules = types.rules(Operation::ForcePush, None);
+        assert_eq!(rules.selected("main", true).0, Level::Name);
+        assert_eq!(rules.selected("master", true).0, Level::Forbid);
+        assert_eq!(rules.selected("main", false).0, Level::None);
     }
 
     #[test]
@@ -401,10 +497,20 @@ mod tests {
             r#"{"version":1,"types":[{"name":"A","patterns":["a"],"level":"none","colour":"red"}]}"#,
         );
         assert_eq!(
-            newer.unwrap().rules(true, None).selected("a").0,
+            newer
+                .unwrap()
+                .rules(Operation::Delete, None)
+                .selected("a", false)
+                .0,
             Level::None
         );
         let missing = BranchTypes::load_from(Path::new("/nonexistent/agent-watch/types.json"));
-        assert!(missing.rules(true, None).selected("anything").1.is_none());
+        assert!(
+            missing
+                .rules(Operation::Delete, None)
+                .selected("anything", false)
+                .1
+                .is_none()
+        );
     }
 }

@@ -1,0 +1,12 @@
+{
+  "defaults": { "push": "click", "forcePush": "forbid", "delete": "name" },
+  "enabled": true,
+  "global": {
+    "push": [{ "name": "Sandbox", "patterns": ["sandbox/*"], "level": "none" }],
+    "forcePush": [],
+    "delete": []
+  },
+  "protectedBranches": { "push": "none", "forcePush": "click", "delete": "forbid" },
+  "repositories": {},
+  "version": 2
+}

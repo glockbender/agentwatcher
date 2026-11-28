@@ -676,7 +676,7 @@ fn feature_delete_needs_one_explicit_click() {
     assert_eq!(fixture.prompts.len(), 1);
     let params = &fixture.prompts[0]["params"];
     let message = params["message"].as_str().unwrap();
-    assert!(message.starts_with("Шаг 1 из 1: Удаление обычной ветки"));
+    assert!(message.starts_with("Шаг 1 из 1: Удаление ветки"));
     assert!(message.contains("Кнопка «Удалить ветку» выполнит операцию"));
     assert!(message.contains(fixture.remote.to_str().unwrap()));
     let properties = &params["requestedSchema"]["properties"];
@@ -1556,6 +1556,55 @@ fn each_level_asks_for_its_own_windows() {
     }
     assert!(!fixture.remote_refs().contains("refs/heads/agent/x"));
     assert!(fixture.remote_refs().contains("refs/heads/locked/x"));
+}
+
+#[test]
+fn edited_defaults_change_windows_and_protect_only_the_selected_operation() {
+    let mut fixture = Fixture::new(true);
+    fixture.branch_types(include_str!("fixtures/branch-rules-defaults.json"));
+
+    for (branch, windows) in [("main", 0), ("feature/new", 1)] {
+        let destination = format!("refs/heads/{branch}");
+        fixture.arguments = json!({"repository":fixture.repo,"destination":destination});
+        let result = fixture.push_accept();
+        assert_eq!(result["status"], "completed", "{result}");
+        assert_eq!(fixture.prompts.len(), windows);
+        assert!(fixture.remote_refs().contains(&destination));
+        if windows == 1 {
+            assert_eq!(
+                fixture.prompts[0]["params"]["requestedSchema"]["properties"]["decision"]["title"],
+                "Отправить изменения?"
+            );
+        }
+    }
+
+    let (result, prompts) = run_level(&mut fixture, "main", false);
+    assert_eq!(result["status"], "completed", "{result}");
+    assert_eq!(prompts, 1);
+    let (result, prompts) = run_level(&mut fixture, "feature/new", false);
+    assert_eq!(result["status"], "not_pushed", "{result}");
+    assert_eq!(prompts, 0);
+    let (result, prompts) = run_level(&mut fixture, "main", true);
+    assert_eq!(result["status"], "not_pushed", "{result}");
+    assert_eq!(prompts, 0);
+    assert!(fixture.remote_refs().contains("refs/heads/main"));
+    let (result, prompts) = run_level(&mut fixture, "feature/new", true);
+    assert_eq!(result["status"], "completed", "{result}");
+    assert_eq!(prompts, 2);
+
+    let mut rules: Value =
+        serde_json::from_str(include_str!("fixtures/branch-rules-defaults.json")).unwrap();
+    rules["protectedBranches"]["delete"] = json!("click");
+    fixture.branch_types(&rules.to_string());
+    let (result, prompts) = run_level(&mut fixture, "main", true);
+    assert_eq!(result["status"], "completed", "{result}");
+    assert_eq!(prompts, 1);
+    assert!(
+        fixture.prompts[0]["params"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("Шаг 1 из 1: Удаление защищённой ветки")
+    );
 }
 
 #[test]

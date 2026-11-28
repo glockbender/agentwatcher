@@ -17,22 +17,25 @@ public enum GitBranchOperation: String, CaseIterable, Identifiable, Sendable {
 /// Shared with AgentWatchGit. Version 1 applied each type to both editable operations.
 public struct GitProtectionRules: Codable, Equatable, Sendable {
     public struct Rules: Codable, Equatable, Sendable {
+        private var push: [GitBranchType]?
         public var forcePush: [GitBranchType] = []
         public var delete: [GitBranchType] = []
 
         public init() {}
 
+        public var isEmpty: Bool { [GitBranchOperation.push, .forcePush, .delete].allSatisfy { self[$0].isEmpty } }
+
         public subscript(operation: GitBranchOperation) -> [GitBranchType] {
             get {
                 switch operation {
-                case .push: []
+                case .push: push ?? []
                 case .forcePush: forcePush
                 case .delete: delete
                 }
             }
             set {
                 switch operation {
-                case .push: break
+                case .push: push = newValue.isEmpty ? nil : newValue
                 case .forcePush: forcePush = newValue
                 case .delete: delete = newValue
                 }
@@ -46,12 +49,43 @@ public struct GitProtectionRules: Codable, Equatable, Sendable {
     public var enabled: Bool
     public var global: Rules
     public var repositories: [String: Rules]
+    private var defaults: LevelOverrides?
+    private var protectedBranches: LevelOverrides?
 
     public init() {
         version = 2
         enabled = true
         global = Rules()
         repositories = [:]
+    }
+
+    public enum DefaultRule: CaseIterable, Identifiable, Sendable {
+        case unmatched, protected
+
+        public var id: Self { self }
+
+        public func factoryLevel(for operation: GitBranchOperation) -> GitCheckLevel {
+            self == .protected ? .name : operation.defaultLevel
+        }
+    }
+
+    public func defaultLevel(_ rule: DefaultRule, for operation: GitBranchOperation) -> GitCheckLevel {
+        let levels = rule == .protected ? protectedBranches : defaults
+        return levels?[operation] ?? rule.factoryLevel(for: operation)
+    }
+
+    public mutating func setDefaultLevel(_ level: GitCheckLevel, for rule: DefaultRule, operation: GitBranchOperation) {
+        let override = level == rule.factoryLevel(for: operation) ? nil : level
+        switch rule {
+        case .unmatched:
+            var levels = defaults ?? LevelOverrides()
+            levels[operation] = override
+            defaults = levels.isEmpty ? nil : levels
+        case .protected:
+            var levels = protectedBranches ?? LevelOverrides()
+            levels[operation] = override
+            protectedBranches = levels.isEmpty ? nil : levels
+        }
     }
 
     public static func load(from url: URL) throws -> Self {
@@ -90,19 +124,46 @@ public struct GitProtectionRules: Codable, Equatable, Sendable {
     }
 
     public func level(
-        for operation: GitBranchOperation, branch: String, repository: String?
+        for operation: GitBranchOperation, branch: String, repository: String?, protected: Bool = false
     ) -> (level: GitCheckLevel, source: String?) {
         func match(_ rules: [GitBranchType]) -> GitBranchType? {
             rules.first { $0.patterns.contains { GitBranchTypes.matches(pattern: $0, name: branch) } }
         }
         let globalRule = match(global[operation])
-        let level = globalRule?.level ?? operation.defaultLevel
+        let fallback = defaultLevel(protected ? .protected : .unmatched, for: operation)
+        let level = globalRule?.level ?? fallback
         if let repository, let rules = repositories[repository], let local = match(rules[operation]),
-            local.level > level
+            local.level > (protected ? max(level, fallback) : level)
         {
             return (local.level, local.name)
         }
+        if protected && level < fallback { return (fallback, nil) }
         return (level, globalRule?.name)
+    }
+
+    private struct LevelOverrides: Codable, Equatable, Sendable {
+        var push: GitCheckLevel?
+        var forcePush: GitCheckLevel?
+        var delete: GitCheckLevel?
+
+        var isEmpty: Bool { push == nil && forcePush == nil && delete == nil }
+
+        subscript(operation: GitBranchOperation) -> GitCheckLevel? {
+            get {
+                switch operation {
+                case .push: push
+                case .forcePush: forcePush
+                case .delete: delete
+                }
+            }
+            set {
+                switch operation {
+                case .push: push = newValue
+                case .forcePush: forcePush = newValue
+                case .delete: delete = newValue
+                }
+            }
+        }
     }
 
     private struct Version: Decodable { let version: Int }

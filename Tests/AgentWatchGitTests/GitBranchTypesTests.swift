@@ -132,4 +132,35 @@ final class GitBranchTypesTests: XCTestCase {
         XCTAssertEqual(plain.level, .click)
         XCTAssertNil(plain.type)
     }
+
+    func testEditedDefaultsRoundTripAndOnlyChangeTheirOwnOperations() throws {
+        let url = try scratch().appendingPathComponent(GitProtectionRules.fileName)
+        var config = GitProtectionRules()
+        config.setDefaultLevel(.click, for: .unmatched, operation: .push)
+        config.setDefaultLevel(.forbid, for: .unmatched, operation: .forcePush)
+        config.setDefaultLevel(.name, for: .unmatched, operation: .delete)
+        config.setDefaultLevel(.none, for: .protected, operation: .push)
+        config.setDefaultLevel(.click, for: .protected, operation: .forcePush)
+        config.setDefaultLevel(.forbid, for: .protected, operation: .delete)
+        config.global[.push] = [GitBranchType(name: "Sandbox", patterns: ["sandbox/*"], level: .none)]
+        try config.save(to: url)
+
+        let expected = try JSONSerialization.jsonObject(with: fixture("branch-rules-defaults.json")) as? NSDictionary
+        let written = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary
+        XCTAssertEqual(written, expected)
+
+        config = try GitProtectionRules.load(from: url)
+        XCTAssertEqual(config.level(for: .push, branch: "main", repository: nil, protected: true).level, .none)
+        XCTAssertEqual(config.level(for: .forcePush, branch: "main", repository: nil, protected: true).level, .click)
+        XCTAssertEqual(config.level(for: .delete, branch: "main", repository: nil, protected: true).level, .forbid)
+        XCTAssertEqual(config.level(for: .forcePush, branch: "feature/x", repository: nil).level, .forbid)
+        XCTAssertEqual(config.level(for: .push, branch: "sandbox/x", repository: nil).level, .none)
+
+        config.setDefaultLevel(.name, for: .protected, operation: .push)
+        try config.save(to: url)
+        config = try GitProtectionRules.load(from: url)
+        XCTAssertEqual(config.level(for: .push, branch: "main", repository: nil, protected: true).level, .name)
+        XCTAssertEqual(config.level(for: .push, branch: "feature/x", repository: nil).level, .click)
+        XCTAssertEqual(config.level(for: .delete, branch: "main", repository: nil, protected: true).level, .forbid)
+    }
 }
