@@ -23,11 +23,13 @@ public final class UnixSocketIngress: @unchecked Sendable {
     /// The ordering is part of this interface, not an accident of the implementation: what
     /// arrives here are lifecycle transitions, and a caller that reorders them undoes the
     /// guarantee. A handler that hands the work to another queue has to keep it — an
-    /// unstructured `Task` does not, `DispatchQueue.main.async` does.
+    /// unstructured `Task` does not, `DispatchQueue.main.async` does. A caller that queues
+    /// delivery must also discard callbacks from an earlier start after it stops the listener.
     public typealias Handler = @Sendable (Result<HookIngressRequest, UnixSocketIngressError>) -> Void
 
     private let socketPath: String
     private let handler: Handler
+    private let connectionStarted: (@Sendable () -> Void)?
     /// How long one connection may take to deliver its message before it is abandoned.
     private let readTimeoutMilliseconds: Int32
     private let stateLock = NSLock()
@@ -45,6 +47,7 @@ public final class UnixSocketIngress: @unchecked Sendable {
     /// is no throughput here for concurrency to win back.
     private let connectionQueue = DispatchQueue(label: "AgentWatch.UnixSocketIngress.connection")
     private var listenerDescriptor: Int32 = -1
+    private var listenerGeneration = 0
     private var listenerSource: DispatchSourceRead?
     private var ownedSocket: SocketIdentity?
 
@@ -72,9 +75,19 @@ public final class UnixSocketIngress: @unchecked Sendable {
     ///   open on purpose gives itself room here, so that a slow machine does not turn its
     ///   pause into an abandoned connection — the CI machine did, and the ordering test failed
     ///   with the first event missing.
-    public init(socketPath: String, readTimeoutMilliseconds: Int32 = 200, handler: @escaping Handler) {
+    public convenience init(socketPath: String, readTimeoutMilliseconds: Int32 = 200, handler: @escaping Handler) {
+        self.init(
+            socketPath: socketPath, readTimeoutMilliseconds: readTimeoutMilliseconds, connectionStarted: nil,
+            handler: handler)
+    }
+
+    package init(
+        socketPath: String, readTimeoutMilliseconds: Int32, connectionStarted: (@Sendable () -> Void)?,
+        handler: @escaping Handler
+    ) {
         self.socketPath = socketPath
         self.readTimeoutMilliseconds = readTimeoutMilliseconds
+        self.connectionStarted = connectionStarted
         self.handler = handler
     }
 
@@ -97,6 +110,10 @@ public final class UnixSocketIngress: @unchecked Sendable {
         }
 
         do {
+            let flags = fcntl(descriptor, F_GETFL)
+            guard flags >= 0, fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) == 0 else {
+                throw UnixSocketIngressError.listenFailed
+            }
             try bind(descriptor)
             ownedSocket = SocketIdentity(at: socketPath)
             guard ownedSocket != nil else {
@@ -114,11 +131,14 @@ public final class UnixSocketIngress: @unchecked Sendable {
             throw error
         }
 
+        listenerGeneration += 1
+        let generation = listenerGeneration
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: acceptQueue)
         source.setEventHandler { [weak self] in
-            self?.acceptConnection()
+            self?.acceptConnection(from: descriptor, generation: generation)
         }
-        source.setCancelHandler {}
+        // Dispatch may still be running the event handler after cancel() returns.
+        source.setCancelHandler { close(descriptor) }
         listenerDescriptor = descriptor
         listenerSource = source
         source.resume()
@@ -127,15 +147,12 @@ public final class UnixSocketIngress: @unchecked Sendable {
     public func stop() {
         stateLock.lock()
         defer { stateLock.unlock() }
-        let descriptor = listenerDescriptor
         let source = listenerSource
         listenerDescriptor = -1
+        listenerGeneration += 1
         listenerSource = nil
 
         source?.cancel()
-        if descriptor >= 0 {
-            close(descriptor)
-        }
         removeOwnedSocket()
     }
 
@@ -148,34 +165,35 @@ public final class UnixSocketIngress: @unchecked Sendable {
         _ = unlink(socketPath)
     }
 
-    private func acceptConnection() {
-        stateLock.lock()
-        let descriptor = listenerDescriptor
-        stateLock.unlock()
-        guard descriptor >= 0 else {
-            return
-        }
+    private func isListening(generation: Int) -> Bool {
+        stateLock.withLock { listenerDescriptor >= 0 && listenerGeneration == generation }
+    }
 
+    private func acceptConnection(from descriptor: Int32, generation: Int) {
+        guard isListening(generation: generation) else { return }
         let connectionDescriptor = accept(descriptor, nil, nil)
-        guard connectionDescriptor >= 0 else {
-            return
-        }
+        guard connectionDescriptor >= 0 else { return }
 
         connectionQueue.async { [weak self] in
             defer { close(connectionDescriptor) }
-            self?.readAndHandleConnection(connectionDescriptor)
+            self?.readAndHandleConnection(connectionDescriptor, generation: generation)
         }
     }
 
-    private func readAndHandleConnection(_ descriptor: Int32) {
+    private func readAndHandleConnection(_ descriptor: Int32, generation: Int) {
+        guard isListening(generation: generation) else { return }
+        connectionStarted?()
+        let result: Result<HookIngressRequest, UnixSocketIngressError>
         do {
-            let request = try Self.readRequest(from: descriptor, timeoutMilliseconds: readTimeoutMilliseconds)
-            handler(.success(request))
+            result = .success(try Self.readRequest(from: descriptor, timeoutMilliseconds: readTimeoutMilliseconds))
         } catch let error as UnixSocketIngressError {
-            handler(.failure(error))
+            result = .failure(error)
         } catch {
-            handler(.failure(.malformedMessage))
+            result = .failure(.malformedMessage)
         }
+        // A handler can call stop itself. Check delivery eligibility without holding the
+        // state lock while calling it; delivery already accepted here may outlive stop().
+        if isListening(generation: generation) { handler(result) }
     }
 
     private func bind(_ descriptor: Int32) throws {
@@ -245,9 +263,8 @@ public final class UnixSocketIngress: @unchecked Sendable {
             throw UnixSocketIngressError.malformedMessage
         }
 
-        guard !data.isEmpty, data.count <= maximumMessageByteCount else {
-            throw UnixSocketIngressError.malformedMessage
-        }
+        guard data.count <= maximumMessageByteCount else { throw UnixSocketIngressError.messageTooLarge }
+        guard !data.isEmpty else { throw UnixSocketIngressError.malformedMessage }
         do {
             return try JSONDecoder().decode(HookIngressRequest.self, from: data)
         } catch {

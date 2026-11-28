@@ -42,14 +42,14 @@ can be tested in `AgentWatchCoreTests` without launching an application.
   holds it. To create it: Keychain Access → Certificate Assistant → Create a Certificate…, Self
   Signed Root, Code Signing. It need not be trusted, so `security find-identity -v` will not list
   it.
-- **`task verify` rebuilds `dist/` from scratch**, so hooks installed from `dist/AgentWatch.app`
-  point at a bundle that will be replaced. Copy it to `/Applications` and install from the copy.
+- **`task verify` replaces `dist/AgentWatch.app`.** Install hooks from a copy in
+  `/Applications` so they keep pointing at the installed bundle.
 - **A debug copy that installs hooks needs `AGENT_WATCH_HOME_DIR` beside `AGENT_WATCH_SUPPORT_DIR`.**
   It names the home that holds `.claude` and `.codex`. `HOME` cannot do it: Foundation returns the
   account's home whatever `HOME` says, while both agents follow `HOME`. Give the same value to a
   sender you run by hand, or it reports its default folder as another one.
-- **One Agent Watch runs at a time.** Quit an installed copy before running a build:
-  `osascript -e 'quit app "AgentWatch"'`.
+- **`task dev` runs beside the installed app.** Dev has its own bundle identity, settings and
+  socket. Quit the installed app before replacing the copy it is running from.
 - **Every worktree runs the gates of its own branch, so `core.hooksPath` stays unset.** `task setup`
   puts a small dispatcher for each hook into the shared `.git/hooks/`; it runs `.githooks/<hook>` of
   the worktree Git is working in. Claude rewrites `core.hooksPath` when it creates a worktree:

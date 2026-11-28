@@ -48,53 +48,17 @@ extension GitBranchType: Equatable {
     }
 }
 
-/// The table of branch types the app writes and `AgentWatchGit` reads, one for all repositories.
-///
-/// The Rust side reads `~/Library/Application Support/AgentWatch/git-branch-types.json` through
-/// `HOME` and treats an unreadable file as no types; it lowers nothing below the floor of
-/// ADR-0025, whatever the file says.
-public struct GitBranchTypes: Codable, Equatable, Sendable {
-    public static let fileName = "git-branch-types.json"
-    public static let currentVersion = 1
-
-    public var version = currentVersion
-    public var types: [GitBranchType]
-
-    public init(types: [GitBranchType] = []) {
-        self.types = types
+/// Version 1 is read to migrate existing settings into GitProtectionRules.
+enum LegacyGitBranchRules {
+    struct Table: Decodable {
+        let types: [GitBranchType]
     }
+}
 
-    /// A missing file is an empty table. Anything else that cannot be read is an error, so
-    /// the settings page can say so instead of silently showing no types.
-    public static func load(from url: URL) throws -> Self {
-        let data: Data
-        do {
-            data = try Data(contentsOf: url)
-        } catch CocoaError.fileReadNoSuchFile {
-            return Self()
-        }
-        let table = try JSONDecoder().decode(Self.self, from: data)
-        guard table.version == currentVersion else { throw TableError.unknownVersion(table.version) }
-        return table
-    }
-
-    /// Written whole, through a temporary file, so a reader never sees half a table.
-    public func save(to url: URL) throws {
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(self).write(to: url, options: .atomic)
-    }
-
-    /// The first type with a pattern that matches the short branch name.
-    public func matching(_ branch: String) -> GitBranchType? {
-        types.first { type in type.patterns.contains { Self.matches(pattern: $0, name: branch) } }
-    }
-
+enum GitBranchTypes {
     /// `*` matches any run of characters, `/` included; `?` matches one character; everything
     /// else matches itself. Compared by Unicode scalar, as the Rust side compares `char`s.
-    public static func matches(pattern: String, name: String) -> Bool {
+    static func matches(pattern: String, name: String) -> Bool {
         let pattern = Array(pattern.unicodeScalars)
         let name = Array(name.unicodeScalars)
         var p = 0
@@ -118,14 +82,4 @@ public struct GitBranchTypes: Codable, Equatable, Sendable {
         return pattern[p...].allSatisfy { $0 == "*" }
     }
 
-    public enum TableError: LocalizedError, Equatable {
-        case unknownVersion(Int)
-
-        public var errorDescription: String? {
-            switch self {
-            case .unknownVersion(let version):
-                "The branch types file has version \(version), which this Agent Watch cannot read."
-            }
-        }
-    }
 }

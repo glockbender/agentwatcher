@@ -5,7 +5,8 @@
 
 **See which Claude Code or Codex session needs you, without switching between terminals.**
 
-A menu bar app for Apple Silicon Macs with macOS 14 or newer. Alpha: used every day, still changing.
+A menu bar app for Apple Silicon Macs. Alpha: used every day, still changing.
+Runtime checks use the macOS version installed on the development Mac.
 [Download](https://github.com/glockbender/agentwatcher/releases) · [Install](#install) ·
 [What it works with](#what-it-works-with) · [Troubleshooting](TROUBLESHOOTING.md)
 
@@ -254,6 +255,10 @@ Trash. Each proposed action names the folder and explains why it qualifies.
   a `PreToolUse` entry in that profile. App state lives in `~/Library/Application Support/AgentWatch/`.
 - The updater contacts GitHub to check for and download releases. When handling a push, the Git
   tool contacts the project’s configured remote to check its refs and perform an approved change.
+- While a Claude session is working, Agent Watch can ask Claude Code for updated plan limits
+  using the sign-in for its default profile. It does this at most once every 30 minutes when
+  the last reading is stale. The request sends no prompt and counts as a Claude Code session
+  in the organisation’s usage metrics.
 
 Details: [installing into the agents](docs/agent-install.md), [architecture](docs/architecture.md).
 

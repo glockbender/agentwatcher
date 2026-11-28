@@ -38,7 +38,7 @@ final class PreferenceFile {
             directoryURL
             ?? AgentWatchPaths.supportDirectory(fileManager: fileManager)
         fileURL = directory?.appendingPathComponent("settings.json")
-        switch Self.read(fileURL, fileManager: fileManager) {
+        switch Self.read(fileURL) {
         case .none:
             values = [:]
         case let .values(stored):
@@ -151,7 +151,7 @@ final class PreferenceFile {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        keepAsideAFileThatCouldNotBeRead()
+        guard keepAsideAFileThatCouldNotBeRead() else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 
@@ -164,17 +164,26 @@ final class PreferenceFile {
     ///
     /// Fail-open like every other write here: if the file cannot be moved it is left alone
     /// and nothing is written over it, which loses a setting rather than a file.
-    private func keepAsideAFileThatCouldNotBeRead() {
-        guard let unreadableFile else {
-            return
+    private func keepAsideAFileThatCouldNotBeRead() -> Bool {
+        guard let unreadableFile else { return true }
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let kept = unreadableFile.appendingPathExtension("unreadable-\(stamp)-\(UUID().uuidString)")
+        do {
+            try fileManager.moveItem(at: unreadableFile, to: kept)
+            unreadableFileKeptAt = kept
+        } catch {
+            // The owner may have removed the bad file after the first failed write.
+            do {
+                _ = try fileManager.attributesOfItem(atPath: unreadableFile.path)
+                return false
+            } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+                // There is no file left to preserve.
+            } catch {
+                return false
+            }
         }
         self.unreadableFile = nil
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let kept = unreadableFile.appendingPathExtension("unreadable-\(stamp)")
-        guard (try? fileManager.moveItem(at: unreadableFile, to: kept)) != nil else {
-            return
-        }
-        unreadableFileKeptAt = kept
+        return true
     }
 
     /// What was found where the settings live.
@@ -186,13 +195,15 @@ final class PreferenceFile {
         case unreadable
     }
 
-    private static func read(_ fileURL: URL?, fileManager: FileManager) -> StoredValues {
-        guard let fileURL, let data = fileManager.contents(atPath: fileURL.path) else {
+    private static func read(_ fileURL: URL?) -> StoredValues {
+        guard let fileURL else { return .none }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            return .values(try JSONDecoder().decode([String: JSONValue].self, from: data))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return .none
-        }
-        guard let values = try? JSONDecoder().decode([String: JSONValue].self, from: data) else {
+        } catch {
             return .unreadable
         }
-        return .values(values)
     }
 }

@@ -54,6 +54,7 @@ public enum ResourceAttribution {
             let owner = tree.owner(of: process.processID)
             basis.members[process.processID] = ResourceReport.Member(
                 bucket: tree.bucket(of: owner) ?? ProcessTree.unattributedBucket, name: process.name,
+                startedAt: process.startedAt,
                 cpuTime: whole.cpuTime, finishedChildrenCPUTime: process.finishedChildrenCPUTime)
             switch owner {
             case let .session(id, part):
@@ -186,13 +187,14 @@ public enum ResourceAttribution {
             return [:]
         }
         var reaped: [String: TimeInterval] = [:]
-        for (processID, boundary) in previous.rateBasis.boundaries where liveProcesses[processID] == nil {
+        for (processID, boundary) in previous.rateBasis.boundaries {
+            if let live = liveProcesses[processID], live.startedAt == boundary.startedAt { continue }
             reaped[boundary.enclosingBucket, default: 0] += boundary.cpuTime
         }
         var moved: [String: TimeInterval] = [:]
         for (processID, member) in now.members {
             guard let before = previous.rateBasis.members[processID], before.name == member.name,
-                before.bucket != member.bucket
+                before.startedAt == member.startedAt, before.bucket != member.bucket
             else {
                 continue
             }
@@ -318,6 +320,7 @@ final class ProcessTree {
             }
             found[processID] = ResourceReport.Boundary(
                 enclosingBucket: enclosing,
+                startedAt: process.startedAt,
                 cpuTime: subtreeTime(below: processID, bucket: own)
             )
         }

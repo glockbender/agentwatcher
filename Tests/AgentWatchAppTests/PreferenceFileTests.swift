@@ -94,15 +94,57 @@ final class PreferenceFileTests: XCTestCase {
         XCTAssertNil(reopened.number(forKey: "aFlag"), "a stored flag is not a number")
     }
 
-    func testAnUnreadableFileReadsAsEmptyAndIsWrittenOverRatherThanKept() throws {
+    func testFailedBackupPreservesSettingsAndIsRetried() throws {
         let directory = try makeDirectory()
         let fileURL = directory.appendingPathComponent("settings.json")
-        try Data("this is not the file we left".utf8).write(to: fileURL)
-
-        let preferences = PreferenceFile(directoryURL: directory)
-        XCTAssertNil(preferences.string(forKey: "widgetBackground"))
+        let original = Data("invalid JSON".utf8)
+        try original.write(to: fileURL)
+        let files = BackupFileManager()
+        let preferences = PreferenceFile(fileManager: files, directoryURL: directory)
 
         preferences.set("mint", forKey: "widgetBackground")
+
+        XCTAssertNil(preferences.unreadableFileKeptAt)
+        XCTAssertEqual(try Data(contentsOf: fileURL), original)
+
+        files.blocksMove = false
+        preferences.set("graphite", forKey: "widgetBackground")
+
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(preferences.unreadableFileKeptAt)), original)
+        XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "graphite")
+    }
+
+    func testSavingResumesWhenTheUnpreservedFileIsRemoved() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let original = Data("invalid JSON".utf8)
+        try original.write(to: fileURL)
+        let files = BackupFileManager()
+        let preferences = PreferenceFile(fileManager: files, directoryURL: directory)
+
+        preferences.set("mint", forKey: "widgetBackground")
+        XCTAssertEqual(try Data(contentsOf: fileURL), original)
+        try FileManager.default.moveItem(at: fileURL, to: directory.appendingPathComponent("original.json"))
+        preferences.set("graphite", forKey: "widgetBackground")
+
+        XCTAssertNil(preferences.unreadableFileKeptAt)
+        XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "graphite")
+    }
+
+    func testAFileWithoutReadPermissionIsKeptBeforeWriting() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let original = Data(#"{"widgetBackground":"slate"}"#.utf8)
+        try original.write(to: fileURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: fileURL.path)
+        guard (try? Data(contentsOf: fileURL)) == nil else { throw XCTSkip("The runner can read mode 000 files") }
+
+        let preferences = PreferenceFile(directoryURL: directory)
+        preferences.set("mint", forKey: "widgetBackground")
+
+        let kept = try XCTUnwrap(preferences.unreadableFileKeptAt)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: kept.path)
+        XCTAssertEqual(try Data(contentsOf: kept), original)
         XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "mint")
     }
 
@@ -192,5 +234,14 @@ final class PreferenceFileTests: XCTestCase {
             try? FileManager.default.removeItem(at: directory)
         }
         return directory
+    }
+}
+
+private final class BackupFileManager: FileManager, @unchecked Sendable {
+    var blocksMove = true
+
+    override func moveItem(at source: URL, to destination: URL) throws {
+        if blocksMove { throw CocoaError(.fileWriteNoPermission) }
+        try super.moveItem(at: source, to: destination)
     }
 }

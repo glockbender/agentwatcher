@@ -95,6 +95,22 @@ final class AgentHeardStoreTests: XCTestCase {
     /// Fail open, like every other read of a file this app did not just write. A file somebody
     /// edited, or one a full disk truncated, must not stop the app — it costs one sentence in
     /// a menu, and the price of throwing here would be the whole launch.
+    func testMalformedKeysAreSkippedWithoutDiscardingValidRecords() throws {
+        let directory = try makeDirectory()
+        let file = directory.appendingPathComponent("agents-heard.json")
+        let invalid = #"""
+            {"heard":{"":123,"@":124,"@codex":125,"codex@":126,"claude":127,"codex@@garbage":128},
+             "installed":["","@","codex"]}
+            """#
+        try Data(invalid.utf8).write(to: file)
+
+        let store = AgentHeardStore(directoryURL: directory)
+
+        XCTAssertEqual(store.delivery(for: .claude), .arrived)
+        XCTAssertEqual(store.delivery(for: .codex), .nothingSinceInstall)
+        XCTAssertFalse(store.hasHeard(from: .codex))
+    }
+
     func testAFileThatCannotBeUnderstoodReadsAsHavingHeardNothing() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

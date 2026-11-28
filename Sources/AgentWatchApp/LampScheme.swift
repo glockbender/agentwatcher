@@ -119,10 +119,6 @@ struct LampScheme: Equatable {
         styles[phase]?.color = color
     }
 
-    mutating func setMotion(_ motion: SessionLampAppearance.Motion, for phase: SessionPhase) {
-        styles[phase]?.motion = motion
-    }
-
     var isDefault: Bool {
         SessionPhase.allCases.allSatisfy { phase in
             let style = style(for: phase)

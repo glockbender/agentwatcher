@@ -17,17 +17,7 @@ const SHARE: &str = "/Volumes/My Shared Files/aw";
 const TOOL: &str = "/Users/admin/.local/bin/agent-watch-devtool";
 const USAGE: &str = "media vm stand | grant | up [bare] | sync | shoot [step] | run <take> | fetch [take ...] | down | sh <command>";
 const STEPS: &[&str] = &[
-    "setup",
-    "stage",
-    "start",
-    "menu",
-    "order",
-    "rows",
-    "look",
-    "folders",
-    "fullscreen",
-    "icon",
-    "counts",
+    "setup", "stage", "start", "menu", "order", "rows", "look", "folders", "icon", "counts",
 ];
 
 fn io<T>(r: std::io::Result<T>) -> R<T> {
@@ -393,7 +383,7 @@ fn take_args<'a>(name: &'a str, extra: &'a [&'a str]) -> R<Vec<&'a str>> {
     }
     let name = name.strip_prefix("takes/").unwrap_or(name);
     let name = name.strip_suffix(".sh").unwrap_or(name);
-    if !STEPS.contains(&name) || name == "stage" || name == "counts" {
+    if !super::takes::NAMES.contains(&name) {
         return Err(format!("Unknown take: {name}"));
     }
     let mut args = vec!["take", name];
@@ -436,7 +426,7 @@ pub(super) fn run(args: &[String]) -> R {
                     check(&mut media(&m.vm, &["stage", "up"]))?;
                     continue;
                 }
-                if ["order", "rows", "look", "folders", "fullscreen"].contains(&step) {
+                if ["order", "rows", "look", "folders"].contains(&step) {
                     check(&mut media(&m.vm, &["stage", "reset-settings"]))?
                 }
                 let args = if step == "counts" {
@@ -465,6 +455,10 @@ mod tests {
         assert_eq!(
             take_args("./takes/icon.sh", &["counts"]).unwrap(),
             ["take", "icon", "counts"]
+        );
+        assert_eq!(
+            take_args("takes/fullscreen.sh", &[]).unwrap(),
+            ["take", "fullscreen"]
         );
         assert_eq!(
             take_args("aw-media", &["screen"]).unwrap(),

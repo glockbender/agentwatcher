@@ -474,6 +474,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateMenuBarIcon(sessions: shown)
     }
 
+    private var transcriptAccessGeneration = 0
+    private var worktreeLookupGeneration = 0
+    private var worktreeFolderRead: Task<Set<URL>?, Never>?
+
+    private func transcriptAccessChanged() {
+        transcriptAccessGeneration += 1
+        worktreeFolderRead?.cancel()
+    }
+
     /// Who has to be told when a setting changes, written once rather than by every writer:
     /// a writer that forgot one would leave a setting that appears not to work and then fixes
     /// itself minutes later.
@@ -489,6 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusMenu?.refresh()
             supervisor.runMaintenance()
         case .transcriptPollInterval:
+            transcriptAccessChanged()
             supervisor.transcriptSettingsChanged()
             updateProjects(supervisor.sessions)
             statusMenu?.refresh()
@@ -516,9 +526,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             renderWidget()
             statusMenu?.refreshSessions()
         case .agentFolders:
+            transcriptAccessChanged()
+            supervisor.transcriptFoldersChanged()
             updateProjects(supervisor.sessions)
-            // The rows of the Tooling page and the widget's complaint both count folders. The
-            // sessions read the list where they use it, so nothing else needs a poke.
             refreshToolingComplaint()
             if settingsWindow.model.isShowingTooling {
                 settingsWindow.model.tooling.reread()
@@ -656,16 +666,27 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         guard !AgentWatchPaths.isDevelopmentBuild, ingress.isListening else { return nil }
         let observed = supervisor.sessions
         let folders = AgentFolders(home: AgentWatchPaths.homeDirectory(), extra: settings.extraAgentFolders)
-        let readMetadata = supervisor.isReadingTranscripts
-        let paths = await Task.detached(priority: .utility) {
+        let readMetadata = settings.transcriptPollInterval != nil
+        let generation = transcriptAccessGeneration
+        worktreeLookupGeneration += 1
+        let lookup = worktreeLookupGeneration
+        worktreeFolderRead?.cancel()
+        let worker = Task.detached(priority: .utility) {
             ProjectSessionLookup(folders: folders, transcriptFiles: readMetadata ? .live : nil)
                 .openWorkingFolders(of: observed)
-        }.value
-        guard let paths else { return nil }
+        }
+        worktreeFolderRead = worker
+        let paths = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        if worktreeLookupGeneration == lookup { worktreeFolderRead = nil }
+        guard !worker.isCancelled, let paths else { return nil }
         let reading = WorktreeSessionReading(folders: paths) { [weak self] in
             guard let self else { return false }
             return self.ingress.isListening && self.supervisor.sessions == observed
-                && self.supervisor.isReadingTranscripts == readMetadata
+                && self.transcriptAccessGeneration == generation
         }
         return reading.isCurrent() ? reading : nil
     }

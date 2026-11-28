@@ -1,5 +1,6 @@
 //! README recordings share a Swift screen driver and a disposable demo stage.
 mod cut;
+pub(crate) use cut::check_readme_assets;
 mod first_start;
 mod frames;
 mod recording;

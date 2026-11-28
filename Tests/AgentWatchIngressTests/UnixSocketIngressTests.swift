@@ -646,13 +646,46 @@ final class UnixSocketIngressTests: XCTestCase {
         XCTAssertEqual(try failure(sending: Data("not json at all\n".utf8), to: socketPath), .messageDecodingFailed)
         // A peer that connects and says nothing at all before hanging up.
         XCTAssertEqual(try failure(sending: Data(), to: socketPath), .malformedMessage)
-        // Bulk with no line ending in it. Measured rather than assumed: what answers is the
-        // read deadline, not the size cap — a megabyte of nonsense takes longer than 200 ms
-        // to accumulate, so the reader gives up before the guard on `count` is ever reached.
-        // The cap is the backstop behind the deadline, not the thing doing the work, and a
-        // test asserting otherwise would describe a path this listener does not take.
+    }
+
+    func testRejectsAnOversizeMessageBeforeItsReadDeadline() throws {
+        let directoryURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let oversize = Data(repeating: 0x41, count: UnixSocketIngress.maximumMessageByteCount + 1)
-        XCTAssertEqual(try failure(sending: oversize, to: socketPath), .readTimedOut)
+        XCTAssertEqual(try failure(sending: oversize, to: socketPath, timeout: 5_000), .messageTooLarge)
+        XCTAssertEqual(try failure(sending: oversize + Data([10]), to: socketPath, timeout: 5_000), .messageTooLarge)
+    }
+
+    func testRestartWhileAnOldConnectionIsOpenReceivesOnlyTheNewRequest() throws {
+        let directoryURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
+        let results = IngressResults()
+        let received = expectation(description: "the new listener received a message")
+        let reading = expectation(description: "the old listener began reading")
+        reading.assertForOverFulfill = false
+        let ingress = UnixSocketIngress(
+            socketPath: socketPath, readTimeoutMilliseconds: 5_000,
+            connectionStarted: { reading.fulfill() }
+        ) { result in
+            results.append(result)
+            received.fulfill()
+        }
+        try ingress.start()
+        defer { ingress.stop() }
+        let old = try openConnection(to: socketPath)
+        defer { close(old) }
+        wait(for: [reading], timeout: 5)
+
+        ingress.stop()
+        try ingress.start()
+        _ = shutdown(old, SHUT_WR)
+        let newRequest = request(named: "SessionStart")
+        try send(newRequest, to: socketPath)
+
+        wait(for: [received], timeout: 5)
+        XCTAssertEqual(results.snapshot(), [.success(newRequest)])
     }
 
     /// The socket path is a name in a folder the app does not own outright. Finding a regular
@@ -746,10 +779,12 @@ final class UnixSocketIngressTests: XCTestCase {
     }
 
     /// Sends bytes on a fresh listener and answers with the one failure they produced.
-    private func failure(sending bytes: Data, to socketPath: String) throws -> UnixSocketIngressError? {
+    private func failure(
+        sending bytes: Data, to socketPath: String, timeout: Int32 = 200
+    ) throws -> UnixSocketIngressError? {
         let results = IngressResults()
         let received = expectation(description: "a refusal")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: timeout) { result in
             results.append(result)
             received.fulfill()
         }
@@ -777,7 +812,7 @@ final class UnixSocketIngressTests: XCTestCase {
         }
         _ = shutdown(descriptor, SHUT_WR)
 
-        wait(for: [received], timeout: 2)
+        wait(for: [received], timeout: 6)
         guard case let .failure(error)? = results.snapshot().first else {
             return nil
         }

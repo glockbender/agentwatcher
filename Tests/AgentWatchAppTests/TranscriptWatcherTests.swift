@@ -697,6 +697,107 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertNil(inbox.first?.fault, "a warning left by a reader that has stopped is a claim about nobody")
     }
 
+    func testAQueuedTimerCannotReadAfterSwitchingOff() throws {
+        try write(toolResult(id: "old"))
+        let settings = try makeSettings()
+        let watcher = makeWatcher(settings: settings)
+        watcher.update(sessions: [working()])
+
+        settings.setTranscriptPollInterval(nil)
+        watcher.settingsChanged()
+        watcher.update(sessions: [working()])
+        watcher.timerFired()
+
+        XCTAssertNil(watcher.readTask)
+        XCTAssertNil(watcher.transcriptURL(forSessionWithID: working().id))
+    }
+
+    func testAReadFromBeforeSwitchingOffCannotUpdateTheSameRowWhenReenabled() async throws {
+        try write(toolResult(id: "old"))
+        let settings = try makeSettings()
+        let watcher = makeWatcher(settings: settings)
+        watcher.update(sessions: [working()])
+        _ = try await poll(watcher)
+        try append(toolResult(id: "late"))
+
+        watcher.poll()
+        let oldRead = try XCTUnwrap(watcher.readTask)
+        settings.setTranscriptPollInterval(nil)
+        watcher.settingsChanged()
+        settings.setTranscriptPollInterval(3)
+        watcher.settingsChanged()
+        inbox = []
+        await oldRead.value
+
+        XCTAssertNil(watcher.transcriptURL(forSessionWithID: working().id))
+        XCTAssertTrue(inbox.isEmpty)
+        _ = try await poll(watcher)
+        XCTAssertEqual(
+            watcher.transcriptURL(forSessionWithID: working().id)?.resolvingSymlinksInPath(),
+            transcriptURL.resolvingSymlinksInPath())
+    }
+
+    func testChangingProfilesRetriesACancelledCatchUpForAnIdleRow() async throws {
+        try write(toolResult(id: "old"))
+        let watcher = try makeWatcher()
+        let row = restored()
+        watcher.update(sessions: [row])
+        XCTAssertEqual(watcher.catchUp(sessions: [row]), [row.id])
+        let oldRead = try XCTUnwrap(watcher.readTask)
+
+        watcher.foldersChanged()
+        await oldRead.value
+        let retry = try XCTUnwrap(watcher.readTask)
+        await retry.value
+
+        XCTAssertNotNil(watcher.transcriptURL(forSessionWithID: row.id))
+        XCTAssertEqual(inbox.first?.sessionID, row.id)
+        XCTAssertNotNil(inbox.first?.newestRecordAt)
+        XCTAssertFalse(watcher.isPolling)
+    }
+
+    func testChangingProfilesRearmsACancelledFinalCodexRead() async throws {
+        try writeCodex([Self.codexOpening])
+        let watcher = try makeWatcher()
+        watcher.update(sessions: [workingCodex()])
+        _ = try await poll(watcher)
+
+        var stopped = workingCodex()
+        stopped.phase = .completed
+        watcher.update(sessions: [stopped])
+        watcher.poll()
+        let oldRead = try XCTUnwrap(watcher.readTask)
+        watcher.foldersChanged()
+        await oldRead.value
+
+        XCTAssertNotNil(watcher.nextReadAt)
+        _ = try await poll(watcher)
+        XCTAssertNil(watcher.nextReadAt)
+    }
+
+    func testRemovingFolderInvalidatesItsLocatedFile() async throws {
+        let extra = TranscriptLocator.defaultRoot(for: .claude, home: home)
+            .appendingPathComponent("nested-profile", isDirectory: true)
+        let project = extra.appendingPathComponent("projects/project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let file = project.appendingPathComponent(transcriptURL.lastPathComponent)
+        try Data((toolResult(id: "old") + "\n").utf8).write(to: file)
+        var folders = [AgentSource.claude: [extra.path]]
+        let watcher = makeWatcher(settings: try makeSettings(), currentFolders: { folders })
+        watcher.update(sessions: [working()])
+        _ = try await poll(watcher)
+        XCTAssertEqual(
+            watcher.transcriptURL(forSessionWithID: working().id)?.resolvingSymlinksInPath(),
+            file.resolvingSymlinksInPath())
+
+        folders = [:]
+        watcher.foldersChanged()
+
+        XCTAssertNil(watcher.transcriptURL(forSessionWithID: working().id))
+        _ = try await poll(watcher)
+        XCTAssertNil(watcher.transcriptURL(forSessionWithID: working().id))
+    }
+
     // MARK: - Helpers
 
     private func makeSettings() throws -> WidgetSettingsStore {
@@ -977,12 +1078,10 @@ final class TranscriptWatcherTests: XCTestCase {
         sessions: [SessionSnapshot],
         waits: [String: SessionHistory.RememberedWait] = [:]
     ) async throws -> [TranscriptUpdate] {
-        let reported = expectation(description: "the catch-up reported back")
-        arrival = reported
         inbox = []
         watcher.catchUp(sessions: sessions, waits: waits)
-        await fulfillment(of: [reported], timeout: 2)
-        arrival = nil
+        let reading = try XCTUnwrap(watcher.readTask)
+        await reading.value
         return inbox
     }
 
@@ -992,12 +1091,13 @@ final class TranscriptWatcherTests: XCTestCase {
 
     private func makeWatcher(
         settings: WidgetSettingsStore,
-        extraAgentFolders: [AgentSource: [String]] = [:]
+        extraAgentFolders: [AgentSource: [String]] = [:],
+        currentFolders: (() -> [AgentSource: [String]])? = nil
     ) -> TranscriptWatcher {
         let watcher = TranscriptWatcher(
             settings: settings,
             home: home,
-            extraAgentFolders: { extraAgentFolders },
+            extraAgentFolders: currentFolders ?? { extraAgentFolders },
             now: { [weak self] in self?.clock ?? Date() },
             onUpdates: { [weak self] updates in
                 self?.inbox = updates

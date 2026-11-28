@@ -40,13 +40,31 @@ public enum WorktreeCacheCleanup {
         var errorDescription: String? { text }
     }
 
+    struct ScanEvidence {
+        fileprivate let tree: URL
+        fileprivate let common: URL
+        fileprivate let treeID: CacheFileID
+        fileprivate let commonID: CacheFileID
+        fileprivate let records: [WorktreeDiskScanner.Record]
+    }
+
     public static func assess(
         repository: URL, worktree: URL, folder: URL, activeFolders: Set<URL>, deadline: Date
     ) -> WorktreeCacheAssessment {
+        assess(folder: folder, in: worktree, deadline: deadline) {
+            try scanEvidence(
+                repository: repository, worktree: worktree, activeFolders: activeFolders, deadline: deadline
+            ) {
+                try openFileIDs(deadline: deadline)
+            }
+        }
+    }
+
+    static func assess(
+        folder: URL, in tree: URL, deadline: Date, evidence: () throws -> ScanEvidence
+    ) -> WorktreeCacheAssessment {
         do {
-            let candidate = try inspect(
-                repository: repository, worktree: worktree, folder: folder, activeFolders: activeFolders,
-                deadline: deadline)
+            let candidate = try inspect(folder: folder, in: tree, deadline: deadline, evidence: evidence)
             return WorktreeCacheAssessment(
                 reason:
                     "The cache tag identifies rebuildable data. Git has no files here, the working copy is clean, and no use by your processes or monitored sessions was found.",
@@ -59,9 +77,15 @@ public enum WorktreeCacheCleanup {
     /// A volume-relative object path keeps Foundation from trashing a replacement with the same name.
     /// The caller passes this URL directly to trashItem, immediately after the person's confirmation.
     public static func verifiedTrashURL(_ candidate: WorktreeCacheCandidate, activeFolders: Set<URL>) throws -> URL {
-        let current = try inspect(
-            repository: candidate.repository, worktree: candidate.worktree, folder: candidate.folder,
-            activeFolders: activeFolders, deadline: Date().addingTimeInterval(30))
+        let deadline = Date().addingTimeInterval(30)
+        let current = try inspect(folder: candidate.folder, in: candidate.worktree, deadline: deadline) {
+            try scanEvidence(
+                repository: candidate.repository, worktree: candidate.worktree, activeFolders: activeFolders,
+                deadline: deadline
+            ) {
+                try openFileIDs(deadline: deadline)
+            }
+        }
         guard current == candidate else {
             throw Refusal("The folder or its contents changed since the scan. Scan again before moving it.")
         }
@@ -73,22 +97,13 @@ public enum WorktreeCacheCleanup {
         return object
     }
 
-    private static func inspect(
-        repository: URL, worktree: URL, folder: URL, activeFolders: Set<URL>, deadline: Date
-    ) throws -> WorktreeCacheCandidate {
+    static func scanEvidence(
+        repository: URL, worktree: URL, activeFolders: Set<URL>, deadline: Date,
+        openFiles: () throws -> Set<OpenFileID>
+    ) throws -> ScanEvidence {
         let tree = worktree.resolvingSymlinksInPath().standardizedFileURL
         let common = repository.resolvingSymlinksInPath().standardizedFileURL
-        let name = folder.lastPathComponent
-        guard WorktreeDiskScanner.buildFolderNames.contains(name),
-            samePath(folder.deletingLastPathComponent(), tree)
-        else { throw Refusal("Only a build folder directly inside this working copy can be moved.") }
-        let cache = tree.appendingPathComponent(name, isDirectory: true)
-        let cacheInfo = try info(cache)
-        let treeInfo = try info(tree)
-        guard cacheInfo.st_mode & S_IFMT == S_IFDIR, cacheInfo.st_dev == treeInfo.st_dev else {
-            throw Refusal("This path is a link, mount point, or inaccessible folder.")
-        }
-        try readCacheTag(in: cache)
+        let treeID = CacheFileID(try info(tree))
         if activeFolders.contains(where: { contains(tree, $0.resolvingSymlinksInPath().standardizedFileURL) }) {
             throw Refusal("A monitored session is using this working copy.")
         }
@@ -106,7 +121,6 @@ public enum WorktreeCacheCleanup {
         guard try samePath(gitPath(["rev-parse", "--show-toplevel"]), tree),
             try samePath(gitPath(["rev-parse", "--path-format=absolute", "--git-common-dir"]), common)
         else { throw Refusal("This working copy no longer belongs to the selected repository.") }
-        let treeID = CacheFileID(treeInfo)
         let commonID = CacheFileID(try info(common))
         let list = try git(["worktree", "list", "--porcelain", "-z"])
         guard list.status == 0 else { throw Refusal("Could not verify registered working copies.") }
@@ -114,10 +128,7 @@ public enum WorktreeCacheCleanup {
         guard let registration = records.first(where: { samePath(URL(fileURLWithPath: $0.path), tree) }),
             !registration.locked, !registration.prunable, !registration.bare
         else { throw Refusal("Git marks this working copy as locked, missing, or unavailable.") }
-        if records.contains(where: { contains(cache, URL(fileURLWithPath: $0.path).standardizedFileURL) }) {
-            throw Refusal("A linked working copy is registered inside this folder.")
-        }
-        let openFiles = try openFileIDs(deadline: deadline)
+        let openFiles = try openFiles()
         let boundaries = WorktreeDiskScanner.measurementBoundaries(records: records, common: common)
         _ = try WorktreeDiskScanner.measuredBytes(tree, boundaries: boundaries, deadline: deadline) { item in
             if openFiles.contains(OpenFileID(device: item.st_dev, inode: item.st_ino)) {
@@ -132,6 +143,34 @@ public enum WorktreeCacheCleanup {
         for marker in WorktreeDiskScanner.operationMarkers where try exists(admin.appendingPathComponent(marker)) {
             throw Refusal("Git has an unfinished operation or lock here (\(marker)).")
         }
+        guard try WorktreeDiskScanner.workingChanges(in: tree, deadline: deadline).isClean else {
+            throw Refusal(
+                "The working copy has uncommitted changes. Keep the cache until those changes are accounted for.")
+        }
+        return ScanEvidence(tree: tree, common: common, treeID: treeID, commonID: commonID, records: records)
+    }
+
+    private static func inspect(
+        folder: URL, in worktree: URL, deadline: Date, evidence: () throws -> ScanEvidence
+    ) throws -> WorktreeCacheCandidate {
+        let tree = worktree.resolvingSymlinksInPath().standardizedFileURL
+        let name = folder.lastPathComponent
+        guard WorktreeDiskScanner.buildFolderNames.contains(name), samePath(folder.deletingLastPathComponent(), tree)
+        else { throw Refusal("Only a build folder directly inside this working copy can be moved.") }
+        let cache = tree.appendingPathComponent(name, isDirectory: true)
+        let cacheInfo = try info(cache)
+        guard cacheInfo.st_mode & S_IFMT == S_IFDIR, cacheInfo.st_dev == (try info(tree)).st_dev else {
+            throw Refusal("This path is a link, mount point, or inaccessible folder.")
+        }
+        try readCacheTag(in: cache)
+        let snapshot = try evidence()
+        guard snapshot.tree == tree,
+            !snapshot.records.contains(where: { contains(cache, URL(fileURLWithPath: $0.path).standardizedFileURL) })
+        else { throw Refusal("A linked working copy is registered inside this folder.") }
+
+        func git(_ args: [String]) throws -> GitCommand.Result {
+            try GitCommand.run(args, in: tree, timeout: min(10, try remaining(deadline)))
+        }
         let index = try git(["ls-files", "--cached", "-z", "--", name])
         let head = try git(["ls-tree", "-z", "HEAD", "--", name])
         let ignored = try git(["check-ignore", "--quiet", "--", name])
@@ -141,16 +180,13 @@ public enum WorktreeCacheCleanup {
         guard index.output.isEmpty, head.output.isEmpty else {
             throw Refusal("The index or current commit contains files in this folder.")
         }
-        guard try WorktreeDiskScanner.workingChanges(in: tree, deadline: deadline).isClean else {
-            throw Refusal(
-                "The working copy has uncommitted changes. Keep the cache until those changes are accounted for.")
-        }
         let fingerprint = try contentsFingerprint(cache, device: cacheInfo.st_dev, deadline: deadline)
-        guard CacheFileID(try info(cache)) == CacheFileID(cacheInfo), CacheFileID(try info(tree)) == treeID,
-            CacheFileID(try info(common)) == commonID
+        guard CacheFileID(try info(cache)) == CacheFileID(cacheInfo), CacheFileID(try info(tree)) == snapshot.treeID,
+            CacheFileID(try info(snapshot.common)) == snapshot.commonID
         else { throw Refusal("The working copy changed during inspection.") }
         return WorktreeCacheCandidate(
-            repository: common, worktree: tree, folder: cache, treeID: treeID, repositoryID: commonID,
+            repository: snapshot.common, worktree: tree, folder: cache, treeID: snapshot.treeID,
+            repositoryID: snapshot.commonID,
             folderID: CacheFileID(cacheInfo), fingerprint: fingerprint)
     }
 
@@ -217,7 +253,7 @@ public enum WorktreeCacheCleanup {
 
     // lsof prints only numeric identities and object types. Comparing identities also
     // catches a file held open through a hard link or an alternate mount path.
-    private static func openFileIDs(deadline: Date) throws -> Set<OpenFileID> {
+    static func openFileIDs(deadline: Date) throws -> Set<OpenFileID> {
         try openFileIDs(attempts: 3) {
             let result = try BoundedCommand.run(
                 executable: URL(fileURLWithPath: "/usr/sbin/lsof"),

@@ -164,7 +164,7 @@ final class ToolingInstaller {
     private func codexHookState(in folder: URL, delivery: HookDelivery) -> ToolingInstallationState {
         let document: JSONValue?
         do {
-            document = try read(codexHooksURL(in: folder))
+            document = try readCodexHooks(codexHooksURL(in: folder))
         } catch {
             return .unreadable
         }
@@ -202,7 +202,7 @@ final class ToolingInstaller {
         let lock = try AgentProfileLock(folder)
         defer { withExtendedLifetime(lock) {} }
         let url = codexHooksURL(in: folder)
-        let existing = try read(url) ?? .object([:])
+        let existing = try readCodexHooks(url) ?? .object([:])
         let changed = change(existing)
         guard changed != existing else {
             return
@@ -222,11 +222,25 @@ final class ToolingInstaller {
     /// emptiness over the rest of it. One trailing comma in `settings.json` cost the model,
     /// the permissions and every MCP server it named.
     private func read(_ url: URL) throws -> JSONValue? {
-        guard let data = try? Data(contentsOf: url) else {
+        do {
+            let data = try Data(contentsOf: url)
+            return try JSONDecoder().decode(JSONValue.self, from: data)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return nil
-        }
-        guard let document = try? JSONDecoder().decode(JSONValue.self, from: data) else {
+        } catch {
             throw ToolingInstallerError.unreadable(url)
+        }
+    }
+
+    private func readCodexHooks(_ url: URL) throws -> JSONValue? {
+        guard let document = try read(url) else { return nil }
+        guard case let .object(root) = document else { throw ToolingInstallerError.unreadable(url) }
+        if let hooks = root["hooks"] {
+            guard case let .object(events) = hooks else { throw ToolingInstallerError.unreadable(url) }
+            for event in ToolingHooks.hooks(for: .codex) {
+                guard let groups = events[event] else { continue }
+                guard case .array = groups else { throw ToolingInstallerError.unreadable(url) }
+            }
         }
         return document
     }

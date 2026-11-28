@@ -43,7 +43,7 @@ public struct GitProtectionRules: Codable, Equatable, Sendable {
         }
     }
 
-    public static let fileName = GitBranchTypes.fileName
+    public static let fileName = "git-branch-types.json"
     private static let maxBytes = 1024 * 1024
     private let version: Int
     public var enabled: Bool
@@ -101,7 +101,7 @@ public struct GitProtectionRules: Codable, Equatable, Sendable {
         let decoder = JSONDecoder()
         switch try decoder.decode(Version.self, from: data).version {
         case 1:
-            let old = try decoder.decode(GitBranchTypes.self, from: data)
+            let old = try decoder.decode(LegacyGitBranchRules.Table.self, from: data)
             var rules = Self()
             rules.global.forcePush = old.types
             // The editor uses the rule ID to locate changes. Each operation owns its copy.
@@ -110,7 +110,7 @@ public struct GitProtectionRules: Codable, Equatable, Sendable {
         case 2:
             return try decoder.decode(Self.self, from: data)
         case let version:
-            throw GitBranchTypes.TableError.unknownVersion(version)
+            throw Failure.unknownVersion(version)
         }
     }
 
@@ -170,8 +170,15 @@ public struct GitProtectionRules: Codable, Equatable, Sendable {
 
     private enum Failure: LocalizedError {
         case tooLarge
+        case unknownVersion(Int)
 
-        var errorDescription: String? { "The Git protection rules file is too large (maximum 1 MB)." }
+        var errorDescription: String? {
+            switch self {
+            case .tooLarge: "The Git protection rules file is too large (maximum 1 MB)."
+            case let .unknownVersion(version):
+                "The branch rules file has version \(version), which this Agent Watch cannot read."
+            }
+        }
     }
 }
 

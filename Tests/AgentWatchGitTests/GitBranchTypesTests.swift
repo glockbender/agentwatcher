@@ -38,30 +38,14 @@ final class GitBranchTypesTests: XCTestCase {
         }
     }
 
-    func testTheAppWritesTheTableTheRustSideReads() throws {
-        let table = GitBranchTypes(types: [
-            GitBranchType(name: "Features", patterns: ["feature/*", "fix/*"], level: .click),
-            GitBranchType(name: "Releases", patterns: ["release/*", "hotfix/*"], level: .name),
-            GitBranchType(name: "Agent drafts", patterns: ["agent/*", "tmp/*"], level: .none),
-            GitBranchType(name: "Archive", patterns: ["archive/*"], level: .forbid),
-        ])
-        let url = try scratch().appendingPathComponent("AgentWatch/\(GitBranchTypes.fileName)")
-        try table.save(to: url)
-        let written = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary
-        let expected = try JSONSerialization.jsonObject(with: fixture("branch-types.json")) as? NSDictionary
-        XCTAssertEqual(written, expected)
-        XCTAssertEqual(try GitBranchTypes.load(from: url), table)
-    }
-
-    func testTheFirstMatchingTypeWins() {
-        let table = GitBranchTypes(types: [
+    func testTheFirstMatchingRuleWins() {
+        var rules = GitProtectionRules()
+        rules.global[.delete] = [
             GitBranchType(name: "Drafts", patterns: ["agent/*"], level: .none),
-            GitBranchType(name: "Everything", patterns: ["*"], level: .forbid),
-            GitBranchType(name: "Late", patterns: ["agent/x"], level: .name),
-        ])
-        XCTAssertEqual(table.matching("agent/x")?.name, "Drafts")
-        XCTAssertEqual(table.matching("feature/y")?.name, "Everything")
-        XCTAssertNil(GitBranchTypes().matching("feature/y"))
+            GitBranchType(name: "Locked", patterns: ["*"], level: .forbid),
+        ]
+        XCTAssertEqual(rules.level(for: .delete, branch: "agent/x", repository: nil).source, "Drafts")
+        XCTAssertEqual(rules.level(for: .delete, branch: "feature/y", repository: nil).source, "Locked")
     }
 
     func testLevelsAreOrderedWeakestFirst() {
@@ -69,16 +53,12 @@ final class GitBranchTypesTests: XCTestCase {
         XCTAssertEqual(max(GitCheckLevel.none, .name), .name)
     }
 
-    func testAMissingFileIsAnEmptyTableAndABrokenOneIsAnError() throws {
-        let folder = try scratch()
-        let missing = folder.appendingPathComponent(GitBranchTypes.fileName)
-        XCTAssertEqual(try GitBranchTypes.load(from: missing), GitBranchTypes())
-        try Data("{".utf8).write(to: missing)
-        XCTAssertThrowsError(try GitBranchTypes.load(from: missing))
-        try Data(#"{"version":2,"types":[]}"#.utf8).write(to: missing)
-        XCTAssertThrowsError(try GitBranchTypes.load(from: missing)) { error in
-            XCTAssertEqual(error as? GitBranchTypes.TableError, .unknownVersion(2))
-        }
+    func testBrokenAndUnknownVersionFilesAreRejected() throws {
+        let file = try scratch().appendingPathComponent(GitProtectionRules.fileName)
+        try Data("{".utf8).write(to: file)
+        XCTAssertThrowsError(try GitProtectionRules.load(from: file))
+        try Data(#"{"version":3,"types":[]}"#.utf8).write(to: file)
+        XCTAssertThrowsError(try GitProtectionRules.load(from: file))
     }
 
     func testV1RulesCarryOverToBothOperationsAndCanBeEditedIndependently() throws {
@@ -114,23 +94,6 @@ final class GitBranchTypesTests: XCTestCase {
         let written = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary
         let expected = try JSONSerialization.jsonObject(with: fixture("branch-rules-v2.json")) as? NSDictionary
         XCTAssertEqual(written, expected)
-    }
-
-    func testThePreviewAppliesTheFloorToTheType() {
-        let table = GitBranchTypes(types: [
-            GitBranchType(name: "Drafts", patterns: ["agent/*", "main"], level: .none),
-            GitBranchType(name: "Locked", patterns: ["locked/*"], level: .forbid),
-        ])
-        XCTAssertEqual(GitDeletionPreview.builtIn.deletionLevel(in: table, branch: "main").level, .name)
-        XCTAssertEqual(GitDeletionPreview.projectRule.deletionLevel(in: table, branch: "agent/x").level, .name)
-        XCTAssertEqual(GitDeletionPreview.includedRule.deletionLevel(in: table, branch: "agent/x").level, .name)
-        let draft = GitDeletionPreview.dependsOnRemote.deletionLevel(in: table, branch: "agent/x")
-        XCTAssertEqual(draft.level, .none)
-        XCTAssertEqual(draft.type, "Drafts")
-        XCTAssertEqual(GitDeletionPreview.builtIn.deletionLevel(in: table, branch: "locked/x").level, .forbid)
-        let plain = GitDeletionPreview.dependsOnRemote.deletionLevel(in: table, branch: "feature/x")
-        XCTAssertEqual(plain.level, .click)
-        XCTAssertNil(plain.type)
     }
 
     func testEditedDefaultsRoundTripAndOnlyChangeTheirOwnOperations() throws {

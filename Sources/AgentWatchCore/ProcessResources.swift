@@ -21,6 +21,7 @@ public struct SessionMarker: Hashable, Sendable {
 public struct SampledProcess: Equatable, Sendable {
     public let processID: Int32
     public let parentProcessID: Int32
+    public let startedAt: UInt64?
     /// The executable's file name, never its path: what a helper is called (`plata-mcp`).
     public let name: String
     /// Bytes, as Activity Monitor's «Memory» column counts them: the process's own memory,
@@ -44,6 +45,7 @@ public struct SampledProcess: Equatable, Sendable {
         processID: Int32,
         parentProcessID: Int32,
         name: String,
+        startedAt: UInt64? = nil,
         footprint: UInt64 = 0,
         resident: UInt64 = 0,
         cpuTime: TimeInterval = 0,
@@ -54,6 +56,7 @@ public struct SampledProcess: Equatable, Sendable {
         self.processID = processID
         self.parentProcessID = parentProcessID
         self.name = name
+        self.startedAt = startedAt
         self.footprint = footprint
         self.resident = resident
         self.cpuTime = cpuTime
@@ -326,8 +329,8 @@ public struct ResourceReport: Equatable, Sendable {
 
     struct Member: Equatable, Sendable {
         let bucket: String
-        /// The process's name: a number reused by another program is not the same process.
         let name: String
+        let startedAt: UInt64?
         let cpuTime: TimeInterval
         /// The part of `cpuTime` that came from children it reaped. What it reaps in the interval
         /// it changes bucket was done in the old one.
@@ -336,6 +339,7 @@ public struct ResourceReport: Equatable, Sendable {
 
     struct Boundary: Equatable, Sendable {
         let enclosingBucket: String
+        let startedAt: UInt64?
         let cpuTime: TimeInterval
     }
 }

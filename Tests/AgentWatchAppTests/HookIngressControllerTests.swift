@@ -144,6 +144,37 @@ final class HookIngressControllerTests: XCTestCase {
         XCTAssertEqual(revealed, 1)
     }
 
+    func testAQueuedCallbackFromTheOldListenerIsDiscardedOnRestart() async throws {
+        let address = URL(fileURLWithPath: "/private/tmp/aw-\(UUID().uuidString).sock")
+        var callbacks: [UnixSocketIngress.Handler] = []
+        var requests: [HookIngressRequest] = []
+        let controller = HookIngressController(
+            socketURL: { address },
+            ingest: { request in
+                requests.append(request)
+                return nil
+            },
+            reveal: { XCTFail("An old listener must not reveal the app") },
+            log: { _ in },
+            makeListener: { path, callback in
+                callbacks.append(callback)
+                return UnixSocketIngress(socketPath: path, handler: callback)
+            })
+        controller.start()
+        defer { controller.stop() }
+        try XCTUnwrap(callbacks.first)(.success(LocalAgentWatchControl.revealExistingInstanceRequest()))
+        controller.stop()
+        controller.start()
+        XCTAssertEqual(callbacks.count, 2)
+        let request = hookRequest()
+        try XCTUnwrap(callbacks.last)(.success(request))
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        XCTAssertEqual(requests, [request])
+    }
+
     private func makeController(
         ingest: @escaping (HookIngressRequest) -> EventEnvelope?,
         reveal: @escaping () -> Void = {},

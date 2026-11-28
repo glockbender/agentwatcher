@@ -102,6 +102,22 @@ final class DiscoveredProcessTests: XCTestCase {
         XCTAssertEqual(engine.snapshots.count, 2)
     }
 
+    func testAnUnsupportedEventLeavesTheDiscoveredRowIntact() {
+        var engine = SessionStateEngine()
+        engine.reconcileDiscoveredProcesses([process(id: 501, startedAt: now - 900)])
+        let before = engine.snapshots
+        let event = EventEnvelope(
+            schemaVersion: EventEnvelope.currentSchemaVersion + 1,
+            source: .claude,
+            sessionID: "abc",
+            observedAt: now,
+            kind: .sessionStarted,
+            agentProcessID: 501)
+
+        XCTAssertThrowsError(try engine.receive(event))
+        XCTAssertEqual(engine.snapshots, before)
+    }
+
     /// A process a hook once named is not an anonymous process any more. The row it makes is
     /// the session itself — which is what lets the row be asked the questions a session can
     /// answer, starting with which file it writes and therefore what it is called.

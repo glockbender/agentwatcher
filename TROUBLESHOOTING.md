@@ -239,16 +239,16 @@ and links to the [request for a supported event](https://github.com/openai/codex
 captured through a conditional DevTools breakpoint: 2026-11-25, on the newer version.
 Database and OpenTelemetry export were not retested on the newer version.
 
-## The agent says a Git push is "forbidden by branch type"
+## The agent says a Git push is "forbidden by branch rule"
 
-**Why:** A branch type in `Settings… → Git Protection → Branch types` has the level `Forbid`, and
-the branch matched its pattern first. Agent Watch refuses a force push or a remote deletion of such
-a branch without a window, both in the Git hook and in `AgentWatchGit push`. Types are checked from
-the top, so a broad pattern such as `*` above a narrower one takes the branch first.
+**Why:** The effective rule in **Settings… → Git Protection → Branch rules** is **Block**.
+Each operation has its own rules for push, force push and remote deletion. The first matching
+pattern applies, with protected-branch defaults and any stricter repository rule also considered.
+A blocked operation is refused before a confirmation window opens.
 
-**What to do:** Run the command yourself in a terminal; the refusal names the branch and the type,
-and `AgentWatchGit push` also returns the command. To let the agent do it, choose another level for
-the type or move a narrower type above it.
+**What to do:** Select the operation and open **Preview a Branch**. Enter the branch and choose
+its repository to see which rule applies. You can run the operation yourself in a terminal or
+change the applicable rule and retry.
 
 **Checked on:** not recorded. Tests with local repositories cover the hook and `AgentWatchGit
 push`; a live Claude Code or Codex session has not been tried yet.
