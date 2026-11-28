@@ -3,7 +3,7 @@
 
 use super::commands::{basename, command_index, git_subcommand};
 use super::shell::Parsed;
-use crate::levels::{self, BranchRules, BranchTypes, Level};
+use crate::levels::{self, BranchRules, BranchTypes, Level, Operation};
 use crate::process::{self, Cancellation, Output};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -117,11 +117,9 @@ impl Repository<'_> {
         Ok("origin".into())
     }
 
-    /// The branch a push of a local name updates. Without `:<dst>` Git updates the source's
-    /// own full ref, so the name must resolve to exactly `refs/heads/<name>`: `heads/trunk`
-    /// resolving to `refs/heads/trunk` is refused, because the floor would be asked about
-    /// another branch than the one pushed.
-    fn local_branch(&self, name: &str) -> Result<Option<String>, String> {
+    /// Without `:<dst>` Git updates the source's own full ref. Resolve only an exact
+    /// branch or tag name, or HEAD when it is unambiguous.
+    fn local_ref(&self, name: &str, namespace: &str) -> Result<Option<String>, String> {
         // `rev-parse` reads `@` as HEAD, while `git push` first looks for a ref named `@`.
         if name == "@" || (name != "HEAD" && !plain(name)) {
             return Ok(None);
@@ -143,30 +141,64 @@ impl Repository<'_> {
         }
         let output = self.query(&["rev-parse", "--symbolic-full-name", name])?;
         let full = output.stdout.trim();
-        let Some(branch) = full.strip_prefix("refs/heads/") else {
+        let Some(reference) = full.strip_prefix(namespace) else {
             return Ok(None);
         };
-        let exact = name == "HEAD" || name == full || name == branch;
-        Ok((output.status.success() && exact && plain(branch)).then(|| branch.to_owned()))
+        let exact = name == "HEAD" || name == full || name == reference;
+        Ok((output.status.success() && exact && plain(reference)).then(|| reference.to_owned()))
     }
 
-    /// Whether the floor leaves the branch alone, asked of the remote the way a push asks.
-    /// Any doubt keeps the floor.
-    fn below_floor(&self, remote: &str, branch: &str) -> bool {
-        let Some(path) = self.path.to_str() else {
-            return false;
-        };
+    fn can_push_without_window(&self) -> bool {
         // A submodule push goes to remotes this check never asks.
         let recursing = self.query(&[
             "config",
             "--get-regexp",
             r"^(push\.recursesubmodules|submodule\.recurse)$",
         ]);
-        plain(remote)
-            && recursing.is_ok_and(|output| output.status.code() == Some(1))
-            && crate::git::Git::new(self.cancel.clone(), self.deadline)
-                .and_then(|git| git.protected(path, remote, branch))
-                == Ok(false)
+        recursing.is_ok_and(|output| output.status.code() == Some(1))
+    }
+
+    fn push_destination(
+        &self,
+        remote: &str,
+        destination: &str,
+        check_remote_head: bool,
+    ) -> Option<bool> {
+        let path = self.path.to_str()?;
+        if !plain(remote) {
+            return None;
+        }
+        crate::git::Git::new(self.cancel.clone(), self.deadline)
+            .and_then(|git| git.push_destination(path, remote, destination, check_remote_head))
+            .ok()
+            .flatten()
+    }
+
+    fn tag_destination(
+        &self,
+        remote: Option<&str>,
+        name: &str,
+        tag_operand: bool,
+        local: bool,
+    ) -> Result<bool, String> {
+        let Some(remote) = remote else {
+            return Ok(false);
+        };
+        let tag = if tag_operand {
+            plain(name).then(|| name.to_owned())
+        } else if local {
+            self.local_ref(name, "refs/tags/")?
+        } else {
+            name.strip_prefix("refs/tags/")
+                .filter(|name| plain(name))
+                .map(str::to_owned)
+        };
+        Ok(tag.is_some_and(|tag| {
+            self.can_push_without_window()
+                && self
+                    .push_destination(remote, &format!("refs/tags/{tag}"), false)
+                    .is_some()
+        }))
     }
 
     fn known_branch(&self, name: &str) -> Result<bool, String> {
@@ -220,40 +252,68 @@ fn explicit_branch(name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// What a branch type says about one force push or deletion.
+/// What the rule for one branch says.
 enum Outcome {
-    /// The type is `none`, the destination is a branch and the floor leaves it alone.
     Allowed,
     Forbidden {
         branch: String,
-        kind: String,
+        kind: Option<String>,
     },
     /// Everything else goes to the confirmation, as before types existed.
     Checked,
 }
 
-/// Decides one destination. Git is asked only when a type would allow or forbid, so with no
-/// matching type a command is inspected exactly as before types existed.
+/// Decides one destination. Only an exact branch can use Allow or Block directly.
 fn outcome(
     rules: BranchRules<'_>,
     allow: bool,
     candidate: Option<&str>,
     resolve: impl FnOnce() -> Result<Option<(String, String)>, String>,
     repo: &Repository,
+    operation: Operation,
 ) -> Result<Outcome, String> {
-    let interesting = |name: &str| matches!(rules.selected(name).0, Level::None | Level::Forbid);
+    let interesting = |name: &str| {
+        [false, true].into_iter().any(|protected| {
+            matches!(
+                rules.selected(name, protected).0,
+                Level::None | Level::Forbid
+            )
+        })
+    };
     if !rules.has_none_or_forbid() || candidate.is_some_and(|name| !interesting(name)) {
         return Ok(Outcome::Checked);
     }
     let Some((branch, remote)) = resolve()? else {
         return Ok(Outcome::Checked);
     };
-    Ok(match rules.selected(&branch) {
-        (Level::Forbid, Some(rule)) => Outcome::Forbidden {
+    let exact_main = matches!(branch.as_str(), "main" | "master");
+    let depends_on_remote =
+        operation != Operation::Push && !exact_main && rules.depends_on_protection(&branch);
+    let destination = format!("refs/heads/{branch}");
+    let protected = if depends_on_remote {
+        let Some(protected) = repo.push_destination(&remote, &destination, true) else {
+            return Ok(Outcome::Checked);
+        };
+        protected
+    } else {
+        exact_main
+    };
+    let (level, rule) = rules.selected(&branch, protected);
+    Ok(match level {
+        Level::Forbid => Outcome::Forbidden {
             branch,
-            kind: rule.name.clone(),
+            kind: rule.map(|rule| rule.name.clone()),
         },
-        (Level::None, _) if allow && repo.below_floor(&remote, &branch) => Outcome::Allowed,
+        Level::None
+            if allow
+                && repo.can_push_without_window()
+                && (depends_on_remote
+                    || repo
+                        .push_destination(&remote, &destination, false)
+                        .is_some()) =>
+        {
+            Outcome::Allowed
+        }
         _ => Outcome::Checked,
     })
 }
@@ -294,6 +354,7 @@ impl Context {
 struct Push<'a> {
     dry: bool,
     force: bool,
+    leases: Vec<&'a str>,
     all: bool,
     delete: bool,
     tags_only: bool,
@@ -337,44 +398,42 @@ fn abbreviated(arg: &str, names: &[&str]) -> bool {
 }
 
 impl<'a> Push<'a> {
-    fn operand(&mut self, arg: &'a str) {
-        let reference = if let Some(reference) = arg.strip_prefix('+') {
-            self.force = true;
-            reference
-        } else {
-            arg
-        };
-        self.operands.push(reference);
-    }
-
     fn parse(arguments: &'a [String]) -> Self {
         let mut push = Self {
             unusual: arguments.iter().any(|arg| unusual(arg)),
             ..Self::default()
         };
+        let mut all_leases = false;
+        let mut mirror = false;
         let mut args = arguments.iter();
         while let Some(arg) = args.next() {
             let arg = arg.as_str();
             if arg == "--" {
-                for operand in args {
-                    push.operand(operand);
-                }
+                push.operands.extend(args.map(String::as_str));
                 break;
             }
             if arg == "-n" || (arg.starts_with("--dr") && "--dry-run".starts_with(arg)) {
                 push.dry = true;
             } else if arg.starts_with("--no-dr") && "--no-dry-run".starts_with(arg) {
                 push.dry = false;
-            } else if abbreviated(
-                arg,
-                &[
-                    "--force",
-                    "--force-if-includes",
-                    "--force-with-lease",
-                    "--mirror",
-                ],
-            ) {
+            } else if abbreviated(arg, &["--force"]) {
                 push.force = true;
+            } else if arg == "--no-force" {
+                push.force = false;
+            } else if abbreviated(arg, &["--force-with-lease"]) {
+                // --force-if-includes only modifies how Git checks leases.
+                if let Some((_, value)) = arg.split_once('=') {
+                    push.leases.push(value.split(':').next().unwrap_or(value));
+                } else {
+                    all_leases = true;
+                }
+            } else if abbreviated(arg, &["--no-force-with-lease"]) {
+                push.leases.clear();
+                all_leases = false;
+            } else if abbreviated(arg, &["--mirror"]) {
+                mirror = true;
+            } else if abbreviated(arg, &["--no-mirror"]) {
+                mirror = false;
             } else if abbreviated(arg, &["--all", "--branches"]) {
                 push.all = true;
             } else if matches!(arg, "--prune" | "--prun" | "--pru") {
@@ -417,10 +476,19 @@ impl<'a> Push<'a> {
                     }
                 }
             } else {
-                push.operand(arg);
+                push.operands.push(arg);
             }
         }
+        push.force |= all_leases || mirror;
         push
+    }
+
+    fn lease_matches(&self, reference: &str) -> bool {
+        self.leases.iter().any(|name| {
+            ["", "refs/", "refs/heads/", "refs/tags/", "refs/remotes/"]
+                .iter()
+                .any(|prefix| reference.strip_prefix(prefix) == Some(name))
+        })
     }
 
     fn risks(
@@ -447,11 +515,14 @@ impl<'a> Push<'a> {
         }
         let remote = self.operands.first().copied().or(self.remote_option);
         let refspecs = self.operands.get(1..).unwrap_or_default();
-        let uses_branch_rules = self.force
+        let customizable_push = types.has_push_rules();
+        let uses_branch_rules = customizable_push
+            || self.force
+            || !self.leases.is_empty()
             || self.delete
             || refspecs
                 .iter()
-                .any(|reference| reference.len() > 1 && reference.starts_with(':'));
+                .any(|reference| reference.len() > 1 && reference.starts_with([':', '+']));
         let common = if uses_branch_rules && types.has_repository_rules() {
             let output = repo.query(levels::COMMON_DIRECTORY_ARGS)?;
             if !output.status.success() {
@@ -462,8 +533,9 @@ impl<'a> Push<'a> {
         } else {
             None
         };
-        let force_rules = types.rules(false, common.as_deref());
-        let delete_rules = types.rules(true, common.as_deref());
+        let push_rules = types.rules(Operation::Push, common.as_deref());
+        let force_rules = types.rules(Operation::ForcePush, common.as_deref());
+        let delete_rules = types.rules(Operation::Delete, common.as_deref());
         let implicit = refspecs.is_empty() && !self.tags_only && !self.all;
         if overrides {
             risks.push("command-local Git configuration may override push routing".into());
@@ -474,6 +546,9 @@ impl<'a> Push<'a> {
         let mut forced = Vec::new();
         let mut tag = false;
         for &reference in refspecs {
+            let forced_ref = reference.strip_prefix('+');
+            let mut force = self.force || forced_ref.is_some();
+            let reference = forced_ref.unwrap_or(reference);
             if reference == "tag" {
                 tag = true;
                 continue;
@@ -494,7 +569,9 @@ impl<'a> Push<'a> {
                 verdict
                     .risks
                     .push("pushes matching branches, main/master included".into());
-                forced.push(Outcome::Checked);
+                if force {
+                    forced.push(Outcome::Checked);
+                }
             } else {
                 let destination = reference
                     .split_once(':')
@@ -504,7 +581,63 @@ impl<'a> Push<'a> {
                             if dest.is_empty() { source } else { dest }
                         },
                     );
-                if protected(destination) {
+                let local = !reference.contains(':');
+                if !force && !self.leases.is_empty() {
+                    let full = if !allow {
+                        None
+                    } else if tag && plain(destination) {
+                        Some(format!("refs/tags/{destination}"))
+                    } else if destination.starts_with("refs/") && plain(destination) && !local {
+                        Some(destination.to_owned())
+                    } else if local {
+                        if let Some(branch) = repo.local_ref(destination, "refs/heads/")? {
+                            Some(format!("refs/heads/{branch}"))
+                        } else {
+                            repo.local_ref(destination, "refs/tags/")?
+                                .map(|tag| format!("refs/tags/{tag}"))
+                        }
+                    } else {
+                        None
+                    };
+                    let Some(full) = full else {
+                        forced.push(Outcome::Checked);
+                        tag = false;
+                        continue;
+                    };
+                    force = self.lease_matches(&full);
+                }
+                if force && !self.delete {
+                    forced.push(if tag {
+                        Outcome::Checked
+                    } else {
+                        rewritten(
+                            repo,
+                            force_rules,
+                            allow,
+                            remote,
+                            local,
+                            destination,
+                            Operation::ForcePush,
+                        )?
+                    });
+                } else if push_rules.customized() {
+                    if !(allow && repo.tag_destination(remote, destination, tag, local)?) {
+                        let decided = if tag {
+                            Outcome::Checked
+                        } else {
+                            rewritten(
+                                repo,
+                                push_rules,
+                                allow,
+                                remote,
+                                local,
+                                destination,
+                                Operation::Push,
+                            )?
+                        };
+                        verdict.push(decided);
+                    }
+                } else if protected(destination) {
                     verdict.risks.push("push targets main/master".into());
                 } else if matches!(destination, "HEAD" | "@")
                     || destination.contains("$(")
@@ -517,21 +650,21 @@ impl<'a> Push<'a> {
                             .push(format!("pushes the current branch '{branch}' (protected)"));
                     }
                 }
-                if self.force && !self.delete {
-                    forced.push(if tag {
-                        Outcome::Checked
-                    } else {
-                        let local = !reference.contains(':');
-                        rewritten(repo, force_rules, allow, remote, local, destination)?
-                    });
-                }
             }
             tag = false;
         }
-        if implicit {
-            self.current_branch(repo, context, force_rules, allow, &mut verdict, &mut forced)?;
+        if implicit && !self.leases.is_empty() && !allow {
+            forced.push(Outcome::Checked);
+        } else if implicit {
+            let branch = repo.branch(context)?;
+            let force = self.force || self.lease_matches(&format!("refs/heads/{branch}"));
+            let rules = if force { force_rules } else { push_rules };
+            let decided = self.current_branch(repo, branch, force, rules, allow, &mut verdict)?;
+            if let Some(decided) = decided {
+                forced.push(decided);
+            }
         }
-        if self.force {
+        if self.force || (self.tags_only && !self.leases.is_empty()) || !forced.is_empty() {
             verdict.force(forced, usize::from(self.prune));
         }
         Ok(verdict)
@@ -543,38 +676,51 @@ impl Push<'_> {
     fn current_branch(
         &self,
         repo: &Repository,
-        context: &Context,
+        branch: String,
+        force: bool,
         rules: BranchRules<'_>,
         allow: bool,
         verdict: &mut Verdict,
-        forced: &mut Vec<Outcome>,
-    ) -> Result<(), String> {
-        let branch = repo.branch(context)?;
-        if matches!(branch.as_str(), "main" | "master") {
-            verdict
-                .risks
-                .push(format!("current branch is '{branch}' (protected)"));
+    ) -> Result<Option<Outcome>, String> {
+        if !force && !rules.customized() {
+            if matches!(branch.as_str(), "main" | "master") {
+                verdict
+                    .risks
+                    .push(format!("current branch is '{branch}' (protected)"));
+            }
+            return Ok(None);
         }
-        if self.force && !self.delete {
-            let remote = self.operands.first().copied().or(self.remote_option);
-            forced.push(outcome(
-                rules,
-                allow,
-                Some(&branch),
-                || {
-                    let Some(branch) = repo.local_branch("HEAD")? else {
-                        return Ok(None);
-                    };
-                    let remote = match remote {
-                        Some(remote) => remote.to_owned(),
-                        None => repo.implicit_remote(&branch)?,
-                    };
-                    Ok(Some((branch, remote)))
-                },
-                repo,
-            )?);
+        if self.delete {
+            return Ok(None);
         }
-        Ok(())
+        let operation = if force {
+            Operation::ForcePush
+        } else {
+            Operation::Push
+        };
+        let remote = self.operands.first().copied().or(self.remote_option);
+        let decided = outcome(
+            rules,
+            allow,
+            Some(&branch),
+            || {
+                let Some(branch) = repo.local_ref("HEAD", "refs/heads/")? else {
+                    return Ok(None);
+                };
+                let remote = match remote {
+                    Some(remote) => remote.to_owned(),
+                    None => repo.implicit_remote(&branch)?,
+                };
+                Ok(Some((branch, remote)))
+            },
+            repo,
+            operation,
+        )?;
+        if force {
+            return Ok(Some(decided));
+        }
+        verdict.push(decided);
+        Ok(None)
     }
 }
 
@@ -596,6 +742,7 @@ fn deleted(
                 .map(|(remote, branch)| (branch, remote.to_owned())))
         },
         repo,
+        Operation::Delete,
     )
 }
 
@@ -607,6 +754,7 @@ fn rewritten(
     remote: Option<&str>,
     local: bool,
     destination: &str,
+    operation: Operation,
 ) -> Result<Outcome, String> {
     let candidate = (!matches!(destination, "HEAD" | "@")).then(|| {
         destination
@@ -623,13 +771,14 @@ fn rewritten(
             };
             // `name:name` is not a local push: its `<dst>` is matched on the remote.
             let branch = if local {
-                repo.local_branch(destination)?
+                repo.local_ref(destination, "refs/heads/")?
             } else {
                 explicit_branch(destination)
             };
             Ok(branch.map(|branch| (branch, remote.to_owned())))
         },
         repo,
+        operation,
     )
 }
 
@@ -642,6 +791,20 @@ pub(super) struct Verdict {
 }
 
 impl Verdict {
+    fn forbid(&mut self, action: &str, branch: &str, kind: Option<String>) {
+        let rule = kind.map_or(String::new(), |kind| format!(" by branch rule '{kind}'"));
+        self.forbidden
+            .push(format!("{action} '{branch}' is forbidden{rule}"));
+    }
+
+    fn push(&mut self, decided: Outcome) {
+        match decided {
+            Outcome::Allowed => {}
+            Outcome::Forbidden { branch, kind } => self.forbid("push to", &branch, kind),
+            Outcome::Checked => self.risks.push("push requires a branch check".into()),
+        }
+    }
+
     fn delete(
         &mut self,
         decided: Outcome,
@@ -649,9 +812,7 @@ impl Verdict {
     ) -> Result<(), String> {
         match decided {
             Outcome::Allowed => {}
-            Outcome::Forbidden { branch, kind } => self.forbidden.push(format!(
-                "deleting branch '{branch}' is forbidden by branch rule '{kind}'"
-            )),
+            Outcome::Forbidden { branch, kind } => self.forbid("deleting branch", &branch, kind),
             Outcome::Checked => self.risks.push(risk()?),
         }
         Ok(())
@@ -663,9 +824,7 @@ impl Verdict {
         for decided in forced {
             match decided {
                 Outcome::Allowed => {}
-                Outcome::Forbidden { branch, kind } => self.forbidden.push(format!(
-                    "force push to '{branch}' is forbidden by branch rule '{kind}'"
-                )),
+                Outcome::Forbidden { branch, kind } => self.forbid("force push to", &branch, kind),
                 Outcome::Checked => checked = true,
             }
         }

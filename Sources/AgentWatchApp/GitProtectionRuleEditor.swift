@@ -94,6 +94,79 @@ struct GitProtectionRuleEditor: View {
     }
 }
 
+struct GitProtectionDefaultEditor: View {
+    let rule: GitProtectionRules.DefaultRule
+    let operation: GitBranchOperation
+    let currentLevel: GitCheckLevel
+    let save: (GitCheckLevel) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var level = GitCheckLevel.name
+    @State private var confirmsChange = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Edit \(rule.title)").font(.headline)
+                Text("All repositories · \(operation.title)").foregroundStyle(.secondary)
+            }
+            Picker("Agent action", selection: $level) {
+                ForEach(GitCheckLevel.allCases, id: \.self) { level in
+                    Text(level.title).tag(level)
+                }
+            }
+            if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Button("Use Original Default") { level = rule.factoryLevel(for: operation) }
+                    .disabled(level == rule.factoryLevel(for: operation))
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save Rule…") { confirmsChange = true }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(level == currentLevel)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .onAppear { level = currentLevel }
+        .alert("Change \(rule.title) for \(operation.title)?", isPresented: $confirmsChange) {
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Change Rule", role: level < currentLevel ? .destructive : nil) {
+                do {
+                    try save(level)
+                    dismiss()
+                } catch {
+                    errorMessage = "Could not save the rule. \(error.localizedDescription)"
+                }
+            }
+        } message: {
+            Text(
+                "This changes Git Protection for all repositories and connected agent profiles. \(currentLevel.title) → \(level.title). \(consequence)"
+            )
+        }
+    }
+
+    private var consequence: String {
+        if level < currentLevel {
+            switch operation {
+            case .push: return "Agents may send changes to shared branches with fewer checks."
+            case .forcePush: return "Agents may overwrite shared branch history with fewer checks."
+            case .delete: return "Agents may delete remote branches with fewer checks."
+            }
+        }
+        return "Future matching commands may require an extra confirmation or be blocked."
+    }
+}
+
+extension GitProtectionRules.DefaultRule {
+    var title: String {
+        switch self {
+        case .unmatched: "Default"
+        case .protected: "Protected branches"
+        }
+    }
+}
+
 extension GitBranchOperation {
     var title: String {
         switch self {

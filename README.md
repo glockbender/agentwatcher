@@ -232,8 +232,9 @@ Agent Watch at the same path when updating.
 
 **Protect Git commands** turns checks on or off for all connected profiles. Turning them off
 requires confirmation and keeps the hooks and rules. Under **Branch rules**, select **Push**,
-**Force Push**, or **Delete Remote Branch**. A repository can require a stricter check than
-the shared rule. Use **Preview a Branch** to see which check applies.
+**Force Push**, or **Delete Remote Branch**. In **All repositories**, edit **Default** or
+**Protected branches**, then confirm the change. A repository can require a stricter check.
+Use **Preview a Branch** to see which check applies.
 
 In **Settings… → Working Copies**, scan a repository to see its working copies, largest first.
 Expand a copy to see local changes, build folders and what Agent Watch can safely move to the

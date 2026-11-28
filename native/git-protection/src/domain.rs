@@ -1,4 +1,4 @@
-use crate::levels::Level;
+use crate::levels::{Level, Operation};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -132,6 +132,7 @@ pub fn repository_name(url: &str) -> Result<String, String> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Risk {
+    PushBranch,
     ProtectedBranch,
     ForceUpdate,
     DeleteBranch,
@@ -150,6 +151,7 @@ pub struct Plan {
     pub new: String,
     pub old: String,
     pub delete: bool,
+    pub operation: Operation,
     pub risks: Vec<Risk>,
     /// How many windows the operation needs. `Level::Name` for every operation the branch
     /// types do not govern, which is what those operations always asked for.
@@ -174,12 +176,6 @@ pub fn quote(text: &str) -> String {
 }
 
 impl Plan {
-    /// Branch types decide the level of a force push or deletion of a branch, nothing else.
-    pub fn governed(&self) -> bool {
-        self.destination.starts_with("refs/heads/")
-            && (self.delete || self.risks.contains(&Risk::ForceUpdate))
-    }
-
     /// One window whose button runs the operation; there is no step with the repository name.
     pub fn single_click(&self) -> bool {
         self.level == Level::Click
