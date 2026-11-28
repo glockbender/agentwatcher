@@ -8,6 +8,7 @@ final class WaitingChatsModel: ObservableObject {
         let id: String
         let title: String
         let detail: String
+        let canResetBeacon: Bool
 
         init(_ session: SessionSnapshot) {
             id = session.id
@@ -15,15 +16,18 @@ final class WaitingChatsModel: ObservableObject {
             let agent = session.source == .codex ? "Codex" : "Claude"
             detail = [agent, session.projectName == title ? nil : session.projectName].compactMap { $0 }.joined(
                 separator: " · ")
+            canResetBeacon = session.source == .codex && session.pendingCodexQuestions?.isEmpty == false
         }
     }
 
     @Published private(set) var rows: [Row] = []
     @Published private(set) var unavailableID: String?
     private let focus: (String) -> SessionClick
+    private let resetBeacon: (String) -> Void
 
-    init(focus: @escaping (String) -> SessionClick) {
+    init(focus: @escaping (String) -> SessionClick, resetBeacon: @escaping (String) -> Void) {
         self.focus = focus
+        self.resetBeacon = resetBeacon
     }
 
     func update(_ sessions: [SessionSnapshot]) {
@@ -41,6 +45,11 @@ final class WaitingChatsModel: ObservableObject {
         let opened = focus(id) == .raised
         unavailableID = opened ? nil : id
         return opened
+    }
+
+    func resetBeacon(for id: String) {
+        guard rows.contains(where: { $0.id == id && $0.canResetBeacon }) else { return }
+        resetBeacon(id)
     }
 }
 
@@ -108,6 +117,11 @@ private struct WaitingChatsView: View {
                     .padding(.vertical, 4).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contextMenu {
+                    if row.canResetBeacon {
+                        Button("Reset Beacon") { model.resetBeacon(for: row.id) }
+                    }
+                }
             }
         }
     }

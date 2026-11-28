@@ -811,6 +811,12 @@ final class SessionSupervisor {
         onNotableEvent("\(Self.label(snapshot)) · session removed")
     }
 
+    func resetCodexQuestionBeacon(forSessionWithID id: String) {
+        guard let snapshot = engine.resetCodexQuestionBeacon(forSessionWithID: id, at: now()) else { return }
+        publish()
+        onNotableEvent("\(Self.label(snapshot)) · Codex question beacon reset")
+    }
+
     private func handleAgentProcessExit(sessionID: String) {
         // A row built from a process is not a session that ended — it is a row that was
         // never more than the process it named. Closing it would leave a tombstone for a
@@ -1268,6 +1274,7 @@ final class SessionSupervisor {
         switch fact {
         case .codexQuestionAsked: "Codex question opened"
         case .codexQuestionAnswered: "Codex question answered"
+        case .codexTextSubmitted: "text submitted in Codex"
         case let .callStarted(_, kind, _): "\(kind.rawValue) call started"
         case .callReturned: "call ended"
         case .callFailed: "call failed"

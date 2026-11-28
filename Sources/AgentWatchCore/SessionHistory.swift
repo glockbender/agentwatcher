@@ -59,6 +59,7 @@ public enum SessionHistory {
         var remembered = snapshot
         remembered.activities = []
         remembered.codexQuestionsClearedAt = nil
+        remembered.codexTextSubmittedAt = nil
         remembered.rateLimitReachedAt = nil
         // And what the last turn left running goes with them, for the same reason: the row
         // draws that list as something happening now, and after a restart nobody is left to
@@ -76,8 +77,12 @@ public enum SessionHistory {
 
         if let awaiting {
             remembered.discoveredProcess = nil
-            remembered.pendingCodexQuestions = (snapshot.pendingCodexQuestions ?? [:]).merging(awaiting.codexQuestions)
-            { current, _ in current }
+            let questions = awaiting.codexQuestions.filter { _, askedAt in
+                snapshot.canTrackCodexQuestion(askedAt: askedAt)
+            }
+            remembered.pendingCodexQuestions = (snapshot.pendingCodexQuestions ?? [:]).merging(questions) {
+                current, _ in current
+            }
             remembered.phase = awaiting.dialogs.isEmpty ? .disconnected : .waitingForUser
             remembered.setAwaitedDialogs(awaiting.dialogs)
             return remembered
@@ -165,7 +170,7 @@ public enum SessionHistory {
                 switch fact {
                 case let .codexQuestionAsked(id, _): openCodexQuestions.insert(id)
                 case let .codexQuestionAnswered(id, _): openCodexQuestions.remove(id)
-                case .turnInterrupted: openCodexQuestions.removeAll()
+                case .turnInterrupted, .codexTextSubmitted: openCodexQuestions.removeAll()
                 default: break
                 }
             }

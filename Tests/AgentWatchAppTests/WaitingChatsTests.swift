@@ -16,10 +16,11 @@ final class WaitingChatsTests: XCTestCase {
         let third = testSession(
             index: 4, source: .codex, phase: .waitingForUser, lastObservedAt: start.addingTimeInterval(2))
         var focused: [String] = []
-        let model = WaitingChatsModel { id in
-            focused.append(id)
-            return .raised
-        }
+        let model = WaitingChatsModel(
+            focus: { id in
+                focused.append(id)
+                return .raised
+            }, resetBeacon: { _ in })
 
         model.update([first, headless, second])
         XCTAssertEqual(model.rows.map(\.id), [second.id, first.id])
@@ -36,12 +37,27 @@ final class WaitingChatsTests: XCTestCase {
     func testCodexCanKeepWorkingWhileItsQuestionIsInTheList() {
         var session = testSession(source: .codex, phase: .executing, lastObservedAt: .now)
         session.pendingCodexQuestions = ["question-1": .now]
-        let model = WaitingChatsModel { _ in .raised }
+        let model = WaitingChatsModel(focus: { _ in .raised }, resetBeacon: { _ in })
         model.update([session])
         XCTAssertEqual(model.rows.map(\.id), [session.id])
         session.pendingCodexQuestions = nil
         model.update([session])
         XCTAssertTrue(model.rows.isEmpty)
+    }
+
+    func testOnlyTheSelectedCodexChatWithAnAsyncQuestionCanResetItsBeacon() {
+        var first = testSession(index: 1, source: .codex, phase: .executing, lastObservedAt: .now)
+        first.pendingCodexQuestions = ["q1": .now]
+        var second = testSession(index: 2, source: .codex, phase: .executing, lastObservedAt: .now)
+        second.pendingCodexQuestions = ["q2": .now]
+        let permission = testSession(index: 3, source: .codex, phase: .waitingForUser, lastObservedAt: .now)
+        var resetIDs: [String] = []
+        let model = WaitingChatsModel(focus: { _ in .nothingRaised }, resetBeacon: { resetIDs.append($0) })
+        model.update([first, second, permission])
+        XCTAssertEqual(Set(model.rows.filter(\.canResetBeacon).map(\.id)), Set([first.id, second.id]))
+        model.resetBeacon(for: permission.id)
+        model.resetBeacon(for: second.id)
+        XCTAssertEqual(resetIDs, [second.id])
     }
 
     func testDesktopBeaconSucceedsOnlyWhenTheSelectedChatLinkWasSent() throws {
@@ -72,7 +88,7 @@ final class WaitingChatsTests: XCTestCase {
     func testUnavailableChatCanBeRetriedWhileItStillNeedsAnAnswer() {
         let session = testSession(phase: .waitingForUser, lastObservedAt: .now)
         var result = SessionClick.nothingRaised
-        let model = WaitingChatsModel { _ in result }
+        let model = WaitingChatsModel(focus: { _ in result }, resetBeacon: { _ in })
         model.update([session])
         XCTAssertFalse(model.open(session.id))
         XCTAssertEqual(model.unavailableID, session.id)

@@ -255,16 +255,30 @@ final class TranscriptReaderTests: XCTestCase {
         XCTAssertEqual(try read([reply], source: .codex).facts, [.codexQuestionAnswered(activityID: third, at: now)])
     }
 
-    func testQuestionWordingQuotedEnvelopesAndDeliveryAcknowledgementsAreNotQuestionEvents() throws {
+    func testOnlyUserTextCanResetTheQuestionBeaconWithoutAnExactAnswer() throws {
         let envelope = try codexReply([
             ["questionItemId": #"["request_user_input_async","call_fixture",0]"#, "answer": "A"]
         ])
         let content = [["type": "text", "text": envelope]]
         let questions = [["title": "Answer this?"]]
-        let items: [[String: Any]] = [
+        let nonReplies: [[String: Any]] = [
             ["type": "AgentMessage", "id": "call_fixture", "delivery": "async", "content": content],
             ["type": "AgentMessage", "id": "call_fixture", "questions": questions, "content": content],
             ["type": "AgentMessage", "id": "call_fixture", "delivery": "async", "questions": [], "content": content],
+            ["type": "UserMessage", "id": "item_empty", "content": [["type": "text", "text": " \n"]]],
+            ["type": "UserMessage", "id": "item_image", "content": [["type": "image", "url": "example"]]],
+        ]
+        for item in nonReplies {
+            let id = try XCTUnwrap(item["id"] as? String)
+            XCTAssertEqual(
+                try read([completedCodexItem(item)], source: .codex).facts,
+                [.callReturned(activityID: HookCaptureRedactor.label(forRawIdentifier: id), at: now)])
+        }
+        let textItems: [[String: Any]] = [
+            [
+                "type": "UserMessage", "id": "item_reply", "client_id": "client",
+                "content": [["type": "text", "text": String(repeating: "Continue. ", count: 10)]],
+            ],
             [
                 "type": "UserMessage", "id": "item_reply",
                 "content": [["type": "text", "text": "Example:\n" + envelope]],
@@ -278,11 +292,10 @@ final class TranscriptReaderTests: XCTestCase {
                 "content": content + [["type": "text", "text": "quoted above"]],
             ],
         ]
-        for item in items {
-            let id = try XCTUnwrap(item["id"] as? String)
+        for item in textItems {
             XCTAssertEqual(
                 try read([completedCodexItem(item)], source: .codex).facts,
-                [.callReturned(activityID: HookCaptureRedactor.label(forRawIdentifier: id), at: now)])
+                [.codexTextSubmitted(at: now)])
         }
         let ack =
             #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"call_fixture","output":"Questions submitted"}}"#
@@ -555,7 +568,7 @@ extension TranscriptFact {
     fileprivate var endedActivityID: String? {
         switch self {
         case let .callReturned(id, _), let .callFailed(id, _), let .workEnded(id, _): id
-        case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered: nil
+        case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered, .codexTextSubmitted: nil
         }
     }
 }

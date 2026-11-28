@@ -78,7 +78,7 @@ final class ProjectBrowserTests: XCTestCase {
         let working = testSession(index: 3, phase: .executing, lastObservedAt: now)
         var answered = question
         answered.pendingCodexQuestions = nil
-        let beacon = WaitingChatsModel { _ in .raised }
+        let beacon = WaitingChatsModel(focus: { _ in .raised }, resetBeacon: { _ in })
         for sessions in [[question, reply, working], [answered, reply, working]] {
             beacon.update(sessions)
             let filtered = sessions.filter { ProjectBrowserFilter.waiting.includes($0, now: now) }

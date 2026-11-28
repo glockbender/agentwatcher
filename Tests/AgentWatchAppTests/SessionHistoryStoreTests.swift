@@ -111,6 +111,28 @@ final class SessionHistoryStoreTests: XCTestCase {
         XCTAssertEqual(SessionHistoryStore(directoryURL: directory).remembered.first?.phase, .disconnected)
     }
 
+    func testAnAsyncQuestionAndItsResetAreWrittenWithoutWaitingForTheWindow() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SessionHistoryStore(directoryURL: directory)
+        var engine = SessionStateEngine()
+        let session = try engine.ingest(
+            EventEnvelope(source: .codex, sessionID: "thread", observedAt: moment, kind: .turnStarted))
+        store.update([session], at: moment)
+
+        let pending = try XCTUnwrap(
+            engine.apply(.codexQuestionAsked(activityID: "q1", at: moment + 1), toSessionWithID: session.id))
+        store.update([pending], at: moment + 1)
+        let remembered = try XCTUnwrap(SessionHistoryStore(directoryURL: directory).remembered.first)
+        XCTAssertEqual(remembered.pendingCodexQuestions, ["q1": moment + 1])
+
+        store.update([pending], at: moment + 90)
+        let reset = try XCTUnwrap(engine.resetCodexQuestionBeacon(forSessionWithID: session.id, at: moment + 91))
+        store.update([reset], at: moment + 91)
+        let afterReset = try XCTUnwrap(SessionHistoryStore(directoryURL: directory).remembered.first)
+        XCTAssertNil(afterReset.pendingCodexQuestions)
+    }
+
     /// The age moves on nearly every event, several times a minute, and being a minute behind
     /// on it costs a restored row a minute of apparent silence. So it is written now and then
     /// rather than on every publish.

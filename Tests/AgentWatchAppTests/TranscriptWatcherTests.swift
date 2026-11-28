@@ -769,6 +769,24 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertEqual(next.flatMap(\.facts), [.codexQuestionAnswered(activityID: first, at: clock)])
     }
 
+    func testRestartKeepsOnlyQuestionsAskedAfterAnOrdinaryTextMessage() async throws {
+        let cleared = HookCaptureRedactor.label(forRawIdentifier: "request_user_input_async:call_old:0")
+        let pending = HookCaptureRedactor.label(forRawIdentifier: "request_user_input_async:call_new:0")
+        try writeCodex([
+            Self.codexOpening,
+            #"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"call_old","delivery":"async","questions":[{"title":"Old"}]}}}"#,
+            #"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"item_reply","content":[{"type":"text","text":"Continue."}]}}}"#,
+            #"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"call_new","delivery":"async","questions":[{"title":"New"}]}}}"#,
+        ])
+        let watcher = try makeWatcher()
+        var row = workingCodex()
+        row.phase = .disconnected
+        let wait = SessionHistory.RememberedWait(
+            dialogs: [], observedAt: start, codexQuestions: [cleared: start, pending: start + 2])
+        let recovered = try await catchUp(watcher, sessions: [row], waits: [row.id: wait])
+        XCTAssertEqual(recovered.first?.waitEvidence?.openCodexQuestions, Set([pending]))
+    }
+
     func testUndatedHistoricalInterruptionDoesNotRetractARememberedWait() async throws {
         try write(
             #"{"type":"user","interruptedMessageId":"old-message","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#

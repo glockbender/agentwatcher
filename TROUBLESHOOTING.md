@@ -226,11 +226,10 @@ not the chat, so capturing that event alone cannot identify which row to clear.
 The exact chat and question were observed inside the interface handler during a manual Skip,
 using a temporary debugger; this is a diagnostic result, not an implemented integration.
 
-**What to do:** Check the question in Codex before relying on the lamp. If you deliberately
-skipped it, the pending marker can remain until a recorded reply or session interruption clears
-it. You can remove the stale row when Agent Watch offers its × button. Continued work and the
-end of a turn do not prove that a question was closed, so Agent Watch does not clear it on
-those events.
+**What to do:** Open the waiting chats list, right-click the Codex chat, and choose
+`Reset Beacon`. Sending a regular text message in the same chat also clears the signal for
+earlier questions. A new question lights the beacon again. Continued work and the end of a
+turn leave the beacon on.
 The [investigation report](docs/research/codex-question-skip.md) records the completed checks
 and links to the [request for a supported event](https://github.com/openai/codex/issues/44648#issuecomment-7149227298).
 

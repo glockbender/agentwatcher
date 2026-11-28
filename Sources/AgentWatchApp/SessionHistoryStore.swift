@@ -98,7 +98,9 @@ final class SessionHistoryStore {
         // apart by the call alone, the second dialog opening would look like no change and
         // the file would not be written.
         let dialogs = record.unansweredDialogs.flatMap { [$0.agentID ?? "", $0.activityID ?? ""] }
-        return ([record.id, record.phase.rawValue] + dialogs).joined(separator: "\u{1}")
+        let questions = record.pendingCodexQuestions?.keys.sorted() ?? []
+        return ([record.id, record.phase.rawValue, String(dialogs.count)] + dialogs + questions)
+            .joined(separator: "\u{1}")
     }
 
     private func write(_ records: [SessionSnapshot], agentProcesses: [RememberedAgentProcess]) {
