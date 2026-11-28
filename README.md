@@ -72,10 +72,10 @@ It comes in two styles, chosen in **Settings… → Menu Bar**:
 
 Click the date and time to open Notification Center, choose **Edit Widgets**, and add **Agent Watch**.
 The small widget opens **Projects & Recent**. The medium widget also has shortcuts to
-**Waiting for you** in that window and to **Settings**. Both widgets work when the menu bar icon is hidden.
+the **Waiting for you** filter in **Recent** and to **Settings**. Both widgets work when the menu bar icon is hidden.
 
 An optional orange beacon appears when a chat is waiting for your reply. Choose **Full screen only** or **All modes** to show it on windowed desktops too.
-Click the ring to open **Projects & Recent** on **Waiting for you**, then choose a chat.
+Click the ring to open **Recent** with the **Waiting for you** filter selected, then choose a chat.
 Right-click the ring to open **Waiting Beacon Settings…**.
 You can also open **Settings → Waiting Beacon** to turn it on, resize it, or choose its position.
 
@@ -223,8 +223,9 @@ Open **Projects & Recent…** from the menu bar to find an observed Claude or Co
 Opening Agent Watch again from Finder or Spotlight opens the same window, even with the menu bar
 icon hidden.
 Linked Git working folders appear under the same project. Filter by activity, search by branch or
-chat name, and open the matching conversation. Recent shows up to 20 chats. **Usage profiles**
-shows the last observed limits and their time for the default Claude profile and configured Codex folders.
+chat name, and open the matching conversation. **Waiting for you** lists all chats waiting for a
+reply. The other **Recent** filters show up to 20 chats. **Usage profiles** shows the last observed
+limits and their time for the default Claude profile and configured Codex folders.
 
 In **Settings… → Git Protection**, check the hook status beside each Claude Code or Codex
 profile. Click **Install…** to connect a profile or **Repair…** to fix an outdated hook.

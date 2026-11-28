@@ -27,21 +27,27 @@ final class ProjectBrowserTests: XCTestCase {
     }
 
     @MainActor
-    func testNavigatingStartsTheChosenScopeWithoutAnOldSearchOrFilter() {
+    func testOpeningRecentSelectsTheRequestedFilterAndClearsThePreviousSearch() {
         let model = ProjectBrowserModel()
         defer { model.stop() }
         model.scope = .profiles
         model.search = "an old search"
         model.filter = .quiet
         model.message = "An old opening error"
-        model.navigate(to: .waiting)
-        XCTAssertEqual(model.scope, .waiting)
+        model.showRecent(filter: .waiting)
+        XCTAssertEqual(model.scope, .recent)
+        XCTAssertEqual(model.filter, .waiting)
+        XCTAssertTrue(model.showsWaitingChats)
         XCTAssertTrue(model.search.isEmpty)
-        XCTAssertEqual(model.filter, .all)
         XCTAssertNil(model.message)
 
-        model.navigate(to: .recent)
+        model.scope = .unknown
+        XCTAssertFalse(model.showsWaitingChats)
+
+        model.showRecent(filter: .all)
         XCTAssertEqual(model.scope, .recent)
+        XCTAssertEqual(model.filter, .all)
+        XCTAssertFalse(model.showsWaitingChats)
     }
 
     /// A new chat appearing while a click is being resolved rereads the list; the click still

@@ -773,14 +773,14 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     private func navigate(to destination: WatchDestination, on screen: NSScreen? = nil) {
         switch destination {
         case .projects: showProjects()
-        case .waiting: presentProjects(.waiting, on: screen)
+        case .waiting: presentProjects(filter: .waiting, on: screen)
         case .settings: showWidgetSettings()
         }
     }
 
-    func showProjects() { presentProjects(.recent) }
+    func showProjects() { presentProjects(filter: .all) }
 
-    private func presentProjects(_ scope: ProjectBrowserScope, on screen: NSScreen? = nil) {
+    private func presentProjects(filter: ProjectBrowserFilter, on screen: NSScreen? = nil) {
         if projectsWindow == nil {
             projectsWindow = ProjectBrowserWindow(
                 waitingChats: waitingChats,
@@ -790,7 +790,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
                 updateProjects(supervisor.sessions, refresh: true)
             }
         }
-        projectsWindow?.present(scope, on: screen)
+        projectsWindow?.presentRecent(filter: filter, on: screen)
     }
 
     private func updateProjects(_ sessions: [SessionSnapshot], refresh: Bool = false) {
