@@ -22,14 +22,15 @@ enum HeardFolder: Hashable {
 
     /// The agent and folder a key in the file names, or `nil` for a key this app never wrote.
     static func parse(_ key: String) -> (AgentSource, HeardFolder)? {
-        let parts = key.split(separator: "@", maxSplits: 1).map(String.init)
-        guard let source = AgentSource(rawValue: parts[0]) else {
+        let parts = key.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard let name = parts.first, let source = AgentSource(rawValue: name) else {
             return nil
         }
         guard parts.count == 2 else {
             return (source, .default)
         }
-        return (source, .listed(label: parts[1]))
+        guard let label = HookIngressRequest.sanitizedFolderLabel(parts[1]) else { return nil }
+        return (source, .listed(label: label))
     }
 }
 

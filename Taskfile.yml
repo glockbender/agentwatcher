@@ -21,7 +21,6 @@ tasks:
   test-native-git:
     desc: Test the Git hook and the one-shot confirmation executable
     cmds:
-      - python3 -B scripts/test-git-guard.py
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml --profile fixture --features mcp-fixture --test push --test protocol -- --test-threads=2
 
@@ -73,7 +72,6 @@ tasks:
       - task: lint
       - task: test
       - task: build
-      - task: build-release
       - task: build-app
 
   build-release:

@@ -37,9 +37,27 @@ public enum TranscriptLocator {
 
     /// The root among these that holds a transcript, so that what lies beside the root — the
     /// thread index Codex keeps there — is read from the folder the transcript came from.
-    public static func root(containing transcript: URL, among roots: [URL]) -> URL? {
-        let path = transcript.standardizedFileURL.path
-        return roots.first { path.hasPrefix($0.standardizedFileURL.path + "/") }
+    public static func root(containing transcript: URL, source: AgentSource, among roots: [URL]) -> URL? {
+        let file = transcript.resolvingSymlinksInPath().standardizedFileURL
+        let directory = file.deletingLastPathComponent()
+        if source == .codex, directory.lastPathComponent == "archived_sessions" {
+            return roots.first { AgentFolders.canonicalPath(of: $0) == directory.path }
+        }
+        if let folder = AgentFolders.folder(ofTranscriptAt: file.path, source: source) {
+            let owner = AgentFolders.canonicalPath(of: root(for: source, inFolder: folder))
+            return roots.first { AgentFolders.canonicalPath(of: $0) == owner }
+        }
+
+        // Older or flat layouts can still identify their closest projects/sessions directory.
+        // A parent directory cannot claim a nested profile, even after the profile was removed.
+        let marker = root(for: source, inFolder: directory).lastPathComponent
+        let components = Array(file.pathComponents.dropLast())
+        if let index = components.lastIndex(of: marker) {
+            let owner = NSString.path(withComponents: Array(components[...index]))
+            return roots.first { AgentFolders.canonicalPath(of: $0) == owner }
+        }
+        return roots.filter { file.path.hasPrefix(AgentFolders.canonicalPath(of: $0) + "/") }
+            .max { $0.path.count < $1.path.count }
     }
 
     /// Where Codex keeps the name of every thread: one short record each, beside the sessions
@@ -71,7 +89,9 @@ public enum TranscriptLocator {
     ) -> URL? {
         var match: URL?
         visit(in: root, source: source, fileManager: fileManager) { label, file in
-            if label == sessionLabel { match = file }
+            if label == sessionLabel, Self.root(containing: file, source: source, among: [root]) != nil {
+                match = file
+            }
             return match == nil
         }
         return match
@@ -86,7 +106,7 @@ public enum TranscriptLocator {
         for root in roots {
             visit(in: root, source: source, fileManager: .default) { label, file in
                 guard !Task.isCancelled else { return false }
-                if sessionLabels.contains(label) {
+                if sessionLabels.contains(label), Self.root(containing: file, source: source, among: [root]) != nil {
                     if files.updateValue(file, forKey: label) != nil { duplicates.insert(label) }
                 }
                 return true
@@ -104,7 +124,9 @@ public enum TranscriptLocator {
             let enumerator = fileManager.enumerator(
                 at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
         else { return }
-        for case let url as URL in enumerator where url.pathExtension == "jsonl" {
+        for case let url as URL in enumerator {
+            guard !Task.isCancelled else { return }
+            guard url.pathExtension == "jsonl" else { continue }
             guard
                 let identifier = sessionIdentifier(
                     inFileNamed: url.deletingPathExtension().lastPathComponent, source: source)
@@ -125,6 +147,7 @@ public enum TranscriptLocator {
         fileManager: FileManager = .default
     ) -> URL? {
         for root in roots {
+            guard !Task.isCancelled else { return nil }
             if let found = locate(sessionLabel: sessionLabel, source: source, root: root, fileManager: fileManager) {
                 return found
             }

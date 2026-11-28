@@ -1,13 +1,11 @@
 # One clip a line: name, take, in, out, width, height, camera keys, and `fade=<seconds>` where the
 # loop would jump from a busy last frame to a calm first one. In and out are marks of the take
 # (`@mark±seconds`); the size is twice the width the README shows it at. The keys hold the whole
-# scene and a focus on what changes; a focus goes no closer than pixel for pixel, but for the
-# full-screen dot, which is 8 points.
+# scene and a focus on what changes; a focus goes no closer than pixel for pixel.
 clip-start      start       @scroll-2.2     @done+4.0       1600 1000  clips/start.keys  fade=1
 clip-menu       menu        @open-menu-1.2  @escape+1.4     1600 1000  clips/menu.keys
 clip-icon       icon        @ask-1.0        @done+2.2       1280 800   clips/icon.keys
 clip-counts     counts      @ask-1.0        @done+2.2       1280 800   clips/icon.keys
-clip-fullscreen fullscreen  @ask-1.2        @done+2.0       1600 1000  clips/fullscreen.keys
 clip-order      order       @order-1.0      @drag+3.6       1600 1000  clips/order.keys
 clip-rows       rows        @rows-0.8       @on-model+2.2   1600 1000  clips/rows.keys
 clip-resize     rows        @wider-2.4      @back+1.6       1600 1000  clips/resize.keys

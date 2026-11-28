@@ -69,8 +69,16 @@ public enum WorktreeDiskScanner {
         guard list.status == 0 else { throw ScanError.repository }
         let records = try parse(list.output)
         let boundaries = measurementBoundaries(records: records, common: common)
+        var openFiles: Result<Set<WorktreeCacheCleanup.OpenFileID>, Error>?
+        func openFileSnapshot() throws -> Set<WorktreeCacheCleanup.OpenFileID> {
+            let snapshot = openFiles ?? Result { try WorktreeCacheCleanup.openFileIDs(deadline: deadline) }
+            openFiles = snapshot
+            return try snapshot.get()
+        }
         let entries = records.map {
-            inspect($0, common: common, boundaries: boundaries, activeFolders: activeFolders, deadline: deadline)
+            inspect(
+                $0, common: common, boundaries: boundaries, activeFolders: activeFolders, deadline: deadline,
+                openFiles: openFileSnapshot)
         }.sorted {
             if $0.allocatedBytes == $1.allocatedBytes { return $0.id < $1.id }
             return ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1)
@@ -120,7 +128,8 @@ public enum WorktreeDiskScanner {
     }
 
     private static func inspect(
-        _ record: Record, common: URL, boundaries: Set<String>, activeFolders: Set<URL>?, deadline: Date
+        _ record: Record, common: URL, boundaries: Set<String>, activeFolders: Set<URL>?, deadline: Date,
+        openFiles: () throws -> Set<WorktreeCacheCleanup.OpenFileID>
     ) -> WorktreeDiskEntry {
         let folder = URL(fileURLWithPath: record.path)
         var concerns: [String] = []
@@ -170,12 +179,25 @@ public enum WorktreeDiskScanner {
             } else {
                 concerns.append("Session activity is unavailable. Review this working copy manually.")
             }
+            var cleanupEvidence: Result<WorktreeCacheCleanup.ScanEvidence, Error>?
+            func cacheEvidence() throws -> WorktreeCacheCleanup.ScanEvidence {
+                let snapshot =
+                    cleanupEvidence
+                    ?? Result {
+                        guard let activeFolders else { throw ScanError.metadata }
+                        return try WorktreeCacheCleanup.scanEvidence(
+                            repository: common, worktree: root, activeFolders: activeFolders, deadline: deadline,
+                            openFiles: openFiles)
+                    }
+                cleanupEvidence = snapshot
+                return try snapshot.get()
+            }
             let canInspectCache = concerns.isEmpty
             let folders = buildFolderNames.compactMap { name -> WorktreeBuildFolder? in
                 let candidate = root.appendingPathComponent(name, isDirectory: true)
                 return inspectBuildFolder(
-                    candidate, in: root, common: common, boundaries: boundaries,
-                    activeFolders: canInspectCache ? activeFolders : nil, deadline: deadline)
+                    candidate, in: root, boundaries: boundaries,
+                    checkCleanup: canInspectCache, deadline: deadline, cacheEvidence: cacheEvidence)
             }.sorted {
                 if $0.allocatedBytes == $1.allocatedBytes { return $0.id < $1.id }
                 return ($0.allocatedBytes ?? -1) > ($1.allocatedBytes ?? -1)
@@ -206,7 +228,8 @@ public enum WorktreeDiskScanner {
     }
 
     private static func inspectBuildFolder(
-        _ folder: URL, in tree: URL, common: URL, boundaries: Set<String>, activeFolders: Set<URL>?, deadline: Date
+        _ folder: URL, in tree: URL, boundaries: Set<String>, checkCleanup: Bool, deadline: Date,
+        cacheEvidence: () throws -> WorktreeCacheCleanup.ScanEvidence
     ) -> WorktreeBuildFolder? {
         do {
             let attributes: [FileAttributeKey: Any]
@@ -254,17 +277,16 @@ public enum WorktreeDiskScanner {
             }
             let bytes = try measuredBytes(folder, boundaries: boundaries, deadline: deadline)
             let knownCacheOnHold =
-                activeFolders == nil && tracked.output.isEmpty && ignored.status == 0
+                !checkCleanup && tracked.output.isEmpty && ignored.status == 0
                 && (try? WorktreeCacheCleanup.readCacheTag(in: folder)) != nil
             var result = WorktreeBuildFolder(
                 folder: folder, allocatedBytes: bytes, evidence: evidence,
                 concern: knownCacheOnHold
                     ? "The cache tag marks these files as rebuildable. Resolve the working-copy warnings above and scan again."
                     : concern)
-            if let activeFolders, tracked.output.isEmpty, ignored.status == 0 {
+            if checkCleanup, tracked.output.isEmpty, ignored.status == 0 {
                 result.cleanup = WorktreeCacheCleanup.assess(
-                    repository: common, worktree: tree, folder: folder,
-                    activeFolders: activeFolders, deadline: deadline)
+                    folder: folder, in: tree, deadline: deadline, evidence: cacheEvidence)
             }
             return result
         } catch {

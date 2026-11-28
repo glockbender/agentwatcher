@@ -478,6 +478,28 @@ final class ClosedTerminalRowTests: XCTestCase {
         XCTAssertEqual(hungUp, [])
     }
 
+    func testAYesDiscardsNoOutputAfterTheProcessNumberWasReused() throws {
+        var startedAt = Date.distantPast
+        var released: [String] = []
+        let supervisor = makeSupervisor(
+            terminalState: { _ in .lost },
+            agentProcessStartedAt: { _ in startedAt },
+            released: { released.append($0) })
+        supervisor.start()
+        defer { supervisor.stop() }
+        supervisor.ingest(
+            testRequest(event: "SessionStart", sessionID: "devx", agentProcessID: agent, clientKind: .cli))
+        supervisor.discoverAgentProcesses()
+        let row = try XCTUnwrap(supervisor.sessions.first)
+        XCTAssertEqual(supervisor.focus(row), .asksToEndAgent(.discardOutput(devicePath: device)))
+
+        startedAt = now.addingTimeInterval(60)
+        supervisor.endAgent(ofSessionWithID: row.id)
+
+        XCTAssertEqual(released, [])
+        XCTAssertEqual(supervisor.reach(for: row), .closedTerminal(nil))
+    }
+
     // MARK: - Scaffolding
 
     /// Nothing here reaches a real host: the process running the tests may be in a Ghostty

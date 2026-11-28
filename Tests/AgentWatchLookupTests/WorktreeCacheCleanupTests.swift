@@ -82,6 +82,25 @@ final class WorktreeCacheCleanupTests: XCTestCase {
         XCTAssertThrowsError(try WorktreeCacheCleanup.verifiedTrashURL(candidate, activeFolders: []))
     }
 
+    func testReportCanOfferTwoCachesAndRechecksTheSelectedOne() throws {
+        let fixture = try Fixture(tag: signature)
+        let second = fixture.tree.appendingPathComponent("build", isDirectory: true)
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: false)
+        try signature.write(to: second.appendingPathComponent("CACHEDIR.TAG"))
+        try "target/\nbuild/\n".write(
+            to: fixture.tree.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
+        try fixture.git(["add", ".gitignore"])
+        try fixture.git(["commit", "-qm", "ignore both caches"])
+
+        let report = try WorktreeDiskScanner.scan(in: fixture.tree, activeFolders: [])
+        let candidates = report.worktrees.flatMap(\.folders).compactMap { $0.cleanup?.candidate }
+        XCTAssertEqual(Set(candidates.map { $0.folder.lastPathComponent }), ["target", "build"])
+
+        let target = try XCTUnwrap(candidates.first { $0.folder.lastPathComponent == "target" })
+        try Data([1]).write(to: fixture.cache.appendingPathComponent("new-build-output"))
+        XCTAssertThrowsError(try WorktreeCacheCleanup.verifiedTrashURL(target, activeFolders: []))
+    }
+
     func testADescriptorClosingDuringTheScanIsScannedAgain() throws {
         func scan(_ lines: [String]) -> Data { Data((lines.joined(separator: "\n") + "\n").utf8) }
         let complete = scan(["p7\0", "f3\0tREG\0D0x1000011\0i42\0"])

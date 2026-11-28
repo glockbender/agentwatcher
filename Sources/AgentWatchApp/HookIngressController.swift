@@ -14,7 +14,9 @@ final class HookIngressController {
     private let ingest: (HookIngressRequest) -> EventEnvelope?
     private let reveal: () -> Void
     private let log: (String) -> Void
+    private let makeListener: (String, @escaping UnixSocketIngress.Handler) -> UnixSocketIngress
     private var ingress: UnixSocketIngress?
+    private var generation = 0
 
     /// - Parameters:
     ///   - socketURL: where to listen, or `nil` when this copy of the app has no address of
@@ -26,12 +28,16 @@ final class HookIngressController {
         socketURL: @escaping () -> URL?,
         ingest: @escaping (HookIngressRequest) -> EventEnvelope?,
         reveal: @escaping () -> Void,
-        log: @escaping (String) -> Void
+        log: @escaping (String) -> Void,
+        makeListener: @escaping (String, @escaping UnixSocketIngress.Handler) -> UnixSocketIngress = {
+            UnixSocketIngress(socketPath: $0, handler: $1)
+        }
     ) {
         self.socketURL = socketURL
         self.ingest = ingest
         self.reveal = reveal
         self.log = log
+        self.makeListener = makeListener
     }
 
     var isListening: Bool { ingress != nil }
@@ -41,19 +47,23 @@ final class HookIngressController {
     /// Never throws: monitoring is fail-open, so an app that cannot hear its hooks still runs
     /// and still shows whatever it can find by other means.
     func start() {
+        guard ingress == nil else { return }
         guard let socketURL = socketURL() else {
             log("Local hook listener is unavailable")
             return
         }
+        generation += 1
+        let started = generation
         do {
-            let ingress = UnixSocketIngress(socketPath: socketURL.path) { [weak self] result in
+            let ingress = makeListener(socketURL.path) { [weak self] result in
                 // `DispatchQueue.main.async` and not `Task { @MainActor }`: the listener hands
                 // events over in the order they arrived, and separately created tasks have no
                 // order between them, so the hop was giving back the guarantee the listener
                 // had just established. The main queue is first-in first-out.
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        self?.handle(result)
+                        guard let self, self.generation == started, self.ingress != nil else { return }
+                        self.handle(result)
                     }
                 }
             }
@@ -66,6 +76,7 @@ final class HookIngressController {
     }
 
     func stop() {
+        generation += 1
         ingress?.stop()
         ingress = nil
     }

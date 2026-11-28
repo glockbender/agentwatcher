@@ -55,10 +55,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         nil
     }
 
-    var isShowing: Bool {
-        window?.isVisible == true
-    }
-
     /// Opens the window, or brings it forward. Not a toggle: a settings window is closed with its
     /// own close button.
     func present() {

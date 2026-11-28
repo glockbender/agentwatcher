@@ -2,7 +2,7 @@ name: verify-plugin
 
 on:
   push:
-    branches: ["**"]
+    branches: ["main"]
     paths:
       - "ide-plugin/**"
       - ".github/workflows/verify-plugin.yml"

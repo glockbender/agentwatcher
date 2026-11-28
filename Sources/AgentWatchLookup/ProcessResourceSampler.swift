@@ -143,6 +143,7 @@ private struct Pass {
                     processID: processID,
                     parentProcessID: found.parentProcessID,
                     name: name(processID),
+                    startedAt: found.startedAt,
                     footprint: usage.footprint,
                     resident: usage.resident,
                     cpuTime: usage.cpuTime,

@@ -100,8 +100,31 @@ final class TranscriptLocatorTests: XCTestCase {
 
         XCTAssertEqual(found?.lastPathComponent, "rollout-2026-10-09T01-10-29-\(codexSession).jsonl")
         XCTAssertEqual(
-            found.flatMap { TranscriptLocator.root(containing: $0, among: [defaultRoot, listedRoot]) }, listedRoot,
+            found.flatMap { TranscriptLocator.root(containing: $0, source: .codex, among: [defaultRoot, listedRoot]) },
+            listedRoot,
             "the thread index is read beside the root the transcript came from")
+    }
+
+    func testANestedProfileIsVisibleOnlyWhenItsOwnRootIsAllowed() throws {
+        let home = try makeRoot(named: [
+            ".codex/sessions/child/sessions/2026/10/09/rollout-\(codexSession).jsonl",
+            ".codex/sessions/child/archived_sessions/rollout-\(codexSession).jsonl",
+        ])
+        let outer = TranscriptLocator.defaultRoot(for: .codex, home: home)
+        let inner = outer.appendingPathComponent("child/sessions", isDirectory: true)
+        let label = HookCaptureRedactor.label(forRawIdentifier: codexSession)
+
+        XCTAssertNil(TranscriptLocator.locate(sessionLabel: label, source: .codex, root: outer))
+        XCTAssertTrue(TranscriptLocator.uniqueMatches(sessionLabels: [label], source: .codex, roots: [outer]).isEmpty)
+        let found = try XCTUnwrap(TranscriptLocator.locate(sessionLabel: label, source: .codex, roots: [outer, inner]))
+        XCTAssertEqual(TranscriptLocator.root(containing: found, source: .codex, among: [outer, inner]), inner)
+        XCTAssertNotNil(
+            TranscriptLocator.uniqueMatches(sessionLabels: [label], source: .codex, roots: [outer, inner])[label])
+
+        let archive = TranscriptLocator.codexArchivedSessions(inRoot: inner)
+        let archived = try XCTUnwrap(TranscriptLocator.locate(sessionLabel: label, source: .codex, root: archive))
+        XCTAssertEqual(TranscriptLocator.root(containing: archived, source: .codex, among: [outer, archive]), archive)
+        XCTAssertNil(TranscriptLocator.root(containing: archived, source: .codex, among: [outer]))
     }
 
     func testEachFolderKeepsItsTranscriptsWhereItsAgentWritesThem() {

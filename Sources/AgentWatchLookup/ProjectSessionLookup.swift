@@ -72,6 +72,7 @@ public struct ProjectSessionLookup: Sendable {
         let directories = desktop.isEmpty ? [:] : desktopLocations(of: desktop)
         var folders: Set<URL> = []
         for session in open {
+            guard !Task.isCancelled else { return nil }
             if session.hostKind == .desktop {
                 guard let directory = directories[session.id]?.directory else { return nil }
                 folders.insert(directory.resolvingSymlinksInPath().standardizedFileURL)

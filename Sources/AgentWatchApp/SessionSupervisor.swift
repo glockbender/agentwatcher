@@ -311,6 +311,10 @@ final class SessionSupervisor {
         transcripts.settingsChanged()
     }
 
+    func transcriptFoldersChanged() {
+        transcripts.foldersChanged()
+    }
+
     func reach(for snapshot: SessionSnapshot) -> SessionReach {
         // Before the host: the process tree still leads to the IDE the terminal was in, and
         // raising it would show a window with no tab left for this session.
@@ -323,45 +327,34 @@ final class SessionSupervisor {
         return hostRegistry.reach(for: snapshot)
     }
 
-    /// How a click would end a headless run: by its process, while that is still the run's.
-    private func headlessRunEnding(of snapshot: SessionSnapshot) -> AgentEnding? {
-        guard
-            snapshot.phase != .sessionClosed,
-            let agentProcessID = snapshot.agentProcessID,
-            SessionHostRegistry.isStillTheAgent(
-                agentProcessID: agentProcessID, lastObservedAt: snapshot.lastObservedAt,
-                processStartedAt: agentProcessStartedAt)
-        else {
-            return nil
-        }
-        return .terminate(processID: agentProcessID)
+    private func verifiedAgent(of snapshot: SessionSnapshot) -> (pid: Int32, startedAt: Date)? {
+        guard let pid = snapshot.agentProcessID, let startedAt = agentProcessStartedAt(pid),
+            startedAt <= snapshot.lastObservedAt
+        else { return nil }
+        return (pid, startedAt)
     }
 
-    /// How a click would end the agent of a row marked closed, read from the kernel alone:
-    /// this is asked on every hover, and a hover sends Ghostty nothing.
+    /// How a click would end a headless run: by its process, while that is still the run's.
+    private func headlessRunEnding(of snapshot: SessionSnapshot) -> AgentEnding? {
+        guard snapshot.phase != .sessionClosed, let agent = verifiedAgent(of: snapshot) else { return nil }
+        return .terminate(processID: agent.pid)
+    }
+
+    /// The card and the confirmation both need a fresh process and terminal identity.
     private func closedTerminalEnding(of snapshot: SessionSnapshot) -> AgentEnding? {
-        guard let agentProcessID = snapshot.agentProcessID else {
-            return nil
-        }
-        switch terminalState(agentProcessID) {
+        guard let agent = verifiedAgent(of: snapshot) else { return nil }
+        let ending: AgentEnding?
+        switch terminalState(agent.pid) {
         case .lost:
-            return terminalDevicePath(agentProcessID).map { .discardOutput(devicePath: $0) }
+            ending = terminalDevicePath(agent.pid).map { .discardOutput(devicePath: $0) }
         case .attached:
-            // Only a click that found the tab gone marks a row whose agent still has its
-            // terminal, so this is the Ghostty case. The numbers are shown for a person to
-            // run by hand, so they are shown only while they are still this agent's.
-            guard
-                SessionHostRegistry.isStillTheAgent(
-                    agentProcessID: agentProcessID, lastObservedAt: snapshot.lastObservedAt,
-                    processStartedAt: agentProcessStartedAt)
-            else {
-                return nil
-            }
-            let chain = terminalProcessChain(agentProcessID)
-            return chain.isEmpty ? nil : .hangUp(processIDs: chain)
+            let chain = terminalProcessChain(agent.pid)
+            ending = chain.first == agent.pid ? .hangUp(processIDs: chain) : nil
         case .neverHad, nil:
             return nil
         }
+        guard agentProcessStartedAt(agent.pid) == agent.startedAt else { return nil }
+        return ending
     }
 
     /// Menu lines keep their wording while the session can change, so the click is answered
@@ -662,12 +655,12 @@ final class SessionSupervisor {
     /// agent's exit, a moment later, is reported by the watch on its process like any other,
     /// and `endAgent` takes the row away then. Answers whether the ending went out.
     private func releaseAgent(of snapshot: SessionSnapshot) -> Bool {
-        switch snapshot.agentProcessID.flatMap(terminalState) {
-        case .lost:
-            return discardOutput(of: snapshot)
-        case .attached:
-            return hangUpAgent(of: snapshot)
-        case .neverHad, nil:
+        switch closedTerminalEnding(of: snapshot) {
+        case let .discardOutput(devicePath):
+            return discardOutput(at: devicePath, for: snapshot)
+        case let .hangUp(processIDs):
+            return hangUpAgent(of: snapshot, processIDs: processIDs)
+        default:
             onNotableEvent("\(Self.label(snapshot)) · its agent no longer hangs without a terminal; nothing was done")
             return false
         }
@@ -689,11 +682,7 @@ final class SessionSupervisor {
     }
 
     /// Ends an agent that hangs without its terminal by discarding the output it waits on.
-    private func discardOutput(of snapshot: SessionSnapshot) -> Bool {
-        guard let agentProcessID = snapshot.agentProcessID, let devicePath = terminalDevicePath(agentProcessID) else {
-            onNotableEvent("\(Self.label(snapshot)) · no descriptor of its agent names a terminal; nothing to discard")
-            return false
-        }
+    private func discardOutput(at devicePath: String, for snapshot: SessionSnapshot) -> Bool {
         let discarded = releaseTerminal(devicePath)
         onNotableEvent(
             discarded
@@ -705,18 +694,8 @@ final class SessionSupervisor {
     /// Ends an agent whose tab Ghostty closed and kept, and the shell it was started from,
     /// with the hang-up the closed tab never sent — once it is still the same process and its
     /// tab is still gone.
-    private func hangUpAgent(of snapshot: SessionSnapshot) -> Bool {
-        guard
-            let agentProcessID = snapshot.agentProcessID,
-            SessionHostRegistry.isStillTheAgent(
-                agentProcessID: agentProcessID,
-                lastObservedAt: snapshot.lastObservedAt,
-                processStartedAt: agentProcessStartedAt
-            )
-        else {
-            onNotableEvent("\(Self.label(snapshot)) · its agent is gone; nothing was sent")
-            return false
-        }
+    private func hangUpAgent(of snapshot: SessionSnapshot, processIDs: [Int32]) -> Bool {
+        guard let agent = verifiedAgent(of: snapshot), processIDs.first == agent.pid else { return false }
         let otherNames = otherSessionNames(than: snapshot)
         guard
             tabIsGoneWithTerminalKept?(snapshot, otherNames)
@@ -725,13 +704,12 @@ final class SessionSupervisor {
             onNotableEvent("\(Self.label(snapshot)) · its tab is no longer missing from Ghostty; nothing was sent")
             return false
         }
-        let chain = terminalProcessChain(agentProcessID)
-        guard chain.first == agentProcessID else {
-            onNotableEvent("\(Self.label(snapshot)) · its agent has no terminal to hang up; nothing was sent")
-            return false
-        }
-        let processes = chain.map(String.init).joined(separator: " ")
-        let sent = hangUp(chain)
+        guard agentProcessStartedAt(agent.pid) == agent.startedAt,
+            terminalProcessChain(agent.pid) == processIDs,
+            agentProcessStartedAt(agent.pid) == agent.startedAt
+        else { return false }
+        let processes = processIDs.map(String.init).joined(separator: " ")
+        let sent = hangUp(processIDs)
         onNotableEvent(
             sent
                 ? "\(Self.label(snapshot)) · hung up its agent and shell (\(processes)), as closing the tab should have"

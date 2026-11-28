@@ -337,6 +337,33 @@ final class ResourceAttributionTests: XCTestCase {
         XCTAssertEqual(second.hosts.first?.cpuLoad ?? -1, 1, accuracy: 0.001, "five seconds of work over five")
     }
 
+    func testAReusedProcessNumberDoesNotTransferItsPredecessorsCPUTime() {
+        let hosts = [SharedAgentHost(processID: 500, source: .codex)]
+        let thread = row("t1", source: .codex)
+        let first = ResourceAttribution.report(
+            table: ProcessTable(
+                sampledAt: start,
+                processes: [
+                    process(500, parent: 1, "codex", cpu: 100),
+                    process(501, parent: 500, "zsh", cpu: 20, markers: [marker("t1", source: .codex)], startedAt: 1),
+                ],
+                hosts: hosts),
+            sessions: [thread],
+            previous: nil)
+        let second = ResourceAttribution.report(
+            table: ProcessTable(
+                sampledAt: start.addingTimeInterval(5),
+                processes: [
+                    process(500, parent: 1, "codex", cpu: 100, finished: 20),
+                    process(501, parent: 500, "zsh", cpu: 5, startedAt: 2),
+                ],
+                hosts: hosts),
+            sessions: [thread],
+            previous: first)
+
+        XCTAssertEqual(second.hosts.first?.cpuLoad ?? -1, 1, accuracy: 0.001)
+    }
+
     /// The thread's command ends in the same interval its shell moves to the host: with no
     /// marker left below it, the shell is the host's now, holding the command's whole life in
     /// its counter of finished children. That life was the thread's; the host gets only what
@@ -440,12 +467,14 @@ final class ResourceAttributionTests: XCTestCase {
         cpu: TimeInterval = 0,
         finished: TimeInterval = 0,
         markers: [SessionMarker] = [],
-        workingDirectory: String? = nil
+        workingDirectory: String? = nil,
+        startedAt: UInt64? = nil
     ) -> SampledProcess {
         SampledProcess(
             processID: processID,
             parentProcessID: parent,
             name: name,
+            startedAt: startedAt,
             footprint: megabytes * megabyte,
             resident: megabytes * megabyte / 2,
             cpuTime: cpu,

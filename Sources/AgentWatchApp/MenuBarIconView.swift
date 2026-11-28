@@ -396,10 +396,4 @@ final class MenuBarIconView: NSView {
     var breathBeginTimes: [CFTimeInterval] {
         cellLayers.compactMap { $0.animation(forKey: Self.breathKey)?.beginTime }
     }
-
-    /// What the render tree is showing right now — the proof that an animation is running and
-    /// not merely attached.
-    var presentedOpacities: [Float] {
-        cellLayers.map { $0.presentation()?.opacity ?? 1 }
-    }
 }

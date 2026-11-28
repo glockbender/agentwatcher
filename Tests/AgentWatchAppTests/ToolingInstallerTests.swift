@@ -132,6 +132,24 @@ final class ToolingInstallerTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: hooksURL, encoding: .utf8), theirs)
     }
 
+    func testInstallingCodexHooksRefusesUnexpectedJSONShapes() throws {
+        let home = try makeHome()
+        let sender = try makeSender(in: home)
+        let hooksURL = home.appendingPathComponent(".codex/hooks.json")
+        try FileManager.default.createDirectory(
+            at: hooksURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let installer = ToolingInstaller(home: home)
+        for json in ["[]", #"{"hooks":[]}"#, #"{"hooks":{"Stop":{}}}"#] {
+            let original = Data(json.utf8)
+            try original.write(to: hooksURL)
+            XCTAssertEqual(installer.hookState(for: .codex, delivery: .unknown), .unreadable)
+            XCTAssertThrowsError(
+                try installer.installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex))
+            )
+            XCTAssertEqual(try Data(contentsOf: hooksURL), original)
+        }
+    }
+
     /// A configuration the app cannot read is not an absent one, and the menu must not offer
     /// to install over it: the offer would be a promise to repair something whose contents
     /// are unknown.

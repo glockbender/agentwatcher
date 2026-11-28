@@ -250,7 +250,27 @@ fn files(dir: &Path, prefix: &str, suffix: &str) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-fn check_published(root: &Path, listed: &BTreeSet<&str>) -> Result {
+fn parse_manifest(text: &str) -> Result<(Vec<Clip<'_>>, BTreeSet<&str>)> {
+    let mut clips = Vec::new();
+    let mut names = BTreeSet::new();
+    for line in text.lines() {
+        if let Some(clip) = Clip::parse(line)? {
+            if !names.insert(clip.name) {
+                return Err("Duplicate clip names in clips.txt".into());
+            }
+            clips.push(clip);
+        }
+    }
+    Ok((clips, names))
+}
+
+pub(crate) fn check_readme_assets(root: &Path) -> Result {
+    let manifest = read(&root.join(".claude/skills/readme-media/scripts/clips.txt"))?;
+    let (_, listed) = parse_manifest(&manifest)?;
+    check_manifest(root, &listed)
+}
+
+fn check_manifest(root: &Path, listed: &BTreeSet<&str>) -> Result {
     let images = root.join("docs/images");
     let doc = read(&root.join("README.md"))?;
     let links = Regex::new(r"docs/images/(clip-[\w-]+)\.avif").unwrap();
@@ -263,10 +283,15 @@ fn check_published(root: &Path, listed: &BTreeSet<&str>) -> Result {
         .iter()
         .filter_map(|p| p.file_stem()?.to_str())
         .collect::<BTreeSet<_>>();
+    let mut problems = Vec::new();
     for (clips, message) in [
         (
             present.difference(listed),
-            "in docs/images but not in clips.txt: git rm it",
+            "in docs/images but missing from clips.txt",
+        ),
+        (
+            listed.difference(&present),
+            "in clips.txt but missing from docs/images",
         ),
         (
             listed.difference(&readme),
@@ -278,18 +303,28 @@ fn check_published(root: &Path, listed: &BTreeSet<&str>) -> Result {
         ),
     ] {
         for clip in clips {
-            println!("{clip}: {message}");
+            problems.push(format!("{clip}: {message}"));
         }
     }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n"))
+    }
+}
+
+fn check_published(root: &Path, listed: &BTreeSet<&str>) -> Result {
+    check_manifest(root, listed)?;
+    let images = root.join("docs/images");
     let mut total = 0;
-    for clip in listed.intersection(&present) {
+    for clip in listed {
         total += fs::metadata(images.join(format!("{clip}.avif")))
             .map_err(|e| e.to_string())?
             .len();
     }
     println!(
         "all {} clips in docs/images: {} KB",
-        listed.intersection(&present).count(),
+        listed.len(),
         total / 1024
     );
     Ok(())
@@ -309,17 +344,7 @@ pub(super) fn run(root: &Path, work: &Path, args: &[String]) -> Result {
     }
     let scripts = root.join(".claude/skills/readme-media/scripts");
     let spec = read(&scripts.join("clips.txt"))?;
-    let all = spec
-        .lines()
-        .map(Clip::parse)
-        .collect::<Result<Vec<_>>>()?
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>();
-    let listed = all.iter().map(|clip| clip.name).collect::<BTreeSet<_>>();
-    if listed.len() != all.len() {
-        return Err("Duplicate clip names in clips.txt".into());
-    }
+    let (all, listed) = parse_manifest(&spec)?;
     if let Some(missing) = wanted.difference(&listed).next() {
         return Err(format!("Unknown clip: {missing}"));
     }
@@ -367,6 +392,13 @@ pub(super) fn run(root: &Path, work: &Path, args: &[String]) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_duplicate_name_cannot_be_checked_or_rendered() {
+        let clip = "clip-test take @a @b 32 32 clips/test.keys";
+        assert!(parse_manifest(clip).is_ok());
+        assert!(parse_manifest(&format!("{clip}\n{clip}")).is_err());
+    }
 
     #[test]
     fn reads_the_recording_manifest_and_camera_files() {

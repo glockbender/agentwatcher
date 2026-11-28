@@ -140,6 +140,10 @@ public struct SessionStateEngine: Sendable {
     /// that left, and what is worth saying out loud. Both are reported here rather than
     /// worked out again from the snapshots before and after.
     public mutating func receive(_ event: EventEnvelope) throws -> RowChange {
+        guard event.schemaVersion == EventEnvelope.currentSchemaVersion else {
+            throw EventIngestionError.unsupportedSchemaVersion(event.schemaVersion)
+        }
+
         if let withheld = withholding(for: event) {
             return RowChange(row: nil, withheld: withheld, rowsThatLeft: [], note: nil)
         }
@@ -162,16 +166,12 @@ public struct SessionStateEngine: Sendable {
             left.append(RowChange.Departure(row: folded, reason: .foldedIntoTheRowItContinues))
         }
 
-        let row = try apply(event)
+        let row = apply(event)
         return RowChange(row: row, withheld: nil, rowsThatLeft: left, note: lastIngestNote)
     }
 
     @discardableResult
-    private mutating func apply(_ event: EventEnvelope) throws -> SessionSnapshot {
-        guard event.schemaVersion == EventEnvelope.currentSchemaVersion else {
-            throw EventIngestionError.unsupportedSchemaVersion(event.schemaVersion)
-        }
-
+    private mutating func apply(_ event: EventEnvelope) -> SessionSnapshot {
         lastIngestNote = noteForNextIngest
         noteForNextIngest = nil
         let snapshotID = rowID(for: event)

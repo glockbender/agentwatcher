@@ -45,15 +45,15 @@ fn numbered_anchor(seen: &mut BTreeMap<String, usize>, title: &str) -> String {
     anchor
 }
 
-fn tracked_files() -> Result<Files, String> {
+fn source_files() -> Result<Files, String> {
     let mut git = Command::new("git");
+    git.args(["ls-files", "-z", "--cached"]);
     if let Some(index) = std::env::var_os("AGENT_WATCH_VERIFY_INDEX") {
         git.env("GIT_INDEX_FILE", index);
+    } else {
+        git.args(["--others", "--exclude-standard"]);
     }
-    let list = git
-        .args(["ls-files", "-z"])
-        .output()
-        .map_err(|e| e.to_string())?;
+    let list = git.output().map_err(|e| e.to_string())?;
     if !list.status.success() {
         return Err(String::from_utf8_lossy(&list.stderr).into_owned());
     }
@@ -96,13 +96,15 @@ fn finish(errors: Vec<String>) -> Result<(), String> {
 pub fn run(command: &str, args: &[String]) -> Result<(), String> {
     match (command, args) {
         ("check-docs", []) => {
-            let files = tracked_files()?;
-            finish(
-                checks::CHECKS
-                    .iter()
-                    .flat_map(|check| check(&files))
-                    .collect(),
-            )
+            let files = source_files()?;
+            let mut problems: Vec<_> = checks::CHECKS
+                .iter()
+                .flat_map(|check| check(&files))
+                .collect();
+            if let Err(problem) = crate::media::check_readme_assets(Path::new(".")) {
+                problems.push(problem);
+            }
+            finish(problems)
         }
         ("check-troubleshooting", []) => {
             let read = |p| fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
@@ -114,7 +116,7 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
             )
         }
         ("measurements", args) if args.is_empty() || args == ["--check"] => {
-            let (rows, mut errors) = measurements::collect(&tracked_files()?);
+            let (rows, mut errors) = measurements::collect(&source_files()?);
             let text = measurements::render(rows);
             if args.is_empty() {
                 fs::write(measurements::OUTPUT, text).map_err(|e| e.to_string())?;

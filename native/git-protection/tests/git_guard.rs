@@ -327,7 +327,9 @@ fn cancelling_the_hook_reaps_its_git_query() {
         .unwrap()
         .write_all(br#"{"tool_input":{"command":"git push"}}"#)
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // Starting an ad-hoc-signed fixture can wait behind other tests. The hook's own
+    // deadline starts inside that process and still bounds the query.
+    let deadline = Instant::now() + Duration::from_secs(20);
     let query = loop {
         if let Some(pid) = std::fs::read_to_string(&marker)
             .ok()
@@ -335,7 +337,22 @@ fn cancelling_the_hook_reaps_its_git_query() {
         {
             break Pid::from_raw(pid);
         }
-        assert!(Instant::now() < deadline, "Git inspection did not start");
+        if child.try_wait().unwrap().is_some() {
+            let output = child.wait_with_output().unwrap();
+            panic!(
+                "Git inspection did not start: {} ({})",
+                String::from_utf8_lossy(&output.stdout),
+                output.status
+            );
+        }
+        if Instant::now() >= deadline {
+            let _ = kill(
+                Pid::from_raw(i32::try_from(child.id()).unwrap()),
+                Signal::SIGTERM,
+            );
+            let _ = finish(child);
+            panic!("Git inspection did not start within 20 seconds");
+        }
         std::thread::sleep(Duration::from_millis(10));
     };
     kill(
