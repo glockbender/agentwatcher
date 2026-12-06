@@ -359,6 +359,8 @@
 | 27.2 | - **Окружение системных программ macOS не отдаёт.** `ps -E` вернул окружение Python из Homebrew и `go`, но не `/bin/zsh` и `/bin/sleep`. | [agent-processes.md, «Маркер сессии в окружении»](agent-processes.md#маркер-сессии-в-окружении) |
 | 27.2 | В тестовой сборке с оптимизацией проход по 147 процессам агентов стоил 3 мс вместе с привязкой к строкам, первый — 11 мс. | [architecture.md, «Энергоэффективность»](architecture.md#энергоэффективность) |
 | 27.2 | 19 ноября 2026 года в обычном чате Codex `push_once` вернул `completed` после того, как пользователь подтвердил удаление тестовой ветки в окне Agent Watch сборки `6ac27a52`. | [git-protection.md, «Сквозная проверка в Codex»](git-protection.md#сквозная-проверка-в-codex) |
+| 27.2 | - Ключ, записанный в JSON дважды: декодер Swift берёт первое значение — и внутри содержимого (`JSONValue`), и в полях самого запроса. | [implementation-plan.md, «Перенос ядра на Rust»](implementation-plan.md#перенос-ядра-на-rust) |
+| 27.2 | - Целое поле, записанное с дробной частью: декодер Swift читает `"schemaVersion": 1.0` и `"agentProcessID": 42.0` как целые и отвергает `42.5`. | [implementation-plan.md, «Перенос ядра на Rust»](implementation-plan.md#перенос-ядра-на-rust) |
 | 27.2 | На машине владельца на 20.11.2026 открыто 14 сессий Claude.app и 11 строк Codex, а своп занят на 5,2 ГБ из 6. | [resource-usage.md, «Зачем»](proposals/resource-usage.md#зачем) |
 | 27.2 | Проход `proc_pid_rusage` по всем 813 процессам машины (566 из них читаются без root) занял 1,6 мс; тот же проход по трём деревьям агентов вместе с чтением окружения и рабочей папки 95 процессов — 9,7 мс. | [resource-usage.md, «Цена опроса»](proposals/resource-usage.md#цена-опроса) |
 | 27.2 | **Сам Agent Watch** 0.4.0: 83 МБ footprint, 1,4 % ядра за 10 секунд и 112 с процессорного времени за 89 минут работы, то есть около 2 % ядра в среднем. | [resource-usage.md, «Что видно на машине»](proposals/resource-usage.md#что-видно-на-машине) |
@@ -366,6 +368,9 @@
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
 | 27.2 | Measured on macOS 27.2: one scan in 25 on a busy machine, more while tests start and stop processes. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Measured on macOS 27.2: in that mode a timer made by `scheduledTimer` fired 0 times in 0.6 s, a common one 6. | `Tests/AgentWatchAppTests/ResourceMonitorTests.swift` |
+| 27.2 | Measured on macOS 27.2: a whole number written with a fraction reads into an integer field, and a number with a real fraction is refused. | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
+| 27.2 | Measured on macOS 27.2: the first value is kept, in a payload and in the request alike. | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
+| 27.2 | Measured on macOS 27.2: Swift's decoder keeps the first. | `native/core/src/json.rs` |
 | 26.6.2 | В обоих клиентах целевая ветка осталась на месте, окно закрылось, исполнитель и процесс окна завершились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |
 | 26.6.2 | Файлы профилей, решение о доверии Codex и настройки Git совпали побайтно, ссылки учебного сервера сохранились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |
 | 26.6.2 | Whether the end is in view, not where the clip stops: measured on macOS 26.6.2, the clip stood 6 points past the end of a 2814-point log. | `Tests/AgentWatchAppTests/EventDebugLogTests.swift` |

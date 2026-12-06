@@ -58,9 +58,8 @@ fn an_identifier_off_disk_lands_on_the_same_label_as_one_off_the_socket() {
 }
 
 /// The vectors were computed outside both implementations, with Python's `hashlib`, so they
-/// are an answer neither language wrote for itself. The Swift package has no test with a
-/// literal label in it; until it reads this file too, this is the only place the label's
-/// spelling is pinned at all.
+/// are an answer neither language wrote for itself. `WireFixtureTests` in the Swift package
+/// reads the same file.
 #[test]
 fn a_label_is_spelled_as_the_vectors_both_languages_read_spell_it() {
     let vectors = fixture("Wire/labels.jsonl");

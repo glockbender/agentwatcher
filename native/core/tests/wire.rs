@@ -1,9 +1,9 @@
 //! The request as it crosses to the app, and the JSON it carries.
 //!
 //! The app that reads it is still the Swift one, so "works" means "the Swift decoder reads the
-//! same request out of it". That cannot be run from here; what can be is pinning every name the
-//! Swift types spell, and writing the messages down (`Fixtures/Wire/requests.jsonl`) for a
-//! Swift test to decode.
+//! same request out of it". That cannot be run from here, so this file pins every name the
+//! Swift types spell and writes the messages down (`Fixtures/Wire/requests.jsonl`), and
+//! `WireFixtureTests` in the Swift package decodes them.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -312,6 +312,8 @@ fn a_value_is_written_the_same_way_every_time() {
     assert!(serde_json::to_string(&JsonValue::Number(f64::NAN)).is_err());
 }
 
+/// Not what the Swift app does: its decoder keeps the first value (`WireFixtureTests`). Which
+/// side changes is open in the plan.
 #[test]
 fn a_key_written_twice_keeps_its_last_value() {
     let value: JsonValue = serde_json::from_str(r#"{"a": 1, "a": 2}"#).unwrap();
@@ -319,11 +321,37 @@ fn a_key_written_twice_keeps_its_last_value() {
     assert_eq!(value, JsonValue::object([("a", JsonValue::Number(2.0))]));
 }
 
+/// Not what the Swift app does: its decoder keeps the first value of a field written twice
+/// (`WireFixtureTests`). Which side changes is open in the plan.
+#[test]
+fn a_request_with_a_field_written_twice_is_refused() {
+    assert!(
+        HookIngressRequest::from_message(
+            br#"{"schemaVersion":1,"source":"claude","source":"codex","declaredEvent":"Stop","payload":{}}"#
+        )
+        .is_err()
+    );
+}
+
+/// Not what the Swift app does: its decoder reads `1.0` and `42.0` into integer fields
+/// (`WireFixtureTests`). Which side changes is open in the plan.
+#[test]
+fn a_whole_number_written_with_a_fraction_is_refused_in_an_integer_field() {
+    for message in [
+        r#"{"schemaVersion":1.0,"source":"claude","declaredEvent":"Stop","payload":{}}"#,
+        r#"{"schemaVersion":1,"source":"claude","declaredEvent":"Stop","payload":{},"agentProcessID":42.0}"#,
+    ] {
+        assert!(
+            HookIngressRequest::from_message(message.as_bytes()).is_err(),
+            "read {message}"
+        );
+    }
+}
+
 /// The messages this crate writes, kept as a file so that the other side of the socket can be
 /// tested against them: a Swift test decodes each line as `HookIngressRequest` and must get a
 /// request equal to the one built here — equal as values, since the two encoders do not write
-/// the same bytes. Until that test exists the file proves only that what is written here does
-/// not change unnoticed.
+/// the same bytes. That test is `WireFixtureTests` in `Tests/AgentWatchCoreTests`.
 ///
 /// `AGENT_WATCH_BLESS=1 cargo test` writes the file anew after a deliberate change.
 #[test]

@@ -160,8 +160,8 @@ impl<'de> Visitor<'de> for JsonValueVisitor {
         Ok(JsonValue::Array(items))
     }
 
-    /// A key written twice keeps its last value. What Swift's decoder does with one is not
-    /// measured; no agent writes one.
+    /// A key written twice keeps its last value. Measured on macOS 27.2: Swift's decoder keeps
+    /// the first. No agent writes one; which side changes is open in the plan.
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<JsonValue, A::Error> {
         let mut fields = BTreeMap::new();
         while let Some((key, value)) = map.next_entry::<String, JsonValue>()? {
