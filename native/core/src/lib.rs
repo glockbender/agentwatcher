@@ -9,15 +9,20 @@
 //! carries (`json`), the names of the hooks (`hook_event`) and the redaction every payload
 //! goes through before it crosses (`capture`, ADR-0001). The Swift package still holds its own
 //! copy of each, and `Fixtures/Wire` is what keeps the two from drifting apart.
+//!
+//! `request` is what a sender is given to send: a request that cannot be built without the
+//! redaction. The sender itself, and everything it asks the machine, is `native/sender`.
 
 pub mod capture;
 pub mod hook_event;
 pub mod json;
+pub mod request;
 pub mod wire;
 
 pub use capture::{HookCaptureError, Redacted, label_for_raw_identifier, redact};
 pub use hook_event::HookEventName;
 pub use json::JsonValue;
+pub use request::{RedactedRequest, SessionFacts, background_work};
 pub use wire::{
     AgentSource, BackgroundWorkKind, HookIngressRequest, SessionClientKind, SessionDescription,
 };
