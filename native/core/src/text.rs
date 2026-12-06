@@ -1,0 +1,96 @@
+//! What text from outside may reach a row as.
+//!
+//! A session's title is written by a model, a project name is taken from a working directory,
+//! and both arrive over a channel that anything running as this user can write to — or out of a
+//! transcript, which is a file on disk. One rule for every way in: hostile or malformed text
+//! reaches the widget neither as layout nor as an unbounded string.
+
+use crate::wire::SessionDescription;
+
+/// The longest a session's title is kept.
+pub const MAXIMUM_SESSION_TITLE_LENGTH: usize = 120;
+/// A directory name and a branch name are both short by nature, and a long one is a sign of
+/// something other than a directory or a branch.
+pub const MAXIMUM_SHORT_FIELD_LENGTH: usize = 60;
+/// Above any number of background tasks a session plausibly has, and far below a number that
+/// would cost anything to hold. A session runs a handful; a list longer than this is not a
+/// session reporting itself.
+pub const MAXIMUM_BACKGROUND_TASK_COUNT: usize = 32;
+
+/// The zero-width joiner: what holds a composed emoji together.
+const JOINER: char = '\u{200D}';
+
+/// U+202A–202E and U+2066–2069: the embeddings, overrides and isolates.
+fn is_bidirectional_control(character: char) -> bool {
+    matches!(character, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// The text with nothing in it that lays a row out, no longer than `limit`, or `None` when
+/// nothing is left.
+///
+/// True control characters are dropped, and so are the bidirectional overrides and isolates.
+/// Not every format character: the zero-width joiner is one, and removing it would split a
+/// composed emoji into pieces. The overrides are separable from it and are the ones that can
+/// make a label read backwards.
+///
+/// The limit counts code points. The Swift app counts what a person sees as one character, so
+/// for text made of composed characters this keeps less than the app does, and never more. A
+/// cut that falls inside a composed emoji leaves no joiner hanging at the end.
+pub fn sanitized_text(raw: Option<&str>, limit: usize) -> Option<String> {
+    let without_controls: String = raw?
+        .chars()
+        .map(|character| {
+            if character.is_control() || is_bidirectional_control(character) {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    // Runs of white space become one space, and none is left at either end.
+    let collapsed = without_controls
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    let mut kept: String = collapsed.chars().take(limit).collect();
+    if kept.len() < collapsed.len() {
+        while kept.ends_with(JOINER) {
+            kept.pop();
+        }
+    }
+    Some(kept)
+}
+
+/// The description with each field sanitised, or `None` when nothing in it is left.
+pub fn sanitized_description(raw: Option<&SessionDescription>) -> Option<SessionDescription> {
+    let raw = raw?;
+    let sanitized = SessionDescription {
+        title: sanitized_text(raw.title.as_deref(), MAXIMUM_SESSION_TITLE_LENGTH),
+        // A directory's own name never contains a separator. ADR-0001 promises the app never
+        // receives a path, and this is where that promise is kept rather than merely intended:
+        // the field travels beside the payload and skips the redaction entirely, so a sender
+        // built from another tree could otherwise put a whole path in it.
+        project_name: sanitized_text(raw.project_name.as_deref(), MAXIMUM_SHORT_FIELD_LENGTH)
+            .filter(|name| !name.contains('/')),
+        git_branch: sanitized_text(raw.git_branch.as_deref(), MAXIMUM_SHORT_FIELD_LENGTH),
+    };
+    (!sanitized.is_empty()).then_some(sanitized)
+}
+
+/// The folder label as it arrived when it has a label's shape, and `None` otherwise.
+///
+/// The field is only ever compared with labels the app computes itself and is never shown, but
+/// anything can write to the channel, so nothing without the shape is kept: `id_` and sixteen
+/// lowercase hexadecimal digits.
+pub fn sanitized_folder_label(raw: Option<&str>) -> Option<&str> {
+    let raw = raw?;
+    let digits = raw.strip_prefix("id_")?;
+    let has_the_shape = digits.len() == 16
+        && digits
+            .bytes()
+            .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit));
+    has_the_shape.then_some(raw)
+}
