@@ -1,4 +1,6 @@
-//! A JSON value as the socket carries it.
+//! A JSON value as the socket carries it, and the two rules every JSON this crate reads is
+//! read by: a key written twice keeps its first value, and a whole number may be written with
+//! a fraction.
 //!
 //! The Swift app decodes every number as a double (`JSONValue.number(Double)`), so this type
 //! holds one too: a payload has to mean the same thing on both sides, and an integer kept
@@ -7,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::de::{MapAccess, SeqAccess, Visitor};
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Error as _, SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -23,15 +25,15 @@ pub enum JsonValue {
 }
 
 impl JsonValue {
-    pub fn is_string(&self) -> bool {
+    pub(crate) fn is_string(&self) -> bool {
         matches!(self, Self::String(_))
     }
 
-    pub fn is_number(&self) -> bool {
+    pub(crate) fn is_number(&self) -> bool {
         matches!(self, Self::Number(_))
     }
 
-    pub fn is_bool(&self) -> bool {
+    pub(crate) fn is_bool(&self) -> bool {
         matches!(self, Self::Bool(_))
     }
 
@@ -64,9 +66,8 @@ impl JsonValue {
     }
 }
 
-/// The largest magnitude below which every whole double is also a whole number an `i64`
-/// holds exactly: 2^53.
-const LARGEST_EXACT_INTEGER: f64 = 9_007_199_254_740_992.0;
+/// 2^53: up to it every whole double is also a whole number an `i64` holds exactly.
+const TWO_TO_THE_53: f64 = 9_007_199_254_740_992.0;
 
 impl Serialize for JsonValue {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -98,9 +99,7 @@ impl Serialize for JsonValue {
                 clippy::cast_possible_truncation,
                 reason = "a whole number no larger than a double holds exactly"
             )]
-            Self::Number(number)
-                if number.fract() == 0.0 && number.abs() <= LARGEST_EXACT_INTEGER =>
-            {
+            Self::Number(number) if number.fract() == 0.0 && number.abs() <= TWO_TO_THE_53 => {
                 serializer.serialize_i64(*number as i64)
             }
             Self::Number(number) => serializer.serialize_f64(*number),
@@ -112,67 +111,169 @@ impl Serialize for JsonValue {
 
 impl<'de> Deserialize<'de> for JsonValue {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_any(JsonValueVisitor)
+        FirstValueWins::deserialize(deserializer).map(|FirstValueWins(value)| Self::held(value))
     }
 }
 
-struct JsonValueVisitor;
+impl JsonValue {
+    /// What was read, as the app holds it: every number a double, whatever it was written as.
+    fn held(value: serde_json::Value) -> Self {
+        match value {
+            serde_json::Value::Object(fields) => Self::Object(
+                fields
+                    .into_iter()
+                    .map(|(key, value)| (key, Self::held(value)))
+                    .collect(),
+            ),
+            serde_json::Value::Array(items) => {
+                Self::Array(items.into_iter().map(Self::held).collect())
+            }
+            serde_json::Value::String(text) => Self::String(text),
+            // A number is always one a double can stand for: this crate reads JSON without
+            // arbitrary precision.
+            serde_json::Value::Number(number) => number.as_f64().map_or(Self::Null, Self::Number),
+            serde_json::Value::Bool(flag) => Self::Bool(flag),
+            serde_json::Value::Null => Self::Null,
+        }
+    }
+}
 
-// Every number becomes a double, whatever it was written as: that is what the app holds.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "the app holds every number as a double, and so does this"
-)]
-impl<'de> Visitor<'de> for JsonValueVisitor {
-    type Value = JsonValue;
+/// A message's JSON as the Swift decoder holds it before it reads a request out of it.
+/// Measured on macOS 27.2: a key written twice keeps its first value, at any depth. Integers
+/// stay as they were written, unlike in `JsonValue`, because an integer field reads them exactly.
+pub(crate) struct FirstValueWins(pub(crate) serde_json::Value);
+
+impl<'de> Deserialize<'de> for FirstValueWins {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer
+            .deserialize_any(FirstValueWinsVisitor)
+            .map(Self)
+    }
+}
+
+struct FirstValueWinsVisitor;
+
+impl<'de> Visitor<'de> for FirstValueWinsVisitor {
+    type Value = serde_json::Value;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         formatter.write_str("a JSON value")
     }
 
-    fn visit_bool<E>(self, flag: bool) -> Result<JsonValue, E> {
-        Ok(JsonValue::Bool(flag))
+    fn visit_bool<E>(self, flag: bool) -> Result<Self::Value, E> {
+        Ok(flag.into())
     }
 
-    fn visit_i64<E>(self, number: i64) -> Result<JsonValue, E> {
-        Ok(JsonValue::Number(number as f64))
+    fn visit_i64<E>(self, number: i64) -> Result<Self::Value, E> {
+        Ok(number.into())
     }
 
-    fn visit_u64<E>(self, number: u64) -> Result<JsonValue, E> {
-        Ok(JsonValue::Number(number as f64))
+    fn visit_u64<E>(self, number: u64) -> Result<Self::Value, E> {
+        Ok(number.into())
     }
 
-    fn visit_f64<E>(self, number: f64) -> Result<JsonValue, E> {
-        Ok(JsonValue::Number(number))
+    fn visit_f64<E: de::Error>(self, number: f64) -> Result<Self::Value, E> {
+        serde_json::Number::from_f64(number)
+            .map(serde_json::Value::Number)
+            .ok_or_else(|| E::custom("a number that is not finite"))
     }
 
-    fn visit_str<E>(self, text: &str) -> Result<JsonValue, E> {
-        Ok(JsonValue::String(text.to_owned()))
+    fn visit_str<E>(self, text: &str) -> Result<Self::Value, E> {
+        Ok(text.into())
     }
 
-    fn visit_string<E>(self, text: String) -> Result<JsonValue, E> {
-        Ok(JsonValue::String(text))
+    fn visit_string<E>(self, text: String) -> Result<Self::Value, E> {
+        Ok(text.into())
     }
 
-    fn visit_unit<E>(self) -> Result<JsonValue, E> {
-        Ok(JsonValue::Null)
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(serde_json::Value::Null)
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<JsonValue, A::Error> {
-        let mut items = Vec::with_capacity(sequence.size_hint().unwrap_or(0).min(1024));
-        while let Some(item) = sequence.next_element()? {
+    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Self::Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(FirstValueWins(item)) = sequence.next_element()? {
             items.push(item);
         }
-        Ok(JsonValue::Array(items))
+        Ok(serde_json::Value::Array(items))
     }
 
-    /// Measured on macOS 27.2: Swift's decoder keeps the first value of a key written twice, and
-    /// so does this one.
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<JsonValue, A::Error> {
-        let mut fields = BTreeMap::new();
-        while let Some((key, value)) = map.next_entry::<String, JsonValue>()? {
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut fields = serde_json::Map::new();
+        while let Some((key, FirstValueWins(value))) = map.next_entry::<String, FirstValueWins>()? {
             fields.entry(key).or_insert(value);
         }
-        Ok(JsonValue::Object(fields))
+        Ok(serde_json::Value::Object(fields))
+    }
+}
+
+/// An integer field as the Swift decoder reads one. Measured on macOS 27.2: it takes an integer
+/// the field can hold and, below 2^53, a whole number written with a fraction or an exponent,
+/// so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`.
+pub(crate) mod whole_number {
+    use std::fmt;
+    use std::marker::PhantomData;
+
+    use serde::de::{Error, Unexpected, Visitor};
+    use serde::{Deserialize, Deserializer};
+
+    pub fn required<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: TryFrom<i64> + TryFrom<u64>,
+    {
+        deserializer.deserialize_any(WholeNumber(PhantomData))
+    }
+
+    pub fn optional<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: TryFrom<i64> + TryFrom<u64>,
+    {
+        Ok(Option::<Whole<T>>::deserialize(deserializer)?.map(|Whole(number)| number))
+    }
+
+    struct Whole<T>(T);
+
+    impl<'de, T: TryFrom<i64> + TryFrom<u64>> Deserialize<'de> for Whole<T> {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            required(deserializer).map(Whole)
+        }
+    }
+
+    struct WholeNumber<T>(PhantomData<T>);
+
+    impl<T: TryFrom<i64> + TryFrom<u64>> Visitor<'_> for WholeNumber<T> {
+        type Value = T;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("a whole number the field can hold")
+        }
+
+        fn visit_i64<E: Error>(self, number: i64) -> Result<T, E> {
+            <T as TryFrom<i64>>::try_from(number)
+                .map_err(|_| E::invalid_value(Unexpected::Signed(number), &self))
+        }
+
+        fn visit_u64<E: Error>(self, number: u64) -> Result<T, E> {
+            <T as TryFrom<u64>>::try_from(number)
+                .map_err(|_| E::invalid_value(Unexpected::Unsigned(number), &self))
+        }
+
+        // Below 2^53 the double the parser made of a whole number is that number, and it fits
+        // an `i64` exactly. From there on a double may stand for a neighbour: Swift read
+        // `9007199254740993.0` as itself, which no double holds, so a number written with a
+        // fraction or an exponent is refused there rather than read as another one.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number below where a double stops being exact"
+        )]
+        fn visit_f64<E: Error>(self, number: f64) -> Result<T, E> {
+            if number.fract() == 0.0 && number.abs() < super::TWO_TO_THE_53 {
+                self.visit_i64(number as i64)
+            } else {
+                Err(E::invalid_value(Unexpected::Float(number), &self))
+            }
+        }
     }
 }

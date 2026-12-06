@@ -768,3 +768,51 @@ fn a_later_reading_of_the_signals_wins_only_where_it_says_something() {
     assert_eq!(silent.merging(&newer), newer);
     assert_eq!(older.merging(&newer), newer);
 }
+
+/// One line of a transcript carries a turn's model and no token count, the next the other way
+/// round. Each field is answered for by the newest reading that names it.
+#[test]
+fn two_readings_that_each_say_half_are_merged_field_by_field() {
+    let first = TranscriptSignals {
+        model_name: Some("first-model".to_owned()),
+        reasoning_effort: None,
+        context_input_tokens: Some(1_000),
+        context_window_tokens: None,
+        git_branch: Some("main".to_owned()),
+        thread_kind: None,
+        thread_nickname: Some("first".to_owned()),
+    };
+    let second = TranscriptSignals {
+        model_name: None,
+        reasoning_effort: Some("high".to_owned()),
+        context_input_tokens: Some(2_000),
+        context_window_tokens: Some(400_000),
+        git_branch: None,
+        thread_kind: Some(SessionThreadKind::Subagent),
+        thread_nickname: None,
+    };
+
+    let merged = TranscriptSignals {
+        model_name: Some("first-model".to_owned()),
+        reasoning_effort: Some("high".to_owned()),
+        context_input_tokens: Some(2_000),
+        context_window_tokens: Some(400_000),
+        git_branch: Some("main".to_owned()),
+        thread_kind: Some(SessionThreadKind::Subagent),
+        thread_nickname: Some("first".to_owned()),
+    };
+    assert_eq!(first.merging(&second), merged);
+
+    let mut read_line_by_line = first.clone();
+    read_line_by_line.merge(second.clone());
+    assert_eq!(read_line_by_line, merged);
+
+    // The other way round only the field both name changes hands.
+    assert_eq!(
+        second.merging(&first),
+        TranscriptSignals {
+            context_input_tokens: Some(1_000),
+            ..merged
+        }
+    );
+}

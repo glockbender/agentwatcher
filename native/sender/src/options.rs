@@ -42,12 +42,8 @@ impl Options {
     /// The options, or `None` for a command line this sender does not understand in full.
     pub fn from_arguments(arguments: &[String]) -> Option<Self> {
         let values = parse(arguments)?;
-        let source = match *values.get("--source")? {
-            "claude" => AgentSource::Claude,
-            "codex" => AgentSource::Codex,
-            _ => return None,
-        };
-        let event = HookEventName::from_name(values.get("--event")?)?
+        let source = AgentSource::named(values.get("--source")?)?;
+        let event = HookEventName::named(values.get("--event")?)?
             .name()
             .to_owned();
         let timeout = match values.get("--timeout-ms") {
@@ -130,7 +126,7 @@ mod tests {
                 .unwrap();
 
         assert_eq!(options.endpoint, None);
-        assert_eq!(options.timeout, DEFAULT_TIMEOUT);
+        assert_eq!(options.timeout, Duration::from_millis(100));
     }
 
     /// A key this sender has no use for is not a mistake: an installed hook may be newer or

@@ -278,7 +278,7 @@ A session does not appear, has no name, or a lamp looks stuck: see [Troubleshoot
 
 ## Build from source
 
-Requires Xcode 16 or newer, [Task](https://taskfile.dev/) and Rust 1.98.1 installed through rustup. Liquid Glass needs Xcode 26 and its
+Requires Xcode 16 or newer, [Task](https://taskfile.dev/) and Rust 1.98.1 installed through rustup with its `clippy` and `rustfmt` components. Liquid Glass needs Xcode 26 and its
 macOS 26 SDK; with an older Xcode the widget is frosted instead.
 
 ```sh

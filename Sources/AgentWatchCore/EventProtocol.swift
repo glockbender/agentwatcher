@@ -543,8 +543,10 @@ public enum HookEventNormalizer {
         }
     }
 
+    /// The text under the key, and `nil` where the redactor found a value of the wrong type.
+    /// `<redacted>`, a word off the redactor's lists, is still text.
     private static func string(_ key: String, in fields: [String: JSONValue]) -> String? {
-        guard case let .string(value)? = fields[key] else {
+        guard case let .string(value)? = fields[key], value != HookCaptureRedactor.invalidTypeMarker else {
             return nil
         }
         return value

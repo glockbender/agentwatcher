@@ -112,20 +112,19 @@ impl TranscriptSignals {
     /// the other way round, and neither should blank what the other found.
     #[must_use]
     pub fn merging(&self, newer: &Self) -> Self {
-        Self {
-            model_name: newer.model_name.clone().or_else(|| self.model_name.clone()),
-            reasoning_effort: newer
-                .reasoning_effort
-                .clone()
-                .or_else(|| self.reasoning_effort.clone()),
-            context_input_tokens: newer.context_input_tokens.or(self.context_input_tokens),
-            context_window_tokens: newer.context_window_tokens.or(self.context_window_tokens),
-            git_branch: newer.git_branch.clone().or_else(|| self.git_branch.clone()),
-            thread_kind: newer.thread_kind.or(self.thread_kind),
-            thread_nickname: newer
-                .thread_nickname
-                .clone()
-                .or_else(|| self.thread_nickname.clone()),
-        }
+        let mut merged = self.clone();
+        merged.merge(newer.clone());
+        merged
+    }
+
+    /// `merging`, done to this reading: what a reader does line after line.
+    pub fn merge(&mut self, newer: Self) {
+        self.model_name = newer.model_name.or(self.model_name.take());
+        self.reasoning_effort = newer.reasoning_effort.or(self.reasoning_effort.take());
+        self.context_input_tokens = newer.context_input_tokens.or(self.context_input_tokens);
+        self.context_window_tokens = newer.context_window_tokens.or(self.context_window_tokens);
+        self.git_branch = newer.git_branch.or(self.git_branch.take());
+        self.thread_kind = newer.thread_kind.or(self.thread_kind);
+        self.thread_nickname = newer.thread_nickname.or(self.thread_nickname.take());
     }
 }

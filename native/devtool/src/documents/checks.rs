@@ -21,18 +21,26 @@ fn anchors(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-fn normalize(path: &Path) -> PathBuf {
-    let mut result = PathBuf::new();
+/// The file a link leads to, named as Git names it: `/` between the parts on every system,
+/// which is how the files handed in are named too.
+fn normalize(path: &Path) -> String {
+    let mut parts: Vec<String> = Vec::new();
     for part in path.components() {
         match part {
             Component::CurDir => {}
-            Component::ParentDir if result.file_name().is_some() => {
-                result.pop();
+            Component::ParentDir
+                if parts
+                    .last()
+                    .is_some_and(|last| !last.is_empty() && last != "..") =>
+            {
+                parts.pop();
             }
-            p => result.push(p.as_os_str()),
+            // Nothing before the first `/`: joined, the name starts at the root again.
+            Component::RootDir => parts.push(String::new()),
+            part => parts.push(part.as_os_str().to_string_lossy().into_owned()),
         }
     }
-    result
+    parts.join("/")
 }
 
 fn location(name: &str, text: &str, pos: usize) -> String {
@@ -56,19 +64,18 @@ pub(super) fn links(files: &Files) -> Vec<String> {
                 continue;
             }
             let (path, anchor) = target.split_once('#').unwrap_or((target, ""));
-            let resolved = if path.is_empty() {
-                PathBuf::from(name)
+            let file = if path.is_empty() {
+                name.clone()
             } else {
                 normalize(&Path::new(name).parent().unwrap().join(path))
             };
-            let file = resolved.to_string_lossy();
-            let error = if !files.contains_key(file.as_ref()) && !resolved.exists() {
+            let error = if !files.contains_key(&file) && !Path::new(&file).exists() {
                 "which does not exist"
             } else if !anchor.is_empty()
                 && file.ends_with(".md")
                 && !known
-                    .entry(file.to_string())
-                    .or_insert_with(|| anchors(files.get(file.as_ref()).map_or("", String::as_str)))
+                    .entry(file.clone())
+                    .or_insert_with(|| anchors(files.get(&file).map_or("", String::as_str)))
                     .contains(anchor)
             {
                 "which has no such heading"

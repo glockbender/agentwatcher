@@ -4,9 +4,8 @@
 //! names, with the ones `BackgroundWorkTests`, `RateLimitTests`, `SessionLifecycleTests` and
 //! `AgentFoldersTests` hold about it and about the text beside it.
 //!
-//! Many of the Swift cases go on to feed the event to the state engine and look at the row.
-//! That half is not here: the engine is not ported, and what the reducer makes of an event is
-//! in `reducer.rs`. Those cases are marked "the event only".
+//! A Swift case that goes on to feed its event to the state engine and look at the row is in
+//! `event_engine.rs`, whole.
 
 mod support;
 
@@ -149,60 +148,6 @@ fn the_subagent_activity_is_not_its_own_parent() {
     assert_eq!(started.agent_id, None);
 }
 
-/// The event only: what the row makes of each is the engine's.
-#[test]
-fn claude_fixture_normalizes_each_lifecycle_transition() {
-    let events: Vec<_> = fixture("claude-basic-lifecycle")
-        .iter()
-        .map(|request| normalize_request(request, start()).unwrap())
-        .collect();
-
-    assert!(
-        events
-            .iter()
-            .all(|event| event.source == AgentSource::Claude)
-    );
-    assert_eq!(
-        events.iter().map(|event| event.kind).collect::<Vec<_>>(),
-        [
-            EventKind::SessionStarted,
-            EventKind::TurnStarted,
-            EventKind::ActivityStarted,
-            EventKind::ActivityCompleted,
-            EventKind::TurnCompleted,
-        ]
-    );
-    assert_eq!(events[0].mode, None, "a start that states no mode");
-    assert_eq!(events[1].mode, Some(SessionMode::Standard));
-    assert_eq!(events[2].activity_id, events[3].activity_id);
-}
-
-/// The event only.
-#[test]
-fn codex_fixture_normalizes_each_lifecycle_transition() {
-    let events: Vec<_> = fixture("codex-basic-lifecycle")
-        .iter()
-        .map(|request| normalize_request(request, start()).unwrap())
-        .collect();
-
-    assert!(
-        events
-            .iter()
-            .all(|event| event.source == AgentSource::Codex)
-    );
-    assert_eq!(
-        events.iter().map(|event| event.kind).collect::<Vec<_>>(),
-        [
-            EventKind::SessionStarted,
-            EventKind::TurnStarted,
-            EventKind::ActivityStarted,
-            EventKind::ActivityCompleted,
-            EventKind::TurnCompleted,
-        ]
-    );
-    assert_eq!(events[2].activity_kind, Some(ActivityKind::Shell));
-}
-
 #[test]
 fn pre_tool_use_maps_bash_to_shell_activity() {
     let request = &fixture("codex-basic-lifecycle")[2];
@@ -210,19 +155,6 @@ fn pre_tool_use_maps_bash_to_shell_activity() {
 
     assert_eq!(event.kind, EventKind::ActivityStarted);
     assert_eq!(event.activity_kind, Some(ActivityKind::Shell));
-}
-
-/// The event only.
-#[test]
-fn plan_permission_mode_maps_to_plan_mode() {
-    let event = event(
-        AgentSource::Claude,
-        "UserPromptSubmit",
-        &payload(r#"{"session_id": "id_session", "permission_mode": "plan"}"#),
-    );
-
-    assert_eq!(event.kind, EventKind::TurnStarted);
-    assert_eq!(event.mode, Some(SessionMode::Plan));
 }
 
 #[test]
@@ -334,30 +266,6 @@ fn every_reported_ending_of_a_tool_call_is_recognised() {
     }
 }
 
-/// A background shell is its own kind of work, and the end of its call is not the end of the
-/// command. The event only.
-#[test]
-fn a_background_shell_is_shown_as_background_work_and_outlives_its_own_call() {
-    let started = normalize(
-        AgentSource::Claude,
-        "PreToolUse",
-        &payload(r#"{"session_id": "id_session", "tool_use_id": "id_call", "tool_name": "Bash"}"#),
-        start(),
-        RequestFacts {
-            tool_runs_in_background: Some(true),
-            ..RequestFacts::default()
-        },
-    )
-    .unwrap();
-
-    assert_eq!(started.activity_kind, Some(ActivityKind::BackgroundTask));
-    assert!(started.activity_outlives_its_call);
-    assert!(
-        started.activity_outlives_turn,
-        "the command keeps running after the turn ends"
-    );
-}
-
 #[test]
 fn a_shell_the_agent_waits_for_stays_an_ordinary_shell() {
     let started = normalize(
@@ -396,41 +304,6 @@ fn only_a_shell_is_sent_to_the_background() {
     assert_eq!(started.activity_kind, Some(ActivityKind::Tool));
     assert!(!started.activity_outlives_its_call);
     assert!(!started.activity_outlives_turn);
-}
-
-/// The event only.
-#[test]
-fn a_turn_ending_in_an_error_is_not_a_turn_that_completed() {
-    let failed = event(AgentSource::Claude, "StopFailure", &session_only());
-
-    assert_eq!(failed.kind, EventKind::TurnFailed);
-}
-
-/// Codex reports an interruption outright. The event only.
-#[test]
-fn an_interrupted_codex_turn_stops_everything_and_settles_idle() {
-    let interrupted = event(AgentSource::Codex, "Interrupt", &session_only());
-
-    assert_eq!(interrupted.kind, EventKind::TurnInterrupted);
-}
-
-/// Compaction is why a session can go quiet for a while without waiting on anything, so it is
-/// work of its own. The pair shares one identifier, which is what lets the second close the
-/// first. The event only.
-#[test]
-fn compaction_is_shown_as_work_and_ends_with_its_own_event() {
-    let started = event(AgentSource::Claude, "PreCompact", &session_only());
-    let finished = event(AgentSource::Claude, "PostCompact", &session_only());
-
-    assert_eq!(started.kind, EventKind::ActivityStarted);
-    assert_eq!(started.activity_kind, Some(ActivityKind::Compaction));
-    assert!(
-        !started.activity_outlives_turn,
-        "a compaction that never reports its end is cleared by the turn"
-    );
-    assert_eq!(finished.kind, EventKind::ActivityCompleted);
-    assert!(started.activity_id.is_some());
-    assert_eq!(started.activity_id, finished.activity_id);
 }
 
 /// A copy's hooks name the session it continues, and the event carries that name on every
@@ -510,21 +383,6 @@ fn a_request_a_sender_redacted_is_redacted_again() {
     let event = normalize_request(sent.request(), start()).unwrap();
 
     assert_eq!(event.session_id, label_for_raw_identifier("session-secret"));
-}
-
-/// The event only.
-#[test]
-fn ingress_keeps_declared_claude_process_identity_outside_redacted_payload() {
-    let mut request = HookIngressRequest::new(
-        AgentSource::Claude,
-        "UserPromptSubmit",
-        payload(r#"{"session_id": "session-secret", "prompt": "private prompt"}"#),
-    );
-    request.agent_process_id = Some(4_242);
-
-    let event = normalize_request(&request, start()).unwrap();
-
-    assert_eq!(event.agent_process_id, Some(4_242));
 }
 
 #[test]
@@ -641,52 +499,6 @@ fn only_the_end_of_a_turn_says_what_is_still_running() {
 }
 
 // MARK: - RateLimitTests
-
-/// The event only.
-#[test]
-fn rate_limit_arrives_as_inactivity_through_both_redactions() {
-    let limited = received(
-        "StopFailure",
-        r#"{"session_id": "limited-session", "error": "rate_limit"}"#,
-    );
-
-    assert_eq!(limited.kind, EventKind::TurnRateLimited);
-}
-
-/// The event only.
-#[test]
-fn other_errors_and_malformed_reasons_remain_failures() {
-    for reason in [
-        r#""authentication_failed""#,
-        r#""server_error""#,
-        r#""billing_error""#,
-        r#""unknown""#,
-        r#""You've hit your limit""#,
-        "null",
-        "429",
-        r#"{"error": "rate_limit"}"#,
-    ] {
-        let failed = received(
-            "StopFailure",
-            &format!(r#"{{"session_id": "limited-session", "error": {reason}}}"#),
-        );
-        assert_eq!(failed.kind, EventKind::TurnFailed, "{reason}");
-    }
-    assert_eq!(
-        received("StopFailure", r#"{"session_id": "limited-session"}"#).kind,
-        EventKind::TurnFailed
-    );
-    assert_eq!(
-        event(
-            AgentSource::Codex,
-            "StopFailure",
-            &payload(r#"{"session_id": "id_session", "error": "rate_limit"}"#)
-        )
-        .kind,
-        EventKind::TurnFailed,
-        "only Claude names a limit this way"
-    );
-}
 
 // MARK: - SessionLifecycleTests, the cases about text
 
@@ -967,6 +779,63 @@ fn a_subagent_is_named_by_the_first_identifier_its_hook_carries() {
         named(r#"{"session_id": "s", "tool_use_id": "c"}"#).as_deref(),
         Some("c")
     );
+}
+
+/// What the cases around this one say of a payload handed straight to the normalizer holds at
+/// the door as well, where the redaction comes first — in the app, and once before it when a
+/// sender did its own. The redaction leaves a marker where a value of the wrong type was, and
+/// a marker is not a session, a call, a subagent or a mode.
+#[test]
+fn a_value_of_the_wrong_type_is_no_value_at_the_ingress_either() {
+    let through = |declared_event: &str, json: &str| {
+        let straight_to_the_app = normalize_request(
+            &HookIngressRequest::new(AgentSource::Claude, declared_event, payload(json)),
+            start(),
+        );
+        let sent = agent_watch_core::RedactedRequest::make(
+            AgentSource::Claude,
+            declared_event,
+            &payload(json),
+            agent_watch_core::SessionFacts::default(),
+        )
+        .expect("a payload the sender takes");
+        [
+            straight_to_the_app,
+            normalize_request(sent.request(), start()),
+        ]
+    };
+
+    for outcome in through("Stop", r#"{"session_id": 7}"#) {
+        assert_eq!(
+            outcome,
+            Err(HookIngressError::Normalization(
+                EventNormalizationError::MissingSessionId
+            ))
+        );
+    }
+    for outcome in through(
+        "PreToolUse",
+        r#"{"session_id": "s", "tool_use_id": 7, "tool_name": "Bash"}"#,
+    ) {
+        assert_eq!(
+            outcome,
+            Err(HookIngressError::Normalization(
+                EventNormalizationError::MissingActivityId
+            ))
+        );
+    }
+    for outcome in through(
+        "UserPromptSubmit",
+        r#"{"session_id": "s", "permission_mode": 1}"#,
+    ) {
+        assert_eq!(outcome.map(|event| event.mode), Ok(None));
+    }
+    for outcome in through(
+        "PreToolUse",
+        r#"{"session_id": "s", "tool_use_id": "c", "tool_name": "Bash", "agent_id": 7}"#,
+    ) {
+        assert_eq!(outcome.map(|event| event.agent_id), Ok(None));
+    }
 }
 
 /// A mode is said or it is not: any word but `plan` is the ordinary mode, and no word is no

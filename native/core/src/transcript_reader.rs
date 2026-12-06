@@ -17,10 +17,11 @@ use crate::capture::label_for_raw_identifier;
 use crate::foreign_json::{
     self, Object, as_array, as_bool, as_number, as_object, as_objects, as_str, is_absent,
 };
+use crate::json::whole_number;
 use crate::session::{ActivityKind, SessionThreadKind};
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
-use crate::wire::{AgentSource, whole_number};
+use crate::wire::AgentSource;
 
 /// What one read of a transcript's tail produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,11 +126,11 @@ pub fn read(
         match source {
             AgentSource::Claude => {
                 facts.extend(claude_facts(&record, at));
-                signals = signals.merging(&claude_signals(&record));
+                signals.merge(claude_signals(&record));
             }
             AgentSource::Codex => {
                 facts.extend(codex_facts(&record, at));
-                signals = signals.merging(&codex_signals(&record));
+                signals.merge(codex_signals(&record));
             }
         }
     }
@@ -515,8 +516,8 @@ fn codex_signals(record: &Object) -> TranscriptSignals {
     }
 }
 
-/// A number only if it is one a context can be described by: above nothing, and no larger
-/// than any window. Its whole part: what is written after the point is dropped.
+/// A number only if it is one a context can be described by: one token at the least, and no
+/// larger than any window. Its whole part: what is written after the point is dropped.
 fn token_count(value: Option<&Value>) -> Option<i64> {
     let count = as_number(value)?;
     #[expect(
@@ -524,12 +525,12 @@ fn token_count(value: Option<&Value>) -> Option<i64> {
         reason = "the largest count is far below where a double stops being exact"
     )]
     let largest = TranscriptSignals::MAXIMUM_CONTEXT_TOKENS as f64;
-    if !(count > 0.0 && count <= largest) {
+    if !(count >= 1.0 && count <= largest) {
         return None;
     }
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "between nothing and the largest count, and the fraction is meant to go"
+        reason = "between one and the largest count, and the fraction is meant to go"
     )]
     let whole = count as i64;
     Some(whole)

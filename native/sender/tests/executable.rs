@@ -17,6 +17,12 @@ use agent_watch_core::{AgentSource, HookIngressRequest, JsonValue};
 /// Longer than anything here takes on a loaded machine; a test that reaches it has failed.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// How long a sender told to wait 300 ms may take before it is gone, starting and stopping the
+/// process included. Generous on purpose: a busy machine can take seconds to start a process,
+/// and what this is here to catch is a wait that does not end with its limit, which takes far
+/// longer than this.
+const GONE_WITHIN: Duration = Duration::from_secs(10);
+
 /// A name no other test and no other run of these tests is using.
 fn unique_name() -> String {
     static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -540,7 +546,7 @@ fn an_input_left_open_does_not_keep_it_alive() {
         "gave up after {:?}",
         run.took
     );
-    assert!(run.took < PATIENCE);
+    assert!(run.took < GONE_WITHIN, "still there after {:?}", run.took);
     assert_nothing_was_sent(&listener);
 }
 
@@ -572,6 +578,7 @@ fn a_pipe_that_stays_busy_is_given_up_on_in_time() {
         "gave up after {:?}",
         run.took
     );
+    assert!(run.took < GONE_WITHIN, "still there after {:?}", run.took);
     drop(held);
     assert_eq!(listener.next_message(), b"", "only the test's own client");
 }

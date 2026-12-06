@@ -33,7 +33,8 @@ pub struct Redacted {
 }
 
 const REDACTED: &str = "<redacted>";
-const INVALID_TYPE: &str = "<redacted:invalid-type>";
+/// What stands where a key that names one kind of value held another kind.
+pub(crate) const INVALID_TYPE: &str = "<redacted:invalid-type>";
 
 /// The redaction, for a payload that has already been parsed.
 ///
@@ -41,7 +42,7 @@ const INVALID_TYPE: &str = "<redacted:invalid-type>";
 ///
 /// When the event is not one of `HookEventName`, or the payload is not an object.
 pub fn redact(declared_event: &str, payload: &JsonValue) -> Result<Redacted, HookCaptureError> {
-    if HookEventName::from_name(declared_event).is_none() {
+    if HookEventName::named(declared_event).is_none() {
         return Err(HookCaptureError::UnsupportedDeclaredEvent);
     }
     if payload.as_object().is_none() {
@@ -128,6 +129,12 @@ fn redact_value(value: &JsonValue, key: Option<&str>) -> JsonValue {
 }
 
 fn redact_text(value: &str, key: Option<&str>) -> JsonValue {
+    // What one redaction wrote in place of a value of the wrong type, the next one leaves as
+    // it is. The app redacts what a sender already redacted, and under the key of an
+    // identifier the marker would be hashed into a label nothing tells from a session's own.
+    if value == INVALID_TYPE {
+        return JsonValue::string(INVALID_TYPE);
+    }
     let key = canonical_key(key.unwrap_or(""));
     if IDENTIFIER_KEYS.contains(&key.as_str()) {
         return JsonValue::String(format!("id_{}", stable_label(value)));
@@ -262,7 +269,7 @@ const BOOLEAN_VALUE_KEYS: [&str; 2] = ["stop_hook_active", "success"];
 fn supports_value(key: &str, value: &str) -> bool {
     match key {
         "error" => value == "rate_limit",
-        "hook_event_name" => HookEventName::from_name(value).is_some(),
+        "hook_event_name" => HookEventName::named(value).is_some(),
         "permission_mode" => [
             "default",
             "dontAsk",

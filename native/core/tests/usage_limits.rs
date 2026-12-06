@@ -126,6 +126,53 @@ fn a_window_a_newer_report_leaves_out_stays_until_it_resets() {
     );
 }
 
+/// Not a case of `UsageLimitsMergeTests`: the other end of the case above. A window the newer
+/// report leaves out has started again by then, and what was known was about the last one.
+#[test]
+fn a_window_a_newer_report_leaves_out_is_gone_once_it_has_reset() {
+    let mut engine = SessionStateEngine::new();
+    engine.merge_usage_limits(AgentUsageLimits {
+        source: AgentSource::Claude,
+        five_hour: Some(UsageWindow {
+            used_percentage: 20.0,
+            resets_at: Some(resets()),
+        }),
+        seven_day: Some(UsageWindow {
+            used_percentage: 40.0,
+            resets_at: Some(resets()),
+        }),
+        observed_at: start(),
+    });
+
+    engine.merge_usage_limits(limits(2.0, None, resets().after(seconds(60))));
+
+    assert_eq!(seven_day(&engine), None);
+}
+
+/// Not a case of `UsageLimitsMergeTests`: each agent has an account of its own, and a report
+/// about one says nothing about the other.
+#[test]
+fn the_limits_of_one_agent_leave_the_other_agents_alone() {
+    let mut engine = SessionStateEngine::new();
+    let of_codex = AgentUsageLimits {
+        source: AgentSource::Codex,
+        ..limits(70.0, Some(resets()), start())
+    };
+    engine.merge_usage_limits(limits(20.0, Some(resets()), start()));
+
+    assert!(engine.merge_usage_limits(of_codex));
+    assert!(engine.merge_usage_limits(limits(25.0, None, start().after(seconds(60)))));
+
+    assert_eq!(engine.usage_limits(AgentSource::Codex), Some(&of_codex));
+    assert_eq!(
+        five_hour(&engine),
+        Some(UsageWindow {
+            used_percentage: 25.0,
+            resets_at: Some(resets()),
+        })
+    );
+}
+
 #[test]
 fn a_window_without_a_reset_time_is_not_kept_when_left_out() {
     let mut engine = SessionStateEngine::new();

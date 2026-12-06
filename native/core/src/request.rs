@@ -110,7 +110,7 @@ pub fn background_work(payload: &JsonValue) -> Option<Vec<BackgroundWorkKind>> {
                 task.as_object()
                     .and_then(|fields| fields.get("type"))
                     .and_then(JsonValue::as_str)
-                    .and_then(kind_named)
+                    .and_then(BackgroundWorkKind::named)
                     .unwrap_or(BackgroundWorkKind::Other)
             })
             .collect(),
@@ -136,15 +136,4 @@ fn runs_in_background(payload: &JsonValue) -> Option<bool> {
         JsonValue::Bool(value) => Some(*value),
         _ => None,
     }
-}
-
-fn kind_named(name: &str) -> Option<BackgroundWorkKind> {
-    Some(match name {
-        "shell" => BackgroundWorkKind::Shell,
-        "subagent" => BackgroundWorkKind::Subagent,
-        "monitor" => BackgroundWorkKind::Monitor,
-        "workflow" => BackgroundWorkKind::Workflow,
-        "other" => BackgroundWorkKind::Other,
-        _ => return None,
-    })
 }

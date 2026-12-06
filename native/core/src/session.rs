@@ -11,16 +11,9 @@
 use std::collections::BTreeMap;
 
 use crate::process::DiscoveredAgentProcess;
+use crate::spelling::listed;
 use crate::time::Moment;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind};
-
-/// The source as the app spells it in a session's identifier and in what it says about one.
-pub fn source_name(source: AgentSource) -> &'static str {
-    match source {
-        AgentSource::Claude => "claude",
-        AgentSource::Codex => "codex",
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SessionMode {
@@ -29,40 +22,28 @@ pub enum SessionMode {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionPhase {
-    Idle,
-    Planning,
-    Executing,
-    WaitingForUser,
-    WaitingForChildren,
-    Completed,
-    Failed,
-    /// The turn stopped because the provider reported a usage or rate limit.
-    RateLimited,
-    /// The terminal the session ran in was closed and its agent stayed behind, hung on its
-    /// way out: nothing can reach it and it will not speak again. Found by the app from the
-    /// process itself, never reported by the agent.
-    TerminalClosed,
-    Disconnected,
-    SessionClosed,
+listed! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SessionPhase {
+        Idle,
+        Planning,
+        Executing,
+        WaitingForUser,
+        WaitingForChildren,
+        Completed,
+        Failed,
+        /// The turn stopped because the provider reported a usage or rate limit.
+        RateLimited,
+        /// The terminal the session ran in was closed and its agent stayed behind, hung on its
+        /// way out: nothing can reach it and it will not speak again. Found by the app from the
+        /// process itself, never reported by the agent.
+        TerminalClosed,
+        Disconnected,
+        SessionClosed,
+    }
 }
 
 impl SessionPhase {
-    pub const ALL: [Self; 11] = [
-        Self::Idle,
-        Self::Planning,
-        Self::Executing,
-        Self::WaitingForUser,
-        Self::WaitingForChildren,
-        Self::Completed,
-        Self::Failed,
-        Self::RateLimited,
-        Self::TerminalClosed,
-        Self::Disconnected,
-        Self::SessionClosed,
-    ];
-
     /// What this phase means to a person, in the four states worth acting on.
     ///
     /// The one place a phase is classified: whether quiet is accounted for, whether age is
@@ -111,34 +92,28 @@ impl SessionPhase {
     }
 }
 
-/// Whether a session wants the person, and if not, why not.
-///
-/// Four answers plus an end, deliberately coarser than `SessionPhase`: planning and executing
-/// are a real difference in a row and no difference at all to somebody deciding whether to
-/// look.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionAttention {
-    /// Nothing moves here until a person answers, or at least looks.
-    NeedsPerson,
-    /// Work is under way, with nothing to do but wait.
-    Working,
-    /// The turn ended and the work is done.
-    Done,
-    /// Alive, with nothing to act on.
-    Quiet,
-    /// Over. Counted nowhere — see ADR-0002.
-    Closed,
+listed! {
+    /// Whether a session wants the person, and if not, why not.
+    ///
+    /// Four answers plus an end, deliberately coarser than `SessionPhase`: planning and executing
+    /// are a real difference in a row and no difference at all to somebody deciding whether to
+    /// look.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SessionAttention {
+        /// Nothing moves here until a person answers, or at least looks.
+        NeedsPerson,
+        /// Work is under way, with nothing to do but wait.
+        Working,
+        /// The turn ended and the work is done.
+        Done,
+        /// Alive, with nothing to act on.
+        Quiet,
+        /// Over. Counted nowhere — see ADR-0002.
+        Closed,
+    }
 }
 
 impl SessionAttention {
-    pub const ALL: [Self; 5] = [
-        Self::NeedsPerson,
-        Self::Working,
-        Self::Done,
-        Self::Quiet,
-        Self::Closed,
-    ];
-
     /// The states a person is shown, in the order everything that lists them reads them.
     pub const COUNTED: [Self; 4] = [Self::NeedsPerson, Self::Working, Self::Done, Self::Quiet];
 }
@@ -373,7 +348,7 @@ impl SessionSnapshot {
     ///
     /// Two sources can hand out the same session label, so the source is part of the key.
     pub fn id_for(source: AgentSource, session_label: &str) -> String {
-        format!("{}:{session_label}", source_name(source))
+        format!("{}:{session_label}", source.name())
     }
 
     pub fn id(&self) -> &str {
@@ -386,7 +361,7 @@ impl SessionSnapshot {
 
     /// The session's own label, without the source prefix.
     pub fn session_label(&self) -> &str {
-        let prefix_length = source_name(self.source).len() + 1;
+        let prefix_length = self.source.name().len() + 1;
         self.id
             .char_indices()
             .nth(prefix_length)

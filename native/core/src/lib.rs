@@ -73,6 +73,7 @@ pub mod resource_history;
 pub mod resources;
 pub mod session;
 pub mod silence;
+mod spelling;
 pub mod text;
 pub mod time;
 pub mod transcript;

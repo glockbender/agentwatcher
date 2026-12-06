@@ -118,8 +118,7 @@ impl RowChange {
 #[derive(Debug, Clone, Default)]
 pub struct SessionStateEngine {
     snapshots: BTreeMap<String, SessionSnapshot>,
-    /// At most one entry per source.
-    usage_limits: Vec<AgentUsageLimits>,
+    usage_limits: BTreeMap<AgentSource, AgentUsageLimits>,
     /// Only ever moves forward. A removed session's index is deliberately left unused, so a
     /// session that appears later joins at the end of the list instead of taking the place of
     /// the one that left.
@@ -177,9 +176,7 @@ impl SessionStateEngine {
 
     /// What one account is known to have spent.
     pub fn usage_limits(&self, source: AgentSource) -> Option<&AgentUsageLimits> {
-        self.usage_limits
-            .iter()
-            .find(|limits| limits.source == source)
+        self.usage_limits.get(&source)
     }
 
     // MARK: - One event
@@ -715,9 +712,7 @@ impl SessionStateEngine {
             seven_day: carried(incoming.seven_day, known.and_then(|known| known.seven_day)),
             observed_at: incoming.observed_at,
         };
-        self.usage_limits
-            .retain(|limits| limits.source != incoming.source);
-        self.usage_limits.push(merged);
+        self.usage_limits.insert(incoming.source, merged);
         Some(merged) != known
     }
 
@@ -798,7 +793,7 @@ impl SessionStateEngine {
     /// purpose: it moves for every fact, so including it would make every fact look like a
     /// disagreement and bury the real ones.
     pub fn apply_fact(&mut self, fact: &TranscriptFact, id: &str) -> Option<SessionSnapshot> {
-        let previous = self.live_row(id)?.clone();
+        let previous = self.live_row(id)?;
 
         let mut next = match fact {
             TranscriptFact::CodexQuestionAsked { activity_id, at } => {
@@ -882,16 +877,21 @@ impl SessionStateEngine {
                 reduce(previous.clone(), SessionEvent::TurnInterrupted { at: *at })
             }
         };
-        next.last_observed_at = previous.last_observed_at.max(next.last_observed_at);
+        // Compared with the age set aside, and the age put back after.
+        let observed_at = previous.last_observed_at.max(next.last_observed_at);
+        next.last_observed_at = previous.last_observed_at;
+        let changed = next != *previous;
+        next.last_observed_at = observed_at;
 
         // Reading the file is itself evidence the session is alive, so a fact that changed
         // nothing else still moves the age forward. A session whose hooks have died but whose
         // transcript is being read is being watched, and must not be reported as silent.
-        let next = self.store(next);
-
-        let mut without_age = next.clone();
-        without_age.last_observed_at = previous.last_observed_at;
-        (without_age != previous).then_some(next)
+        if changed {
+            Some(self.store(next))
+        } else {
+            self.snapshots.insert(next.id().to_owned(), next);
+            None
+        }
     }
 
     /// Forgets the questions a Codex session had open, because something outside its

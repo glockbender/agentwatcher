@@ -627,6 +627,24 @@ fn a_count_no_context_could_hold_is_not_a_count() {
     assert_eq!(increment.signals.context_window_tokens, None);
 }
 
+/// A count keeps its whole part, and a number below one has none: it is not a context of no
+/// tokens, it is not a count.
+#[test]
+fn a_count_of_less_than_one_token_is_not_a_count() {
+    let counts = |input_tokens: &str, window: &str| {
+        let line = format!(
+            r#"{{"type":"event_msg","payload":{{"type":"token_count","info":{{"last_token_usage":{{"input_tokens":{input_tokens}}},"model_context_window":{window}}}}}}}"#
+        );
+        let signals = read(&[line.as_str()], AgentSource::Codex).signals;
+        (signals.context_input_tokens, signals.context_window_tokens)
+    };
+
+    assert_eq!(counts("0.5", "0.999"), (None, None));
+    assert_eq!(counts("0", "1e-9"), (None, None));
+    assert_eq!(counts("1", "1.999"), (Some(1), Some(1)));
+    assert_eq!(counts("124247.8", "258400"), (Some(124_247), Some(258_400)));
+}
+
 // MARK: - The opening record
 
 /// Stated once at the top of the file and never repeated, which is why no amount of tailing

@@ -4,6 +4,8 @@
 //! program shows: it works on the repository the caller stands in and not on the checkout it
 //! was built from, and a refusal ends it with an error a person can read.
 
+#![cfg(unix)]
+
 use std::{
     env, fs,
     path::PathBuf,

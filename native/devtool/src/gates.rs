@@ -88,6 +88,8 @@ pub fn run(command: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The gates are Git hooks of a Unix checkout, and the fixture is made with `mktemp`.
+    #[cfg(unix)]
     #[test]
     fn test_git_discovers_its_fixture_when_started_from_a_repository_hook() {
         let scratch = Command::new("mktemp")

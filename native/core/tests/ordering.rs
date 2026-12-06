@@ -252,6 +252,55 @@ fn attention_groups_sessions_and_puts_the_latest_to_join_a_group_first() {
     );
 }
 
+/// Not a case of `SessionOrderingTests`: no case there orders a closed session by state.
+/// Closed is the last group, whenever the session closed.
+#[test]
+fn attention_puts_the_closed_after_every_other_group() {
+    let mut ordering = SessionOrdering::new();
+    let sessions = [
+        session_at(0, SessionPhase::SessionClosed, later(9)),
+        session(1, SessionPhase::Idle),
+        session(2, SessionPhase::Completed),
+        session(3, SessionPhase::Executing),
+        session(4, SessionPhase::WaitingForUser),
+    ];
+
+    assert_eq!(
+        order(&mut ordering, &sessions, SessionOrder::Attention),
+        [4, 3, 2, 1, 0]
+    );
+}
+
+/// Not a case of `SessionOrderingTests`: the two grouped orders remember a closed session
+/// under one word, so switching the order does not count it as closing anew.
+#[test]
+fn a_closed_session_keeps_its_place_when_the_order_is_switched() {
+    let mut ordering = SessionOrdering::new();
+    let mut sessions = [
+        worked(session_at(0, SessionPhase::SessionClosed, later(9))),
+        worked(session_at(1, SessionPhase::Executing, later(1))),
+    ];
+    _ = order(&mut ordering, &sessions, SessionOrder::Attention);
+    // Heard from earlier than the other, and seen closing after it.
+    sessions[1] = worked(session_at(1, SessionPhase::SessionClosed, later(3)));
+    assert_eq!(
+        order(&mut ordering, &sessions, SessionOrder::Attention),
+        [1, 0],
+        "1 was seen closing last"
+    );
+
+    assert_eq!(
+        order(&mut ordering, &sessions, SessionOrder::Blocks),
+        [1, 0],
+        "and by block it still is the one that closed last"
+    );
+    assert_eq!(
+        order(&mut SessionOrdering::new(), &sessions, SessionOrder::Blocks),
+        [0, 1],
+        "an order that never saw them close goes by when each was last heard from"
+    );
+}
+
 #[test]
 fn blocks_follow_the_chosen_order_and_put_the_latest_to_join_a_block_first() {
     let mut ordering = SessionOrdering::new();
@@ -595,4 +644,29 @@ fn holding_places_keeps_the_shown_order_and_adds_newcomers_at_the_end() {
     );
 
     assert_eq!(arrival_indexes(&held), [2, 0, 3]);
+}
+
+// MARK: - Stored words
+
+/// A setting written by one version is read by the next, so the word an order or a block is
+/// stored as never changes, and a word this version does not know names nothing. In the Swift
+/// app the word is the case's own name.
+#[test]
+fn an_order_and_a_block_are_stored_as_these_words() {
+    assert_eq!(
+        SessionOrder::ALL.map(SessionOrder::name),
+        ["arrival", "attention", "recentActivity", "blocks"]
+    );
+    assert_eq!(
+        SessionBlock::DEFAULT_ORDER.map(SessionBlock::name),
+        ["active", "inactive", "broken", "closed"]
+    );
+    for order in SessionOrder::ALL {
+        assert_eq!(SessionOrder::named(order.name()), Some(order));
+    }
+    for block in SessionBlock::DEFAULT_ORDER {
+        assert_eq!(SessionBlock::named(block.name()), Some(block));
+    }
+    assert_eq!(SessionOrder::named("recentactivity"), None);
+    assert_eq!(SessionBlock::named("archived"), None);
 }

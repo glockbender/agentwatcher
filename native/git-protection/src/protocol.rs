@@ -42,7 +42,7 @@ fn input(sender: &SyncSender<Event>, shutdown: &AtomicBool) {
         // A bounded read avoids allocating an unbounded line before checking it.
         match input
             .by_ref()
-            .take(u64::try_from(MAX_MESSAGE + 1).unwrap())
+            .take(u64::try_from(MAX_MESSAGE + 1).unwrap_or(u64::MAX))
             .read_until(b'\n', &mut line)
         {
             Ok(0) | Err(_) => break,

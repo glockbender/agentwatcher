@@ -118,6 +118,24 @@ fn every_word_of_an_enumerated_field_is_the_swift_raw_value() {
     );
 }
 
+/// A source and a kind of background work are spelled twice in the code: once for the wire and
+/// once for whoever reads a word — a session's identifier, the sender's command line, a
+/// record of what a session left running. The two spellings are one.
+#[test]
+fn a_value_is_named_by_the_word_it_is_written_as() {
+    let word = |value: &dyn erased::Word| value.word();
+    for source in AgentSource::ALL {
+        assert_eq!(source.name(), word(&source));
+        assert_eq!(AgentSource::named(source.name()), Some(source));
+    }
+    for kind in BackgroundWorkKind::ALL {
+        assert_eq!(kind.name(), word(&kind));
+        assert_eq!(BackgroundWorkKind::named(kind.name()), Some(kind));
+    }
+    assert_eq!(AgentSource::named("Claude"), None);
+    assert_eq!(BackgroundWorkKind::named("daemon"), None);
+}
+
 mod erased {
     /// The word a value is written as, whatever its type.
     pub trait Word {
@@ -471,4 +489,18 @@ fn the_messages_written_are_the_ones_recorded_for_the_swift_side() {
         written.lines().collect::<Vec<_>>(),
         recorded.lines().collect::<Vec<_>>()
     );
+}
+
+/// A request is read by one rule however it is reached: alone off the channel, or inside
+/// whatever else holds one.
+#[test]
+fn a_request_inside_something_else_is_read_by_the_same_rule() {
+    let twice = r#"{"schemaVersion":1,"schemaVersion":2,"source":"claude","source":"codex","declaredEvent":"Stop","payload":{}}"#;
+
+    let alone = HookIngressRequest::from_message(twice.as_bytes()).unwrap();
+    let listed: Vec<HookIngressRequest> = serde_json::from_str(&format!("[{twice}]")).unwrap();
+
+    assert_eq!(alone.source, AgentSource::Claude);
+    assert_eq!(alone.schema_version, 1);
+    assert_eq!(listed, [alone]);
 }

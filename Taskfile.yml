@@ -48,8 +48,9 @@ tasks:
       - ./scripts/devtool test-git-upgrade
 
   lint:
-    desc: Check Swift formatting and style, the shape of TROUBLESHOOTING.md, the documents, and the list of measurements
+    desc: Check Swift and Rust formatting and style, the shape of TROUBLESHOOTING.md, the documents, and the list of measurements
     cmds:
+      - task: lint-rust
       - swift format lint --configuration .swift-format --recursive --parallel --strict Sources Tests WidgetExtension
       - swift format lint --configuration .swift-format --strict Package.swift
       - ./scripts/devtool check-troubleshooting
@@ -59,8 +60,8 @@ tasks:
   lint-rust:
     desc: Check the formatting of every Rust package, and the shared core and the sender with Clippy
     cmds:
-      # Not part of `task lint` yet, so no gate runs it. The pinned toolchain needs two
-      # components for it: rustup component add --toolchain 1.98.1 clippy rustfmt
+      # The pinned toolchain needs two components for this:
+      # rustup component add --toolchain 1.98.1 clippy rustfmt
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/core/Cargo.toml
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/sender/Cargo.toml
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/devtool/Cargo.toml

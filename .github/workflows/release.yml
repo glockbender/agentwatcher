@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Install Rust
-        run: rustup toolchain install 1.98.1 --profile minimal
+        run: rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt
 
       - name: Check the bundle version and changelog against the tag
         run: scripts/devtool ci app-version "$GITHUB_REF_NAME"

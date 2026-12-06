@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crate::capture::{self, HookCaptureError};
 use crate::hook_event::HookEventName;
 use crate::json::JsonValue;
-use crate::session::{ActivityKind, SessionMode, UserInputRequestKind, source_name};
+use crate::session::{ActivityKind, SessionMode, UserInputRequestKind};
 use crate::text::{
     MAXIMUM_BACKGROUND_TASK_COUNT, MAXIMUM_SHORT_FIELD_LENGTH, sanitized_description,
     sanitized_text,
@@ -134,7 +134,7 @@ impl EventNormalizationError {
                 );
                 format!(
                     "{} sent {named}, which this app does not handle",
-                    source_name(*source)
+                    source.name()
                 )
             }
             Self::MissingSessionId => "an event with no session it belongs to".to_owned(),
@@ -208,7 +208,14 @@ pub fn normalize_request(
             // produced itself and never what actually arrives.
             description: sanitized_description(request.description.as_ref()),
             tool_runs_in_background: request.tool_runs_in_background,
-            background_work: request.background_work.clone(),
+            // No more of what arrived is copied than the event keeps.
+            background_work: request.background_work.as_ref().map(|kinds| {
+                kinds
+                    .iter()
+                    .take(MAXIMUM_BACKGROUND_TASK_COUNT)
+                    .copied()
+                    .collect()
+            }),
         },
     )?)
 }
@@ -248,11 +255,12 @@ pub fn normalize(
         source,
         name: declared_event.to_owned(),
     };
-    let Some(hook) = HookEventName::from_name(declared_event) else {
+    let Some(hook) = HookEventName::named(declared_event) else {
         return Err(unsupported());
     };
 
-    // Everything every branch has in common, filled once.
+    // Everything every branch has in common, filled once. The kind given here is replaced by
+    // what the hook's own arm answers below, and the compiler holds every arm to an answer.
     let mut event = EventEnvelope::new(source, session_id, EventKind::SessionStarted, observed_at);
     event.description = facts.description;
     event.mode = string("permission_mode", fields).map(|mode| {
@@ -279,15 +287,14 @@ pub fn normalize(
             .ok_or(EventNormalizationError::MissingActivityId)
     };
 
-    match hook {
+    event.kind = match hook {
         HookEventName::SessionStart => {
-            event.kind = EventKind::SessionStarted;
             event.started_as_copy = string("source", fields) == Some("fork");
+            EventKind::SessionStarted
         }
-        HookEventName::SessionEnd => event.kind = EventKind::SessionEnded,
-        HookEventName::UserPromptSubmit => event.kind = EventKind::TurnStarted,
+        HookEventName::SessionEnd => EventKind::SessionEnded,
+        HookEventName::UserPromptSubmit => EventKind::TurnStarted,
         HookEventName::Stop => {
-            event.kind = EventKind::TurnCompleted;
             // Capped here rather than where it was read, for the reason the redaction is run
             // twice: the sender is one way in and the channel is another, and only this side
             // is on both.
@@ -295,34 +302,34 @@ pub fn normalize(
                 kinds.truncate(MAXIMUM_BACKGROUND_TASK_COUNT);
                 kinds
             });
+            EventKind::TurnCompleted
         }
         HookEventName::StopFailure => {
             let limited =
                 source == AgentSource::Claude && string("error", fields) == Some("rate_limit");
-            event.kind = if limited {
+            if limited {
                 EventKind::TurnRateLimited
             } else {
                 EventKind::TurnFailed
-            };
+            }
         }
-        HookEventName::Interrupt => event.kind = EventKind::TurnInterrupted,
+        HookEventName::Interrupt => EventKind::TurnInterrupted,
         HookEventName::PermissionRequest => {
-            event.kind = EventKind::UserInputRequired;
             event.user_input_request_kind = Some(UserInputRequestKind::Approval);
+            EventKind::UserInputRequired
         }
         HookEventName::PreToolUse => {
             event.activity_id = Some(call()?);
             let tool_name = string("tool_name", fields).unwrap_or("Tool");
             if tool_name == "AskUserQuestion" {
-                event.kind = EventKind::UserInputRequired;
                 event.user_input_request_kind = Some(UserInputRequestKind::Selection);
+                EventKind::UserInputRequired
             } else {
                 // A shell asked to run in the background is a different kind of work from a
                 // shell the agent waits for, and it is the one case where the call's own
                 // completion says nothing about whether the work is over.
                 let runs_in_background =
                     facts.tool_runs_in_background == Some(true) && tool_name == "Bash";
-                event.kind = EventKind::ActivityStarted;
                 event.activity_kind = Some(if runs_in_background {
                     ActivityKind::BackgroundTask
                 } else {
@@ -330,6 +337,7 @@ pub fn normalize(
                 });
                 event.activity_outlives_turn = runs_in_background;
                 event.activity_outlives_its_call = runs_in_background;
+                EventKind::ActivityStarted
             }
         }
         // A tool call ends in one of four ways, and only one of them is a success. A failure
@@ -339,23 +347,23 @@ pub fn normalize(
         // and the next prompt have to clean up.
         HookEventName::PostToolUse => {
             event.activity_id = Some(call()?);
-            event.kind = EventKind::ActivityCompleted;
+            EventKind::ActivityCompleted
         }
         HookEventName::PostToolUseFailure | HookEventName::PermissionDenied => {
             event.activity_id = Some(call()?);
-            event.kind = EventKind::ActivityFailed;
+            EventKind::ActivityFailed
         }
         // Compaction has no tool call and so no identifier of one; one fixed identifier per
         // session is enough. The pair is deliberately not marked as outliving the turn: if
         // the end never arrives — compaction can fail — the end of the turn is what clears it.
         HookEventName::PreCompact => {
-            event.kind = EventKind::ActivityStarted;
             event.activity_id = Some(COMPACTION_ACTIVITY_ID.to_owned());
             event.activity_kind = Some(ActivityKind::Compaction);
+            EventKind::ActivityStarted
         }
         HookEventName::PostCompact => {
-            event.kind = EventKind::ActivityCompleted;
             event.activity_id = Some(COMPACTION_ACTIVITY_ID.to_owned());
+            EventKind::ActivityCompleted
         }
         // An MCP server asking the person something. The hook arrives inside the server's own
         // tool call and names neither the agent nor, for a form, the question. So the dialog
@@ -366,28 +374,28 @@ pub fn normalize(
             if source != AgentSource::Claude {
                 return Err(unsupported());
             }
-            event.kind = EventKind::UserInputRequired;
             event.activity_id = Some(ELICITATION_ACTIVITY_ID.to_owned());
             event.user_input_request_kind = Some(UserInputRequestKind::Elicitation);
+            EventKind::UserInputRequired
         }
         HookEventName::ElicitationResult => {
             if source != AgentSource::Claude {
                 return Err(unsupported());
             }
-            event.kind = EventKind::ActivityCompleted;
             event.activity_id = Some(ELICITATION_ACTIVITY_ID.to_owned());
+            EventKind::ActivityCompleted
         }
         HookEventName::SubagentStart => {
-            event.kind = EventKind::ActivityStarted;
             event.activity_id = Some(subagent()?);
             event.activity_kind = Some(ActivityKind::Subagent);
             event.activity_outlives_turn = true;
+            EventKind::ActivityStarted
         }
         HookEventName::SubagentStop => {
-            event.kind = EventKind::ActivityCompleted;
             event.activity_id = Some(subagent()?);
+            EventKind::ActivityCompleted
         }
-    }
+    };
 
     // Every hook fired from inside a subagent names it, and the main thread's name none: read
     // once here rather than in the branches that want it.
@@ -420,6 +428,12 @@ fn activity_kind_for_tool_named(tool_name: &str) -> ActivityKind {
     }
 }
 
+/// The text a payload holds under `key`. A value of the wrong type is no value: the redaction
+/// left a marker in its place, and a marker is nothing a hook said — not a session, not a
+/// call and not a mode.
 fn string<'a>(key: &str, fields: &'a BTreeMap<String, JsonValue>) -> Option<&'a str> {
-    fields.get(key).and_then(JsonValue::as_str)
+    fields
+        .get(key)
+        .and_then(JsonValue::as_str)
+        .filter(|text| *text != capture::INVALID_TYPE)
 }

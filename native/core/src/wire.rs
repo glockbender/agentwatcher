@@ -6,18 +6,21 @@
 //! carried is silently gone.
 
 use std::collections::BTreeMap;
-use std::fmt;
 
-use serde::de::{self, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
-use crate::json::JsonValue;
+use crate::json::{FirstValueWins, JsonValue, whole_number};
+use crate::spelling::spelled;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AgentSource {
-    Claude,
-    Codex,
+spelled! {
+    /// Which agent a session is of. Spelled as the wire spells it, which is also how a
+    /// session's identifier begins and how the sender's command line names it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    pub enum AgentSource {
+        Claude = "claude",
+        Codex = "codex",
+    }
 }
 
 /// Where the agent session is running. The absence of a value is deliberate: the sender only
@@ -33,19 +36,21 @@ pub enum SessionClientKind {
     Headless,
 }
 
-/// A kind of work a session left running when its turn ended.
-///
-/// The type an agent writes is open-ended, so the four this app can name are named and
-/// anything else is `other`: a word from an agent must not reach a row unread, and dropping
-/// the task instead would lose the one fact worth having, that something is still running.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum BackgroundWorkKind {
-    Shell,
-    Subagent,
-    Monitor,
-    Workflow,
-    Other,
+spelled! {
+    /// A kind of work a session left running when its turn ended.
+    ///
+    /// The type an agent writes is open-ended, so the four this app can name are named and
+    /// anything else is `other`: a word from an agent must not reach a row unread, and dropping
+    /// the task instead would lose the one fact worth having, that something is still running.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    pub enum BackgroundWorkKind {
+        Shell = "shell",
+        Subagent = "subagent",
+        Monitor = "monitor",
+        Workflow = "workflow",
+        Other = "other",
+    }
 }
 
 /// What the sender learned about a session from files only the hook process can read.
@@ -68,8 +73,10 @@ impl SessionDescription {
     }
 }
 
+// `remote = "Self"` makes the derived reader and writer plain functions of the type, which the
+// two `impl`s below it call: the reader has a rule to apply before the derived one runs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", remote = "Self")]
 pub struct HookIngressRequest {
     #[serde(deserialize_with = "whole_number::required")]
     pub schema_version: i64,
@@ -102,6 +109,21 @@ pub struct HookIngressRequest {
     pub agent_folder_label: Option<String>,
 }
 
+impl Serialize for HookIngressRequest {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Self::serialize(self, serializer)
+    }
+}
+
+/// Read as the Swift decoder reads a request: a key written twice keeps its first value, at
+/// any depth, and only that value has to make sense.
+impl<'de> Deserialize<'de> for HookIngressRequest {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let FirstValueWins(value) = FirstValueWins::deserialize(deserializer)?;
+        Self::deserialize(value).map_err(de::Error::custom)
+    }
+}
+
 impl HookIngressRequest {
     pub const CURRENT_SCHEMA_VERSION: i64 = 1;
 
@@ -132,161 +154,14 @@ impl HookIngressRequest {
         Ok(message)
     }
 
-    /// The request in what was read from the sender, with or without its line feed, read as
-    /// the Swift decoder reads it: a key written twice keeps its first value, at any depth, and
-    /// only that value has to make sense. Read a request here rather than through its
-    /// `Deserialize`, which refuses a key written twice.
+    /// The request in what was read from the sender, with or without its line feed.
     ///
     /// # Errors
     ///
     /// When the bytes are not a request: not JSON, a required field missing, or a word in an
     /// enumerated field that this version does not know.
     pub fn from_message(message: &[u8]) -> Result<Self, serde_json::Error> {
-        let FirstValueWins(value) = serde_json::from_slice(message)?;
-        serde_json::from_value(value)
-    }
-}
-
-/// A message's JSON as the Swift decoder holds it before it reads a request out of it.
-/// Measured on macOS 27.2: a key written twice keeps its first value, at any depth. Integers
-/// stay as they were written, unlike in `JsonValue`, because an integer field reads them exactly.
-pub(crate) struct FirstValueWins(pub(crate) serde_json::Value);
-
-impl<'de> Deserialize<'de> for FirstValueWins {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer
-            .deserialize_any(FirstValueWinsVisitor)
-            .map(Self)
-    }
-}
-
-struct FirstValueWinsVisitor;
-
-impl<'de> Visitor<'de> for FirstValueWinsVisitor {
-    type Value = serde_json::Value;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("a JSON value")
-    }
-
-    fn visit_bool<E>(self, flag: bool) -> Result<Self::Value, E> {
-        Ok(flag.into())
-    }
-
-    fn visit_i64<E>(self, number: i64) -> Result<Self::Value, E> {
-        Ok(number.into())
-    }
-
-    fn visit_u64<E>(self, number: u64) -> Result<Self::Value, E> {
-        Ok(number.into())
-    }
-
-    fn visit_f64<E: de::Error>(self, number: f64) -> Result<Self::Value, E> {
-        serde_json::Number::from_f64(number)
-            .map(serde_json::Value::Number)
-            .ok_or_else(|| E::custom("a number that is not finite"))
-    }
-
-    fn visit_str<E>(self, text: &str) -> Result<Self::Value, E> {
-        Ok(text.into())
-    }
-
-    fn visit_string<E>(self, text: String) -> Result<Self::Value, E> {
-        Ok(text.into())
-    }
-
-    fn visit_unit<E>(self) -> Result<Self::Value, E> {
-        Ok(serde_json::Value::Null)
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Self::Value, A::Error> {
-        let mut items = Vec::new();
-        while let Some(FirstValueWins(item)) = sequence.next_element()? {
-            items.push(item);
-        }
-        Ok(serde_json::Value::Array(items))
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut fields = serde_json::Map::new();
-        while let Some((key, FirstValueWins(value))) = map.next_entry::<String, FirstValueWins>()? {
-            fields.entry(key).or_insert(value);
-        }
-        Ok(serde_json::Value::Object(fields))
-    }
-}
-
-/// An integer field as the Swift decoder reads one. Measured on macOS 27.2: it takes an integer
-/// the field can hold and, below 2^53, a whole number written with a fraction or an exponent,
-/// so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. Past 2^53, see `EXACT_BELOW`.
-pub(crate) mod whole_number {
-    use std::fmt;
-    use std::marker::PhantomData;
-
-    use serde::de::{Error, Unexpected, Visitor};
-    use serde::{Deserialize, Deserializer};
-
-    /// 2^53. Below it the double the parser made of a whole number is that number. Past it a
-    /// double may stand for a neighbour: Swift read `9007199254740993.0` as itself, which no
-    /// double holds, so a number written with a fraction or an exponent is refused there
-    /// rather than read as another one.
-    const EXACT_BELOW: f64 = 9_007_199_254_740_992.0;
-
-    pub fn required<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-    where
-        D: Deserializer<'de>,
-        T: TryFrom<i64> + TryFrom<u64>,
-    {
-        deserializer.deserialize_any(WholeNumber(PhantomData))
-    }
-
-    pub fn optional<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
-    where
-        D: Deserializer<'de>,
-        T: TryFrom<i64> + TryFrom<u64>,
-    {
-        Ok(Option::<Whole<T>>::deserialize(deserializer)?.map(|Whole(number)| number))
-    }
-
-    struct Whole<T>(T);
-
-    impl<'de, T: TryFrom<i64> + TryFrom<u64>> Deserialize<'de> for Whole<T> {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            required(deserializer).map(Whole)
-        }
-    }
-
-    struct WholeNumber<T>(PhantomData<T>);
-
-    impl<T: TryFrom<i64> + TryFrom<u64>> Visitor<'_> for WholeNumber<T> {
-        type Value = T;
-
-        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-            formatter.write_str("a whole number the field can hold")
-        }
-
-        fn visit_i64<E: Error>(self, number: i64) -> Result<T, E> {
-            <T as TryFrom<i64>>::try_from(number)
-                .map_err(|_| E::invalid_value(Unexpected::Signed(number), &self))
-        }
-
-        fn visit_u64<E: Error>(self, number: u64) -> Result<T, E> {
-            <T as TryFrom<u64>>::try_from(number)
-                .map_err(|_| E::invalid_value(Unexpected::Unsigned(number), &self))
-        }
-
-        // Below 2^53 a whole double fits an `i64` exactly.
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a whole number below where a double stops being exact"
-        )]
-        fn visit_f64<E: Error>(self, number: f64) -> Result<T, E> {
-            if number.fract() == 0.0 && number.abs() < EXACT_BELOW {
-                self.visit_i64(number as i64)
-            } else {
-                Err(E::invalid_value(Unexpected::Float(number), &self))
-            }
-        }
+        serde_json::from_slice(message)
     }
 }
 

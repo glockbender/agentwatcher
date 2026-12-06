@@ -3,14 +3,14 @@
 
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use agent_watch_core::history;
 use agent_watch_core::transcript_reader;
 use agent_watch_core::{
     AgentSource, EventEnvelope, EventKind, Moment, RememberedWaitEvidence, SessionAttention,
-    SessionPhase, SessionSnapshot, SessionStateEngine, TranscriptFact, UserInputRequestKind,
-    label_for_raw_identifier,
+    SessionClientKind, SessionPhase, SessionSnapshot, SessionStateEngine, TranscriptFact,
+    UserInputRequestKind, label_for_raw_identifier,
 };
 use support::{ingest, moment, seconds};
 
@@ -256,9 +256,20 @@ fn an_event_after_a_restart_leaves_the_remembered_questions_to_the_transcript() 
         .to_owned();
     let first = asked("first", after(1));
     engine.apply_fact(&first, &id);
+    let mut permission = event(EventKind::UserInputRequired, 2);
+    permission.user_input_request_kind = Some(UserInputRequestKind::Approval);
+    ingest(&mut engine, &permission);
     let history = history::records(engine.snapshots().values(), &BTreeMap::new());
     let mut restored = SessionStateEngine::new();
     restored.restore(&history);
+    assert_eq!(
+        restored
+            .remembered_waits_awaiting_evidence()
+            .get(&id)
+            .map(|wait| wait.dialogs.len()),
+        Some(1),
+        "the permission is remembered beside the question"
+    );
 
     let mut command = event(EventKind::ActivityStarted, 4);
     command.activity_id = Some("command".to_owned());
@@ -299,6 +310,137 @@ fn an_interruption_after_a_restart_spends_the_remembered_questions() {
         restored.remembered_waits_awaiting_evidence(),
         &BTreeMap::new()
     );
+}
+
+/// No Swift case reads a text or an interruption as evidence. Either one ends whatever was
+/// asked before it, so a question cancelled while the app was down does not come back, and
+/// one asked after it does.
+#[test]
+fn a_text_or_an_interruption_in_the_transcript_answers_for_the_questions_before_it() {
+    let open = |facts: &[TranscriptFact]| {
+        RememberedWaitEvidence::from_facts(facts, &[])
+            .open_codex_questions
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    let text = TranscriptFact::CodexTextSubmitted { at: after(2) };
+    let interruption = TranscriptFact::TurnInterrupted { at: after(2) };
+
+    assert_eq!(open(&[asked("first", after(1))]), ["first"]);
+    for ending in [text, interruption] {
+        assert_eq!(
+            open(&[asked("first", after(1)), ending.clone()]),
+            [] as [&str; 0],
+            "{ending:?}"
+        );
+        assert_eq!(
+            open(&[asked("first", after(1)), ending, asked("second", after(3))]),
+            ["second"]
+        );
+    }
+}
+
+/// No Swift case asks a row that cannot hold a question. Only Codex asks one and goes on
+/// working, and a row with no signal or no terminal says nothing about what is on screen.
+#[test]
+fn a_question_is_taken_only_by_a_codex_row_that_is_being_heard() {
+    let mut engine = SessionStateEngine::new();
+    let claude = ingest(
+        &mut engine,
+        &EventEnvelope::new(
+            AgentSource::Claude,
+            "thread",
+            EventKind::TurnStarted,
+            start(),
+        ),
+    )
+    .id()
+    .to_owned();
+    assert_eq!(engine.apply_fact(&asked("first", after(1)), &claude), None);
+    assert_eq!(pending(&engine, &claude), None);
+
+    let mut silent = event(EventKind::TurnStarted, 0);
+    silent.session_id = "silent".to_owned();
+    silent.client_kind = Some(SessionClientKind::Cli);
+    let silent = ingest(&mut engine, &silent).id().to_owned();
+    let mut closed = event(EventKind::TurnStarted, 0);
+    closed.session_id = "closed".to_owned();
+    closed.client_kind = Some(SessionClientKind::Cli);
+    let closed = ingest(&mut engine, &closed).id().to_owned();
+    engine
+        .mark_terminal_closed(&closed)
+        .expect("a row in a terminal");
+    engine.mark_unwatched_sessions_disconnected(
+        after(1_000),
+        seconds(900),
+        &BTreeSet::from([claude.clone()]),
+    );
+    assert_eq!(
+        [&silent, &closed].map(|id| engine.snapshot(id).map(|row| row.phase)),
+        [
+            Some(SessionPhase::Disconnected),
+            Some(SessionPhase::TerminalClosed)
+        ]
+    );
+
+    for id in [&silent, &closed] {
+        assert_eq!(
+            engine.apply_fact(&asked("first", after(1_001)), id),
+            None,
+            "{id}"
+        );
+        assert_eq!(pending(&engine, id), None, "{id}");
+    }
+}
+
+/// No Swift case writes the file while a remembered question is still being checked. The
+/// restored row has given the question up until the transcript answers for it, and the file
+/// written in that window has to go on carrying it.
+#[test]
+fn a_question_still_being_checked_stays_in_what_is_remembered() {
+    let mut engine = SessionStateEngine::new();
+    let id = ingest(&mut engine, &event(EventKind::TurnStarted, 0))
+        .id()
+        .to_owned();
+    engine.apply_fact(&asked("first", after(1)), &id);
+    let mut restored = SessionStateEngine::new();
+    restored.restore(&history::records(
+        engine.snapshots().values(),
+        &BTreeMap::new(),
+    ));
+    assert_eq!(pending(&restored, &id), None);
+
+    let written_meanwhile = history::records(
+        restored.snapshots().values(),
+        restored.remembered_waits_awaiting_evidence(),
+    );
+
+    assert_eq!(
+        written_meanwhile
+            .iter()
+            .map(|row| (row.phase, row.pending_codex_questions().cloned()))
+            .collect::<Vec<_>>(),
+        [(
+            SessionPhase::Disconnected,
+            Some(questions([("first", after(1))]))
+        )]
+    );
+}
+
+/// No Swift case reads an older text after a newer one. A transcript is read in bursts and a
+/// re-read can bring an old line back; the newest text a person wrote stays the cutoff.
+#[test]
+fn an_older_text_read_late_does_not_move_the_cutoff_back() {
+    let mut engine = SessionStateEngine::new();
+    let id = ingest(&mut engine, &event(EventKind::TurnStarted, 0))
+        .id()
+        .to_owned();
+    engine.apply_fact(&TranscriptFact::CodexTextSubmitted { at: after(5) }, &id);
+    engine.apply_fact(&TranscriptFact::CodexTextSubmitted { at: after(3) }, &id);
+
+    engine.apply_fact(&asked("between", after(4)), &id);
+
+    assert_eq!(pending(&engine, &id), None);
 }
 
 #[test]

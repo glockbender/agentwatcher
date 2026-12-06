@@ -208,7 +208,9 @@ impl<'a, 'p> Parser<'a, 'p> {
             return Ok(false);
         }
         self.end_pipeline()?;
-        self.scope = self.groups.pop().unwrap().1;
+        if let Some((_, scope)) = self.groups.pop() {
+            self.scope = scope;
+        }
         Ok(true)
     }
 
@@ -414,7 +416,10 @@ impl<'a, 'p> Parser<'a, 'p> {
                 out.extend_from_slice(&rest.as_bytes()[..len]);
                 self.pos += len;
             } else {
-                let len = rest.chars().next().unwrap().len_utf8();
+                let Some(first) = rest.chars().next() else {
+                    break;
+                };
+                let len = first.len_utf8();
                 out.extend_from_slice(&rest.as_bytes()[..len]);
                 self.pos += len;
             }

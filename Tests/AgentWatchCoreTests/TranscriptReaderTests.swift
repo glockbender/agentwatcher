@@ -505,6 +505,31 @@ final class TranscriptReaderTests: XCTestCase {
         XCTAssertNil(increment.signals.contextWindowTokens)
     }
 
+    /// A count below one token is no count. The whole part of anything else is the count, so
+    /// 0.5 used to come out as zero tokens: a context size no model has.
+    func testACountOfLessThanOneTokenIsNotACount() throws {
+        let cases: [(input: String, window: String, expected: (input: Int?, window: Int?))] = [
+            ("0.5", "0.999", (nil, nil)),
+            ("0", "1e-9", (nil, nil)),
+            ("1", "1.999", (1, 1)),
+            ("124247.8", "258400", (124_247, 258_400)),
+        ]
+        for (input, window, expected) in cases {
+            let signals = try read(
+                [
+                    """
+                    {"type":"event_msg","payload":{"type":"token_count","info":{\
+                    "last_token_usage":{"input_tokens":\(input)},"model_context_window":\(window)}}}
+                    """
+                ],
+                source: .codex
+            ).signals
+
+            XCTAssertEqual(signals.contextInputTokens, expected.input, "\(input)")
+            XCTAssertEqual(signals.contextWindowTokens, expected.window, "\(window)")
+        }
+    }
+
     // MARK: - The opening record
 
     /// Stated once at the top of the file and never repeated, which is why no amount of

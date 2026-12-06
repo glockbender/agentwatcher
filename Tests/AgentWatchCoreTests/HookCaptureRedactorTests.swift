@@ -223,6 +223,28 @@ final class HookCaptureRedactorTests: XCTestCase {
         XCTAssertEqual(payload["success"], .string("<redacted:invalid-type>"))
     }
 
+    /// The app redacts what the sender already redacted, and the marker must come through
+    /// that as itself. Under an identifier's key it used to be hashed into an ordinary
+    /// identifier, and the app then kept a session whose identifier had been a number.
+    func testTheMarkerOfAValueOfTheWrongTypeSurvivesASecondRedaction() throws {
+        let input = Data(
+            """
+            {"session_id": 7, "tool_use_id": [], "agent_id": {}, "permission_mode": 1, "duration_ms": "15"}
+            """.utf8
+        )
+
+        let once = try redacted(declaredEvent: "PreToolUse", input: input)
+        let twice = try HookCaptureRedactor.redact(declaredEvent: once.declaredEvent, payload: once.payload)
+
+        XCTAssertEqual(twice.payload, once.payload)
+        guard case let .object(payload) = twice.payload else {
+            return XCTFail("Expected an object payload")
+        }
+        for key in ["session_id", "tool_use_id", "agent_id", "permission_mode", "duration_ms"] {
+            XCTAssertEqual(payload[key], .string("<redacted:invalid-type>"), key)
+        }
+    }
+
     /// From raw bytes, the way the socket does it: decoded with `JSONDecoder` — which is what
     /// the ingress uses — and then redacted.
     ///

@@ -24,8 +24,8 @@ Two gates, both installed by `task setup`:
   network probe of the published release (`task probe-update`). The plugin is skipped where no
   JetBrains IDE is installed. A tag or a deletion is pushed without the gate.
 
-Both gates test the Rust packages and neither formats or lints them: "format" above is Swift's.
-`task lint-rust` does that, by hand.
+"Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the
+pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
 
 Both gates check the working tree and refuse to run when it is not exactly what goes out: a commit
 with unstaged or untracked files beside it, a push with uncommitted changes, or a push of a branch
@@ -102,7 +102,9 @@ the tests of all five.
 - `devtool` — everything behind `scripts/devtool`: the gates, `task setup`, builds, releases, the
   document checks.
 
-`core` and `sender` build and test on Windows; `devtool` and `git-protection` are Unix only.
+`core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
+documents and measures sentences. The rest of `devtool` and `git-protection` are Unix only: on
+Windows such a command answers that it needs a Unix system.
 
 - **The library of `core` may not panic or reach the system.** `native/core/src/lib.rs` denies the
   Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of
@@ -115,8 +117,8 @@ the tests of all five.
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
 - **`task lint-rust` checks the formatting of all five packages and runs Clippy on `core` and
-  `sender`.** No gate runs it, and it needs the `clippy` and `rustfmt` components of Rust 1.98.1,
-  which the gates do not.
+  `sender`.** It is part of `task lint`, so both gates run it. Format with
+  `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation
 

@@ -278,6 +278,29 @@ fn rejects_unknown_enum_like_values() {
     );
 }
 
+/// Not a case of `HookCaptureRedactorTests`: the three other keys whose words are on a list.
+/// Each keeps a word the list names and nothing else.
+#[test]
+fn a_word_no_list_names_is_redacted_under_every_listed_key() {
+    let event = redacted(
+        "SessionStart",
+        r#"{"source": "SecretSource123", "tool_use_type": "SecretType123", "error": "SecretError123"}"#,
+    )
+    .unwrap();
+    for key in ["source", "tool_use_type", "error"] {
+        assert_eq!(field(&event, key).cloned(), text("<redacted>"), "{key}");
+    }
+
+    let event = redacted(
+        "SessionStart",
+        r#"{"source": "resume", "tool_use_type": "shell", "error": "rate_limit"}"#,
+    )
+    .unwrap();
+    assert_eq!(field(&event, "source").cloned(), text("resume"));
+    assert_eq!(field(&event, "tool_use_type").cloned(), text("shell"));
+    assert_eq!(field(&event, "error").cloned(), text("rate_limit"));
+}
+
 #[test]
 fn redacts_unsupported_types_for_identifiers_and_enums() {
     let event = redacted(
@@ -297,6 +320,35 @@ fn redacts_unsupported_types_for_identifiers_and_enums() {
     ] {
         assert_eq!(
             field(&event, key).cloned(),
+            text("<redacted:invalid-type>"),
+            "{key}"
+        );
+    }
+}
+
+/// The app redacts what the sender already redacted, and the marker has to come through that
+/// as itself. Under the key of an identifier it would be hashed into a label nothing tells
+/// from a session's own.
+#[test]
+fn the_marker_of_a_value_of_the_wrong_type_survives_a_second_redaction() {
+    let once = redacted(
+        "PreToolUse",
+        r#"{"session_id": 7, "tool_use_id": [], "agent_id": {}, "permission_mode": 1, "duration_ms": "15"}"#,
+    )
+    .unwrap();
+
+    let twice = redact(&once.declared_event, &once.payload).unwrap();
+
+    assert_eq!(twice.payload, once.payload);
+    for key in [
+        "session_id",
+        "tool_use_id",
+        "agent_id",
+        "permission_mode",
+        "duration_ms",
+    ] {
+        assert_eq!(
+            field(&twice, key).cloned(),
             text("<redacted:invalid-type>"),
             "{key}"
         );

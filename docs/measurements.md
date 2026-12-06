@@ -388,7 +388,8 @@
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a list of objects refuses such a list whole. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a number takes exactly these. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's parser passes over a byte order mark, keeps the first value of a key written twice at any depth, and reads a value nested 512 levels deep. | `native/core/src/foreign_json.rs` |
-| 27.2 | Measured on macOS 27.2: Swift's decoder keeps the first value of a key written twice, and so does this one. | `native/core/src/json.rs` |
+| 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/json.rs` |
+| 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/json.rs` |
 | 27.2 | A fraction of eleven digits or more is cut here like any other, and comes out of that formatter as another number altogether, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Nor is a moment outside what a `Moment` holds — the years 1678 to 2261 whole — where the Swift app still has a date, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | That formatter forgives more still, measured on macOS 27.2, and none of it is read here: space inside the date or after the `T`, `/` and `.` between the numbers, a zone by name (`GMT`, `UTC`), digits that are not ASCII's. | `native/core/src/transcript_reader.rs` |
@@ -397,8 +398,6 @@
 | 27.2 | The order is a fit to those answers and not a rule the formatter states, and one answer it does not fit: `+2:30` is 23 hours there and two hours here, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Whatever follows is ignored like anything else after a zone, which is why `+02:60` and `+24:00` are both two hours, `+020` is twenty minutes and `+12345` is an hour, 23 minutes and 45 seconds: each is what the Swift app's formatter… | `native/core/src/transcript_reader.rs` |
 | 27.2 | Where this parser and the Swift app's formatter part: the formatter has a date for each of these, measured on macOS 27.2, and a `Moment` cannot hold it. | `native/core/src/transcript_reader.rs` |
-| 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/wire.rs` |
-| 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/wire.rs` |
 | 26.6.2 | В обоих клиентах целевая ветка осталась на месте, окно закрылось, исполнитель и процесс окна завершились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |
 | 26.6.2 | Файлы профилей, решение о доверии Codex и настройки Git совпали побайтно, ссылки учебного сервера сохранились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |
 | 26.6.2 | Whether the end is in view, not where the clip stops: measured on macOS 26.6.2, the clip stood 6 points past the end of a 2814-point log. | `Tests/AgentWatchAppTests/EventDebugLogTests.swift` |

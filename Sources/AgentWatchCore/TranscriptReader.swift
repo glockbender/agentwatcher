@@ -483,12 +483,13 @@ public enum TranscriptReader {
     }
 
     /// A number only if it is one a context can be described by. A transcript is a file on
-    /// disk that anything can write to, and `Int(1e30)` traps.
+    /// disk that anything can write to, and `Int(1e30)` traps. The whole part is the count, so
+    /// anything below one would be a count of zero tokens.
     private static func tokenCount(_ value: Any?) -> Int? {
         guard
             let number = value as? NSNumber,
             case let count = number.doubleValue,
-            count > 0,
+            count >= 1,
             count <= Double(TranscriptSignals.maximumContextTokens)
         else {
             return nil

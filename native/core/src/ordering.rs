@@ -4,46 +4,32 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::presence;
 use crate::session::{SessionAttention, SessionPhase, SessionSnapshot};
+use crate::spelling::spelled;
 use crate::time::Moment;
 
-/// The four blocks a list of sessions can be cut into, top to bottom as a person arranges
-/// them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionBlock {
-    /// Alive, in any phase, and either at work at some point or new enough to still be.
-    Active,
-    /// Nothing is happening and nothing is expected: the app has no signal from it, or it
-    /// never had a turn and has been silent long enough to say nobody is coming to give it
-    /// one.
-    Inactive,
-    /// Stopped by something going wrong: a failed turn, or a terminal closed under a running
-    /// agent.
-    Broken,
-    /// Over.
-    Closed,
+spelled! {
+    /// The four blocks a list of sessions can be cut into, top to bottom as a person arranges
+    /// them. Each is spelled as a stored order names it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SessionBlock {
+        /// Alive, in any phase, and either at work at some point or new enough to still be.
+        Active = "active",
+        /// Nothing is happening and nothing is expected: the app has no signal from it, or it
+        /// never had a turn and has been silent long enough to say nobody is coming to give it
+        /// one.
+        Inactive = "inactive",
+        /// Stopped by something going wrong: a failed turn, or a terminal closed under a running
+        /// agent.
+        Broken = "broken",
+        /// Over.
+        Closed = "closed",
+    }
 }
 
 impl SessionBlock {
     /// The order a fresh install shows them in: what a person is working with, then what is
     /// just sitting there, then what went wrong, then what is finished.
-    pub const DEFAULT_ORDER: [Self; 4] = [Self::Active, Self::Inactive, Self::Broken, Self::Closed];
-
-    /// The word a stored order names this block by.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Active => "active",
-            Self::Inactive => "inactive",
-            Self::Broken => "broken",
-            Self::Closed => "closed",
-        }
-    }
-
-    /// The block a stored word names, when this version knows the word.
-    pub fn named(name: &str) -> Option<Self> {
-        Self::DEFAULT_ORDER
-            .into_iter()
-            .find(|block| block.name() == name)
-    }
+    pub const DEFAULT_ORDER: [Self; 4] = Self::ALL;
 
     /// The block a session is in at this moment.
     ///
@@ -94,42 +80,20 @@ impl SessionBlock {
     }
 }
 
-/// How a list of sessions is ordered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionOrder {
-    /// In the order the app first saw them, closed ones last. Rows never move by themselves.
-    Arrival,
-    /// By the icon's groups — needs you, working, done, idle, closed — and within a group the
-    /// session that joined it last first.
-    Attention,
-    /// Whatever was heard from last first, closed ones last. The busiest list of the four.
-    RecentActivity,
-    /// By `SessionBlock`, in the order a person arranged the blocks, and within a block the
-    /// session that joined it last first.
-    Blocks,
-}
-
-impl SessionOrder {
-    pub const ALL: [Self; 4] = [
-        Self::Arrival,
-        Self::Attention,
-        Self::RecentActivity,
-        Self::Blocks,
-    ];
-
-    /// The word a stored setting names this order by.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Arrival => "arrival",
-            Self::Attention => "attention",
-            Self::RecentActivity => "recentActivity",
-            Self::Blocks => "blocks",
-        }
-    }
-
-    /// The order a stored word names, when this version knows the word.
-    pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|order| order.name() == name)
+spelled! {
+    /// How a list of sessions is ordered. Each way is spelled as a stored setting names it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SessionOrder {
+        /// In the order the app first saw them, closed ones last. Rows never move by themselves.
+        Arrival = "arrival",
+        /// By the icon's groups — needs you, working, done, idle, closed — and within a group the
+        /// session that joined it last first.
+        Attention = "attention",
+        /// Whatever was heard from last first, closed ones last. The busiest list of the four.
+        RecentActivity = "recentActivity",
+        /// By `SessionBlock`, in the order a person arranged the blocks, and within a block the
+        /// session that joined it last first.
+        Blocks = "blocks",
     }
 }
 

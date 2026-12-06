@@ -252,6 +252,10 @@ fn only_unwatched_sessions_fall_back_to_disconnected() {
 
     assert_eq!(ids(&disconnected), ["codex:unwatched"]);
     assert_eq!(
+        phase_of(&engine, "codex:unwatched"),
+        Some(SessionPhase::Disconnected)
+    );
+    assert_eq!(
         phase_of(&engine, "claude:watched-pid"),
         Some(SessionPhase::Executing)
     );
@@ -391,6 +395,66 @@ fn a_new_event_brings_a_disconnected_session_back() {
     );
 
     assert_eq!(resumed.phase, SessionPhase::Executing);
+}
+
+/// Not a case of `SessionLifecycleTests`: what each kind of event makes of a row that lost its
+/// signal. An event that says what the session is doing puts the row there. The ending of a
+/// call says only that a call ended — one can end after its turn did — so the row stays as it
+/// was until something says more, and so does a call a subagent starts.
+#[test]
+fn what_a_session_is_doing_brings_it_back_and_a_call_ending_does_not() {
+    let after_a_main_thread_event = [
+        (EventKind::SessionStarted, SessionPhase::Idle),
+        (EventKind::TurnStarted, SessionPhase::Executing),
+        (EventKind::ActivityStarted, SessionPhase::Executing),
+        (EventKind::ActivityCompleted, SessionPhase::Disconnected),
+        (EventKind::ActivityFailed, SessionPhase::Disconnected),
+        (EventKind::UserInputRequired, SessionPhase::WaitingForUser),
+        (EventKind::TurnCompleted, SessionPhase::Completed),
+        (EventKind::TurnFailed, SessionPhase::Failed),
+        (EventKind::TurnRateLimited, SessionPhase::RateLimited),
+        (EventKind::TurnInterrupted, SessionPhase::Idle),
+        (EventKind::SessionEnded, SessionPhase::SessionClosed),
+    ];
+    let disconnected = || {
+        let mut engine = SessionStateEngine::new();
+        ingest(
+            &mut engine,
+            &from_client(
+                working("unwatched", AgentSource::Codex),
+                SessionClientKind::Cli,
+            ),
+        );
+        engine.mark_unwatched_sessions_disconnected(
+            start().after(seconds(1_000)),
+            seconds(900),
+            &BTreeSet::new(),
+        );
+        engine
+    };
+    let next = |kind| {
+        let mut next = envelope(
+            "unwatched",
+            AgentSource::Codex,
+            kind,
+            start().after(seconds(1_001)),
+        );
+        next.activity_id = Some("call".to_owned());
+        next
+    };
+
+    for (kind, phase) in after_a_main_thread_event {
+        let mut engine = disconnected();
+        assert_eq!(ingest(&mut engine, &next(kind)).phase, phase, "{kind:?}");
+    }
+
+    let mut engine = disconnected();
+    let mut of_a_subagent = next(EventKind::ActivityStarted);
+    of_a_subagent.agent_id = Some("subagent".to_owned());
+    assert_eq!(
+        ingest(&mut engine, &of_a_subagent).phase,
+        SessionPhase::Disconnected
+    );
 }
 
 #[test]

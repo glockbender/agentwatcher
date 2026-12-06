@@ -1,11 +1,11 @@
 //! What a row makes of a hook: the event read out of a request, handed to the state engine.
 //!
 //! The cases of `EventProtocolTests`, `BackgroundWorkTests` and `RateLimitTests` on the Swift
-//! side that need the engine, which `event.rs` and `reducer.rs` were written without.
+//! side that go on from the event to the row, each whole and under its own name: what the
+//! hook is read as, then what the row makes of it.
 //!
-//! A case named `…_in_the_engine` is the second half of the case of that name in `event.rs`
-//! or `reducer.rs`: the same hooks, and what the Swift case goes on to say about the row.
-//! Every other case here is a whole Swift case under its own name.
+//! One case is named `…_in_the_engine`: the second half of the case of that name in
+//! `reducer.rs`, which builds its row by hand.
 
 mod support;
 
@@ -61,6 +61,20 @@ fn heard(
         payload,
         observed_at,
         RequestFacts::default(),
+    )
+    .unwrap()
+}
+
+/// The same event, heard at the start.
+fn event(source: AgentSource, declared_event: &str, payload: &JsonValue) -> EventEnvelope {
+    heard(source, declared_event, payload, start())
+}
+
+/// The event a request reports once it has crossed to the app.
+fn received(declared_event: &str, json: &str) -> EventEnvelope {
+    normalize_request(
+        &HookIngressRequest::new(AgentSource::Claude, declared_event, payload(json)),
+        start(),
     )
     .unwrap()
 }
@@ -143,7 +157,35 @@ fn phases(rows: &[SessionSnapshot]) -> Vec<SessionPhase> {
 // MARK: - EventProtocolTests
 
 #[test]
-fn claude_fixture_normalizes_each_lifecycle_transition_in_the_engine() {
+fn claude_fixture_normalizes_each_lifecycle_transition() {
+    // What the hook is read as.
+    {
+        let events: Vec<_> = fixture("claude-basic-lifecycle")
+            .iter()
+            .map(|request| normalize_request(request, start()).unwrap())
+            .collect();
+
+        assert!(
+            events
+                .iter()
+                .all(|event| event.source == AgentSource::Claude)
+        );
+        assert_eq!(
+            events.iter().map(|event| event.kind).collect::<Vec<_>>(),
+            [
+                EventKind::SessionStarted,
+                EventKind::TurnStarted,
+                EventKind::ActivityStarted,
+                EventKind::ActivityCompleted,
+                EventKind::TurnCompleted,
+            ]
+        );
+        assert_eq!(events[0].mode, None, "a start that states no mode");
+        assert_eq!(events[1].mode, Some(SessionMode::Standard));
+        assert_eq!(events[2].activity_id, events[3].activity_id);
+    }
+
+    // What the row makes of it.
     let snapshots = ingest_fixture("claude-basic-lifecycle");
 
     assert_eq!(
@@ -170,7 +212,33 @@ fn claude_fixture_normalizes_each_lifecycle_transition_in_the_engine() {
 }
 
 #[test]
-fn codex_fixture_normalizes_each_lifecycle_transition_in_the_engine() {
+fn codex_fixture_normalizes_each_lifecycle_transition() {
+    // What the hook is read as.
+    {
+        let events: Vec<_> = fixture("codex-basic-lifecycle")
+            .iter()
+            .map(|request| normalize_request(request, start()).unwrap())
+            .collect();
+
+        assert!(
+            events
+                .iter()
+                .all(|event| event.source == AgentSource::Codex)
+        );
+        assert_eq!(
+            events.iter().map(|event| event.kind).collect::<Vec<_>>(),
+            [
+                EventKind::SessionStarted,
+                EventKind::TurnStarted,
+                EventKind::ActivityStarted,
+                EventKind::ActivityCompleted,
+                EventKind::TurnCompleted,
+            ]
+        );
+        assert_eq!(events[2].activity_kind, Some(ActivityKind::Shell));
+    }
+
+    // What the row makes of it.
     let snapshots = ingest_fixture("codex-basic-lifecycle");
 
     assert_eq!(
@@ -201,7 +269,20 @@ fn codex_fixture_normalizes_each_lifecycle_transition_in_the_engine() {
 }
 
 #[test]
-fn plan_permission_mode_maps_to_plan_mode_in_the_engine() {
+fn plan_permission_mode_maps_to_plan_mode() {
+    // What the hook is read as.
+    {
+        let event = event(
+            AgentSource::Claude,
+            "UserPromptSubmit",
+            &payload(r#"{"session_id": "id_session", "permission_mode": "plan"}"#),
+        );
+
+        assert_eq!(event.kind, EventKind::TurnStarted);
+        assert_eq!(event.mode, Some(SessionMode::Plan));
+    }
+
+    // What the row makes of it.
     let event = from_claude(
         "UserPromptSubmit",
         &payload(r#"{"session_id": "id_session", "permission_mode": "plan"}"#),
@@ -222,7 +303,32 @@ fn plan_permission_mode_maps_to_plan_mode_in_the_engine() {
 /// `a_background_shell_survives_the_stop_of_its_own_turn` and
 /// `the_next_turn_ends_background_work_but_not_a_subagent_in_the_engine`.
 #[test]
-fn a_background_shell_is_shown_as_background_work_and_outlives_its_own_call_in_the_engine() {
+fn a_background_shell_is_shown_as_background_work_and_outlives_its_own_call() {
+    // What the hook is read as.
+    {
+        let started = normalize(
+            AgentSource::Claude,
+            "PreToolUse",
+            &payload(
+                r#"{"session_id": "id_session", "tool_use_id": "id_call", "tool_name": "Bash"}"#,
+            ),
+            start(),
+            RequestFacts {
+                tool_runs_in_background: Some(true),
+                ..RequestFacts::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(started.activity_kind, Some(ActivityKind::BackgroundTask));
+        assert!(started.activity_outlives_its_call);
+        assert!(
+            started.activity_outlives_turn,
+            "the command keeps running after the turn ends"
+        );
+    }
+
+    // What the row makes of it.
     let mut engine = SessionStateEngine::new();
     let call = shell_call("id_call");
 
@@ -237,7 +343,15 @@ fn a_background_shell_is_shown_as_background_work_and_outlives_its_own_call_in_t
 }
 
 #[test]
-fn a_turn_ending_in_an_error_is_not_a_turn_that_completed_in_the_engine() {
+fn a_turn_ending_in_an_error_is_not_a_turn_that_completed() {
+    // What the hook is read as.
+    {
+        let failed = event(AgentSource::Claude, "StopFailure", &session_only());
+
+        assert_eq!(failed.kind, EventKind::TurnFailed);
+    }
+
+    // What the row makes of it.
     let mut engine = SessionStateEngine::new();
     let failed = from_claude("StopFailure", &session_only(), start());
 
@@ -288,7 +402,15 @@ fn a_tool_call_is_closed_by_the_end_of_its_turn_with_no_post_tool_use() {
 /// `completed` would say the work a person stopped had finished, and a green lamp on a turn
 /// somebody cancelled states the opposite of what happened.
 #[test]
-fn an_interrupted_codex_turn_stops_everything_and_settles_idle_in_the_engine() {
+fn an_interrupted_codex_turn_stops_everything_and_settles_idle() {
+    // What the hook is read as.
+    {
+        let interrupted = event(AgentSource::Codex, "Interrupt", &session_only());
+
+        assert_eq!(interrupted.kind, EventKind::TurnInterrupted);
+    }
+
+    // What the row makes of it.
     let mut engine = SessionStateEngine::new();
     let session = session_only();
     for event in ["SessionStart", "UserPromptSubmit"] {
@@ -348,13 +470,40 @@ fn a_refused_subagent_call_does_not_leave_the_session_waiting_for_subtasks() {
 }
 
 /// Compaction is why a session can go quiet for a while without waiting on anything, so it is
-/// shown as work of its own rather than left unexplained.
+/// shown as work of its own rather than left unexplained. The pair shares one identifier,
+/// which is what lets the second close the first.
 #[test]
-fn compaction_is_shown_as_work_and_ends_with_its_own_event_in_the_engine() {
+fn compaction_is_shown_as_work_and_ends_with_its_own_event() {
+    // What the hook is read as.
+    {
+        let started = event(AgentSource::Claude, "PreCompact", &session_only());
+        let finished = event(AgentSource::Claude, "PostCompact", &session_only());
+
+        assert_eq!(started.kind, EventKind::ActivityStarted);
+        assert_eq!(started.activity_kind, Some(ActivityKind::Compaction));
+        assert!(
+            !started.activity_outlives_turn,
+            "a compaction that never reports its end is cleared by the turn"
+        );
+        assert_eq!(finished.kind, EventKind::ActivityCompleted);
+        assert!(started.activity_id.is_some());
+        assert_eq!(started.activity_id, finished.activity_id);
+    }
+
+    // What the row makes of it.
     let mut engine = SessionStateEngine::new();
     let session = session_only();
 
-    ingest(&mut engine, &from_claude("PreCompact", &session, start()));
+    let compacting = ingest(&mut engine, &from_claude("PreCompact", &session, start()));
+    assert_eq!(
+        compacting
+            .activities
+            .iter()
+            .map(|activity| activity.kind)
+            .collect::<Vec<_>>(),
+        [ActivityKind::Compaction],
+        "the row shows the compaction while it runs"
+    );
     let finished = ingest(&mut engine, &from_claude("PostCompact", &session, later(6)));
 
     assert!(
@@ -544,7 +693,22 @@ fn local_control_rejects_an_unsupported_schema_version() {
 }
 
 #[test]
-fn ingress_keeps_declared_claude_process_identity_outside_redacted_payload_in_the_engine() {
+fn ingress_keeps_declared_claude_process_identity_outside_redacted_payload() {
+    // What the hook is read as.
+    {
+        let mut request = HookIngressRequest::new(
+            AgentSource::Claude,
+            "UserPromptSubmit",
+            payload(r#"{"session_id": "session-secret", "prompt": "private prompt"}"#),
+        );
+        request.agent_process_id = Some(4_242);
+
+        let event = normalize_request(&request, start()).unwrap();
+
+        assert_eq!(event.agent_process_id, Some(4_242));
+    }
+
+    // What the row makes of it.
     let mut request = HookIngressRequest::new(
         AgentSource::Claude,
         "UserPromptSubmit",
@@ -753,7 +917,18 @@ fn limit_hook(name: &str, fields: &str, seconds_later: u64) -> EventEnvelope {
 const RATE_LIMIT: &str = r#"{"error": "rate_limit"}"#;
 
 #[test]
-fn rate_limit_arrives_as_inactivity_through_both_redactions_in_the_engine() {
+fn rate_limit_arrives_as_inactivity_through_both_redactions() {
+    // What the hook is read as.
+    {
+        let limited = received(
+            "StopFailure",
+            r#"{"session_id": "limited-session", "error": "rate_limit"}"#,
+        );
+
+        assert_eq!(limited.kind, EventKind::TurnRateLimited);
+    }
+
+    // What the row makes of it.
     let event = limit_hook("StopFailure", RATE_LIMIT, 0);
 
     let mut engine = SessionStateEngine::new();
@@ -769,7 +944,42 @@ fn rate_limit_arrives_as_inactivity_through_both_redactions_in_the_engine() {
 }
 
 #[test]
-fn other_errors_and_malformed_reasons_remain_failures_in_the_engine() {
+fn other_errors_and_malformed_reasons_remain_failures() {
+    // What the hook is read as.
+    {
+        for reason in [
+            r#""authentication_failed""#,
+            r#""server_error""#,
+            r#""billing_error""#,
+            r#""unknown""#,
+            r#""You've hit your limit""#,
+            "null",
+            "429",
+            r#"{"error": "rate_limit"}"#,
+        ] {
+            let failed = received(
+                "StopFailure",
+                &format!(r#"{{"session_id": "limited-session", "error": {reason}}}"#),
+            );
+            assert_eq!(failed.kind, EventKind::TurnFailed, "{reason}");
+        }
+        assert_eq!(
+            received("StopFailure", r#"{"session_id": "limited-session"}"#).kind,
+            EventKind::TurnFailed
+        );
+        assert_eq!(
+            event(
+                AgentSource::Codex,
+                "StopFailure",
+                &payload(r#"{"session_id": "id_session", "error": "rate_limit"}"#)
+            )
+            .kind,
+            EventKind::TurnFailed,
+            "only Claude names a limit this way"
+        );
+    }
+
+    // What the row makes of it.
     for reason in [
         r#""authentication_failed""#,
         r#""server_error""#,

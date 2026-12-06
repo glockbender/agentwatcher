@@ -15,7 +15,7 @@
 
 use serde_json::Value;
 
-use crate::wire::FirstValueWins;
+use crate::json::FirstValueWins;
 
 pub(crate) type Object = serde_json::Map<String, Value>;
 

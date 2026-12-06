@@ -831,6 +831,60 @@ final class EventProtocolTests: XCTestCase {
         XCTAssertNotEqual(event.sessionID, "session-secret")
     }
 
+    /// A value of the wrong type is no value, whichever way it reaches the app: straight
+    /// over the socket, or redacted by the sender first and so redacted twice. Each request
+    /// is sent both ways, and both must give the same answer.
+    ///
+    /// It used to be a value both ways. Straight in, the normalizer took the redactor's
+    /// marker for a session; through the sender, the second redaction hashed that marker
+    /// into an ordinary identifier, and a mode of `1` came out as `standard`.
+    func testAValueOfTheWrongTypeIsNoValueAtTheIngressEither() throws {
+        for request in try bothWaysIn("Stop", ["session_id": .number(7)]) {
+            XCTAssertThrowsError(try HookIngressProcessor.normalize(request, observedAt: start)) {
+                XCTAssertEqual($0 as? EventNormalizationError, .missingSessionID)
+            }
+        }
+        for request in try bothWaysIn(
+            "PreToolUse",
+            ["session_id": .string("s"), "tool_use_id": .number(7), "tool_name": .string("Bash")]
+        ) {
+            XCTAssertThrowsError(try HookIngressProcessor.normalize(request, observedAt: start)) {
+                XCTAssertEqual($0 as? EventNormalizationError, .missingActivityID)
+            }
+        }
+        for request in try bothWaysIn("UserPromptSubmit", ["session_id": .string("s"), "permission_mode": .number(1)]) {
+            let event = try HookIngressProcessor.normalize(request, observedAt: start)
+            XCTAssertEqual(event.kind, .turnStarted)
+            XCTAssertNil(event.mode)
+        }
+        for request in try bothWaysIn(
+            "PreToolUse",
+            [
+                "session_id": .string("s"), "tool_use_id": .string("c"), "tool_name": .string("Bash"),
+                "agent_id": .number(7),
+            ]
+        ) {
+            let event = try HookIngressProcessor.normalize(request, observedAt: start)
+            XCTAssertEqual(event.kind, .activityStarted)
+            XCTAssertNil(event.agentID)
+        }
+    }
+
+    /// The request as a hook would send it straight to the socket, and as the sender sends it
+    /// after redacting it.
+    private func bothWaysIn(_ declaredEvent: String, _ payload: [String: JSONValue]) throws -> [HookIngressRequest] {
+        let raw = JSONValue.object(payload)
+        let redactedBySender = try HookCaptureRedactor.redact(declaredEvent: declaredEvent, payload: raw)
+        return [
+            HookIngressRequest(source: .claude, declaredEvent: declaredEvent, payload: raw),
+            HookIngressRequest(
+                source: .claude,
+                declaredEvent: redactedBySender.declaredEvent,
+                payload: redactedBySender.payload
+            ),
+        ]
+    }
+
     func testLocalControlRejectsAnUnsupportedSchemaVersion() {
         let request = HookIngressRequest(
             schemaVersion: 0,

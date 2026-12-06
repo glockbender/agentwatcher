@@ -182,7 +182,88 @@ fn a_codex_row_is_never_touched_by_claude_codes_record() {
     );
 }
 
+/// No Swift case applies a word other than `busy`, or a record to a row that is not waiting.
+/// Every word but `waiting` says no dialog is up, and that is all the record is ever taken
+/// to say: a row that is not waiting on a person is left exactly as it was.
+#[test]
+fn every_word_but_waiting_ends_a_wait_and_no_word_moves_another_phase() {
+    let row_after = |kinds: &[EventKind]| {
+        let mut engine = SessionStateEngine::new();
+        let mut at = start();
+        for kind in kinds {
+            let mut event = claude_event("alpha", *kind, at);
+            event.mode = Some(SessionMode::Standard);
+            ingest(&mut engine, &event);
+            at = at.after(seconds(1));
+        }
+        engine
+    };
+    let said = |state| ClaudeSessionStatus {
+        state,
+        updated_at: start().after(seconds(60)),
+    };
+
+    for state in [
+        ClaudeSessionState::Busy,
+        ClaudeSessionState::Idle,
+        ClaudeSessionState::Shell,
+    ] {
+        let mut waiting = row_after(&[EventKind::TurnStarted, EventKind::UserInputRequired]);
+        assert_eq!(
+            waiting
+                .apply_status(said(state), "claude:alpha")
+                .map(|row| row.phase),
+            Some(SessionPhase::Executing),
+            "{state:?}"
+        );
+    }
+
+    for (kinds, phase) in [
+        (&[EventKind::SessionStarted][..], SessionPhase::Idle),
+        (&[EventKind::TurnStarted][..], SessionPhase::Executing),
+        (
+            &[EventKind::TurnStarted, EventKind::TurnCompleted][..],
+            SessionPhase::Completed,
+        ),
+    ] {
+        for state in [
+            ClaudeSessionState::Busy,
+            ClaudeSessionState::Idle,
+            ClaudeSessionState::Waiting,
+            ClaudeSessionState::Shell,
+        ] {
+            let mut engine = row_after(kinds);
+            let before = engine.snapshot("claude:alpha").cloned();
+            assert_eq!(
+                engine.apply_status(said(state), "claude:alpha"),
+                None,
+                "{state:?} said to a row that is {phase:?}"
+            );
+            assert_eq!(engine.snapshot("claude:alpha").cloned(), before);
+            assert_eq!(before.map(|row| row.phase), Some(phase));
+        }
+    }
+}
+
 // MARK: - Reading the record
+
+/// Not a case of the Swift suite: the four words Claude Code writes, each read as itself.
+#[test]
+fn each_of_the_four_words_is_read_as_its_own_state() {
+    for (word, state) in [
+        ("busy", ClaudeSessionState::Busy),
+        ("idle", ClaudeSessionState::Idle),
+        ("waiting", ClaudeSessionState::Waiting),
+        ("shell", ClaudeSessionState::Shell),
+    ] {
+        let record = format!(r#"{{"status":"{word}","statusUpdatedAt":1789483499020}}"#);
+        assert_eq!(
+            ClaudeSessionStatus::from_session_record(record.as_bytes()).map(|status| status.state),
+            Some(state),
+            "{word}"
+        );
+    }
+}
 
 /// The record as Claude Code 2.1.272 writes it, fields and all, taken from this machine
 /// while a dialog was up. `statusUpdatedAt` is milliseconds since the epoch.
