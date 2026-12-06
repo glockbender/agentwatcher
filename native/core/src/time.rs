@@ -72,8 +72,9 @@ impl Moment {
 
     /// How long after `earlier` this moment is, or `None` when it is not after it at all.
     pub fn elapsed_since(self, earlier: Self) -> Option<Duration> {
-        let nanoseconds = self.nanoseconds.checked_sub(earlier.nanoseconds)?;
-        u64::try_from(nanoseconds).ok().map(Duration::from_nanos)
+        // The two ends of what a moment holds are further apart than a signed count reaches.
+        (self.nanoseconds >= earlier.nanoseconds)
+            .then(|| Duration::from_nanos(self.nanoseconds.abs_diff(earlier.nanoseconds)))
     }
 }
 
@@ -99,6 +100,21 @@ mod tests {
         );
         assert_eq!(start.elapsed_since(start), Some(Duration::ZERO));
         assert_eq!(start.elapsed_since(later), None, "not after it at all");
+    }
+
+    /// The ends of what a moment holds are further apart than a signed count of nanoseconds
+    /// reaches. The later one is still later: a row last heard from that long ago is old,
+    /// not new.
+    #[test]
+    fn moments_as_far_apart_as_can_be_are_still_one_after_the_other() {
+        let earliest = Moment::from_unix_nanoseconds(i64::MIN);
+        let latest = Moment::from_unix_nanoseconds(i64::MAX);
+
+        assert_eq!(
+            latest.elapsed_since(earliest),
+            Some(Duration::from_nanos(u64::MAX))
+        );
+        assert_eq!(earliest.elapsed_since(latest), None);
     }
 
     #[test]

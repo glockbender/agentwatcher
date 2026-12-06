@@ -55,7 +55,10 @@ pub fn deliver(
 /// accepts a connection and never reads cannot keep the hook alive. A write that outlives the
 /// wait is left where it is: the caller is a process about to exit.
 fn send(message: Vec<u8>, endpoint: String, timeout: Duration) -> Result<(), DeliveryError> {
-    let deadline = Instant::now() + timeout;
+    // A wait too long to name a moment by is no wait this hook could ever sit through.
+    let deadline = Instant::now()
+        .checked_add(timeout)
+        .ok_or(DeliveryError::TimedOut)?;
     let (done, result) = mpsc::channel();
     thread::Builder::new()
         .spawn(move || {

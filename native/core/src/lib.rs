@@ -5,10 +5,10 @@
 //! path. Whatever differs between systems — where a folder is, which processes run, how bytes
 //! reach the app — is handed in by the caller. ADR-0030.
 //!
-//! So far it holds what the hook process says to the app: the request (`wire`), the JSON it
-//! carries (`json`), the names of the hooks (`hook_event`) and the redaction every payload
-//! goes through before it crosses (`capture`, ADR-0001). The Swift package still holds its own
-//! copy of each, and `Fixtures/Wire` is what keeps the two from drifting apart.
+//! What the hook process says to the app: the request (`wire`), the JSON it carries (`json`),
+//! the names of the hooks (`hook_event`) and the redaction every payload goes through before
+//! it crosses (`capture`, ADR-0001). The Swift package holds its own copy of everything here,
+//! and the files under `Fixtures` are what keeps the two from drifting apart.
 //!
 //! `request` is what a sender is given to send: a request that cannot be built without the
 //! redaction. The sender itself, and everything it asks the machine, is `native/sender`.
@@ -21,8 +21,37 @@
 //! what a previous launch remembered (`history`), an account's limits (`usage`). `freshness`
 //! is how old a working row looks, `ordering` the order rows are shown in and `presence` what a
 //! person can still do about one. `transcript_reader` turns the bytes appended to a transcript
-//! into facts, and `read_schedule` says when a transcript is next worth reading. Moments are handed in (`time`). What is not here yet, the form a row is kept in
-//! between launches included: `docs/rust-core-plan.md`.
+//! into facts, and `read_schedule` says when a transcript is next worth reading. Moments are
+//! handed in (`time`).
+//!
+//! What the agents' processes cost the machine: `resources` is what a sampler hands in and
+//! what comes out, `resource_attribution` splits the processes between the rows,
+//! `resource_figures` is how the result is shown and `resource_history` what is kept of a
+//! session after it closes.
+//!
+//! What is not here yet, the form a row is kept in between launches included:
+//! `docs/rust-core-plan.md`.
+
+// The core is linked into the hook sender and into the app, and a panic here is a panic there:
+// nothing in the library may be able to, nor to put words into a terminal. Nor may anything
+// reach past the seam of ADR-0030; `clippy.toml` names what that forbids.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::dbg_macro,
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::print_stdout,
+        clippy::string_slice,
+        clippy::unreachable,
+        clippy::unwrap_used
+    )
+)]
+#![deny(clippy::allow_attributes_without_reason)]
 
 pub mod capture;
 pub mod engine;
@@ -38,6 +67,10 @@ pub mod process;
 pub mod read_schedule;
 pub mod reducer;
 pub mod request;
+pub mod resource_attribution;
+pub mod resource_figures;
+pub mod resource_history;
+pub mod resources;
 pub mod session;
 pub mod silence;
 pub mod text;
@@ -69,6 +102,13 @@ pub use process::{
 pub use read_schedule::TranscriptReadSchedule;
 pub use reducer::{SessionEvent, reduce};
 pub use request::{RedactedRequest, SessionFacts, background_work};
+pub use resource_figures::{MachineFigure, ResourceFigure};
+pub use resource_history::{ResourceHistory, SessionResourceRecord};
+pub use resources::{
+    ApplicationResources, DesktopApplication, HostPart, HostResources, MachineMemory,
+    MemoryPressure, ProcessTable, ProcessorTicks, ResourcePart, ResourceReport, ResourceTotals,
+    ResourceUsage, SampledProcess, SessionMarker, SessionResources, SharedAgentHost,
+};
 pub use session::{
     ActivityKind, AwaitedDialog, MonitoringFault, SessionActivity, SessionAttention,
     SessionAttentionCounts, SessionContextTelemetry, SessionMode, SessionPhase, SessionSnapshot,

@@ -94,7 +94,10 @@ impl Serialize for JsonValue {
             // A whole number is written without a fraction, as Swift's encoder writes it.
             // Either spelling reads back as the same double; this one keeps a recorded
             // message comparable by eye with one the Swift sender made.
-            #[allow(clippy::cast_possible_truncation)]
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a whole number no larger than a double holds exactly"
+            )]
             Self::Number(number)
                 if number.fract() == 0.0 && number.abs() <= LARGEST_EXACT_INTEGER =>
             {
@@ -116,7 +119,10 @@ impl<'de> Deserialize<'de> for JsonValue {
 struct JsonValueVisitor;
 
 // Every number becomes a double, whatever it was written as: that is what the app holds.
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the app holds every number as a double, and so does this"
+)]
 impl<'de> Visitor<'de> for JsonValueVisitor {
     type Value = JsonValue;
 

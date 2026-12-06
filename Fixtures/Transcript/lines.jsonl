@@ -84,6 +84,25 @@
 {"name": "a year with a zero before it", "line": "{\"timestamp\": \"02026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
 {"name": "a space inside a fraction", "line": "{\"timestamp\": \"2026-09-05T02:09:56.5 00Z\"}", "newestRecordAt": null}
 {"name": "a plus before the year", "line": "{\"timestamp\": \"+2026-09-05T02:09:56Z\"}", "newestRecordAt": null}
+{"name": "an offset of six digits in full", "line": "{\"timestamp\": \"2026-09-05T02:09:56+123456\"}", "newestRecordAt": 1788528900000}
+{"name": "an offset of seven digits", "line": "{\"timestamp\": \"2026-09-05T02:09:56+1234567\"}", "newestRecordAt": 1788528900000}
+{"name": "an offset of five digits", "line": "{\"timestamp\": \"2026-09-05T02:09:56+12345\"}", "newestRecordAt": 1788569171000}
+{"name": "an offset of five digits west of UTC", "line": "{\"timestamp\": \"2026-09-05T02:09:56-12345\"}", "newestRecordAt": 1788579221000}
+{"name": "an offset of five digits from a zero", "line": "{\"timestamp\": \"2026-09-05T02:09:56+02006\"}", "newestRecordAt": 1788572990000}
+{"name": "an offset of five digits and a colon", "line": "{\"timestamp\": \"2026-09-05T02:09:56+12345:30\"}", "newestRecordAt": 1788569171000}
+{"name": "an offset of six digits with seconds past 59", "line": "{\"timestamp\": \"2026-09-05T04:09:56+020060\"}", "newestRecordAt": 1788580190000}
+{"name": "an offset of six digits past 23 hours", "line": "{\"timestamp\": \"2026-09-05T02:09:56+246060\"}", "newestRecordAt": 1788564230000}
+{"name": "an offset of five digits with seconds past 59", "line": "{\"timestamp\": \"2026-09-05T02:09:56+12360\"}", "newestRecordAt": 1788528836000}
+{"name": "an offset of five digits with minutes past 59", "line": "{\"timestamp\": \"2026-09-05T02:09:56+16045\"}", "newestRecordAt": 1788516356000}
+{"name": "an offset of four digits with minutes past 59", "line": "{\"timestamp\": \"2026-09-05T02:09:56+2360\"}", "newestRecordAt": 1788564836000}
+{"name": "an offset of six nines", "line": "{\"timestamp\": \"2026-09-05T02:09:56+995959\"}", "newestRecordAt": 1788541796000}
+{"name": "an offset of five nines", "line": "{\"timestamp\": \"2026-09-05T02:09:56+99999\"}", "newestRecordAt": 1788541796000}
+{"name": "an offset of three digits with minutes past 59", "line": "{\"timestamp\": \"2026-09-05T02:09:56+960\"}", "newestRecordAt": 1788541796000}
+{"name": "an offset of two nines", "line": "{\"timestamp\": \"2026-09-05T02:09:56+99\"}", "newestRecordAt": 1788541796000}
+{"name": "an offset with a colon and seconds past 59", "line": "{\"timestamp\": \"2026-09-05T04:09:56+02:00:60\"}", "newestRecordAt": 1788574196000}
+{"name": "seven digits of a fraction, cut", "line": "{\"timestamp\": \"2026-09-05T02:09:56.1234567Z\"}", "newestRecordAt": 1788574196123}
+{"name": "eight digits of a fraction, cut", "line": "{\"timestamp\": \"2026-09-05T02:09:56.12345678Z\"}", "newestRecordAt": 1788574196123}
+{"name": "ten digits of a fraction, cut", "line": "{\"timestamp\": \"2026-09-05T02:09:56.1234567890Z\"}", "newestRecordAt": 1788574196123}
 {"name": "the timestamp written twice", "line": "{\"timestamp\":\"2026-09-05T02:09:56Z\",\"timestamp\":\"2026-09-06T02:09:56Z\"}", "newestRecordAt": 1788574196000}
 {"name": "the timestamp written twice, the later first", "line": "{\"timestamp\":\"2026-09-06T02:09:56Z\",\"timestamp\":\"2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788660596000}
 {"name": "a byte order mark before the line", "line": "\ufeff{\"timestamp\":\"2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}

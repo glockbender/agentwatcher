@@ -885,7 +885,7 @@ fn every_line_written_in_an_unusual_way_is_dated_as_the_swift_app_dates_it() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
 
-    assert_eq!(rows.len(), 99);
+    assert_eq!(rows.len(), 118);
     for row in rows {
         let data = format!("{}\n", row.line);
         for source in [AgentSource::Claude, AgentSource::Codex] {

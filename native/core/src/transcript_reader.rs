@@ -237,8 +237,8 @@ fn task_notification_tool_use_id(text: &str) -> Option<&str> {
 fn element<'a>(name: &str, text: &'a str) -> Option<&'a str> {
     let open = format!("<{name}>");
     let close = format!("</{name}>");
-    let after_open = &text[text.find(&open)? + open.len()..];
-    let value = &after_open[..after_open.find(&close)?];
+    let (_, after_open) = text.split_once(open.as_str())?;
+    let (value, _) = after_open.split_once(close.as_str())?;
     (!value.is_empty()).then_some(value)
 }
 
@@ -479,7 +479,7 @@ fn claude_input_tokens(usage: Option<&Object>) -> Option<i64> {
         let Some(Value::Number(number)) = value else {
             return None;
         };
-        total += whole_count(number.as_f64()?, 0)?;
+        total += whole_count(number.as_f64()?)?;
     }
     (1..=TranscriptSignals::MAXIMUM_CONTEXT_TOKENS)
         .contains(&total)
@@ -516,7 +516,7 @@ fn codex_signals(record: &Object) -> TranscriptSignals {
 }
 
 /// A number only if it is one a context can be described by: above nothing, and no larger
-/// than any window. What is left of it after the whole part is dropped.
+/// than any window. Its whole part: what is written after the point is dropped.
 fn token_count(value: Option<&Value>) -> Option<i64> {
     let count = as_number(value)?;
     #[expect(
@@ -535,16 +535,16 @@ fn token_count(value: Option<&Value>) -> Option<i64> {
     Some(whole)
 }
 
-/// A whole number from `least` to the largest count a context can have.
-fn whole_count(count: f64, least: i64) -> Option<i64> {
+/// A whole number from nothing to the largest count a context can have.
+fn whole_count(count: f64) -> Option<i64> {
     if count.fract() != 0.0 {
         return None;
     }
     #[expect(
         clippy::cast_precision_loss,
-        reason = "both ends are far below where a double stops being exact"
+        reason = "the largest count is far below where a double stops being exact"
     )]
-    let range = least as f64..=TranscriptSignals::MAXIMUM_CONTEXT_TOKENS as f64;
+    let range = 0.0..=TranscriptSignals::MAXIMUM_CONTEXT_TOKENS as f64;
     if !range.contains(&count) {
         return None;
     }
@@ -577,18 +577,19 @@ struct Line<'a> {
 /// would leave the caller re-reading the same bytes on every tick. It parses as nothing and
 /// is discarded a step later, which is the same treatment every uninteresting line gets.
 fn complete_lines(increment: &[u8]) -> Vec<Line<'_>> {
-    let mut lines = Vec::new();
-    let mut start = 0;
-    for (index, byte) in increment.iter().enumerate() {
-        if *byte == b'\n' {
-            lines.push(Line {
-                bytes: &increment[start..index],
-                end_in_increment: index + 1,
-            });
-            start = index + 1;
-        }
-    }
-    lines
+    let mut end = 0;
+    increment
+        .split_inclusive(|byte| *byte == b'\n')
+        .filter_map(|piece| {
+            // Only the last piece can be without its newline.
+            let bytes = piece.strip_suffix(b"\n")?;
+            end += piece.len();
+            Some(Line {
+                bytes,
+                end_in_increment: end,
+            })
+        })
+        .collect()
 }
 
 /// The moment a record's timestamp names.
@@ -610,7 +611,7 @@ fn complete_lines(increment: &[u8]) -> Vec<Line<'_>> {
 /// more still, and none of it is read here: space inside the date or after the `T`, `/` and
 /// `.` between the numbers, a zone by name (`GMT`, `UTC`), digits that are not ASCII's. Nor is
 /// a moment outside what a `Moment` holds — the years 1678 to 2261 whole — where the Swift app
-/// still has a date. A fraction of more than nine digits is cut here like any other, and comes
+/// still has a date. A fraction of eleven digits or more is cut here like any other, and comes
 /// out of that formatter as another number altogether.
 fn timestamp(text: &str) -> Option<Moment> {
     let mut rest = text.trim_start();
@@ -631,20 +632,17 @@ fn timestamp(text: &str) -> Option<Moment> {
 
     let mut milliseconds = 0;
     if let Some(fraction) = rest.strip_prefix('.') {
-        let digits = digit_count(fraction);
-        if digits == 0 {
+        let (written, after) = fraction.split_at_checked(digit_count(fraction))?;
+        if written.is_empty() {
             return None;
         }
         // The first three digits are the milliseconds, and the rest is cut off.
-        milliseconds = (0..3).fold(0, |sum, at| {
-            let next = if at < digits {
-                digit(fraction.as_bytes()[at])
-            } else {
-                0
-            };
-            sum * 10 + next
-        });
-        rest = &fraction[digits..];
+        milliseconds = written
+            .bytes()
+            .chain(std::iter::repeat(b'0'))
+            .take(3)
+            .fold(0, |sum, byte| sum * 10 + digit(byte));
+        rest = after;
     }
 
     let offset = offset_seconds(rest.trim_start())?;
@@ -661,11 +659,12 @@ fn timestamp(text: &str) -> Option<Moment> {
 ///
 /// An offset is a sign and then the first of these that is written and names a real offset —
 /// hours to 23, minutes and seconds to 59 — tried in this order: `HH:MM:SS`, `HH:MM`,
-/// `HHMMSS`, `HHMM`, `HMM`, `HH`, `H`. Whatever follows is ignored like anything else after a
-/// zone, which is why `+02:60` and `+24:00` are both two hours and `+020` is twenty minutes:
-/// each is what the Swift app's formatter answers for that text. The order is a fit to those
-/// answers and not a rule the formatter states, and one answer it does not fit: `+2:30` is 23
-/// hours there and two hours here.
+/// `HHMMSS`, `HMMSS`, `HHMM`, `HMM`, `HH`, `H`. Whatever follows is ignored like anything
+/// else after a zone, which is why `+02:60` and `+24:00` are both two hours, `+020` is twenty
+/// minutes and `+12345` is an hour, 23 minutes and 45 seconds: each is what the Swift app's
+/// formatter answers for that text. The order is a fit to those answers and not a rule the
+/// formatter states, and one answer it does not fit: `+2:30` is 23 hours there and two hours
+/// here.
 fn offset_seconds(zone: &str) -> Option<i64> {
     let (sign, written) = match zone.as_bytes().split_first()? {
         (b'Z' | b'z', _) => return Some(0),
@@ -677,7 +676,8 @@ fn offset_seconds(zone: &str) -> Option<i64> {
         .iter()
         .take_while(|byte| byte.is_ascii_digit())
         .count();
-    let one = |at: usize| digit(written[at]);
+    // A spelling is tried only where every digit it reads is written.
+    let one = |at: usize| written.get(at).copied().map_or(0, digit);
     let two = |at: usize| one(at) * 10 + one(at + 1);
     // A colon at `at` and two digits after it.
     let a_pair_after_a_colon = |at: usize| {
@@ -693,6 +693,7 @@ fn offset_seconds(zone: &str) -> Option<i64> {
         seconds_after_a_colon.then(|| (two(0), two(3), two(6))),
         minutes_after_a_colon.then(|| (two(0), two(3), 0)),
         (digits >= 6).then(|| (two(0), two(2), two(4))),
+        (digits >= 5).then(|| (one(0), two(1), two(3))),
         (digits >= 4).then(|| (two(0), two(2), 0)),
         (digits >= 3).then(|| (one(0), two(1), 0)),
         (digits >= 2).then(|| (two(0), 0, 0)),
@@ -713,7 +714,7 @@ fn number(text: &mut &str) -> Option<i64> {
     if digits == 0 || digits > MOST_DIGITS {
         return None;
     }
-    let (written, rest) = text.split_at(digits);
+    let (written, rest) = text.split_at_checked(digits)?;
     *text = rest;
     Some(written.bytes().fold(0, |sum, byte| sum * 10 + digit(byte)))
 }
@@ -755,8 +756,7 @@ mod tests {
         Moment::from_unix_nanoseconds(count * 1_000_000)
     }
 
-    /// Every spelling below is paired with what the Swift app's formatter answered for it on a
-    /// Mac, in milliseconds, so the numbers are that formatter's and not this parser's.
+    /// Each spelling with the moment it is read as, in milliseconds.
     fn assert_read(spellings: &[(&str, i64)]) {
         for (text, expected) in spellings {
             assert_eq!(timestamp(text), Some(milliseconds(*expected)), "{text:?}");
@@ -769,143 +769,16 @@ mod tests {
         }
     }
 
+    /// What `Fixtures/Transcript/lines.jsonl` does not say. Every other spelling is a row
+    /// there, with the moment the Swift app reads it as, and both sides read that file.
     #[test]
-    fn a_timestamp_is_read_in_the_spelling_the_agents_write() {
-        assert_read(&[
-            ("1970-01-01T00:00:00Z", 0),
-            ("2026-09-05T02:09:56Z", REFERENCE),
-            ("2026-09-05T02:09:56.557Z", REFERENCE + 557),
-            ("2024-02-29T02:09:56Z", 1_709_172_596_000),
-            ("1969-12-31T23:59:59Z", -1_000),
-        ]);
-    }
-
-    #[test]
-    fn a_fraction_of_a_second_is_cut_to_milliseconds() {
-        assert_read(&[
-            ("2026-09-05T02:09:56.5Z", REFERENCE + 500),
-            ("2026-09-05T02:09:56.12Z", REFERENCE + 120),
-            ("2026-09-05T02:09:56.123456Z", REFERENCE + 123),
-            ("2026-09-05T02:09:56.9999Z", REFERENCE + 999),
-            ("2026-09-05T04:09:56.5+02:00", REFERENCE + 500),
-            ("2026-09-05T04:09:56.5+0200", REFERENCE + 500),
-            ("2026-09-05T04:09:56.5+02", REFERENCE + 500),
-            ("2026-09-05T02:09:56.5 Z", REFERENCE + 500),
-            ("2026-09-05T02:09:56.5z", REFERENCE + 500),
-            ("2026-09-05T02:09:56.5Zabc", REFERENCE + 500),
-        ]);
+    fn a_timestamp_begins_at_1970_and_one_cut_short_is_not_read() {
+        assert_read(&[("1970-01-01T00:00:00Z", 0)]);
         assert_unread(&[
-            "2026-09-05T02:09:56.Z",
-            "2026-09-05T02:09:56,5Z",
-            "2026-09-05T02:09:56.5",
-        ]);
-    }
-
-    #[test]
-    fn a_date_past_the_end_of_its_month_lands_in_the_next() {
-        assert_read(&[
-            ("2026-02-29T02:09:56Z", 1_772_330_996_000),
-            ("2026-02-30T02:09:56Z", 1_772_417_396_000),
-            ("2026-02-31T02:09:56Z", 1_772_503_796_000),
-            ("2026-09-31T02:09:56Z", 1_790_820_596_000),
-            ("2026-9-5T02:09:56Z", REFERENCE),
-        ]);
-        assert_unread(&[
-            "2026-00-05T02:09:56Z",
-            "2026-13-05T02:09:56Z",
-            "2026-09-00T02:09:56Z",
-            "2026-09-32T02:09:56Z",
-            "2026-02-32T02:09:56Z",
-            "20260905T020956Z",
             "2026-09-05",
-        ]);
-    }
-
-    #[test]
-    fn an_hour_past_the_end_of_its_day_lands_in_the_next() {
-        assert_read(&[
-            ("2026-09-05T24:00:00Z", 1_788_652_800_000),
-            ("2026-09-05T24:00:01Z", 1_788_652_801_000),
-            ("2026-09-05T24:09:56Z", 1_788_653_396_000),
-            ("2026-09-05T2:09:56Z", REFERENCE),
-            ("2026-09-05T02:9:56Z", REFERENCE),
-        ]);
-        assert_unread(&[
-            "2026-09-05T25:00:00Z",
-            "2026-09-05T02:60:00Z",
-            "2026-09-05T02:09:60Z",
-            "2026-09-05T02:09:61Z",
-            "2026-09-05T02:09Z",
-            "2026-09-05 02:09:56Z",
-            "2026-09-05t02:09:56z",
-        ]);
-    }
-
-    #[test]
-    fn an_offset_is_the_longest_real_one_that_is_written() {
-        assert_read(&[
-            ("2026-09-05T04:09:56+02:00", REFERENCE),
-            ("2026-09-05T04:09:56+0200", REFERENCE),
-            ("2026-09-05T04:09:56+02", REFERENCE),
-            ("2026-09-04T21:39:56-04:30", REFERENCE),
-            ("2026-09-05T02:09:56-00:00", REFERENCE),
-            ("2026-09-05T02:09:56+23:59", REFERENCE - 86_340_000),
-            // Hours past 23 and minutes past 59 are not an offset, and what is left is.
-            ("2026-09-05T02:09:56+24:00", REFERENCE - 7_200_000),
-            ("2026-09-05T02:09:56+02:60", REFERENCE - 7_200_000),
-            ("2026-09-05T02:09:56+02:5", REFERENCE - 7_200_000),
-            ("2026-09-05T02:09:56+02:", REFERENCE - 7_200_000),
-            ("2026-09-05T02:09:56+2", REFERENCE - 7_200_000),
-            ("2026-09-05T02:09:56+020", REFERENCE - 1_200_000),
-            ("2026-09-05T02:09:56+2400", REFERENCE - 9_600_000),
-            ("2026-09-05T02:09:56+0260", REFERENCE - 1_560_000),
-            // An offset may go down to seconds.
-            ("2026-09-05T04:10:26+02:00:30", REFERENCE),
-            ("2026-09-05T04:10:26+020030", REFERENCE),
-            ("2026-09-05T04:09:56 +02:00", REFERENCE),
-            ("2026-09-05T04:09:56.5 +02:00", REFERENCE + 500),
-        ]);
-        assert_unread(&[
-            "2026-09-05T02:09:56",
             "2026-09-05T02:09:56 ",
-            "2026-09-05T02:09:56.5 00Z",
             "2026-09-05T02:09:56+",
             "2026-09-05T02:09:56+!!:00",
-            "Z",
-            "",
-        ]);
-    }
-
-    /// Seconds past 59 in an offset are not seconds, and the offset is read without them. No
-    /// answer of the Swift app's formatter stands behind these: it was not asked.
-    #[test]
-    fn an_offset_with_seconds_that_are_none_is_read_without_them() {
-        assert_read(&[
-            ("2026-09-05T04:09:56+02:00:60", REFERENCE),
-            ("2026-09-05T04:09:56+020060", REFERENCE),
-            // Five digits are four, and a colon after them begins nothing.
-            ("2026-09-05T02:09:56+12345:30", REFERENCE - 45_240_000),
-        ]);
-    }
-
-    #[test]
-    fn space_before_a_timestamp_and_anything_after_it_are_passed_over() {
-        assert_read(&[
-            (" 2026-09-05T02:09:56Z", REFERENCE),
-            ("\t2026-09-05T02:09:56Z", REFERENCE),
-            ("\n2026-09-05T02:09:56Z", REFERENCE),
-            ("\r2026-09-05T02:09:56Z", REFERENCE),
-            ("  2026-09-05T02:09:56Z", REFERENCE),
-            ("\u{a0}2026-09-05T02:09:56Z", REFERENCE),
-            ("2026-09-05T02:09:56 Z", REFERENCE),
-            ("2026-09-05T02:09:56  Z", REFERENCE),
-            ("2026-09-05T02:09:56\tZ", REFERENCE),
-            ("2026-09-05T02:09:56z", REFERENCE),
-            ("2026-09-05T02:09:56Z ", REFERENCE),
-            ("2026-09-05T02:09:56Zabc", REFERENCE),
-            ("2026-09-05T02:09:56Z+02:00", REFERENCE),
-            ("2026-09-05T04:09:56+02:00abc", REFERENCE),
-            ("2026-09-05T04:09:56+02abc", REFERENCE),
         ]);
     }
 
@@ -922,21 +795,6 @@ mod tests {
         assert_read(&[
             ("1678-01-01T00:00:00Z", -9_214_560_000_000),
             ("2261-12-31T23:59:59Z", 9_214_646_399_000),
-        ]);
-    }
-
-    /// A number is as many digits as are written, with zeroes before it or without.
-    #[test]
-    fn a_number_is_read_whatever_its_width() {
-        assert_read(&[
-            ("2026-009-005T002:009:056Z", REFERENCE),
-            ("02026-09-05T02:09:56Z", REFERENCE),
-            ("2026-09-05T02:09:5Z", REFERENCE - 51_000),
-        ]);
-        assert_unread(&[
-            "2026-09-05t02:09:56Z",
-            "2026-09-05t02:09:56.5Z",
-            "+2026-09-05T02:09:56Z",
         ]);
     }
 
@@ -960,10 +818,18 @@ mod tests {
             // Two hours east.
             "2026-09-05T02:09:56 GMT+02:00",
         ]);
+    }
+
+    /// Spellings both sides read, each as another moment. The rule here is the one every
+    /// other spelling follows; what the formatter answers is in the comment beside each.
+    #[test]
+    fn a_spelling_the_swift_formatter_reads_otherwise_follows_the_rule_here() {
         assert_read(&[
             // 23 hours east there: the colon is passed over and the hours go on.
             ("2026-09-05T04:39:56+2:30", REFERENCE + 1_800_000),
-            // A millisecond before the whole second there, and the whole second.
+            // A fraction of eleven digits or more is another number there: five milliseconds
+            // before the whole second, a millisecond before it, and the whole second.
+            ("2026-09-05T02:09:56.12345678901Z", REFERENCE + 123),
             ("2026-09-05T02:09:56.123456789012Z", REFERENCE + 123),
             (
                 "2026-09-05T02:09:56.1234567890123456789012Z",
@@ -972,16 +838,16 @@ mod tests {
         ]);
     }
 
-    /// No spelling may stop the read, however long its numbers are.
+    /// No spelling may stop the read, however long its numbers are: a number too long for a
+    /// date or a time is no timestamp, and a fraction or an offset is read by its first digits.
     #[test]
-    fn a_number_of_any_length_is_refused_and_not_overflowed() {
+    fn a_number_however_long_overflows_nothing() {
         let long = "9".repeat(30);
         assert_unread(&[
             &format!("{long}-09-05T02:09:56Z"),
             &format!("2026-{long}-05T02:09:56Z"),
             &format!("2026-09-05T02:09:{long}Z"),
             "999999999-12-31T23:59:59Z",
-            "９９９９-09-05T02:09:56Z",
         ]);
         assert_eq!(
             timestamp(&format!("2026-09-05T02:09:56.{long}Z")),

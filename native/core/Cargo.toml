@@ -3,7 +3,7 @@ name = "agent-watch-core"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.98"
-description = "What Agent Watch knows on every system: what a hook may say to the app, and how it is said"
+description = "What Agent Watch knows on every system: what a hook says to the app, and what the app makes of it"
 publish = false
 
 [dependencies]
@@ -19,3 +19,7 @@ all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
+# The seam of ADR-0030 (`clippy.toml`) holds for the library, where `src/lib.rs` turns these
+# on; a test may read a fixture from disk.
+disallowed_methods = "allow"
+disallowed_types = "allow"

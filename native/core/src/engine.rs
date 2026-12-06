@@ -1079,7 +1079,7 @@ impl SessionStateEngine {
             restored.arrival_index = restored.arrival_index.max(self.next_arrival_index);
             // Past the highest index restored, so the next new session joins at the end of
             // the list rather than taking the place of a row that is already there.
-            self.next_arrival_index = restored.arrival_index + 1;
+            self.next_arrival_index = restored.arrival_index.saturating_add(1);
             restored_rows.push(self.store(restored));
         }
         restored_rows

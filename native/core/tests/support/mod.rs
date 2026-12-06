@@ -3,6 +3,8 @@
 
 #![allow(dead_code, reason = "each test file uses the part of this it needs")]
 
+pub mod resources;
+
 use std::time::Duration;
 
 use agent_watch_core::{

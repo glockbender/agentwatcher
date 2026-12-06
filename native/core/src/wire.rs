@@ -13,7 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::json::JsonValue;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AgentSource {
     Claude,
@@ -276,7 +276,10 @@ pub(crate) mod whole_number {
         }
 
         // Below 2^53 a whole double fits an `i64` exactly.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number below where a double stops being exact"
+        )]
         fn visit_f64<E: Error>(self, number: f64) -> Result<T, E> {
             if number.fract() == 0.0 && number.abs() < EXACT_BELOW {
                 self.visit_i64(number as i64)
