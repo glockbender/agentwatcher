@@ -1,0 +1,99 @@
+{"name": "whole seconds", "line": "{\"timestamp\": \"2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "milliseconds", "line": "{\"timestamp\": \"2026-09-05T02:09:56.557Z\"}", "newestRecordAt": 1788574196557}
+{"name": "a leap day", "line": "{\"timestamp\": \"2024-02-29T02:09:56Z\"}", "newestRecordAt": 1709172596000}
+{"name": "the second before 1970", "line": "{\"timestamp\": \"1969-12-31T23:59:59Z\"}", "newestRecordAt": -1000}
+{"name": "one digit of a fraction", "line": "{\"timestamp\": \"2026-09-05T02:09:56.5Z\"}", "newestRecordAt": 1788574196500}
+{"name": "two digits of a fraction", "line": "{\"timestamp\": \"2026-09-05T02:09:56.12Z\"}", "newestRecordAt": 1788574196120}
+{"name": "six digits of a fraction, cut", "line": "{\"timestamp\": \"2026-09-05T02:09:56.123456Z\"}", "newestRecordAt": 1788574196123}
+{"name": "a fraction that would round up, cut", "line": "{\"timestamp\": \"2026-09-05T02:09:56.9999Z\"}", "newestRecordAt": 1788574196999}
+{"name": "nine digits of a fraction, cut", "line": "{\"timestamp\": \"2026-09-05T02:09:56.123456789Z\"}", "newestRecordAt": 1788574196123}
+{"name": "a fraction below a millisecond", "line": "{\"timestamp\": \"2026-09-05T02:09:56.0005Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a fraction half a millisecond over", "line": "{\"timestamp\": \"2026-09-05T02:09:56.1235Z\"}", "newestRecordAt": 1788574196123}
+{"name": "a fraction and an offset with a colon", "line": "{\"timestamp\": \"2026-09-05T04:09:56.5+02:00\"}", "newestRecordAt": 1788574196500}
+{"name": "a fraction and an offset of four digits", "line": "{\"timestamp\": \"2026-09-05T04:09:56.5+0200\"}", "newestRecordAt": 1788574196500}
+{"name": "a fraction and an offset of two digits", "line": "{\"timestamp\": \"2026-09-05T04:09:56.5+02\"}", "newestRecordAt": 1788574196500}
+{"name": "a fraction, a space and the zone", "line": "{\"timestamp\": \"2026-09-05T02:09:56.5 Z\"}", "newestRecordAt": 1788574196500}
+{"name": "a fraction and a small z", "line": "{\"timestamp\": \"2026-09-05T02:09:56.5z\"}", "newestRecordAt": 1788574196500}
+{"name": "a fraction, the zone and more", "line": "{\"timestamp\": \"2026-09-05T02:09:56.5Zabc\"}", "newestRecordAt": 1788574196500}
+{"name": "a point with no digits", "line": "{\"timestamp\": \"2026-09-05T02:09:56.Z\"}", "newestRecordAt": null}
+{"name": "a comma for the point", "line": "{\"timestamp\": \"2026-09-05T02:09:56,5Z\"}", "newestRecordAt": null}
+{"name": "a fraction and no zone", "line": "{\"timestamp\": \"2026-09-05T02:09:56.5\"}", "newestRecordAt": null}
+{"name": "29 February of a common year", "line": "{\"timestamp\": \"2026-02-29T02:09:56Z\"}", "newestRecordAt": 1772330996000}
+{"name": "30 February", "line": "{\"timestamp\": \"2026-02-30T02:09:56Z\"}", "newestRecordAt": 1772417396000}
+{"name": "31 February", "line": "{\"timestamp\": \"2026-02-31T02:09:56Z\"}", "newestRecordAt": 1772503796000}
+{"name": "31 September", "line": "{\"timestamp\": \"2026-09-31T02:09:56Z\"}", "newestRecordAt": 1790820596000}
+{"name": "a month and a day of one digit", "line": "{\"timestamp\": \"2026-9-5T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "month 0", "line": "{\"timestamp\": \"2026-00-05T02:09:56Z\"}", "newestRecordAt": null}
+{"name": "month 13", "line": "{\"timestamp\": \"2026-13-05T02:09:56Z\"}", "newestRecordAt": null}
+{"name": "day 0", "line": "{\"timestamp\": \"2026-09-00T02:09:56Z\"}", "newestRecordAt": null}
+{"name": "day 32", "line": "{\"timestamp\": \"2026-09-32T02:09:56Z\"}", "newestRecordAt": null}
+{"name": "day 32 of February", "line": "{\"timestamp\": \"2026-02-32T02:09:56Z\"}", "newestRecordAt": null}
+{"name": "no dashes and no colons", "line": "{\"timestamp\": \"20260905T020956Z\"}", "newestRecordAt": null}
+{"name": "hour 24", "line": "{\"timestamp\": \"2026-09-05T24:00:00Z\"}", "newestRecordAt": 1788652800000}
+{"name": "hour 24 and a second", "line": "{\"timestamp\": \"2026-09-05T24:00:01Z\"}", "newestRecordAt": 1788652801000}
+{"name": "hour 24 and minutes", "line": "{\"timestamp\": \"2026-09-05T24:09:56Z\"}", "newestRecordAt": 1788653396000}
+{"name": "an hour of one digit", "line": "{\"timestamp\": \"2026-09-05T2:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a minute of one digit", "line": "{\"timestamp\": \"2026-09-05T02:9:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "hour 25", "line": "{\"timestamp\": \"2026-09-05T25:00:00Z\"}", "newestRecordAt": null}
+{"name": "minute 60", "line": "{\"timestamp\": \"2026-09-05T02:60:00Z\"}", "newestRecordAt": null}
+{"name": "second 60", "line": "{\"timestamp\": \"2026-09-05T02:09:60Z\"}", "newestRecordAt": null}
+{"name": "second 61", "line": "{\"timestamp\": \"2026-09-05T02:09:61Z\"}", "newestRecordAt": null}
+{"name": "no seconds", "line": "{\"timestamp\": \"2026-09-05T02:09Z\"}", "newestRecordAt": null}
+{"name": "a space for the T", "line": "{\"timestamp\": \"2026-09-05 02:09:56Z\"}", "newestRecordAt": null}
+{"name": "a small t and a small z", "line": "{\"timestamp\": \"2026-09-05t02:09:56z\"}", "newestRecordAt": null}
+{"name": "an offset with a colon", "line": "{\"timestamp\": \"2026-09-05T04:09:56+02:00\"}", "newestRecordAt": 1788574196000}
+{"name": "an offset of four digits", "line": "{\"timestamp\": \"2026-09-05T04:09:56+0200\"}", "newestRecordAt": 1788574196000}
+{"name": "an offset of two digits", "line": "{\"timestamp\": \"2026-09-05T04:09:56+02\"}", "newestRecordAt": 1788574196000}
+{"name": "an offset west of UTC", "line": "{\"timestamp\": \"2026-09-04T21:39:56-04:30\"}", "newestRecordAt": 1788574196000}
+{"name": "an offset of minus nothing", "line": "{\"timestamp\": \"2026-09-05T02:09:56-00:00\"}", "newestRecordAt": 1788574196000}
+{"name": "the largest offset", "line": "{\"timestamp\": \"2026-09-05T02:09:56+23:59\"}", "newestRecordAt": 1788487856000}
+{"name": "an offset of 24 hours", "line": "{\"timestamp\": \"2026-09-05T02:09:56+24:00\"}", "newestRecordAt": 1788566996000}
+{"name": "an offset of 60 minutes", "line": "{\"timestamp\": \"2026-09-05T02:09:56+02:60\"}", "newestRecordAt": 1788566996000}
+{"name": "an offset with one digit of minutes", "line": "{\"timestamp\": \"2026-09-05T02:09:56+02:5\"}", "newestRecordAt": 1788566996000}
+{"name": "an offset ending in a colon", "line": "{\"timestamp\": \"2026-09-05T02:09:56+02:\"}", "newestRecordAt": 1788566996000}
+{"name": "an offset of one digit", "line": "{\"timestamp\": \"2026-09-05T02:09:56+2\"}", "newestRecordAt": 1788566996000}
+{"name": "an offset of three digits", "line": "{\"timestamp\": \"2026-09-05T02:09:56+020\"}", "newestRecordAt": 1788572996000}
+{"name": "an offset with a colon and more", "line": "{\"timestamp\": \"2026-09-05T04:09:56+02:00abc\"}", "newestRecordAt": 1788574196000}
+{"name": "an offset of two digits and more", "line": "{\"timestamp\": \"2026-09-05T04:09:56+02abc\"}", "newestRecordAt": 1788574196000}
+{"name": "the zone and then an offset", "line": "{\"timestamp\": \"2026-09-05T02:09:56Z+02:00\"}", "newestRecordAt": 1788574196000}
+{"name": "a space and the zone", "line": "{\"timestamp\": \"2026-09-05T02:09:56 Z\"}", "newestRecordAt": 1788574196000}
+{"name": "no zone", "line": "{\"timestamp\": \"2026-09-05T02:09:56\"}", "newestRecordAt": null}
+{"name": "the zone alone", "line": "{\"timestamp\": \"Z\"}", "newestRecordAt": null}
+{"name": "nothing", "line": "{\"timestamp\": \"\"}", "newestRecordAt": null}
+{"name": "a space first", "line": "{\"timestamp\": \" 2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a tab first", "line": "{\"timestamp\": \"\\t2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a new line first", "line": "{\"timestamp\": \"\\n2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a carriage return first", "line": "{\"timestamp\": \"\\r2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "two spaces first", "line": "{\"timestamp\": \"  2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a no-break space first", "line": "{\"timestamp\": \"\\u00a02026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a space after", "line": "{\"timestamp\": \"2026-09-05T02:09:56Z \"}", "newestRecordAt": 1788574196000}
+{"name": "more after", "line": "{\"timestamp\": \"2026-09-05T02:09:56Zabc\"}", "newestRecordAt": 1788574196000}
+{"name": "a small z", "line": "{\"timestamp\": \"2026-09-05T02:09:56z\"}", "newestRecordAt": 1788574196000}
+{"name": "a small t", "line": "{\"timestamp\": \"2026-09-05t02:09:56Z\"}", "newestRecordAt": null}
+{"name": "a small t and a fraction", "line": "{\"timestamp\": \"2026-09-05t02:09:56.5Z\"}", "newestRecordAt": null}
+{"name": "a second of one digit", "line": "{\"timestamp\": \"2026-09-05T02:09:5Z\"}", "newestRecordAt": 1788574145000}
+{"name": "two spaces and the zone", "line": "{\"timestamp\": \"2026-09-05T02:09:56  Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a tab and the zone", "line": "{\"timestamp\": \"2026-09-05T02:09:56\\tZ\"}", "newestRecordAt": 1788574196000}
+{"name": "a space and an offset", "line": "{\"timestamp\": \"2026-09-05T04:09:56 +02:00\"}", "newestRecordAt": 1788574196000}
+{"name": "a fraction, a space and an offset", "line": "{\"timestamp\": \"2026-09-05T04:09:56.5 +02:00\"}", "newestRecordAt": 1788574196500}
+{"name": "an offset with seconds", "line": "{\"timestamp\": \"2026-09-05T04:10:26+02:00:30\"}", "newestRecordAt": 1788574196000}
+{"name": "an offset of six digits", "line": "{\"timestamp\": \"2026-09-05T04:10:26+020030\"}", "newestRecordAt": 1788574196000}
+{"name": "an offset of four digits past 23 hours", "line": "{\"timestamp\": \"2026-09-05T02:09:56+2400\"}", "newestRecordAt": 1788564596000}
+{"name": "an offset of four digits past 59 minutes", "line": "{\"timestamp\": \"2026-09-05T02:09:56+0260\"}", "newestRecordAt": 1788572636000}
+{"name": "numbers with a zero too many", "line": "{\"timestamp\": \"2026-009-005T002:009:056Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a year with a zero before it", "line": "{\"timestamp\": \"02026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a space inside a fraction", "line": "{\"timestamp\": \"2026-09-05T02:09:56.5 00Z\"}", "newestRecordAt": null}
+{"name": "a plus before the year", "line": "{\"timestamp\": \"+2026-09-05T02:09:56Z\"}", "newestRecordAt": null}
+{"name": "the timestamp written twice", "line": "{\"timestamp\":\"2026-09-05T02:09:56Z\",\"timestamp\":\"2026-09-06T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "the timestamp written twice, the later first", "line": "{\"timestamp\":\"2026-09-06T02:09:56Z\",\"timestamp\":\"2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788660596000}
+{"name": "a byte order mark before the line", "line": "\ufeff{\"timestamp\":\"2026-09-05T02:09:56Z\"}", "newestRecordAt": 1788574196000}
+{"name": "a carriage return after the line", "line": "{\"timestamp\":\"2026-09-05T02:09:56Z\"}\r", "newestRecordAt": 1788574196000}
+{"name": "a number no double holds", "line": "{\"timestamp\":\"2026-09-05T02:09:56Z\",\"n\":1e999}", "newestRecordAt": null}
+{"name": "a number that is not one", "line": "{\"timestamp\":\"2026-09-05T02:09:56Z\",\"n\":NaN}", "newestRecordAt": null}
+{"name": "a list for the record", "line": "[{\"timestamp\":\"2026-09-05T02:09:56Z\"}]", "newestRecordAt": null}
+{"name": "a number for the timestamp", "line": "{\"timestamp\":1788574196}", "newestRecordAt": null}
+{"name": "null for the timestamp", "line": "{\"timestamp\":null}", "newestRecordAt": null}
+{"name": "a record with no timestamp", "line": "{\"type\":\"user\"}", "newestRecordAt": null}
+{"name": "no JSON", "line": "not json at all", "newestRecordAt": null}
+{"name": "an empty line", "line": "", "newestRecordAt": null}
+{"name": "127 objects one inside another", "line": "{\"timestamp\":\"2026-09-05T02:09:56Z\",\"deep\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}", "newestRecordAt": 1788574196000}

@@ -150,7 +150,7 @@ impl HookIngressRequest {
 /// A message's JSON as the Swift decoder holds it before it reads a request out of it.
 /// Measured on macOS 27.2: a key written twice keeps its first value, at any depth. Integers
 /// stay as they were written, unlike in `JsonValue`, because an integer field reads them exactly.
-struct FirstValueWins(serde_json::Value);
+pub(crate) struct FirstValueWins(pub(crate) serde_json::Value);
 
 impl<'de> Deserialize<'de> for FirstValueWins {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -219,7 +219,7 @@ impl<'de> Visitor<'de> for FirstValueWinsVisitor {
 /// An integer field as the Swift decoder reads one. Measured on macOS 27.2: it takes an integer
 /// the field can hold and, below 2^53, a whole number written with a fraction or an exponent,
 /// so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. Past 2^53, see `EXACT_BELOW`.
-mod whole_number {
+pub(crate) mod whole_number {
     use std::fmt;
     use std::marker::PhantomData;
 

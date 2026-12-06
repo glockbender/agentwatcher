@@ -7,11 +7,13 @@
 
 mod support;
 
+use agent_watch_core::presence;
 use agent_watch_core::{
-    AgentSource, DiscoveredAgentProcess, EventEnvelope, EventKind, Moment, SessionAttention,
-    SessionClientKind, SessionPhase, SessionSnapshot, SessionStateEngine, Withholding,
+    AgentSource, DiscoveredAgentProcess, EventEnvelope, EventKind, Moment, RowDismissal,
+    SessionAttention, SessionClientKind, SessionPhase, SessionSnapshot, SessionStateEngine,
+    Withholding,
 };
-use support::{claude_event, event, ingest, moment, seconds};
+use support::{claude_event, claude_session, event, ingest, moment, seconds};
 
 fn started() -> Moment {
     moment(1_700_000_000)
@@ -266,4 +268,12 @@ fn a_row_back_at_work_is_no_longer_taken_away() {
         engine.snapshot(row.id()).map(|row| row.phase),
         Some(SessionPhase::SessionClosed)
     );
+}
+
+/// Nothing is left to wait for: the agent will not speak again, so the `×` is there at once.
+#[test]
+fn the_row_can_be_dismissed_at_once() {
+    let row = claude_session(SessionPhase::TerminalClosed, started());
+
+    assert_eq!(presence::dismissal(&row, started()), RowDismissal::Now);
 }

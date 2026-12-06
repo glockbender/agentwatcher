@@ -31,6 +31,29 @@ impl Moment {
         self.nanoseconds
     }
 
+    /// The moment a count of milliseconds from the start of 1970 names, fractions of one
+    /// included, or `None` when no moment here can hold it.
+    pub fn from_unix_milliseconds(milliseconds: f64) -> Option<Self> {
+        if !milliseconds.is_finite() {
+            return None;
+        }
+        // The whole milliseconds and the fraction apart: a double holds either exactly, and
+        // does not hold their product with a million — at today's dates it would be out by
+        // up to 128 nanoseconds, and two moments that name one millisecond would differ.
+        let whole = milliseconds.trunc();
+        let fraction = ((milliseconds - whole) * 1_000_000.0).round();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number too large for the count stops at its end, where the \
+                      multiplication below refuses it, and the other is below a million"
+        )]
+        let (whole, fraction) = (whole as i64, fraction as i64);
+        whole
+            .checked_mul(1_000_000)?
+            .checked_add(fraction)
+            .map(|nanoseconds| Self { nanoseconds })
+    }
+
     /// This moment, later by `duration`.
     #[must_use]
     pub fn after(self, duration: Duration) -> Self {
@@ -76,6 +99,32 @@ mod tests {
         );
         assert_eq!(start.elapsed_since(start), Some(Duration::ZERO));
         assert_eq!(start.elapsed_since(later), None, "not after it at all");
+    }
+
+    #[test]
+    fn milliseconds_name_a_moment_only_inside_what_one_holds() {
+        assert_eq!(
+            Moment::from_unix_milliseconds(1_789_483_499_020.0),
+            Some(Moment::from_unix_nanoseconds(1_789_483_499_020_000_000))
+        );
+        assert_eq!(
+            Moment::from_unix_milliseconds(1_789_483_499_021.0),
+            Some(Moment::from_unix_nanoseconds(1_789_483_499_021_000_000)),
+            "a whole millisecond is that many nanoseconds exactly"
+        );
+        assert_eq!(
+            Moment::from_unix_milliseconds(-1.5),
+            Some(Moment::from_unix_nanoseconds(-1_500_000))
+        );
+        assert_eq!(
+            Moment::from_unix_milliseconds(9_223_372_036_854.0),
+            Some(Moment::from_unix_nanoseconds(9_223_372_036_854_000_000))
+        );
+        assert_eq!(Moment::from_unix_milliseconds(9_223_372_036_855.0), None);
+        assert_eq!(Moment::from_unix_milliseconds(1e300), None);
+        assert_eq!(Moment::from_unix_milliseconds(-1e300), None);
+        assert_eq!(Moment::from_unix_milliseconds(f64::NAN), None);
+        assert_eq!(Moment::from_unix_milliseconds(f64::INFINITY), None);
     }
 
     #[test]

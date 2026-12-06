@@ -737,48 +737,6 @@ fn a_title_read_from_the_file_replaces_the_remembered_one() {
     );
 }
 
-/// The engine's half of `testAFailedBackgroundLaunchEndsThroughTheTranscriptWithoutAFailureHook`:
-/// the Swift case reads the failure out of a transcript record, and the reader is not in this
-/// crate, so the fact is built by hand.
-///
-/// A background shell outlives its call and its turn, so nothing but a failure — or the work's
-/// own end — may close it. No hook reports a launch that failed.
-#[test]
-fn a_failed_background_launch_ends_through_the_transcript_without_a_failure_hook_in_the_engine() {
-    let mut engine = SessionStateEngine::new();
-    let mut started = EventEnvelope::new(
-        AgentSource::Claude,
-        "session",
-        EventKind::TurnStarted,
-        start(),
-    );
-    let session = ingest(&mut engine, &started);
-    started.kind = EventKind::ActivityStarted;
-    started.activity_id = Some("call-1".to_owned());
-    started.activity_kind = Some(ActivityKind::Shell);
-    started.activity_outlives_turn = true;
-    started.activity_outlives_its_call = true;
-    ingest(&mut engine, &started);
-
-    let failed = TranscriptFact::CallFailed {
-        activity_id: "call-1".to_owned(),
-        at: start(),
-    };
-    engine.apply_fact(&failed, session.id());
-    let stopped = ingest(
-        &mut engine,
-        &EventEnvelope::new(
-            AgentSource::Claude,
-            "session",
-            EventKind::TurnCompleted,
-            after(1),
-        ),
-    );
-
-    assert_eq!(stopped.activities, []);
-    assert_eq!(stopped.phase, SessionPhase::Completed);
-}
-
 /// Not a case of `TranscriptFactIngestionTests`: the Swift cases that merge two readings read
 /// them out of a file. A later reading wins field by field, and a field it is silent about
 /// keeps what it had.

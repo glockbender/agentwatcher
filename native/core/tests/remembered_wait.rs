@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use agent_watch_core::history;
 use agent_watch_core::{
     ActivityKind, AgentSource, AwaitedDialog, EventEnvelope, EventKind, Moment, RememberedWait,
-    RememberedWaitEvidence, SessionPhase, SessionSnapshot, SessionStateEngine, TranscriptFact,
-    UserInputRequestKind,
+    RememberedWaitEvidence, SessionBlock, SessionEvent, SessionPhase, SessionSnapshot,
+    SessionStateEngine, TranscriptFact, UserInputRequestKind, reduce,
 };
 use support::{ingest, moment, seconds, shell};
 
@@ -164,6 +164,54 @@ fn a_wait_the_transcript_does_not_contradict_comes_back() {
     assert_eq!(
         engine.remembered_waits_awaiting_evidence(),
         &BTreeMap::new()
+    );
+}
+
+/// A session remembered by a version that did not yet record whether a session had worked says
+/// nothing about it. A wait that comes back says it for that session: nobody is asked anything
+/// by a session that never took a turn. Once said, it has to outlast both the next restart and
+/// the session going back to rest, or the row drops out of the active ones half an hour later.
+///
+/// `SessionOrderingTests` has this case as
+/// `testAConfirmedWaitFromOldHistoryProvesTheSessionHasWorked`. There the old session is made
+/// by writing one as JSON and taking the field out; this crate has no such form of a session,
+/// so here the field is simply left unset.
+#[test]
+fn a_wait_that_comes_back_proves_the_session_has_worked() {
+    let old = waiting();
+    assert_eq!(old.worked_once, None);
+    let mut engine = SessionStateEngine::new();
+    engine.restore(&[history::remembered(&old, None)]);
+
+    let restored = engine
+        .confirm_remembered_wait(
+            "claude:abc",
+            Some(&RememberedWaitEvidence::from_facts(&[], &[dialog()])),
+        )
+        .expect("a wait nothing contradicts");
+
+    assert_eq!(restored.phase, SessionPhase::WaitingForUser);
+    assert!(restored.has_worked());
+    assert_eq!(
+        SessionBlock::of(&restored, waited_at().after(seconds(3_600))),
+        SessionBlock::Active
+    );
+    let remembered = history::remembered(&restored, None);
+    assert!(
+        remembered.has_worked(),
+        "the inferred fact must survive the next restart"
+    );
+    let idle = reduce(
+        remembered,
+        SessionEvent::SessionStarted {
+            mode: None,
+            at: waited_at().after(seconds(4_000)),
+        },
+    );
+    assert!(idle.has_worked());
+    assert_eq!(
+        SessionBlock::of(&idle, waited_at().after(seconds(8_000))),
+        SessionBlock::Active
     );
 }
 

@@ -6,7 +6,8 @@
 //! approved; the transcript writes nothing in between. A `git push` approved at once left the
 //! row claiming "approval needed" for the 89 seconds the command then ran.
 //!
-//! The record reaches these tests as a value: reading it out of its file is the caller's.
+//! The record reaches most of these tests as a value; the last one reads it from the bytes
+//! Claude Code writes. Opening its file is the caller's.
 
 mod support;
 
@@ -178,5 +179,87 @@ fn a_codex_row_is_never_touched_by_claude_codes_record() {
     assert_eq!(
         engine.snapshot("codex:alpha").map(|row| row.phase),
         Some(SessionPhase::WaitingForUser)
+    );
+}
+
+// MARK: - Reading the record
+
+/// The record as Claude Code 2.1.272 writes it, fields and all, taken from this machine
+/// while a dialog was up. `statusUpdatedAt` is milliseconds since the epoch.
+#[test]
+fn the_record_is_read_as_claude_code_writes_it() {
+    let record = concat!(
+        r#"{"pid":22983,"sessionId":"464a8e07","cwd":"/somewhere","kind":"interactive","#,
+        r#""status":"waiting","waitingFor":"permission prompt","#,
+        r#""updatedAt":1789483499020,"statusUpdatedAt":1789483499020}"#,
+    );
+
+    let status = ClaudeSessionStatus::from_session_record(record.as_bytes())
+        .expect("a record Claude Code wrote");
+
+    assert_eq!(status.state, ClaudeSessionState::Waiting);
+    assert_eq!(
+        status.updated_at,
+        Moment::from_unix_nanoseconds(1_789_483_499_020_000_000)
+    );
+}
+
+/// What the record has to say to be read, and how each of the two values is taken.
+///
+/// The Swift app was asked most of these on a Mac, and what is expected here is its answer: a
+/// boolean, a string and a fraction for the time, a number no double holds, and a status
+/// written twice, in either order. The rest follows from the same rules.
+#[test]
+fn a_record_is_read_only_where_it_is_certain() {
+    let read = |fields: &str| {
+        ClaudeSessionStatus::from_session_record(format!("{{{fields}}}").as_bytes())
+            .map(|status| (status.state, status.updated_at.unix_nanoseconds()))
+    };
+    let busy_at = |nanoseconds: i64| Some((ClaudeSessionState::Busy, nanoseconds));
+
+    assert_eq!(
+        read(r#""status":"busy","updatedAt":5,"statusUpdatedAt":1789483499021"#),
+        busy_at(1_789_483_499_021_000_000),
+        "the time the status changed, not the time the record was written"
+    );
+    assert_eq!(read(r#""status":"busy","updatedAt":1789483499021"#), None);
+    assert_eq!(read(r#""statusUpdatedAt":1789483499021"#), None);
+    for word in ["nonsense", "", "Busy"] {
+        assert_eq!(
+            read(&format!(
+                r#""status":"{word}","statusUpdatedAt":1789483499021"#
+            )),
+            None,
+            "{word:?}"
+        );
+    }
+    // A key written twice keeps its first value.
+    assert_eq!(
+        read(r#""status":"nonsense","status":"busy","statusUpdatedAt":1789483499021"#),
+        None
+    );
+    assert_eq!(
+        read(r#""status":"busy","status":"nonsense","statusUpdatedAt":1789483499021"#),
+        busy_at(1_789_483_499_021_000_000)
+    );
+    // A boolean answers for the number one or nothing, as it does in the parser Swift reads with.
+    assert_eq!(
+        read(r#""status":"busy","statusUpdatedAt":true"#),
+        busy_at(1_000_000)
+    );
+    assert_eq!(
+        read(r#""status":"busy","statusUpdatedAt":false"#),
+        busy_at(0)
+    );
+    assert_eq!(
+        read(r#""status":"busy","statusUpdatedAt":"1789483499021""#),
+        None
+    );
+    assert_eq!(read(r#""status":"busy","statusUpdatedAt":null"#), None);
+    assert_eq!(read(r#""status":"busy","statusUpdatedAt":1e400"#), None);
+    assert_eq!(
+        read(r#""status":"busy","statusUpdatedAt":1789483499020.5"#),
+        busy_at(1_789_483_499_020_500_000),
+        "half a millisecond is half a millisecond"
     );
 }

@@ -18,8 +18,9 @@ use agent_watch_core::wire::control;
 use agent_watch_core::{
     ActivityKind, AgentSource, BackgroundWorkKind, EventEnvelope, EventIngestionError, EventKind,
     HookIngressRequest, JsonValue, Moment, RequestFacts, SessionAttention, SessionAttentionCounts,
-    SessionEvent, SessionFreshness, SessionMode, SessionPhase, SessionSnapshot, SessionStateEngine,
-    TranscriptSignals, history, normalize, normalize_request, redact, reduce, silence,
+    SessionBlock, SessionEvent, SessionFreshness, SessionMode, SessionPhase, SessionSnapshot,
+    SessionStateEngine, TranscriptSignals, history, normalize, normalize_request, redact, reduce,
+    silence,
 };
 use support::{claude_session, ingest, moment, seconds};
 
@@ -751,8 +752,6 @@ fn limit_hook(name: &str, fields: &str, seconds_later: u64) -> EventEnvelope {
 
 const RATE_LIMIT: &str = r#"{"error": "rate_limit"}"#;
 
-/// Without what the Swift case goes on to say about the block the row is listed in: the
-/// ordering of rows is not in this crate.
 #[test]
 fn rate_limit_arrives_as_inactivity_through_both_redactions_in_the_engine() {
     let event = limit_hook("StopFailure", RATE_LIMIT, 0);
@@ -763,6 +762,10 @@ fn rate_limit_arrives_as_inactivity_through_both_redactions_in_the_engine() {
     assert_eq!(snapshot.phase, SessionPhase::RateLimited);
     assert!(snapshot.has_worked());
     assert_eq!(snapshot.phase.attention(), SessionAttention::Quiet);
+    assert_eq!(
+        SessionBlock::of(&snapshot, limit_start()),
+        SessionBlock::Inactive
+    );
 }
 
 #[test]
@@ -792,8 +795,6 @@ fn other_errors_and_malformed_reasons_remain_failures_in_the_engine() {
     );
 }
 
-/// Without what the Swift case goes on to say about the block the resumed row is listed in:
-/// the ordering of rows is not in this crate.
 #[test]
 fn telemetry_does_not_clear_the_limit_but_a_new_prompt_does() {
     let mut engine = SessionStateEngine::new();
@@ -814,6 +815,10 @@ fn telemetry_does_not_clear_the_limit_but_a_new_prompt_does() {
 
     let resumed = ingest(&mut engine, &limit_hook("UserPromptSubmit", "{}", 3));
     assert_eq!(resumed.phase, SessionPhase::Executing);
+    assert_eq!(
+        SessionBlock::of(&resumed, resumed.last_observed_at),
+        SessionBlock::Active
+    );
 }
 
 #[test]

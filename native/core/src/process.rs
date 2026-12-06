@@ -1,8 +1,9 @@
 //! An agent process found running, and what Claude Code's own record says one is doing.
 //!
 //! Nothing here looks for a process or opens a record: the caller found the process, or read the
-//! record, and hands over what it learned.
+//! record's bytes, and hands them over.
 
+use crate::foreign_json;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::time::Moment;
 use crate::wire::{AgentSource, SessionClientKind};
@@ -86,6 +87,37 @@ impl DiscoveredAgentProcess {
     }
 }
 
+/// Which session a live agent process is, as one of that session's hooks once said.
+///
+/// The pairing is a fact, not a match: the agent stated its own identifier in the same
+/// message that carried its process number. Only Claude Code's own record of the process ties
+/// the two together as well.
+///
+/// Worth keeping because the two halves outlive each other. A session's record leaves the
+/// app's memory long before its agent stops running: the row is dismissed by hand, or swept
+/// after a silence. What is left is a process, and without this pairing — or that record,
+/// which not every session gets — all it can become is a row with no name, for a session
+/// whose name is sitting in its transcript the whole time.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RememberedAgentProcess {
+    pub source: AgentSource,
+    pub process_id: i32,
+    /// The other half of the process's identity, kept because a system hands process numbers
+    /// out again: a pairing matched on the number alone would hand one session's name to
+    /// another session's row.
+    pub started_at: Moment,
+    /// The session's own label: its identifier put through the redaction, which is also what
+    /// the name of its transcript hashes to. ADR-0001.
+    pub session_label: String,
+}
+
+impl RememberedAgentProcess {
+    /// The run of the process this pairing is about, named the way a scan names it.
+    pub fn process_label(&self) -> String {
+        DiscoveredAgentProcess::process_label_for(self.process_id, self.started_at)
+    }
+}
+
 /// What one reconcile did to the rows built from processes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiscoveredProcessChange {
@@ -118,11 +150,40 @@ pub enum ClaudeSessionState {
 /// its result, so a row waiting on an approved call kept claiming "approval needed" for as
 /// long as that call then ran.
 ///
-/// Reading the record out of its file is the caller's: this is what it found there.
+/// Opening the record's file is the caller's: `from_session_record` reads the bytes it got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaudeSessionStatus {
     pub state: ClaudeSessionState,
     /// When the state last changed. Claude Code moves it only when the word itself changes,
     /// which is what makes it usable as the moment of the answer rather than a heartbeat.
     pub updated_at: Moment,
+}
+
+impl ClaudeSessionStatus {
+    /// One such record, or nothing at all.
+    ///
+    /// `None` for anything that cannot be read with certainty — a half-written file, a word
+    /// not in the four, a missing timestamp. The file belongs to another product and nothing
+    /// promises its shape, so an unreadable record has to mean "nothing was learned" rather
+    /// than a guess: the only thing this value can do is *end* a wait, and ending one on a
+    /// misread would hide the very signal the row exists to deliver.
+    ///
+    /// The record also carries what the session is waiting for. It is deliberately not read:
+    /// nothing here would do anything with it.
+    pub fn from_session_record(record: &[u8]) -> Option<Self> {
+        let document = foreign_json::object(record)?;
+        let state = match foreign_json::as_str(document.get("status"))? {
+            "busy" => ClaudeSessionState::Busy,
+            "idle" => ClaudeSessionState::Idle,
+            "waiting" => ClaudeSessionState::Waiting,
+            "shell" => ClaudeSessionState::Shell,
+            _ => return None,
+        };
+        // Milliseconds since the epoch, as Claude Code writes every time in this file.
+        let updated_at_milliseconds = foreign_json::as_number(document.get("statusUpdatedAt"))?;
+        Some(Self {
+            state,
+            updated_at: Moment::from_unix_milliseconds(updated_at_milliseconds)?,
+        })
+    }
 }

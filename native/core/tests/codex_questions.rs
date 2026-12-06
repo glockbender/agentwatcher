@@ -6,9 +6,11 @@ mod support;
 use std::collections::BTreeMap;
 
 use agent_watch_core::history;
+use agent_watch_core::transcript_reader;
 use agent_watch_core::{
     AgentSource, EventEnvelope, EventKind, Moment, RememberedWaitEvidence, SessionAttention,
     SessionPhase, SessionSnapshot, SessionStateEngine, TranscriptFact, UserInputRequestKind,
+    label_for_raw_identifier,
 };
 use support::{ingest, moment, seconds};
 
@@ -296,5 +298,34 @@ fn an_interruption_after_a_restart_spends_the_remembered_questions() {
     assert_eq!(
         restored.remembered_waits_awaiting_evidence(),
         &BTreeMap::new()
+    );
+}
+
+#[test]
+fn question_after_text_can_have_the_same_timestamp() {
+    let mut engine = SessionStateEngine::new();
+    let id = ingest(&mut engine, &event(EventKind::TurnStarted, 0))
+        .id()
+        .to_owned();
+    let records = [
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"call_before","delivery":"async","questions":[{"title":"Before"}]}}}"#,
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"item_reply","content":[{"type":"text","text":"Continue."}]}}}"#,
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"call_after","delivery":"async","questions":[{"title":"After"}]}}}"#,
+    ]
+    .join("\n");
+    let increment = transcript_reader::read(
+        format!("{records}\n").as_bytes(),
+        AgentSource::Codex,
+        after(2),
+    )
+    .expect("an increment of three short lines");
+    for fact in &increment.facts {
+        engine.apply_fact(fact, &id);
+    }
+    engine.apply_fact(&TranscriptFact::CodexTextSubmitted { at: after(1) }, &id);
+    let asked_after = label_for_raw_identifier("request_user_input_async:call_after:0");
+    assert_eq!(
+        pending(&engine, &id),
+        Some(&questions([(asked_after.as_str(), after(2))]))
     );
 }
