@@ -216,9 +216,9 @@ impl<'de> Visitor<'de> for FirstValueWinsVisitor {
     }
 }
 
-/// An integer field as the Swift decoder reads one. Measured on macOS 27.2: it takes a whole
-/// number however it is written, so `42.0` and `4.2e1` are 42, and nothing else — not `42.5`,
-/// not `"42"`, not a number past what the field holds.
+/// An integer field as the Swift decoder reads one. Measured on macOS 27.2: it takes an integer
+/// the field can hold and, below 2^53, a whole number written with a fraction or an exponent,
+/// so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. Past 2^53, see `EXACT_BELOW`.
 mod whole_number {
     use std::fmt;
     use std::marker::PhantomData;

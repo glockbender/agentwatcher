@@ -368,11 +368,11 @@
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
 | 27.2 | Measured on macOS 27.2: one scan in 25 on a busy machine, more while tests start and stop processes. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Measured on macOS 27.2: in that mode a timer made by `scheduledTimer` fired 0 times in 0.6 s, a common one 6. | `Tests/AgentWatchAppTests/ResourceMonitorTests.swift` |
-| 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth, and only that value has to make sense; an integer field takes a whole number however it is written, and nothing else. | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
+| 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth, and only that value has to make sense; an integer field takes an integer it can hold and, below 2^53, a whole number written with a fraction or an exponent,… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
 | 27.2 | Measured on macOS 27.2: past 2^53 this decoder reads a whole number written with a fraction exactly, while the core has only the double its parser made and refuses one… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
 | 27.2 | Measured on macOS 27.2: Swift's decoder keeps the first value of a key written twice, and so does this one. | `native/core/src/json.rs` |
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/wire.rs` |
-| 27.2 | Measured on macOS 27.2: it takes a whole number however it is written, so `42.0` and `4.2e1` are 42, and nothing else — not `42.5`, not `"42"`, not a number past what the field holds. | `native/core/src/wire.rs` |
+| 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/wire.rs` |
 | 26.6.2 | В обоих клиентах целевая ветка осталась на месте, окно закрылось, исполнитель и процесс окна завершились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |
 | 26.6.2 | Файлы профилей, решение о доверии Codex и настройки Git совпали побайтно, ссылки учебного сервера сохранились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |
 | 26.6.2 | Whether the end is in view, not where the clip stops: measured on macOS 26.6.2, the clip stood 6 points past the end of a 2814-point log. | `Tests/AgentWatchAppTests/EventDebugLogTests.swift` |

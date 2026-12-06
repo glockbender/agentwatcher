@@ -65,8 +65,9 @@ final class WireFixtureTests: XCTestCase {
     /// twice, an integer written with a fraction or an exponent — each with the request it
     /// reads as, or `null` for one refused. The lines are written by hand and the Rust core
     /// reads them too. Measured on macOS 27.2: a key written twice keeps its first value, at
-    /// any depth, and only that value has to make sense; an integer field takes a whole number
-    /// however it is written, and nothing else. A failure here means the decoder changed.
+    /// any depth, and only that value has to make sense; an integer field takes an integer it
+    /// can hold and, below 2^53, a whole number written with a fraction or an exponent, and
+    /// nothing else the file lists. A failure here means the decoder changed.
     func testEveryRequestWrittenInAnUnusualWayReadsAsTheFileSays() throws {
         let readings = try lines(of: "readings.jsonl").map { try decoded(Reading.self, $0) }
 
