@@ -10,6 +10,9 @@
 - Avoid polling while there are no active sessions.
 - `AgentWatchLookup` asks the machine and answers; `AgentWatchSender` builds a request and
   sends it. Neither does the other's job — that is what the two targets are for.
+- `native/core` holds the logic macOS and Windows share (ADR-0030). Its library names no operating
+  system, opens no file or socket, reads no clock and never panics; Clippy holds it to that — see
+  "Rust packages".
 
 ## Required checks
 
@@ -20,6 +23,9 @@ Two gates, both installed by `task setup`:
 - **push** — `task verify-all`: the above plus the IDE plugin (`task plugin-check`) and the
   network probe of the published release (`task probe-update`). The plugin is skipped where no
   JetBrains IDE is installed. A tag or a deletion is pushed without the gate.
+
+Both gates test the Rust packages and neither formats or lints them: "format" above is Swift's.
+`task lint-rust` does that, by hand.
 
 Both gates check the working tree and refuse to run when it is not exactly what goes out: a commit
 with unstaged or untracked files beside it, a push with uncommitted changes, or a push of a branch
@@ -81,6 +87,36 @@ can be tested in `AgentWatchCoreTests` without launching an application.
   with Screen Recording permission. Both refuse to run unless a Retina display is the main one.
   The clips (`docs/images/clip-*.avif`) are screen recordings: the `readme-media` skill records and
   cuts them again.
+
+## Rust packages
+
+`native/` holds five packages and no workspace: each has its own `Cargo.lock` and is built with
+`rustup run 1.98.1 cargo … --locked --manifest-path native/<package>/Cargo.toml`. `task test` runs
+the tests of all five.
+
+- `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
+  differs from Swift.
+- `sender` — the hook sender over `core`. Not in the app yet.
+- `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
+  checks against the real clients.
+- `devtool` — everything behind `scripts/devtool`: the gates, `task setup`, builds, releases, the
+  document checks.
+
+`core` and `sender` build and test on Windows; `devtool` and `git-protection` are Unix only.
+
+- **The library of `core` may not panic or reach the system.** `native/core/src/lib.rs` denies the
+  Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of
+  bounds. An exception is `#[expect(…, reason = "…")]` on the one expression, never `#[allow]`. The
+  crate's tests are exempt: they read `Fixtures/`.
+- **A ported part exists twice until the app is bound to the core.** Change the Swift side, the
+  Rust side and `docs/rust-core-plan.md` in one commit. A case that pins a rule is written for
+  `AgentWatchCoreTests` and for the crate under the same name; one that exists on one side only is
+  listed in the plan with the reason.
+- **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
+  implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
+- **`task lint-rust` checks the formatting of all five packages and runs Clippy on `core` and
+  `sender`.** No gate runs it, and it needs the `clippy` and `rustfmt` components of Rust 1.98.1,
+  which the gates do not.
 
 ## Documentation
 

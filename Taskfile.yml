@@ -16,7 +16,6 @@ tasks:
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection-e2e/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/core/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/sender/Cargo.toml
-      - python3 -B scripts/test-setup-git-hooks.py
       - swift test --parallel -Xswiftc -warnings-as-errors
       - task: test-native-git
 
@@ -56,6 +55,21 @@ tasks:
       - ./scripts/devtool check-troubleshooting
       - ./scripts/devtool check-docs
       - ./scripts/devtool measurements --check
+
+  lint-rust:
+    desc: Check the formatting of every Rust package, and the shared core and the sender with Clippy
+    cmds:
+      # Not part of `task lint` yet, so no gate runs it. The pinned toolchain needs two
+      # components for it: rustup component add --toolchain 1.98.1 clippy rustfmt
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/core/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/sender/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/devtool/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/git-protection/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/git-protection-e2e/Cargo.toml
+      # The two packages that carry a table of Clippy lints. The core's forbid a panic and
+      # anything that reaches the system (ADR-0030); `native/core/clippy.toml` names the latter.
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/core/Cargo.toml -- -D warnings
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/sender/Cargo.toml -- -D warnings
 
   measurements:
     desc: Rebuild docs/measurements.md from the version markers next to each measured fact
@@ -188,7 +202,7 @@ tasks:
   setup:
     desc: Install the Git gates so that every worktree runs the hooks of its own branch
     cmds:
-      - python3 -B scripts/setup-git-hooks.py
+      - ./scripts/devtool setup
 
   doctor:
     desc: Show the local Swift and Apple developer toolchain

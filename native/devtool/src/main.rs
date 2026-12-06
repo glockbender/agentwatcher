@@ -2,9 +2,11 @@ mod ci;
 mod documents;
 mod gates;
 mod git_tests;
+mod hooks;
 mod media;
 mod notes;
 mod packaging;
+mod sentences;
 mod update;
 
 use std::{env, path::Path, process::ExitCode};
@@ -16,6 +18,8 @@ Build and run        build-app [debug|release] [output.app], dev [--git]
 Release              release, release-notes VERSION, probe-release [TAG], sparkle-tools
 Release files        changelog check|section VERSION [FILE], appcast VERSION URL SIGNATURE [FILE]
 Repository checks    check-docs, check-troubleshooting, measurements [--check], pre-commit, pre-push
+Repository setup     setup
+Writing              measure-sentences FILE.md
 Client tests         git-e2e --help, test-cli-close, test-git-upgrade
 Update tests         e2e-update [--from TAG [--as OLDER_VERSION]]
 README recordings    media --help
@@ -37,6 +41,14 @@ fn run() -> Result<(), String> {
     // that tree, not the checkout the tool was built from.
     if command == "pre-commit" || command == "pre-push" {
         return gates::run(command);
+    }
+    // The gates are installed for the repository the caller stands in, and a file is named from
+    // there too.
+    if command == "setup" {
+        return hooks::run();
+    }
+    if command == "measure-sentences" {
+        return sentences::run(rest);
     }
     if command == "media"
         && let Some(repo) = env::var_os("AW_MEDIA_REPO")
