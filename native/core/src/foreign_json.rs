@@ -19,7 +19,9 @@ use crate::wire::FirstValueWins;
 
 pub(crate) type Object = serde_json::Map<String, Value>;
 
-/// The value these bytes spell, or `None` when they are not JSON.
+/// The value these bytes spell, or `None` when they are not JSON. Measured on macOS 27.2: the
+/// Swift app's parser passes over a byte order mark, keeps the first value of a key written
+/// twice at any depth, and reads a value nested 512 levels deep.
 pub(crate) fn value(bytes: &[u8]) -> Option<Value> {
     const BYTE_ORDER_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
     let text = bytes.strip_prefix(BYTE_ORDER_MARK).unwrap_or(bytes);
@@ -49,12 +51,14 @@ pub(crate) fn as_array(value: Option<&Value>) -> Option<&[Value]> {
 }
 
 /// A list of objects, and only when every item in it is one: a list with anything else among
-/// its items is not such a list.
+/// its items is not such a list. Measured on macOS 27.2: the Swift app's cast to a list of
+/// objects refuses such a list whole.
 pub(crate) fn as_objects(value: Option<&Value>) -> Option<Vec<&Object>> {
     as_array(value)?.iter().map(Value::as_object).collect()
 }
 
-/// A boolean, or a number that is exactly 0 or 1.
+/// A boolean, or a number that is exactly 0 or 1. Measured on macOS 27.2: the Swift app's cast
+/// to a boolean takes exactly these.
 pub(crate) fn as_bool(value: Option<&Value>) -> Option<bool> {
     match value? {
         Value::Bool(flag) => Some(*flag),
@@ -73,7 +77,8 @@ pub(crate) fn as_bool(value: Option<&Value>) -> Option<bool> {
     }
 }
 
-/// A number, or a boolean as 1 or 0.
+/// A number, or a boolean as 1 or 0. Measured on macOS 27.2: the Swift app's cast to a number
+/// takes exactly these.
 pub(crate) fn as_number(value: Option<&Value>) -> Option<f64> {
     match value? {
         Value::Number(number) => number.as_f64(),

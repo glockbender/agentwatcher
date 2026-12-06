@@ -551,6 +551,15 @@ final class TranscriptReaderTests: XCTestCase {
         XCTAssertTrue(head.isEmpty)
     }
 
+    /// The case above hands over a record with no newline after it, and a record cut short says
+    /// nothing in a transcript of either agent. Here the record is whole.
+    func testAClaudeOpeningWithAWholeRecordIsStillLeftToTheHookSender() throws {
+        let head = Data((#"{"type":"session_meta","payload":{"git":{"branch":"main"}}}"# + "\n").utf8)
+
+        XCTAssertTrue(TranscriptReader.readOpening(head, source: .claude).isEmpty)
+        XCTAssertEqual(TranscriptReader.readOpening(head, source: .codex).gitBranch, "main")
+    }
+
     /// A head that says nothing costs these values and nothing else. The lifecycle facts come
     /// from the other end of the file, and they are why the reader exists at all.
     func testAnOpeningWithNoRecordOfItsOwnIsSimplyEmpty() throws {
@@ -560,6 +569,122 @@ final class TranscriptReaderTests: XCTestCase {
 
     private func opening(_ line: String) throws -> TranscriptSignals {
         TranscriptReader.readOpening(try XCTUnwrap("\(line)\n".data(using: .utf8)), source: .codex)
+    }
+
+    // MARK: - Rules the other cases leave open
+
+    /// The largest increment is still read. Only one byte more is refused.
+    func testAnIncrementOfExactlyTheLargestSizeIsRead() throws {
+        var data = Data(repeating: UInt8(ascii: " "), count: TranscriptReader.maximumIncrementByteCount - 1)
+        data.append(UInt8(ascii: "\n"))
+
+        let increment = try TranscriptReader.read(increment: data, source: .claude, observedAt: now)
+
+        XCTAssertEqual(increment.consumedByteCount, TranscriptReader.maximumIncrementByteCount)
+    }
+
+    /// The newest record is the latest by its own timestamp, wherever in the increment it stands.
+    func testTheNewestRecordIsTheLatestOneAndNotTheLast() throws {
+        let increment = try read([
+            #"{"timestamp":"2026-09-05T02:09:57Z"}"#,
+            #"{"timestamp":"2026-09-05T02:09:56Z"}"#,
+            #"{"type":"user"}"#,
+        ])
+
+        XCTAssertEqual(increment.newestRecordAt, Date(timeIntervalSince1970: 1_788_574_197))
+    }
+
+    /// A result ends a call only in the record of the side that writes results: a tool's in a
+    /// person's, the advisor's in the assistant's. The same part in the other side's record is
+    /// a quotation, and so is an advisor call in a person's.
+    func testACallOrAResultInTheOtherSidesRecordIsAQuotation() throws {
+        let quotedToolResult =
+            #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_result","tool_use_id":""#
+            + rawToolUseID + #""}]}}"#
+        let quotedAdvisorResult =
+            #"{"type":"user","message":{"role":"user","content":[{"type":"advisor_tool_result","tool_use_id":""#
+            + rawAdvisorID + #"","content":{}}]}}"#
+        let quotedAdvisorCall =
+            #"{"type":"user","message":{"role":"user","content":[{"type":"server_tool_use","id":""#
+            + rawAdvisorID + #"","name":"advisor","input":{}}]}}"#
+
+        for line in [quotedToolResult, quotedAdvisorResult, quotedAdvisorCall] {
+            XCTAssertEqual(try read([line]).facts, [], line)
+        }
+    }
+
+    /// A question with an empty title asks nothing, like one with none, and the questions
+    /// beside it keep their places.
+    func testACodexQuestionWithAnEmptyTitleAsksNothing() throws {
+        let asked = try completedCodexItem([
+            "type": "AgentMessage", "id": "call_fixture", "delivery": "async",
+            "questions": [["title": ""], ["title": "Second"], ["options": ["One"]]],
+        ])
+
+        XCTAssertEqual(
+            try read([asked], source: .codex).facts,
+            [
+                .codexQuestionAsked(
+                    activityID: HookCaptureRedactor.label(forRawIdentifier: "request_user_input_async:call_fixture:1"),
+                    at: now)
+            ]
+        )
+    }
+
+    /// A reply whose answers cannot be read answers nothing. It is still a reply: not text a
+    /// person typed, and not a call that returned.
+    func testACodexReplyThatCannotBeReadAnswersNothingAndIsNotText() throws {
+        for answers in ["not json", #"{"questionItemId":"x"}"#, ""] {
+            let envelope =
+                "<send_user_message_question_reply>\n\(answers)\n</send_user_message_question_reply>\n"
+            let reply = try completedCodexItem([
+                "type": "UserMessage", "id": "item_reply",
+                "content": [["type": "text", "text": envelope]],
+            ])
+
+            XCTAssertEqual(try read([reply], source: .codex).facts, [], answers.debugDescription)
+        }
+    }
+
+    /// Only the first eight records of a file are looked through for the one that opens it.
+    func testAnOpeningRecordPastTheFirstEightIsNotLookedFor() {
+        func openingAfter(_ others: Int) -> String? {
+            var lines = Array(repeating: #"{"type":"turn_context","payload":{}}"#, count: others)
+            lines.append(#"{"type":"session_meta","payload":{"git":{"branch":"main"}}}"#)
+            let head = lines.joined(separator: "\n") + "\n"
+            return TranscriptReader.readOpening(Data(head.utf8), source: .codex).gitBranch
+        }
+
+        XCTAssertEqual(openingAfter(7), "main")
+        XCTAssertNil(openingAfter(8))
+    }
+
+    /// A context of nothing is not a context, and `null` stands for a count only where the
+    /// count is one of the cache's.
+    func testClaudeRejectsAContextOfNothingAndANullForFreshInput() throws {
+        for usage in [
+            #"{"input_tokens":0}"#,
+            #"{"input_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":null}"#,
+            #"{"input_tokens":null,"cache_read_input_tokens":100}"#,
+        ] {
+            let line = #"{"type":"assistant","message":{"usage":"# + usage + "}}"
+            XCTAssertNil(try read([line]).signals.contextInputTokens, usage)
+        }
+    }
+
+    /// A name says something and is short: 64 characters at most.
+    func testANameIsNeitherEmptyNorLongerThanSixtyFourCharacters() throws {
+        func named(_ model: String) throws -> String? {
+            let line = String(
+                decoding: try JSONSerialization.data(
+                    withJSONObject: ["type": "assistant", "message": ["model": model]]),
+                as: UTF8.self)
+            return try read([line]).signals.modelName
+        }
+
+        XCTAssertEqual(try named(String(repeating: "m", count: 64)), String(repeating: "m", count: 64))
+        XCTAssertNil(try named(String(repeating: "m", count: 65)))
+        XCTAssertNil(try named(""))
     }
 }
 

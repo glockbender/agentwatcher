@@ -596,7 +596,8 @@ fn complete_lines(increment: &[u8]) -> Vec<Line<'_>> {
 ///
 /// Both agents write one spelling — `2026-09-05T02:09:56.557Z` — and that one is read as it
 /// says. The Swift app reads timestamps with a formatter that forgives a good deal more, and a
-/// spelling it forgives is read here the same way wherever its answers add up to a rule:
+/// spelling it forgives is read here the same way wherever its answers, measured on macOS 27.2,
+/// add up to a rule:
 ///
 /// - space before the date is passed over, and so is space between the time and the zone;
 /// - a number is as many digits as are written, so `2026-9-5T2:09:56Z` is the fifth of
@@ -608,11 +609,12 @@ fn complete_lines(increment: &[u8]) -> Vec<Line<'_>> {
 /// - whatever follows the zone is ignored.
 ///
 /// Anything else is no timestamp, and the record is dated by the read. That formatter forgives
-/// more still, and none of it is read here: space inside the date or after the `T`, `/` and
-/// `.` between the numbers, a zone by name (`GMT`, `UTC`), digits that are not ASCII's. Nor is
-/// a moment outside what a `Moment` holds — the years 1678 to 2261 whole — where the Swift app
-/// still has a date. A fraction of eleven digits or more is cut here like any other, and comes
-/// out of that formatter as another number altogether.
+/// more still, measured on macOS 27.2, and none of it is read here: space inside the date or
+/// after the `T`, `/` and `.` between the numbers, a zone by name (`GMT`, `UTC`), digits that
+/// are not ASCII's. Nor is a moment outside what a `Moment` holds — the years 1678 to 2261
+/// whole — where the Swift app still has a date, measured on macOS 27.2. A fraction of eleven
+/// digits or more is cut here like any other, and comes out of that formatter as another number
+/// altogether, measured on macOS 27.2.
 fn timestamp(text: &str) -> Option<Moment> {
     let mut rest = text.trim_start();
     let year = number(&mut rest)?;
@@ -662,9 +664,9 @@ fn timestamp(text: &str) -> Option<Moment> {
 /// `HHMMSS`, `HMMSS`, `HHMM`, `HMM`, `HH`, `H`. Whatever follows is ignored like anything
 /// else after a zone, which is why `+02:60` and `+24:00` are both two hours, `+020` is twenty
 /// minutes and `+12345` is an hour, 23 minutes and 45 seconds: each is what the Swift app's
-/// formatter answers for that text. The order is a fit to those answers and not a rule the
-/// formatter states, and one answer it does not fit: `+2:30` is 23 hours there and two hours
-/// here.
+/// formatter answers for that text, measured on macOS 27.2. The order is a fit to those answers
+/// and not a rule the formatter states, and one answer it does not fit: `+2:30` is 23 hours
+/// there and two hours here, measured on macOS 27.2.
 fn offset_seconds(zone: &str) -> Option<i64> {
     let (sign, written) = match zone.as_bytes().split_first()? {
         (b'Z' | b'z', _) => return Some(0),
@@ -783,7 +785,7 @@ mod tests {
     }
 
     /// Where this parser and the Swift app's formatter part: the formatter has a date for each
-    /// of these, and a `Moment` cannot hold it.
+    /// of these, measured on macOS 27.2, and a `Moment` cannot hold it.
     #[test]
     fn a_moment_too_far_from_1970_to_hold_is_not_read() {
         assert_unread(&[
@@ -799,8 +801,8 @@ mod tests {
     }
 
     /// Where this parser and the Swift app's formatter part for good. The formatter reads
-    /// every one of these, and what it makes of each is in the comment beside it; none adds up
-    /// to a rule worth having here, and neither agent writes any of them.
+    /// every one of these, measured on macOS 27.2, and what it makes of each is in the comment
+    /// beside it; none adds up to a rule worth having here, and neither agent writes any of them.
     #[test]
     fn what_the_swift_formatter_forgives_beyond_any_rule_is_not_read() {
         assert_unread(&[

@@ -293,6 +293,82 @@ final class SessionOrderingTests: XCTestCase {
         XCTAssertEqual(order(&ordering, sessions.reversed(), .blocks), first, "the order handed over does not matter")
     }
 
+    // MARK: - Rules the other cases leave open
+
+    /// Two sessions heard from at one moment are listed as they arrived, whatever order they are
+    /// handed over in.
+    func testSessionsHeardFromAtOneMomentAreListedAsTheyArrived() {
+        var ordering = SessionOrdering()
+        let first = session(0, .executing, at: start + 5)
+        let second = session(1, .executing, at: start + 5)
+
+        XCTAssertEqual(order(&ordering, [second, first], .recentActivity), [0, 1])
+    }
+
+    /// The stored order of blocks is put right before it gets here, but a list that names fewer
+    /// blocks must still lose no session: one in a block the list leaves out goes last.
+    func testASessionInABlockTheGivenOrderLeavesOutGoesLast() {
+        var ordering = SessionOrdering()
+        let closed = session(0, .sessionClosed, at: start + 50)
+        let busy = session(1, .executing, at: start + 10)
+
+        XCTAssertEqual(order(&ordering, [closed, busy], .blocks, [.active]), [1, 0])
+    }
+
+    /// A session that left the list is forgotten, so one that comes back joins its group anew:
+    /// it is the latest there, not where it was.
+    func testASessionThatLeftAndCameBackJoinsItsGroupAnew() {
+        var ordering = SessionOrdering()
+        let early = session(0, .executing, at: start + 1)
+        let late = session(1, .executing, at: start + 2)
+
+        XCTAssertEqual(order(&ordering, [early, late], .attention), [1, 0])
+        XCTAssertEqual(order(&ordering, [late], .attention), [1])
+        XCTAssertEqual(order(&ordering, [early, late], .attention), [0, 1])
+    }
+
+    /// Two sessions found in a group at once, with one date between them, are numbered as they
+    /// arrived — so the later arrival is the later to join, and comes first.
+    func testSessionsFoundInAGroupAtOneMomentAreNumberedAsTheyArrived() {
+        var ordering = SessionOrdering()
+        let first = session(0, .executing, at: start + 5)
+        let second = session(1, .executing, at: start + 5)
+
+        XCTAssertEqual(order(&ordering, [second, first], .attention), [1, 0])
+    }
+
+    /// Two ways into the inactive block, and each has its own date. A session that never
+    /// worked got there when its silence ran out, which is later than the last thing it said.
+    /// A session stopped by a limit got there at the limit, and its silence has nothing to do
+    /// with it.
+    func testASilentSessionJoinedTheInactiveWhenItsSilenceRanOutAndALimitedOneAtItsLimit() {
+        var ordering = SessionOrdering()
+        let silent = session(0, .idle, at: start)
+        let limited = worked(session(1, .rateLimited, at: start + 60))
+        let silenceEnds = SessionPresence.silenceEnds(for: silent)
+        XCTAssertLessThan(limited.lastObservedAt, silenceEnds)
+        XCTAssertGreaterThan(SessionPresence.silenceEnds(for: limited), silenceEnds)
+        let now = SessionPresence.silenceEnds(for: limited) + 60
+        XCTAssertEqual(SessionBlock.of(silent, now: now), .inactive)
+        XCTAssertEqual(SessionBlock.of(limited, now: now), .inactive)
+
+        XCTAssertEqual(
+            order(&ordering, [limited, silent], .blocks, now: now),
+            [0, 1],
+            "the silence ran out after the limit was reached"
+        )
+    }
+
+    /// A session with no signal joined its attention group when the list found it so, not at
+    /// the last thing it said.
+    func testASessionFoundWithoutASignalJoinedItsAttentionGroupWhenItWasFound() {
+        var ordering = SessionOrdering()
+        let lost = session(0, .disconnected, at: start)
+        let resting = session(1, .idle, at: start + 100)
+
+        XCTAssertEqual(order(&ordering, [resting, lost], .attention, now: start + 200), [0, 1])
+    }
+
     // MARK: - Holding places
 
     /// While the pointer is over the widget, rows keep the places they have. A new session

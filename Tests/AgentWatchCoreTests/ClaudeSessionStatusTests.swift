@@ -109,4 +109,45 @@ final class ClaudeSessionStatusTests: XCTestCase {
         XCTAssertEqual(status.state, .waiting)
         XCTAssertEqual(status.updatedAt, Date(timeIntervalSince1970: 1_789_483_499.020))
     }
+
+    /// Only a record whose status and time are both certain is read: the time the status
+    /// changed and not the time the record was written, one of the four words as written, a
+    /// boolean, a string and a fraction for the time, a number no double holds, and a status
+    /// written twice, in either order.
+    func testARecordIsReadOnlyWhereItIsCertain() {
+        func read(_ fields: String) -> ClaudeSessionStatus? {
+            ClaudeSessionStatus(sessionRecord: Data("{\(fields)}".utf8))
+        }
+        func busy(atMilliseconds milliseconds: Double) -> ClaudeSessionStatus {
+            ClaudeSessionStatus(state: .busy, updatedAt: Date(timeIntervalSince1970: milliseconds / 1000))
+        }
+
+        XCTAssertEqual(
+            read(#""status":"busy","updatedAt":5,"statusUpdatedAt":1789483499021"#),
+            busy(atMilliseconds: 1_789_483_499_021),
+            "the time the status changed, not the time the record was written"
+        )
+        XCTAssertNil(read(#""status":"busy","updatedAt":1789483499021"#))
+        XCTAssertNil(read(#""statusUpdatedAt":1789483499021"#))
+        for word in ["nonsense", "", "Busy"] {
+            XCTAssertNil(read(#""status":"\#(word)","statusUpdatedAt":1789483499021"#), word)
+        }
+        // A key written twice keeps its first value.
+        XCTAssertNil(read(#""status":"nonsense","status":"busy","statusUpdatedAt":1789483499021"#))
+        XCTAssertEqual(
+            read(#""status":"busy","status":"nonsense","statusUpdatedAt":1789483499021"#),
+            busy(atMilliseconds: 1_789_483_499_021)
+        )
+        // A boolean answers for the number one or nothing.
+        XCTAssertEqual(read(#""status":"busy","statusUpdatedAt":true"#), busy(atMilliseconds: 1))
+        XCTAssertEqual(read(#""status":"busy","statusUpdatedAt":false"#), busy(atMilliseconds: 0))
+        XCTAssertNil(read(#""status":"busy","statusUpdatedAt":"1789483499021""#))
+        XCTAssertNil(read(#""status":"busy","statusUpdatedAt":null"#))
+        XCTAssertNil(read(#""status":"busy","statusUpdatedAt":1e400"#))
+        XCTAssertEqual(
+            read(#""status":"busy","statusUpdatedAt":1789483499020.5"#),
+            busy(atMilliseconds: 1_789_483_499_020.5),
+            "half a millisecond is half a millisecond"
+        )
+    }
 }
