@@ -61,39 +61,47 @@ final class WireFixtureTests: XCTestCase {
         XCTAssertEqual(reveal, LocalAgentWatchControl.revealExistingInstanceRequest())
     }
 
-    /// Pins the system decoder for comparison with the Rust core, which keeps the last value
-    /// in a payload and refuses a request field written twice. Measured on macOS 27.2: the
-    /// first value is kept, in a payload and in the request alike. A failure here means the
-    /// decoder changed, not the app. Both orders, so that "first" is not "smaller".
-    func testAKeyWrittenTwiceKeepsItsFirstValue() throws {
-        XCTAssertEqual(try decoded(JSONValue.self, #"{"a": 1, "a": 2}"#), .object(["a": .number(1)]))
-        XCTAssertEqual(try decoded(JSONValue.self, #"{"a": 2, "a": 1}"#), .object(["a": .number(2)]))
+    /// `readings.jsonl` holds requests the system decoder reads in its own way — a key written
+    /// twice, an integer written with a fraction or an exponent — each with the request it
+    /// reads as, or `null` for one refused. The lines are written by hand and the Rust core
+    /// reads them too. Measured on macOS 27.2: a key written twice keeps its first value, at
+    /// any depth, and only that value has to make sense; an integer field takes a whole number
+    /// however it is written, and nothing else. A failure here means the decoder changed.
+    func testEveryRequestWrittenInAnUnusualWayReadsAsTheFileSays() throws {
+        let readings = try lines(of: "readings.jsonl").map { try decoded(Reading.self, $0) }
 
-        let request = try decoded(
-            HookIngressRequest.self,
-            #"{"schemaVersion": 1, "source": "claude", "source": "codex", "declaredEvent": "Stop", "payload": {}}"#
-        )
-        XCTAssertEqual(request.source, .claude)
+        XCTAssertEqual(readings.count, 40)
+        for reading in readings {
+            XCTAssertEqual(
+                try? decoded(HookIngressRequest.self, reading.message),
+                reading.readsAs,
+                reading.name
+            )
+        }
     }
 
-    /// Pins the system decoder for comparison with the Rust core, which refuses such a
-    /// request. Measured on macOS 27.2: a whole number written with a fraction reads into an
-    /// integer field, and a number with a real fraction is refused. A failure here means the
-    /// decoder changed, not the app.
-    func testAWholeNumberWrittenWithAFractionReadsIntoAnIntegerField() throws {
-        let request = try decoded(
-            HookIngressRequest.self,
-            #"{"schemaVersion": 1.0, "source": "claude", "declaredEvent": "Stop", "payload": {}, "agentProcessID": 42.0}"#
-        )
-        XCTAssertEqual(request.schemaVersion, 1)
-        XCTAssertEqual(request.agentProcessID, 42)
-
-        XCTAssertThrowsError(
-            try decoded(
+    /// Where the Rust core cannot follow. Measured on macOS 27.2: past 2^53 this decoder reads a
+    /// whole number written with a fraction exactly, while the core has only the double its
+    /// parser made and refuses one
+    /// (`a_whole_number_past_two_to_the_fifty_third_written_with_a_fraction_is_refused`).
+    func testAWholeNumberPastTwoToTheFiftyThirdWrittenWithAFractionReadsExactly() throws {
+        for (written, version) in [
+            ("9007199254740992.0", 9_007_199_254_740_992),
+            ("9007199254740993.0", 9_007_199_254_740_993),
+            ("-9007199254740993.0", -9_007_199_254_740_993),
+        ] {
+            let request = try decoded(
                 HookIngressRequest.self,
-                #"{"schemaVersion": 1, "source": "claude", "declaredEvent": "Stop", "payload": {}, "agentProcessID": 42.5}"#
+                #"{"schemaVersion":\#(written),"source":"claude","declaredEvent":"Stop","payload":{}}"#
             )
-        )
+            XCTAssertEqual(request.schemaVersion, version, written)
+        }
+    }
+
+    private struct Reading: Decodable {
+        let name: String
+        let message: String
+        let readsAs: HookIngressRequest?
     }
 
     /// The five requests of `the_messages_written_are_the_ones_recorded_for_the_swift_side` in

@@ -6,8 +6,10 @@
 //! carried is silently gone.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::json::JsonValue;
 
@@ -69,6 +71,7 @@ impl SessionDescription {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HookIngressRequest {
+    #[serde(deserialize_with = "whole_number::required")]
     pub schema_version: i64,
     pub source: AgentSource,
     pub declared_event: String,
@@ -76,6 +79,7 @@ pub struct HookIngressRequest {
     #[serde(
         default,
         rename = "agentProcessID",
+        deserialize_with = "whole_number::optional",
         skip_serializing_if = "Option::is_none"
     )]
     pub agent_process_id: Option<i32>,
@@ -128,14 +132,158 @@ impl HookIngressRequest {
         Ok(message)
     }
 
-    /// The request in what was read from the sender, with or without its line feed.
+    /// The request in what was read from the sender, with or without its line feed, read as
+    /// the Swift decoder reads it: a key written twice keeps its first value, at any depth, and
+    /// only that value has to make sense. Read a request here rather than through its
+    /// `Deserialize`, which refuses a key written twice.
     ///
     /// # Errors
     ///
     /// When the bytes are not a request: not JSON, a required field missing, or a word in an
     /// enumerated field that this version does not know.
     pub fn from_message(message: &[u8]) -> Result<Self, serde_json::Error> {
-        serde_json::from_slice(message)
+        let FirstValueWins(value) = serde_json::from_slice(message)?;
+        serde_json::from_value(value)
+    }
+}
+
+/// A message's JSON as the Swift decoder holds it before it reads a request out of it.
+/// Measured on macOS 27.2: a key written twice keeps its first value, at any depth. Integers
+/// stay as they were written, unlike in `JsonValue`, because an integer field reads them exactly.
+struct FirstValueWins(serde_json::Value);
+
+impl<'de> Deserialize<'de> for FirstValueWins {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer
+            .deserialize_any(FirstValueWinsVisitor)
+            .map(Self)
+    }
+}
+
+struct FirstValueWinsVisitor;
+
+impl<'de> Visitor<'de> for FirstValueWinsVisitor {
+    type Value = serde_json::Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_bool<E>(self, flag: bool) -> Result<Self::Value, E> {
+        Ok(flag.into())
+    }
+
+    fn visit_i64<E>(self, number: i64) -> Result<Self::Value, E> {
+        Ok(number.into())
+    }
+
+    fn visit_u64<E>(self, number: u64) -> Result<Self::Value, E> {
+        Ok(number.into())
+    }
+
+    fn visit_f64<E: de::Error>(self, number: f64) -> Result<Self::Value, E> {
+        serde_json::Number::from_f64(number)
+            .map(serde_json::Value::Number)
+            .ok_or_else(|| E::custom("a number that is not finite"))
+    }
+
+    fn visit_str<E>(self, text: &str) -> Result<Self::Value, E> {
+        Ok(text.into())
+    }
+
+    fn visit_string<E>(self, text: String) -> Result<Self::Value, E> {
+        Ok(text.into())
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(serde_json::Value::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Self::Value, A::Error> {
+        let mut items = Vec::new();
+        while let Some(FirstValueWins(item)) = sequence.next_element()? {
+            items.push(item);
+        }
+        Ok(serde_json::Value::Array(items))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut fields = serde_json::Map::new();
+        while let Some((key, FirstValueWins(value))) = map.next_entry::<String, FirstValueWins>()? {
+            fields.entry(key).or_insert(value);
+        }
+        Ok(serde_json::Value::Object(fields))
+    }
+}
+
+/// An integer field as the Swift decoder reads one. Measured on macOS 27.2: it takes a whole
+/// number however it is written, so `42.0` and `4.2e1` are 42, and nothing else — not `42.5`,
+/// not `"42"`, not a number past what the field holds.
+mod whole_number {
+    use std::fmt;
+    use std::marker::PhantomData;
+
+    use serde::de::{Error, Unexpected, Visitor};
+    use serde::{Deserialize, Deserializer};
+
+    /// 2^53. Below it the double the parser made of a whole number is that number. Past it a
+    /// double may stand for a neighbour: Swift read `9007199254740993.0` as itself, which no
+    /// double holds, so a number written with a fraction or an exponent is refused there
+    /// rather than read as another one.
+    const EXACT_BELOW: f64 = 9_007_199_254_740_992.0;
+
+    pub fn required<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: TryFrom<i64> + TryFrom<u64>,
+    {
+        deserializer.deserialize_any(WholeNumber(PhantomData))
+    }
+
+    pub fn optional<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+    where
+        D: Deserializer<'de>,
+        T: TryFrom<i64> + TryFrom<u64>,
+    {
+        Ok(Option::<Whole<T>>::deserialize(deserializer)?.map(|Whole(number)| number))
+    }
+
+    struct Whole<T>(T);
+
+    impl<'de, T: TryFrom<i64> + TryFrom<u64>> Deserialize<'de> for Whole<T> {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            required(deserializer).map(Whole)
+        }
+    }
+
+    struct WholeNumber<T>(PhantomData<T>);
+
+    impl<T: TryFrom<i64> + TryFrom<u64>> Visitor<'_> for WholeNumber<T> {
+        type Value = T;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("a whole number the field can hold")
+        }
+
+        fn visit_i64<E: Error>(self, number: i64) -> Result<T, E> {
+            <T as TryFrom<i64>>::try_from(number)
+                .map_err(|_| E::invalid_value(Unexpected::Signed(number), &self))
+        }
+
+        fn visit_u64<E: Error>(self, number: u64) -> Result<T, E> {
+            <T as TryFrom<u64>>::try_from(number)
+                .map_err(|_| E::invalid_value(Unexpected::Unsigned(number), &self))
+        }
+
+        // Below 2^53 a whole double fits an `i64` exactly.
+        #[allow(clippy::cast_possible_truncation)]
+        fn visit_f64<E: Error>(self, number: f64) -> Result<T, E> {
+            if number.fract() == 0.0 && number.abs() < EXACT_BELOW {
+                self.visit_i64(number as i64)
+            } else {
+                Err(E::invalid_value(Unexpected::Float(number), &self))
+            }
+        }
     }
 }
 

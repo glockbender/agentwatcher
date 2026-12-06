@@ -3,7 +3,8 @@
 //! The app that reads it is still the Swift one, so "works" means "the Swift decoder reads the
 //! same request out of it". That cannot be run from here, so this file pins every name the
 //! Swift types spell and writes the messages down (`Fixtures/Wire/requests.jsonl`), and
-//! `WireFixtureTests` in the Swift package decodes them.
+//! `WireFixtureTests` in the Swift package decodes them. Both sides also read
+//! `Fixtures/Wire/readings.jsonl`, the requests written in an unusual way, and must agree on it.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -312,38 +313,68 @@ fn a_value_is_written_the_same_way_every_time() {
     assert!(serde_json::to_string(&JsonValue::Number(f64::NAN)).is_err());
 }
 
-/// Not what the Swift app does: its decoder keeps the first value (`WireFixtureTests`). Which
-/// side changes is open in the plan.
+/// As the Swift decoder reads a payload: a key written twice keeps its first value. Both
+/// orders, so that "first" is not "smaller".
 #[test]
-fn a_key_written_twice_keeps_its_last_value() {
-    let value: JsonValue = serde_json::from_str(r#"{"a": 1, "a": 2}"#).unwrap();
+fn a_key_written_twice_keeps_its_first_value() {
+    for (written, kept) in [(r#"{"a": 1, "a": 2}"#, 1.0), (r#"{"a": 2, "a": 1}"#, 2.0)] {
+        let value: JsonValue = serde_json::from_str(written).unwrap();
 
-    assert_eq!(value, JsonValue::object([("a", JsonValue::Number(2.0))]));
+        assert_eq!(value, JsonValue::object([("a", JsonValue::Number(kept))]));
+    }
 }
 
-/// Not what the Swift app does: its decoder keeps the first value of a field written twice
-/// (`WireFixtureTests`). Which side changes is open in the plan.
+/// A request the Swift decoder reads in its own way: a key written twice, an integer written
+/// with a fraction or an exponent. Each line of `Fixtures/Wire/readings.jsonl` holds one and
+/// the request it reads as, or `null` for one refused, and `WireFixtureTests` holds the Swift
+/// decoder to the same file. The lines are written by hand: they say what both sides must do.
 #[test]
-fn a_request_with_a_field_written_twice_is_refused() {
-    assert!(
-        HookIngressRequest::from_message(
-            br#"{"schemaVersion":1,"source":"claude","source":"codex","declaredEvent":"Stop","payload":{}}"#
-        )
-        .is_err()
-    );
+fn every_request_written_in_an_unusual_way_reads_as_the_swift_app_reads_it() {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Reading {
+        name: String,
+        message: String,
+        reads_as: Option<HookIngressRequest>,
+    }
+
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Wire/readings.jsonl");
+    let recorded =
+        fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+    let readings: Vec<Reading> = recorded
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+
+    assert_eq!(readings.len(), 40);
+    for reading in readings {
+        let read = HookIngressRequest::from_message(reading.message.as_bytes());
+        match reading.reads_as {
+            Some(expected) => assert_eq!(read.ok(), Some(expected), "{}", reading.name),
+            None => assert!(read.is_err(), "{} read as {read:?}", reading.name),
+        }
+    }
 }
 
-/// Not what the Swift app does: its decoder reads `1.0` and `42.0` into integer fields
-/// (`WireFixtureTests`). Which side changes is open in the plan.
+/// Where this crate cannot read as Swift does. Past 2^53 the Swift decoder reads a whole number
+/// written with a fraction exactly (`9007199254740993.0` is 9007199254740993), while this
+/// crate has only the double the parser made of it, which may be another number; so it refuses
+/// one. Only `schemaVersion` can hold such a number, and no version that large exists: the
+/// request is refused there either way.
 #[test]
-fn a_whole_number_written_with_a_fraction_is_refused_in_an_integer_field() {
-    for message in [
-        r#"{"schemaVersion":1.0,"source":"claude","declaredEvent":"Stop","payload":{}}"#,
-        r#"{"schemaVersion":1,"source":"claude","declaredEvent":"Stop","payload":{},"agentProcessID":42.0}"#,
+fn a_whole_number_past_two_to_the_fifty_third_written_with_a_fraction_is_refused() {
+    for written in [
+        "9007199254740992.0",
+        "9007199254740993.0",
+        "-9007199254740993.0",
     ] {
+        let message = format!(
+            r#"{{"schemaVersion":{written},"source":"claude","declaredEvent":"Stop","payload":{{}}}}"#
+        );
+
         assert!(
             HookIngressRequest::from_message(message.as_bytes()).is_err(),
-            "read {message}"
+            "read {written}"
         );
     }
 }
