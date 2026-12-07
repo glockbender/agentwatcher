@@ -1,11 +1,7 @@
 use crate::domain::Arguments;
 use crate::process::Cancellation;
-use nix::errno::Errno;
-use nix::fcntl::{FcntlArg, OFlag, fcntl};
-use nix::unistd::write;
+use crate::system::{self, Interrupts, Written};
 use serde_json::{Value, json};
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
-use signal_hook::iterator::Signals;
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{
@@ -161,12 +157,11 @@ impl Server {
             if self.shutdown.load(Ordering::Acquire) || Instant::now() >= deadline {
                 return Err("The client stopped reading responses.".into());
             }
-            match write(std::io::stdout(), remaining) {
-                Ok(0) => return Err("The client disconnected.".into()),
-                Ok(count) => remaining = &remaining[count..],
-                Err(Errno::EINTR) => {}
-                Err(Errno::EAGAIN) => thread::sleep(Duration::from_millis(10)),
-                Err(_) => return Err("The client disconnected.".into()),
+            match system::write_output(remaining) {
+                Written::Bytes(count) => remaining = &remaining[count..],
+                Written::Again => {}
+                Written::Later => thread::sleep(Duration::from_millis(10)),
+                Written::Closed => return Err("The client disconnected.".into()),
             }
         }
         Ok(())
@@ -292,23 +287,15 @@ impl Server {
 }
 
 pub fn run(mcp_forms: bool) -> Result<(), String> {
-    fcntl(std::io::stdout(), FcntlArg::F_SETFL(OFlag::O_NONBLOCK))
-        .map_err(|_| "MCP output could not be configured.")?;
+    system::output_without_waiting()?;
     let shutdown = Arc::new(AtomicBool::new(false));
     let (sender, events) = mpsc::sync_channel(16);
-    let mut signals =
-        Signals::new([SIGTERM, SIGHUP, SIGINT]).map_err(|_| "Signal handling could not start.")?;
-    let handle = signals.handle();
     let signal_sender = sender.clone();
     let signal_shutdown = shutdown.clone();
-    thread::spawn(move || {
-        for _ in signals.forever() {
-            signal_shutdown.store(true, Ordering::Release);
-            if signal_sender.send(Event::Closed).is_err() {
-                break;
-            }
-        }
-    });
+    let interrupts = Interrupts::forward(move || {
+        signal_shutdown.store(true, Ordering::Release);
+        signal_sender.send(Event::Closed).is_ok()
+    })?;
     let input_sender = sender.clone();
     let input_shutdown = shutdown.clone();
     thread::spawn(move || input(&input_sender, &input_shutdown));
@@ -329,6 +316,6 @@ pub fn run(mcp_forms: bool) -> Result<(), String> {
         shutdown,
     };
     server.events(&events);
-    handle.close();
+    interrupts.close();
     Ok(())
 }

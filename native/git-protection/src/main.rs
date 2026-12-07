@@ -9,6 +9,7 @@ mod process;
 #[cfg(feature = "mcp-fixture")]
 mod protocol;
 mod push;
+mod system;
 mod window;
 
 fn push_once(request: &str) -> Result<(), String> {

@@ -48,7 +48,7 @@ pub struct Git {
 impl Git {
     pub fn new(cancel: Cancellation, deadline: Instant) -> Result<Self, String> {
         let binary = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .map(|p| p.join("git"))
+            .map(|p| p.join(crate::system::GIT_EXECUTABLE))
             .find(|p| p.is_file())
             .and_then(|p| p.canonicalize().ok())
             .and_then(|p| p.to_str().map(str::to_owned))

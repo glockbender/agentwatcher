@@ -260,11 +260,13 @@ Swift тот же, и случай для `AgentWatchCoreTests` остаётся
 `native/sender`. Он входит в `task lint`, а значит, в обе проверки, перед коммитом и перед push.
 Закреплённому Rust 1.98.1 для этого нужны компоненты `clippy` и `rustfmt`; CI ставит их сам.
 
-Под Windows собираются `native/core`, `native/sender` и та половина `native/devtool`, которой не
-нужен Unix: проверки документов, список замеров и замер предложений. Остальные команды devtool там
+Под Windows собираются `native/core`, `native/sender`, `native/git-protection` и та половина
+`native/devtool`, которой не нужен Unix: проверки документов, список замеров и замер предложений.
+Защита Git под Windows пока отказывает во всём, что зовёт систему: её путь описан в
+[плане переноса на Windows](windows-plan.md). Остальные команды devtool там
 отвечают, что им нужен Unix. В CI для Windows есть отдельное задание: Clippy и тесты ядра и
-отправителя, тесты devtool и проверка документов. В CI оно ни разу не запускалось; те же команды
-прошли на машине с Windows под Rust 1.98.1. Там же `native/devtool`, `native/git-protection` и
+отправителя, тесты devtool и защиты Git и проверка документов. В CI оно ни разу не запускалось;
+те же команды прошли на машине с Windows под Rust 1.98.1. Там же `native/devtool`, `native/git-protection` и
 `native/git-protection-e2e` собираются под `aarch64-apple-darwin`. Это проверка типов: тесты
 половины для Unix так не запускаются.
 

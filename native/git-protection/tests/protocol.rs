@@ -1,7 +1,8 @@
 use std::process::Command;
 
 #[test]
-#[cfg(feature = "mcp-fixture")]
+// Unix only until step 1.2 of `docs/windows-plan.md`: the server refuses to start on Windows.
+#[cfg(all(feature = "mcp-fixture", unix))]
 fn binary_serves_mcp_and_rejects_uninitialized_calls() {
     use serde_json::{Value, json};
     use std::io::{BufRead, BufReader, Write};

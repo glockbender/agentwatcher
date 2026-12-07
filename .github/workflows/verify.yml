@@ -34,8 +34,8 @@ jobs:
       - name: Verify
         run: task verify
 
-  # What Windows builds from this repository: the shared core, the hook sender and the half of
-  # the development tool that needs no Unix. `task` and the gates are Unix only, so the
+  # What Windows builds from this repository: the shared core, the hook sender, Git protection
+  # and the half of the development tool that needs no Unix. `task` and the gates are Unix only, so the
   # commands are named here.
   windows:
     runs-on: windows-latest
@@ -55,11 +55,14 @@ jobs:
               --manifest-path "native/$package/Cargo.toml" -- -D warnings
           done
 
-      - name: Test the core, the sender and the development tool
+      # Git protection refuses every system call on Windows until step 1.2 of
+      # docs/windows-plan.md; here it is built and its rules are tested.
+      - name: Test the core, the sender, the development tool and Git protection
         run: |
-          for package in core sender devtool; do
+          for package in core sender devtool git-protection; do
             rustup run 1.98.1 cargo test --locked --manifest-path "native/$package/Cargo.toml"
           done
+          rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml             --profile fixture --features mcp-fixture
 
       - name: Check the documents
         run: |

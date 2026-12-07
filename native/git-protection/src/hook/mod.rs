@@ -5,11 +5,9 @@ mod shell;
 
 use crate::levels::BranchTypes;
 use crate::process::{Cancellation, EXPIRED};
-use nix::errno::Errno;
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use crate::system::{self, Input, InputFailure};
 use serde_json::{Value, json};
 use std::io::Write;
-use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -83,10 +81,9 @@ fn inspect(
     Ok((!reasons.is_empty()).then(|| reasons.join(" ")))
 }
 
-fn read_event(input: impl AsFd, cancel: &Cancellation, deadline: Instant) -> Result<Value, String> {
+fn read_event(cancel: &Cancellation, deadline: Instant) -> Result<Value, String> {
     let mut bytes = Vec::new();
     let mut buffer = [0; 8192];
-    let mut source = [PollFd::new(input.as_fd(), PollFlags::POLLIN)];
     loop {
         cancel.check(deadline).map_err(|reason| {
             if reason == EXPIRED {
@@ -96,34 +93,33 @@ fn read_event(input: impl AsFd, cancel: &Cancellation, deadline: Instant) -> Res
             }
         })?;
         let wait = deadline.saturating_duration_since(Instant::now());
-        let timeout =
-            PollTimeout::try_from(wait.min(Duration::from_millis(100))).map_err(|_| TIMEOUT)?;
-        match poll(&mut source, timeout) {
-            Ok(0) | Err(Errno::EINTR) => continue,
-            Ok(_) => {}
-            Err(_) => return Err("The hook could not read the event.".into()),
-        }
-        match nix::unistd::read(&input, &mut buffer) {
-            Ok(0) => break,
-            Ok(count) if bytes.len() + count <= MAX_EVENT_BYTES => {
+        match system::read_input(&mut buffer, wait.min(Duration::from_millis(100))) {
+            Ok(Input::Waiting) => {}
+            Ok(Input::End) => break,
+            Ok(Input::Bytes(count)) if bytes.len() + count <= MAX_EVENT_BYTES => {
                 bytes.extend_from_slice(&buffer[..count]);
             }
-            Ok(_) => return Err("The hook event is too large to inspect.".into()),
-            Err(Errno::EINTR | Errno::EAGAIN) => {}
-            Err(_) => return Err("The hook could not read the event.".into()),
+            Ok(Input::Bytes(_)) => return Err("The hook event is too large to inspect.".into()),
+            Err(InputFailure::Timeout) => return Err(TIMEOUT.into()),
+            Err(InputFailure::Unreadable) => {
+                return Err("The hook could not read the event.".into());
+            }
         }
     }
     serde_json::from_slice(&bytes).map_err(|_| "The hook could not read the event.".into())
 }
 
 fn inspect_event() -> Result<Option<String>, String> {
+    // Before the settings: a switched-off table must not let a command through where the
+    // checks cannot run.
+    system::supported()?;
     let deadline = Instant::now() + Duration::from_secs(6);
     let rules = BranchTypes::load();
     if !rules.enabled() {
         return Ok(None);
     }
     let cancel = Cancellation::for_command()?;
-    let event = read_event(std::io::stdin(), &cancel, deadline)?;
+    let event = read_event(&cancel, deadline)?;
     let path =
         std::env::current_exe().map_err(|_| "The Agent Watch Git executable is unavailable.")?;
     inspect(&event, &path, &rules, &cancel, deadline)
@@ -131,6 +127,7 @@ fn inspect_event() -> Result<Option<String>, String> {
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     if args == ["--check"] {
+        system::supported()?;
         return writeln!(std::io::stdout().lock(), "agent-watch-git-hook-ok")
             .map_err(|_| "The hook output is unavailable.".into());
     }

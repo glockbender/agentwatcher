@@ -1,3 +1,6 @@
+//! Unix only until step 1.3 of `docs/windows-plan.md`: the hook it starts is a shell script and its helper `git` is one too.
+#![cfg(unix)]
+
 mod support;
 
 use serde_json::{Value, json};

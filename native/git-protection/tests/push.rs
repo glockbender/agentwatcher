@@ -1,3 +1,6 @@
+//! Unix only until step 1.3 of `docs/windows-plan.md`: its helper programs are shell scripts and it stops processes with Unix signals.
+#![cfg(unix)]
+
 mod support;
 
 use nix::errno::Errno;

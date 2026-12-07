@@ -189,6 +189,7 @@ mod appkit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::time::Duration;
 
     #[test]
@@ -204,6 +205,8 @@ mod tests {
         assert!(show(&oversized.to_string()).is_err());
     }
 
+    // Unix only until step 1.3 of `docs/windows-plan.md`: the window is played by `/bin/sh`.
+    #[cfg(unix)]
     #[test]
     fn failed_or_corrupt_window_output_cannot_authorize_a_push() {
         for script in ["exit 1", "printf 'not-json'", "kill -TERM $$"] {
@@ -219,6 +222,8 @@ mod tests {
         }
     }
 
+    // Unix only until step 1.3 of `docs/windows-plan.md`: the window is played by `/bin/sh`.
+    #[cfg(unix)]
     #[test]
     fn quitting_the_window_is_reported_as_closed_without_approval() {
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -231,6 +236,8 @@ mod tests {
         assert!(error.contains("closed without approval"));
     }
 
+    // Unix only until step 1.3 of `docs/windows-plan.md`: the window is played by `/bin/sh`.
+    #[cfg(unix)]
     #[test]
     fn cancelled_and_expired_requests_stop_the_window_process() {
         for expire in [false, true] {
