@@ -637,9 +637,9 @@ fn the_model_carries_what_the_part_that_gives_way_says() {
     );
     let fixed = RowModel::new(named_session(), now, RowLayout::new(&[Lamp, Gap]), false);
 
-    assert_eq!(by_name.flexible_text.as_deref(), Some("Session"));
-    assert_eq!(by_branch.flexible_text.as_deref(), Some("row-format"));
-    assert_eq!(fixed.flexible_text, None);
+    assert_eq!(by_name.flexible_text(), Some("Session"));
+    assert_eq!(by_branch.flexible_text(), Some("row-format"));
+    assert_eq!(fixed.flexible_text(), None);
     assert_eq!(by_name.id(), "claude:session-0");
 }
 
@@ -657,7 +657,7 @@ fn a_changed_template_is_a_change_to_the_row_even_where_it_draws_the_same() {
         false,
     );
 
-    assert_eq!(one.flexible_text, other.flexible_text);
+    assert_eq!(one.flexible_text(), other.flexible_text());
     assert_eq!(
         row_list_update(std::slice::from_ref(&one), &[other], RowModel::id).rebuilt,
         [one.id()]
@@ -669,7 +669,7 @@ fn the_figures_are_drawn_only_while_watched_asked_for_and_measurable() {
     let now = Moment::from_unix_seconds(3_000);
     let with_figures = RowLayout::new(&[Name, Gap, Resources]);
     let shows = |session: SessionSnapshot, layout: &RowLayout, watching: bool| {
-        RowModel::new(session, now, layout.clone(), watching).shows_resources
+        RowModel::new(session, now, layout.clone(), watching).shows_resources()
     };
 
     assert!(shows(named_session(), &with_figures, true));
@@ -756,7 +756,7 @@ fn the_model_says_when_its_dismiss_button_works() {
     let model = RowModel::new(completed.clone(), now, RowLayout::standard(), false);
 
     assert_eq!(
-        model.dismissal,
+        model.dismissal(),
         RowDismissal::NotYet {
             at: now.after(DEFAULT_DISCONNECT_AFTER)
         }

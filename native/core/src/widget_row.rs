@@ -408,20 +408,15 @@ const fn is_space(character: char) -> bool {
 /// Two models that compare equal mean the row on screen is already right and must not be
 /// touched. Everything that depends on the clock is reduced to the thresholds that are visible
 /// — whether the row can be dismissed, and from when — and the elapsed time itself is absent:
-/// a model carrying it would compare unequal every second.
+/// a model carrying it would compare unequal every second. The fields are private, so that no
+/// model holds a text or a dismissal worked out from another session or template.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowModel {
-    pub snapshot: SessionSnapshot,
-    /// The template the row is drawn from. Carried so that changing the template is a change
-    /// to every row, even where two templates draw the same name.
-    pub layout: RowLayout,
-    /// What the part that gives way says, measured and inserted after the rest of the row.
-    pub flexible_text: Option<String>,
-    /// Whether the row offers a `×`, and if it does but cannot work yet, from when it will.
-    pub dismissal: RowDismissal,
-    /// Whether the row draws its memory and processor part. Only whether, never the figures:
-    /// those change every few seconds and are restated in place.
-    pub shows_resources: bool,
+    snapshot: SessionSnapshot,
+    layout: RowLayout,
+    flexible_text: Option<String>,
+    dismissal: RowDismissal,
+    shows_resources: bool,
 }
 
 impl RowModel {
@@ -450,6 +445,32 @@ impl RowModel {
     /// The session the row shows.
     pub fn id(&self) -> &str {
         self.snapshot.id()
+    }
+
+    pub const fn snapshot(&self) -> &SessionSnapshot {
+        &self.snapshot
+    }
+
+    /// The template the row is drawn from. Carried so that changing the template is a change
+    /// to every row, even where two templates draw the same name.
+    pub const fn layout(&self) -> &RowLayout {
+        &self.layout
+    }
+
+    /// What the part that gives way says, measured and inserted after the rest of the row.
+    pub fn flexible_text(&self) -> Option<&str> {
+        self.flexible_text.as_deref()
+    }
+
+    /// Whether the row offers a `×`, and if it does but cannot work yet, from when it will.
+    pub const fn dismissal(&self) -> RowDismissal {
+        self.dismissal
+    }
+
+    /// Whether the row draws its memory and processor part. Only whether, never the figures:
+    /// those change every few seconds and are restated in place.
+    pub const fn shows_resources(&self) -> bool {
+        self.shows_resources
     }
 }
 
