@@ -64,9 +64,10 @@
 //! much of the log the window and its file keep. `waiting_chats` is the list of chats waiting
 //! for a reply and `project_catalog` the chats the Projects & Recent window lists.
 //! `session_reach` is what a click on a row can do and the app's other decisions about live
-//! sessions outside the engine: the click and the yes that follows it, the sweep, which process
-//! watches a row, which session a live process runs. `supervisor_log` is what the event log says
-//! about the sessions.
+//! sessions outside the engine: the click and the yes that follows it, the way to a session's
+//! tab, the sweep, which process watches a row, which session a live process runs.
+//! `desktop_session_link` is the link a desktop client answers with one of its sessions.
+//! `supervisor_log` is what the event log says about the sessions.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -96,6 +97,7 @@ pub mod agent_install;
 pub mod agents_heard;
 pub mod capture;
 pub mod claude_usage;
+pub mod desktop_session_link;
 pub mod engine;
 pub mod event;
 pub mod event_log;

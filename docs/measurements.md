@@ -237,6 +237,7 @@
 | Claude.app 2.26454.0 | Ссылка Claude.app переключает его окно на сессию — в `~/Library/Logs/Claude/main.log` это `setFocusedSession`. | [session-focus.md, «Десктопные клиенты»](session-focus.md#десктопные-клиенты) |
 | Claude.app 2.26454.0 | Measured on Claude.app 2.26454.0 and ChatGPT.app 26.1002.52244 — `docs/session-focus.md`, «Десктопные клиенты». | `Tests/AgentWatchCoreTests/DesktopSessionLinkTests.swift` |
 | Claude.app 2.26454.0 | Measured on Claude.app 2.26454.0 with Claude Code 2.1.289, on all four such processes. | `Tests/AgentWatchLookupTests/ClaudeRecordRecognitionTests.swift` |
+| Claude.app 2.26454.0 | Measured on Claude.app 2.26454.0 and ! | `native/core/tests/desktop_session_link.rs` |
 
 ## Codex
 
