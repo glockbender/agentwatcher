@@ -1,0 +1,288 @@
+//! The hover card of a widget row, and the words it is made of, decided before anything is drawn.
+//!
+//! Everything the card knows about the session itself is written here: the name or why there is
+//! none, what the session is and how its lamp reads, the model, the place, the time since its
+//! last event, the work, the context, a fault and the wait before the row can be dismissed. Two
+//! kinds of line are handed in ready by the caller, because what they say is asked of the
+//! system: where a click on the row leads and what the session's processes hold in memory.
+//!
+//! Every text here is the Swift app's `WidgetText.swift` and `SessionLamp.swift`, word for word.
+
+use crate::presence::{self, RowDismissal};
+use crate::session::{MonitoringFault, SessionPhase, SessionSnapshot, UserInputRequestKind};
+use crate::time::Moment;
+use crate::usage::AgentUsageLimits;
+use crate::widget_row::{RowLayout, RowPart};
+use crate::widget_text::{
+    activities_text, background_work_text, client_kind_name, compact_elapsed_between,
+    compact_token_count, thread_text, whole,
+};
+use crate::wire::AgentSource;
+
+/// Everything the widget shows, as one value.
+///
+/// One value because the widget redraws when what it shows changes, and that rule can only be
+/// stated over the whole of it. The lamp's colours stay out: a change of scheme rebuilds every
+/// row whatever the sessions did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WidgetState {
+    pub sessions: Vec<SessionSnapshot>,
+    pub usage_limits: Vec<AgentUsageLimits>,
+    /// What the widget says instead of "No active sessions" when nothing can report to it.
+    /// Decided outside: the answer lives in other programs' configuration files. `None` is the
+    /// ordinary case.
+    pub complaint: Option<String>,
+}
+
+/// The agent's name, as the card and the agent's picture say it.
+pub const fn agent_name(source: AgentSource) -> &'static str {
+    match source {
+        AgentSource::Claude => "Claude Code",
+        AgentSource::Codex => "Codex",
+    }
+}
+
+/// The lamp's outline, the half of its look a person cannot change. It is what keeps the dot
+/// from depending on its colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LampShape {
+    /// A session that still speaks.
+    Disc,
+    /// A session that has stopped speaking: no signal, or closed.
+    Ring,
+    /// A turn stopped by a usage limit.
+    Pause,
+}
+
+/// The lamp's outline for a session in `phase`.
+pub const fn lamp_shape(phase: SessionPhase) -> LampShape {
+    match phase {
+        SessionPhase::Disconnected | SessionPhase::SessionClosed => LampShape::Ring,
+        SessionPhase::RateLimited => LampShape::Pause,
+        SessionPhase::Idle
+        | SessionPhase::Planning
+        | SessionPhase::Executing
+        | SessionPhase::WaitingForChildren
+        | SessionPhase::WaitingForUser
+        | SessionPhase::Completed
+        | SessionPhase::Failed
+        | SessionPhase::TerminalClosed => LampShape::Disc,
+    }
+}
+
+/// The lamp in words, since a dot cannot be read aloud. A scheme changes the colour and the
+/// motion, never these words.
+pub fn lamp_word(snapshot: &SessionSnapshot) -> &'static str {
+    match snapshot.phase {
+        SessionPhase::Idle => "idle",
+        SessionPhase::Planning => "planning",
+        SessionPhase::Executing => "working",
+        SessionPhase::WaitingForChildren => "waiting for subtasks",
+        // A wait restored from a file that did not record the kind reads as the commonest one.
+        SessionPhase::WaitingForUser => match snapshot.user_input_request_kind() {
+            Some(UserInputRequestKind::Approval) | None => "approval needed",
+            Some(UserInputRequestKind::Selection) => "choice needed",
+            Some(UserInputRequestKind::Elicitation) => "input needed",
+        },
+        SessionPhase::Completed => "completed",
+        SessionPhase::RateLimited => "limit reached",
+        SessionPhase::Failed => "failed",
+        SessionPhase::TerminalClosed => "terminal closed",
+        SessionPhase::Disconnected => "no signal",
+        SessionPhase::SessionClosed => "session closed",
+    }
+}
+
+/// The card's first line when the session has no name to put there.
+///
+/// Claude's rule is Claude Code's own and moves when it does: a name is asked of a model only
+/// after a prompt of at least ten characters (measured on Claude Code 2.1.284). Codex has no
+/// rule anybody has found, so its line claims none.
+pub fn no_name_text(snapshot: &SessionSnapshot) -> &'static str {
+    if snapshot.discovered_process.is_some() {
+        return "No name yet — found by its process; the name comes with the session's first event";
+    }
+    match snapshot.source() {
+        AgentSource::Claude => {
+            "No name yet — Claude Code names a session after a prompt of 10 or more characters; \
+             /rename names it now"
+        }
+        AgentSource::Codex => "No name yet — Codex has not named this thread",
+    }
+}
+
+/// What a monitoring fault means, in a sentence: what is not known, not which mechanism failed.
+pub const fn monitoring_fault_text(fault: MonitoringFault) -> &'static str {
+    match fault {
+        MonitoringFault::TranscriptNotFound => {
+            "No transcript found for this session — endings hooks miss will not show"
+        }
+        MonitoringFault::TranscriptUnreadable => "This session's transcript could not be read",
+        MonitoringFault::TranscriptResynchronized => {
+            "Skipped ahead in the transcript — some endings were missed"
+        }
+        MonitoringFault::UnexplainedSilence => {
+            "Says it is working, nothing is running, and nothing has been heard"
+        }
+    }
+}
+
+/// The same fault in three words, for a log where one line is one event.
+pub const fn monitoring_fault_summary(fault: MonitoringFault) -> &'static str {
+    match fault {
+        MonitoringFault::TranscriptNotFound => "transcript not found",
+        MonitoringFault::TranscriptUnreadable => "transcript unreadable",
+        MonitoringFault::TranscriptResynchronized => "transcript re-synced",
+        MonitoringFault::UnexplainedSilence => "unexplained silence",
+    }
+}
+
+/// Why the row's `×` is greyed, and when it stops being — said only in that one case. A button
+/// that works needs no sentence, and a row that offers none is a session still at work.
+pub fn dismiss_hint(dismissal: RowDismissal, now: Moment) -> Option<String> {
+    let RowDismissal::NotYet { at } = dismissal else {
+        return None;
+    };
+    Some(format!(
+        "× in {} — the row is kept until then in case the session speaks again",
+        compact_elapsed_between(at, now)
+    ))
+}
+
+/// The transcript-reading interval a person picks, said the way it works: a ceiling on how
+/// often reads happen, not a cadence. Whole seconds are cut, not rounded, as Swift's `Int(_:)`
+/// cuts them.
+pub fn transcript_interval_title(interval_seconds: Option<f64>) -> String {
+    let Some(interval) = interval_seconds else {
+        return "Off".to_owned();
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "Swift's Int(_:) cuts the fraction too; past the range it stops at the end \
+                  where Swift would stop the app"
+    )]
+    let seconds = interval as i64;
+    format!("At most every {seconds} seconds")
+}
+
+/// Whether reading is happening at all, in one of four sentences: off, idle, reading, or reading
+/// with something to report.
+pub fn transcript_reading_summary(
+    interval_seconds: Option<f64>,
+    is_reading: bool,
+    faulted_session_count: usize,
+) -> String {
+    if interval_seconds.is_none() {
+        // What it costs, not just that it is off: no hook reports a call finishing, so with the
+        // reading off the row keeps a finished call until the turn ends.
+        return "Not reading — a finished call stays until the turn ends".to_owned();
+    }
+    if !is_reading {
+        return "Nothing to read — no session is working".to_owned();
+    }
+    match faulted_session_count {
+        0 => "Reading".to_owned(),
+        1 => "Reading · 1 session with a problem".to_owned(),
+        count => format!("Reading · {count} sessions with a problem"),
+    }
+}
+
+/// Everything known about a session, as the lines of its hover card joined by line breaks. A
+/// line the session cannot answer is left out rather than printed empty.
+///
+/// `layout` is the person's template, not the app's: a card built from the app's own would
+/// name a session whose rows have stopped naming it. `focus` is the line about where a click
+/// leads, or `None` when the click does the ordinary thing; `resource_lines` are the card's
+/// lines about memory and CPU, empty when there are none to show. Both are asked of the system,
+/// so the caller hands them in ready.
+pub fn hover_card_text(
+    snapshot: &SessionSnapshot,
+    now: Moment,
+    layout: &RowLayout,
+    focus: Option<&str>,
+    resource_lines: &[String],
+) -> String {
+    let identity = [
+        Some(agent_name(snapshot.source()).to_owned()),
+        // Where the session is read rather than where it runs: a background session on screen
+        // in a terminal says `CLI`, because that terminal is what a click reaches.
+        snapshot
+            .host_kind()
+            .map(|kind| client_kind_name(kind).to_owned()),
+        thread_text(snapshot),
+        Some(lamp_word(snapshot).to_owned()),
+    ];
+    // Present parts are joined even when empty, as Swift's `compactMap` keeps an empty string:
+    // only an absent model or place drops out.
+    let model = joined_present(&[
+        snapshot.model_name.as_deref(),
+        snapshot.reasoning_effort.as_deref(),
+    ]);
+    let place = joined_present(&[
+        snapshot.project_name.as_deref(),
+        snapshot.git_branch.as_deref(),
+    ]);
+    let work = activities_text(snapshot);
+    let left_running = background_work_text(snapshot);
+    let context = snapshot.context_telemetry.map(|telemetry| {
+        let tokens = format!(
+            "{} tokens in context",
+            compact_token_count(telemetry.total_input_tokens)
+        );
+        telemetry.used_percentage.map_or_else(
+            || tokens.clone(),
+            |percentage| format!("{}% of context · {tokens}", whole(percentage)),
+        )
+    });
+    let name = layout.shows(RowPart::Name).then(|| {
+        snapshot
+            .title
+            .as_deref()
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| no_name_text(snapshot))
+            .to_owned()
+    });
+
+    let mut lines: Vec<String> = Vec::new();
+    lines.extend(name);
+    lines.push(
+        identity
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · "),
+    );
+    lines.extend(non_empty_line(model));
+    lines.extend(non_empty_line(place));
+    lines.push(format!(
+        "Last event {} ago",
+        compact_elapsed_between(now, snapshot.last_observed_at)
+    ));
+    lines.extend(non_empty_line(work));
+    lines.extend(non_empty_line(left_running));
+    lines.extend(context);
+    // Below the context, which is also about what the session holds, and above the fault,
+    // which qualifies every line before it.
+    lines.extend(resource_lines.iter().cloned());
+    lines.extend(
+        snapshot
+            .monitoring_fault
+            .map(|fault| monitoring_fault_text(fault).to_owned()),
+    );
+    lines.extend(focus.map(str::to_owned));
+    lines.extend(dismiss_hint(presence::dismissal(snapshot, now), now));
+    lines.join("\n")
+}
+
+fn joined_present(parts: &[Option<&str>]) -> String {
+    parts
+        .iter()
+        .flatten()
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn non_empty_line(line: String) -> Option<String> {
+    (!line.is_empty()).then_some(line)
+}

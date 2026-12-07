@@ -225,22 +225,24 @@ pub enum SessionThreadKind {
     Review,
 }
 
-/// Why the app is not sure it still knows what a session is doing.
-///
-/// A fault never moves a phase. The phase says what the session is doing; the fault says how
-/// much of that is still known rather than remembered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum MonitoringFault {
-    /// Nothing under the agent's transcript root is named after this session.
-    TranscriptNotFound,
-    /// The file was found and could not be read.
-    TranscriptUnreadable,
-    /// More had been appended than a live session can produce between two reads, so the
-    /// reader skipped to the end instead of parsing it. Whatever was in between is gone.
-    TranscriptResynchronized,
-    /// The session claims to be working, nothing is running under it, and neither source has
-    /// said anything for a long time.
-    UnexplainedSilence,
+listed! {
+    /// Why the app is not sure it still knows what a session is doing.
+    ///
+    /// A fault never moves a phase. The phase says what the session is doing; the fault says
+    /// how much of that is still known rather than remembered.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum MonitoringFault {
+        /// Nothing under the agent's transcript root is named after this session.
+        TranscriptNotFound,
+        /// The file was found and could not be read.
+        TranscriptUnreadable,
+        /// More had been appended than a live session can produce between two reads, so the
+        /// reader skipped to the end instead of parsing it. Whatever was in between is gone.
+        TranscriptResynchronized,
+        /// The session claims to be working, nothing is running under it, and neither source
+        /// has said anything for a long time.
+        UnexplainedSilence,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

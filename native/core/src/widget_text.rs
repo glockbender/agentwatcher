@@ -2,9 +2,8 @@
 //!
 //! The row's own texts: its name, the text of each part, the counters and what each counts,
 //! the context and the timer. And the two lines the hover card spends on the work a session is
-//! waiting on and the work it left running. The rest of the card — the lamp's word, where a
-//! click goes, the figures of memory and CPU — and the usage line with its system-formatted
-//! times are not here yet (`docs/rust-core-widget.md`).
+//! waiting on and the work it left running; the card itself is `widget_card`. The usage line
+//! with its system-formatted times is not here yet (`docs/rust-core-widget.md`).
 //!
 //! Every text here is the Swift app's `WidgetText.swift`, word for word: a row on one system and
 //! a row on the other must not say one fact two ways.
@@ -301,7 +300,7 @@ pub fn compact_elapsed_between(later: Moment, earlier: Moment) -> String {
     compact_elapsed(seconds)
 }
 
-fn compact_token_count(value: i64) -> String {
+pub(crate) fn compact_token_count(value: i64) -> String {
     if value >= 1_000 {
         format!("{}k", value / 1_000)
     } else {
@@ -311,7 +310,7 @@ fn compact_token_count(value: i64) -> String {
 
 /// A number rounded half away from zero to a whole one, as Swift's `Int(x.rounded())` gives it
 /// for every number it accepts. No number is 0; one past the range stops at its end.
-fn whole(value: f64) -> i64 {
+pub(crate) fn whole(value: f64) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a number past the range of the count stops at its end, and no number is 0"

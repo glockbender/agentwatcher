@@ -38,7 +38,8 @@
 //! agent's configuration and what it reads back out of it, and `git_hook_profile` where Git
 //! protection's hook goes in an agent's profile. `widget_row` is the template the widget's row
 //! is drawn from, as the settings file keeps it, one row's model and what a new set of rows
-//! changes in the list; `widget_text` is what a row says. What is not here yet:
+//! changes in the list; `widget_text` is what a row says, and `widget_card` what its hover card
+//! says and everything the widget shows as one value. What is not here yet:
 //! `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
@@ -94,6 +95,7 @@ pub mod transcript;
 pub mod transcript_locator;
 pub mod transcript_reader;
 pub mod usage;
+pub mod widget_card;
 pub mod widget_row;
 pub mod widget_text;
 pub mod wire;

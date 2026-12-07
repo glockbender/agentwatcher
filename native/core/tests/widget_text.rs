@@ -2,14 +2,14 @@
 //!
 //! The cases named as in Swift are `RowPartTextTests`, the row's half of `HUDStatusTextTests`
 //! and `BackgroundWorkRowTests`, and one case of `DiscoveredProcessRowTests`. Where a Swift case
-//! asks the whole hover card whether it holds a line, the case here asks for that line itself:
-//! the card is put together from these lines and is not ported yet. The cases after them exist
-//! only here.
+//! asks the whole hover card whether it holds a text, the case here asks whether the card holds
+//! it as a whole line. The cases after them exist only here.
 
 mod support;
 
 use std::collections::BTreeMap;
 
+use agent_watch_core::widget_card::hover_card_text;
 use agent_watch_core::widget_row::{ContextStyle, ModelStyle, NameStyle};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_text::{
@@ -66,6 +66,14 @@ fn with_model_style(style: ModelStyle) -> RowLayout {
         model_style: Some(style),
         ..RowLayoutChange::default()
     })
+}
+
+/// The lines of the hover card under the standard template, as the Swift cases draw it.
+fn card_lines(snapshot: &SessionSnapshot) -> Vec<String> {
+    hover_card_text(snapshot, start(), &RowLayout::standard(), None, &[])
+        .lines()
+        .map(str::to_owned)
+        .collect()
 }
 
 fn without_the_name() -> RowLayout {
@@ -445,9 +453,10 @@ fn the_card_names_what_is_still_running() {
         BackgroundWorkKind::Monitor,
     ]);
 
-    assert_eq!(
-        background_work_text(&completed),
-        "still running in the background: 2 shell commands · 1 monitor"
+    assert!(
+        card_lines(&completed)
+            .contains(&"still running in the background: 2 shell commands · 1 monitor".to_owned()),
+        "the card explains the counter the row has room only to number"
     );
 }
 
@@ -456,15 +465,12 @@ fn the_card_never_says_the_turn_is_waiting_on_work_it_walked_away_from() {
     let mut completed = claude(SessionPhase::Completed);
     completed.background_work = Some(vec![BackgroundWorkKind::Shell]);
 
-    assert_eq!(
-        activities_text(&completed),
-        "",
+    let card = card_lines(&completed);
+    assert!(
+        !card.iter().any(|line| line.contains("waiting on")),
         "the turn ended, so it waits on nothing"
     );
-    assert_eq!(
-        background_work_text(&completed),
-        "still running in the background: 1 shell command"
-    );
+    assert!(card.contains(&"still running in the background: 1 shell command".to_owned()));
 }
 
 #[test]
@@ -472,10 +478,7 @@ fn a_row_with_no_list_still_names_the_background_call_it_saw() {
     let mut waiting = claude(SessionPhase::WaitingForChildren);
     waiting.activities = vec![background_call("call")];
 
-    assert_eq!(
-        background_work_text(&waiting),
-        "still running in the background: 1 task"
-    );
+    assert!(card_lines(&waiting).contains(&"still running in the background: 1 task".to_owned()));
 }
 
 #[test]
@@ -497,10 +500,13 @@ fn a_subagent_is_not_drawn_twice_because_it_is_in_both_lists() {
         [ActivityKind::Subagent, ActivityKind::BackgroundTask]
     );
     assert_eq!(numbers(&counts), [1, 1], "the agent once, the command once");
-    assert_eq!(activities_text(&waiting), "waiting on 1 subagent");
-    assert_eq!(
-        background_work_text(&waiting),
-        "still running in the background: 1 shell command",
+    let card = card_lines(&waiting);
+    assert!(card.contains(&"waiting on 1 subagent".to_owned()));
+    assert!(card.contains(&"still running in the background: 1 shell command".to_owned()));
+    assert!(
+        !card
+            .iter()
+            .any(|line| line.contains("background: 1 subagent")),
         "said once, by the line that has a symbol"
     );
 }
@@ -511,7 +517,11 @@ fn a_row_with_nothing_running_says_nothing_about_it() {
     completed.background_work = Some(Vec::new());
 
     assert!(activity_counts(&completed).is_empty());
-    assert_eq!(background_work_text(&completed), "");
+    assert!(
+        !card_lines(&completed)
+            .iter()
+            .any(|line| line.contains("in the background"))
+    );
 }
 
 fn hook(
@@ -552,9 +562,8 @@ fn a_background_command_is_counted_while_the_turn_that_started_it_runs_on() {
         kinds(&activity_counts(&working)),
         [ActivityKind::BackgroundTask]
     );
-    assert_eq!(
-        background_work_text(&working),
-        "still running in the background: 1 task",
+    assert!(
+        card_lines(&working).contains(&"still running in the background: 1 task".to_owned()),
         "the card said nothing about the command the turn had just started"
     );
 }
@@ -576,9 +585,9 @@ fn the_stop_that_ends_the_turn_names_the_command_it_left_running() {
         [1],
         "one command, counted once"
     );
-    assert_eq!(
-        background_work_text(&completed),
-        "still running in the background: 1 shell command"
+    assert!(
+        card_lines(&completed)
+            .contains(&"still running in the background: 1 shell command".to_owned())
     );
 }
 
