@@ -79,6 +79,11 @@
 //! read of one found; `transcript_watcher` keeps the watches, hands out the reads and says
 //! when the next one is due.
 //!
+//! Where windows stand: `geometry` is the points, sizes and rectangles the rules take,
+//! `widget_frame` where the widget opens, which edge a press resizes and what the settings file
+//! keeps of its frame, where the hover card opens and how many rows the scroll hides, and
+//! `waiting_beacon` on which screens the beacon stands, where, and what its count says.
+//!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
@@ -114,6 +119,7 @@ pub mod event;
 pub mod event_log;
 mod foreign_json;
 pub mod freshness;
+pub mod geometry;
 pub mod git_hook_profile;
 pub mod history;
 pub mod history_store;
@@ -158,8 +164,10 @@ pub mod transcript_watch;
 pub mod transcript_watcher;
 pub mod usage;
 pub mod usage_profiles;
+pub mod waiting_beacon;
 pub mod waiting_chats;
 pub mod widget_card;
+pub mod widget_frame;
 pub mod widget_row;
 pub mod widget_row_parts;
 pub mod widget_settings;
