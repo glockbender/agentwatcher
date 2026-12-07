@@ -55,6 +55,11 @@
 //! the settings window does with a theme — which look an edit goes into, which fields apply, the
 //! notes.
 //!
+//! `tooling_page` is the Tooling page as data — each agent's rows of hooks and their presses —
+//! and where its setup guide stands; `tooling_text` the words it says, and the one sentence the
+//! empty widget may say about hooks. `agents_heard` is the file that says whether hooks in each
+//! of an agent's folders have ever delivered anything.
+//!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
@@ -80,6 +85,7 @@
 
 pub mod agent_folders;
 pub mod agent_install;
+pub mod agents_heard;
 pub mod capture;
 pub mod claude_usage;
 pub mod engine;
@@ -114,6 +120,8 @@ pub mod theme_editor;
 pub mod theme_look;
 pub mod theme_store;
 pub mod time;
+pub mod tooling_page;
+pub mod tooling_text;
 pub mod transcript;
 pub mod transcript_locator;
 pub mod transcript_reader;
