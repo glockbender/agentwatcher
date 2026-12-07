@@ -1,0 +1,85 @@
+//! The settings file as a table: what its bytes read as, the four kinds of value a setting is
+//! read as, and the two ways a set of values goes into it at once.
+//!
+//! The file is a flat JSON object of plain values, one key per setting — the Swift app's
+//! `PreferenceFile`. Where it lies, reading and writing its bytes, and keeping aside a file that
+//! could not be read are the caller's. What each key means is the module of its subject:
+//! `widget_row` for the row's template.
+
+use std::collections::BTreeMap;
+
+use crate::json::JsonValue;
+
+/// The values a settings file holds, or `None` when its bytes are not a settings file: not
+/// JSON, or JSON that is not one object. Such a file is somebody's, and is kept rather than
+/// written over; a missing file is no file at all, and is the caller's to tell apart.
+///
+/// A key written twice keeps its first value, as every JSON the Swift app decodes does.
+pub fn read_settings(bytes: &[u8]) -> Option<BTreeMap<String, JsonValue>> {
+    match serde_json::from_slice::<JsonValue>(bytes).ok()? {
+        JsonValue::Object(values) => Some(values),
+        _ => None,
+    }
+}
+
+/// The text under `key`, or nothing when the key holds anything else.
+pub fn string<'a>(settings: &'a BTreeMap<String, JsonValue>, key: &str) -> Option<&'a str> {
+    settings.get(key).and_then(JsonValue::as_str)
+}
+
+/// The number under `key`. A value keeps its kind rather than its shape: `false` is not `0`,
+/// and `"1"` is not `1`.
+pub fn number(settings: &BTreeMap<String, JsonValue>, key: &str) -> Option<f64> {
+    match settings.get(key) {
+        Some(JsonValue::Number(number)) => Some(*number),
+        _ => None,
+    }
+}
+
+/// The flag under `key`: `true` or `false` written as such, never a number.
+pub fn flag(settings: &BTreeMap<String, JsonValue>, key: &str) -> Option<bool> {
+    match settings.get(key) {
+        Some(JsonValue::Bool(flag)) => Some(*flag),
+        _ => None,
+    }
+}
+
+/// The words in a list, or nothing when the key holds no list. Whatever else a hand-edited list
+/// holds is skipped, and its words are still read; a single word is not a list of one.
+pub fn strings<'a>(settings: &'a BTreeMap<String, JsonValue>, key: &str) -> Option<Vec<&'a str>> {
+    match settings.get(key) {
+        Some(JsonValue::Array(values)) => {
+            Some(values.iter().filter_map(JsonValue::as_str).collect())
+        }
+        _ => None,
+    }
+}
+
+/// Puts in every default the settings do not already have, and says whether that changed
+/// anything — whether the file has to be written.
+///
+/// Called at every launch, which is what makes the file complete: a fresh install gets the
+/// whole configuration written out, and a version that adds a setting fills in that one key
+/// without touching anything a person has chosen — even a value set back to the default.
+pub fn seed(
+    settings: &mut BTreeMap<String, JsonValue>,
+    defaults: &BTreeMap<String, JsonValue>,
+) -> bool {
+    let mut changed = false;
+    for (key, value) in defaults {
+        if !settings.contains_key(key) {
+            settings.insert(key.clone(), value.clone());
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Puts these values in whatever is there now, in one write. For a reset.
+pub fn replace(settings: &mut BTreeMap<String, JsonValue>, values: &BTreeMap<String, JsonValue>) {
+    settings.extend(
+        values
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
+}

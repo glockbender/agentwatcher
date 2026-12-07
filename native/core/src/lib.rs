@@ -36,13 +36,16 @@
 //! working copies from what Git answered: which belong to whom, what speaks against touching
 //! them, and which folder a chat works in. `agent_install` is what the app writes into each
 //! agent's configuration and what it reads back out of it, and `git_hook_profile` where Git
-//! protection's hook goes in an agent's profile. `widget_row` is the template the widget's row
-//! is drawn from, as the settings file keeps it, one row's model and what a new set of rows
-//! changes in the list; `widget_row_parts` what the row puts on screen; `widget_text` is what a
-//! row says, and `widget_card` what its hover card says, when it opens, and the decisions of the
-//! list the rows stand in. `menu` is what the status menu says and
-//! `menu_icon` what its icon decides before it draws. What is not here yet:
-//! `docs/rust-core-plan.md`.
+//! protection's hook goes in an agent's profile.
+//!
+//! `settings_file` reads the settings file as a table of values. `widget_row` is the template
+//! the widget's row is drawn from, as the settings file keeps it, one row's model and what a
+//! new set of rows changes in the list; `widget_row_parts` what the row puts on screen;
+//! `widget_text` is what a row says, and `widget_card` what its hover card says, when it opens,
+//! and the decisions of the list the rows stand in. `menu` is what the status menu says and
+//! `menu_icon` what its icon decides before it draws.
+//!
+//! What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
 // nothing in the library may be able to, nor to put words into a terminal. Nor may anything
@@ -91,6 +94,7 @@ pub mod resource_figures;
 pub mod resource_history;
 pub mod resources;
 pub mod session;
+pub mod settings_file;
 pub mod silence;
 mod spelling;
 pub mod text;

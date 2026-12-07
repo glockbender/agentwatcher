@@ -15,6 +15,7 @@ use crate::resource_attribution::root_process_ids;
 use crate::resource_figures::ResourceFigure;
 use crate::resources::{ResourceReport, SessionResources};
 use crate::session::{ActivityKind, SessionPhase, SessionSnapshot};
+use crate::settings_file;
 use crate::spelling::spelled;
 use crate::time::Moment;
 use crate::widget_text::row_part_text;
@@ -298,7 +299,7 @@ pub mod row_layout_key {
 /// still gives a widget. Only the comma-separated pieces of the order and of the counter kinds
 /// are trimmed; every other value is matched as written. A value of another type is no value.
 pub fn row_layout_from_settings(settings: &BTreeMap<String, JsonValue>) -> RowLayout {
-    let string = |key: &str| settings.get(key).and_then(JsonValue::as_str);
+    let string = |key: &str| settings_file::string(settings, key);
     let Some(spelled) = string(row_layout_key::PARTS) else {
         return RowLayout::standard();
     };
@@ -327,10 +328,7 @@ pub fn row_layout_from_settings(settings: &BTreeMap<String, JsonValue>) -> RowLa
         string(row_layout_key::RESOURCE_STYLE)
             .and_then(ResourceStyle::named)
             .unwrap_or(ResourceStyle::Memory),
-        matches!(
-            settings.get(row_layout_key::RESERVES_DISMISS_COLUMN),
-            Some(JsonValue::Bool(true))
-        ),
+        settings_file::flag(settings, row_layout_key::RESERVES_DISMISS_COLUMN) == Some(true),
     )
 }
 
