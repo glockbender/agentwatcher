@@ -39,7 +39,8 @@
 //! protection's hook goes in an agent's profile.
 //!
 //! `settings_file` reads the settings file as a table of values, and `widget_settings` says
-//! what the keys of the widget, the menu, the resources and the update check in it mean.
+//! what the keys of the widget, the menu, the resources and the update check in it mean;
+//! `settings_window` is what the settings window's Rows and Order pages say and decide.
 //! `widget_row` is the template the widget's row is drawn from, as the settings file keeps it,
 //! one row's model and what a new set of rows changes in the list; `widget_row_parts` what the
 //! row puts on screen;
@@ -97,6 +98,7 @@ pub mod resource_history;
 pub mod resources;
 pub mod session;
 pub mod settings_file;
+pub mod settings_window;
 pub mod silence;
 mod spelling;
 pub mod text;
