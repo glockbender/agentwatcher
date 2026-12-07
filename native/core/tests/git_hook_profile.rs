@@ -357,6 +357,26 @@ fn status_stops_at_the_first_customized_group() {
         ),
         Ok(GitHookEdit::Leave(GitHookState::NeedsRepair))
     );
+    // The list itself is read whole first: an item that is no group at all is refused before
+    // the customized group in front of it can answer.
+    let not_a_group = profile.replace(r#"{"hooks":7}"#, "1");
+    for action in [
+        GitHookAction::Status,
+        GitHookAction::Install,
+        GitHookAction::Remove,
+    ] {
+        assert_eq!(
+            edit_git_hook(
+                Some(not_a_group.as_bytes()),
+                action,
+                AgentSource::Claude,
+                HOOK,
+                ours
+            ),
+            Err(GitHookRefusal::Invalid),
+            "{action:?}"
+        );
+    }
     assert_eq!(
         edit_git_hook(
             Some(profile.as_bytes()),

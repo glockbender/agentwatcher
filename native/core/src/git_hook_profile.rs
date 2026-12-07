@@ -124,8 +124,9 @@ pub fn edit_git_hook(
     };
     let old: Vec<Value> = match events.get("PreToolUse") {
         None => Vec::new(),
-        // A group that is not an object has no list under `hooks`: the loop below refuses it.
-        Some(Value::Array(groups)) => groups.clone(),
+        // Read whole before any group is looked at, as the Swift cast reads it: a list with
+        // anything but objects in it is refused even when a group before that would answer.
+        Some(Value::Array(groups)) if groups.iter().all(Value::is_object) => groups.clone(),
         Some(_) => return Err(GitHookRefusal::Invalid),
     };
     let owned = owned_group(command);
