@@ -3,10 +3,10 @@
 //! Nothing here decides anything. `reducer` says what an event does to a snapshot; this file
 //! says what a snapshot is and which questions it answers about itself.
 //!
-//! A snapshot is not yet written to a file or read from one by this crate: the Swift app keeps
-//! its own copy in its session memory, and the form it is kept in there is that app's. The
-//! optional fields below are optional for that file's sake — a missing key has to read as
-//! "not said" — and stay optional here so that the two copies compare a snapshot alike.
+//! The file a snapshot is kept in between launches is `memory_files`'s, in the form the Swift
+//! app writes it. The optional fields below are optional for that file's sake — a missing key
+//! has to read as "not said" — and the fields only this crate sets are `pub(crate)` so that the
+//! file can put back what it held.
 
 use std::collections::BTreeMap;
 
@@ -254,17 +254,17 @@ pub struct SessionSnapshot {
     pub mode: SessionMode,
     pub phase: SessionPhase,
     /// The row's own summary of `awaited_dialogs`. The two change only together.
-    user_input_request_kind: Option<UserInputRequestKind>,
+    pub(crate) user_input_request_kind: Option<UserInputRequestKind>,
     /// Every question still unanswered, oldest first. `None` and empty say the same thing:
     /// nobody is being waited for.
-    awaited_dialogs: Option<Vec<AwaitedDialog>>,
+    pub(crate) awaited_dialogs: Option<Vec<AwaitedDialog>>,
     /// Desktop Codex can keep working after asking a question. Only the question's identity
     /// and the moment it was asked are kept.
-    pending_codex_questions: Option<BTreeMap<String, Moment>>,
+    pub(crate) pending_codex_questions: Option<BTreeMap<String, Moment>>,
     /// Questions asked up to here are ignored, even if the transcript brings them late.
-    codex_questions_cleared_at: Option<Moment>,
+    pub(crate) codex_questions_cleared_at: Option<Moment>,
     /// Ordinary messages and questions can share a timestamp; the transcript orders those.
-    codex_text_submitted_at: Option<Moment>,
+    pub(crate) codex_text_submitted_at: Option<Moment>,
     /// The foreground turn's limit survives a child's dialog temporarily taking the row.
     /// Cleared by foreground resumption, another ending, or loss of the observed state.
     pub rate_limit_reached_at: Option<Moment>,

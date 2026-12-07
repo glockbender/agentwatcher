@@ -31,8 +31,8 @@
 //! `resource_figures` is how the result is shown and `resource_history` what is kept of a
 //! session after it closes.
 //!
-//! What is not here yet, the form a row is kept in between launches included:
-//! `docs/rust-core-plan.md`.
+//! `memory_files` writes and reads the two files the app keeps between launches, in the form
+//! the Swift app gives them. What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
 // nothing in the library may be able to, nor to put words into a terminal. Nor may anything
@@ -65,6 +65,7 @@ pub mod freshness;
 pub mod history;
 pub mod hook_event;
 pub mod json;
+pub mod memory_files;
 pub mod ordering;
 pub mod presence;
 pub mod process;

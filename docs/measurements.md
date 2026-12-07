@@ -388,6 +388,7 @@
 | 27.2 | Второе ревью нашло ещё две. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | 27.2 | Два правила сравнивают слова без учёта регистра там, где регистр важен, и `main` в этих командах отказывает, а `70dbb3e` их пропускает у обоих клиентов. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | 27.2 | Разбор сравнивал имя команды с `git` точно, а файловая система macOS по умолчанию не различает регистр: `GIT push --force`, `Git push origin main` и `/usr/bin/GIT push --force` запускали Git и проходили мимо обработчика у обоих клиентов. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
+| 27.2 | Третье ревью нашло общую причину: точным считалось только имя Git, а слово, которое запускает команду с ним, по-прежнему сравнивалось без регистра. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
 | 27.2 | Measured on macOS 27.2: one scan in 25 on a busy machine, more while tests start and stop processes. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Measured on macOS 27.2: in that mode a timer made by `scheduledTimer` fired 0 times in 0.6 s, a common one 6. | `Tests/AgentWatchAppTests/ResourceMonitorTests.swift` |
@@ -399,6 +400,7 @@
 | 27.2 | Measured on macOS 27.2: the Swift app's parser passes over a byte order mark, keeps the first value of a key written twice at any depth, and reads a value nested 512 levels deep. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/json.rs` |
 | 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/json.rs` |
+| 27.2 | (measured on macOS 27.2 for the request, see `json`); ! | `native/core/src/memory_files.rs` |
 | 27.2 | A fraction of eleven digits or more is cut here like any other, and comes out of that formatter as another number altogether, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Nor is a moment outside what a `Moment` holds — the years 1678 to 2261 whole — where the Swift app still has a date, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | That formatter forgives more still, measured on macOS 27.2, and none of it is read here: space inside the date or after the `T`, `/` and `.` between the numbers, a zone by name (`GMT`, `UTC`), digits that are not ASCII's. | `native/core/src/transcript_reader.rs` |
