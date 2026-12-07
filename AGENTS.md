@@ -103,8 +103,11 @@ the tests of all five.
   document checks.
 
 `native/shell-probe/` is not one of them: it holds the two packages of probe 5.1, `win32` and
-`slint`, each with its own `Cargo.lock`. They build on Windows only and stay out of the gates and
-`task test`; `docs/windows-shell-probe.md` says how to build and check them.
+`slint`, each with its own `Cargo.lock`; `docs/windows-shell-probe.md` says how to build and check
+them. `task test`, `task lint-rust` and the Windows job of `.github/workflows/verify.yml` name
+their packages one by one, and the probe is in none of them on purpose: it is not shipped, it
+builds on Windows only, and its Slint package alone pulls 241 crates and a 1.4 GB build. Format
+it by hand when you change it.
 
 `core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
 documents and measures sentences. The rest of `devtool` is Unix only: on Windows such a command
