@@ -2,17 +2,18 @@
 //!
 //! Everything the card knows about the session itself is written here: the name or why there is
 //! none, what the session is and how its lamp reads, the model, the place, the time since its
-//! last event, the work, the context, a fault and the wait before the row can be dismissed. Two
-//! kinds of line are handed in ready by the caller, because what they say is asked of the
-//! system: where a click on the row leads and what the session's processes hold in memory.
+//! last event, the work, the context, memory and processor, a fault and the wait before the row
+//! can be dismissed. The line about where a click on the row leads is handed in ready by the
+//! caller, because it is asked of the system.
 //!
 //! Every text here is the Swift app's `WidgetText.swift` and `SessionLamp.swift`, word for word.
 
 use crate::presence::{self, RowDismissal};
+use crate::resource_figures::format;
 use crate::session::{MonitoringFault, SessionPhase, SessionSnapshot, UserInputRequestKind};
 use crate::time::Moment;
 use crate::usage::AgentUsageLimits;
-use crate::widget_row::{RowLayout, RowPart};
+use crate::widget_row::{CardResources, RowLayout, RowPart};
 use crate::widget_text::{
     activities_text, background_work_text, client_kind_name, compact_elapsed_between,
     compact_token_count, thread_text, whole,
@@ -192,15 +193,15 @@ pub fn transcript_reading_summary(
 ///
 /// `layout` is the person's template, not the app's: a card built from the app's own would
 /// name a session whose rows have stopped naming it. `focus` is the line about where a click
-/// leads, or `None` when the click does the ordinary thing; `resource_lines` are the card's
-/// lines about memory and CPU, empty when there are none to show. Both are asked of the system,
-/// so the caller hands them in ready.
+/// leads, or `None` when the click does the ordinary thing: that is asked of the system, so the
+/// caller hands it in ready. `resources` is `None` when the card says nothing of memory and
+/// processor (`WidgetResources::card`).
 pub fn hover_card_text(
     snapshot: &SessionSnapshot,
     now: Moment,
     layout: &RowLayout,
     focus: Option<&str>,
-    resource_lines: &[String],
+    resources: Option<&CardResources>,
 ) -> String {
     let identity = [
         Some(agent_name(snapshot.source()).to_owned()),
@@ -263,7 +264,7 @@ pub fn hover_card_text(
     lines.extend(context);
     // Below the context, which is also about what the session holds, and above the fault,
     // which qualifies every line before it.
-    lines.extend(resource_lines.iter().cloned());
+    lines.extend(resources.map(resource_card_lines).unwrap_or_default());
     lines.extend(
         snapshot
             .monitoring_fault
@@ -272,6 +273,54 @@ pub fn hover_card_text(
     lines.extend(focus.map(str::to_owned));
     lines.extend(dismiss_hint(presence::dismissal(snapshot, now), now));
     lines.join("\n")
+}
+
+/// What the card says about memory and processor: the session's total, then the parts that hold
+/// the most of it — `plata-mcp 238 MB · agent 237 MB · commands 6 MB`. The memory in RAM is the
+/// resident figure, beside the footprint the row shows (ADR-0024).
+///
+/// A Codex thread in `ChatGPT.app` owns only its commands — the agent is the app's shared
+/// process — and its lines say so rather than read like a light session. Each qualifier stands
+/// on a line of its own, so no line is wider than the card at its widest figures.
+pub fn resource_card_lines(resources: &CardResources) -> Vec<String> {
+    let CardResources::Measured { session, source } = resources else {
+        return vec!["Memory and CPU: not read yet".to_owned()];
+    };
+    let processor = session
+        .cpu_load
+        .map(|load| format!("CPU {}", format::percent(load)));
+    if !session.has_agent_process() {
+        let memory = format!("memory {}", format::memory(session.total.footprint));
+        let figures = joined(std::iter::once(memory).chain(processor));
+        return vec![
+            format!("Commands only: {figures}"),
+            "The agent itself runs inside the app".to_owned(),
+        ];
+    }
+    let memory = format!(
+        "Memory {} ({} in RAM)",
+        format::memory(session.total.footprint),
+        format::memory(session.total.resident)
+    );
+    let total = joined(std::iter::once(memory).chain(processor));
+    let heaviest = session.heaviest_parts(3);
+    // One part is the total again.
+    let parts = (heaviest.len() > 1).then(|| {
+        joined(heaviest.into_iter().map(|(part, usage)| {
+            format!("{} {}", format::name(part), format::memory(usage.footprint))
+        }))
+    });
+    // Claude's subagents run inside the agent's own process, so its figure holds theirs.
+    let subagents = (*source == AgentSource::Claude)
+        .then(|| "Subagents run inside the agent and count with it".to_owned());
+    std::iter::once(total)
+        .chain(parts)
+        .chain(subagents)
+        .collect()
+}
+
+fn joined(parts: impl Iterator<Item = String>) -> String {
+    parts.collect::<Vec<_>>().join(" · ")
 }
 
 fn joined_present(parts: &[Option<&str>]) -> String {

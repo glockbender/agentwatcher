@@ -70,7 +70,7 @@ fn with_model_style(style: ModelStyle) -> RowLayout {
 
 /// The lines of the hover card under the standard template, as the Swift cases draw it.
 fn card_lines(snapshot: &SessionSnapshot) -> Vec<String> {
-    hover_card_text(snapshot, start(), &RowLayout::standard(), None, &[])
+    hover_card_text(snapshot, start(), &RowLayout::standard(), None, None)
         .lines()
         .map(str::to_owned)
         .collect()

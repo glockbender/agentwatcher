@@ -8,21 +8,32 @@
 
 mod support;
 
+use std::collections::BTreeMap;
+
 use agent_watch_core::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER};
 use agent_watch_core::widget_card::{
     LampShape, WidgetState, agent_name, dismiss_hint, hover_card_text, lamp_shape, lamp_word,
     monitoring_fault_summary, monitoring_fault_text, no_name_text, transcript_interval_title,
     transcript_reading_summary,
 };
-use agent_watch_core::widget_row::{NameStyle, RowLayout, RowLayoutChange, RowPart};
+use agent_watch_core::widget_row::{CardResources, NameStyle, RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_text::thread_text;
 use agent_watch_core::{
     ActivityKind, AgentSource, AwaitedDialog, BackgroundWorkKind, DiscoveredAgentProcess, Moment,
-    MonitoringFault, RowDismissal, SessionActivity, SessionClientKind, SessionContextTelemetry,
-    SessionFreshness, SessionMode, SessionPhase, SessionSnapshot, SessionThreadKind,
-    UserInputRequestKind,
+    MonitoringFault, ResourcePart, ResourceUsage, RowDismissal, SessionActivity, SessionClientKind,
+    SessionContextTelemetry, SessionFreshness, SessionMode, SessionPhase, SessionResources,
+    SessionSnapshot, SessionThreadKind, UserInputRequestKind,
 };
 use support::{moment, seconds, session};
+
+const MEGABYTE: u64 = 1 << 20;
+
+fn footprint(megabytes: u64) -> ResourceUsage {
+    ResourceUsage {
+        footprint: megabytes * MEGABYTE,
+        ..ResourceUsage::ZERO
+    }
+}
 
 const LONG_NAME: &str = "AGENTS.md integration into CLAUDE.md and the widget layout";
 
@@ -76,7 +87,7 @@ fn waiting_for(kind: Option<UserInputRequestKind>) -> SessionSnapshot {
 }
 
 fn card(session: &SessionSnapshot, at: Moment, layout: &RowLayout) -> String {
-    hover_card_text(session, at, layout, None, &[])
+    hover_card_text(session, at, layout, None, None)
 }
 
 fn standard_card(session: &SessionSnapshot) -> String {
@@ -465,14 +476,29 @@ fn the_card_reads_line_by_line_in_swifts_order() {
     )];
     session.background_work = Some(vec![BackgroundWorkKind::Monitor]);
     session.context_telemetry = Some(telemetry(85_000, Some(42.5)));
-    let resources = ["Memory 1 GB".to_owned(), "agent 1 GB".to_owned()];
+    let resources = CardResources::Measured {
+        session: SessionResources {
+            parts: BTreeMap::from([
+                (ResourcePart::Agent, footprint(237)),
+                (ResourcePart::Helper("plata-mcp".to_owned()), footprint(238)),
+            ]),
+            total: ResourceUsage {
+                footprint: 482 * MEGABYTE,
+                resident: 300 * MEGABYTE,
+                ..ResourceUsage::ZERO
+            },
+            cpu_load: Some(0.25),
+            ..SessionResources::new("claude:session-0")
+        },
+        source: AgentSource::Claude,
+    };
 
     let text = hover_card_text(
         &session,
         moment(3_000).after(seconds(90)),
         &RowLayout::standard(),
         Some("No window to bring forward"),
-        &resources,
+        Some(&resources),
     );
 
     assert_eq!(
@@ -486,8 +512,9 @@ fn the_card_reads_line_by_line_in_swifts_order() {
             "waiting on 1 shell command",
             "still running in the background: 1 monitor",
             "43% of context · 85k tokens in context",
-            "Memory 1 GB",
-            "agent 1 GB",
+            "Memory 482 MB (300 MB in RAM) · CPU 25%",
+            "plata-mcp 238 MB · agent 237 MB",
+            "Subagents run inside the agent and count with it",
             "No window to bring forward",
             "× in 28m — the row is kept until then in case the session speaks again",
         ]
@@ -524,14 +551,14 @@ fn a_background_session_on_screen_in_a_terminal_is_named_after_the_terminal() {
 fn a_fault_stands_after_the_session_and_before_the_click() {
     let mut faulted = snapshot();
     faulted.monitoring_fault = Some(MonitoringFault::UnexplainedSilence);
-    let resources = ["Memory and CPU: not read yet".to_owned()];
+    let resources = CardResources::NotRead;
 
     let text = hover_card_text(
         &faulted,
         now(),
         &RowLayout::standard(),
         Some("No window to bring forward"),
-        &resources,
+        Some(&resources),
     );
     let lines: Vec<&str> = text.lines().collect();
 

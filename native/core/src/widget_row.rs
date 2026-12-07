@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::json::JsonValue;
 use crate::presence::{self, RowDismissal};
 use crate::resource_attribution::root_process_ids;
+use crate::resource_figures::ResourceFigure;
+use crate::resources::{ResourceReport, SessionResources};
 use crate::session::{ActivityKind, SessionPhase, SessionSnapshot};
 use crate::spelling::spelled;
 use crate::time::Moment;
@@ -488,6 +490,70 @@ pub fn is_app_thread(snapshot: &SessionSnapshot) -> bool {
     snapshot.source() == AgentSource::Codex
         && snapshot.client_kind == Some(SessionClientKind::Desktop)
         && root_process_ids(snapshot).is_empty()
+}
+
+/// What the widget has to say about memory and processor: nothing while watching is off, and no
+/// figures until a reading names the session.
+///
+/// Read at every rebuild and never kept in a row's model: a figure changes every few seconds,
+/// and a model that changed with it would rebuild every row that often.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WidgetResources {
+    pub is_watching: bool,
+    /// Whether the hover card speaks of memory and processor at all.
+    pub shows_in_card: bool,
+    /// The latest reading, if one has been taken since watching began.
+    pub report: Option<ResourceReport>,
+}
+
+impl WidgetResources {
+    /// The session's total, while watching is on and a reading has it. A thread in
+    /// `ChatGPT.app` that a reading does not hold has no command running, which is nothing
+    /// rather than unknown.
+    pub fn figure(&self, snapshot: &SessionSnapshot) -> Option<ResourceFigure> {
+        if !self.is_watching {
+            return None;
+        }
+        let report = self.report.as_ref()?;
+        if let Some(session) = report.sessions.get(snapshot.id()) {
+            return Some(session.figure());
+        }
+        is_app_thread(snapshot).then_some(ResourceFigure {
+            footprint: 0,
+            cpu_load: None,
+        })
+    }
+
+    /// What the session's hover card says, or `None` for nothing: watching or the card's switch
+    /// is off, or the session has no process to measure.
+    pub fn card(&self, snapshot: &SessionSnapshot) -> Option<CardResources> {
+        if !(self.is_watching && self.shows_in_card && can_measure_resources(snapshot)) {
+            return None;
+        }
+        let Some(report) = &self.report else {
+            return Some(CardResources::NotRead);
+        };
+        let session = match report.sessions.get(snapshot.id()) {
+            Some(session) => session.clone(),
+            None if is_app_thread(snapshot) => SessionResources::new(snapshot.id()),
+            None => return Some(CardResources::NotRead),
+        };
+        Some(CardResources::Measured {
+            session,
+            source: snapshot.source(),
+        })
+    }
+}
+
+/// What the hover card says about memory and processor, decided before the text is written.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CardResources {
+    /// Watching is on and the session can be measured, but no reading has named it yet.
+    NotRead,
+    Measured {
+        session: SessionResources,
+        source: AgentSource,
+    },
 }
 
 // MARK: - The list of rows
