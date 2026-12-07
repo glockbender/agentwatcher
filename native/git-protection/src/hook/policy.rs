@@ -18,7 +18,7 @@ struct Repository<'a> {
 
 impl Repository<'_> {
     fn query(&self, args: &[&str]) -> Result<Output, String> {
-        let mut command = Command::new("git");
+        let mut command = Command::new(crate::git::executable()?);
         command.arg("-C").arg(self.path).args(args);
         process::run(&mut command, self.cancel, self.deadline, self.deadline).map_err(|_| {
             if Instant::now() >= self.deadline {

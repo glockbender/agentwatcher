@@ -231,7 +231,7 @@ mod tests {
             return;
         };
         let (part, argument) = role.split_once(':').unwrap_or((role.as_str(), ""));
-        let mut out = std::io::stdout().lock();
+        let mut out = std::io::stdout();
         match part {
             "print" => out.write_all(argument.as_bytes()).unwrap(),
             // Floods its output and stays, so only being stopped ends it.
@@ -266,6 +266,64 @@ mod tests {
                 if part == "parent" {
                     std::thread::sleep(Duration::from_secs(30));
                 }
+            }
+            // Runs a `parent` the way the hook runs Git, and waits for it.
+            "runner" => {
+                let folder = Path::new(argument);
+                let _ = run(
+                    &mut helper_command(&format!("parent:{}", folder.display())),
+                    &Cancellation::new(),
+                    soon(),
+                    soon(),
+                );
+            }
+            // Watches the process that started it the way `push` does, and says so in files.
+            "caller" => {
+                let folder = Path::new(argument);
+                let cancel = Cancellation::for_command().unwrap();
+                publish(&folder.join("watching"), &std::process::id().to_string());
+                let until = Instant::now() + Duration::from_secs(30);
+                while Instant::now() < until {
+                    if cancel.check(until).is_err() {
+                        std::fs::write(folder.join("gone"), "").unwrap();
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                }
+            }
+            // Watches like `caller` while a thread of its own is stuck writing to a full
+            // output, and says whether every check still answered.
+            "stuck" => {
+                let folder = Path::new(argument);
+                let cancel = Cancellation::for_command().unwrap();
+                thread::spawn(|| {
+                    let chunk = vec![b'x'; 64 * 1024];
+                    let mut output = std::io::stdout();
+                    while output.write_all(&chunk).is_ok() {}
+                });
+                thread::sleep(Duration::from_millis(500));
+                let until = Instant::now() + Duration::from_secs(2);
+                let mut answer = "listening";
+                while Instant::now() < until {
+                    if cancel.check(until + Duration::from_secs(60)).is_err() {
+                        answer = "gone";
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                }
+                publish(&folder.join("answered"), answer);
+            }
+            // Starts a `caller` and sleeps, so the case can end the caller's parent.
+            "middle" => {
+                #[expect(
+                    clippy::zombie_processes,
+                    reason = "the case kills this process; the caller must notice on its own"
+                )]
+                helper_command(&format!("caller:{argument}"))
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .spawn()
+                    .unwrap();
+                std::thread::sleep(Duration::from_secs(30));
             }
             _ => panic!("unknown role {role}"),
         }
@@ -338,14 +396,94 @@ mod tests {
         }
     }
 
+    /// Waits until a `caller` in `folder` watches, checks that it does not leave on its own,
+    /// does `end`, and checks that the caller notices.
+    fn caller_notices(folder: &Path, end: impl FnOnce(u32)) {
+        let caller = pid(&folder.join("watching"));
+        thread::sleep(Duration::from_millis(300));
+        assert!(!folder.join("gone").exists(), "the caller left on its own");
+        end(caller);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !folder.join("gone").exists() {
+            assert!(Instant::now() < deadline, "the caller did not notice");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn the_caller_is_gone_when_its_parent_ends() {
+        let folder = folder("parent");
+        let mut middle = helper_command(&format!("middle:{}", folder.display()))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        caller_notices(&folder, |_| {
+            middle.kill().unwrap();
+            middle.wait().unwrap();
+        });
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_caller_is_gone_when_nobody_reads_its_output() {
+        let folder = folder("reader");
+        let mut caller = helper_command(&format!("caller:{}", folder.display()))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let output = caller.stdout.take();
+        caller_notices(&folder, |_| drop(output));
+        caller.wait().unwrap();
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// Whether the caller still listens is asked while its output is full and somebody is
+    /// stuck writing to it: the question must answer in time. Unix sees a reader that is
+    /// there; Windows cannot ask while the write is stuck, and a question without an answer
+    /// counts as a caller that is gone.
+    #[test]
+    fn the_caller_is_checked_in_time_while_its_output_is_full() {
+        let folder = folder("stuck");
+        let mut caller = helper_command(&format!("stuck:{}", folder.display()))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let output = caller.stdout.take();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !folder.join("answered").exists() {
+            assert!(Instant::now() < deadline, "a check of the caller hung");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let expected = if cfg!(windows) { "gone" } else { "listening" };
+        let answer = std::fs::read_to_string(folder.join("answered")).unwrap();
+        assert_eq!(answer, expected);
+        drop(output);
+        caller.wait().unwrap();
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_caller_is_gone_on_a_request_to_stop() {
+        let folder = folder("interrupt");
+        let mut command = helper_command(&format!("caller:{}", folder.display()));
+        crate::system::interruptible(&mut command);
+        let mut caller = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        caller_notices(&folder, crate::system::interrupt);
+        caller.wait().unwrap();
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
     fn soon() -> Instant {
         Instant::now() + Duration::from_secs(20)
     }
 
-    #[cfg_attr(
-        windows,
-        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
-    )]
     #[test]
     fn the_output_of_a_finished_child_is_returned() {
         let output = run(
@@ -364,10 +502,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        windows,
-        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
-    )]
     #[test]
     fn too_much_output_stops_the_child() {
         let folder = folder("flood");
@@ -389,10 +523,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    #[cfg_attr(
-        windows,
-        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
-    )]
     #[test]
     fn output_that_is_not_text_is_refused() {
         let error = run(
@@ -408,10 +538,6 @@ mod tests {
         );
     }
 
-    #[cfg_attr(
-        windows,
-        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
-    )]
     #[test]
     fn cancelling_stops_the_child_and_everything_it_started() {
         let folder = folder("cancel");
@@ -445,10 +571,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    #[cfg_attr(
-        windows,
-        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
-    )]
     #[test]
     fn a_descendant_that_keeps_the_output_open_is_stopped_at_the_deadline() {
         let folder = folder("deadline");
@@ -464,6 +586,28 @@ mod tests {
         assert!(matches!(&error, RunError::Interrupted(reason) if reason == EXPIRED));
         assert!(before.elapsed() < Duration::from_secs(15));
         assert_gone(&folder.join("grandchild"));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// Windows only: there the system stops what Git started when the job's last handle closes,
+    /// so even a runner that is killed leaves nothing behind. On Unix only the runner itself
+    /// stops its group (ADR-0031).
+    #[cfg(windows)]
+    #[test]
+    fn killing_the_runner_stops_the_child_and_everything_it_started() {
+        let folder = folder("killed");
+        let mut runner = helper_command(&format!("runner:{}", folder.display()))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let (child, grandchild) = (folder.join("child"), folder.join("grandchild"));
+        pid(&child);
+        assert!(running(&child) && running(&grandchild));
+        runner.kill().unwrap();
+        runner.wait().unwrap();
+        assert_gone(&child);
+        assert_gone(&grandchild);
         let _ = std::fs::remove_dir_all(folder);
     }
 

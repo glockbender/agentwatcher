@@ -3,8 +3,7 @@
 //! carries the decision out. Waiting for a pipe is not here: the package reads each pipe on a
 //! thread of its own, the same way everywhere.
 //!
-//! The Windows implementation refuses every call until it is written: a refusal stops the
-//! operation, so an unwritten part can never let a push through.
+//! `windows.rs` is the one file of the package allowed `unsafe` (ADR-0031).
 
 #[cfg(unix)]
 mod unix;

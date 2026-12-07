@@ -130,26 +130,25 @@ fn production_binary_requires_an_explicit_command_and_never_serves_mcp() {
     }
 }
 
-/// Until step 1.2 of `docs/windows-plan.md` every way in refuses on Windows: nothing is allowed
-/// and nothing reports itself as working.
+/// The hook refuses on Windows until step 1.4 of `docs/windows-plan.md` teaches it Windows
+/// commands, and says so to `--check`: a switched-off table does not let a command through.
 #[cfg(windows)]
 #[test]
-fn every_way_in_refuses_on_windows_until_the_system_half_is_written() {
+fn the_hook_refuses_on_windows_until_it_reads_windows_commands() {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
     let binary = env!("CARGO_BIN_EXE_agent-watch-git");
-    let home = std::env::temp_dir().join(format!("aw-git-refusal-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("aw-git-hook-{}", std::process::id()));
     let settings = home.join("Library/Application Support/AgentWatch");
     std::fs::create_dir_all(&settings).unwrap();
-    // A switched-off table must not turn into an allowed command either.
     std::fs::write(
         settings.join("git-branch-types.json"),
         r#"{"version":2,"enabled":false,"global":{"forcePush":[],"delete":[]},"repositories":{}}"#,
     )
     .unwrap();
     let event = serde_json::json!({
-        "tool_input": {"command": "git push --force origin main"},
+        "tool_input": {"command": "git.exe push --force origin main"},
         "cwd": home,
     });
     for args in [
@@ -165,7 +164,7 @@ fn every_way_in_refuses_on_windows_until_the_system_half_is_written() {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        // The hook may refuse before reading: a closed pipe is no failure here.
+        // The hook refuses before reading: a closed pipe is no failure here.
         let _ = child
             .stdin
             .take()
@@ -174,31 +173,103 @@ fn every_way_in_refuses_on_windows_until_the_system_half_is_written() {
         let output = child.wait_with_output().unwrap();
         assert!(output.status.success(), "{args:?}");
         let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(
-            answer["hookSpecificOutput"]["permissionDecision"], "deny",
-            "{args:?}"
+        let decision = &answer["hookSpecificOutput"];
+        assert_eq!(decision["permissionDecision"], "deny", "{args:?}");
+        assert!(
+            decision["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .contains("does not read Windows commands"),
+            "{answer}"
         );
     }
-    for args in [
-        &["hook", "--check"][..],
-        &[
-            "push",
-            r#"{"repository":"C:/","destination":"refs/heads/main"}"#,
-        ],
-    ] {
-        let output = Command::new(binary)
+    let output = Command::new(binary)
+        .args(["hook", "--check"])
+        .env("HOME", &home)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let _ = std::fs::remove_dir_all(home);
+}
+
+/// Windows has no confirmation window until step 1.5 of `docs/windows-plan.md`: a push that needs
+/// one stops there, and the remote keeps what it had.
+#[cfg(windows)]
+#[test]
+fn a_push_that_needs_a_window_stops_where_there_is_none() {
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+
+    let root = std::env::temp_dir().join(format!("aw-git-no-window-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let git = |folder: &Path, args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(folder)
             .args(args)
-            .env("HOME", &home)
+            .env("HOME", &root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
             .stdin(Stdio::null())
             .output()
             .unwrap();
-        assert!(!output.status.success(), "{args:?}");
-        assert!(output.stdout.is_empty(), "{args:?}");
-    }
-    #[cfg(feature = "mcp-fixture")]
-    {
-        let output = Command::new(binary).stdin(Stdio::null()).output().unwrap();
-        assert!(!output.status.success());
-    }
-    let _ = std::fs::remove_dir_all(home);
+        assert!(output.status.success(), "git {args:?}: {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    git(
+        &root,
+        &["init", "--bare", "--initial-branch", "main", "remote.git"],
+    );
+    git(&root, &["init", "--initial-branch", "main", "work"]);
+    let work = root.join("work");
+    // A drive path reads as an SSH host to the push checks, so the remote is a `file` URL.
+    let remote = format!("file:///{}", root.join("remote.git").display()).replace('\\', "/");
+    git(&work, &["remote", "add", "origin", &remote]);
+    git(
+        &work,
+        &[
+            "-c",
+            "user.name=Agent Watch",
+            "-c",
+            "user.email=agent-watch@example.invalid",
+            "commit",
+            "--allow-empty",
+            "--message",
+            "first",
+        ],
+    );
+    git(
+        &work,
+        &[
+            "push",
+            "origin",
+            "HEAD:refs/heads/main",
+            "HEAD:refs/heads/example",
+        ],
+    );
+
+    let request = serde_json::json!({
+        "repository": work, "destination": "refs/heads/example", "delete": true
+    });
+    let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
+        .args(["push", &request.to_string()])
+        .env("HOME", &root)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(answer["status"], "not_pushed", "{answer}");
+    assert!(
+        answer["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("The confirmation window could not finish."),
+        "{answer}"
+    );
+    assert!(
+        git(&work, &["ls-remote", "origin"]).contains("refs/heads/example"),
+        "the branch was deleted"
+    );
+    let _ = std::fs::remove_dir_all(root);
 }

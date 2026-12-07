@@ -262,8 +262,9 @@ Swift тот же, и случай для `AgentWatchCoreTests` остаётся
 
 Под Windows собираются `native/core`, `native/sender`, `native/git-protection` и та половина
 `native/devtool`, которой не нужен Unix: проверки документов, список замеров и замер предложений.
-Защита Git под Windows пока отказывает во всём, что зовёт систему: её путь описан в
-[плане переноса на Windows](windows-plan.md). Остальные команды devtool там
+Защита Git под Windows работает через свою половину `src/system/`
+([ADR-0031](adr/0031-git-protection-runs-on-every-system-behind-one-module.md)); чего ей ещё не
+хватает, описано в [плане переноса на Windows](windows-plan.md). Остальные команды devtool там
 отвечают, что им нужен Unix. В CI для Windows есть отдельное задание: Clippy и тесты ядра и
 отправителя, тесты devtool и защиты Git и проверка документов. В CI оно ни разу не запускалось;
 те же команды прошли на машине с Windows под Rust 1.98.1. Там же `native/devtool`, `native/git-protection` и

@@ -104,11 +104,13 @@ the tests of all five.
 
 `core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
 documents and measures sentences. The rest of `devtool` is Unix only: on Windows such a command
-answers that it needs a Unix system. `git-protection` builds on Windows. What it asks the system goes
-through its `src/system/`, except two parts that exist only on macOS: the window's watch on its
-parent in `window.rs` and the account's folder in `levels.rs`. Until step 1.2 of
-`docs/windows-plan.md` the Windows half refuses every call, so there the hook denies, `--check`
-fails and `push` stops. Most of its tests still need Unix.
+answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
+system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
+on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` is the
+one file of the package allowed `unsafe` (ADR-0031). Windows has no confirmation window yet, so a
+push that needs one stops (step 1.5 of `docs/windows-plan.md`), and until step 1.4 teaches it
+`git.exe`, PowerShell and `cmd` the hook refuses every command there and `--check` fails. Most of
+its integration tests still need Unix.
 
 - **The library of `core` may not panic or reach the system.** `native/core/src/lib.rs` denies the
   Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of

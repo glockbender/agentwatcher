@@ -15,12 +15,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// The name `git` is found under in a folder of `PATH`.
 pub const GIT_EXECUTABLE: &str = "git";
 
-/// Whether this system's half is written.
+/// Whether the hook can read the commands agents run on this system.
 #[expect(
     clippy::unnecessary_wraps,
     reason = "the Windows half answers with an error"
 )]
-pub fn supported() -> Result<(), String> {
+pub fn hook_reads_commands() -> Result<(), String> {
     Ok(())
 }
 
@@ -128,6 +128,17 @@ impl Interrupts {
     pub fn close(&self) {
         self.0.close();
     }
+}
+
+/// Lets `interrupt` reach the process `command` starts; Unix needs nothing for that.
+#[cfg(test)]
+pub fn interruptible(_command: &mut Command) {}
+
+/// Asks the process `pid` to stop, the way a client stops a command.
+#[cfg(test)]
+pub fn interrupt(pid: u32) {
+    let pid = Pid::from_raw(i32::try_from(pid).unwrap());
+    nix::sys::signal::kill(pid, Signal::SIGTERM).unwrap();
 }
 
 /// A copy of this process's standard output that fails when there is none.

@@ -147,8 +147,8 @@ fn read_event(cancel: &Cancellation, deadline: Instant) -> Result<Value, String>
 
 fn inspect_event() -> Result<Option<String>, String> {
     // Before the settings: a switched-off table must not let a command through where the
-    // checks cannot run.
-    system::supported()?;
+    // commands cannot be read.
+    system::hook_reads_commands()?;
     let deadline = Instant::now() + Duration::from_secs(6);
     let rules = BranchTypes::load();
     if !rules.enabled() {
@@ -163,7 +163,7 @@ fn inspect_event() -> Result<Option<String>, String> {
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     if args == ["--check"] {
-        system::supported()?;
+        system::hook_reads_commands()?;
         return writeln!(std::io::stdout().lock(), "agent-watch-git-hook-ok")
             .map_err(|_| "The hook output is unavailable.".into());
     }

@@ -38,6 +38,24 @@ fn preparation_failure(
     format!("Git could not finish preparation: `git {name}` stopped ({why}); nothing was pushed.")
 }
 
+/// The `git` that the person's own `git push` runs: the first one in `PATH`. Never the name
+/// alone, which Windows looks up beside this executable first.
+pub fn executable() -> Result<String, String> {
+    executable_in(&std::env::var_os("PATH").unwrap_or_default())
+}
+
+/// `executable` for the folders in `path`. A relative folder, an empty one included, would be
+/// read from the working folder, which is the agent's project: it is skipped.
+fn executable_in(path: &std::ffi::OsStr) -> Result<String, String> {
+    std::env::split_paths(path)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(crate::system::GIT_EXECUTABLE))
+        .find(|p| p.is_file())
+        .and_then(|p| p.canonicalize().ok())
+        .and_then(|p| p.to_str().map(str::to_owned))
+        .ok_or_else(|| "Git is not installed.".to_owned())
+}
+
 pub struct Git {
     binary: String,
     environment: Vec<(OsString, OsString)>,
@@ -47,12 +65,7 @@ pub struct Git {
 
 impl Git {
     pub fn new(cancel: Cancellation, deadline: Instant) -> Result<Self, String> {
-        let binary = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .map(|p| p.join(crate::system::GIT_EXECUTABLE))
-            .find(|p| p.is_file())
-            .and_then(|p| p.canonicalize().ok())
-            .and_then(|p| p.to_str().map(str::to_owned))
-            .ok_or("Git is not installed.")?;
+        let binary = executable()?;
         let mut environment: Vec<_> = std::env::vars_os()
             .filter(|(key, _)| !key.to_string_lossy().starts_with("GIT_"))
             .collect();
@@ -506,6 +519,19 @@ fn main_branch(destination: &str) -> bool {
 mod tests {
     use super::*;
     use crate::process::RunError;
+
+    #[test]
+    fn git_is_found_only_in_absolute_folders_of_path() {
+        let name = format!("aw-git-path-{}", std::process::id());
+        let folder = std::env::current_dir().unwrap().join(&name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(crate::system::GIT_EXECUTABLE), "").unwrap();
+        let relative = executable_in(std::ffi::OsStr::new(&name));
+        let absolute = executable_in(folder.as_os_str());
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(relative.err().as_deref(), Some("Git is not installed."));
+        assert!(absolute.unwrap().ends_with(crate::system::GIT_EXECUTABLE));
+    }
 
     #[test]
     fn a_step_that_ran_out_of_time_says_how_long_it_had() {

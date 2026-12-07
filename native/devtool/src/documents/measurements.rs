@@ -14,6 +14,7 @@ const GROUPS: &[(&str, &[&str])] = &[
         &["GoLand", "IntelliJ IDEA", "PyCharm", "RustRover"],
     ),
     ("macOS", &["macOS"]),
+    ("Windows", &["Windows"]),
 ];
 const VERSION: &str = r"\d+(?:\.\d+)+(?:-[A-Za-z]+(?:\.\d+)*)?";
 const NUMBER: &str = r"\d+(?:\.\d+)*(?:-[A-Za-z]+(?:\.\d+)*)?";

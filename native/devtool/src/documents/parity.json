@@ -30,7 +30,7 @@
   ["collect", [{"docs/a.md": "# A\n\nЗамерено: файл пишется на месте.\n"}], [[], ["docs/a.md:3: says it measured something; add (замер: <program> <version>)"]]],
   ["collect", [{"docs/a.md": "# A\n\n```text\nзамер\n```\n"}], [[], []]],
   ["collect", [{"docs/adr/0001-x.md": "# A\n\nКак в [ADR-0002](0002-y.md) (замер: macOS 15.3.1).\n"}], [[["macOS", "15.3.1", "Как в ADR-0002.", "[0001-x.md](adr/0001-x.md)"]], []]],
-  ["collect", [{"docs/a.md": "# A\n\nФакт (замер: на этой машине).\n"}], [[], ["docs/a.md:3: (замер: на этой машине) names one of Claude Code, Claude.app, Codex Desktop, Codex, ChatGPT.app, Ghostty, GoLand, IntelliJ IDEA, PyCharm, RustRover, macOS and versions"]]],
+  ["collect", [{"docs/a.md": "# A\n\nФакт (замер: на этой машине).\n"}], [[], ["docs/a.md:3: (замер: на этой машине) names one of Claude Code, Claude.app, Codex Desktop, Codex, ChatGPT.app, Ghostty, GoLand, IntelliJ IDEA, PyCharm, RustRover, macOS, Windows and versions"]]],
   ["collect", [{"docs/a.md": "# A\n\n## Имя сессии\n\nИмя приходит позже. Запись появляется через 2 с (замер: Claude Code 2.1.272). Дальше.\n"}], [[["Claude Code", "2.1.272", "Запись появляется через 2 с.", "[a.md, «Имя сессии»](a.md#имя-сессии)"]], []]],
   ["collect", [{"docs/a.md": "# A\n\n- первое (замер: macOS 15.3.1);\n- второе тоже замерено.\n"}], [[["macOS", "15.3.1", "- первое;", "[a.md](a.md)"]], ["docs/a.md:4: says it measured something; add (замер: <program> <version>)"]]],
   ["collect", [{"docs/research/x.md": "# A\n\nЗамерено (замер: macOS 15.3.1).\n", "docs/measurements.md": "# A\n\nЗамерено (замер: macOS 15.3.1).\n"}], [[], []]],
