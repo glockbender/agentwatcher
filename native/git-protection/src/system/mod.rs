@@ -3,7 +3,8 @@
 //! carries the decision out. Waiting for a pipe is not here: the package reads each pipe on a
 //! thread of its own, the same way everywhere.
 //!
-//! `windows.rs` is the one file of the package allowed `unsafe` (ADR-0031).
+//! `windows.rs` and its submodules in `windows/` are the one place of the package allowed `unsafe`
+//! (ADR-0031).
 
 #[cfg(unix)]
 mod unix;

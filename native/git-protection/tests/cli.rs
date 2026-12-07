@@ -199,15 +199,47 @@ fn the_hook_refuses_on_windows_until_it_reads_windows_commands() {
     assert!(output.stdout.is_empty());
 }
 
-/// Windows has no confirmation window until step 1.5 of `docs/windows-plan.md`: a push that needs
-/// one stops there, and the remote keeps what it had.
+/// The process numbers of `parent`'s children that run this executable: its windows.
+#[cfg(windows)]
+fn children(parent: u32) -> Vec<u32> {
+    let output = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-Command",
+            &format!(
+                "(Get-CimInstance Win32_Process -Filter \"ParentProcessId={parent} AND Name='agent-watch-git.exe'\").ProcessId"
+            ),
+        ])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.trim().parse().ok())
+        .collect()
+}
+
+#[cfg(windows)]
+fn running(pid: u32) -> bool {
+    let output = std::process::Command::new("tasklist.exe")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout).contains(&format!("\"{pid}\""))
+}
+
+/// The confirmation window of a push on Windows, played for real: the case opens it twice on
+/// this desktop. A window that is ended without an answer gives no consent, and a window whose
+/// executor is ended goes with it (ADR-0031). It opens real windows, so it runs only when asked:
+/// `cargo test --test cli -- --ignored`.
 #[cfg(windows)]
 #[test]
-fn a_push_that_needs_a_window_stops_where_there_is_none() {
+#[ignore = "opens a real confirmation window on this desktop"]
+fn a_window_without_an_answer_pushes_nothing_and_goes_with_its_executor() {
     use std::path::Path;
     use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
 
-    let folder = support::TestDirectory::new("git-no-window");
+    let folder = support::TestDirectory::new("git-window");
     let root = folder.path();
     let git = |folder: &Path, args: &[&str]| {
         let output = Command::new("git")
@@ -256,12 +288,35 @@ fn a_push_that_needs_a_window_stops_where_there_is_none() {
     let request = serde_json::json!({
         "repository": work, "destination": "refs/heads/example", "delete": true
     });
-    let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
-        .args(["push", &request.to_string()])
-        .env("HOME", root)
-        .stdin(Stdio::null())
+    let push = || {
+        Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
+            .args(["push", &request.to_string()])
+            .env("HOME", root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let window_of = |executor: u32| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(&window) = children(executor).first() {
+                return window;
+            }
+            assert!(Instant::now() < deadline, "no window opened");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+
+    // The window is ended from outside: the push stops, and the remote keeps the branch.
+    let executor = push();
+    let window = window_of(executor.id());
+    let ended = Command::new("taskkill.exe")
+        .args(["/F", "/PID", &window.to_string()])
         .output()
         .unwrap();
+    assert!(ended.status.success(), "{ended:?}");
+    let output = executor.wait_with_output().unwrap();
     let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(answer["status"], "not_pushed", "{answer}");
     assert!(
@@ -271,6 +326,20 @@ fn a_push_that_needs_a_window_stops_where_there_is_none() {
             .starts_with("The confirmation window could not finish."),
         "{answer}"
     );
+
+    // The executor is ended: its window goes with it.
+    let mut executor = push();
+    let window = window_of(executor.id());
+    executor.kill().unwrap();
+    executor.wait().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while running(window) {
+        assert!(
+            Instant::now() < deadline,
+            "the window outlived its executor"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
     assert!(
         git(&work, &["ls-remote", "origin"]).contains("refs/heads/example"),
         "the branch was deleted"

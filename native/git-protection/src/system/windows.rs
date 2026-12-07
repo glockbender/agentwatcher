@@ -2,7 +2,7 @@
 //! Every handle this file opens is held by an `OwnedHandle`, which closes it.
 #![expect(
     unsafe_code,
-    reason = "Win32 is reached only through unsafe calls; ADR-0031 keeps them in this one file"
+    reason = "Win32 is reached only through unsafe calls; ADR-0031 keeps them in this module"
 )]
 #![deny(clippy::undocumented_unsafe_blocks)]
 
@@ -43,6 +43,9 @@ use windows_sys::Win32::System::Threading::{
     THREAD_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
 use windows_sys::core::BOOL;
+
+mod dialog;
+pub use dialog::confirmation_dialog;
 
 /// The name `git` is found under in a folder of `PATH`.
 pub const GIT_EXECUTABLE: &str = "git.exe";

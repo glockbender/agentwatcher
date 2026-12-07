@@ -46,6 +46,72 @@ fn obtain(
     }
 }
 
+/// What a confirmation window shows, the same on every system.
+#[cfg_attr(not(any(target_os = "macos", windows, test)), expect(dead_code))]
+pub struct Prompt {
+    pub title: &'static str,
+    pub heading: String,
+    pub detail: String,
+    /// The label of the repository name field; a window without it is one press.
+    pub field: Option<String>,
+    pub placeholder: &'static str,
+    pub stop: &'static str,
+    pub proceed: String,
+}
+
+#[cfg_attr(not(any(target_os = "macos", windows, test)), expect(dead_code))]
+fn prompt(request: &Request) -> Result<Prompt, String> {
+    let (heading, detail) = request
+        .message
+        .split_once("\n\n")
+        .ok_or("Invalid window text.")?;
+    let name = request.schema["properties"].get("repository_name");
+    let field = name
+        .map(|property| property["title"].as_str().ok_or("Invalid name field."))
+        .transpose()?;
+    let proceed = if name.is_some() {
+        "Выполнить"
+    } else {
+        request.schema["properties"]["decision"]["oneOf"]
+            .as_array()
+            .and_then(|choices| choices.iter().find(|choice| choice["const"] == "continue"))
+            .and_then(|choice| choice["title"].as_str())
+            .ok_or("Invalid risk choice.")?
+    };
+    Ok(Prompt {
+        title: "Agent Watch — подтверждение операции",
+        heading: heading.into(),
+        detail: detail.into(),
+        field: field.map(Into::into),
+        placeholder: "Имя репозитория",
+        stop: "Отменить всю операцию",
+        proceed: proceed.into(),
+    })
+}
+
+/// What the person did with a window.
+#[cfg_attr(not(any(target_os = "macos", windows, test)), expect(dead_code))]
+pub enum Choice {
+    /// The operation was stopped, or the window ended without the permission being pressed.
+    Stop,
+    /// The permission was pressed, with the name typed into the field if the window had one.
+    Proceed { name: Option<String> },
+}
+
+/// The answer a window gives, in the shape the server reads from a client's form.
+#[cfg_attr(not(any(target_os = "macos", windows, test)), expect(dead_code))]
+fn answer(choice: Choice) -> Value {
+    match choice {
+        Choice::Stop => serde_json::json!({"action":"decline"}),
+        Choice::Proceed { name: None } => {
+            serde_json::json!({"action":"accept","content":{"decision":"continue"}})
+        }
+        Choice::Proceed { name: Some(name) } => {
+            serde_json::json!({"action":"accept","content":{"repository_name":name}})
+        }
+    }
+}
+
 /// Show a native window in a short-lived child of the MCP server.
 ///
 /// # Errors
@@ -57,18 +123,24 @@ pub fn show(request: &str) -> Result<Value, String> {
     }
     #[cfg(target_os = "macos")]
     {
-        appkit::show(&request)
+        appkit::show(&prompt(&request)?).map(answer)
     }
-    #[cfg(not(target_os = "macos"))]
+    // The child runs in the job of the process that asked, so the window goes with it
+    // (ADR-0031); it never runs Git.
+    #[cfg(windows)]
+    {
+        crate::system::confirmation_dialog(&prompt(&request)?).map(answer)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = request;
-        Err("Native confirmation windows require macOS.".into())
+        Err("Native confirmation windows require macOS or Windows.".into())
     }
 }
 
 #[cfg(target_os = "macos")]
 mod appkit {
-    use super::{Request, Value};
+    use super::{Choice, Prompt};
     use muda::{Menu, PredefinedMenuItem, Submenu};
     use objc2::{MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{
@@ -76,9 +148,8 @@ mod appkit {
         NSApplicationActivationPolicy, NSTextField,
     };
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
-    use serde_json::json;
 
-    pub fn show(request: &Request) -> Result<Value, String> {
+    pub fn show(prompt: &Prompt) -> Result<Choice, String> {
         let parent = nix::unistd::getppid();
         if parent.as_raw() <= 1 {
             return Err("The requesting server is no longer running.".into());
@@ -128,43 +199,27 @@ mod appkit {
         menu.init_for_nsapp();
         let alert = NSAlert::new(mtm);
         alert.setAlertStyle(NSAlertStyle::Warning);
-        let (heading, detail) = request
-            .message
-            .split_once("\n\n")
-            .ok_or("Invalid window text.")?;
-        alert.setMessageText(&NSString::from_str(heading));
-        let name = request.schema["properties"].get("repository_name");
-        let field = if let Some(property) = name {
-            let label = property["title"].as_str().ok_or("Invalid name field.")?;
+        alert.setMessageText(&NSString::from_str(&prompt.heading));
+        let detail = &prompt.detail;
+        let field = if let Some(label) = &prompt.field {
             alert.setInformativeText(&NSString::from_str(&format!("{detail}\n\n{label}")));
             let field = NSTextField::initWithFrame(
                 NSTextField::alloc(mtm),
                 NSRect::new(NSPoint::new(0., 0.), NSSize::new(420., 26.)),
             );
             field.setStringValue(&NSString::from_str(""));
-            field.setPlaceholderString(Some(&NSString::from_str("Имя репозитория")));
+            field.setPlaceholderString(Some(&NSString::from_str(prompt.placeholder)));
             alert.setAccessoryView(Some(&field));
             Some(field)
         } else {
             alert.setInformativeText(&NSString::from_str(detail));
             None
         };
-        let permission = if name.is_some() {
-            "Выполнить"
-        } else {
-            request.schema["properties"]["decision"]["oneOf"]
-                .as_array()
-                .and_then(|choices| choices.iter().find(|choice| choice["const"] == "continue"))
-                .and_then(|choice| choice["title"].as_str())
-                .ok_or("Invalid risk choice.")?
-        };
-        let stop = alert.addButtonWithTitle(&NSString::from_str("Отменить всю операцию"));
+        let stop = alert.addButtonWithTitle(&NSString::from_str(prompt.stop));
         stop.setKeyEquivalent(&NSString::from_str("\u{1b}"));
-        let proceed = alert.addButtonWithTitle(&NSString::from_str(permission));
+        let proceed = alert.addButtonWithTitle(&NSString::from_str(&prompt.proceed));
         proceed.setKeyEquivalent(&NSString::from_str(""));
-        alert
-            .window()
-            .setTitle(&NSString::from_str("Agent Watch — подтверждение операции"));
+        alert.window().setTitle(&NSString::from_str(prompt.title));
         // AppKit otherwise ignores Quit during a modal alert. This child owns
         // no Git operation; exiting without an answer must cancel the request.
         alert
@@ -176,21 +231,97 @@ mod appkit {
             alert.window().makeFirstResponder(Some(field));
         }
         if alert.runModal() != NSAlertSecondButtonReturn {
-            return Ok(json!({"action":"decline"}));
+            return Ok(Choice::Stop);
         }
-        let content = field.map_or_else(
-            || json!({"decision":"continue"}),
-            |field| json!({"repository_name":field.stringValue().to_string()}),
-        );
-        Ok(json!({"action":"accept","content":content}))
+        Ok(Choice::Proceed {
+            name: field.map(|field| field.stringValue().to_string()),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
+    use crate::process::tests::{assert_gone, folder, helper_command};
     use std::time::Duration;
+
+    /// A request shaped as `confirmation.rs` shapes its forms.
+    fn request(schema: Value) -> Request {
+        Request {
+            message: "Шаг 1 из 2: Основная ветка\n\nОбновить ветку «main»\n\nДалее.".into(),
+            schema,
+        }
+    }
+
+    #[test]
+    fn a_risk_window_is_one_press_named_after_its_permission() {
+        let shown = prompt(&request(
+            serde_json::json!({"properties":{"decision":{"oneOf":[
+                {"const":"stop","title":"Отменить всю операцию"},
+                {"const":"continue","title":"Разрешить изменение основной ветки"}
+            ]}}}),
+        ))
+        .unwrap();
+        assert_eq!(shown.heading, "Шаг 1 из 2: Основная ветка");
+        assert_eq!(shown.detail, "Обновить ветку «main»\n\nДалее.");
+        assert!(shown.field.is_none());
+        assert_eq!(shown.proceed, "Разрешить изменение основной ветки");
+        assert_eq!(shown.stop, "Отменить всю операцию");
+    }
+
+    #[test]
+    fn the_last_window_asks_for_the_repository_name() {
+        let shown = prompt(&request(
+            serde_json::json!({"properties":{"repository_name":{
+                "type":"string","title":"Для выполнения введите: example"
+            }}}),
+        ))
+        .unwrap();
+        assert_eq!(
+            shown.field.as_deref(),
+            Some("Для выполнения введите: example")
+        );
+        assert_eq!(shown.proceed, "Выполнить");
+    }
+
+    #[test]
+    fn a_request_without_its_parts_opens_no_window() {
+        for (message, schema) in [
+            ("no blank line", serde_json::json!({"properties":{}})),
+            (
+                "a\n\nb",
+                serde_json::json!({"properties":{"repository_name":{}}}),
+            ),
+            (
+                "a\n\nb",
+                serde_json::json!({"properties":{"decision":{"enum":["stop","continue"]}}}),
+            ),
+        ] {
+            let request = Request {
+                message: message.into(),
+                schema,
+            };
+            assert!(prompt(&request).is_err(), "{message}");
+        }
+    }
+
+    #[test]
+    fn each_choice_gives_the_answer_the_server_reads() {
+        assert_eq!(
+            answer(Choice::Stop),
+            serde_json::json!({"action":"decline"})
+        );
+        assert_eq!(
+            answer(Choice::Proceed { name: None }),
+            serde_json::json!({"action":"accept","content":{"decision":"continue"}})
+        );
+        assert_eq!(
+            answer(Choice::Proceed {
+                name: Some(" example".into())
+            }),
+            serde_json::json!({"action":"accept","content":{"repository_name":" example"}})
+        );
+    }
 
     #[test]
     fn malformed_requests_never_open_a_window() {
@@ -205,56 +336,54 @@ mod tests {
         assert!(show(&oversized.to_string()).is_err());
     }
 
-    // Unix only until step 1.3 of `docs/windows-plan.md`: the window is played by `/bin/sh`.
-    #[cfg(unix)]
+    /// A window played by the system's shell, for the cases whose whole output matters: the test
+    /// binary that plays the longer cases prints a line of its own first.
+    fn shell(script: &str) -> Command {
+        #[cfg(windows)]
+        let mut command = {
+            let mut command = Command::new("cmd.exe");
+            command.args(["/d", "/c", script]);
+            command
+        };
+        #[cfg(unix)]
+        let mut command = {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script]);
+            command
+        };
+        command.stdin(std::process::Stdio::null());
+        command
+    }
+
     #[test]
     fn failed_or_corrupt_window_output_cannot_authorize_a_push() {
-        for script in ["exit 1", "printf 'not-json'", "kill -TERM $$"] {
-            let deadline = Instant::now() + Duration::from_secs(2);
-            assert!(
-                obtain(
-                    Command::new("/bin/sh").args(["-c", script]),
-                    &Cancellation::new(),
-                    deadline
-                )
-                .is_err()
-            );
+        let mut scripts = vec!["exit 1", "echo not-json", "echo {\"action\":"];
+        if cfg!(unix) {
+            scripts.push("kill -TERM $$");
+        }
+        for script in scripts {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let answer = obtain(&mut shell(script), &Cancellation::new(), deadline);
+            assert!(answer.is_err(), "{script}: {answer:?}");
         }
     }
 
-    // Unix only until step 1.3 of `docs/windows-plan.md`: the window is played by `/bin/sh`.
-    #[cfg(unix)]
     #[test]
     fn quitting_the_window_is_reported_as_closed_without_approval() {
-        let deadline = Instant::now() + Duration::from_secs(2);
-        let error = obtain(
-            Command::new("/bin/sh").args(["-c", "exit 0"]),
-            &Cancellation::new(),
-            deadline,
-        )
-        .unwrap_err();
-        assert!(error.contains("closed without approval"));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let error = obtain(&mut shell("exit 0"), &Cancellation::new(), deadline).unwrap_err();
+        assert!(error.contains("closed without approval"), "{error}");
     }
-
-    // Unix only until step 1.3 of `docs/windows-plan.md`: the window is played by `/bin/sh`.
-    #[cfg(unix)]
     #[test]
     fn cancelled_and_expired_requests_stop_the_window_process() {
         for expire in [false, true] {
-            let pid_file = std::env::temp_dir().join(format!(
-                "mothership-window-lifetime-{}-{expire}.pid",
-                std::process::id()
-            ));
-            assert!(!pid_file.exists());
-            let script = format!(
-                "echo $$ > {0}.tmp && mv {0}.tmp {0} && exec sleep 30",
-                crate::domain::quote(pid_file.to_str().unwrap())
-            );
+            let place = folder("window-lifetime");
+            let announced = place.join("window");
             let cancel = Cancellation::new();
             let signal = cancel.clone();
-            let ready = pid_file.clone();
+            let ready = announced.clone();
             let cancellation = std::thread::spawn(move || {
-                let deadline = Instant::now() + Duration::from_secs(2);
+                let deadline = Instant::now() + Duration::from_secs(10);
                 while !ready.exists() && Instant::now() < deadline {
                     std::thread::sleep(Duration::from_millis(5));
                 }
@@ -264,30 +393,16 @@ mod tests {
             });
             let started = Instant::now();
             let timeout = if expire {
-                Duration::from_secs(1)
-            } else {
                 Duration::from_secs(5)
+            } else {
+                Duration::from_secs(20)
             };
-            assert!(
-                obtain(
-                    Command::new("/bin/sh").args(["-c", &script]),
-                    &cancel,
-                    started + timeout
-                )
-                .is_err()
-            );
+            let mut window = helper_command(&format!("sleep:{}", announced.display()));
+            assert!(obtain(&mut window, &cancel, started + timeout).is_err());
             cancellation.join().unwrap();
-            assert!(started.elapsed() < Duration::from_secs(5));
-            let pid: i32 = std::fs::read_to_string(&pid_file)
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap();
-            std::fs::remove_file(pid_file).unwrap();
-            assert_eq!(
-                nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None),
-                Err(nix::errno::Errno::ESRCH)
-            );
+            assert!(started.elapsed() < Duration::from_secs(20));
+            assert_gone(&announced);
+            let _ = std::fs::remove_dir_all(place);
         }
     }
 }

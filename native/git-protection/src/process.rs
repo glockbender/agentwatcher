@@ -200,7 +200,7 @@ fn collect(mut child: Group, cancel: &Cancellation, deadline: Instant) -> Result
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Write;
     use std::path::{Path, PathBuf};
@@ -210,7 +210,7 @@ mod tests {
 
     /// A command that starts this test binary as a child in the role `role`. The children are
     /// programs, not shell scripts, so the same cases run on every system.
-    fn helper_command(role: &str) -> Command {
+    pub(crate) fn helper_command(role: &str) -> Command {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
             .args([
@@ -331,7 +331,7 @@ mod tests {
         std::process::exit(0);
     }
 
-    fn folder(label: &str) -> PathBuf {
+    pub(crate) fn folder(label: &str) -> PathBuf {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!(
@@ -373,7 +373,7 @@ mod tests {
         }
     }
 
-    fn pid(file: &Path) -> u32 {
+    pub(crate) fn pid(file: &Path) -> u32 {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(pid) = std::fs::read_to_string(file)
@@ -387,7 +387,7 @@ mod tests {
         }
     }
 
-    fn assert_gone(file: &Path) {
+    pub(crate) fn assert_gone(file: &Path) {
         pid(file);
         let deadline = Instant::now() + Duration::from_secs(5);
         while running(file) {

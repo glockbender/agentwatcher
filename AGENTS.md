@@ -117,13 +117,16 @@ it by hand when you change it.
 documents and measures sentences. The rest of `devtool` is Unix only: on Windows such a command
 answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
 system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
-on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` is the
-one file of the package allowed `unsafe` (ADR-0031). Windows has no confirmation window yet, so a
-push that needs one stops (step 1.5 of `docs/windows-plan.md`), and until step 1.4 teaches it
-`git.exe`, PowerShell and `cmd` the hook refuses every command there and `--check` fails. Its tests
+on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` and its
+submodules in `src/system/windows/` are the one place of the package allowed `unsafe` (ADR-0031).
+The confirmation window of Windows is `windows/dialog.rs`; a program of the same user can still
+press it (step 1.5 of `docs/windows-plan.md`). The hook reads `git.exe`, PowerShell and `cmd`, but
+refuses every command there and `--check` fails until step 1.7 settles what the clients send. Its tests
 start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
 program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
-invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Unix only.
+invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Unix only. The case
+that opens real windows on Windows is `#[ignore]`d: run it by hand with
+`cargo test --test cli -- --ignored`.
 
 - **The library of `core` may not panic or reach the system.** `native/core/src/lib.rs` denies the
   Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of
