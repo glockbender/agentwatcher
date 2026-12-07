@@ -127,10 +127,9 @@ impl<'a, 'p> Parser<'a, 'p> {
                 }
             }
         }
-        if words
-            .get(commands::command_index(&words))
-            .is_some_and(|w| matches!(commands::basename(w), "cd" | "pushd" | "git"))
-        {
+        if words.get(commands::command_index(&words)).is_some_and(|w| {
+            matches!(commands::basename(w), "cd" | "pushd") || commands::program(w) == "git"
+        }) {
             return Ok(Some(Command {
                 words,
                 scope: self.scope,
@@ -500,6 +499,30 @@ mod tests {
         assert_eq!(parsed.commands.len(), 1);
         assert_eq!(parsed.commands[0].words, ["git", "push", "origin", "topic"]);
         assert_ne!(parsed.commands[0].scope, 0);
+    }
+
+    /// macOS and Windows find `git` whatever its case and with `.exe`; a path may use `\`.
+    /// `CD` is no builtin, so it does not move the folder the checks look at.
+    #[test]
+    fn git_is_recognised_however_the_system_finds_it() {
+        let script = "GIT push -f origin main; git.EXE push; 'C:\\Program Files\\Git\\cmd\\git.exe' push; /usr/bin/Git push; CD /tmp; Sudo GIT push; BASH -c 'Git push'";
+        let parsed = parse(script, Instant::now() + std::time::Duration::from_secs(1)).unwrap();
+        let first: Vec<_> = parsed
+            .commands
+            .iter()
+            .map(|command| command.words[commands::command_index(&command.words)].clone())
+            .collect();
+        assert_eq!(
+            first,
+            [
+                "GIT",
+                "git.EXE",
+                "C:\\Program Files\\Git\\cmd\\git.exe",
+                "/usr/bin/Git",
+                "GIT",
+                "Git"
+            ]
+        );
     }
 
     #[test]

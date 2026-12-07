@@ -4,6 +4,22 @@ pub(super) fn basename(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or(word)
 }
 
+/// The program a word starts, the way the system finds it: macOS and Windows ignore case in
+/// file names, and Windows adds `.exe`. So `GIT`, `git.exe` and `C:\Git\cmd\git.exe` all name
+/// `git`. Treating a name as a program it does not start only makes the hook look closer. Not
+/// for shell builtins such as `cd`, which match exactly.
+pub(super) fn program(word: &str) -> String {
+    let name = word
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(word)
+        .to_ascii_lowercase();
+    [".exe", ".com", ".cmd", ".bat"]
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .map_or_else(|| name.clone(), str::to_owned)
+}
+
 fn wrapper(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "sudo" => &["-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"],
@@ -56,8 +72,10 @@ pub(super) fn command_index(words: &[String]) -> usize {
             i += 1;
             continue;
         }
-        let name = basename(word);
-        let Some(options) = wrapper(name) else { break };
+        let name = program(word);
+        let Some(options) = wrapper(&name) else {
+            break;
+        };
         i += 1;
         while let Some(option) = words.get(i).filter(|o| o.starts_with('-')) {
             i += 1;
@@ -66,7 +84,7 @@ pub(super) fn command_index(words: &[String]) -> usize {
             }
             i += usize::from(options.contains(&option.as_str()));
         }
-        i += usize::from(matches!(name, "timeout" | "gtimeout"));
+        i += usize::from(matches!(name.as_str(), "timeout" | "gtimeout"));
     }
     i.min(words.len())
 }
@@ -88,17 +106,17 @@ pub(super) fn git_subcommand(args: &[String]) -> usize {
 
 fn is_shell(word: &str) -> bool {
     matches!(
-        basename(word),
+        program(word).as_str(),
         "sh" | "bash" | "zsh" | "dash" | "ksh" | "fish"
     )
 }
 
 fn shell_position(words: &[String], i: usize) -> Option<usize> {
-    let name = basename(words.get(i)?);
-    if is_shell(name) {
+    let name = program(words.get(i)?);
+    if is_shell(&name) {
         return Some(i);
     }
-    if matches!(name, "docker" | "podman" | "nerdctl" | "kubectl") {
+    if matches!(name.as_str(), "docker" | "podman" | "nerdctl" | "kubectl") {
         return words[i + 1..]
             .iter()
             .position(|w| is_shell(w))
@@ -143,13 +161,13 @@ pub(super) fn reads_stdin(words: &[String]) -> bool {
     if let Some(shell) = shell_position(words, i) {
         return shell_script(&words[shell + 1..]).is_none();
     }
-    if words.get(i).is_some_and(|w| basename(w) == "ssh") {
+    if words.get(i).is_some_and(|w| program(w) == "ssh") {
         let remote = remote_script(&words[i + 1..]);
         let args: Vec<_> = remote.split_whitespace().collect();
         return args.is_empty() || (is_shell(args[0]) && shell_script(&args[1..]).is_none());
     }
     i == words.len()
-        && words.iter().any(|w| basename(w) == "sudo")
+        && words.iter().any(|w| program(w) == "sudo")
         && words.iter().any(|w| matches!(w.as_str(), "-s" | "-i"))
 }
 
@@ -163,7 +181,7 @@ pub(super) fn embedded(words: &[String]) -> Vec<Embedded<'_>> {
     let i = command_index(words);
     let mut has_env = false;
     for (position, word) in words[..i].iter().enumerate() {
-        has_env |= basename(word) == "env";
+        has_env |= program(word) == "env";
         if has_env
             && matches!(word.as_str(), "-S" | "--split-string")
             && let Some(value) = words.get(position + 1)
@@ -171,7 +189,7 @@ pub(super) fn embedded(words: &[String]) -> Vec<Embedded<'_>> {
             result.push(Embedded::Script(value.clone()));
         }
     }
-    let Some(name) = words.get(i).map(|w| basename(w)) else {
+    let Some(name) = words.get(i).map(|w| program(w)) else {
         return result;
     };
     let rest = &words[i + 1..];
@@ -181,7 +199,7 @@ pub(super) fn embedded(words: &[String]) -> Vec<Embedded<'_>> {
         }
         return result;
     }
-    match name {
+    match name.as_str() {
         "eval" => result.push(Embedded::Script(rest.join(" "))),
         "ssh" => result.push(Embedded::Script(remote_script(rest))),
         "watch" => {
