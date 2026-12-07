@@ -152,6 +152,24 @@ final class TranscriptFactIngestionTests: XCTestCase {
         )
     }
 
+    /// The rule under the engine's: a later reading wins in every field it fills, and an empty
+    /// reading changes nothing in either direction.
+    func testALaterReadingOfTheSignalsWinsOnlyWhereItSaysSomething() {
+        let older = TranscriptSignals(
+            modelName: "older-model", reasoningEffort: "low", contextInputTokens: 1_000,
+            contextWindowTokens: 200_000, gitBranch: "main", threadKind: .user, threadNickname: "older")
+        let newer = TranscriptSignals(
+            modelName: "newer-model", reasoningEffort: "high", contextInputTokens: 2_000,
+            contextWindowTokens: 400_000, gitBranch: "feature", threadKind: .subagent, threadNickname: "newer")
+        let silent = TranscriptSignals()
+
+        XCTAssertTrue(silent.isEmpty)
+        XCTAssertFalse(older.isEmpty)
+        XCTAssertEqual(older.merging(silent), older)
+        XCTAssertEqual(silent.merging(newer), newer)
+        XCTAssertEqual(older.merging(newer), newer)
+    }
+
     /// Not one field here is a lifecycle fact, which is why this is a separate entry point
     /// rather than another case of `apply`.
     func testSignalsMoveNeitherThePhaseNorTheAge() throws {

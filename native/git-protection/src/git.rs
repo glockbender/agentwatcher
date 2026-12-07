@@ -184,7 +184,7 @@ impl Git {
             .lines()
             .filter_map(|line| line.strip_prefix("ref: ")?.strip_suffix("\tHEAD"))
             .find(|reference| reference.starts_with("refs/heads/"));
-        if head == Some(destination) {
+        if head.is_some_and(|head| head.to_lowercase() == destination.to_lowercase()) {
             return Ok(true);
         }
         let configured = self.run(
@@ -206,7 +206,7 @@ impl Git {
                 if configured
                     .stdout
                     .split_terminator('\0')
-                    .any(|name| name == branch) =>
+                    .any(|name| name.to_lowercase() == branch.to_lowercase()) =>
             {
                 Ok(true)
             }
@@ -510,8 +510,13 @@ fn canonical(path: &str) -> Result<String, String> {
         .ok_or_else(|| "The repository path could not be resolved.".into())
 }
 
+/// Letter case is ignored, as in the hook: a disk that ignores it keeps `Main` in `main`'s file.
 fn main_branch(destination: &str) -> bool {
-    matches!(destination, "refs/heads/main" | "refs/heads/master")
+    destination
+        .strip_prefix("refs/heads/")
+        .is_some_and(|branch| {
+            branch.eq_ignore_ascii_case("main") || branch.eq_ignore_ascii_case("master")
+        })
 }
 
 #[cfg(test)]
@@ -530,6 +535,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         assert_eq!(relative.err().as_deref(), Some("Git is not installed."));
         assert!(absolute.unwrap().ends_with(crate::system::GIT_EXECUTABLE));
+    }
+
+    #[test]
+    fn main_and_master_are_known_in_any_letter_case() {
+        for destination in ["refs/heads/main", "refs/heads/Main", "refs/heads/MASTER"] {
+            assert!(main_branch(destination), "{destination}");
+        }
+        for destination in ["refs/heads/mainline", "refs/tags/main", "main"] {
+            assert!(!main_branch(destination), "{destination}");
+        }
     }
 
     #[test]

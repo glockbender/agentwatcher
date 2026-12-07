@@ -76,9 +76,23 @@ fn trash(path: &Path) -> Result {
     }
 }
 
+/// Builds the Rust core's C library where `Package.swift` links it from. Neither SwiftPM nor
+/// Xcode builds Rust, and without the library the app does not link (ADR-0032).
+fn build_core_ffi(root: &Path) -> Result {
+    run_cmd(
+        cmd("rustup")
+            .args(["run", "1.98.1", "cargo", "build", "--release", "--locked"])
+            .arg("--manifest-path")
+            .arg(root.join("native/core-ffi/Cargo.toml"))
+            .arg("--target-dir")
+            .arg(root.join(".build/core-ffi")),
+    )
+}
+
 pub fn run(command: &str, args: &[String]) -> Result {
     let root = std::env::current_dir().map_err(|e| e.to_string())?;
     match command {
+        "core-ffi" if args.is_empty() => build_core_ffi(&root)?,
         "build-app" if args.len() <= 2 => {
             let settings = bundle::Settings::from_env()?;
             let configuration = args.first().map_or("debug", String::as_str);

@@ -1737,6 +1737,46 @@ fn the_floor_keeps_the_repository_name_whatever_the_type_says() {
     }
 }
 
+/// A disk that ignores letter case keeps `TRUNK` in the file of `trunk`, so the floor holds in
+/// any case. Nothing is seeded under the other spelling: on such a disk it would be the same ref.
+#[test]
+fn the_floor_ignores_letter_case() {
+    let mut fixture = Fixture::new(true);
+    fixture.branch_types(
+        r#"{"version":1,"types":[{"name":"Everything","patterns":["*"],"level":"none"}]}"#,
+    );
+    fixture.git(&["config", "--add", "mothership.protectedBranch", "stable"]);
+    let remote = fixture.remote.to_str().unwrap().to_owned();
+    fixture.git(&[
+        "--git-dir",
+        &remote,
+        "symbolic-ref",
+        "HEAD",
+        "refs/heads/trunk",
+    ]);
+    fixture.seed("refs/heads/trunk");
+    for (destination, windows) in [
+        ("refs/heads/TRUNK", 2),
+        ("refs/heads/Stable", 2),
+        ("refs/heads/Main", 3),
+    ] {
+        fixture.git(&["commit", "-q", "--allow-empty", "-m", destination]);
+        fixture.arguments =
+            json!({"repository":fixture.repo,"destination":destination,"force":true});
+        let result = fixture.push(|prompt, _| {
+            if prompt["params"]["requestedSchema"]["properties"]["decision"].is_object() {
+                Fixture::accept(prompt)
+            } else {
+                json!({"action":"decline"})
+            }
+        });
+        assert_eq!(result["status"], "not_pushed", "{destination}: {result}");
+        assert_eq!(fixture.prompts.len(), windows, "{destination}");
+        let last = &fixture.prompts[windows - 1]["params"]["requestedSchema"]["properties"];
+        assert!(last["repository_name"].is_object(), "{destination}");
+    }
+}
+
 #[test]
 fn the_first_matching_type_decides() {
     let mut fixture = Fixture::new(true);

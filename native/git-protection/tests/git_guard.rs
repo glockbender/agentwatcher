@@ -135,6 +135,19 @@ fn denial(output: &str) -> String {
 
 #[test]
 fn both_hook_hosts_preserve_shell_decisions() {
+    shell_decisions(include_str!("fixtures/guard-decisions.json"), None);
+}
+
+/// Claude Code's PowerShell tool; ADR-0033.
+#[test]
+fn both_hook_hosts_decide_powershell_commands() {
+    shell_decisions(
+        include_str!("fixtures/guard-decisions-powershell.json"),
+        Some("PowerShell"),
+    );
+}
+
+fn shell_decisions(fixture: &str, tool: Option<&str>) {
     let bundle = Bundle::new();
     let main = bundle.repo("main");
     let feature = bundle.repo("feat");
@@ -150,8 +163,7 @@ fn both_hook_hosts_preserve_shell_decisions() {
             ],
         );
     }
-    let cases: Vec<(String, String, String)> =
-        serde_json::from_str(include_str!("fixtures/guard-decisions.json")).unwrap();
+    let cases: Vec<(String, String, String)> = serde_json::from_str(fixture).unwrap();
     let mut failures = Vec::new();
     for (want, command, folder) in cases {
         let command = command
@@ -166,7 +178,11 @@ fn both_hook_hosts_preserve_shell_decisions() {
             ("claude", json!({"command": command})),
             ("codex", json!({"cmd": command})),
         ] {
-            let result = bundle.invoke(host, &json!({"cwd": cwd, "tool_input": input}).to_string());
+            let mut payload = json!({"cwd": cwd, "tool_input": input});
+            if let Some(tool) = tool {
+                payload["tool_name"] = tool.into();
+            }
+            let result = bundle.invoke(host, &payload.to_string());
             match (want.as_str(), result.is_empty()) {
                 ("allow", true) => {}
                 ("deny", false) => {
@@ -478,7 +494,7 @@ impl Bundle {
 }
 
 const HOOK_TYPES: &str = r#"{"version":1,"types":[
-    {"name":"Drafts","patterns":["agent/*","heads/*","v*","trunk","main"],"level":"none"},
+    {"name":"Drafts","patterns":["agent/*","heads/*","v*","trunk","main","M*"],"level":"none"},
     {"name":"Locked","patterns":["locked/*"],"level":"forbid"},
     {"name":"Features","patterns":["feature/*"],"level":"click"}]}"#;
 
@@ -501,6 +517,8 @@ fn branch_types_decide_force_pushes_and_deletions_in_the_hook() {
     let checked = [
         // The floor: main, the remote's default branch and a project rule keep the window.
         ("git push -f origin HEAD:refs/heads/main", "force push"),
+        // `M*` lets `Main` go, but a disk that ignores case keeps it in main's file.
+        ("git push -f origin HEAD:refs/heads/Main", "force push"),
         ("git push -f origin HEAD:refs/heads/trunk", "force push"),
         ("git push -f origin trunk", "force push"),
         (

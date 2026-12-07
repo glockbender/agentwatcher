@@ -66,6 +66,9 @@ can be tested in `AgentWatchCoreTests` without launching an application.
   nothing, and the desktop app's code clears its pin when it finds hooks in `.git/hooks/`. Run
   `task setup` again when `.githooks/` gains a hook or a commit runs another folder's hooks: it
   removes such pins and stops on anything it did not write.
+- **A Swift build outside `task` links whatever Rust core library is already built.** Xcode and a
+  bare `swift build` do not build `native/core-ffi`; run `scripts/devtool core-ffi` after a change
+  under `native/`, and once in a fresh worktree, where the link fails without it.
 - **The shared Xcode scheme is committed on purpose:** Xcode builds only the products a scheme
   names, and a generated scheme leaves out `AgentWatchSend`.
 - When Xcode is installed but `xcode-select -p` still points at the Command Line Tools:
@@ -90,13 +93,14 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 
 ## Rust packages
 
-`native/` holds five packages and no workspace: each has its own `Cargo.lock` and is built with
+`native/` holds six packages and no workspace: each has its own `Cargo.lock` and is built with
 `rustup run 1.98.1 cargo … --locked --manifest-path native/<package>/Cargo.toml`. `task test` runs
-the tests of all five.
+the tests of all six.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
 - `sender` — the hook sender over `core`. Not in the app yet.
+- `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.
 - `devtool` — everything behind `scripts/devtool`: the gates, `task setup`, builds, releases, the
@@ -131,8 +135,8 @@ invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Un
   listed in the plan with the reason.
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
-- **`task lint-rust` checks the formatting of all five packages and runs Clippy on `core` and
-  `sender`.** It is part of `task lint`, so both gates run it. Format with
+- **`task lint-rust` checks the formatting of all six packages and runs Clippy on `core`,
+  `sender` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
   `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation

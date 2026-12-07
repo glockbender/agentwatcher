@@ -120,8 +120,11 @@ Agent Watch — локальное приложение, а не облачны�
 - `native/git-protection-e2e/` — проверки этого исполняемого файла на настоящих клиентах; в
   приложение не входит.
 - `native/core/` — логика, одинаковая на macOS и Windows, на Rust
-  ([ADR-0030](adr/0030-the-shared-core-is-written-in-rust.md)). Приложение на Swift ею ещё не
-  пользуется; что перенесено, говорит [план переноса](rust-core-plan.md).
+  ([ADR-0030](adr/0030-the-shared-core-is-written-in-rust.md)). Приложение на Swift пока читает
+  через неё только запрос из сокета; что перенесено, говорит [план переноса](rust-core-plan.md).
+- `native/core-ffi/` — интерфейс C к `native/core`, статическая библиотека внутри исполняемого
+  файла приложения. Со стороны Swift его вызывает `AgentWatchCoreBridge`
+  ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md)).
 - `native/sender/` — хук-отправитель на Rust поверх `native/core`. В приложение не входит:
   вместо `AgentWatchSend` его ставить ещё нельзя.
 - `native/devtool/` — инструмент разработки на Rust для проверок, сборки и подготовки релизов.

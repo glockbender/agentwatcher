@@ -2,12 +2,19 @@
 //! Heredoc bodies are code only when their pipeline feeds an interpreter.
 
 use super::commands::{self, Embedded};
+use super::{cmd, powershell};
 use std::mem;
 use std::time::Instant;
 
 pub(super) struct Command {
     pub(super) scope: usize,
     pub(super) words: Vec<String>,
+    /// Whether this command was found with names read exactly as written as well: no command
+    /// that started it, no other launcher in that same command, and for a heredoc body no
+    /// stage of the pipeline that hands it to a shell, is found only the way the system finds
+    /// names. A branch it switches to is remembered only then, since `EVAL git checkout x`
+    /// finds no `EVAL`; otherwise the policy is unsure of the branch.
+    pub(super) exact: bool,
 }
 
 pub(super) struct Parsed {
@@ -17,20 +24,106 @@ pub(super) struct Parsed {
     /// Every simple command in the input, the dropped ones included, so the policy can tell
     /// a lone `git push` from one that shares the input with commands it never sees.
     pub(super) total: usize,
+    /// The first thing a PowerShell or `cmd` reading could not follow for certain, such as a
+    /// program named only when it runs (ADR-0033).
+    pub(super) unclear: Option<String>,
+    /// Whether the input, or a script decoded from it, mentions a push in any spelling the
+    /// readers undo: an unclear input is refused only then.
+    pub(super) push_words: bool,
 }
 
-const DEPTH_LIMIT: usize = 6;
+impl Parsed {
+    pub(super) fn new(text: &str) -> Self {
+        Self {
+            parents: vec![0],
+            commands: Vec::new(),
+            total: 0,
+            unclear: None,
+            push_words: push_words(text),
+        }
+    }
+
+    pub(super) fn unclear(&mut self, reason: &str) {
+        self.unclear.get_or_insert_with(|| reason.to_owned());
+    }
+
+    pub(super) fn child_scope(&mut self, parent: usize) -> usize {
+        self.parents.push(parent);
+        self.parents.len() - 1
+    }
+}
+
+/// Whether the text says `push` once the quotes and escapes of POSIX shells, PowerShell and
+/// `cmd` are taken out, with blanks and the characters that join strings: `pu''sh`, ``pu`sh``,
+/// `pu^sh`, `pu$()sh` and `'pu' + 'sh'` all run `push`. A push spelled from character codes is
+/// not found (ADR-0033).
+pub(super) fn push_words(text: &str) -> bool {
+    text.chars()
+        .filter(|c| {
+            !c.is_whitespace()
+                && !matches!(
+                    c,
+                    '`' | '\''
+                        | '"'
+                        | '^'
+                        | '\\'
+                        | '$'
+                        | '('
+                        | ')'
+                        | '{'
+                        | '}'
+                        | '+'
+                        | ','
+                        | '\u{2018}'
+                        | '\u{2019}'
+                        | '\u{201A}'
+                        | '\u{201B}'
+                        | '\u{201C}'
+                        | '\u{201D}'
+                        | '\u{201E}'
+                )
+        })
+        .flat_map(char::to_lowercase)
+        .collect::<String>()
+        .contains("push")
+}
+
+pub(super) const DEPTH_LIMIT: usize = 6;
+pub(super) const TOO_DEEP: &str = "The shell nesting is too deep to check. Split the command.";
 type Check<T> = Result<T, String>;
 
+#[cfg(test)]
 pub(super) fn parse(text: &str, deadline: Instant) -> Check<Parsed> {
-    let normalized = normalize(text);
-    let mut parsed = Parsed {
-        parents: vec![0],
-        commands: Vec::new(),
-        total: 0,
-    };
-    Parser::new(&normalized, 0, 0, 0, &mut parsed, deadline)?.scan(false)?;
+    let mut parsed = Parsed::new(text);
+    read_into(text, &mut parsed, 0, 0, true, deadline)?;
     Ok(parsed)
+}
+
+/// Reads POSIX shell text into `parsed`, its commands in `scope`.
+pub(super) fn read_into(
+    text: &str,
+    parsed: &mut Parsed,
+    scope: usize,
+    depth: usize,
+    exact: bool,
+    deadline: Instant,
+) -> Check<()> {
+    let normalized = normalize(text);
+    Parser::new(&normalized, 0, depth, scope, exact, parsed, deadline)?.scan(false)?;
+    Ok(())
+}
+
+/// One command another reader found, as this module reads its words: the scripts it runs
+/// inside itself are read into `parsed`, and the command is returned when the policy reads it.
+pub(super) fn launched(
+    words: Vec<String>,
+    parsed: &mut Parsed,
+    scope: usize,
+    depth: usize,
+    exact: bool,
+    deadline: Instant,
+) -> Check<Option<Command>> {
+    Parser::new("", 0, depth, scope, exact, parsed, deadline)?.nested_command(words, depth, exact)
 }
 
 fn normalize(text: &str) -> String {
@@ -42,6 +135,8 @@ struct Pipeline {
     commands: Vec<Command>,
     // Once a heredoc has been seen, remember whether a later stage interprets it as code.
     interpreters: Vec<bool>,
+    // Whether a stage feeds a shell only when names are read the way the system finds them.
+    loose: bool,
     delimiters: Vec<(usize, String)>,
 }
 
@@ -50,12 +145,14 @@ struct Parser<'a, 'p> {
     pos: usize,
     depth: usize,
     scope: usize,
+    exact: bool,
     parsed: &'p mut Parsed,
     deadline: Instant,
     words: Vec<String>,
     pipe: Pipeline,
     redirected: bool,
-    heredocs: Vec<(bool, String)>,
+    // Whether the body is code, whether that was found with exact names, and its delimiter.
+    heredocs: Vec<(bool, bool, String)>,
     groups: Vec<(u8, usize)>,
 }
 
@@ -65,17 +162,19 @@ impl<'a, 'p> Parser<'a, 'p> {
         pos: usize,
         depth: usize,
         scope: usize,
+        exact: bool,
         parsed: &'p mut Parsed,
         deadline: Instant,
     ) -> Check<Self> {
         if depth > DEPTH_LIMIT {
-            return Err("The shell nesting is too deep to check. Split the command.".into());
+            return Err(TOO_DEEP.into());
         }
         Ok(Self {
             text,
             pos,
             depth,
             scope,
+            exact,
             parsed,
             deadline,
             words: vec![],
@@ -91,12 +190,10 @@ impl<'a, 'p> Parser<'a, 'p> {
     }
 
     fn child_scope(&mut self) -> usize {
-        let id = self.parsed.parents.len();
-        self.parsed.parents.push(self.scope);
-        id
+        self.parsed.child_scope(self.scope)
     }
 
-    fn nested(&mut self, text: &str) -> Check<()> {
+    fn nested(&mut self, text: &str, exact: bool) -> Check<()> {
         if text.is_empty() {
             return Ok(());
         }
@@ -106,6 +203,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             0,
             self.depth + 1,
             scope,
+            exact,
             self.parsed,
             self.deadline,
         )?
@@ -113,26 +211,69 @@ impl<'a, 'p> Parser<'a, 'p> {
         Ok(())
     }
 
-    fn nested_command(&mut self, words: Vec<String>, depth: usize) -> Check<Option<Command>> {
+    fn nested_command(
+        &mut self,
+        words: Vec<String>,
+        depth: usize,
+        exact: bool,
+    ) -> Check<Option<Command>> {
         if depth > DEPTH_LIMIT {
-            return Err("The shell nesting is too deep to check. Split the command.".into());
+            return Err(TOO_DEEP.into());
         }
-        for script in commands::embedded(&words) {
+        let found = commands::embedded(&words, commands::program);
+        let inner = exact && found == commands::embedded(&words, commands::exact);
+        for script in found {
             match script {
-                Embedded::Script(text) => self.nested(&text)?,
+                Embedded::Script(text) => self.nested(&text, inner)?,
+                // Another process too, so a folder it changes stays its own.
+                Embedded::PowerShell(Ok(text)) => {
+                    let scope = self.child_scope();
+                    self.parsed.push_words |= push_words(&text);
+                    powershell::read_into(
+                        &text,
+                        self.parsed,
+                        scope,
+                        self.depth + 1,
+                        inner,
+                        self.deadline,
+                    )?;
+                }
+                // The script is not there to read, so it may hold a push (ADR-0033).
+                Embedded::PowerShell(Err(reason)) | Embedded::Cmd(Err(reason)) => {
+                    self.parsed.unclear(reason);
+                    self.parsed.push_words = true;
+                }
+                Embedded::Cmd(Ok(text)) => {
+                    let scope = self.child_scope();
+                    cmd::read_into(
+                        &text,
+                        self.parsed,
+                        scope,
+                        self.depth + 1,
+                        inner,
+                        self.deadline,
+                    )?;
+                }
+                // Its own process, like a script: a `cd` there leaves this shell's folder alone.
                 Embedded::Command(args) => {
-                    if let Some(command) = self.nested_command(args.to_owned(), depth + 1)? {
+                    if let Some(mut command) =
+                        self.nested_command(args.to_owned(), depth + 1, inner)?
+                    {
+                        command.scope = self.child_scope();
                         self.parsed.commands.push(command);
                     }
                 }
             }
         }
-        if words.get(commands::command_index(&words)).is_some_and(|w| {
-            matches!(commands::basename(w), "cd" | "pushd") || commands::program(w) == "git"
-        }) {
+        if commands::moves_folder(&words)
+            || words
+                .get(commands::command_index(&words))
+                .is_some_and(|w| commands::program(w) == "git")
+        {
             return Ok(Some(Command {
                 words,
                 scope: self.scope,
+                exact,
             }));
         }
         Ok(None)
@@ -142,8 +283,10 @@ impl<'a, 'p> Parser<'a, 'p> {
         if !self.words.is_empty() || self.redirected {
             self.parsed.total += 1;
             let words = mem::take(&mut self.words);
-            self.pipe.interpreters.push(commands::reads_stdin(&words));
-            if let Some(command) = self.nested_command(words, self.depth)? {
+            let feeds = commands::reads_stdin(&words, commands::program);
+            self.pipe.loose |= feeds != commands::reads_stdin(&words, commands::exact);
+            self.pipe.interpreters.push(feeds);
+            if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
                 self.pipe.commands.push(command);
             }
             self.redirected = false;
@@ -161,16 +304,20 @@ impl<'a, 'p> Parser<'a, 'p> {
             feeds_shell |= *flag;
             *flag = feeds_shell;
         }
-        self.heredocs.extend(
-            pipe.delimiters
-                .into_iter()
-                .map(|(index, delimiter)| (pipe.interpreters.get(index) == Some(&true), delimiter)),
-        );
+        let exact = self.exact && !pipe.loose;
+        self.heredocs
+            .extend(pipe.delimiters.into_iter().map(|(index, delimiter)| {
+                (
+                    pipe.interpreters.get(index) == Some(&true),
+                    exact,
+                    delimiter,
+                )
+            }));
         Ok(())
     }
 
     fn read_heredocs(&mut self) -> Check<()> {
-        for (code, delimiter) in mem::take(&mut self.heredocs) {
+        for (code, exact, delimiter) in mem::take(&mut self.heredocs) {
             let start = self.pos;
             let mut end = start;
             while self.pos < self.text.len() {
@@ -187,7 +334,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 end = self.pos;
             }
             if code {
-                self.nested(&self.text[start..end])?;
+                self.nested(&self.text[start..end], exact)?;
             }
         }
         Ok(())
@@ -326,6 +473,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.pos + 2,
             self.depth + 1,
             child,
+            self.exact,
             self.parsed,
             self.deadline,
         )?
@@ -342,7 +490,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             }
             let body = &rest[i + 2..];
             let end = closing(body, b'(', b')');
-            self.nested(&body[..end])?;
+            self.nested(&body[..end], self.exact)?;
             rest = &body[(end + 1).min(body.len())..];
         }
         Ok(())
@@ -363,7 +511,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.substitution()?;
         } else if let Some(inner) = rest.strip_prefix('`') {
             let end = inner.find('`').unwrap_or(inner.len());
-            self.nested(&inner[..end])?;
+            self.nested(&inner[..end], self.exact)?;
             self.pos += (end + 2).min(rest.len());
         } else {
             return Ok(false);

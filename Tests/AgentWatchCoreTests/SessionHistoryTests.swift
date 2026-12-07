@@ -142,6 +142,19 @@ final class SessionHistoryTests: XCTestCase {
         )
     }
 
+    /// A closed session has ended for good, so the memory written for the next launch leaves
+    /// it out; only the sessions still open come back.
+    func testAClosedSessionIsNotKeptForTheNextLaunch() {
+        let open = SessionSnapshot(
+            id: "claude:open", source: .claude, arrivalIndex: 0, phase: .idle, lastObservedAt: now)
+        let closed = SessionSnapshot(
+            id: "claude:closed", source: .claude, arrivalIndex: 1, phase: .sessionClosed, lastObservedAt: now)
+
+        let kept = SessionHistory.records(of: [open, closed])
+
+        XCTAssertEqual(kept.map(\.id), ["claude:open"])
+    }
+
     private func remembered(id: String, arrivalIndex: Int) -> SessionSnapshot {
         SessionSnapshot(
             id: id,

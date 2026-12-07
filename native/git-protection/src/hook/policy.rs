@@ -1,7 +1,7 @@
 //! Classify shell pushes and explain which remote references may change.
 //! The Git commands in this module only read local references and configuration.
 
-use super::commands::{basename, command_index, git_subcommand};
+use super::commands::{basename, command_index, git_subcommand, moves_folder, runs_git_exactly};
 use super::shell::Parsed;
 use crate::levels::{self, BranchRules, BranchTypes, Level, Operation};
 use crate::process::{self, Cancellation, Output};
@@ -219,9 +219,13 @@ impl Repository<'_> {
     }
 }
 
+/// Letter case is ignored: a disk that ignores it keeps `Main` and `main` in one file.
 fn protected(name: &str) -> bool {
-    matches!(name, "main" | "master" | "heads/main" | "heads/master")
-        || name.ends_with("/heads/main")
+    let name = name.to_lowercase();
+    matches!(
+        name.as_str(),
+        "main" | "master" | "heads/main" | "heads/master"
+    ) || name.ends_with("/heads/main")
         || name.ends_with("/heads/master")
 }
 
@@ -286,7 +290,7 @@ fn outcome(
     let Some((branch, remote)) = resolve()? else {
         return Ok(Outcome::Checked);
     };
-    let exact_main = matches!(branch.as_str(), "main" | "master");
+    let exact_main = matches!(branch.to_lowercase().as_str(), "main" | "master");
     let depends_on_remote =
         operation != Operation::Push && !exact_main && rules.depends_on_protection(&branch);
     let destination = format!("refs/heads/{branch}");
@@ -318,9 +322,15 @@ fn outcome(
     })
 }
 
+const UNSURE: &str = "a checkout the hook cannot follow may have switched the current branch";
+
 #[derive(Default)]
 struct Context {
     switched: String,
+    /// A `checkout` or `switch` ran that the hook cannot follow: its Git, or a command that
+    /// started it, is named only the way the system finds it (`GIT`, `BASH -c`). The branch
+    /// it left is unknown, so no push that goes from the current branch is trusted.
+    unsure: bool,
     deleted_tags: HashSet<String>,
     deleted_branches: HashSet<String>,
 }
@@ -505,7 +515,7 @@ impl<'a> Push<'a> {
         }
         // What the hook reads (HEAD, refs, configuration, the folder) must be what the push
         // will see, so only a lone `git push` of plain options may skip the window.
-        let allow = sole && !self.unusual && context.switched.is_empty();
+        let allow = sole && !self.unusual && context.switched.is_empty() && !context.unsure;
         let risks = &mut verdict.risks;
         if self.prune {
             risks.push("push --prune may delete remote branches or tags".into());
@@ -639,10 +649,13 @@ impl<'a> Push<'a> {
                     }
                 } else if protected(destination) {
                     verdict.risks.push("push targets main/master".into());
-                } else if matches!(destination, "HEAD" | "@")
+                } else if names_current_branch(destination)
                     || destination.contains("$(")
                     || destination.contains('`')
                 {
+                    if context.unsure {
+                        verdict.risks.push(UNSURE.into());
+                    }
                     let branch = repo.branch(context)?;
                     if matches!(branch.as_str(), "main" | "master") {
                         verdict
@@ -656,6 +669,9 @@ impl<'a> Push<'a> {
         if implicit && !self.leases.is_empty() && !allow {
             forced.push(Outcome::Checked);
         } else if implicit {
+            if context.unsure {
+                verdict.risks.push(UNSURE.into());
+            }
             let branch = repo.branch(context)?;
             let force = self.force || self.lease_matches(&format!("refs/heads/{branch}"));
             let rules = if force { force_rules } else { push_rules };
@@ -746,6 +762,13 @@ fn deleted(
     )
 }
 
+/// Whether a push destination is the current branch: `@`, or `HEAD` in any case. Git looks
+/// `head` up as a file in the repository folder, which macOS finds whatever its case:
+/// `git push origin head` in Git 2.54.0 pushes the current branch (measured on macOS 27.2).
+fn names_current_branch(destination: &str) -> bool {
+    destination == "@" || destination.eq_ignore_ascii_case("HEAD")
+}
+
 /// How a force push of `source` to `destination` is decided.
 fn rewritten(
     repo: &Repository,
@@ -756,7 +779,7 @@ fn rewritten(
     destination: &str,
     operation: Operation,
 ) -> Result<Outcome, String> {
-    let candidate = (!matches!(destination, "HEAD" | "@")).then(|| {
+    let candidate = (!names_current_branch(destination)).then(|| {
         destination
             .strip_prefix("refs/heads/")
             .unwrap_or(destination)
@@ -791,6 +814,20 @@ pub(super) struct Verdict {
 }
 
 impl Verdict {
+    /// Adds another reading's verdict, each reason once.
+    pub(super) fn merge(&mut self, other: Self) {
+        for (mine, theirs) in [
+            (&mut self.risks, other.risks),
+            (&mut self.forbidden, other.forbidden),
+        ] {
+            for reason in theirs {
+                if !mine.contains(&reason) {
+                    mine.push(reason);
+                }
+            }
+        }
+    }
+
     fn forbid(&mut self, action: &str, branch: &str, kind: Option<String>) {
         let rule = kind.map_or(String::new(), |kind| format!(" by branch rule '{kind}'"));
         self.forbidden
@@ -922,6 +959,14 @@ pub(super) fn check(
     let mut context = Context::default();
     let mut verdict = Verdict::default();
     let mut seen = HashSet::new();
+    // ADR-0033: what a reading cannot follow may hide a push anywhere, so a push word is enough.
+    if parsed.push_words
+        && let Some(reason) = &parsed.unclear
+    {
+        verdict.risks.push(format!(
+            "the hook cannot read this command for certain: {reason}"
+        ));
+    }
     let alone = literal && parsed.total == 1 && parsed.commands.len() == 1;
     for command in parsed.commands {
         if Instant::now() >= deadline {
@@ -934,9 +979,8 @@ pub(super) fn check(
         let here = folders[ancestor].as_deref().unwrap_or(cwd).to_owned();
         folders[command.scope] = Some(here.clone());
         let i = command_index(&command.words);
-        let name = basename(&command.words[i]);
         let args = &command.words[i + 1..];
-        if matches!(name, "cd" | "pushd") {
+        if moves_folder(&command.words) {
             if let Some(path) = args.first().filter(|w| !w.contains('$')) {
                 folders[command.scope] = Some(resolve(path, &here, home));
             }
@@ -946,20 +990,25 @@ pub(super) fn check(
         let Some((sub, rest)) = args[pos..].split_first() else {
             continue;
         };
+        let exact = command.exact && runs_git_exactly(&command.words);
         match sub.as_str() {
-            "checkout" | "switch" => context.checkout(rest),
+            "checkout" | "switch" if exact => context.checkout(rest),
+            "checkout" | "switch" => context.unsure = true,
             "branch"
-                if rest
-                    .iter()
-                    .any(|w| matches!(w.as_str(), "-d" | "-D" | "--delete")) =>
+                if exact
+                    && rest
+                        .iter()
+                        .any(|w| matches!(w.as_str(), "-d" | "-D" | "--delete")) =>
             {
                 context
                     .deleted_branches
                     .extend(rest.iter().filter(|w| !w.starts_with('-')).cloned());
             }
-            "tag" if rest.iter().any(|w| matches!(w.as_str(), "-d" | "--delete")) => context
-                .deleted_tags
-                .extend(rest.iter().filter(|w| !w.starts_with('-')).cloned()),
+            "tag" if exact && rest.iter().any(|w| matches!(w.as_str(), "-d" | "--delete")) => {
+                context
+                    .deleted_tags
+                    .extend(rest.iter().filter(|w| !w.starts_with('-')).cloned());
+            }
             "push" => {
                 let prefix = &command.words[..i];
                 let options = &args[..pos];

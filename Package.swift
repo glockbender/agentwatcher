@@ -67,7 +67,20 @@ let package = Package(
         // testable without one. docs/adr/0006-the-socket-server-stays-out-of-core.md.
         .target(
             name: "AgentWatchIngress",
-            dependencies: ["AgentWatchCore"]
+            dependencies: ["AgentWatchCore", "AgentWatchCoreBridge"]
+        ),
+        // The Rust core, called inside this process through the C interface of native/core-ffi
+        // (ADR-0032). Swift does not build it: `scripts/devtool core-ffi` puts the library in
+        // .build/core-ffi, and the tasks that run Swift call it first.
+        .systemLibrary(name: "CAgentWatchCore"),
+        .target(
+            name: "AgentWatchCoreBridge",
+            dependencies: ["CAgentWatchCore"],
+            linkerSettings: [.unsafeFlags(["-L", Context.packageDirectory + "/.build/core-ffi/release"])]
+        ),
+        .testTarget(
+            name: "AgentWatchCoreBridgeTests",
+            dependencies: ["AgentWatchCoreBridge", "AgentWatchCore"]
         ),
         // Fixtures the session-bearing test targets build their rows from. A library rather
         // than a file in each, because a test target cannot see another's sources and two

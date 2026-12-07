@@ -1,6 +1,8 @@
 //! Claude and Codex use the same `PreToolUse` decision for shell commands.
+mod cmd;
 mod commands;
 mod policy;
+mod powershell;
 mod shell;
 
 use crate::levels::BranchTypes;
@@ -17,8 +19,49 @@ const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_COMMAND_CHARS: usize = 1_000_000;
 const GUIDANCE: &str = "with repository (absolute working tree path), destination (refs/heads/name or refs/tags/name), remote (configured name, default origin), and reason. For deletion set delete to true and omit source and force. For an update use source (default HEAD) and set force to true only when explicitly requested. The CLI shows the user an approval window and executes the approved operation itself. Never answer the window, retry a refusal or execute a fallback push.";
 
+/// The languages a command is read in.
+#[derive(Debug, PartialEq, Eq)]
+enum Shells {
+    Posix,
+    PowerShell,
+    /// Both, and a refusal from either counts.
+    Both,
+}
+
+/// Which shell runs the command (ADR-0033). Claude Code names its PowerShell tool; its `Bash`
+/// is Git Bash on Windows. Codex reports its shell tool as `Bash` (measured on Codex
+/// 0.169.0-alpha.11.1 on macOS) while on Windows it runs PowerShell, so there, and for any
+/// tool this does not know, the command is read both ways.
+fn shells(payload: &serde_json::Map<String, Value>, host: Option<&str>, windows: bool) -> Shells {
+    match payload.get("tool_name").and_then(Value::as_str) {
+        Some("PowerShell") => Shells::PowerShell,
+        Some("Bash") if !windows || host != Some("codex") => Shells::Posix,
+        _ if windows => Shells::Both,
+        _ => Shells::Posix,
+    }
+}
+
+/// The readings a command gets, one after the other.
+fn readings(shells: Shells) -> Vec<Shells> {
+    match shells {
+        Shells::Both => vec![Shells::Posix, Shells::PowerShell],
+        one => vec![one],
+    }
+}
+
+fn read(command: &str, shell: &Shells, deadline: Instant) -> Result<shell::Parsed, String> {
+    let mut parsed = shell::Parsed::new(command);
+    if *shell == Shells::PowerShell {
+        powershell::read_into(command, &mut parsed, 0, 0, true, deadline)?;
+    } else {
+        shell::read_into(command, &mut parsed, 0, 0, true, deadline)?;
+    }
+    Ok(parsed)
+}
+
 fn inspect(
     payload: &Value,
+    host: Option<&str>,
     binary: &Path,
     rules: &BranchTypes,
     cancel: &Cancellation,
@@ -55,16 +98,20 @@ fn inspect(
         _ => return Err("Invalid command working folder.".into()),
     };
     let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("~"), PathBuf::from);
-    let parsed = shell::parse(command, deadline)?;
-    let verdict = policy::check(
-        parsed,
-        policy::literal(command),
-        &cwd,
-        &home,
-        rules,
-        cancel,
-        deadline,
-    )?;
+    let readings = readings(shells(payload, host, cfg!(windows)));
+    let mut verdict = policy::Verdict::default();
+    for shell in &readings {
+        let parsed = read(command, shell, deadline)?;
+        verdict.merge(policy::check(
+            parsed,
+            policy::literal(command),
+            &cwd,
+            &home,
+            rules,
+            cancel,
+            deadline,
+        )?);
+    }
     let mut reasons = Vec::new();
     if !verdict.forbidden.is_empty() {
         reasons.push(format!(
@@ -145,7 +192,7 @@ fn read_event(cancel: &Cancellation, deadline: Instant) -> Result<Value, String>
     serde_json::from_slice(&bytes).map_err(|_| "The hook could not read the event.".into())
 }
 
-fn inspect_event() -> Result<Option<String>, String> {
+fn inspect_event(host: Option<&str>) -> Result<Option<String>, String> {
     // Before the settings: a switched-off table must not let a command through where the
     // commands cannot be read.
     system::hook_reads_commands()?;
@@ -158,7 +205,7 @@ fn inspect_event() -> Result<Option<String>, String> {
     let event = read_event(&cancel, deadline)?;
     let path =
         std::env::current_exe().map_err(|_| "The Agent Watch Git executable is unavailable.")?;
-    inspect(&event, &path, &rules, &cancel, deadline)
+    inspect(&event, host, &path, &rules, &cancel, deadline)
 }
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
@@ -167,10 +214,13 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         return writeln!(std::io::stdout().lock(), "agent-watch-git-hook-ok")
             .map_err(|_| "The hook output is unavailable.".into());
     }
-    let decision = if args.is_empty()
-        || matches!(args, [flag, host] if flag == "--host" && matches!(host.as_str(), "codex" | "claude"))
+    let decision = if args.is_empty() {
+        inspect_event(None)
+    } else if let [flag, host] = args
+        && flag == "--host"
+        && matches!(host.as_str(), "codex" | "claude")
     {
-        inspect_event()
+        inspect_event(Some(host))
     } else {
         Err("Unexpected hook configuration.".into())
     };

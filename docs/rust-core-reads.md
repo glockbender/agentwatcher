@@ -4,11 +4,12 @@
 перенесено в ядро на Rust (шаг 3.7 [плана переноса на Windows](windows-plan.md)): когда
 переписывать память сессий, когда читать запись Claude Code о процессе, ждущем человека, и когда
 замерять, что стоят агенты, со строкой журнала о замере, какие вопросы Codex остались открытыми
-к перезапуску, чей транскрипт читать и что нашло чтение, и что об этих замерах и о квотах
+к перезапуску, чей транскрипт читать и что нашло чтение, как наблюдатель транскриптов ведёт
+наблюдения, раздаёт чтения и выбирает следующий момент, и что об этих замерах и о квотах
 говорят страницы Resources и Usage by profile. Для каждого — чем проверено и чем отличается от
 Swift. Чего здесь нет: таймеры, чтение и запись самих файлов — оболочка, шаг 5.2; сами страницы —
 шаг 5.5; квота Codex из транскриптов папки (`CodexProfileUsage`) — шаг 4; форма файла памяти — [установка в агентов и файлы](rust-core-files.md);
-где лежит запись Claude Code о процессе — вопрос владельцу в
+запись Claude Code о процессе — шаг 5.6, как сказано в
 [решениях о сессии](rust-core-decisions.md); какие файлы приложения входят в шаг 3.7 — это
 [опись приложения](app-inventory.md).
 
@@ -151,6 +152,49 @@ Swift. Чего здесь нет: таймеры, чтение и запись 
 Показание Codex в ядре — параметр типа: читает его `CodexProfileUsage` поиска, шаг 4. Числа
 и даты по языку человека пишет вызывающий.
 
+## Учёт наблюдений за транскриптами
+
+В Swift это `TranscriptWatcher` без таймера, потока чтения и файлов. Написано
+(`transcript_watcher`):
+
+- наблюдение заводится, когда сессию стоит читать, и заводится заново, когда у строки сменилась
+  метка транскрипта: строку, продолженную копией, читают из файла копии. Строка, пропавшая из
+  списка, теряет наблюдение. Список строк хранится и при выключенном чтении — для включения;
+- опрос раздаёт задания: найденный файл читают с хранимого места, ненайденный ищут, когда подошёл
+  срок поиска. Срок сдвигается на минуту уже при раздаче, чтобы идущий поиск не начался второй
+  раз. О ненайденном файле говорят, когда наблюдению ровно 30 секунд или больше;
+- строка Codex, которую читали, после Stop получает ещё одно чтение: даже если Stop пришёл во
+  время чтения и даже без файла — мимо срока поиска. Оно тратится при раздаче, так что строка без
+  файла не держит таймер. Отменённое последнее чтение возвращается, только если метка не
+  сменилась;
+- итог чтения берётся, только если наблюдение то же, что при раздаче: замененное ищет другой файл,
+  и адрес старого остановил бы поиск навсегда. Берутся файл, место и сигналы — они копятся.
+  Следующий поиск считается от начала чтения: найденный файл — сразу, ненайденный или нечитаемый —
+  через минуту. Квота папки Codex по умолчанию — новейшая из прочитанных;
+- к итогу добавляется тишина, которой ничто не объясняет (`silence::fault`): строки берутся те,
+  что стоит читать сейчас, а тишина судится на момент начала чтения. Жалоба о файле, рост файла
+  или отсутствие читателя тишину снимают. Обновление о тишине несёт только факты чтения и жалобу;
+- догон после перезапуска берёт только строки без наблюдения: ищет их файл без жалобы на
+  отсутствие и спрашивает о запомненном ожидании. При выключенном чтении он отказывает; во время
+  другого чтения запоминает строки — без ожиданий, их вызывающий решает сразу — и догоняет их,
+  когда чтение кончится;
+- выключение отменяет чтение и таймер, забывает наблюдения, отложенный догон и квоту и каждой
+  строке отдаёт пустое обновление: предупреждение от читателя, которого нет, было бы утверждением
+  о сессии, за которой никто не следит. Включение догоняет строки Codex в покое, пока квоты нет;
+- смена папок агентов отменяет чтение. Файл, лежащий вне папок, забывается и ищется заново;
+  ждущий поиск начинается сразу. Отменённый догон спрашивают снова у строк, которыми владеет то же
+  наблюдение с той же меткой; ожидание строки, ушедшей дальше, получает пустой ответ;
+- таймер один и стоит, только пока есть кого читать. Срок отсчитывается от последнего чтения, а
+  до первого — от момента, когда читать понадобилось; хук приближает чтение (`read_schedule`). Тот же срок таймер не перезапускает; тик
+  во время чтения не планирует ничего — следующее планирует конец чтения. Таймер и чтение
+  прежнего поколения ничего не делают.
+
+Таймер, поток чтения и файлы — оболочки, шаг 5.2: ядро отвечает шагами — завести или
+остановить таймер, начать или отменить чтение, отдать обновления — и получает итог чтения
+обратно. Лежит ли найденный файл в папках агента, отвечает функция вызывающего.
+
+Отличия от Swift. Swift отдаёт обновления в порядке словаря, здесь — по идентификатору строки.
+
 ## Чем проверено
 
 Память сессий: под именами Swift перенесены все 11 случаев `SessionHistoryStoreTests` — когда
@@ -193,7 +237,7 @@ Swift. Чего здесь нет: таймеры, чтение и запись 
 пересинхронизация при росте за предел и при укороченном файле, прерывание между хуком и первым
 чтением, неполная строка первого чтения и запись без времени в хвосте при запомненном ожидании.
 Остальные случаи этого набора проверяют учёт наблюдений, таймер и файлы; какой где — в таблице
-плана чтения ниже, когда он будет написан. Только здесь проверены (15 случаев): открытый вопрос
+ниже. Только здесь проверены (15 случаев): открытый вопрос
 Codex в покое, порог крестика ровно, сроки и расписание, граница предела роста, начало первого
 чтения, пропуск записи и длинной записи, чтение с начала файла, время новейшей записи у первого и
 у обычного чтения, папка Codex по умолчанию, кому нужен хвост, отсутствие хвоста, доказательство
@@ -207,7 +251,7 @@ Codex в покое, порог крестика ровно, сроки и ра�
 Вопросы Codex после перезапуска: под именами Swift перенесены 2 случая `TranscriptWatcherTests` —
 их половина о восстановлении; файл в них — байты в памяти, читаемые той же функцией, что даёт
 приложение. Вторая половина первого случая — живое чтение дочитывает ответ, когда строка
-дописана, — принадлежит плану чтения транскриптов. Только здесь проверены (9 случаев): новейшая
+дописана, — проверена в учёте наблюдений. Только здесь проверены (9 случаев): новейшая
 запись решает вопрос, без вопросов — один блок с конца, файл без полной строки, блок, начатый
 внутри записи, удвоение блока и возврат к обычному, запись длиннее предела, блок от начала файла
 длиннее предела, короткое и отказавшее чтение.
@@ -218,6 +262,89 @@ Codex в покое, порог крестика ровно, сроки и ра�
 ни здесь. Случаи с именами Swift ловят 8 из 18 поломок, не зацикливающих чтение: не замечают
 размера блока, короткого чтения, файла без полной строки, чтения без вопросов, начала блока
 внутри записи и от начала файла, шага роста блока и возврата к обычному блоку.
+
+Учёт наблюдений: под именами Swift перенесены 28 случаев `TranscriptWatcherTests`. Файлов в них
+нет: тест играет вызывающего и отвечает на каждое задание тем, что дал бы файл. Только здесь
+проверены (32 случая): граница отсрочки ровно в 30 секунд; какой шаг чтения не удался, описание
+и ответ об ожидании из догона доходят до строки; тишина на момент начала чтения, жалоба о файле
+вместо тишины, факты, сохранённые при тишине, и обновление о тишине без прочего; строки, данные при выключенном
+чтении, и опрос при выключенном; строка, ушедшая из списка; последнее чтение Codex у строки,
+которую перестали читать, у продолженной копией, отменённое при уходе строки к копии и после смены
+папок; догон строки, за которой уже следят, только строк Codex в покое при включении, отложенный
+догон, забытый при остановке и выключении и спрошенный снова после отменённого чтения, повтор с
+ожиданием, догон строки, ушедшей дальше, и строки, наблюдаемой заново, чтение, кончившееся после
+выключения; смена папок с файлом, который остался в них; опрос во время чтения; таймер,
+заменённый другим; отсчёт от последнего чтения и после паузы; неизменный срок; остановка без
+дел и остановка, забывающая все строки; следующий поиск — от начала чтения.
+
+Проверка поломками: 94 поломки `transcript_watcher`, поймано 88. Оставшиеся шесть равносильны
+исходному, и Swift устроен так же:
+- работающую строку до догона при включении уже взяло под наблюдение обновление, а догон
+  пропускает наблюдаемые;
+- тик, начавший чтение, заводит таймер нового поколения, а тик во время чтения ничего не делает;
+- опрос без заданий бывает, только когда ни у одной строки нет файла в руках, а без читателя о
+  тишине не говорят;
+- срок поиска важен только строке без файла, а файл теряется лишь следующим чтением или сменой
+  папок, и каждое ставит свой срок;
+- тишину судят только у строки, чья фаза говорит о работе, а такую читают в любой момент;
+- пока идёт чтение, опрос заданий не раздаёт, а каждая отмена чтения ставит срок поиска заново.
+
+Случаи с именами Swift ловят 46 из 94: не замечают выключения и включения чтения, остановки,
+повторов догона, переноса описания, ответа об ожидании и шага ошибки в обновление, отсчёта расписания, границ отсрочки и тишины и метки транскрипта у последнего
+чтения Codex. Случай о тике во время чтения здесь требует, чтобы конец чтения завёл таймер: иначе
+таймер, оставшийся от тика, совпадает со следующим сроком, и наблюдатель замирает.
+
+Где проверен каждый случай `TranscriptWatcherTests`:
+
+| Случай Swift | Где проверен |
+| --- | --- |
+| `testItReadsOnlyWhatArrivesAfterItStartsWatching` | здесь, `transcript_watcher` |
+| `testARowContinuedByACopyIsReadFromTheCopysTranscript` | здесь, `transcript_watcher` |
+| `testAReadInFlightWhenTheRowIsContinuedDoesNotStampTheOldFileOnTheNewWatch` | здесь, `transcript_watcher` |
+| `testItPicksUpAnEndingNoHookReports` | прерывание из байтов — `transcript_reader`; дочитывание с места — `ordinary` в `transcript_watch` и `it_reads_only_what_arrives_after_it_starts_watching` |
+| `testInterruptionBetweenHookAndFirstReadIsRecoveredWithoutReplayingHistory` | половина об одном чтении — `transcript_watch`; граница первого чтения — `it_reads_only_what_arrives_after_it_starts_watching` |
+| `testInitialReadKeepsAnIncompleteCurrentRecordForTheNextRead` | половина об одном чтении — `transcript_watch`; место для следующего чтения — `it_reads_only_what_arrives_after_it_starts_watching` |
+| `testCodexStopBeforeFirstReadStillShowsTheQuestionAndReadsItsReply` | здесь, `transcript_watcher` |
+| `testCodexStopBetweenReadsStillShowsTheQuestionAndReadsItsReply` | здесь, `transcript_watcher` |
+| `testCodexStopDuringAReadStillSchedulesOneLastAttemptForAMissingFile` | здесь, `transcript_watcher` |
+| `testTheOpeningOfACodexFileIsReadWhenTheFileIsFound` | начало файла читает оболочка, шаг 5.2; разбор начала — `transcript_reader` |
+| `testClaudeContextIsReadOnDiscoveryAndAfterTheNextReply` | здесь, `transcript_watcher` |
+| `testDefaultCodexQuotaComesFromLiveReadsAndClearsWhenReadingStops` | здесь, `transcript_watcher` |
+| `testRestoringAnObservedCodexChatReadsQuotaBeforeTheMenuIsEnabled` | здесь, `transcript_watcher` |
+| `testACodexTurnBringsItsModelAndTheSizeOfItsContext` | сигналы из байтов — `transcript_reader`; что они копятся между чтениями — `claude_context_is_read_on_discovery_and_after_the_next_reply` |
+| `testASessionWithNoTranscriptIsReportedOnlyOnceItsGraceHasPassed` | здесь, `transcript_watcher` |
+| `testAnIncrementTooLargeToBeRealResynchronisesAndSaysSo` | `transcript_watch` |
+| `testATranscriptShorterThanTheOffsetAlreadyHeldResynchronisesToItsNewEnd` | `transcript_watch` |
+| `testAFileThatCannotBeOpenedIsReportedRatherThanReadFromTheStart` | открытие файла — оболочка, шаг 5.2; жалоба доходит до строки — `a_session_nobody_is_reading_is_not_also_reported_as_silent` |
+| `testAFailedReadSaysWhichStepFailedAndWhatTheSystemCalledIt` | слова ошибки даёт система — оболочка, шаг 5.2; они доходят до строки — `which_step_of_a_read_failed_reaches_the_row` |
+| `testAFileThatCannotBeReadIsNotSearchedForAgainOnTheNextTick` | здесь, `transcript_watcher` |
+| `testASessionNobodyIsReadingIsNotAlsoReportedAsSilent` | здесь, `transcript_watcher` |
+| `testSilenceNothingAccountsForIsReported` | здесь, `transcript_watcher` |
+| `testAGrowingFileIsNotASilentSession` | здесь, `transcript_watcher` |
+| `testASessionThatClaimsWorkOrWaitsForAPersonIsWorthReading` | `transcript_watch` |
+| `testAWaitSilentPastTheDismissThresholdIsNoLongerRead` | `transcript_watch` |
+| `testADialogDismissedWithEscIsNoticedWhileTheRowWaitsForAnAnswer` | прерывание из байтов — `transcript_reader`; ожидание читают — `a_session_that_claims_work_or_waits_for_a_person_is_worth_reading` |
+| `testTheTimerRunsOnlyWhileSomeSessionClaimsToBeWorking` | здесь, `transcript_watcher` |
+| `testATickDuringAReadStillLeavesTheNextReadScheduled` | здесь, `transcript_watcher` |
+| `testAHookBringsTheNextReadForwardOfTheIdleDeadline` | здесь, `transcript_watcher` |
+| `testTurningReadingOffStopsTheTimerAndClearsWhatItHadReported` | здесь, `transcript_watcher` |
+| `testAQueuedTimerCannotReadAfterSwitchingOff` | здесь, `transcript_watcher` |
+| `testAReadFromBeforeSwitchingOffCannotUpdateTheSameRowWhenReenabled` | здесь, `transcript_watcher` |
+| `testChangingProfilesRetriesACancelledCatchUpForAnIdleRow` | здесь, `transcript_watcher` |
+| `testChangingProfilesRearmsACancelledFinalCodexRead` | здесь, `transcript_watcher` |
+| `testRemovingFolderInvalidatesItsLocatedFile` | здесь, `transcript_watcher` |
+| `testCatchingUpTakesTheAgeFromTheFileAndNoFactFromIt` | здесь, `transcript_watcher` |
+| `testRestartRecoversQuestionsBeyondTheTailAndResumesAtTheLastCompleteLine` | восстановление — `codex_recovery`; живое чтение с найденного места — `catching_up_leaves_the_reader_at_the_end_of_the_file` |
+| `testRestartKeepsOnlyQuestionsAskedAfterAnOrdinaryTextMessage` | `codex_recovery` |
+| `testUndatedHistoricalInterruptionDoesNotRetractARememberedWait` | `transcript_watch` |
+| `testCatchingUpIsDeclinedWhileReadingIsTurnedOff` | здесь, `transcript_watcher` |
+| `testACatchUpDeclinedWhileAnotherReadRunsIsAskedAgainWhenItEnds` | здесь, `transcript_watcher` |
+| `testCatchingUpLeavesTheReaderAtTheEndOfTheFile` | здесь, `transcript_watcher` |
+| `testCatchingUpTakesTheSessionsCurrentNameFromTheEndOfTheFile` | шаг 4: описание сессии по хвосту (`SessionDescriptionResolver`) |
+| `testCatchingUpTakesTheBranchTheSessionIsOnNow` | шаг 4: описание сессии по хвосту (`SessionDescriptionResolver`) |
+| `testAnOrdinaryPollDoesNotReadTheTailForADescription` | здесь, `transcript_watcher` |
+| `testCatchingUpTakesACodexThreadsNameFromTheIndexBesideIt` | шаг 4: имя потока Codex (`CodexThreadIndex`) |
+| `testCatchingUpTakesTheNameFromTheIndexOfTheFolderTheThreadLivesIn` | шаг 4: имя потока Codex (`CodexThreadIndex`) |
 
 Страницы ресурсов и квот: под именами Swift перенесены 2 случая `ResourcesPaneTests` — отчёт в
 них строит `resource_attribution::report` над той же выдуманной таблицей — и случай
@@ -234,8 +361,12 @@ Swift ловят 13 из 25: не замечают строк без памят�
 
 ## Что осталось
 
-- Остальное шага 3.7: учёт наблюдений `TranscriptWatcher` — какие файлы найдены и где читать,
-  задания чтения и их итог, догон после перезапуска, переключение чтения, тишина и следующий
-  момент чтения.
-- Слова для Windows — решение владельца: заголовок «This Mac now» и пояснение под ним говорят о
-  Mac и об Activity Monitor; на Windows тот же список процессов зовётся Task Manager.
+- Таймеры, потоки и файлы всех частей этого документа — оболочки, шаг 5.2. Описание сессии по
+  хвосту файла и имя потока Codex для догона — шаг 4.
+- На Mac: случай Swift о тике во время чтения смотрит на `isPolling`; усилить его до таймера,
+  заведённого концом чтения, как здесь.
+- Слова для Windows пишутся вместе с оболочкой и показываются владельцу на её картинках (шаги
+  5.2 и 5.5): заголовок «This Mac now» и пояснение под ним говорят о
+  Mac и об Activity Monitor; на Windows тот же список процессов зовётся Task Manager. Строка
+  журнала о неудачном чтении называет ошибку доменом и кодом Foundation
+  (`open: NSCocoaErrorDomain 513`); на Windows у ошибки другие имена.

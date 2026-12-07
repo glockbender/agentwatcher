@@ -134,6 +134,36 @@ final class WorktreeCacheCleanupTests: XCTestCase {
             "a scan that does not list this process proves nothing")
     }
 
+    func testARevokedDescriptorIsSkippedAndOnlyThatOne() throws {
+        func scan(_ lines: [String]) -> Data { Data((lines.joined(separator: "\n") + "\n").utf8) }
+        let revoked = scan(["p7\0", "f3\0tREG\0D0x1000011\0i42\0n/tmp/a\0", "f247\0n(revoked)\0"])
+        XCTAssertEqual(try WorktreeCacheCleanup.parseOpenFileIDs(revoked, ownProcess: 7).map(\.inode), [42])
+
+        let namedButTypeless = scan(["p7\0", "f3\0tREG\0D0x1000011\0i42\0n/tmp/a\0", "f16\0n/tmp/b\0"])
+        XCTAssertThrowsError(try WorktreeCacheCleanup.parseOpenFileIDs(namedButTypeless, ownProcess: 7)) {
+            XCTAssertTrue($0 is WorktreeCacheCleanup.IncompleteDescriptor, "\($0)")
+        }
+    }
+
+    /// A descriptor revoked for real, in this process, does not stop the scan. It used to refuse
+    /// every cleanup on the machine for as long as any program kept one.
+    func testTheScanSurvivesARevokedDescriptorOfItsOwn() throws {
+        var controller: Int32 = -1
+        var terminal: Int32 = -1
+        XCTAssertEqual(openpty(&controller, &terminal, nil, nil, nil), 0)
+        defer {
+            close(controller)
+            close(terminal)
+        }
+        let path = try XCTUnwrap(ttyname(terminal).map { String(cString: $0) })
+        let held = open(path, O_RDWR | O_NOCTTY)
+        XCTAssertGreaterThanOrEqual(held, 0)
+        defer { close(held) }
+        XCTAssertEqual(revoke(path), 0)
+
+        XCTAssertFalse(try WorktreeCacheCleanup.openFileIDs(deadline: Date().addingTimeInterval(25)).isEmpty)
+    }
+
     func testIncompleteTreeCannotBeCleanedEvenIfGitReportsItAsClean() throws {
         let fixture = try Fixture(tag: signature)
         let candidate = try XCTUnwrap(fixture.candidate())
