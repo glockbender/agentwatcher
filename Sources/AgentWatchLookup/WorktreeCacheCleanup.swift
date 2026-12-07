@@ -251,13 +251,13 @@ public enum WorktreeCacheCleanup {
     /// A descriptor lsof listed without its type or identity: it was closing while lsof read it.
     struct IncompleteDescriptor: Error {}
 
-    // lsof prints only numeric identities and object types. Comparing identities also
-    // catches a file held open through a hard link or an alternate mount path.
+    // Files are compared by numeric identity, which also catches a file held open through a hard
+    // link or an alternate mount path. The name is asked for only to tell a revoked descriptor.
     static func openFileIDs(deadline: Date) throws -> Set<OpenFileID> {
         try openFileIDs(attempts: 3) {
             let result = try BoundedCommand.run(
                 executable: URL(fileURLWithPath: "/usr/sbin/lsof"),
-                arguments: ["-n", "-P", "-w", "-a", "-u", String(getuid()), "-F0pftDi"],
+                arguments: ["-n", "-P", "-w", "-a", "-u", String(getuid()), "-F0pftDin"],
                 in: URL(fileURLWithPath: "/", isDirectory: true), timeout: min(8, try remaining(deadline)),
                 outputLimit: 24 * 1024 * 1024)
             return result.status == 0 ? result.output : nil
@@ -299,6 +299,11 @@ public enum WorktreeCacheCleanup {
                 continue
             }
             guard first.first == "f" else { throw Malformed() }
+            // revoke(2) took the terminal or device away, and the descriptor stays until its
+            // process closes it: lsof lists it with no type, scan after scan, so it would refuse
+            // every cleanup on the machine. It holds no file open. Measured on macOS 27.2: the
+            // line is `f<n>` and `n(revoked)`, and a newline in a real name is written as `\n`.
+            if fields.contains("n(revoked)") { continue }
             guard let type = fields.first(where: { $0.first == "t" }), type != "tunknown", type != "t?" else {
                 throw IncompleteDescriptor()
             }
