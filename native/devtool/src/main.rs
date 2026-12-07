@@ -3,7 +3,6 @@ mod documents;
 mod gates;
 #[cfg(unix)]
 mod git_tests;
-#[cfg(unix)]
 mod hooks;
 #[cfg(unix)]
 mod media;
@@ -34,10 +33,9 @@ CI checks            ci app-version|plugin-version TAG, ci local-plugin, ci app-
 /// on Unix alone, so that the rest — the document checks and the sentence counter — builds
 /// wherever the repository is edited.
 #[cfg(not(unix))]
-const UNIX_ONLY: [&str; 13] = [
+const UNIX_ONLY: [&str; 12] = [
     "update-guest",
     "core-ffi",
-    "setup",
     "media",
     "build-app",
     "dev",
@@ -74,7 +72,6 @@ fn run() -> Result<(), String> {
     }
     // The gates are installed for the repository the caller stands in, and a file is named from
     // there too.
-    #[cfg(unix)]
     if command == "setup" {
         return hooks::run();
     }

@@ -35,8 +35,8 @@ jobs:
         run: task verify
 
   # What Windows builds from this repository: the shared core, the hook sender, Git protection
-  # and the half of the development tool that needs no Unix. `task` and the gates are Unix only, so the
-  # commands are named here.
+  # and the half of the development tool that needs no Unix. `task` is Unix only, so the commands
+  # are named here; the Windows gates keep their own list in native/devtool/src/gates.rs.
   windows:
     runs-on: windows-latest
     defaults:
