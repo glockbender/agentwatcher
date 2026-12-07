@@ -10,8 +10,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::json::JsonValue;
-use crate::session::ActivityKind;
+use crate::presence::{self, RowDismissal};
+use crate::resource_attribution::root_process_ids;
+use crate::session::{ActivityKind, SessionPhase, SessionSnapshot};
 use crate::spelling::spelled;
+use crate::time::Moment;
+use crate::widget_text::row_part_text;
+use crate::wire::{AgentSource, SessionClientKind};
 
 spelled! {
     /// One thing a row can draw, spelled as the settings file names it.
@@ -394,6 +399,74 @@ const fn is_space(character: char) -> bool {
         '\t' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
             ..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
     )
+}
+
+// MARK: - One row's model
+
+/// What one row draws, decided before any view exists: the Swift app's `HUDRowModel`.
+///
+/// Two models that compare equal mean the row on screen is already right and must not be
+/// touched. Everything that depends on the clock is reduced to the thresholds that are visible
+/// — whether the row can be dismissed, and from when — and the elapsed time itself is absent:
+/// a model carrying it would compare unequal every second.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowModel {
+    pub snapshot: SessionSnapshot,
+    /// The template the row is drawn from. Carried so that changing the template is a change
+    /// to every row, even where two templates draw the same name.
+    pub layout: RowLayout,
+    /// What the part that gives way says, measured and inserted after the rest of the row.
+    pub flexible_text: Option<String>,
+    /// Whether the row offers a `×`, and if it does but cannot work yet, from when it will.
+    pub dismissal: RowDismissal,
+    /// Whether the row draws its memory and processor part. Only whether, never the figures:
+    /// those change every few seconds and are restated in place.
+    pub shows_resources: bool,
+}
+
+impl RowModel {
+    pub fn new(
+        snapshot: SessionSnapshot,
+        now: Moment,
+        layout: RowLayout,
+        watches_resources: bool,
+    ) -> Self {
+        let flexible_text = layout
+            .flexible()
+            .and_then(|part| row_part_text(part, &snapshot, &layout));
+        let dismissal = presence::dismissal(&snapshot, now);
+        let shows_resources = watches_resources
+            && layout.shows(RowPart::Resources)
+            && can_measure_resources(&snapshot);
+        Self {
+            snapshot,
+            layout,
+            flexible_text,
+            dismissal,
+            shows_resources,
+        }
+    }
+
+    /// The session the row shows.
+    pub fn id(&self) -> &str {
+        self.snapshot.id()
+    }
+}
+
+/// Whether a reading of memory and processor can hold this session at all: it is open, and
+/// either a process of its own is known or it is a thread whose commands a reading finds under
+/// the app's shared host.
+pub fn can_measure_resources(snapshot: &SessionSnapshot) -> bool {
+    snapshot.phase != SessionPhase::SessionClosed
+        && (!root_process_ids(snapshot).is_empty() || is_app_thread(snapshot))
+}
+
+/// A Codex thread in `ChatGPT.app`: no process of its own — the agent is the app's shared
+/// server — so a reading holds only the commands the thread started.
+pub fn is_app_thread(snapshot: &SessionSnapshot) -> bool {
+    snapshot.source() == AgentSource::Codex
+        && snapshot.client_kind == Some(SessionClientKind::Desktop)
+        && root_process_ids(snapshot).is_empty()
 }
 
 // MARK: - The list of rows

@@ -7,12 +7,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+mod support;
+
+use agent_watch_core::freshness::DEFAULT_DISCONNECT_AFTER;
 use agent_watch_core::json::JsonValue;
 use agent_watch_core::session::ActivityKind;
 use agent_watch_core::widget_row::{
-    ContextStyle, ModelStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
-    row_layout_from_settings, row_layout_key, row_layout_settings, row_list_update,
+    ContextStyle, ModelStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowModel,
+    RowPart, can_measure_resources, is_app_thread, row_layout_from_settings, row_layout_key,
+    row_layout_settings, row_list_update,
 };
+use agent_watch_core::{
+    AgentSource, Moment, RowDismissal, SessionClientKind, SessionMode, SessionPhase,
+    SessionSnapshot,
+};
+use support::{claude_session, session_at_index};
 
 use RowPart::{Agent, Branch, Context, Counters, Fault, Gap, Lamp, Name, Resources, Timer};
 
@@ -235,9 +244,8 @@ fn a_template_written_by_the_window_is_the_one_read_back() {
 
 // MARK: - RowListUpdateTests
 //
-// `testARowThatBecameDismissibleIsRebuiltWithoutAnEventOfItsOwn` compares two `HUDRowModel`s
-// of one session a clock apart, and waits for that model to be ported. The rest compare any
-// model with an identity; here it is a session and what its row draws.
+// Five cases compare any model with an identity; here it is a session and what its row draws.
+// The sixth compares two row models of one session a clock apart.
 
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
@@ -588,4 +596,169 @@ fn a_rebuilt_row_and_an_inserted_one_are_each_a_change() {
     assert!(!row_list_update(&[], std::slice::from_ref(&first), id).changes_nothing);
     assert!(!row_list_update(std::slice::from_ref(&first), &[], id).changes_nothing);
     assert!(row_list_update::<Row>(&[], &[], id).changes_nothing);
+}
+
+#[test]
+fn a_row_that_became_dismissible_is_rebuilt_without_an_event_of_its_own() {
+    let now = Moment::from_unix_seconds(1_000_000);
+    let waiting = claude_session(SessionPhase::WaitingForUser, now);
+    let before = RowModel::new(waiting.clone(), now, RowLayout::standard(), false);
+    let after = RowModel::new(
+        waiting,
+        now.after(DEFAULT_DISCONNECT_AFTER),
+        RowLayout::standard(),
+        false,
+    );
+
+    assert_eq!(
+        row_list_update(std::slice::from_ref(&before), &[after], RowModel::id).rebuilt,
+        [before.id()]
+    );
+}
+
+// MARK: - Only here: one row's model
+
+fn named_session() -> SessionSnapshot {
+    let mut session = claude_session(SessionPhase::Executing, Moment::from_unix_seconds(3_000));
+    session.git_branch = Some("row-format".to_owned());
+    session.agent_process_id = Some(4_242);
+    session
+}
+
+#[test]
+fn the_model_carries_what_the_part_that_gives_way_says() {
+    let now = Moment::from_unix_seconds(3_000);
+    let by_name = RowModel::new(named_session(), now, RowLayout::standard(), false);
+    let by_branch = RowModel::new(
+        named_session(),
+        now,
+        with_flexible(&[Name, Branch, Gap], Branch),
+        false,
+    );
+    let fixed = RowModel::new(named_session(), now, RowLayout::new(&[Lamp, Gap]), false);
+
+    assert_eq!(by_name.flexible_text.as_deref(), Some("Session"));
+    assert_eq!(by_branch.flexible_text.as_deref(), Some("row-format"));
+    assert_eq!(fixed.flexible_text, None);
+    assert_eq!(by_name.id(), "claude:session-0");
+}
+
+#[test]
+fn a_changed_template_is_a_change_to_the_row_even_where_it_draws_the_same() {
+    let now = Moment::from_unix_seconds(3_000);
+    let one = RowModel::new(named_session(), now, RowLayout::standard(), false);
+    let other = RowModel::new(
+        named_session(),
+        now,
+        RowLayout::standard().changing(RowLayoutChange {
+            context_style: Some(ContextStyle::Tokens),
+            ..RowLayoutChange::default()
+        }),
+        false,
+    );
+
+    assert_eq!(one.flexible_text, other.flexible_text);
+    assert_eq!(
+        row_list_update(std::slice::from_ref(&one), &[other], RowModel::id).rebuilt,
+        [one.id()]
+    );
+}
+
+#[test]
+fn the_figures_are_drawn_only_while_watched_asked_for_and_measurable() {
+    let now = Moment::from_unix_seconds(3_000);
+    let with_figures = RowLayout::new(&[Name, Gap, Resources]);
+    let shows = |session: SessionSnapshot, layout: &RowLayout, watching: bool| {
+        RowModel::new(session, now, layout.clone(), watching).shows_resources
+    };
+
+    assert!(shows(named_session(), &with_figures, true));
+    assert!(
+        !shows(named_session(), &with_figures, false),
+        "watching is off"
+    );
+    assert!(
+        !shows(named_session(), &RowLayout::standard(), true),
+        "the template has no figures"
+    );
+    let mut unknown = named_session();
+    unknown.agent_process_id = None;
+    assert!(
+        !shows(unknown, &with_figures, true),
+        "no process to measure"
+    );
+}
+
+#[test]
+fn a_session_can_be_measured_while_open_and_with_a_process_or_as_an_app_thread() {
+    let now = Moment::from_unix_seconds(3_000);
+    let mut session = named_session();
+    assert!(can_measure_resources(&session));
+
+    session.phase = SessionPhase::SessionClosed;
+    assert!(
+        !can_measure_resources(&session),
+        "a closed session has nothing running"
+    );
+
+    let mut viewed = claude_session(SessionPhase::Idle, now);
+    viewed.viewer_process_id = Some(77);
+    assert!(
+        can_measure_resources(&viewed),
+        "the terminal showing it is a root"
+    );
+
+    let mut thread = session_at_index(
+        1,
+        AgentSource::Codex,
+        SessionMode::Unknown,
+        SessionPhase::Idle,
+        now,
+    );
+    thread.client_kind = Some(SessionClientKind::Desktop);
+    assert!(is_app_thread(&thread));
+    assert!(can_measure_resources(&thread));
+
+    let mut closed_thread = thread.clone();
+    closed_thread.phase = SessionPhase::SessionClosed;
+    assert!(
+        !can_measure_resources(&closed_thread),
+        "a closed thread runs nothing either"
+    );
+
+    thread.client_kind = Some(SessionClientKind::Cli);
+    assert!(
+        !is_app_thread(&thread),
+        "a terminal thread has a process of its own to find"
+    );
+    assert!(!can_measure_resources(&thread));
+
+    thread.client_kind = Some(SessionClientKind::Desktop);
+    thread.agent_process_id = Some(9);
+    assert!(!is_app_thread(&thread), "a known process is its own");
+    assert!(can_measure_resources(&thread));
+
+    let mut claude_desktop = claude_session(SessionPhase::Idle, now);
+    claude_desktop.client_kind = Some(SessionClientKind::Desktop);
+    assert!(
+        !is_app_thread(&claude_desktop),
+        "only Codex runs threads inside an app"
+    );
+    assert!(!can_measure_resources(&claude_desktop));
+}
+
+#[test]
+fn the_model_says_when_its_dismiss_button_works() {
+    let now = Moment::from_unix_seconds(3_000);
+    let mut completed = named_session();
+    completed.phase = SessionPhase::Completed;
+
+    let model = RowModel::new(completed.clone(), now, RowLayout::standard(), false);
+
+    assert_eq!(
+        model.dismissal,
+        RowDismissal::NotYet {
+            at: now.after(DEFAULT_DISCONNECT_AFTER)
+        }
+    );
 }
