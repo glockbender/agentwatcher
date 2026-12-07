@@ -219,9 +219,13 @@ impl Repository<'_> {
     }
 }
 
+/// Letter case is ignored: a disk that ignores it keeps `Main` and `main` in one file.
 fn protected(name: &str) -> bool {
-    matches!(name, "main" | "master" | "heads/main" | "heads/master")
-        || name.ends_with("/heads/main")
+    let name = name.to_lowercase();
+    matches!(
+        name.as_str(),
+        "main" | "master" | "heads/main" | "heads/master"
+    ) || name.ends_with("/heads/main")
         || name.ends_with("/heads/master")
 }
 
@@ -286,7 +290,7 @@ fn outcome(
     let Some((branch, remote)) = resolve()? else {
         return Ok(Outcome::Checked);
     };
-    let exact_main = matches!(branch.as_str(), "main" | "master");
+    let exact_main = matches!(branch.to_lowercase().as_str(), "main" | "master");
     let depends_on_remote =
         operation != Operation::Push && !exact_main && rules.depends_on_protection(&branch);
     let destination = format!("refs/heads/{branch}");

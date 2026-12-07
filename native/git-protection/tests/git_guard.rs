@@ -494,7 +494,7 @@ impl Bundle {
 }
 
 const HOOK_TYPES: &str = r#"{"version":1,"types":[
-    {"name":"Drafts","patterns":["agent/*","heads/*","v*","trunk","main"],"level":"none"},
+    {"name":"Drafts","patterns":["agent/*","heads/*","v*","trunk","main","M*"],"level":"none"},
     {"name":"Locked","patterns":["locked/*"],"level":"forbid"},
     {"name":"Features","patterns":["feature/*"],"level":"click"}]}"#;
 
@@ -517,6 +517,8 @@ fn branch_types_decide_force_pushes_and_deletions_in_the_hook() {
     let checked = [
         // The floor: main, the remote's default branch and a project rule keep the window.
         ("git push -f origin HEAD:refs/heads/main", "force push"),
+        // `M*` lets `Main` go, but a disk that ignores case keeps it in main's file.
+        ("git push -f origin HEAD:refs/heads/Main", "force push"),
         ("git push -f origin HEAD:refs/heads/trunk", "force push"),
         ("git push -f origin trunk", "force push"),
         (

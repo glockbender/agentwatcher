@@ -177,12 +177,30 @@ impl<'a> BranchRules<'a> {
         self
     }
 
+    /// The level for `branch`, read both as written and with letter case ignored, whichever is
+    /// stronger. A repository on a disk that ignores case stores `Main` in the file of `main`, so
+    /// a rule for `main` must hold for `Main` too; neither reading may weaken the other.
     pub fn selected(self, branch: &str, protected: bool) -> (Level, Option<&'a BranchType>) {
+        let exact = self.selected_by(branch, protected, false);
+        let folded = self.selected_by(branch, protected, true);
+        if folded.0 > exact.0 { folded } else { exact }
+    }
+
+    fn selected_by(
+        self,
+        branch: &str,
+        protected: bool,
+        fold: bool,
+    ) -> (Level, Option<&'a BranchType>) {
         let matching = |rules: &'a [BranchType]| {
             rules.iter().find(|rule| {
-                rule.patterns
-                    .iter()
-                    .any(|pattern| pattern_matches(pattern, branch))
+                rule.patterns.iter().any(|pattern| {
+                    if fold {
+                        pattern_matches(&pattern.to_lowercase(), &branch.to_lowercase())
+                    } else {
+                        pattern_matches(pattern, branch)
+                    }
+                })
             })
         };
         let global = matching(self.global);
@@ -426,6 +444,29 @@ mod tests {
                 .unwrap()
                 .name,
             "Everything"
+        );
+        assert_eq!(
+            chosen(&types, "agent/x", true, None),
+            (Level::None, Some("Drafts".into()))
+        );
+    }
+
+    #[test]
+    fn letter_case_can_only_raise_a_level() {
+        let types = table(
+            r#"[{"name":"Drafts","patterns":["agent/*"],"level":"none"},
+                {"name":"Releases","patterns":["release/*"],"level":"forbid"},
+                {"name":"Everything","patterns":["*"],"level":"click"}]"#,
+        );
+        // Read as written, `Release/1` is Everything; with case ignored it is Releases.
+        assert_eq!(
+            chosen(&types, "Release/1", true, None),
+            (Level::Forbid, Some("Releases".into()))
+        );
+        // `Agent/x` ignoring case would be Drafts, which is weaker: the written reading stays.
+        assert_eq!(
+            chosen(&types, "Agent/x", true, None),
+            (Level::Click, Some("Everything".into()))
         );
         assert_eq!(
             chosen(&types, "agent/x", true, None),

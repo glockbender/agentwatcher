@@ -108,7 +108,7 @@ fn posix_cases_read_the_same_in_powershell() {
     let mut expected = PAIRED_EXCEPTIONS.to_vec();
     expected.sort_unstable();
     assert_eq!(differ, expected, "cases PowerShell reads differently");
-    assert_eq!(rows.len() - differ.len(), 130);
+    assert_eq!(rows.len() - differ.len(), 132);
 }
 
 /// The POSIX cases PowerShell reads differently, by index in `guard-decisions.json`.
