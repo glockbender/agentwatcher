@@ -28,8 +28,8 @@ Swift, момент — секунды от 1 января 2001 года, отс
 
 Файлы, которые пишет Rust, лежат там же: `sessions-remembered-by-rust.json` и
 `session-resources-by-rust.json`. Тест Rust сверяет их с тем, что пишет. Тест Swift
-`MemoryFileFixtureTests` читает их настоящими хранилищами, а с ними и `readings.jsonl`: на Mac
-он написан и проходит на `c66e520`, но в репозиторий не внесён.
+`MemoryFileFixtureTests` читает их настоящими хранилищами, а с ними и `readings.jsonl`
+(замер: macOS 27.2).
 
 `Fixtures/Memory/readings.jsonl` — 26 необычных записей и то, как их читает декодер Swift
 (замер: macOS 27.2). `null` — то же, что ключа нет. Логическое значение — только `true` и
