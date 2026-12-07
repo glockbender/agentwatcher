@@ -458,12 +458,13 @@ fn only_the_pieces_of_a_list_are_trimmed() {
 }
 
 /// Foundation's `.whitespaces` as documented: the tab and the space separators, not a line
-/// break and not a zero-width space. To be measured on a Mac.
+/// break. To be measured on a Mac, together with the zero-width space, which the documentation
+/// does not settle and which is therefore not pinned here.
 #[test]
 fn a_piece_is_trimmed_of_spaces_and_tabs_but_not_of_line_breaks() {
     let read = row_layout_from_settings(&settings(&[(
         row_layout_key::PARTS,
-        text("\ttimer\u{A0},\u{3000}lamp\u{2009},name\n,\u{200B}branch,\rgap"),
+        text("\ttimer\u{A0},\u{3000}lamp\u{2009},name\n,\rgap"),
     )]));
 
     assert_eq!(read.parts(), [Timer, Lamp, Gap]);
