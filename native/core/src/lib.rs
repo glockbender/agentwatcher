@@ -40,7 +40,9 @@
 //!
 //! `settings_file` reads the settings file as a table of values, and `widget_settings` says
 //! what the keys of the widget, the menu, the resources and the update check in it mean;
-//! `settings_window` is what the settings window's Rows and Order pages say and decide.
+//! `settings_window` is what the settings window's Rows and Order pages say and decide,
+//! `resources_page` what its Resources page says and `usage_profiles` what its Usage by profile
+//! page says about each agent folder.
 //! `widget_row` is the template the widget's row is drawn from, as the settings file keeps it,
 //! one row's model and what a new set of rows changes in the list; `widget_row_parts` what the
 //! row puts on screen;
@@ -128,6 +130,7 @@ pub mod resource_figures;
 pub mod resource_history;
 pub mod resource_monitor;
 pub mod resources;
+pub mod resources_page;
 pub mod session;
 pub mod session_reach;
 pub mod settings_file;
@@ -147,6 +150,7 @@ pub mod transcript;
 pub mod transcript_locator;
 pub mod transcript_reader;
 pub mod usage;
+pub mod usage_profiles;
 pub mod waiting_chats;
 pub mod widget_card;
 pub mod widget_row;
