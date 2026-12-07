@@ -75,7 +75,8 @@
 //! again, `record_watch` when Claude Code's record of a waiting session is read, and
 //! `resource_monitor` when the agents' cost is measured and what the log says about it.
 //! `codex_recovery` reads a Codex transcript backwards after a restart for the questions it
-//! left open.
+//! left open, and `transcript_watch` which sessions' transcripts are worth reading and what a
+//! read of one found.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -152,6 +153,7 @@ pub mod tooling_text;
 pub mod transcript;
 pub mod transcript_locator;
 pub mod transcript_reader;
+pub mod transcript_watch;
 pub mod usage;
 pub mod usage_profiles;
 pub mod waiting_chats;
