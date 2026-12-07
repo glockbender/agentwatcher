@@ -845,6 +845,11 @@ fn a_configuration_is_written_as_the_swift_app_writes_it() {
         String::from_utf8(configuration_file(&document).unwrap()).unwrap(),
         "{\n  \"a\" : \"\\/x\\/y\",\n  \"b\" : [\n    3\n  ]\n}"
     );
+    assert_eq!(
+        String::from_utf8(configuration_file(&parse(r#"{"a":{},"b":[[]]}"#)).unwrap()).unwrap(),
+        "{\n  \"a\" : {\n\n  },\n  \"b\" : [\n    [\n\n    ]\n  ]\n}"
+    );
+    assert_eq!(configuration_file(&parse("{}")), Some(b"{\n\n}".to_vec()));
     assert_eq!(configuration_file(&JsonValue::Number(f64::NAN)), None);
     let written = configuration_file(&claude_hooks_document("/A B/S", &["Stop"])).unwrap();
     assert_eq!(
@@ -876,6 +881,54 @@ fn a_backup_is_named_by_its_second_in_utc_and_its_attempt() {
             backup_name("f", Moment::from_unix_seconds(seconds), 1),
             Some(format!("f.agentwatch-backup-{stamp}")),
             "{seconds}"
+        );
+    }
+}
+
+fn install_fixture(name: &str) -> Vec<u8> {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../Fixtures/Install")
+        .join(name);
+    std::fs::read(path).expect("a fixture")
+}
+
+/// The files the Swift app's installer wrote on macOS 27.2 with the sender at
+/// `/A/AgentWatchSend` and every hook: the plugin's manifest and `hooks.json`, and Codex's
+/// `hooks.json` before and after installing over somebody else's, with an empty group, an empty
+/// object and an empty list in it. This side writes the same bytes.
+#[test]
+fn the_files_the_swift_installer_wrote_are_the_ones_this_side_writes() {
+    let sender = "/A/AgentWatchSend";
+    let codex = change_codex_hooks(
+        Some(&install_fixture("codex-hooks-before.json")),
+        |document| {
+            adding_our_hooks(
+                document,
+                AgentSource::Codex,
+                sender,
+                &hooks(AgentSource::Codex),
+            )
+        },
+    );
+    let Ok(HooksFileChange::Write { document, back_up }) = codex else {
+        panic!("Codex's file is written: {codex:?}");
+    };
+    assert!(back_up, "the file was there, and it is not ours");
+    for (name, bytes) in [
+        (
+            "claude-plugin-manifest.json",
+            configuration_file(&claude_plugin_manifest()),
+        ),
+        (
+            "claude-plugin-hooks.json",
+            configuration_file(&claude_hooks_document(sender, &hooks(AgentSource::Claude))),
+        ),
+        ("codex-hooks-after.json", configuration_file(&document)),
+    ] {
+        assert_eq!(
+            String::from_utf8(bytes.expect("a file")).unwrap(),
+            String::from_utf8(install_fixture(name)).unwrap(),
+            "{name}"
         );
     }
 }

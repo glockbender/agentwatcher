@@ -368,6 +368,8 @@
 | 27.2 | На машине владельца на 20.11.2026 открыто 14 сессий Claude.app и 11 строк Codex, а своп занят на 5,2 ГБ из 6. | [resource-usage.md, «Зачем»](proposals/resource-usage.md#зачем) |
 | 27.2 | Проход `proc_pid_rusage` по всем 813 процессам машины (566 из них читаются без root) занял 1,6 мс; тот же проход по трём деревьям агентов вместе с чтением окружения и рабочей папки 95 процессов — 9,7 мс. | [resource-usage.md, «Цена опроса»](proposals/resource-usage.md#цена-опроса) |
 | 27.2 | **Сам Agent Watch** 0.4.0: 83 МБ footprint, 1,4 % ядра за 10 секунд и 112 с процессорного времени за 89 минут работы, то есть около 2 % ядра в среднем. | [resource-usage.md, «Что видно на машине»](proposals/resource-usage.md#что-видно-на-машине) |
+| 27.2 | В `Fixtures/Install/` лежат четыре файла, которые записал установщик Swift: манифест и `hooks.json` плагина Claude и `hooks.json` Codex до и после установки поверх чужого файла с пустой группой, пустым объектом и пустым списком. | [rust-core-files.md, «Установка в агентов»](rust-core-files.md#установка-в-агентов) |
+| 27.2 | Пустой объект или список занимает три строки: скобка, пустая строка и закрывающая скобка на отступе родителя. | [rust-core-files.md, «Установка в агентов»](rust-core-files.md#установка-в-агентов) |
 | 27.2 | Swift читает `1e19` в `peakFootprint` как 10000000000000000000. | [rust-core-files.md, «Файлы памяти между запусками»](rust-core-files.md#файлы-памяти-между-запусками) |
 | 27.2 | Swift читает и `1e12`, и `-1e12`, и `1e300`. | [rust-core-files.md, «Файлы памяти между запусками»](rust-core-files.md#файлы-памяти-между-запусками) |
 | 27.2 | `Fixtures/Memory/readings.jsonl` — 26 необычных записей и то, как их читает декодер Swift. | [rust-core-files.md, «Файлы памяти между запусками»](rust-core-files.md#файлы-памяти-между-запусками) |
@@ -400,6 +402,7 @@
 | 27.2 | Measured on macOS 27.2: in that mode a timer made by `scheduledTimer` fired 0 times in 0.6 s, a common one 6. | `Tests/AgentWatchAppTests/ResourceMonitorTests.swift` |
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth, and only that value has to make sense; an integer field takes an integer it can hold and, below 2^53, a whole number written with a fraction or an exponent,… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
 | 27.2 | Measured on macOS 27.2: past 2^53 this decoder reads a whole number written with a fraction exactly, while the core has only the double its parser made and refuses one… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
+| 27.2 | The bytes of a configuration file the app writes, in the form `JSONEncoder` with `.prettyPrinted` and `.sortedKeys` gives it: keys sorted, indented by two spaces, `": "` between a key and its value, `/` escaped, an empty container opened… | `native/core/src/agent_install.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a boolean takes exactly these. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a list of objects refuses such a list whole. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a number takes exactly these. | `native/core/src/foreign_json.rs` |

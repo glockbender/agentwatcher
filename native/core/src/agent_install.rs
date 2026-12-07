@@ -430,60 +430,89 @@ pub fn change_codex_hooks(
     })
 }
 
-/// The bytes of a configuration file the app writes, in the form the Swift app writes it:
-/// keys sorted, indented by two spaces, `" : "` between a key and its value and `/` escaped.
+/// The bytes of a configuration file the app writes, in the form `JSONEncoder` with
+/// `.prettyPrinted` and `.sortedKeys` gives it: keys sorted, indented by two spaces, `" : "`
+/// between a key and its value, `/` escaped, an empty container opened and closed on lines of
+/// its own with an empty line between, and no newline at the end (Measured on macOS 27.2).
 /// `None` when the document holds a number that is not finite.
 pub fn configuration_file(document: &JsonValue) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, SwiftPretty::new());
+    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, SwiftPretty::default());
     document.serialize(&mut serializer).ok()?;
     Some(bytes)
 }
 
-/// The pretty form of the Swift encoder: `serde_json`'s, with the two places it differs.
-struct SwiftPretty<'a>(serde_json::ser::PrettyFormatter<'a>);
+/// The pretty form of the Swift encoder.
+#[derive(Default)]
+struct SwiftPretty {
+    depth: usize,
+    has_value: bool,
+}
 
-impl SwiftPretty<'_> {
-    fn new() -> Self {
-        Self(serde_json::ser::PrettyFormatter::with_indent(b"  "))
+impl SwiftPretty {
+    fn open<W: ?Sized + io::Write>(&mut self, writer: &mut W, bracket: &[u8]) -> io::Result<()> {
+        self.depth += 1;
+        self.has_value = false;
+        writer.write_all(bracket)
+    }
+
+    fn close<W: ?Sized + io::Write>(&mut self, writer: &mut W, bracket: &[u8]) -> io::Result<()> {
+        self.depth = self.depth.saturating_sub(1);
+        writer.write_all(if self.has_value { b"\n" } else { b"\n\n" })?;
+        self.indent(writer)?;
+        writer.write_all(bracket)
+    }
+
+    fn next<W: ?Sized + io::Write>(&self, writer: &mut W, first: bool) -> io::Result<()> {
+        writer.write_all(if first { b"\n" } else { b",\n" })?;
+        self.indent(writer)
+    }
+
+    fn indent<W: ?Sized + io::Write>(&self, writer: &mut W) -> io::Result<()> {
+        for _ in 0..self.depth {
+            writer.write_all(b"  ")?;
+        }
+        Ok(())
     }
 }
 
-impl serde_json::ser::Formatter for SwiftPretty<'_> {
+impl serde_json::ser::Formatter for SwiftPretty {
     fn begin_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
-        self.0.begin_array(writer)
+        self.open(writer, b"[")
     }
     fn end_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
-        self.0.end_array(writer)
+        self.close(writer, b"]")
     }
     fn begin_array_value<W: ?Sized + io::Write>(
         &mut self,
         writer: &mut W,
         first: bool,
     ) -> io::Result<()> {
-        self.0.begin_array_value(writer, first)
+        self.next(writer, first)
     }
-    fn end_array_value<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
-        self.0.end_array_value(writer)
+    fn end_array_value<W: ?Sized + io::Write>(&mut self, _writer: &mut W) -> io::Result<()> {
+        self.has_value = true;
+        Ok(())
     }
     fn begin_object<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
-        self.0.begin_object(writer)
+        self.open(writer, b"{")
     }
     fn end_object<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
-        self.0.end_object(writer)
+        self.close(writer, b"}")
     }
     fn begin_object_key<W: ?Sized + io::Write>(
         &mut self,
         writer: &mut W,
         first: bool,
     ) -> io::Result<()> {
-        self.0.begin_object_key(writer, first)
+        self.next(writer, first)
     }
     fn begin_object_value<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
         writer.write_all(b" : ")
     }
-    fn end_object_value<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
-        self.0.end_object_value(writer)
+    fn end_object_value<W: ?Sized + io::Write>(&mut self, _writer: &mut W) -> io::Result<()> {
+        self.has_value = true;
+        Ok(())
     }
     fn write_string_fragment<W: ?Sized + io::Write>(
         &mut self,

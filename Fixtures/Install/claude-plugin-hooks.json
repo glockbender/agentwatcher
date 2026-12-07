@@ -1,0 +1,169 @@
+{
+  "hooks" : {
+    "Elicitation" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event Elicitation",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "ElicitationResult" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event ElicitationResult",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PermissionDenied" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event PermissionDenied",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event PermissionRequest",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PostCompact" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event PostCompact",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event PostToolUseFailure",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PreCompact" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event PreCompact",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PreToolUse" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event PreToolUse",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SessionEnd" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event SessionEnd",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SessionStart" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event SessionStart",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "Stop" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event Stop",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "StopFailure" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event StopFailure",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStart" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event SubagentStart",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStop" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event SubagentStop",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source claude --event UserPromptSubmit",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ]
+  }
+}

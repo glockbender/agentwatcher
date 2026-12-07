@@ -1,0 +1,137 @@
+{
+  "empty" : {
+
+  },
+  "hooks" : {
+    "Interrupt" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event Interrupt",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event PermissionRequest",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PostCompact" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event PostCompact",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PreCompact" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event PreCompact",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "PreToolUse" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event PreToolUse",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SessionEnd" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event SessionEnd",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SessionStart" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event SessionStart",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "Stop" : [
+      {
+        "hooks" : [
+
+        ]
+      },
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event Stop",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStart" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event SubagentStart",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStop" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event SubagentStop",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit" : [
+      {
+        "hooks" : [
+          {
+            "command" : "'\/A\/AgentWatchSend' --source codex --event UserPromptSubmit",
+            "timeout" : 3,
+            "type" : "command"
+          }
+        ]
+      }
+    ]
+  },
+  "list" : [
+
+  ],
+  "model" : "x"
+}
