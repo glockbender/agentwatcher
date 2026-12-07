@@ -47,6 +47,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SETFONT, WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WNDCLASSEXW, WS_BORDER, WS_CAPTION,
     WS_CHILD, WS_EX_DLGMODALFRAME, WS_EX_TOPMOST, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    BN_KILLFOCUS, BN_SETFOCUS, BS_NOTIFY, WA_INACTIVE, WM_ACTIVATE, WM_MOUSEMOVE,
+};
 
 /// The button that names the permission. Enter sends `IDOK`, which is not this.
 const PROCEED: usize = 100;
@@ -68,6 +71,14 @@ struct Controls {
     stop: HWND,
 }
 
+/// How the input being handled reaches the permission button.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Press {
+    None,
+    Pointer,
+    Key,
+}
+
 /// The texts the layout measures, NUL-terminated.
 #[derive(Clone)]
 struct Texts {
@@ -84,12 +95,19 @@ thread_local! {
     static FONTS: Cell<Option<(HFONT, HFONT)>> = const { Cell::new(None) };
     /// Where the button strip starts, in client coordinates.
     static FOOTER: Cell<i32> = const { Cell::new(0) };
+    /// While any key or click from a device is handled.
+    static DEVICE: Cell<bool> = const { Cell::new(false) };
     /// While a device's key or click aimed at the permission button is handled.
-    static PRESSING: Cell<bool> = const { Cell::new(false) };
+    static PRESSING: Cell<Press> = const { Cell::new(Press::None) };
     /// While a device's key or click aimed at the name field is handled.
     static TYPING: Cell<bool> = const { Cell::new(false) };
-    /// The last key came from a device, so the characters it is translated into do too.
-    static TRANSLATED: Cell<bool> = const { Cell::new(false) };
+    /// The control a key from a device went to, while it is translated into characters: the
+    /// characters count as that key's, and only for that control.
+    static TRANSLATED: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+    /// The pointer last moved by a device, not by a program or by the window moving under it.
+    static POINTER_BY_DEVICE: Cell<bool> = const { Cell::new(false) };
+    /// The permission button last took the focus while a device's input was handled.
+    static FOCUS_BY_DEVICE: Cell<bool> = const { Cell::new(false) };
     /// The field changed while no device typed into it: a program wrote the name.
     static TAINTED: Cell<bool> = const { Cell::new(false) };
     /// Set only by a press of the permission button: the name in the field, if there is one.
@@ -211,7 +229,7 @@ fn build(window: HWND, prompt: &Prompt) -> Controls {
             window,
             "BUTTON",
             &texts.proceed,
-            WS_TABSTOP | BS_PUSHBUTTON.cast_unsigned(),
+            WS_TABSTOP | (BS_PUSHBUTTON | BS_NOTIFY).cast_unsigned(),
             PROCEED,
         ),
         stop: child(
@@ -284,19 +302,27 @@ fn run(window: HWND) -> Result<(), String> {
                 -1 => return Err("The confirmation window stopped answering.".into()),
                 _ => {}
             }
-            // Keys and clicks a program made reach nothing: it can neither move the focus
-            // nor type the name, and only a press from a device can accept.
-            let Some(device) = admitted(message.message) else {
+            // Keys and clicks a program made reach nothing, and only a press from a device can
+            // accept (ADR-0035).
+            let Some(device) = admitted(&message) else {
                 continue;
             };
             let controls = CONTROLS.get();
-            PRESSING.set(device && controls.is_some_and(|c| message.hwnd == c.proceed));
+            let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&message.message);
+            let aimed = device && controls.is_some_and(|c| message.hwnd == c.proceed);
+            DEVICE.set(device);
+            PRESSING.set(match (aimed, key) {
+                (false, _) => Press::None,
+                (true, true) => Press::Key,
+                (true, false) => Press::Pointer,
+            });
             TYPING.set(device && controls.and_then(|c| c.field) == Some(message.hwnd));
             if IsDialogMessageW(window, &raw const message) == 0 {
                 TranslateMessage(&raw const message);
                 DispatchMessageW(&raw const message);
             }
-            PRESSING.set(false);
+            DEVICE.set(false);
+            PRESSING.set(Press::None);
             TYPING.set(false);
         }
     }
@@ -304,33 +330,56 @@ fn run(window: HWND) -> Result<(), String> {
 
 /// Whether a message may be handled: `Some(true)` for a key or click from a device,
 /// `Some(false)` for a message that is no input, `None` for input a program made.
-fn admitted(message: u32) -> Option<bool> {
-    let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&message);
-    if !key && !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&message) {
+fn admitted(message: &MSG) -> Option<bool> {
+    let kind = message.message;
+    let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&kind);
+    if !key && !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&kind) {
         return Some(false);
     }
     // A character is posted by the translation of a key and names no origin of its own,
-    // whatever the key's (measured on Windows 10.0.22621): it counts as the key's.
-    if matches!(message, WM_CHAR | WM_DEADCHAR | WM_SYSCHAR | WM_SYSDEADCHAR) {
-        return TRANSLATED.get().then_some(true);
+    // whatever the key's (measured on Windows 10.0.22621): it counts as the key's, for the
+    // control the key went to.
+    if matches!(kind, WM_CHAR | WM_DEADCHAR | WM_SYSCHAR | WM_SYSDEADCHAR) {
+        let translated = TRANSLATED.get();
+        return (!translated.is_null() && translated == message.hwnd).then_some(true);
     }
-    let device = origin() == IMO_HARDWARE;
+    let source = source();
+    let device = source.originId == IMO_HARDWARE;
+    // A debug build says what it refused, so a press that does not take can be explained.
+    #[cfg(debug_assertions)]
+    eprintln!(
+        "input {kind:#x}: origin {} device {}{}",
+        source.originId,
+        source.deviceType,
+        if device { "" } else { " refused" }
+    );
     if key {
-        TRANSLATED.set(device && matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN));
+        let down = device && matches!(kind, WM_KEYDOWN | WM_SYSKEYDOWN);
+        TRANSLATED.set(if down {
+            message.hwnd
+        } else {
+            std::ptr::null_mut()
+        });
+    }
+    // A program that moves the pointer, or the window under it, makes the system report the
+    // move (measured on Windows 10.0.22621): a click then counts only after a device moved it.
+    if kind == WM_MOUSEMOVE {
+        POINTER_BY_DEVICE.set(device);
     }
     device.then_some(true)
 }
 /// Where the input message being handled came from; unknown when the system cannot say.
-fn origin() -> i32 {
-    let mut source = INPUT_MESSAGE_SOURCE {
+fn source() -> INPUT_MESSAGE_SOURCE {
+    let unknown = INPUT_MESSAGE_SOURCE {
         deviceType: IMDT_UNAVAILABLE,
         originId: IMO_UNAVAILABLE,
     };
+    let mut source = unknown;
     // SAFETY: `source` is a live local the call writes.
     if unsafe { GetCurrentInputMessageSource(&raw mut source) } == 0 {
-        return IMO_UNAVAILABLE;
+        return unknown;
     }
-    source.originId
+    source
 }
 
 fn work_area(point: POINT) -> RECT {
@@ -581,18 +630,31 @@ unsafe extern "system" fn procedure(
             WM_COMMAND => {
                 let from_button = lparam != 0;
                 match low_word(wparam) {
-                    // Only a press from a device, delivered to the button itself, accepts; a
-                    // press a program sent is ignored. A name a program put into the field
-                    // stops the operation.
-                    PROCEED
-                        if from_button
-                            && high_word(wparam) == BN_CLICKED as usize
-                            && PRESSING.get() =>
-                    {
+                    // Only a press from a device, delivered to the button itself, accepts: a
+                    // click after a device brought the pointer there, or a key after a device
+                    // brought the focus there. A press a program sent is ignored. A name a
+                    // program put into the field stops the operation.
+                    PROCEED if from_button && high_word(wparam) == BN_CLICKED as usize => {
+                        let genuine = match PRESSING.get() {
+                            Press::None => false,
+                            Press::Pointer => POINTER_BY_DEVICE.get(),
+                            Press::Key => FOCUS_BY_DEVICE.get(),
+                        };
+                        if !genuine {
+                            return 0;
+                        }
                         if !TAINTED.get() {
                             accept();
                         }
                         DestroyWindow(window);
+                    }
+                    // The focus can be moved from another process that attaches to this
+                    // window's input (measured on Windows 10.0.22621).
+                    PROCEED if high_word(wparam) == BN_SETFOCUS as usize => {
+                        FOCUS_BY_DEVICE.set(DEVICE.get());
+                    }
+                    PROCEED if high_word(wparam) == BN_KILLFOCUS as usize => {
+                        FOCUS_BY_DEVICE.set(false);
                     }
                     FIELD if high_word(wparam) == EN_CHANGE as usize && !TYPING.get() => {
                         TAINTED.set(true);
@@ -602,6 +664,12 @@ unsafe extern "system" fn procedure(
                     }
                     _ => {}
                 }
+                0
+            }
+            // A key released in another window leaves nothing to translate here.
+            WM_ACTIVATE if low_word(wparam) == WA_INACTIVE as usize => {
+                TRANSLATED.set(std::ptr::null_mut());
+                POINTER_BY_DEVICE.set(false);
                 0
             }
             WM_CLOSE => {

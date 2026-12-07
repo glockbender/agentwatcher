@@ -355,3 +355,84 @@ fn a_window_without_an_answer_pushes_nothing_and_goes_with_its_executor() {
         "the branch was deleted"
     );
 }
+
+/// A person, not a program, presses each Windows confirmation window: no program can, since the
+/// window takes only input from a device (ADR-0035). Run it at the machine, not over a remote
+/// desktop, and follow what it prints:
+/// `cargo test --test cli -- --ignored --nocapture a_person_answers`.
+#[cfg(windows)]
+#[test]
+#[ignore = "a person presses the windows it opens"]
+fn a_person_answers_each_window_by_mouse_and_by_keyboard() {
+    use serde_json::json;
+    use std::process::{Command, Stdio};
+
+    let risk = json!({
+        "message": "Шаг 1 из 1: Удаление ветки\n\nУдалить ветку «feature-login»\nРепозиторий: example-app\n\nПроверка окна: здесь ничего не удаляется.",
+        "schema": {"properties": {"decision": {"oneOf": [
+            {"const": "stop", "title": "Отменить всю операцию"},
+            {"const": "continue", "title": "Удалить ветку"}
+        ]}}}
+    });
+    let name = json!({
+        "message": "Шаг 3 из 3: выполнить операцию\n\nПринудительно обновить ветку «main»\nРепозиторий: example-app\n\nПроверка окна: здесь ничего не отправляется.",
+        "schema": {"properties": {"repository_name": {"title": "Для выполнения введите: example-app"}}}
+    });
+    let accepted = json!({"action": "accept", "content": {"decision": "continue"}});
+    let named = json!({"action": "accept", "content": {"repository_name": "example-app"}});
+    let declined = json!({"action": "decline"});
+    let cases = [
+        ("Мышью нажмите «Удалить ветку».", &risk, &accepted),
+        (
+            "Клавиатурой: Tab до «Удалить ветку», затем пробел.",
+            &risk,
+            &accepted,
+        ),
+        ("Нажмите Escape.", &risk, &declined),
+        (
+            "Наберите example-app и нажмите мышью «Выполнить».",
+            &name,
+            &named,
+        ),
+        (
+            "Наберите example-app, Tab до «Выполнить», затем Enter.",
+            &name,
+            &named,
+        ),
+        (
+            "Вставьте имя через Ctrl+V (оно уже в буфере обмена) и нажмите мышью «Выполнить».",
+            &name,
+            &named,
+        ),
+    ];
+    for (number, (how, request, expected)) in cases.into_iter().enumerate() {
+        if how.contains("Ctrl+V") {
+            let mut clip = Command::new("clip.exe")
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap();
+            std::io::Write::write_all(clip.stdin.as_mut().unwrap(), b"example-app").unwrap();
+            drop(clip.stdin.take());
+            clip.wait().unwrap();
+        }
+        eprintln!("\n{}. {how}", number + 1);
+        let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
+            .args(["--confirmation-window", &request.to_string()])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        // A debug build says which input it refused.
+        let refused: Vec<_> = String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .filter(|line| line.ends_with("refused") && !line.starts_with("input 0x200"))
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            &answer,
+            expected,
+            "case {}; refused input: {refused:?}",
+            number + 1
+        );
+    }
+}
