@@ -3,8 +3,9 @@
 //!
 //! The cases named as in Swift are the geometry of `WidgetEdgeHighlightTests` — the lit edge
 //! under the pointer, the drag in progress, the lock and the container are the window's, step
-//! 5.3 — all of `HUDPlacementTests`, the placement cases of `SessionHoverCardTests` and all of
-//! `HiddenRowCountTests`, with the same numbers. Swift's frame store writes into the file; here
+//! 5.3 — all of `HUDPlacementTests`, the placement cases of `SessionHoverCardTests`, all of
+//! `HiddenRowCountTests` and the four cases of `PreferenceSeedingTests` about the widget's frame,
+//! with the same numbers. Swift's frame store writes into the file; here
 //! a save answers with its writes and the test puts them into the table, as `widget_settings`
 //! does. The cases after each group exist only here.
 
@@ -475,10 +476,17 @@ struct Store {
 
 impl Store {
     /// A store over this file, seeded as a launch seeds it.
-    fn launched(mut settings: Settings) -> Self {
-        let defaults = default_values(&settings);
-        seed(&mut settings, &defaults);
-        Self { settings }
+    fn launched(settings: Settings) -> Self {
+        let mut store = Self { settings };
+        store.seed();
+        store
+    }
+
+    /// What a launch does to the file: the defaults, read from the file before anything goes
+    /// in.
+    fn seed(&mut self) {
+        let defaults = default_values(&self.settings);
+        seed(&mut self.settings, &defaults);
     }
 
     fn write(&mut self, writes: impl IntoIterator<Item = SettingWrite>) {
@@ -629,37 +637,82 @@ fn a_place_needs_both_coordinates() {
     );
 }
 
-/// A fresh file is seeded with the default size and with the widget following the sessions.
+// Four cases of `PreferenceSeedingTests`, named as in Swift: the ones about the widget's frame.
+
+/// The size is seeded like everything else, and what used to be its absence is now a value
+/// beside it: `widgetSizeFollowsSessions`. A widget that has never been resized still has a size
+/// to open at and still follows the session count.
 #[test]
-fn a_fresh_file_is_seeded_to_follow_the_sessions() {
+fn the_widgets_size_is_seeded_along_with_the_reason_it_keeps_moving() {
     let store = Store::launched(Settings::new());
 
     assert_eq!(
-        store.settings,
-        file(&[
-            (key::WIDTH, JsonValue::Number(340.0)),
-            (key::HEIGHT, JsonValue::Number(84.0)),
-            (key::SIZE_FOLLOWS_SESSIONS, JsonValue::Bool(true)),
-        ])
+        store.settings.get(key::WIDTH),
+        Some(&JsonValue::Number(DEFAULT_SIZE.width))
     );
-    assert!(store.size_follows_sessions());
+    assert_eq!(
+        store.settings.get(key::HEIGHT),
+        Some(&JsonValue::Number(DEFAULT_SIZE.height))
+    );
+    assert_eq!(
+        store.settings.get(key::SIZE_FOLLOWS_SESSIONS),
+        Some(&JsonValue::Bool(true))
+    );
 }
 
-/// A file from before the setting existed, with a size in it, was resized by hand: seeding keeps
-/// it that way rather than letting the next session resize it.
+/// The one key still written by nothing at launch, because there is no answer to write: where
+/// the widget goes depends on the screen.
 #[test]
-fn a_file_with_a_size_from_before_the_setting_keeps_its_size() {
-    let store = Store::launched(file(&[
-        (key::WIDTH, JsonValue::Number(420.0)),
-        (key::HEIGHT, JsonValue::Number(260.0)),
-    ]));
+fn the_position_is_written_at_the_first_placement_rather_than_seeded() {
+    let store = Store::launched(Settings::new());
+
+    assert_eq!(store.settings.get(key::ORIGIN_X), None);
+    assert_eq!(store.settings.get(key::ORIGIN_Y), None);
+    assert_eq!(saved_origin(&store.settings), None);
+}
+
+/// A widget resized by hand before `widgetSizeFollowsSessions` existed keeps that size on the
+/// launch that adds the key. Seeding a plain `true` would hand every such widget back to the
+/// session count while the file still named the size.
+#[test]
+fn a_widget_resized_before_the_key_existed_is_not_handed_back_to_the_session_count() {
+    // The file exactly as the previous version left it: a size, and nothing about following the
+    // session count.
+    let mut store = Store {
+        settings: file(&[
+            (key::WIDTH, JsonValue::Number(380.0)),
+            (key::HEIGHT, JsonValue::Number(300.0)),
+        ]),
+    };
+
+    assert!(
+        !store.size_follows_sessions(),
+        "a size with no key beside it is the old way of saying the widget was resized"
+    );
+
+    store.seed();
 
     assert_eq!(
         store.settings.get(key::SIZE_FOLLOWS_SESSIONS),
         Some(&JsonValue::Bool(false))
     );
-    assert!(!store.size_follows_sessions());
-    assert_eq!(store.size(), Size::new(420.0, 260.0));
+    assert_eq!(store.size(), Size::new(380.0, 300.0));
+}
+
+/// The other half of the same rule: a file from before the key that never carried a size is a
+/// widget that was never resized, and it goes on sizing itself.
+#[test]
+fn a_widget_never_resized_before_the_key_existed_goes_on_following() {
+    let mut store = Store::default();
+
+    assert!(store.size_follows_sessions());
+
+    store.seed();
+
+    assert_eq!(
+        store.settings.get(key::SIZE_FOLLOWS_SESSIONS),
+        Some(&JsonValue::Bool(true))
+    );
 }
 
 /// Half a size is no size: the file is read as one never resized.
@@ -708,6 +761,8 @@ fn a_size_below_the_floor_in_the_file_is_read_as_the_floor() {
 /// size someone chose.
 #[test]
 fn the_default_size_is_not_held_to_the_floor() {
+    assert_eq!(DEFAULT_SIZE, Size::new(340.0, 84.0));
+    assert_eq!(MINIMUM_SIZE, Size::new(200.0, 84.0));
     assert_eq!(
         size(&Settings::new(), Size::new(400.0, 100.0)),
         DEFAULT_SIZE

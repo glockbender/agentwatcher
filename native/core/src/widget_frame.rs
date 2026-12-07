@@ -47,9 +47,10 @@ pub struct EdgeZone {
     pub edge: Edge,
 }
 
-/// The strips along the widget's edges, corners first: they overlap the edges, and a corner,
-/// which resizes both ways, is the more specific answer. None for a widget not wider and taller
-/// than two strips. `y` grows upward.
+/// The strips along the widget's edges, corners listed first, as Swift lists them. They do not
+/// overlap: a side's strip starts where its corners end, so a point is in one strip at most and
+/// the order decides nothing. None for a widget not wider and taller than two strips. `y` grows
+/// upward.
 pub fn edge_zones(bounds: Rect, thickness: f64) -> Vec<EdgeZone> {
     if bounds.width() <= 2.0 * thickness || bounds.height() <= 2.0 * thickness {
         return Vec::new();

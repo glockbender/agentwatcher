@@ -85,8 +85,9 @@ fn covered(top_inset: f64, windows: &[OtherWindow<u32>]) -> bool {
     is_covered(SCREEN, top_inset, PRIMARY_HEIGHT, windows)
 }
 
-/// A full-screen window with tabs or a toolbar is two windows: the tab bar 72 points tall at the
-/// top, the terminal from 28 points down to the bottom. Neither covers the screen alone.
+/// A full-screen window with tabs or a toolbar is two windows. Measured on macOS 15.7.7 with
+/// Ghostty 1.3.1 and three tabs: the tab bar 72 points tall at the top, the terminal from 28
+/// points down to the bottom. Neither covers the screen alone.
 #[test]
 fn a_full_screen_window_with_its_tab_bar_as_a_second_window_covers_the_screen() {
     assert!(covered(
@@ -103,7 +104,7 @@ fn one_window_edge_to_edge_covers_the_screen() {
     assert!(covered(0.0, &[window(7, 0.0, 0.0, 1728.0, 1117.0)]));
 }
 
-/// Under a notch a full-screen window starts below the 33-point band.
+/// Measured on macOS 26.5: under a notch a full-screen window starts below the 33-point band.
 #[test]
 fn under_a_notch_the_window_may_start_below_it() {
     assert!(covered(33.0, &[window(7, 0.0, 33.0, 1728.0, 1084.0)]));
