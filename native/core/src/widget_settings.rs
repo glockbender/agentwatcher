@@ -653,9 +653,10 @@ pub enum WidgetSetting {
 
 /// The setting a write of `key` changes, or `None` for a key whose new value is read when it is
 /// next needed and needs no follow-up — the widget shown at the next launch, the menu's details
-/// on its next opening. The theme's keys are the theme's to name.
+/// on its next opening.
 pub fn announced_setting(key: &str) -> Option<WidgetSetting> {
     let setting = match key {
+        crate::theme_store::key::THEME | crate::theme_store::key::MODE => WidgetSetting::Theme,
         key::LOCKS_POSITION | key::LOCKS_SIZE => WidgetSetting::InteractionLocks,
         key::CLOSED_SESSION_RETENTION => WidgetSetting::ClosedSessionRetention,
         key::TRANSCRIPT_POLL_INTERVAL => WidgetSetting::TranscriptPollInterval,

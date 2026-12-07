@@ -1,0 +1,420 @@
+//! The themes on offer and the one in use: the built-in theme and every file of the themes
+//! folder, the names they go by, and what may be saved, deleted and imported. In Swift
+//! `ThemeStore`, without its files: the shell lists the folder, says whether a file is there,
+//! reads and writes the bytes and moves a deleted file to the bin, and tells this what came of
+//! it. Which file a theme goes into is decided here.
+//!
+//! The built-in theme is never written: it lives in the code, so an update can improve it. A
+//! person who changes it gets a copy of their own first.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::json::JsonValue;
+use crate::settings_file;
+use crate::theme::{STANDARD_NAME, Theme, ThemeMode, ThemeRefusal, UNTITLED_NAME, read_theme};
+use crate::widget_settings::SettingWrite;
+
+/// The settings file's keys: the theme in use, by name, and the mode.
+pub mod key {
+    pub const THEME: &str = "theme";
+    pub const MODE: &str = "themeMode";
+}
+
+/// What a fresh installation is given: the built-in theme, following the system.
+pub fn default_values() -> BTreeMap<String, JsonValue> {
+    [
+        (key::THEME, JsonValue::string(STANDARD_NAME)),
+        (key::MODE, JsonValue::string(ThemeMode::Auto.name())),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_owned(), value))
+    .collect()
+}
+
+/// The mode the file names; anything else follows the system.
+pub fn mode(settings: &BTreeMap<String, JsonValue>) -> ThemeMode {
+    settings_file::string(settings, key::MODE)
+        .and_then(ThemeMode::named)
+        .unwrap_or(ThemeMode::Auto)
+}
+
+pub fn set_mode(mode: ThemeMode) -> SettingWrite {
+    SettingWrite {
+        key: key::MODE,
+        value: JsonValue::string(mode.name()),
+    }
+}
+
+pub fn select(theme: &Theme) -> SettingWrite {
+    SettingWrite {
+        key: key::THEME,
+        value: JsonValue::string(&theme.name),
+    }
+}
+
+/// Whether the dark look is drawn. In `Auto` the system says, and the shell asks it.
+pub const fn is_dark(mode: ThemeMode, system_is_dark: bool) -> bool {
+    match mode {
+        ThemeMode::Light => false,
+        ThemeMode::Dark => true,
+        ThemeMode::Auto => system_is_dark,
+    }
+}
+
+/// Why a change to the themes is refused, in the words the settings window shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThemeProblem {
+    NoFolder,
+    /// A file that is not a theme; how its reason is worded is the shell's.
+    Unreadable(ThemeRefusal),
+    NameTaken(String),
+    EmptyName,
+    BuiltIn,
+}
+
+impl ThemeProblem {
+    /// The sentence, with the reason a file is unreadable worded by the caller.
+    pub fn message(&self, reason: impl FnOnce(&ThemeRefusal) -> String) -> String {
+        match self {
+            Self::NoFolder => "There is no folder to keep themes in.".to_owned(),
+            Self::Unreadable(refusal) => format!("Not a theme: {}", reason(refusal)),
+            Self::NameTaken(name) => format!("A theme called “{name}” already exists."),
+            Self::EmptyName => "A theme needs a name.".to_owned(),
+            Self::BuiltIn => "The built-in theme cannot be changed; edit a copy of it.".to_owned(),
+        }
+    }
+}
+
+/// Foundation's `CharacterSet.whitespacesAndNewlines` as its documentation states it: the tab,
+/// the line breaks from U+000A to U+000D, U+0085 and the Unicode separators (categories Zs, Zl and
+/// Zp). Not measured on a Mac yet.
+const fn is_space_or_line_break(character: char) -> bool {
+    matches!(
+        character,
+        '\t'..='\r'
+            | ' '
+            | '\u{85}'
+            | '\u{A0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200A}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202F}'
+            | '\u{205F}'
+            | '\u{3000}'
+    )
+}
+
+fn trimmed(name: &str) -> &str {
+    name.trim_matches(is_space_or_line_break)
+}
+
+/// `name`, or `name 2`, `name 3` and on — whichever is free. The built-in theme's name is never
+/// free, so a file that claims it is read as `Default (file)`; a name of nothing but spaces is
+/// `Untitled Theme`.
+pub fn unique_name(name: &str, taken: &BTreeSet<&str>) -> String {
+    let trimmed = trimmed(name);
+    let mut base = if trimmed.is_empty() {
+        UNTITLED_NAME
+    } else {
+        trimmed
+    }
+    .to_owned();
+    if base == STANDARD_NAME {
+        base.push_str(" (file)");
+    }
+    let mut candidate = base.clone();
+    let mut number = 2_u64;
+    while taken.contains(candidate.as_str()) {
+        candidate = format!("{base} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Whether a file of the folder is read as a theme: by its extension, `json` in small letters.
+pub fn is_theme_file(file_name: &str) -> bool {
+    file_name
+        .rsplit_once('.')
+        .is_some_and(|(stem, extension)| !stem.is_empty() && extension == "json")
+}
+
+/// The name a new theme is offered under when the person gives none.
+pub const NEW_NAME: &str = "New Theme";
+
+/// A theme's name as a file can carry it: `/` and `:`, which a macOS file name cannot hold,
+/// become `-`. What else a Windows file name refuses — `\ * ? " < > |`, a trailing dot, the
+/// device names — has to be replaced here too, since the old file is matched against this; that
+/// waits for the owner (step 5.2).
+pub fn file_stem(name: &str) -> String {
+    name.replace(['/', ':'], "-")
+}
+
+/// The file a theme of this name goes into: `<name>.json`, or `<name> 2.json` and on — the first
+/// the folder does not hold. Whether it holds one is the file system's to say, case and all, so
+/// the shell answers `exists`.
+pub fn available_file(name: &str, exists: impl Fn(&str) -> bool) -> String {
+    let stem = file_stem(name);
+    let mut candidate = format!("{stem}.json");
+    let mut number = 2_u64;
+    while exists(&candidate) {
+        candidate = format!("{stem} {number}.json");
+        number += 1;
+    }
+    candidate
+}
+
+/// Where a theme is written: over its old file while that still carries its name, into a free
+/// file otherwise. The old file, when it is not the one written, goes for good after the write —
+/// it is the same theme, not one for the bin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteTarget {
+    pub file: String,
+    pub removes: Option<String>,
+}
+
+pub fn write_target(
+    old_file: Option<&str>,
+    name: &str,
+    exists: impl Fn(&str) -> bool,
+) -> WriteTarget {
+    let stem = file_stem(name);
+    let kept = old_file.filter(|old| old.strip_suffix(".json") == Some(stem.as_str()));
+    let file = kept.map_or_else(|| available_file(name, exists), str::to_owned);
+    WriteTarget {
+        removes: old_file.filter(|old| *old != file).map(str::to_owned),
+        file,
+    }
+}
+
+/// By name alone: a file that calls its theme `Default` is read under another name.
+pub fn is_built_in(theme: &Theme) -> bool {
+    theme.name == STANDARD_NAME
+}
+
+/// What an edit starts from: the theme in use when it is a file, or a copy to make of the
+/// built-in one first.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Editable {
+    Itself(Theme),
+    /// The copy, under a free name: the caller writes it, adds it and puts it in use.
+    Copy(Theme),
+}
+
+/// The themes on offer: the built-in one first, then each file the folder held that is a
+/// theme, in the order of the files' names, each under a name no other has.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThemeShelf {
+    themes: Vec<Theme>,
+    /// Each custom theme's file, by theme name: the name inside a file is what counts, and the
+    /// file may be called anything.
+    files: BTreeMap<String, String>,
+    /// The files that are not themes, with why.
+    problems: Vec<(String, ThemeRefusal)>,
+}
+
+impl Default for ThemeShelf {
+    fn default() -> Self {
+        Self {
+            themes: vec![Theme::standard()],
+            files: BTreeMap::new(),
+            problems: Vec::new(),
+        }
+    }
+}
+
+impl ThemeShelf {
+    /// The folder's files as the caller read them, by file name. A file that is not `.json` is
+    /// passed over; one that is not a theme is a problem, and costs nothing else.
+    pub fn load<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Self {
+        let mut listed: Vec<_> = files
+            .into_iter()
+            .filter(|(name, _)| is_theme_file(name))
+            .collect();
+        listed.sort_by(|one, other| one.0.cmp(other.0));
+        let mut shelf = Self::default();
+        for (file, bytes) in listed {
+            match read_theme(bytes) {
+                Ok(theme) => shelf.add(theme, file),
+                Err(refusal) => shelf.problems.push((file.to_owned(), refusal)),
+            }
+        }
+        shelf
+    }
+
+    /// The folder read again: a theme dropped in, edited or removed is picked up. The answer is
+    /// whether the theme in use reads differently now — an announcement of
+    /// `WidgetSetting::Theme` with nothing to write — so the widget shows the edit.
+    pub fn reload<'a>(
+        &mut self,
+        files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+        settings: &BTreeMap<String, JsonValue>,
+    ) -> bool {
+        let in_use = self.theme(settings);
+        *self = Self::load(files);
+        self.theme(settings) != in_use
+    }
+
+    pub fn themes(&self) -> &[Theme] {
+        &self.themes
+    }
+
+    pub fn problems(&self) -> &[(String, ThemeRefusal)] {
+        &self.problems
+    }
+
+    /// The file a custom theme is kept in.
+    pub fn file(&self, name: &str) -> Option<&str> {
+        self.files.get(name).map(String::as_str)
+    }
+
+    /// Every theme but the built-in one: the ones a person can edit, rename and delete.
+    pub fn custom_themes(&self) -> impl Iterator<Item = &Theme> {
+        self.themes.iter().filter(|theme| !is_built_in(theme))
+    }
+
+    /// The theme the settings file names, or the built-in one.
+    pub fn theme(&self, settings: &BTreeMap<String, JsonValue>) -> Theme {
+        let name = settings_file::string(settings, key::THEME);
+        self.themes
+            .iter()
+            .find(|theme| Some(theme.name.as_str()) == name)
+            .cloned()
+            .unwrap_or_else(Theme::standard)
+    }
+
+    fn names(&self) -> BTreeSet<&str> {
+        self.themes
+            .iter()
+            .map(|theme| theme.name.as_str())
+            .collect()
+    }
+
+    /// A theme just read or written, under a name no other has.
+    fn add(&mut self, mut theme: Theme, file: &str) {
+        theme.name = unique_name(&theme.name, &self.names());
+        self.files.insert(theme.name.clone(), file.to_owned());
+        self.themes.push(theme);
+    }
+
+    /// A copy of `source` under a free name, for the caller to write and then `added`.
+    pub fn new_theme(&self, source: &Theme, name: &str) -> Theme {
+        Theme {
+            name: unique_name(name, &self.names()),
+            ..source.clone()
+        }
+    }
+
+    /// The copy the shelf makes of a theme: `<name> copy`, or the next free name.
+    pub fn duplicate(&self, theme: &Theme) -> Theme {
+        self.new_theme(theme, &format!("{} copy", theme.name))
+    }
+
+    /// A new theme the caller wrote into `file`. It is in use at once: the answer is the
+    /// selection to write.
+    pub fn added(&mut self, theme: Theme, file: &str) -> SettingWrite {
+        let write = select(&theme);
+        self.files.insert(theme.name.clone(), file.to_owned());
+        self.themes.push(theme);
+        write
+    }
+
+    /// What an edit of the theme in use starts from.
+    pub fn editable(&self, settings: &BTreeMap<String, JsonValue>) -> Editable {
+        let current = self.theme(settings);
+        if is_built_in(&current) {
+            Editable::Copy(self.duplicate(&current))
+        } else {
+            Editable::Itself(current)
+        }
+    }
+
+    /// A file from anywhere, read by the same rules as the folder, as a new theme under a name
+    /// of its own, for the caller to write and add.
+    ///
+    /// # Errors
+    ///
+    /// `Unreadable`, with what is wrong with the file, when it is not a theme.
+    pub fn import(&self, bytes: &[u8]) -> Result<Theme, ThemeProblem> {
+        let theme = read_theme(bytes).map_err(ThemeProblem::Unreadable)?;
+        Ok(self.new_theme(&theme, &theme.name))
+    }
+
+    /// Whether a changed theme may be written over the one it was, which may have had another
+    /// name: the theme to write, with its name trimmed, or nothing when nothing changed — a
+    /// colour well reports every shade the pointer passes, and each write rebuilds every row.
+    ///
+    /// # Errors
+    ///
+    /// `BuiltIn` when the theme it was is the built-in one or not on offer, `EmptyName` for a
+    /// name of nothing but spaces, `NameTaken` for another theme's name.
+    pub fn save(&self, theme: &Theme, previous_name: &str) -> Result<Option<Theme>, ThemeProblem> {
+        let Some(previous) = self
+            .themes
+            .iter()
+            .find(|candidate| candidate.name == previous_name)
+            .filter(|previous| !is_built_in(previous))
+        else {
+            return Err(ThemeProblem::BuiltIn);
+        };
+        if theme == previous {
+            return Ok(None);
+        }
+        let name = trimmed(&theme.name);
+        if name.is_empty() {
+            return Err(ThemeProblem::EmptyName);
+        }
+        if name != previous_name && self.themes.iter().any(|other| other.name == name) {
+            return Err(ThemeProblem::NameTaken(name.to_owned()));
+        }
+        Ok(Some(Theme {
+            name: name.to_owned(),
+            ..theme.clone()
+        }))
+    }
+
+    /// A theme the caller wrote over `previous_name`, into `file`. The widget follows the theme
+    /// in use, and only that one: the answer is the selection to write when it was the one.
+    pub fn saved(
+        &mut self,
+        theme: Theme,
+        previous_name: &str,
+        file: &str,
+        settings: &BTreeMap<String, JsonValue>,
+    ) -> Option<SettingWrite> {
+        let was_in_use = self.theme(settings).name == previous_name;
+        self.files.remove(previous_name);
+        self.files.insert(theme.name.clone(), file.to_owned());
+        let write = was_in_use.then(|| select(&theme));
+        match self.themes.iter_mut().find(|old| old.name == previous_name) {
+            Some(old) => *old = theme,
+            None => self.themes.push(theme),
+        }
+        write
+    }
+
+    /// The file to hand to the bin for a theme.
+    ///
+    /// # Errors
+    ///
+    /// `BuiltIn` for the built-in theme and for one no file holds.
+    pub fn deletable(&self, theme: &Theme) -> Result<&str, ThemeProblem> {
+        if is_built_in(theme) {
+            return Err(ThemeProblem::BuiltIn);
+        }
+        self.file(&theme.name).ok_or(ThemeProblem::BuiltIn)
+    }
+
+    /// A theme whose file the caller handed to the bin. The built-in theme takes over where it
+    /// was in use: the answer is the selection to write then.
+    pub fn deleted(
+        &mut self,
+        theme: &Theme,
+        settings: &BTreeMap<String, JsonValue>,
+    ) -> Option<SettingWrite> {
+        let was_in_use = self.theme(settings).name == theme.name;
+        self.files.remove(&theme.name);
+        self.themes.retain(|kept| kept.name != theme.name);
+        was_in_use.then(|| select(&Theme::standard()))
+    }
+}

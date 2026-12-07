@@ -705,6 +705,8 @@ fn every_written_key_names_the_setting_it_changes() {
         (key::CLAUDE_FOLDERS, Some(WidgetSetting::AgentFolders)),
         (key::CODEX_FOLDERS, Some(WidgetSetting::AgentFolders)),
         ("rowLayout.parts", Some(WidgetSetting::RowLayout)),
+        ("theme", Some(WidgetSetting::Theme)),
+        ("themeMode", Some(WidgetSetting::Theme)),
         (key::SHOWS_WIDGET, None),
         (key::SHOWS_USAGE_LIMITS_IN_MENU, None),
         (key::SHOWS_MACHINE_RESOURCES_IN_MENU, None),

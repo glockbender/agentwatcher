@@ -50,7 +50,8 @@
 //!
 //! `theme` is a theme as its file holds it — every colour and movement, for light and dark —
 //! and `theme_look` what a look of it decides: the colour and movement of each lamp, state and
-//! mark, and which text stands out from the background.
+//! mark, and which text stands out from the background. `theme_store` holds the themes on offer
+//! and the one in use, the names they go by and the file each goes into.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -108,6 +109,7 @@ mod spelling;
 pub mod text;
 pub mod theme;
 pub mod theme_look;
+pub mod theme_store;
 pub mod time;
 pub mod transcript;
 pub mod transcript_locator;
