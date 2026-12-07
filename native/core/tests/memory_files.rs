@@ -470,6 +470,9 @@ fn one_row_that_does_not_read_empties_the_whole_file() {
         r#"{"id":"claude:bad","source":"claude","arrivalIndex":2.5,"mode":"unknown","phase":"idle","activities":[],"lastObservedAt":0}"#,
         r#"{"id":"claude:bad","source":"gemini","arrivalIndex":2,"mode":"unknown","phase":"idle","activities":[],"lastObservedAt":0}"#,
         r#"{"id":"claude:bad","source":"claude","arrivalIndex":2,"mode":"unknown","phase":"idle","activities":[],"lastObservedAt":"today"}"#,
+        // A moment past what `Moment` holds, either way: Swift would read it, Rust cannot.
+        r#"{"id":"claude:bad","source":"claude","arrivalIndex":2,"mode":"unknown","phase":"idle","activities":[],"lastObservedAt":1e12}"#,
+        r#"{"id":"claude:bad","source":"claude","arrivalIndex":2,"mode":"unknown","phase":"idle","activities":[],"lastObservedAt":-1e12}"#,
     ] {
         let file = format!(r#"{{"sessions":[{good},{bad}]}}"#);
         assert_eq!(read_session_memory(file.as_bytes()).sessions, [], "{bad}");
