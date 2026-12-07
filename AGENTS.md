@@ -119,8 +119,8 @@ answers that it needs a Unix system. `git-protection` builds and runs on Windows
 system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
 on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` and its
 submodules in `src/system/windows/` are the one place of the package allowed `unsafe` (ADR-0031).
-The confirmation window of Windows is `windows/dialog.rs`; a program of the same user can still
-press it (step 1.5 of `docs/windows-plan.md`). The hook reads `git.exe`, PowerShell and `cmd`, but
+The confirmation window of Windows is `windows/dialog.rs`: it takes only input from a device
+(ADR-0035), so no test can press it; a person checks it by hand. The hook reads `git.exe`, PowerShell and `cmd`, but
 refuses every command there and `--check` fails until step 1.7 settles what the clients send. Its tests
 start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
 program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture

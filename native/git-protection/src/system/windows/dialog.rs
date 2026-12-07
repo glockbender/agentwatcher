@@ -6,7 +6,9 @@
 //!   has the focus and nothing else (measured on Windows 10.0.22621);
 //! - Escape, the close box, Alt+F4 and the stop button decline, and so does anything that ends
 //!   the window without that press;
-//! - the window opens with the focus on the field or on the stop button, never on the permission.
+//! - the window opens with the focus on the field or on the stop button, never on the permission;
+//! - keys and clicks a program made reach nothing, and only a press from a device accepts
+//!   (ADR-0035).
 //!
 //! The window lives in the job of the executor that asked for it, which ends it when the
 //! executor ends (ADR-0031), and leaves on its own after `LIFETIME` like the macOS window.
@@ -28,21 +30,28 @@ use windows_sys::Win32::UI::HiDpi::{
     GetSystemMetricsForDpi, SetProcessDpiAwarenessContext, SystemParametersInfoForDpi,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+use windows_sys::Win32::UI::Input::{
+    GetCurrentInputMessageSource, IMDT_UNAVAILABLE, IMO_HARDWARE, IMO_UNAVAILABLE,
+    INPUT_MESSAGE_SOURCE,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BN_CLICKED, BS_PUSHBUTTON, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    EC_LEFTMARGIN, EC_RIGHTMARGIN, ES_AUTOHSCROLL, ES_MULTILINE, ES_READONLY, FLASHW_ALL,
-    FLASHW_TIMERNOFG, FLASHWINFO, FlashWindowEx, GetCursorPos, GetMessageW, GetWindowTextLengthW,
-    GetWindowTextW, IDC_ARROW, IDCANCEL, IDI_WARNING, IsDialogMessageW, LoadCursorW, LoadIconW,
-    MSG, NONCLIENTMETRICSW, PostQuitMessage, RegisterClassExW, SB_VERT, SM_CXVSCROLL,
-    SPI_GETNONCLIENTMETRICS, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW,
-    SetForegroundWindow, SetWindowPos, ShowWindow, TranslateMessage, WM_CLOSE, WM_COMMAND,
-    WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_SETFONT,
-    WNDCLASSEXW, WS_BORDER, WS_CAPTION, WS_CHILD, WS_EX_DLGMODALFRAME, WS_EX_TOPMOST, WS_SYSMENU,
-    WS_TABSTOP, WS_VISIBLE,
+    EC_LEFTMARGIN, EC_RIGHTMARGIN, EN_CHANGE, ES_AUTOHSCROLL, ES_MULTILINE, ES_READONLY,
+    FLASHW_ALL, FLASHW_TIMERNOFG, FLASHWINFO, FlashWindowEx, GetCursorPos, GetMessageW,
+    GetWindowTextLengthW, GetWindowTextW, IDC_ARROW, IDCANCEL, IDI_WARNING, IsDialogMessageW,
+    LoadCursorW, LoadIconW, MSG, NONCLIENTMETRICSW, PostQuitMessage, RegisterClassExW, SB_VERT,
+    SM_CXVSCROLL, SPI_GETNONCLIENTMETRICS, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER,
+    SendMessageW, SetForegroundWindow, SetWindowPos, ShowWindow, TranslateMessage, WM_CHAR,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_DEADCHAR, WM_DESTROY,
+    WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYFIRST, WM_KEYLAST, WM_MOUSEFIRST, WM_MOUSELAST,
+    WM_SETFONT, WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WNDCLASSEXW, WS_BORDER, WS_CAPTION,
+    WS_CHILD, WS_EX_DLGMODALFRAME, WS_EX_TOPMOST, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
 
 /// The button that names the permission. Enter sends `IDOK`, which is not this.
 const PROCEED: usize = 100;
+/// The name field, so that its changes can be told apart.
+const FIELD: usize = 101;
 /// The stop button carries the identifier Escape and the close box send.
 const STOP: usize = IDCANCEL.cast_unsigned() as usize;
 /// As on macOS: far past any deadline of the executor, so a window nobody ends still goes.
@@ -75,6 +84,14 @@ thread_local! {
     static FONTS: Cell<Option<(HFONT, HFONT)>> = const { Cell::new(None) };
     /// Where the button strip starts, in client coordinates.
     static FOOTER: Cell<i32> = const { Cell::new(0) };
+    /// While a device's key or click aimed at the permission button is handled.
+    static PRESSING: Cell<bool> = const { Cell::new(false) };
+    /// While a device's key or click aimed at the name field is handled.
+    static TYPING: Cell<bool> = const { Cell::new(false) };
+    /// The last key came from a device, so the characters it is translated into do too.
+    static TRANSLATED: Cell<bool> = const { Cell::new(false) };
+    /// The field changed while no device typed into it: a program wrote the name.
+    static TAINTED: Cell<bool> = const { Cell::new(false) };
     /// Set only by a press of the permission button: the name in the field, if there is one.
     static ACCEPTED: RefCell<Choice> = const { RefCell::new(Choice::Stop) };
 }
@@ -187,7 +204,7 @@ fn build(window: HWND, prompt: &Prompt) -> Controls {
                 "EDIT",
                 &wide(""),
                 WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL.cast_unsigned(),
-                0,
+                FIELD,
             )
         }),
         proceed: child(
@@ -267,12 +284,53 @@ fn run(window: HWND) -> Result<(), String> {
                 -1 => return Err("The confirmation window stopped answering.".into()),
                 _ => {}
             }
+            // Keys and clicks a program made reach nothing: it can neither move the focus
+            // nor type the name, and only a press from a device can accept.
+            let Some(device) = admitted(message.message) else {
+                continue;
+            };
+            let controls = CONTROLS.get();
+            PRESSING.set(device && controls.is_some_and(|c| message.hwnd == c.proceed));
+            TYPING.set(device && controls.and_then(|c| c.field) == Some(message.hwnd));
             if IsDialogMessageW(window, &raw const message) == 0 {
                 TranslateMessage(&raw const message);
                 DispatchMessageW(&raw const message);
             }
+            PRESSING.set(false);
+            TYPING.set(false);
         }
     }
+}
+
+/// Whether a message may be handled: `Some(true)` for a key or click from a device,
+/// `Some(false)` for a message that is no input, `None` for input a program made.
+fn admitted(message: u32) -> Option<bool> {
+    let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&message);
+    if !key && !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&message) {
+        return Some(false);
+    }
+    // A character is posted by the translation of a key and names no origin of its own,
+    // whatever the key's (measured on Windows 10.0.22621): it counts as the key's.
+    if matches!(message, WM_CHAR | WM_DEADCHAR | WM_SYSCHAR | WM_SYSDEADCHAR) {
+        return TRANSLATED.get().then_some(true);
+    }
+    let device = origin() == IMO_HARDWARE;
+    if key {
+        TRANSLATED.set(device && matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN));
+    }
+    device.then_some(true)
+}
+/// Where the input message being handled came from; unknown when the system cannot say.
+fn origin() -> i32 {
+    let mut source = INPUT_MESSAGE_SOURCE {
+        deviceType: IMDT_UNAVAILABLE,
+        originId: IMO_UNAVAILABLE,
+    };
+    // SAFETY: `source` is a live local the call writes.
+    if unsafe { GetCurrentInputMessageSource(&raw mut source) } == 0 {
+        return IMO_UNAVAILABLE;
+    }
+    source.originId
 }
 
 fn work_area(point: POINT) -> RECT {
@@ -523,9 +581,21 @@ unsafe extern "system" fn procedure(
             WM_COMMAND => {
                 let from_button = lparam != 0;
                 match low_word(wparam) {
-                    PROCEED if from_button && high_word(wparam) == BN_CLICKED as usize => {
-                        accept();
+                    // Only a press from a device, delivered to the button itself, accepts; a
+                    // press a program sent is ignored. A name a program put into the field
+                    // stops the operation.
+                    PROCEED
+                        if from_button
+                            && high_word(wparam) == BN_CLICKED as usize
+                            && PRESSING.get() =>
+                    {
+                        if !TAINTED.get() {
+                            accept();
+                        }
                         DestroyWindow(window);
+                    }
+                    FIELD if high_word(wparam) == EN_CHANGE as usize && !TYPING.get() => {
+                        TAINTED.set(true);
                     }
                     STOP => {
                         DestroyWindow(window);

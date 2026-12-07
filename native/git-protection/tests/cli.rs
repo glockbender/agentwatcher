@@ -227,32 +227,24 @@ fn running(pid: u32) -> bool {
     String::from_utf8_lossy(&output.stdout).contains(&format!("\"{pid}\""))
 }
 
-/// The confirmation window of a push on Windows, played for real: the case opens it twice on
-/// this desktop. A window that is ended without an answer gives no consent, and a window whose
-/// executor is ended goes with it (ADR-0031). It opens real windows, so it runs only when asked:
-/// `cargo test --test cli -- --ignored`.
 #[cfg(windows)]
-#[test]
-#[ignore = "opens a real confirmation window on this desktop"]
-fn a_window_without_an_answer_pushes_nothing_and_goes_with_its_executor() {
-    use std::path::Path;
-    use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
+fn run_git(home: &std::path::Path, folder: &std::path::Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .current_dir(folder)
+        .args(args)
+        .env("HOME", home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
 
-    let folder = support::TestDirectory::new("git-window");
-    let root = folder.path();
-    let git = |folder: &Path, args: &[&str]| {
-        let output = Command::new("git")
-            .current_dir(folder)
-            .args(args)
-            .env("HOME", root)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "git {args:?}: {output:?}");
-        String::from_utf8(output.stdout).unwrap()
-    };
+/// A working copy in `root` whose remote holds `main` and `example`.
+#[cfg(windows)]
+fn repository_with_branch(root: &std::path::Path) -> std::path::PathBuf {
+    let git = |folder: &std::path::Path, args: &[&str]| run_git(root, folder, args);
     git(
         root,
         &["init", "--bare", "--initial-branch", "main", "remote.git"],
@@ -284,6 +276,24 @@ fn a_window_without_an_answer_pushes_nothing_and_goes_with_its_executor() {
             "HEAD:refs/heads/example",
         ],
     );
+    work
+}
+/// The confirmation window of a push on Windows, played for real: the case opens it twice on
+/// this desktop. A window that is ended without an answer gives no consent, and a window whose
+/// executor is ended goes with it (ADR-0031). It opens real windows, so it runs only when asked:
+/// `cargo test --test cli -- --ignored`.
+#[cfg(windows)]
+#[test]
+#[ignore = "opens a real confirmation window on this desktop"]
+fn a_window_without_an_answer_pushes_nothing_and_goes_with_its_executor() {
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let folder = support::TestDirectory::new("git-window");
+    let root = folder.path();
+    let work = repository_with_branch(root);
+    let git = |folder: &Path, args: &[&str]| run_git(root, folder, args);
 
     let request = serde_json::json!({
         "repository": work, "destination": "refs/heads/example", "delete": true
