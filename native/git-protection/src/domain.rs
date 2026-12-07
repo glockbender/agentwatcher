@@ -91,10 +91,13 @@ pub fn repository_name(url: &str) -> Result<String, String> {
                 index += 1;
             }
         }
-        (
-            String::from_utf8(decoded).map_err(|_| "Invalid URL text.")?,
-            scheme == "file",
-        )
+        let decoded = String::from_utf8(decoded).map_err(|_| "Invalid URL text.")?;
+        // On Windows a `file` URL holds a drive path, `file:///C:/work/repo.git`; anything else
+        // is a network share or a path on whichever drive is current.
+        if scheme == "file" && cfg!(windows) && reading(&decoded, true) != Reading::Local {
+            return Err("A file URL needs a drive path such as file:///C:/repo.git.".into());
+        }
+        (decoded, scheme == "file")
     } else if reading(url, cfg!(windows)) == Reading::Unsupported {
         return Err("Use an absolute local path on this computer or an HTTPS/SSH push URL.".into());
     } else if local_path(url) {
@@ -406,12 +409,14 @@ mod tests {
                 "C:/work/destination.git/",
                 r"C:\work\destination\",
                 r"C:\work\destination.git\",
+                "file:///C:/work/destination.git",
             ]
         } else {
             &[
                 "/work/destination.git",
                 "/work/destination.git/",
                 "/work/destination/",
+                "file:///work/destination.git",
             ]
         };
         for url in urls {
@@ -422,6 +427,9 @@ mod tests {
                 "C:repo.git",
                 "//server/share/repo.git",
                 r"\\server\share\repo.git",
+                "file:////server/share/repo.git",
+                "file:///repo.git",
+                "file:///C:/work/nul/repo.git",
             ]
         } else {
             &["relative/repo.git"]
