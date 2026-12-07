@@ -23,7 +23,8 @@
 //! person can still do about one. `transcript_reader` turns the bytes appended to a transcript
 //! into facts, and `read_schedule` says when a transcript is next worth reading. Moments are
 //! handed in (`time`). `claude_usage` reads Claude's plan limits from what Claude Code wrote or
-//! answered, and says when to ask it again.
+//! answered, and says when to ask it again. `agent_folders` is where each agent keeps its
+//! files and `transcript_locator` which of the files a caller lists is a session's transcript.
 //!
 //! What the agents' processes cost the machine: `resources` is what a sampler hands in and
 //! what comes out, `resource_attribution` splits the processes between the rows,
@@ -54,6 +55,7 @@
 )]
 #![deny(clippy::allow_attributes_without_reason)]
 
+pub mod agent_folders;
 pub mod capture;
 pub mod claude_usage;
 pub mod engine;
@@ -79,6 +81,7 @@ mod spelling;
 pub mod text;
 pub mod time;
 pub mod transcript;
+pub mod transcript_locator;
 pub mod transcript_reader;
 pub mod usage;
 pub mod wire;
