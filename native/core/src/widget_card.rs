@@ -6,11 +6,19 @@
 //! can be dismissed. The line about where a click on the row leads is handed in ready by the
 //! caller, because it is asked of the system.
 //!
-//! Every text here is the Swift app's `WidgetText.swift` and `SessionLamp.swift`, word for word.
+//! Beside the card: when it appears, stays and closes (`HoverCardState`), and what the list the
+//! cards belong to decides without points — the order of its rows, which usage lines it shows
+//! and what its counters of hidden rows say.
+//!
+//! Every text here is the Swift app's `WidgetText.swift`, `SessionLamp.swift`,
+//! `SessionAttentionAppearance.swift` and `HUDSessionListView.swift`, word for word.
 
+use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::presence::{self, RowDismissal};
 use crate::resource_figures::format;
-use crate::session::{MonitoringFault, SessionPhase, SessionSnapshot, UserInputRequestKind};
+use crate::session::{
+    MonitoringFault, SessionAttention, SessionPhase, SessionSnapshot, UserInputRequestKind,
+};
 use crate::time::Moment;
 use crate::usage::AgentUsageLimits;
 use crate::widget_row::{CardResources, RowLayout, RowPart};
@@ -33,6 +41,178 @@ pub struct WidgetState {
     /// Decided outside: the answer lives in other programs' configuration files. `None` is the
     /// ordinary case.
     pub complaint: Option<String>,
+}
+
+/// The most usage lines the widget shows: one per agent.
+pub const MAX_USAGE_LINES: usize = 2;
+
+/// The usage lines the widget shows, in the order of the agents' spelled names.
+pub fn shown_usage_limits(limits: &[AgentUsageLimits]) -> Vec<&AgentUsageLimits> {
+    let mut shown: Vec<&AgentUsageLimits> = limits.iter().collect();
+    shown.sort_by_key(|limits| limits.source.name());
+    shown.truncate(MAX_USAGE_LINES);
+    shown
+}
+
+/// The order rows appear in when nobody has chosen another: the order sessions arrived in,
+/// closed ones last.
+///
+/// Live sessions never move. Sorting by the most recent event kept lifting whichever session
+/// spoke last to the top, so a row moved out from under the pointer every few seconds — that is
+/// `SessionOrder::RecentActivity`, for a person who asks for it. A disconnected session stays
+/// put: `no signal` is reversible, and sinking it would move the row twice for nothing.
+pub fn ordered_for_display(sessions: &[SessionSnapshot]) -> Vec<&SessionSnapshot> {
+    // The arrival order reads no clock and remembers nothing, so the moment is never looked at.
+    SessionOrdering::new().order(
+        sessions,
+        SessionOrder::Arrival,
+        &SessionBlock::DEFAULT_ORDER,
+        Moment::from_unix_nanoseconds(i64::MIN),
+    )
+}
+
+/// How many sessions are in a state, as the menu's summary line and the widget's counters say
+/// it.
+pub fn attention_summary_phrase(attention: SessionAttention, count: usize) -> String {
+    match attention {
+        SessionAttention::NeedsPerson if count == 1 => "1 needs you".to_owned(),
+        SessionAttention::NeedsPerson => format!("{count} need you"),
+        SessionAttention::Working => format!("{count} working"),
+        SessionAttention::Done => format!("{count} done"),
+        // `quiet` in the code, "idle" to a person: the lamp's name for the phase most of these
+        // sessions are in.
+        SessionAttention::Quiet => format!("{count} idle"),
+        SessionAttention::Closed => format!("{count} closed"),
+    }
+}
+
+/// What a counter of hidden rows says, drawn over the row at the list's edge.
+///
+/// The count alone, without an arrow: the corner it stands in already says which way its rows
+/// lie. When some of them need a person, the counter names them too, in that state's colour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverflowBadge {
+    /// `+5`, in the counter's own colour.
+    pub count: String,
+    /// ` · 2 need you`, separator included, in the colour of needs you; its presence is also
+    /// what gives the counter's border that colour.
+    pub needing_you: Option<String>,
+}
+
+/// The counter for `hidden` rows past one edge, `needing_you` of them waiting for a person, or
+/// nothing when every row is in view.
+pub fn overflow_badge(hidden: usize, needing_you: usize) -> Option<OverflowBadge> {
+    (hidden > 0).then(|| OverflowBadge {
+        count: format!("+{hidden}"),
+        needing_you: (needing_you > 0).then(|| {
+            format!(
+                " · {}",
+                attention_summary_phrase(SessionAttention::NeedsPerson, needing_you)
+            )
+        }),
+    })
+}
+
+/// What to do with the hover card, given what just happened to the pointer or to the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HoverCardAction {
+    /// Nothing — by far the commonest answer, and the one that keeps a card alive while the
+    /// list is rebuilt underneath it.
+    None,
+    /// Start the countdown. Nothing is shown until it finishes.
+    Arm { session_id: String },
+    /// Put the card in front of this session's row, now.
+    Present { session_id: String },
+    /// The pointer is still on this session, but the row it was on has been replaced: put the
+    /// row's highlight back, and restate whatever the card is showing.
+    Reattach { session_id: String },
+    /// Put the card away and stop waiting.
+    Dismiss,
+}
+
+/// When the hover card appears, stays and closes.
+///
+/// Free of any view, because this is where the mistakes happen and a view is what makes them
+/// hard to check. Both of the ones below were found in the running app rather than in a test:
+///
+/// - a rebuild hands the pointer a new view for the same session, and that view reports an
+///   arrival although the pointer never moved. Re-arming on it restarted the countdown on every
+///   event, so on a busy session — the one most worth inspecting — the card never appeared;
+/// - a card stayed open above a session that had already left the list.
+///
+/// Its whole state is the session the pointer is on. How long the countdown runs is the theme's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HoverCardState {
+    hovered_session_id: Option<String>,
+}
+
+impl HoverCardState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The session the pointer is on, or `None` when it is on none.
+    pub fn hovered_session_id(&self) -> Option<&str> {
+        self.hovered_session_id.as_deref()
+    }
+
+    pub fn pointer_entered(&mut self, session_id: &str) -> HoverCardAction {
+        if self.hovered_session_id() == Some(session_id) {
+            return HoverCardAction::None;
+        }
+        self.hovered_session_id = Some(session_id.to_owned());
+        HoverCardAction::Arm {
+            session_id: session_id.to_owned(),
+        }
+    }
+
+    /// Reported by a row. Only the row the pointer is actually on may close the card: a row
+    /// rebuilt behind the pointer reports its own exit on the way out, and acting on that would
+    /// close the card under a pointer that never moved.
+    pub fn pointer_left(&mut self, session_id: &str) -> HoverCardAction {
+        if self.hovered_session_id() != Some(session_id) {
+            return HoverCardAction::None;
+        }
+        self.pointer_left_widget()
+    }
+
+    /// Reported by the widget itself, the one view that cannot miss the pointer leaving: a row
+    /// replaced under a resting pointer never gets to report anything.
+    pub fn pointer_left_widget(&mut self) -> HoverCardAction {
+        if self.hovered_session_id.take().is_none() {
+            return HoverCardAction::None;
+        }
+        HoverCardAction::Dismiss
+    }
+
+    /// The countdown that `Arm` started has finished. The pointer may have left, or moved to
+    /// another row, in the meantime.
+    pub fn countdown_finished(&self, session_id: &str) -> HoverCardAction {
+        if self.hovered_session_id() == Some(session_id) {
+            HoverCardAction::Present {
+                session_id: session_id.to_owned(),
+            }
+        } else {
+            HoverCardAction::None
+        }
+    }
+
+    /// The list has been rebuilt, which happens on every event.
+    pub fn sessions_changed<'a>(
+        &mut self,
+        live_session_ids: impl IntoIterator<Item = &'a str>,
+    ) -> HoverCardAction {
+        let Some(hovered) = self.hovered_session_id.clone() else {
+            return HoverCardAction::None;
+        };
+        if live_session_ids.into_iter().any(|id| id == hovered) {
+            return HoverCardAction::Reattach {
+                session_id: hovered,
+            };
+        }
+        self.hovered_session_id = None;
+        HoverCardAction::Dismiss
+    }
 }
 
 /// The agent's name, as the card and the agent's picture say it.

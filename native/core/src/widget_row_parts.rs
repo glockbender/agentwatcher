@@ -81,9 +81,7 @@ pub fn row_counters(snapshot: &SessionSnapshot, layout: &RowLayout) -> Vec<(Acti
 /// could draw of it and whichever part gives way, with no mark after a stand-in — read aloud it
 /// would be spelled out. A template without the name leaves the bare fact of a session.
 pub fn accessible_row_name(snapshot: &SessionSnapshot, layout: &RowLayout) -> String {
-    row_name(snapshot, layout, false)
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Session".to_owned())
+    row_name(snapshot, layout, false).unwrap_or_else(|| "Session".to_owned())
 }
 
 /// What stands at the row's end, where the dismiss button goes.
