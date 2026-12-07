@@ -1,0 +1,16 @@
+{
+  "hooks" : {
+    "PreToolUse" : [
+      {
+        "hooks" : [
+          {
+            "command" : "/bin/bash '/ROOT/Old/AgentWatch.app/Contents/Resources/GitProtection/hooks/git-guard.sh'",
+            "timeout" : 5,
+            "type" : "command"
+          }
+        ],
+        "matcher" : "Bash"
+      }
+    ]
+  }
+}

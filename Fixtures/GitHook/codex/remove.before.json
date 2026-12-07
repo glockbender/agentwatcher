@@ -1,0 +1,25 @@
+{
+  "hooks" : {
+    "PreToolUse" : [
+      {
+        "hooks" : [
+          {
+            "command" : "/bin/bash -c 'set -m\nexec 3<&0\n/bin/bash \"$@\" <&3 3<&- &\nworker=$!\n(/bin/sleep 8; kill -KILL -- \"-$worker\" 2>/dev/null || :) 3<&- &\ntimer=$!\nwait \"$worker\" 2>/dev/null\nstatus=$?\nkill -TERM -- \"-$timer\" 2>/dev/null || :\nwait \"$timer\" 2>/dev/null || :\nexit \"$status\"' agent-watch-git '/ROOT/Agent Watch'\\''s Test.app/Contents/Resources/GitProtection/hooks/git-guard.sh' --host codex || /usr/bin/printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Agent Watch Git: the installed hook could not run. Repair Git Hook in Agent Watch and try again.\"}}'",
+            "timeout" : 10,
+            "type" : "command"
+          }
+        ],
+        "matcher" : "Bash"
+      },
+      {
+        "hooks" : [
+          {
+            "command" : "echo user-bash-hook",
+            "type" : "command"
+          }
+        ],
+        "matcher" : "Bash"
+      }
+    ]
+  }
+}
