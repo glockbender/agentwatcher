@@ -309,6 +309,11 @@ fn field<'a>(request: &'a HookIngressRequest, name: &str) -> Option<&'a JsonValu
     request.payload.as_object().unwrap().get(name)
 }
 
+/// The time a case that waits for a delivery gives the sender. Its default of 100 ms covers the
+/// read of its input and the delivery, and a loaded machine misses it: the sender then ends
+/// quietly, as it should, and the listener waits in vain.
+const DELIVERY_MS: &str = "5000";
+
 // MARK: - The cases
 
 #[test]
@@ -340,6 +345,8 @@ fn redacts_the_payload_before_sending_it() {
             "UserPromptSubmit",
             "--socket",
             &listener.endpoint,
+            "--timeout-ms",
+            DELIVERY_MS,
         ],
         &Input::Closed(br#"{"session_id":"session-secret","prompt":"private prompt"}"#),
     );
@@ -376,6 +383,8 @@ fn delivers_a_subagents_call_and_names_the_subagent_by_a_label() {
             "PreToolUse",
             "--socket",
             &listener.endpoint,
+            "--timeout-ms",
+            DELIVERY_MS,
         ],
         &Input::Closed(
             br#"{"session_id":"session","agent_id":"agent-a","agent_type":"general-purpose","tool_use_id":"tool","tool_name":"Bash","transcript_path":"/tmp/projects/p/session.jsonl"}"#,
@@ -404,6 +413,8 @@ fn delivers_the_background_flag_without_the_command_it_sat_next_to() {
             "PreToolUse",
             "--socket",
             &listener.endpoint,
+            "--timeout-ms",
+            DELIVERY_MS,
         ],
         &Input::Closed(
             br#"{"session_id":"session","tool_use_id":"call","tool_name":"Bash","tool_input":{"command":"tail -f /var/log/secret.log","run_in_background":true}}"#,
