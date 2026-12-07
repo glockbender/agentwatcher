@@ -1,0 +1,250 @@
+//! Where Git protection's hook goes in an agent's profile, and what a profile already says.
+//!
+//! Git protection is one `PreToolUse` group in Claude Code's `settings.json` and in Codex's
+//! `hooks.json`: a `Bash` matcher and one command. This is the decision over a profile's
+//! bytes — whether the hook is there, missing or needs repair, and what installing or removing
+//! it leaves — with every other group and every other key left as it was. The command itself is
+//! the caller's, and so is telling it apart: it names where the hook is installed, which only
+//! the system knows. Reading, the lock on the folder, checking that nobody wrote the file in
+//! between and the write itself are the caller's too (ADR-0030).
+//!
+//! The profile is somebody else's file, so it is held as `serde_json::Value`: a whole number
+//! keeps every digit, as the Swift app's parser keeps it.
+
+use serde_json::{Map, Value};
+
+use crate::foreign_json;
+use crate::wire::AgentSource;
+
+/// How long an agent waits for the hook, in seconds.
+pub const GIT_HOOK_TIMEOUT_SECONDS: u64 = 10;
+
+/// The profile file the hook is written into.
+pub const fn profile_file_name(source: AgentSource) -> &'static str {
+    match source {
+        AgentSource::Claude => "settings.json",
+        AgentSource::Codex => "hooks.json",
+    }
+}
+
+/// What is asked of a profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitHookAction {
+    Status,
+    Install,
+    Remove,
+}
+
+/// Where the hook stands in a profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitHookState {
+    Absent,
+    Registered,
+    /// Ours is there but not as it would be written now: another command, a second copy, or
+    /// a group somebody changed.
+    NeedsRepair,
+}
+
+/// Why a profile is not changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitHookRefusal {
+    /// Not in a shape the app can edit without guessing: not an object, or hooks that are not
+    /// lists of objects.
+    Invalid,
+    /// Our command sits in a group somebody has added to. Editing it would lose their change.
+    Customized,
+}
+
+impl GitHookRefusal {
+    /// What the Swift app says, naming the file.
+    pub fn text(self, file: &str) -> String {
+        match self {
+            Self::Invalid => format!("Cannot safely edit the hooks in {file}."),
+            Self::Customized => format!(
+                "A Git hook was customized in {file}. Put it in its own Bash group before editing it here."
+            ),
+        }
+    }
+}
+
+/// What to do with a profile.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GitHookEdit {
+    /// Nothing is written; this is where the hook stands.
+    Leave(GitHookState),
+    /// Write this document. Afterwards the hook stands as `state` says.
+    Write {
+        document: Value,
+        state: GitHookState,
+    },
+}
+
+/// The group the app writes for a command.
+pub fn owned_group(command: &str) -> Value {
+    let mut entry = Map::new();
+    entry.insert("type".to_owned(), Value::from("command"));
+    entry.insert("command".to_owned(), Value::from(command));
+    entry.insert("timeout".to_owned(), Value::from(GIT_HOOK_TIMEOUT_SECONDS));
+    bash_group(vec![Value::Object(entry)])
+}
+
+fn bash_group(hooks: Vec<Value>) -> Value {
+    let mut group = Map::new();
+    group.insert("matcher".to_owned(), Value::from("Bash"));
+    group.insert("hooks".to_owned(), Value::Array(hooks));
+    Value::Object(group)
+}
+
+/// What `action` does to a profile whose file holds `bytes` (`None` when there is no file).
+/// `command` is the command the app writes now; `is_ours` says whether a command found in the
+/// file is one the app wrote, here or from a copy of the app that has since moved.
+///
+/// Status answers even when our group was customized; install and remove refuse it.
+///
+/// # Errors
+///
+/// `Invalid` when the file is not an object, its `hooks` is not an object, its `PreToolUse` is
+/// not a list of objects or any group in it has no list of objects under `hooks`. `Customized`
+/// for install or remove when a group holding our command holds anything else.
+pub fn edit_git_hook(
+    bytes: Option<&[u8]>,
+    action: GitHookAction,
+    source: AgentSource,
+    command: &str,
+    is_ours: impl Fn(&str) -> bool,
+) -> Result<GitHookEdit, GitHookRefusal> {
+    let mut root = match bytes {
+        None => Map::new(),
+        Some(bytes) => foreign_json::object(bytes).ok_or(GitHookRefusal::Invalid)?,
+    };
+    let mut events = match root.get("hooks") {
+        None => Map::new(),
+        Some(Value::Object(events)) => events.clone(),
+        Some(_) => return Err(GitHookRefusal::Invalid),
+    };
+    let old: Vec<Value> = match events.get("PreToolUse") {
+        None => Vec::new(),
+        // A group that is not an object has no list under `hooks`: the loop below refuses it.
+        Some(Value::Array(groups)) => groups.clone(),
+        Some(_) => return Err(GitHookRefusal::Invalid),
+    };
+    let owned = owned_group(command);
+
+    let mut ours = Vec::new();
+    for (index, group) in old.iter().enumerate() {
+        let list = foreign_json::as_objects(group.get("hooks")).ok_or(GitHookRefusal::Invalid)?;
+        if !list.iter().any(|entry| is_our_entry(entry, &is_ours)) {
+            continue;
+        }
+        if !is_plain_group(group, &list) {
+            if action == GitHookAction::Status {
+                return Ok(GitHookEdit::Leave(GitHookState::NeedsRepair));
+            }
+            return Err(GitHookRefusal::Customized);
+        }
+        ours.push(index);
+    }
+
+    let state = match ours.as_slice() {
+        [] => GitHookState::Absent,
+        [only] if old.get(*only).is_some_and(|group| same(group, &owned)) => {
+            GitHookState::Registered
+        }
+        _ => GitHookState::NeedsRepair,
+    };
+    match (action, state) {
+        (GitHookAction::Status, _)
+        | (GitHookAction::Install, GitHookState::Registered)
+        | (GitHookAction::Remove, GitHookState::Absent) => return Ok(GitHookEdit::Leave(state)),
+        _ => {}
+    }
+
+    let mut groups = old;
+    for &index in ours.iter().rev() {
+        if action == GitHookAction::Install && ours.first() == Some(&index) {
+            if let Some(slot) = groups.get_mut(index) {
+                *slot = owned.clone();
+            }
+        } else if source == AgentSource::Codex && index + 1 != groups.len() {
+            // Codex trusts a hook by its group's place in the list: a later group keeps its
+            // place, and its trust, only while every group before it stays.
+            if let Some(slot) = groups.get_mut(index) {
+                *slot = bash_group(Vec::new());
+            }
+        } else if index < groups.len() {
+            groups.remove(index);
+        }
+    }
+    if action == GitHookAction::Install && ours.is_empty() {
+        groups.push(owned);
+    }
+    if groups.is_empty() {
+        events.remove("PreToolUse");
+    } else {
+        events.insert("PreToolUse".to_owned(), Value::Array(groups));
+    }
+    if events.is_empty() {
+        root.remove("hooks");
+    } else {
+        root.insert("hooks".to_owned(), Value::Object(events));
+    }
+    Ok(GitHookEdit::Write {
+        document: Value::Object(root),
+        state: if action == GitHookAction::Install {
+            GitHookState::Registered
+        } else {
+            GitHookState::Absent
+        },
+    })
+}
+
+fn is_our_entry(entry: &Map<String, Value>, is_ours: impl Fn(&str) -> bool) -> bool {
+    foreign_json::as_str(entry.get("type")) == Some("command")
+        && foreign_json::as_str(entry.get("command")).is_some_and(is_ours)
+}
+
+/// A group of ours as the app writes one: the matcher, one entry and no key of anybody else's.
+fn is_plain_group(group: &Value, list: &[&Map<String, Value>]) -> bool {
+    let Some(fields) = group.as_object() else {
+        return false;
+    };
+    fields.len() == 2
+        && foreign_json::as_str(fields.get("matcher")) == Some("Bash")
+        && list.len() == 1
+        && list.first().is_some_and(|entry| {
+            entry
+                .keys()
+                .all(|key| matches!(key.as_str(), "command" | "type" | "timeout"))
+        })
+}
+
+/// Equal as the Swift app compares two parsed values: numbers by value, so `10` and `10.0` are
+/// one number, and a boolean as the number 1 or 0.
+fn same(one: &Value, other: &Value) -> bool {
+    match (one, other) {
+        (Value::Object(one), Value::Object(other)) => {
+            one.len() == other.len()
+                && one
+                    .iter()
+                    .all(|(key, value)| other.get(key).is_some_and(|theirs| same(value, theirs)))
+        }
+        (Value::Array(one), Value::Array(other)) => {
+            one.len() == other.len() && one.iter().zip(other).all(|(a, b)| same(a, b))
+        }
+        (Value::Number(a), Value::Number(b)) => {
+            match (a.as_u64(), b.as_u64(), a.as_i64(), b.as_i64()) {
+                (Some(a), Some(b), _, _) => a == b,
+                (_, _, Some(a), Some(b)) => a == b,
+                _ => numeric(one) == numeric(other),
+            }
+        }
+        (Value::Number(_) | Value::Bool(_), Value::Number(_) | Value::Bool(_)) => {
+            numeric(one) == numeric(other)
+        }
+        _ => one == other,
+    }
+}
+
+fn numeric(value: &Value) -> Option<f64> {
+    foreign_json::as_number(Some(value))
+}

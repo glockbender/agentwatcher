@@ -35,8 +35,8 @@
 //! the Swift app gives them. `working_copies` is what the app concludes about a repository's
 //! working copies from what Git answered: which belong to whom, what speaks against touching
 //! them, and which folder a chat works in. `agent_install` is what the app writes into each
-//! agent's configuration and what it reads back out of it. What is not here yet:
-//! `docs/rust-core-plan.md`.
+//! agent's configuration and what it reads back out of it, and `git_hook_profile` where Git
+//! protection's hook goes in an agent's profile. What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
 // nothing in the library may be able to, nor to put words into a terminal. Nor may anything
@@ -67,6 +67,7 @@ pub mod engine;
 pub mod event;
 mod foreign_json;
 pub mod freshness;
+pub mod git_hook_profile;
 pub mod history;
 pub mod hook_event;
 pub mod json;

@@ -1,0 +1,463 @@
+//! Where Git protection's hook goes in an agent's profile. The cases of `GitHookInstallerTests`
+//! that are about the profile carry their Swift names; the parts of them about the disk, the
+//! lock and the bundle stay with the shell.
+
+use agent_watch_core::agent_install::{adding_our_hooks, removing_our_hooks};
+use agent_watch_core::git_hook_profile::{
+    GIT_HOOK_TIMEOUT_SECONDS, GitHookAction, GitHookEdit, GitHookRefusal, GitHookState,
+    edit_git_hook, owned_group, profile_file_name,
+};
+use agent_watch_core::{AgentSource, JsonValue};
+use serde_json::{Value, json};
+
+const SOURCES: [AgentSource; 2] = [AgentSource::Claude, AgentSource::Codex];
+const HOOK: &str = "'/Applications/Agent Watch.app/hook' --guard";
+const MOVED: &str = "'/Users/me/Moved Agent Watch.app/hook' --guard";
+
+fn ours(command: &str) -> bool {
+    command == HOOK || command == MOVED
+}
+
+fn bytes(document: &Value) -> Vec<u8> {
+    serde_json::to_vec(document).unwrap()
+}
+
+fn edit(
+    document: Option<&Value>,
+    action: GitHookAction,
+    source: AgentSource,
+) -> Result<GitHookEdit, GitHookRefusal> {
+    let bytes = document.map(bytes);
+    edit_git_hook(bytes.as_deref(), action, source, HOOK, ours)
+}
+
+fn written(edit: Result<GitHookEdit, GitHookRefusal>) -> (Value, GitHookState) {
+    match edit {
+        Ok(GitHookEdit::Write { document, state }) => (document, state),
+        other => panic!("expected a write, got {other:?}"),
+    }
+}
+
+fn status(document: &Value, source: AgentSource) -> GitHookState {
+    match edit(Some(document), GitHookAction::Status, source) {
+        Ok(GitHookEdit::Leave(state)) => state,
+        other => panic!("status writes nothing: {other:?}"),
+    }
+}
+
+fn pre_tool_use(document: &Value) -> Vec<Value> {
+    document["hooks"]["PreToolUse"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn foreign(command: &str) -> Value {
+    json!({"matcher": "Bash", "hooks": [{"type": "command", "command": command}]})
+}
+
+// MARK: - GitHookInstallerTests
+
+#[test]
+fn two_profiles_survive_bundle_update_and_repeated_install_without_rewriting() {
+    for source in SOURCES {
+        let original: Value = serde_json::from_str(
+            r#"{"limit":9007199254740993,"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo user-command"}]}]}}"#,
+        )
+        .unwrap();
+        let (installed, state) = written(edit(Some(&original), GitHookAction::Install, source));
+        assert_eq!(state, GitHookState::Registered);
+        assert!(
+            String::from_utf8(bytes(&installed))
+                .unwrap()
+                .contains("9007199254740993")
+        );
+        assert_eq!(status(&installed, source), GitHookState::Registered);
+        assert_eq!(
+            edit(Some(&installed), GitHookAction::Install, source),
+            Ok(GitHookEdit::Leave(GitHookState::Registered)),
+            "{source:?}: a second install writes nothing"
+        );
+        let (removed, state) = written(edit(Some(&installed), GitHookAction::Remove, source));
+        assert_eq!(state, GitHookState::Absent);
+        assert_eq!(removed, original, "{source:?}");
+    }
+}
+
+#[test]
+fn repair_after_moving_a_renamed_bundle_replaces_the_old_hook() {
+    let (installed, _) = written(edit(None, GitHookAction::Install, AgentSource::Codex));
+    let from_moved_copy = |action| {
+        edit_git_hook(
+            Some(&bytes(&installed)),
+            action,
+            AgentSource::Codex,
+            MOVED,
+            ours,
+        )
+    };
+    assert_eq!(
+        from_moved_copy(GitHookAction::Status),
+        Ok(GitHookEdit::Leave(GitHookState::NeedsRepair))
+    );
+    let (repaired, state) = written(from_moved_copy(GitHookAction::Install));
+    assert_eq!(state, GitHookState::Registered);
+    assert_eq!(pre_tool_use(&repaired), vec![owned_group(MOVED)]);
+}
+
+#[test]
+fn monitoring_can_be_removed_and_reinstalled_without_moving_git_trust() {
+    let to_value = |document: &JsonValue| serde_json::to_value(document).unwrap();
+    let to_json = |document: &Value| serde_json::from_value::<JsonValue>(document.clone()).unwrap();
+    let install_monitoring = |document: &Value| {
+        to_value(&adding_our_hooks(
+            &to_json(document),
+            AgentSource::Codex,
+            "/tmp/AgentWatchSend",
+            &["PreToolUse"],
+        ))
+    };
+    let monitored = install_monitoring(&json!({}));
+    let (profile, _) = written(edit(
+        Some(&monitored),
+        GitHookAction::Install,
+        AgentSource::Codex,
+    ));
+    let original = pre_tool_use(&profile).last().cloned().unwrap();
+
+    let profile = to_value(&removing_our_hooks(&to_json(&profile), AgentSource::Codex));
+    assert_eq!(pre_tool_use(&profile)[1], original);
+    let profile = install_monitoring(&profile);
+    assert_eq!(pre_tool_use(&profile)[1], original);
+    let later = pre_tool_use(&profile)[2].clone();
+    let (profile, _) = written(edit(
+        Some(&profile),
+        GitHookAction::Remove,
+        AgentSource::Codex,
+    ));
+    assert_eq!(pre_tool_use(&profile)[2], later);
+}
+
+#[test]
+fn invalid_existing_hook_list_is_left_intact() {
+    let document = json!({"hooks": {"PreToolUse": {"unknown": 12}}});
+    assert_eq!(
+        edit(Some(&document), GitHookAction::Install, AgentSource::Claude),
+        Err(GitHookRefusal::Invalid)
+    );
+}
+
+#[test]
+fn custom_group_is_not_overwritten_or_duplicated() {
+    let (mut profile, _) = written(edit(None, GitHookAction::Install, AgentSource::Claude));
+    profile["hooks"]["PreToolUse"][0]["if"] = json!("custom condition");
+    assert_eq!(
+        status(&profile, AgentSource::Claude),
+        GitHookState::NeedsRepair
+    );
+    for action in [GitHookAction::Install, GitHookAction::Remove] {
+        assert_eq!(
+            edit(Some(&profile), action, AgentSource::Claude),
+            Err(GitHookRefusal::Customized)
+        );
+    }
+}
+
+// MARK: - Cases this side has
+
+#[test]
+fn each_agent_keeps_the_hook_in_its_own_file() {
+    assert_eq!(profile_file_name(AgentSource::Claude), "settings.json");
+    assert_eq!(profile_file_name(AgentSource::Codex), "hooks.json");
+}
+
+#[test]
+fn the_group_is_the_bash_matcher_and_one_command() {
+    assert_eq!(
+        owned_group(HOOK),
+        json!({"matcher": "Bash", "hooks": [{"type": "command", "command": HOOK, "timeout": 10}]})
+    );
+    assert_eq!(GIT_HOOK_TIMEOUT_SECONDS, 10);
+}
+
+#[test]
+fn a_profile_that_is_not_there_gets_one_group_and_removal_asks_nothing() {
+    let (document, state) = written(edit(None, GitHookAction::Install, AgentSource::Claude));
+    assert_eq!(state, GitHookState::Registered);
+    assert_eq!(
+        document,
+        json!({"hooks": {"PreToolUse": [owned_group(HOOK)]}})
+    );
+    for action in [GitHookAction::Status, GitHookAction::Remove] {
+        assert_eq!(
+            edit(None, action, AgentSource::Codex),
+            Ok(GitHookEdit::Leave(GitHookState::Absent))
+        );
+    }
+}
+
+#[test]
+fn removing_the_last_group_takes_away_only_what_is_left_empty() {
+    let (installed, _) = written(edit(
+        Some(&json!({"model": "x", "hooks": {"Stop": []}})),
+        GitHookAction::Install,
+        AgentSource::Claude,
+    ));
+    let (removed, _) = written(edit(
+        Some(&installed),
+        GitHookAction::Remove,
+        AgentSource::Claude,
+    ));
+    assert_eq!(removed, json!({"model": "x", "hooks": {"Stop": []}}));
+    let (installed, _) = written(edit(
+        Some(&json!({"model": "x"})),
+        GitHookAction::Install,
+        AgentSource::Codex,
+    ));
+    let (removed, _) = written(edit(
+        Some(&installed),
+        GitHookAction::Remove,
+        AgentSource::Codex,
+    ));
+    assert_eq!(removed, json!({"model": "x"}));
+}
+
+/// The Swift app reads both through its parser and compares the values, so a number written
+/// with a fraction is the same number.
+#[test]
+fn a_timeout_written_as_a_float_is_still_ours_as_written() {
+    let mut profile = json!({"hooks": {"PreToolUse": [owned_group(HOOK)]}});
+    profile["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] =
+        serde_json::from_str("10.0").unwrap();
+    assert_eq!(
+        status(&profile, AgentSource::Claude),
+        GitHookState::Registered
+    );
+    profile["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = json!("10");
+    assert_eq!(
+        status(&profile, AgentSource::Claude),
+        GitHookState::NeedsRepair
+    );
+    profile["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = json!(5);
+    assert_eq!(
+        status(&profile, AgentSource::Claude),
+        GitHookState::NeedsRepair
+    );
+    let mut no_timeout = owned_group(HOOK);
+    no_timeout["hooks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("timeout");
+    assert_eq!(
+        status(
+            &json!({"hooks": {"PreToolUse": [no_timeout]}}),
+            AgentSource::Claude
+        ),
+        GitHookState::NeedsRepair
+    );
+}
+
+#[test]
+fn a_command_is_ours_only_as_a_command_entry() {
+    let profile = json!({"hooks": {"PreToolUse": [
+        {"matcher": "Bash", "hooks": [{"type": "prompt", "command": HOOK}]},
+        {"matcher": "Bash", "hooks": [{"command": HOOK}]},
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": 7}]}
+    ]}});
+    assert_eq!(status(&profile, AgentSource::Claude), GitHookState::Absent);
+    let (installed, _) = written(edit(
+        Some(&profile),
+        GitHookAction::Install,
+        AgentSource::Claude,
+    ));
+    assert_eq!(pre_tool_use(&installed).len(), 4);
+}
+
+#[test]
+fn a_group_is_ours_to_edit_only_as_the_app_writes_one() {
+    let entry = json!({"type": "command", "command": HOOK, "timeout": 10});
+    for group in [
+        json!({"matcher": "Edit", "hooks": [entry.clone()]}),
+        json!({"hooks": [entry.clone()], "other": 1}),
+        json!({"matcher": "Bash", "hooks": [entry.clone(), {"type": "command", "command": "echo"}]}),
+        json!({"matcher": "Bash", "hooks": [{"type": "command", "command": HOOK, "env": {}}]}),
+    ] {
+        let profile = json!({"hooks": {"PreToolUse": [group]}});
+        assert_eq!(
+            status(&profile, AgentSource::Codex),
+            GitHookState::NeedsRepair,
+            "{profile}"
+        );
+        assert_eq!(
+            edit(Some(&profile), GitHookAction::Remove, AgentSource::Codex),
+            Err(GitHookRefusal::Customized),
+            "{profile}"
+        );
+    }
+    let without_timeout = json!({"hooks": {"PreToolUse": [
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": HOOK}]}
+    ]}});
+    let (repaired, _) = written(edit(
+        Some(&without_timeout),
+        GitHookAction::Install,
+        AgentSource::Codex,
+    ));
+    assert_eq!(pre_tool_use(&repaired), vec![owned_group(HOOK)]);
+}
+
+/// Every group is read before anything is answered, status included: a profile the app
+/// cannot read is not one it can describe either.
+#[test]
+fn a_profile_in_a_shape_the_app_does_not_edit_is_refused_even_for_status() {
+    for text in [
+        "[]",
+        "not json",
+        r#"{"hooks":[]}"#,
+        r#"{"hooks":null}"#,
+        r#"{"hooks":{"PreToolUse":null}}"#,
+        r#"{"hooks":{"PreToolUse":[1]}}"#,
+        r#"{"hooks":{"PreToolUse":[{"matcher":"Bash"}]}}"#,
+        r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{},"x"]}]}}"#,
+        r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":{}}]}}"#,
+    ] {
+        for action in [
+            GitHookAction::Status,
+            GitHookAction::Install,
+            GitHookAction::Remove,
+        ] {
+            assert_eq!(
+                edit_git_hook(
+                    Some(text.as_bytes()),
+                    action,
+                    AgentSource::Claude,
+                    HOOK,
+                    ours
+                ),
+                Err(GitHookRefusal::Invalid),
+                "{text} {action:?}"
+            );
+        }
+    }
+}
+
+/// The Swift loop answers status at the first customized group it meets, before it reads
+/// the groups after it.
+#[test]
+fn status_stops_at_the_first_customized_group() {
+    let profile = format!(
+        r#"{{"hooks":{{"PreToolUse":[{{"matcher":"Bash","if":"x","hooks":[{{"type":"command","command":"{HOOK}"}}]}},{{"hooks":7}}]}}}}"#
+    );
+    assert_eq!(
+        edit_git_hook(
+            Some(profile.as_bytes()),
+            GitHookAction::Status,
+            AgentSource::Claude,
+            HOOK,
+            ours
+        ),
+        Ok(GitHookEdit::Leave(GitHookState::NeedsRepair))
+    );
+    assert_eq!(
+        edit_git_hook(
+            Some(profile.as_bytes()),
+            GitHookAction::Install,
+            AgentSource::Claude,
+            HOOK,
+            ours
+        ),
+        Err(GitHookRefusal::Customized)
+    );
+}
+
+#[test]
+fn two_copies_become_one_and_codex_keeps_every_later_place() {
+    let profile = json!({"hooks": {"PreToolUse": [
+        owned_group(MOVED), foreign("first"), owned_group(HOOK), foreign("last")
+    ]}});
+    assert_eq!(
+        status(&profile, AgentSource::Codex),
+        GitHookState::NeedsRepair
+    );
+    let (codex, _) = written(edit(
+        Some(&profile),
+        GitHookAction::Install,
+        AgentSource::Codex,
+    ));
+    assert_eq!(
+        pre_tool_use(&codex),
+        vec![
+            owned_group(HOOK),
+            foreign("first"),
+            json!({"matcher": "Bash", "hooks": []}),
+            foreign("last")
+        ]
+    );
+    let (claude, _) = written(edit(
+        Some(&profile),
+        GitHookAction::Install,
+        AgentSource::Claude,
+    ));
+    assert_eq!(
+        pre_tool_use(&claude),
+        vec![owned_group(HOOK), foreign("first"), foreign("last")]
+    );
+}
+
+/// Codex's place is counted against the list as it is being cut from the end: two groups of
+/// ours at the end both go, and one before somebody else's stays as an empty group.
+#[test]
+fn codex_removal_counts_places_from_the_end_as_it_cuts() {
+    let profile = json!({"hooks": {"PreToolUse": [
+        owned_group(HOOK), foreign("theirs"), owned_group(MOVED), owned_group(HOOK)
+    ]}});
+    let (removed, state) = written(edit(
+        Some(&profile),
+        GitHookAction::Remove,
+        AgentSource::Codex,
+    ));
+    assert_eq!(state, GitHookState::Absent);
+    assert_eq!(
+        pre_tool_use(&removed),
+        vec![json!({"matcher": "Bash", "hooks": []}), foreign("theirs")]
+    );
+}
+
+#[test]
+fn every_digit_of_somebody_elses_number_survives() {
+    let text = r#"{"big":18446744073709551615,"limit":9007199254740993,"negative":-9007199254740993,"half":1.5}"#;
+    let (installed, _) = written(edit_git_hook(
+        Some(text.as_bytes()),
+        GitHookAction::Install,
+        AgentSource::Claude,
+        HOOK,
+        ours,
+    ));
+    let (removed, _) = written(edit_git_hook(
+        Some(&bytes(&installed)),
+        GitHookAction::Remove,
+        AgentSource::Claude,
+        HOOK,
+        ours,
+    ));
+    let written = String::from_utf8(bytes(&removed)).unwrap();
+    for number in [
+        "18446744073709551615",
+        "9007199254740993",
+        "-9007199254740993",
+        "1.5",
+    ] {
+        assert!(written.contains(number), "{number} in {written}");
+    }
+}
+
+#[test]
+fn a_refusal_names_the_file_as_the_swift_app_does() {
+    assert_eq!(
+        GitHookRefusal::Invalid.text("/p/settings.json"),
+        "Cannot safely edit the hooks in /p/settings.json."
+    );
+    assert_eq!(
+        GitHookRefusal::Customized.text("/p/hooks.json"),
+        "A Git hook was customized in /p/hooks.json. Put it in its own Bash group before editing it here."
+    );
+}
