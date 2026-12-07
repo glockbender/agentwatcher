@@ -1,8 +1,9 @@
 //! What a click on a row can do, and the app's other decisions about live sessions outside the
 //! engine. The cases named after `SessionSupervisorTests`, `ClaudeUsageFeedTests`,
-//! `SessionHostLivenessTests`, `ClosedTerminalRowTests` and `HeadlessRunRowTests` are the part
-//! of those cases that is a rule; the supervisor, the registry, the click and the signals are
-//! the caller's, played here by a fake that answers questions about processes.
+//! `SessionHostLivenessTests`, `ClosedTerminalRowTests` and `DiscoveredProcessRowTests` are the
+//! part of those cases that is a rule; the supervisor, the registry and the signals are the
+//! caller's, played here by a fake that answers questions about processes. The click itself is
+//! `session_click`.
 
 mod support;
 
@@ -370,37 +371,6 @@ fn a_session_that_spoke_is_marked_by_the_next_scan_after_its_terminal_went() {
 }
 
 #[test]
-fn with_no_way_to_end_the_agent_the_click_asks_nothing() {
-    let marked = terminal(SessionPhase::TerminalClosed);
-    let mut kernel = Kernel::new(Some(TerminalState::NeverHad));
-
-    assert_eq!(
-        reach_of(&marked, &mut kernel),
-        SessionReach::ClosedTerminal(None)
-    );
-}
-
-#[test]
-fn a_yes_discards_no_output_after_the_process_number_was_reused() {
-    let marked = terminal(SessionPhase::TerminalClosed);
-    let mut kernel = Kernel::new(Some(TerminalState::Lost));
-    assert_eq!(
-        reach_of(&marked, &mut kernel),
-        SessionReach::ClosedTerminal(Some(AgentEnding::DiscardOutput {
-            device_path: DEVICE.to_owned()
-        }))
-    );
-
-    let mut reused =
-        Kernel::new(Some(TerminalState::Lost)).started(&[Some(now().after(seconds(60)))]);
-
-    assert_eq!(
-        reach_of(&marked, &mut reused),
-        SessionReach::ClosedTerminal(None)
-    );
-}
-
-#[test]
 fn the_card_offers_no_hang_up_once_its_number_is_another_processs() {
     let marked = terminal(SessionPhase::TerminalClosed);
     let mut kernel =
@@ -409,40 +379,6 @@ fn the_card_offers_no_hang_up_once_its_number_is_another_processs() {
     assert_eq!(
         reach_of(&marked, &mut kernel),
         SessionReach::ClosedTerminal(None)
-    );
-}
-
-#[test]
-fn an_agent_with_no_terminal_left_is_not_asked_about() {
-    let marked = terminal(SessionPhase::TerminalClosed);
-    let mut kernel = Kernel::new(Some(TerminalState::Attached));
-    kernel.chain = Vec::new();
-
-    assert_eq!(
-        reach_of(&marked, &mut kernel),
-        SessionReach::ClosedTerminal(None)
-    );
-}
-
-// MARK: - HeadlessRunRowTests
-
-#[test]
-fn a_click_on_a_run_asks_to_end_it_and_sends_nothing() {
-    let mut kernel = Kernel::new(None);
-
-    assert_eq!(
-        reach_of(&headless_run(SessionPhase::Executing), &mut kernel),
-        SessionReach::HeadlessRun(Some(AgentEnding::Terminate { process_id: AGENT }))
-    );
-}
-
-#[test]
-fn a_run_whose_process_is_somebody_elses_offers_nothing() {
-    let mut kernel = Kernel::new(None).started(&[Some(now().after(seconds(60)))]);
-
-    assert_eq!(
-        reach_of(&headless_run(SessionPhase::Executing), &mut kernel),
-        SessionReach::HeadlessRun(None)
     );
 }
 

@@ -19,6 +19,7 @@ use crate::resource_figures::format;
 use crate::session::{
     MonitoringFault, SessionAttention, SessionPhase, SessionSnapshot, UserInputRequestKind,
 };
+use crate::session_reach::{AgentEnding, SessionReach};
 use crate::time::Moment;
 use crate::usage::AgentUsageLimits;
 use crate::widget_row::{CardResources, RowLayout, RowPart};
@@ -460,6 +461,68 @@ pub fn hover_card_text(
     lines.extend(focus.map(str::to_owned));
     lines.extend(dismiss_hint(presence::dismissal(snapshot, now), now));
     lines.join("\n")
+}
+
+/// The card's line about a click, said only when the click will not do the ordinary thing:
+/// there is nothing to raise, there is no window at all and the click opens a terminal tab, or
+/// the click asks whether to end an agent. `None` for `reach` means nobody asked where the
+/// session is, and says nothing, as an application that can be brought forward does.
+///
+/// `by_hand` spells the command that ends the agent the same way from a terminal: the card
+/// cannot be selected, so the command has to be readable. It is the system's to spell.
+pub fn focus_hint(
+    reach: Option<&SessionReach>,
+    runs_without_a_window: bool,
+    by_hand: impl FnOnce(&AgentEnding) -> String,
+) -> Option<String> {
+    match reach? {
+        SessionReach::ClosedTerminal(ending) => Some(closed_terminal_hint(ending.as_ref(), by_hand)),
+        SessionReach::HeadlessRun(ending) => Some(headless_run_hint(ending.as_ref(), by_hand)),
+        SessionReach::AnApplication => None,
+        SessionReach::Nowhere => Some(
+            if runs_without_a_window {
+                "Click opens it in a new Ghostty tab with `claude attach` — a background session has no window of its own"
+            } else {
+                "No window to bring forward"
+            }
+            .to_owned(),
+        ),
+    }
+}
+
+/// What a click on a row whose terminal was closed offers, said before it is made.
+fn closed_terminal_hint(
+    ending: Option<&AgentEnding>,
+    by_hand: impl FnOnce(&AgentEnding) -> String,
+) -> String {
+    match ending {
+        None => {
+            "Nothing here can end it: none of the agent's descriptors names its terminal".to_owned()
+        }
+        Some(ending @ AgentEnding::DiscardOutput { .. }) => format!(
+            "A click asks to end it: the agent is waiting for its closed terminal to take its last output, and discarding that output lets it exit.\nBy hand:\n{}",
+            by_hand(ending)
+        ),
+        Some(ending @ AgentEnding::HangUp { .. }) => format!(
+            "A click asks to end it and its shell: Ghostty closed the tab but kept the terminal, and both run on there.\nBy hand:\n{}",
+            by_hand(ending)
+        ),
+        Some(ending @ AgentEnding::Terminate { .. }) => headless_run_hint(Some(ending), by_hand),
+    }
+}
+
+/// What a click on a headless run offers, said before it is made.
+fn headless_run_hint(
+    ending: Option<&AgentEnding>,
+    by_hand: impl FnOnce(&AgentEnding) -> String,
+) -> String {
+    match ending {
+        Some(ending @ AgentEnding::Terminate { .. }) => format!(
+            "A click asks to end it: a headless run has no window to bring forward.\nBy hand:\n{}",
+            by_hand(ending)
+        ),
+        _ => "Nothing here can end it: the run's process is not known, or has gone".to_owned(),
+    }
 }
 
 /// What the card says about memory and processor: the session's total, then the parts that hold

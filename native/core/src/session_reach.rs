@@ -15,6 +15,7 @@ use crate::agents_heard::HeardFolder;
 use crate::freshness::tracks_freshness;
 use crate::process::{DiscoveredAgentProcess, RememberedAgentProcess};
 use crate::session::{SessionPhase, SessionSnapshot};
+use crate::supervisor_log::{label, label_of_id, terminal_closed_note};
 use crate::text::sanitized_folder_label;
 use crate::time::Moment;
 use crate::widget_settings::ClosedSessionRetention;
@@ -223,6 +224,216 @@ pub fn has_lost_its_terminal(
         && session
             .agent_process_id
             .is_some_and(|process_id| terminal_state(process_id) == Some(TerminalState::Lost))
+}
+
+/// What asking a host for a session's tab came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TabFocusAttempt {
+    /// Somebody was asked. Whether they found the tab is not knowable from here.
+    Asked,
+    /// This host has no way to address a tab at all. The ordinary case, and not news.
+    Unaddressable,
+    /// Something a person could act on is missing, said in words for the log.
+    Missing(String),
+    /// The tab is gone and its host kept the terminal, so the agent runs on behind nothing a
+    /// click could bring forward. The words are the evidence, for the log (ADR-0013).
+    Gone(String),
+}
+
+/// What bringing a session's host forward came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FocusOutcome {
+    pub raised: bool,
+    pub tab: TabFocusAttempt,
+}
+
+/// What a click and its answer ask of the app around them, beside the facts about processes.
+pub trait ClickHost: AgentProcessFacts {
+    /// Marks the session's row as having lost its terminal and shows it, answering with the
+    /// marked row when that changed anything.
+    fn mark_terminal_closed(&mut self, session_id: &str) -> Option<SessionSnapshot>;
+    /// Brings forward whatever holds the session.
+    fn focus_host(&mut self, session: &SessionSnapshot) -> FocusOutcome;
+    /// Whether the session's tab is still gone while its terminal is kept.
+    fn tab_is_gone_with_terminal_kept(&mut self, session: &SessionSnapshot) -> bool;
+    /// Writes a line into the event log.
+    fn note(&mut self, line: String);
+}
+
+/// What a click on a session's row does. A click ends nothing by itself: a broken session or a
+/// headless run answers with the question, and `end_agent` carries out a yes (ADR-0013,
+/// ADR-0021). A click that reached nothing says so in the log.
+pub fn click(session: &SessionSnapshot, host: &mut impl ClickHost) -> SessionClick {
+    if session.phase == SessionPhase::TerminalClosed {
+        return ask_to_end_agent(session, host);
+    }
+    if session.host_kind() == Some(SessionClientKind::Headless) {
+        if let Some(ending) = headless_run_ending(session, host) {
+            return SessionClick::AsksToEndAgent(ending);
+        }
+        host.note(format!(
+            "{} · a headless run, and nothing here can end it",
+            label(session)
+        ));
+        return SessionClick::NothingRaised;
+    }
+    // Asked at the click as well as on a scan: a click is when a person wants the answer.
+    if has_lost_its_terminal(session, |process_id| host.terminal_state(process_id))
+        && let Some(marked) = host.mark_terminal_closed(session.id())
+    {
+        host.note(terminal_closed_note(&marked));
+        return ask_to_end_agent(&marked, host);
+    }
+    let outcome = host.focus_host(session);
+    // The other way a terminal is closed with its agent left behind.
+    if let TabFocusAttempt::Gone(evidence) = &outcome.tab {
+        if let Some(marked) = host.mark_terminal_closed(session.id()) {
+            host.note(format!(
+                "{} · its tab is gone and the terminal kept: {evidence}",
+                label(&marked)
+            ));
+            return ask_to_end_agent(&marked, host);
+        }
+        host.note(format!(
+            "{} · {evidence}; nothing to bring forward",
+            label(session)
+        ));
+        return SessionClick::NothingRaised;
+    }
+    match (&outcome.tab, outcome.raised) {
+        (TabFocusAttempt::Missing(reason), false) => host.note(format!(
+            "{} · {reason}; nothing to bring forward",
+            label(session)
+        )),
+        (_, false) => host.note(format!("{} · nothing to bring forward", label(session))),
+        (TabFocusAttempt::Missing(reason), true) => {
+            host.note(format!("{} · {reason}; window only", label(session)));
+        }
+        (_, true) => {}
+    }
+    if outcome.raised {
+        SessionClick::Raised
+    } else {
+        SessionClick::NothingRaised
+    }
+}
+
+/// A click on a line of the status menu, answered from the session as it is now — `None` when
+/// it has gone since the menu opened.
+pub fn menu_click(session: Option<&SessionSnapshot>, host: &mut impl ClickHost) -> SessionClick {
+    match session {
+        None => {
+            host.note(
+                "Menu · the session was gone before the click; nothing to bring forward".to_owned(),
+            );
+            SessionClick::NothingRaised
+        }
+        Some(session) if session.phase == SessionPhase::SessionClosed => {
+            host.note(
+                "Menu · the session ended while the menu was open; nothing was done".to_owned(),
+            );
+            SessionClick::NothingRaised
+        }
+        Some(session) => click(session, host),
+    }
+}
+
+/// The question a broken session's click puts, or nothing when no way here can end its agent.
+fn ask_to_end_agent(session: &SessionSnapshot, host: &mut impl ClickHost) -> SessionClick {
+    if let Some(ending) = closed_terminal_ending(session, host) {
+        return SessionClick::AsksToEndAgent(ending);
+    }
+    host.note(format!(
+        "{} · terminal closed, and nothing here can end its agent",
+        label(session)
+    ));
+    SessionClick::NothingRaised
+}
+
+/// What a yes to "end this agent?" sends, once everything is asked again: the finding behind
+/// the question may be minutes old, the agent gone since and its terminal handed to somebody's
+/// new tab. `None` sends nothing, and the log says why. `session` is the row as it is now,
+/// `None` when it has gone.
+///
+/// The caller sends the ending and says how that went; when it went out, the row goes once its
+/// session closes, and not before.
+pub fn end_agent(
+    session_id: &str,
+    session: Option<&SessionSnapshot>,
+    host: &mut impl ClickHost,
+) -> Option<AgentEnding> {
+    let Some(session) = session else {
+        host.note(format!(
+            "{} · the session was gone before the answer; nothing was done",
+            label_of_id(session_id)
+        ));
+        return None;
+    };
+    if session.host_kind() == Some(SessionClientKind::Headless) {
+        let ending = headless_run_ending(session, host);
+        if ending.is_none() {
+            host.note(format!(
+                "{} · the run has ended or its process is gone; nothing was sent",
+                label(session)
+            ));
+        }
+        return ending;
+    }
+    if session.phase != SessionPhase::TerminalClosed {
+        host.note(format!(
+            "{} · no longer without its terminal; nothing was done",
+            label(session)
+        ));
+        return None;
+    }
+    match closed_terminal_ending(session, host) {
+        Some(AgentEnding::HangUp { process_ids }) => hang_up_holds(session, &process_ids, host)
+            .then_some(AgentEnding::HangUp { process_ids }),
+        Some(ending @ AgentEnding::DiscardOutput { .. }) => Some(ending),
+        Some(AgentEnding::Terminate { .. }) | None => {
+            host.note(format!(
+                "{} · its agent no longer hangs without a terminal; nothing was done",
+                label(session)
+            ));
+            None
+        }
+    }
+}
+
+/// Whether a hang-up still ends the agent and the shell of a tab that is gone: the same
+/// process, its tab still gone, and the same chain holding its terminal, asked between two
+/// looks at when the process started.
+fn hang_up_holds(
+    session: &SessionSnapshot,
+    process_ids: &[i32],
+    host: &mut impl ClickHost,
+) -> bool {
+    let Some((process_id, started_at)) = verified_agent(session, host) else {
+        return false;
+    };
+    if process_ids.first() != Some(&process_id) {
+        return false;
+    }
+    if !host.tab_is_gone_with_terminal_kept(session) {
+        host.note(format!(
+            "{} · its tab is no longer missing from Ghostty; nothing was sent",
+            label(session)
+        ));
+        return false;
+    }
+    host.started_at(process_id) == Some(started_at)
+        && host.terminal_process_chain(process_id) == process_ids
+        && host.started_at(process_id) == Some(started_at)
+}
+
+/// Whether to ask which terminal shows a background session: on its own events while none is
+/// known, and `even_if_known` on restore, whose answer is from another launch. A row built from a
+/// process has no hooks and is left alone.
+pub fn viewer_worth_asking(session: &SessionSnapshot, even_if_known: bool) -> bool {
+    session.client_kind == Some(SessionClientKind::Background)
+        && session.discovered_process.is_none()
+        && session.phase != SessionPhase::SessionClosed
+        && (even_if_known || session.viewer_process_id.is_none())
 }
 
 /// How often the sweep runs while there is something for it to do.

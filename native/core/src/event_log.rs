@@ -65,8 +65,8 @@ pub fn describe(event: &EventEnvelope) -> String {
     parts.join(" · ")
 }
 
-/// The source as the log line starts with it: the Swift app writes its name capitalised.
-const fn agent_name(source: AgentSource) -> &'static str {
+/// The source as a log line starts with it: the Swift app writes its name capitalised.
+pub const fn agent_name(source: AgentSource) -> &'static str {
     match source {
         AgentSource::Claude => "Claude",
         AgentSource::Codex => "Codex",
