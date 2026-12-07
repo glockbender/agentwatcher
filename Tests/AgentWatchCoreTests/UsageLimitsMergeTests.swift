@@ -74,6 +74,18 @@ final class UsageLimitsMergeTests: XCTestCase {
         XCTAssertFalse(engine.mergeUsageLimits(limits(fiveHour: 20, resetsAt: resets, at: start)))
     }
 
+    /// A reset time is a whole second from the first one after the epoch to the last one of
+    /// year 9999; a fraction, zero, a negative, a later year, NaN or infinity is no date.
+    func testAResetTimeIsAWholeSecondADateCanName() {
+        XCTAssertNil(UsageWindow.resetDate(unixSeconds: nil))
+        XCTAssertEqual(UsageWindow.resetDate(unixSeconds: 1), Date(timeIntervalSince1970: 1))
+        XCTAssertEqual(
+            UsageWindow.resetDate(unixSeconds: 253_402_300_799), Date(timeIntervalSince1970: 253_402_300_799))
+        for refused in [0, -1, 1.5, 1_700_000_000.25, 253_402_300_800, .nan, .infinity] as [Double] {
+            XCTAssertNil(UsageWindow.resetDate(unixSeconds: refused), "\(refused)")
+        }
+    }
+
     private func limits(fiveHour: Double, resetsAt: Date? = nil, at moment: Date) -> AgentUsageLimits {
         AgentUsageLimits(
             source: .claude,

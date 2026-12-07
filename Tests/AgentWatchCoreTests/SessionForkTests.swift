@@ -492,6 +492,41 @@ final class SessionForkTests: XCTestCase {
         XCTAssertEqual(working.hostProcessID, 501)
     }
 
+    /// Letting the copy go is what drops the viewer, not the event's word about its client: an
+    /// original's turn that names no process and no client kind still ends the background row.
+    func testLettingACopyGoDropsTheViewerWhenTheEventNamesNoClient() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(event(label: "alpha", kind: .sessionStarted, at: start, processID: 501, clientKind: .cli))
+        try engine.ingest(
+            event(
+                label: "beta", kind: .sessionStarted, at: start + 10, processID: 502, clientKind: .background,
+                forkedFrom: "alpha"))
+        engine.setViewer(processID: 501, forSessionWithID: "claude:alpha")
+
+        let working = try engine.ingest(event(label: "alpha", kind: .turnStarted, at: start + 20))
+
+        XCTAssertEqual(working.releasedCopies, ["beta"])
+        XCTAssertNil(working.viewerProcessID)
+    }
+
+    /// A viewer stays while the row's session speaks from its background process, and goes the
+    /// moment the same session speaks from a terminal of its own.
+    func testAViewerLastsUntilItsSessionSpeaksFromATerminalOfItsOwn() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(
+            event(label: "alpha", kind: .turnStarted, at: start + 5, processID: 502, clientKind: .background))
+        engine.setViewer(processID: 501, forSessionWithID: "claude:alpha")
+
+        let stillShown = try engine.ingest(
+            event(label: "alpha", kind: .turnCompleted, at: start + 10, processID: 502, clientKind: .background))
+        XCTAssertEqual(stillShown.viewerProcessID, 501)
+
+        let resumed = try engine.ingest(
+            event(label: "alpha", kind: .turnStarted, at: start + 20, processID: 501, clientKind: .cli))
+        XCTAssertNil(resumed.viewerProcessID)
+        XCTAssertEqual(resumed.hostProcessID, 501)
+    }
+
     /// Written to the file with the row, like the alias: a restart must not turn the terminal
     /// back into a door. And a file from before the field existed still reads.
     func testTheViewerIsRememberedWithTheRow() throws {

@@ -64,6 +64,43 @@ final class CodexQuestionStateTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(restored.snapshots[id]).needsUserReply)
     }
 
+    /// An event after a restart that neither answers nor cancels a question leaves the
+    /// remembered ones where they were: only the transcript can say whether they are still open.
+    func testAnEventAfterARestartLeavesTheRememberedQuestionsToTheTranscript() throws {
+        var engine = SessionStateEngine()
+        let id = try engine.ingest(event(.turnStarted, after: 0)).id
+        let first = TranscriptFact.codexQuestionAsked(activityID: "first", at: start + 1)
+        engine.apply(first, toSessionWithID: id)
+        var restored = SessionStateEngine()
+        restored.restore(SessionHistory.records(of: engine.snapshots.values))
+
+        try restored.ingest(event(.activityStarted, after: 4, activity: "command"))
+
+        let waiting = try XCTUnwrap(
+            restored.rememberedWaitsAwaitingEvidence[id], "the questions are still to be answered for")
+        XCTAssertEqual(waiting.dialogs, [])
+        XCTAssertEqual(waiting.codexQuestions, ["first": start + 1])
+        let evidence = SessionHistory.RememberedWaitEvidence(facts: [first], dialogs: [])
+        let row = try XCTUnwrap(
+            restored.confirmRememberedWait(forSessionWithID: id, evidence: evidence),
+            "the question the transcript confirmed")
+        XCTAssertEqual(row.pendingCodexQuestions, ["first": start + 1])
+    }
+
+    /// An interruption after a restart cancels the questions the memory held, as it would have
+    /// cancelled them before the restart: nothing is left for the transcript to confirm.
+    func testAnInterruptionAfterARestartSpendsTheRememberedQuestions() throws {
+        var engine = SessionStateEngine()
+        let id = try engine.ingest(event(.turnStarted, after: 0)).id
+        engine.apply(.codexQuestionAsked(activityID: "first", at: start + 1), toSessionWithID: id)
+        var restored = SessionStateEngine()
+        restored.restore(SessionHistory.records(of: engine.snapshots.values))
+
+        try restored.ingest(event(.turnInterrupted, after: 4))
+
+        XCTAssertEqual(restored.rememberedWaitsAwaitingEvidence, [:])
+    }
+
     func testTextClearsEarlierQuestionsInThatChatAndDoesNotClearALaterQuestion() throws {
         var engine = SessionStateEngine()
         let id = try engine.ingest(event(.turnStarted, after: 0)).id
