@@ -70,7 +70,8 @@
 //! `supervisor_log` is what the event log says about the sessions.
 //!
 //! When the app reads and writes: `history_store` says when the session memory is written
-//! again, and `record_watch` when Claude Code's record of a waiting session is read.
+//! again, `record_watch` when Claude Code's record of a waiting session is read, and
+//! `resource_monitor` when the agents' cost is measured and what the log says about it.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -125,6 +126,7 @@ pub mod request;
 pub mod resource_attribution;
 pub mod resource_figures;
 pub mod resource_history;
+pub mod resource_monitor;
 pub mod resources;
 pub mod session;
 pub mod session_reach;
