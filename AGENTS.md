@@ -109,8 +109,10 @@ system goes through its `src/system/`, except two parts that exist only on macOS
 on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` is the
 one file of the package allowed `unsafe` (ADR-0031). Windows has no confirmation window yet, so a
 push that needs one stops (step 1.5 of `docs/windows-plan.md`), and until step 1.4 teaches it
-`git.exe`, PowerShell and `cmd` the hook refuses every command there and `--check` fails. Most of
-its integration tests still need Unix.
+`git.exe`, PowerShell and `cmd` the hook refuses every command there and `--check` fails. Its tests
+start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
+program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
+invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Unix only.
 
 - **The library of `core` may not panic or reach the system.** `native/core/src/lib.rs` denies the
   Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of

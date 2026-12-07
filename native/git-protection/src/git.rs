@@ -2,7 +2,7 @@ use crate::domain::{Arguments, Plan, Risk, repository_name, valid_oid, valid_tex
 use crate::levels::{self, BranchTypes, Level, Operation};
 use crate::process::{self, Cancellation, Output};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -51,7 +51,7 @@ fn executable_in(path: &std::ffi::OsStr) -> Result<String, String> {
         .filter(|p| p.is_absolute())
         .map(|p| p.join(crate::system::GIT_EXECUTABLE))
         .find(|p| p.is_file())
-        .and_then(|p| p.canonicalize().ok())
+        .and_then(|p| crate::system::canonical(&p).ok())
         .and_then(|p| p.to_str().map(str::to_owned))
         .ok_or_else(|| "Git is not installed.".to_owned())
 }
@@ -504,8 +504,7 @@ impl Git {
 }
 
 fn canonical(path: &str) -> Result<String, String> {
-    PathBuf::from(path)
-        .canonicalize()
+    crate::system::canonical(Path::new(path))
         .ok()
         .and_then(|p| p.to_str().map(str::to_owned))
         .ok_or_else(|| "The repository path could not be resolved.".into())

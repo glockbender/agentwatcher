@@ -34,7 +34,8 @@ impl Drop for TestDirectory {
         {
             return;
         }
-        // Preserve Finder recovery; never recursively delete a test directory.
+        // Preserve Finder recovery; never recursively delete a test directory. Windows has no
+        // `trash`: the folder stays in the temporary folder.
         let _ = Command::new(if cfg!(target_os = "macos") {
             "/usr/bin/trash"
         } else {

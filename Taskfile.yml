@@ -23,7 +23,7 @@ tasks:
     desc: Test the Git hook and the one-shot confirmation executable
     cmds:
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml
-      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml --profile fixture --features mcp-fixture --test push --test protocol -- --test-threads=2
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml --profile fixture --features mcp-fixture --test push --test protocol --test cli -- --test-threads=2
 
   test-git-windows:
     desc: Rehearse cancelling deletion of a feature branch and the default branch in real macOS windows

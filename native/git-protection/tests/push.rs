@@ -1,18 +1,23 @@
-//! Unix only until step 1.3 of `docs/windows-plan.md`: its helper programs are shell scripts and it stops processes with Unix signals.
-#![cfg(unix)]
+//! The Git transaction matrix through the MCP server, on every system. The cases that stop the
+//! server with a Unix signal run on Unix; Windows has its own case for a server that is killed.
 
+#[path = "support/programs.rs"]
+mod programs;
 mod support;
 
+#[cfg(unix)]
 use nix::errno::Errno;
-use nix::fcntl::{FcntlArg, OFlag, fcntl};
+#[cfg(unix)]
 use nix::sys::signal::{Signal, kill, killpg};
+#[cfg(unix)]
 use nix::unistd::{Pid, getpgid};
+use programs::{Held, script_path};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 use support::TestDirectory;
@@ -20,7 +25,11 @@ use support::TestDirectory;
 struct Client {
     child: Child,
     input: Option<ChildStdin>,
-    output: ChildStdout,
+    /// Asks the reader thread for one read of the server's output. Nothing reads it unasked,
+    /// so a case can leave the output full.
+    requests: Sender<()>,
+    chunks: Receiver<std::io::Result<Vec<u8>>>,
+    pending: bool,
     buffer: Vec<u8>,
 }
 
@@ -56,12 +65,24 @@ impl Client {
         }
         let mut child = command.spawn().unwrap();
         let input = child.stdin.take();
-        let output = child.stdout.take().unwrap();
-        fcntl(&output, FcntlArg::F_SETFL(OFlag::O_NONBLOCK)).unwrap();
+        let mut output = child.stdout.take().unwrap();
+        let (requests, asked) = mpsc::channel::<()>();
+        let (answer, chunks) = mpsc::channel();
+        thread::spawn(move || {
+            for () in asked {
+                let mut buffer = [0; 8192];
+                let chunk = output.read(&mut buffer).map(|size| buffer[..size].to_vec());
+                if answer.send(chunk).is_err() {
+                    break;
+                }
+            }
+        });
         Self {
             child,
             input,
-            output,
+            requests,
+            chunks,
+            pending: false,
             buffer: Vec::new(),
         }
     }
@@ -80,17 +101,27 @@ impl Client {
                 let line: Vec<_> = self.buffer.drain(..=end).collect();
                 return serde_json::from_slice(&line).unwrap();
             }
-            assert!(Instant::now() < deadline, "MCP server did not answer");
-            let mut buffer = [0; 8192];
-            match self.output.read(&mut buffer) {
-                Ok(0) => panic!("MCP server closed output: {:?}", self.child.try_wait()),
-                Ok(size) => self.buffer.extend_from_slice(&buffer[..size]),
-                Err(error)
-                    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) =>
-                {
-                    thread::sleep(Duration::from_millis(5));
+            if !self.pending {
+                self.requests.send(()).unwrap();
+                self.pending = true;
+            }
+            match self
+                .chunks
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(chunk) => {
+                    self.pending = false;
+                    match chunk {
+                        Ok(bytes) if bytes.is_empty() => {
+                            panic!("MCP server closed output: {:?}", self.child.try_wait())
+                        }
+                        Ok(bytes) => self.buffer.extend_from_slice(&bytes),
+                        Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                        Err(error) => panic!("MCP output: {error}"),
+                    }
                 }
-                Err(error) => panic!("MCP output: {error}"),
+                Err(RecvTimeoutError::Timeout) => panic!("MCP server did not answer"),
+                Err(RecvTimeoutError::Disconnected) => panic!("MCP output reader stopped"),
             }
         }
     }
@@ -114,6 +145,7 @@ impl Client {
         serde_json::from_str(message["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
     }
 
+    #[cfg(unix)]
     fn signal(&self, signal: Signal) {
         kill(
             Pid::from_raw(i32::try_from(self.child.id()).unwrap()),
@@ -144,16 +176,20 @@ impl Drop for Client {
         if self.child.try_wait().is_ok_and(|status| status.is_some()) {
             return;
         }
-        let _ = kill(
-            Pid::from_raw(i32::try_from(self.child.id()).unwrap()),
-            Signal::SIGTERM,
-        );
-        let deadline = Instant::now() + Duration::from_secs(1);
-        while Instant::now() < deadline {
-            if self.child.try_wait().is_ok_and(|status| status.is_some()) {
-                return;
+        // Windows has no gentle request a test can send; the server is killed there at once.
+        #[cfg(unix)]
+        {
+            let _ = kill(
+                Pid::from_raw(i32::try_from(self.child.id()).unwrap()),
+                Signal::SIGTERM,
+            );
+            let deadline = Instant::now() + Duration::from_secs(1);
+            while Instant::now() < deadline {
+                if self.child.try_wait().is_ok_and(|status| status.is_some()) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(10));
             }
-            thread::sleep(Duration::from_millis(10));
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -169,6 +205,9 @@ struct Fixture<C = Client> {
     first: String,
     arguments: Value,
     prompts: Vec<Value>,
+    /// Process groups of hooks a case started, killed when it ends. On Windows a hook ends with
+    /// its job or by itself.
+    #[cfg(unix)]
     groups: Vec<Pid>,
 }
 
@@ -192,6 +231,7 @@ impl<C> Fixture<C> {
             first: String::new(),
             arguments: Value::Null,
             prompts: Vec::new(),
+            #[cfg(unix)]
             groups: Vec::new(),
         };
         fixture.git(&["init", "-q", "-b", "main"]);
@@ -325,20 +365,29 @@ impl Fixture {
         fs::create_dir_all(&hooks).unwrap();
         let path = hooks.join("pre-push");
         fs::write(&path, content).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        // Git for Windows runs a hook through its own `sh` whatever the file's mode.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         self.git(&["config", "core.hooksPath", hooks.to_str().unwrap()]);
     }
 
-    fn ignoring_hook(&mut self, close_pipes: bool) -> i32 {
-        let ready = self.directory.path().join("started");
+    /// A pre-push hook that ignores SIGTERM and runs until it is killed: the helper replaces the
+    /// shell and keeps the ignored signal. On Windows the shell's own process numbers are not the
+    /// system's, so the helper, not the shell, says that it runs.
+    fn ignoring_hook(&mut self, close_pipes: bool) -> Held {
+        let held = Held::new(self.directory.path(), "hook");
         let redirect = if close_pipes {
             "exec </dev/null >/dev/null 2>&1\n"
         } else {
             ""
         };
+        let [role, lock, ready] = held.arguments();
         self.hook(&format!(
-            "#!/bin/sh\ntrap '' TERM\n{redirect}printf '%s' $$ > '{}'\nsleep 30\n",
-            ready.display()
+            "#!/bin/sh\ntrap '' TERM\n{redirect}exec '{}' {role} '{lock}' '{ready}'\n",
+            script_path(Path::new(programs::HELPER)),
         ));
         self.client.initialize(&json!({"elicitation":{"form":{}}}));
         self.client.call(&self.arguments);
@@ -348,36 +397,24 @@ impl Fixture {
                 .send(json!({"id":prompt["id"],"result":Self::accept(&prompt)}));
         }
         // Preparation competes with parallel Git fixtures; shutdown still has a five-second bound.
-        let deadline = Instant::now() + Duration::from_secs(15);
-        let pid = loop {
-            if let Ok(text) = fs::read_to_string(&ready)
-                && let Ok(pid) = text.trim().parse::<i32>()
-            {
-                break pid;
-            }
-            assert!(Instant::now() < deadline, "pre-push hook did not start");
-            thread::sleep(Duration::from_millis(10));
-        };
-        self.groups.push(getpgid(Some(Pid::from_raw(pid))).unwrap());
-        pid
+        let pid = held.started();
+        #[cfg(unix)]
+        self.groups
+            .push(getpgid(Some(Pid::from_raw(i32::try_from(pid).unwrap()))).unwrap());
+        #[cfg(not(unix))]
+        let _ = pid;
+        held
     }
 
-    fn hook_stopped(&self, pid: i32) {
+    fn hook_stopped(&self, hook: &Held) {
         assert!(self.remote_refs().is_empty());
-        let output = Command::new("ps")
-            .args(["-o", "stat=", "-p", &pid.to_string()])
-            .output()
-            .unwrap();
-        let status = String::from_utf8(output.stdout).unwrap();
-        assert!(
-            status.trim().is_empty() || status.trim().starts_with('Z'),
-            "hook is still running: {status}"
-        );
+        hook.gone();
     }
 }
 
 impl<C> Drop for Fixture<C> {
     fn drop(&mut self) {
+        #[cfg(unix)]
         for group in &self.groups {
             let _ = killpg(*group, Signal::SIGKILL);
         }
@@ -540,14 +577,56 @@ fn refusal_at_every_step_returns_frozen_quoted_command() {
         assert_eq!(result["status"], "not_pushed");
         assert_eq!(fixture.prompts.len(), step);
         let command = result["manual_command"].as_str().unwrap();
-        assert!(command.contains(&format!(
-            "'{}'",
-            fixture.repo.canonicalize().unwrap().display()
-        )));
+        assert!(command.contains(&format!("'{}'", shown(&fixture.repo))));
         assert!(command.contains(&format!("{}:refs/heads/main", fixture.first)));
         assert!(!command.contains("HEAD:"));
         assert!(fixture.remote_refs().is_empty());
     }
+}
+
+/// A path the way the checks show it: resolved, and on Windows without the `\\?\` prefix, which
+/// the test folders never need.
+fn shown(path: &Path) -> String {
+    let resolved = path.canonicalize().unwrap().to_str().unwrap().to_owned();
+    resolved
+        .strip_prefix(r"\\?\")
+        .map_or(resolved.clone(), str::to_owned)
+}
+
+/// The command a stopped push returns is run as it is, in the shell a person on this system
+/// pastes it into, and makes the push the windows would have made.
+#[test]
+fn the_manual_command_runs_in_the_shell_of_its_system() {
+    let mut fixture = Fixture::new(true);
+    let result = fixture.push(|_, _| json!({"action":"decline"}));
+    assert_eq!(result["status"], "not_pushed", "{result}");
+    assert!(fixture.remote_refs().is_empty());
+    let command = result["manual_command"].as_str().unwrap();
+    let mut shell = if cfg!(windows) {
+        let mut shell = Command::new("powershell.exe");
+        shell.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        shell
+    } else {
+        let mut shell = Command::new("/bin/sh");
+        shell.args(["-c", command]);
+        shell
+    };
+    let output = shell
+        .env("HOME", &fixture.home)
+        .env("GIT_CONFIG_GLOBAL", fixture.home.join("no-global-config"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{command}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        fixture.remote_refs(),
+        format!("{}\trefs/heads/main", fixture.first)
+    );
 }
 
 #[test]
@@ -954,34 +1033,11 @@ fn config_changes_during_remote_head_lookup_stop_one_click_delete() {
             fixture.directory.path().join("changed-destination.git")
         };
 
-        let bin = fixture.directory.path().join("bin");
-        fs::create_dir(&bin).unwrap();
-        let git = bin.join("git");
-        fs::write(
-            &git,
-            r#"#!/bin/sh
-export PATH="${PATH#*:}"
-if [ "$3" = ls-remote ] && [ "$4" = --symref ] && [ -f "$HOME/config-change" ]; then
-    { IFS= read -r key && IFS= read -r value; } < "$HOME/config-change" || exit 1
-    git -C "$2" config --local "$key" "$value" || exit 1
-fi
-exec git "$@"
-"#,
-        )
-        .unwrap();
-        fs::set_permissions(git, fs::Permissions::from_mode(0o755)).unwrap();
-        let path = std::env::join_paths(
-            std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-        )
-        .unwrap();
-        fixture.client = Client::start(&fixture.home, false, true, Some(&path));
-        fixture
-            .client
-            .initialize(&json!({"elicitation":{"form":{}}}));
-
-        let result = fixture.push(|prompt, state| {
+        // Git changes the configuration while the checks ask the remote for its default branch.
+        let bin = with_fake_git(&mut fixture, Some("config-on-symref"));
+        let result = fixture.push(|prompt, _| {
             fs::write(
-                state.home.join("config-change"),
+                bin.join("config-change"),
                 format!("{key}\n{}\n", value.display()),
             )
             .unwrap();
@@ -1041,47 +1097,32 @@ fn added_pushurl_cannot_run_hook_twice() {
     );
 }
 
-/// Starts the client with `git` in a folder ahead of PATH, as `script` (or a file that
-/// cannot run, when `executable` is false).
-fn with_fake_git(fixture: &mut Fixture, script: &str, executable: bool) {
-    let bin = fixture.directory.path().join("bin");
-    fs::create_dir(&bin).unwrap();
-    let git = bin.join("git");
-    fs::write(&git, script).unwrap();
-    let mode = if executable { 0o755 } else { 0o644 };
-    fs::set_permissions(git, fs::Permissions::from_mode(mode)).unwrap();
-    let path = std::env::join_paths(
-        std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
-    )
-    .unwrap();
+/// Starts the client with `git` in a folder ahead of PATH: the helper doing `behaviour`, or a
+/// file that cannot run. Returns that folder.
+fn with_fake_git(fixture: &mut Fixture, behaviour: Option<&str>) -> PathBuf {
+    let bin = match behaviour {
+        Some(behaviour) => programs::fake_git(fixture.directory.path(), behaviour),
+        None => programs::broken_git(fixture.directory.path()),
+    };
+    let path = programs::path_with(&bin);
     fixture.client = Client::start(&fixture.home, false, true, Some(&path));
     fixture
         .client
         .initialize(&json!({"elicitation":{"form":{}}}));
+    bin
 }
 
 #[test]
 fn a_preparation_failure_names_the_git_command_and_the_reason() {
     let mut fixture = Fixture::new(false);
-    with_fake_git(
-        &mut fixture,
-        r#"#!/bin/sh
-export PATH="${PATH#*:}"
-if [ "$3" = rev-parse ] && [ "$4" = --show-toplevel ]; then
-    head -c 2000000 /dev/zero | tr '\0' 'x'
-    exit 0
-fi
-exec git "$@"
-"#,
-        true,
-    );
+    with_fake_git(&mut fixture, Some("huge-toplevel"));
     fixture.rejected("`git rev-parse` stopped (Git produced too much output)");
 }
 
 #[test]
 fn a_git_that_cannot_start_says_so() {
     let mut fixture = Fixture::new(false);
-    with_fake_git(&mut fixture, "not a program\n", false);
+    with_fake_git(&mut fixture, None);
     fixture.rejected("`git check-ref-format` stopped (Git could not be started: ");
 }
 
@@ -1346,10 +1387,11 @@ fn concurrent_calls_cannot_share_the_confirmation() {
     assert_eq!(fixture.client.result()["status"], "not_pushed");
 }
 
+#[cfg(unix)]
 #[test]
 fn stalled_output_cannot_prevent_signal_cleanup() {
     let mut fixture = Fixture::new(false);
-    let pid = fixture.ignoring_hook(false);
+    let hook = fixture.ignoring_hook(false);
     let mut input = fixture.client.input.take().unwrap();
     let writer = thread::spawn(move || {
         for number in 100..10100 {
@@ -1374,40 +1416,55 @@ fn stalled_output_cannot_prevent_signal_cleanup() {
     }
     fixture.client.wait();
     writer.join().unwrap();
-    fixture.hook_stopped(pid);
+    fixture.hook_stopped(&hook);
 }
 
 #[test]
 fn disconnect_after_git_starts_stops_its_pre_push_hook() {
     let mut fixture = Fixture::new(false);
-    let pid = fixture.ignoring_hook(true);
+    let hook = fixture.ignoring_hook(true);
     fixture.client.input = None;
     fixture.client.wait();
-    fixture.hook_stopped(pid);
+    fixture.hook_stopped(&hook);
 }
 
+#[cfg(unix)]
 #[test]
 fn terminating_the_server_cancels_its_detached_push() {
     let mut fixture = Fixture::new(false);
-    let pid = fixture.ignoring_hook(true);
+    let hook = fixture.ignoring_hook(true);
     fixture.client.signal(Signal::SIGTERM);
     fixture.client.wait();
-    fixture.hook_stopped(pid);
+    fixture.hook_stopped(&hook);
 }
 
+/// A client on Windows ends its server with `TerminateProcess`, which the server cannot see:
+/// the job Git runs in ends Git and its hook when the server's handle to it closes.
+#[cfg(windows)]
+#[test]
+fn killing_the_server_cancels_its_detached_push() {
+    let mut fixture = Fixture::new(false);
+    let hook = fixture.ignoring_hook(true);
+    fixture.client.child.kill().unwrap();
+    fixture.client.child.wait().unwrap();
+    fixture.hook_stopped(&hook);
+}
+
+#[cfg(unix)]
 #[test]
 fn hangup_of_the_server_cancels_its_detached_push() {
     let mut fixture = Fixture::new(false);
-    let pid = fixture.ignoring_hook(true);
+    let hook = fixture.ignoring_hook(true);
     fixture.client.signal(Signal::SIGHUP);
     fixture.client.wait();
-    fixture.hook_stopped(pid);
+    fixture.hook_stopped(&hook);
 }
 
+#[cfg(unix)]
 #[test]
 fn eof_then_sigterm_cannot_interrupt_cleanup() {
     let mut fixture = Fixture::new(false);
-    let pid = fixture.ignoring_hook(false);
+    let hook = fixture.ignoring_hook(false);
     fixture.client.input = None;
     thread::sleep(Duration::from_millis(150));
     let _ = kill(
@@ -1415,7 +1472,7 @@ fn eof_then_sigterm_cannot_interrupt_cleanup() {
         Signal::SIGTERM,
     );
     fixture.client.wait();
-    fixture.hook_stopped(pid);
+    fixture.hook_stopped(&hook);
 }
 
 #[cfg(target_os = "macos")]
@@ -1765,11 +1822,11 @@ fn the_direct_executor_keeps_repository_rules_when_hooks_are_off() {
     let reference = format!("refs/heads/{branch}");
     fixture.seed(&reference);
     let before = fixture.remote_refs();
-    let common = fixture.repo.join(".git").canonicalize().unwrap();
+    let common = shown(&fixture.repo.join(".git"));
     let mut rules: Value =
         serde_json::from_str(include_str!("fixtures/branch-rules-v2.json")).unwrap();
     let entries = rules["repositories"]["/work/agent-watch/.git"].take();
-    rules["repositories"] = json!({common.to_str().unwrap(): entries});
+    rules["repositories"] = json!({common: entries});
     rules["enabled"] = json!(false);
     fixture.branch_types(&rules.to_string());
     let request = json!({"repository":fixture.repo,"destination":reference,"delete":true});

@@ -1,18 +1,21 @@
-#[cfg(unix)]
+#[cfg(feature = "mcp-fixture")]
+#[path = "support/programs.rs"]
+mod programs;
+#[cfg(any(windows, feature = "mcp-fixture"))]
 mod support;
 
-// Unix only until step 1.3 of `docs/windows-plan.md`: the helper `git` is a shell script and the
-// cases stop processes with Unix signals.
-#[cfg(unix)]
-mod unix {
+/// The CLI stops while Git prepares, and Git stops with it. The helper program stands in for Git
+/// and for the parent, so the cases need the `mcp-fixture` feature that builds it. A request to
+/// stop is a Unix signal here: on Windows a test cannot raise a console event without `unsafe`
+/// (ADR-0031), and `process.rs` checks that path through the system module.
+#[cfg(feature = "mcp-fixture")]
+mod stopping {
+    use super::programs::{self, Held};
     use super::support;
-    use nix::errno::Errno;
-    use nix::sys::signal::{Signal, kill};
-    use nix::unistd::Pid;
     use serde_json::json;
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Read;
     use std::process::{Command, Stdio};
+    use std::sync::mpsc;
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -29,6 +32,7 @@ mod unix {
 
     #[derive(Clone, Copy)]
     enum Close {
+        #[cfg(unix)]
         Signal,
         Output,
         Parent,
@@ -36,22 +40,18 @@ mod unix {
 
     fn cancel_during_preparation(close: Close) {
         let root = support::TestDirectory::new("git-cli");
-        let git = root.path().join("git");
-        fs::write(
-            &git,
-            "#!/bin/sh\necho $$ > preparing.pid\nexec /bin/sleep 12\n",
-        )
-        .unwrap();
-        fs::set_permissions(git, fs::Permissions::from_mode(0o700)).unwrap();
+        let bin = programs::fake_git(root.path(), "hold");
+        let preparing_git = Held::git(&bin);
 
         let binary = env!("CARGO_BIN_EXE_agent-watch-git");
         let args = json!({
             "repository": root.path(), "destination": "refs/heads/example", "delete": true
         });
         let mut command = if matches!(close, Close::Parent) {
-            // Keep the caller's output open beyond its exit, so only parent loss can stop the CLI.
-            let mut parent = Command::new("/bin/sh");
-            parent.args(["-c", r#""$@" & echo $! > cli.pid; wait"#, "test", binary]);
+            // The CLI shares its parent's output, which stays open beyond the parent's exit, so
+            // only the loss of the parent can stop it.
+            let mut parent = Command::new(programs::HELPER);
+            parent.args(["parent", binary]);
             parent
         } else {
             Command::new(binary)
@@ -61,7 +61,7 @@ mod unix {
             .arg(args.to_string())
             .current_dir(root.path())
             .env_clear()
-            .env("PATH", root.path())
+            .env("PATH", &bin)
             .env("HOME", root.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -69,37 +69,42 @@ mod unix {
             .spawn()
             .unwrap();
 
-        let read_pid = |file: &str| {
-            eventually(file, || {
-                fs::read_to_string(root.path().join(file))
-                    .ok()?
-                    .trim()
-                    .parse::<i32>()
-                    .ok()
-                    .map(Pid::from_raw)
-            })
-        };
-        let preparing_git = read_pid("preparing.pid");
-        let caller_pid = Pid::from_raw(i32::try_from(caller.id()).unwrap());
-        let cli_pid = if matches!(close, Close::Parent) {
-            read_pid("cli.pid")
-        } else {
-            caller_pid
-        };
+        preparing_git.started();
+        let mut output = None;
         match close {
-            Close::Signal => kill(caller_pid, Signal::SIGTERM).unwrap(),
+            #[cfg(unix)]
+            Close::Signal => {
+                use nix::sys::signal::{Signal, kill};
+                use nix::unistd::Pid;
+                let pid = Pid::from_raw(i32::try_from(caller.id()).unwrap());
+                kill(pid, Signal::SIGTERM).unwrap();
+            }
             Close::Output => drop(caller.stdout.take()),
-            Close::Parent => kill(caller_pid, Signal::SIGKILL).unwrap(),
+            Close::Parent => {
+                output = caller.stdout.take();
+                caller.kill().unwrap();
+            }
         }
         let status = eventually("caller exit", || caller.try_wait().unwrap());
         assert!(!status.success());
-        for pid in [preparing_git, cli_pid] {
-            eventually("reaped process", || {
-                (kill(pid, None) == Err(Errno::ESRCH)).then_some(())
+        preparing_git.gone();
+        if let Some(mut output) = output {
+            // The CLI is gone once nobody holds the output it shared with its parent. It answers
+            // nobody: the one who asked is gone.
+            let (done, ended) = mpsc::channel();
+            thread::spawn(move || {
+                let mut rest = Vec::new();
+                let _ = done.send(output.read_to_end(&mut rest).map(|_| rest));
             });
+            let rest = ended
+                .recv_timeout(Duration::from_secs(15))
+                .expect("the CLI outlived its parent")
+                .unwrap();
+            assert!(rest.is_empty(), "{}", String::from_utf8_lossy(&rest));
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn cli_stops_on_signal() {
         cancel_during_preparation(Close::Signal);
@@ -139,7 +144,8 @@ fn the_hook_refuses_on_windows_until_it_reads_windows_commands() {
     use std::process::{Command, Stdio};
 
     let binary = env!("CARGO_BIN_EXE_agent-watch-git");
-    let home = std::env::temp_dir().join(format!("aw-git-hook-{}", std::process::id()));
+    let folder = support::TestDirectory::new("git-hook");
+    let home = folder.path();
     let settings = home.join("Library/Application Support/AgentWatch");
     std::fs::create_dir_all(&settings).unwrap();
     std::fs::write(
@@ -158,7 +164,7 @@ fn the_hook_refuses_on_windows_until_it_reads_windows_commands() {
     ] {
         let mut child = Command::new(binary)
             .args(args)
-            .env("HOME", &home)
+            .env("HOME", home)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -185,13 +191,12 @@ fn the_hook_refuses_on_windows_until_it_reads_windows_commands() {
     }
     let output = Command::new(binary)
         .args(["hook", "--check"])
-        .env("HOME", &home)
+        .env("HOME", home)
         .stdin(Stdio::null())
         .output()
         .unwrap();
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
-    let _ = std::fs::remove_dir_all(home);
 }
 
 /// Windows has no confirmation window until step 1.5 of `docs/windows-plan.md`: a push that needs
@@ -202,14 +207,13 @@ fn a_push_that_needs_a_window_stops_where_there_is_none() {
     use std::path::Path;
     use std::process::{Command, Stdio};
 
-    let root = std::env::temp_dir().join(format!("aw-git-no-window-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
+    let folder = support::TestDirectory::new("git-no-window");
+    let root = folder.path();
     let git = |folder: &Path, args: &[&str]| {
         let output = Command::new("git")
             .current_dir(folder)
             .args(args)
-            .env("HOME", &root)
+            .env("HOME", root)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .stdin(Stdio::null())
             .output()
@@ -218,10 +222,10 @@ fn a_push_that_needs_a_window_stops_where_there_is_none() {
         String::from_utf8(output.stdout).unwrap()
     };
     git(
-        &root,
+        root,
         &["init", "--bare", "--initial-branch", "main", "remote.git"],
     );
-    git(&root, &["init", "--initial-branch", "main", "work"]);
+    git(root, &["init", "--initial-branch", "main", "work"]);
     let work = root.join("work");
     // A drive path reads as an SSH host to the push checks, so the remote is a `file` URL.
     let remote = format!("file:///{}", root.join("remote.git").display()).replace('\\', "/");
@@ -254,7 +258,7 @@ fn a_push_that_needs_a_window_stops_where_there_is_none() {
     });
     let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
         .args(["push", &request.to_string()])
-        .env("HOME", &root)
+        .env("HOME", root)
         .stdin(Stdio::null())
         .output()
         .unwrap();
@@ -271,5 +275,4 @@ fn a_push_that_needs_a_window_stops_where_there_is_none() {
         git(&work, &["ls-remote", "origin"]).contains("refs/heads/example"),
         "the branch was deleted"
     );
-    let _ = std::fs::remove_dir_all(root);
 }

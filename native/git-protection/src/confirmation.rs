@@ -33,7 +33,7 @@ fn action(plan: &Plan) -> String {
 }
 
 fn context(plan: &Plan) -> String {
-    let location = if plan.url.starts_with('/') || plan.url.starts_with("file:///") {
+    let location = if crate::domain::on_this_computer(&plan.url) {
         "на этом компьютере"
     } else {
         &plan.url
@@ -163,7 +163,7 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
 }
 
 fn local_address(plan: &Plan) -> String {
-    if plan.url.starts_with('/') || plan.url.starts_with("file:///") {
+    if crate::domain::on_this_computer(&plan.url) {
         format!("\nАдрес назначения: {}", plan.url)
     } else {
         String::new()

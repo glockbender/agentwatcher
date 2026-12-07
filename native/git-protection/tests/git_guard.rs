@@ -1,4 +1,6 @@
-//! Unix only until step 1.3 of `docs/windows-plan.md`: the hook it starts is a shell script and its helper `git` is one too.
+//! The hook as the macOS app installs it: `git-guard.sh` from the bundle in front of the
+//! executable. Unix only: Windows gets its own hook command in step 1.6 of
+//! `docs/windows-plan.md`, and until step 1.4 the hook there refuses every command.
 #![cfg(unix)]
 
 mod support;

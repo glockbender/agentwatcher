@@ -95,7 +95,9 @@ pub fn repository_name(url: &str) -> Result<String, String> {
             String::from_utf8(decoded).map_err(|_| "Invalid URL text.")?,
             scheme == "file",
         )
-    } else if url.starts_with('/') {
+    } else if reading(url, cfg!(windows)) == Reading::Unsupported {
+        return Err("Use an absolute local path on this computer or an HTTPS/SSH push URL.".into());
+    } else if local_path(url) {
         (url.to_owned(), true)
     } else if let Some((host, path)) = url.split_once(':') {
         if host.is_empty()
@@ -114,7 +116,11 @@ pub fn repository_name(url: &str) -> Result<String, String> {
     if !valid_text(&path) {
         return Err("The repository path contains control characters.".into());
     }
-    let path = path.trim_end_matches('/');
+    let path = path.trim_end_matches(if local && cfg!(windows) {
+        &['/', '\\'][..]
+    } else {
+        &['/'][..]
+    });
     let path = path.strip_suffix(".git").unwrap_or(path);
     let name = if local {
         Path::new(path)
@@ -128,6 +134,74 @@ pub fn repository_name(url: &str) -> Result<String, String> {
         return Err("The URL does not identify a repository.".into());
     }
     Ok(name.into())
+}
+
+/// How Git reads a push URL without a scheme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    /// A path on this computer.
+    Local,
+    /// `host:path`, or nothing Git accepts.
+    Host,
+    /// Not a path the checks accept, though Git for Windows may read it as one: a drive-relative
+    /// path such as `C:repo.git`, a path on the current drive such as `/repo.git`, a network
+    /// share such as `//server/share/repo.git`, or a drive path Windows would not take as it is.
+    Unsupported,
+}
+
+/// Git for Windows reads a drive letter and a colon as the start of a path, where Git elsewhere
+/// reads the host `C`, but only when Windows accepts the rest as a path: otherwise it dials the
+/// host `C` too. `windows` says which Git asks, so both readings are tested everywhere.
+fn reading(url: &str, windows: bool) -> Reading {
+    let bytes = url.as_bytes();
+    if windows && matches!(bytes, [letter, b':', ..] if letter.is_ascii_alphabetic()) {
+        let rest = &url[2..];
+        if rest.starts_with(['/', '\\'])
+            && !rest.contains(['<', '>', ':', '"', '|', '?', '*'])
+            && !rest.split(['/', '\\']).any(windows_changes_name)
+        {
+            Reading::Local
+        } else {
+            Reading::Unsupported
+        }
+    } else if windows && url.starts_with('/') {
+        Reading::Unsupported
+    } else if url.starts_with('/') {
+        Reading::Local
+    } else {
+        Reading::Host
+    }
+}
+
+/// Whether Windows reads the file name `name` as something else: a device such as `NUL` or
+/// `COM1`, whatever its extension, or a name ending in a dot or a space, which it drops.
+pub fn windows_changes_name(name: &str) -> bool {
+    const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+    let stem = name.split('.').next().unwrap_or_default().trim_end();
+    let numbered = |prefix: &str| {
+        stem.get(..3)
+            .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+            && stem[3..].chars().count() == 1
+            && stem[3..]
+                .chars()
+                .all(|c| c.is_ascii_digit() || "¹²³".contains(c))
+    };
+    name.ends_with(['.', ' '])
+        || DEVICES
+            .iter()
+            .any(|device| stem.eq_ignore_ascii_case(device))
+        || numbered("COM")
+        || numbered("LPT")
+}
+
+/// Whether the push URL, without a scheme, is a path on this computer.
+fn local_path(url: &str) -> bool {
+    reading(url, cfg!(windows)) == Reading::Local
+}
+
+/// Whether the push URL names a repository on this computer, as a path or a `file` URL.
+pub fn on_this_computer(url: &str) -> bool {
+    local_path(url) || url.starts_with("file:///")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -175,6 +249,44 @@ pub fn quote(text: &str) -> String {
     }
 }
 
+/// One word for PowerShell: `'…'` is read literally there, with a quote doubled. PowerShell
+/// takes the typographic quotes `‘ ’ ‚ ‛` for `'` as well, so they are doubled too. A word stays
+/// bare only when PowerShell passes it on unchanged: no `,` `;` `@` `$` braces or backtick, and no
+/// dash before anything but letters — Windows PowerShell splits `-a.b` at the dot.
+fn quote_powershell(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"_./\\:=".contains(&b);
+    let bare = match text.as_bytes() {
+        [] => false,
+        [b'-', rest @ ..] => !rest.is_empty() && rest.iter().all(u8::is_ascii_alphabetic),
+        bytes => bytes.iter().copied().all(plain),
+    };
+    if bare {
+        text.into()
+    } else {
+        let mut quoted = String::from("'");
+        for c in text.chars() {
+            quoted.push(c);
+            if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+                quoted.push(c);
+            }
+        }
+        quoted.push('\'');
+        quoted
+    }
+}
+
+/// The command a person runs by hand: in a POSIX shell, or in PowerShell on Windows, where a
+/// quoted program needs the call operator.
+fn manual_command(words: &[String], windows: bool) -> String {
+    if windows {
+        let words: Vec<_> = words.iter().map(|word| quote_powershell(word)).collect();
+        format!("& {}", words.join(" "))
+    } else {
+        let words: Vec<_> = words.iter().map(|word| quote(word)).collect();
+        words.join(" ")
+    }
+}
+
 impl Plan {
     /// One window whose button runs the operation; there is no step with the repository name.
     pub fn single_click(&self) -> bool {
@@ -182,7 +294,7 @@ impl Plan {
     }
 
     pub fn stopped(&self, reason: &str) -> Value {
-        json!({"status":"not_pushed", "message":format!("{reason} Do not retry automatically. The user may run the command in a terminal."), "repository":self.name, "manual_command":self.command.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" ")})
+        json!({"status":"not_pushed", "message":format!("{reason} Do not retry automatically. The user may run the command in a terminal."), "repository":self.name, "manual_command":manual_command(&self.command, cfg!(windows))})
     }
 }
 
@@ -212,5 +324,110 @@ mod tests {
             assert!(repository_name(url).is_err(), "{url}");
         }
         assert_eq!(quote("a'b $()"), "'a'\"'\"'b $()'");
+    }
+
+    #[test]
+    fn the_manual_command_is_quoted_for_the_shell_of_its_system() {
+        let words: Vec<String> = [
+            r"C:\Program Files\Git\cmd\git.exe",
+            "-C",
+            r"C:\work\it's here",
+            "-c",
+            "remote.origin.pushurl=",
+            "--porcelain",
+            "--force-with-lease=refs/heads/main:",
+            "--",
+            "origin",
+            "a,b@c$d",
+            "x’;Write-Output INJECTED;’",
+            "",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(
+            manual_command(&words, true),
+            r"& 'C:\Program Files\Git\cmd\git.exe' -C 'C:\work\it''s here' -c remote.origin.pushurl= '--porcelain' '--force-with-lease=refs/heads/main:' '--' origin 'a,b@c$d' 'x’’;Write-Output INJECTED;’’' ''"
+        );
+        assert_eq!(
+            manual_command(&words, false),
+            r#"'C:\Program Files\Git\cmd\git.exe' -C 'C:\work\it'"'"'s here' -c remote.origin.pushurl= --porcelain --force-with-lease=refs/heads/main: -- origin 'a,b@c$d' 'x’;Write-Output INJECTED;’' ''"#
+        );
+    }
+
+    #[test]
+    fn a_drive_letter_is_a_path_only_to_git_for_windows() {
+        for (url, windows, unix) in [
+            ("/work/repo.git", Reading::Unsupported, Reading::Local),
+            ("C:/work/nul/repo.git", Reading::Unsupported, Reading::Host),
+            (
+                "C:/work/COM1.txt/repo.git",
+                Reading::Unsupported,
+                Reading::Host,
+            ),
+            (
+                r"C:\work\name.\repo.git",
+                Reading::Unsupported,
+                Reading::Host,
+            ),
+            (
+                r"C:\work\name \repo.git",
+                Reading::Unsupported,
+                Reading::Host,
+            ),
+            (r"C:\work\a|b.git", Reading::Unsupported, Reading::Host),
+            ("C:/work/a:b.git", Reading::Unsupported, Reading::Host),
+            ("C:/work/console/repo.git", Reading::Local, Reading::Host),
+            ("C:/work/repo.git", Reading::Local, Reading::Host),
+            (r"C:\work\repo.git", Reading::Local, Reading::Host),
+            ("c:/work/repo.git", Reading::Local, Reading::Host),
+            ("C:repo.git", Reading::Unsupported, Reading::Host),
+            (
+                "//server/share/repo.git",
+                Reading::Unsupported,
+                Reading::Local,
+            ),
+            (
+                "git@example.invalid:owner/project.git",
+                Reading::Host,
+                Reading::Host,
+            ),
+            ("example.invalid:project.git", Reading::Host, Reading::Host),
+        ] {
+            assert_eq!(reading(url, true), windows, "{url} on Windows");
+            assert_eq!(reading(url, false), unix, "{url} elsewhere");
+        }
+    }
+
+    #[test]
+    fn a_local_destination_is_named_by_its_folder() {
+        let urls: &[&str] = if cfg!(windows) {
+            &[
+                r"C:\work\destination.git",
+                "C:/work/destination.git/",
+                r"C:\work\destination\",
+                r"C:\work\destination.git\",
+            ]
+        } else {
+            &[
+                "/work/destination.git",
+                "/work/destination.git/",
+                "/work/destination/",
+            ]
+        };
+        for url in urls {
+            assert_eq!(repository_name(url).unwrap(), "destination", "{url}");
+        }
+        let refused: &[&str] = if cfg!(windows) {
+            &[
+                "C:repo.git",
+                "//server/share/repo.git",
+                r"\\server\share\repo.git",
+            ]
+        } else {
+            &["relative/repo.git"]
+        };
+        for url in refused {
+            assert!(repository_name(url).is_err(), "{url}");
+        }
     }
 }

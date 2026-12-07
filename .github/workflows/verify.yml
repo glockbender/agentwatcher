@@ -55,15 +55,15 @@ jobs:
               --manifest-path "native/$package/Cargo.toml" -- -D warnings
           done
 
-      # Git protection runs its rules and its Windows half here; the cases whose helpers are
-      # shell scripts wait for step 1.3 of docs/windows-plan.md.
+      # Git protection runs its rules, its Windows half and the transaction matrix here. The
+      # helper program the cases start in place of Git and hooks needs the fixture feature.
       - name: Test the core, the sender, the development tool and Git protection
         run: |
           for package in core sender devtool git-protection; do
             rustup run 1.98.1 cargo test --locked --manifest-path "native/$package/Cargo.toml"
           done
           rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml \
-            --profile fixture --features mcp-fixture
+            --profile fixture --features mcp-fixture -- --test-threads=2
 
       - name: Check the documents
         run: |

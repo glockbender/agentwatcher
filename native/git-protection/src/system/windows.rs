@@ -49,6 +49,34 @@ pub const GIT_EXECUTABLE: &str = "git.exe";
 
 const GONE: &str = "The calling process is no longer available.";
 
+/// The path with every link resolved, in the form a person reads and Git accepts. Windows
+/// resolves a path into the form `\\?\C:\…`, which PowerShell and a person do not expect; it is
+/// dropped where the plain path names the same file.
+pub fn canonical(path: &std::path::Path) -> io::Result<std::path::PathBuf> {
+    let resolved = std::fs::canonicalize(path)?;
+    Ok(resolved
+        .to_str()
+        .and_then(plain)
+        .map_or(resolved.clone(), std::path::PathBuf::from))
+}
+
+/// `\\?\C:\…` without its prefix, when Windows reads the rest as the same path: under the old
+/// length limit, and without a component that the plain form changes.
+fn plain(verbatim: &str) -> Option<&str> {
+    let rest = verbatim.strip_prefix(r"\\?\")?;
+    let bytes = rest.as_bytes();
+    if !matches!(bytes, [letter, b':', b'\\', ..] if letter.is_ascii_alphabetic())
+        || rest.len() >= 260
+        || rest.contains('/')
+    {
+        return None;
+    }
+    let changed = rest[3..].split('\\').any(|name| {
+        (name.is_empty() && rest.len() > 3) || crate::domain::windows_changes_name(name)
+    });
+    (!changed).then_some(rest)
+}
+
 /// Whether the hook can read the commands agents run on this system: not on Windows until
 /// step 1.4 of `docs/windows-plan.md`, which teaches it `git.exe`, PowerShell and `cmd`.
 pub fn hook_reads_commands() -> Result<(), String> {
@@ -503,4 +531,39 @@ pub fn output() -> std::io::Result<std::fs::File> {
         .as_handle()
         .try_clone_to_owned()
         .map(File::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn a_verbatim_path_loses_its_prefix_only_where_it_names_the_same_file() {
+        for (verbatim, expected) in [
+            (
+                r"\\?\C:\Users\me\working tree",
+                Some(r"C:\Users\me\working tree"),
+            ),
+            (r"\\?\d:\repo.git", Some(r"d:\repo.git")),
+            (r"\\?\C:\", Some(r"C:\")),
+            (r"\\?\C:\work\nul", None),
+            (r"\\?\C:\work\NUL.txt", None),
+            (r"\\?\C:\work\com1", None),
+            (r"\\?\C:\work\LPT9.log", None),
+            (r"\\?\C:\work\COM¹", None),
+            (r"\\?\C:\work\name.", None),
+            (r"\\?\C:\work\name ", None),
+            (r"\\?\C:\work\\twice", None),
+            (r"\\?\UNC\server\share\repo", None),
+            (r"C:\already\plain", None),
+        ] {
+            assert_eq!(plain(verbatim), expected, "{verbatim}");
+        }
+        let long = format!(r"\\?\C:\{}", "x".repeat(260));
+        assert_eq!(plain(&long), None);
+        for name in ["console", "nullish", "com10", "aux_", "lpt"] {
+            let verbatim = format!(r"\\?\C:\work\{name}");
+            assert_eq!(plain(&verbatim), Some(&verbatim[4..]), "{name}");
+        }
+    }
 }

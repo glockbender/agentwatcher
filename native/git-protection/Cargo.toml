@@ -7,8 +7,21 @@ description = "Native one-shot Git push confirmations for Codex and Claude Code"
 publish = false
 
 [features]
-# Test driver for the Git transaction matrix; deployment builds use the CLI only.
+# Test driver for the Git transaction matrix and the tests' helper program; deployment builds
+# use the CLI only.
 mcp-fixture = []
+
+[[bin]]
+name = "agent-watch-git"
+path = "src/main.rs"
+
+# Stands in for Git, a hook and a parent in the tests, on every system (tests/programs/helper.rs).
+[[bin]]
+name = "agent-watch-git-test-helper"
+path = "tests/programs/helper.rs"
+required-features = ["mcp-fixture"]
+test = false
+doc = false
 
 [[test]]
 name = "push"

@@ -341,9 +341,7 @@ pub fn canonical_directory(folder: &Path, path: &str) -> Result<String, String> 
     if path.is_empty() {
         return Err("Git did not return the repository’s common directory.".into());
     }
-    let resolved = folder
-        .join(path)
-        .canonicalize()
+    let resolved = crate::system::canonical(&folder.join(path))
         .map_err(|_| "Git could not resolve the repository’s common directory.")?;
     resolved
         .into_os_string()

@@ -15,6 +15,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// The name `git` is found under in a folder of `PATH`.
 pub const GIT_EXECUTABLE: &str = "git";
 
+/// The path with every link resolved, in the form a person reads and Git accepts.
+pub fn canonical(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    std::fs::canonicalize(path)
+}
+
 /// Whether the hook can read the commands agents run on this system.
 #[expect(
     clippy::unnecessary_wraps,
