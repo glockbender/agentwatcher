@@ -77,8 +77,17 @@ Rust 1.98.1, которым их запускает `task test`, и на Windows
 
 Как Swift вызывает ядро — в
 [ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md). Через этот
-мост уже идёт чтение запроса из сокета: `UnixSocketIngress` декодирует то, что вернул
-`aw_request_normalize`.
+мост идут чтение запроса из сокета (`UnixSocketIngress` декодирует то, что вернул
+`aw_request_normalize`) и событие из хука: `SessionSupervisor` получает его от
+`aw_request_to_event`. Схема и редактирование запроса, разбор хука и причины отказа — только в
+Rust. Случаи Swift для нормализатора остались и идут через мост: `RustCore.event` без
+редактирования (`aw_payload_to_event`) — то же, что прежний `HookEventNormalizer`.
+
+На Swift остаются две копии кода из `capture`, обе до шага 4.5. `HookCaptureRedactor.redact`
+зовёт отправитель (`AgentWatchSender`), `HookCaptureRedactor.label(forRawIdentifier:)` — около
+десяти мест в `AgentWatchCore` и `AgentWatchLookup`, иные на каждую строку транскрипта. Перенос
+заставил бы `AgentWatchSend` линковать Rust и добавил бы мелкие частые вызовы — оба случая ADR-0032
+называет поводом пересмотреть решение. Поэтому их правила по-прежнему меняются на обеих сторонах.
 
 ## Часть 4: события и состояние сессий
 

@@ -121,7 +121,7 @@ Agent Watch — локальное приложение, а не облачны�
   приложение не входит.
 - `native/core/` — логика, одинаковая на macOS и Windows, на Rust
   ([ADR-0030](adr/0030-the-shared-core-is-written-in-rust.md)). Приложение на Swift пока читает
-  через неё только запрос из сокета; что перенесено, говорит [план переноса](rust-core-plan.md).
+  через неё запрос из сокета и событие из хука; что перенесено, говорит [план переноса](rust-core-plan.md).
 - `native/core-ffi/` — интерфейс C к `native/core`, статическая библиотека внутри исполняемого
   файла приложения. Со стороны Swift его вызывает `AgentWatchCoreBridge`
   ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md)).

@@ -9,6 +9,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use agent_watch_core::wire::HookIngressRequest;
 
+mod event;
+
 /// A buffer Rust allocated and hands to the caller. Release it with `aw_bytes_free`, once.
 #[repr(C)]
 pub struct AWBytes {
@@ -37,6 +39,62 @@ pub unsafe extern "C" fn aw_request_normalize(
     len: usize,
     out: *mut AWBytes,
 ) -> i32 {
+    // SAFETY: the caller's promise is this function's own.
+    unsafe {
+        answer(message, len, out, |input| {
+            HookIngressRequest::from_message(input)
+                .ok()
+                .and_then(|request| request.to_message().ok())
+        })
+    }
+}
+
+/// Reads a hook request as the app reads one off its socket — the schema version checked, the
+/// payload redacted again, the text beside it sanitised — and writes the event it reports, or
+/// why it reports none, as JSON (`event::answer`).
+///
+/// # Safety
+///
+/// As for `aw_request_normalize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_request_to_event(
+    message: *const u8,
+    len: usize,
+    out: *mut AWBytes,
+) -> i32 {
+    // SAFETY: as above.
+    unsafe { answer(message, len, out, event::from_request) }
+}
+
+/// Reads a hook request and writes the event its payload reports, taken as it stands: no
+/// schema check, no redaction, no sanitising. What the normalizer alone makes of a payload, for
+/// the Swift tests that pin it down.
+///
+/// # Safety
+///
+/// As for `aw_request_normalize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_payload_to_event(
+    message: *const u8,
+    len: usize,
+    out: *mut AWBytes,
+) -> i32 {
+    // SAFETY: as above.
+    unsafe { answer(message, len, out, event::from_payload) }
+}
+
+/// Checks the arguments of one call, runs its work under `guarded`, and hands the bytes out.
+///
+/// # Safety
+///
+/// `message` points at `len` readable bytes, or is null with `len` zero. `out` points at
+/// writable memory for one `AWBytes`; it is written only when the result is `AW_OK`.
+unsafe fn answer(
+    message: *const u8,
+    len: usize,
+    out: *mut AWBytes,
+    work: impl FnOnce(&[u8]) -> Option<Vec<u8>>,
+) -> i32 {
     if out.is_null() || (message.is_null() && len != 0) {
         return AW_BAD_ARGUMENT;
     }
@@ -46,12 +104,7 @@ pub unsafe extern "C" fn aw_request_normalize(
         // SAFETY: the caller promises `len` readable bytes at `message` for this call.
         unsafe { std::slice::from_raw_parts(message, len) }
     };
-    let result = guarded(|| {
-        HookIngressRequest::from_message(input)
-            .ok()
-            .and_then(|request| request.to_message().ok())
-    });
-    match result {
+    match guarded(|| work(input)) {
         Ok(bytes) => {
             let mut bytes = std::mem::ManuallyDrop::new(bytes);
             // SAFETY: the caller promises `out` is writable.

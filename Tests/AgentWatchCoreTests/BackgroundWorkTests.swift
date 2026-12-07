@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -15,7 +16,7 @@ final class BackgroundWorkTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 2_000)
 
     func testStopCarriesTheWorkTheTurnLeftRunning() throws {
-        let event = try HookEventNormalizer.normalize(
+        let event = try RustCore.event(
             source: .claude,
             declaredEvent: "Stop",
             payload: .object(["session_id": .string("id_session")]),
@@ -33,7 +34,7 @@ final class BackgroundWorkTests: XCTestCase {
         var engine = SessionStateEngine()
 
         let completed = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: .object(["session_id": .string("id_session")]),
@@ -52,7 +53,7 @@ final class BackgroundWorkTests: XCTestCase {
     func testAnEventThatSaysNothingLeavesTheKnownWorkAlone() throws {
         var engine = SessionStateEngine()
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: .object(["session_id": .string("id_session")]),
@@ -62,7 +63,7 @@ final class BackgroundWorkTests: XCTestCase {
         )
 
         let afterSilentEvent = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: .object(["session_id": .string("id_session")]),
@@ -84,7 +85,7 @@ final class BackgroundWorkTests: XCTestCase {
     func testTheNextTurnClearsTheWorkTheLastOneLeft() throws {
         var engine = SessionStateEngine()
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: .object(["session_id": .string("id_session")]),
@@ -94,7 +95,7 @@ final class BackgroundWorkTests: XCTestCase {
         )
 
         let working = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "UserPromptSubmit",
                 payload: .object(["session_id": .string("id_session")]),
@@ -109,7 +110,7 @@ final class BackgroundWorkTests: XCTestCase {
     /// trusted no further than the text beside it. A session runs a handful of background
     /// tasks; a thousand is not a session, it is a payload.
     func testAnAbsurdlyLongListIsCappedRatherThanBelieved() throws {
-        let event = try HookEventNormalizer.normalize(
+        let event = try RustCore.event(
             source: .claude,
             declaredEvent: "Stop",
             payload: .object(["session_id": .string("id_session")]),
@@ -125,7 +126,7 @@ final class BackgroundWorkTests: XCTestCase {
     func testAStopWithNothingRunningClearsWhatTheLastOneLeft() throws {
         var engine = SessionStateEngine()
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: .object(["session_id": .string("id_session")]),
@@ -135,7 +136,7 @@ final class BackgroundWorkTests: XCTestCase {
         )
 
         let second = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: .object(["session_id": .string("id_session")]),

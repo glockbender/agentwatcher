@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import XCTest
 
 @testable import AgentWatchCore
@@ -135,7 +136,7 @@ final class ToolingIntegrationTests: XCTestCase {
                 )
 
                 XCTAssertNoThrow(
-                    try HookIngressProcessor.normalize(request, observedAt: Date()),
+                    try RustCore.event(for: request, observedAt: Date()),
                     "\(source) asks for \(event), which the protocol refuses"
                 )
             }
