@@ -135,6 +135,19 @@ fn denial(output: &str) -> String {
 
 #[test]
 fn both_hook_hosts_preserve_shell_decisions() {
+    shell_decisions(include_str!("fixtures/guard-decisions.json"), None);
+}
+
+/// Claude Code's PowerShell tool; ADR-0033.
+#[test]
+fn both_hook_hosts_decide_powershell_commands() {
+    shell_decisions(
+        include_str!("fixtures/guard-decisions-powershell.json"),
+        Some("PowerShell"),
+    );
+}
+
+fn shell_decisions(fixture: &str, tool: Option<&str>) {
     let bundle = Bundle::new();
     let main = bundle.repo("main");
     let feature = bundle.repo("feat");
@@ -150,8 +163,7 @@ fn both_hook_hosts_preserve_shell_decisions() {
             ],
         );
     }
-    let cases: Vec<(String, String, String)> =
-        serde_json::from_str(include_str!("fixtures/guard-decisions.json")).unwrap();
+    let cases: Vec<(String, String, String)> = serde_json::from_str(fixture).unwrap();
     let mut failures = Vec::new();
     for (want, command, folder) in cases {
         let command = command
@@ -166,7 +178,11 @@ fn both_hook_hosts_preserve_shell_decisions() {
             ("claude", json!({"command": command})),
             ("codex", json!({"cmd": command})),
         ] {
-            let result = bundle.invoke(host, &json!({"cwd": cwd, "tool_input": input}).to_string());
+            let mut payload = json!({"cwd": cwd, "tool_input": input});
+            if let Some(tool) = tool {
+                payload["tool_name"] = tool.into();
+            }
+            let result = bundle.invoke(host, &payload.to_string());
             match (want.as_str(), result.is_empty()) {
                 ("allow", true) => {}
                 ("deny", false) => {

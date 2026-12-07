@@ -8,7 +8,7 @@
 
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use agent_watch_core::history::RememberedWait;
@@ -17,8 +17,9 @@ use agent_watch_core::transcript_watcher::{
     ReadJob, ReadKind, ReadRequest, ReadResult, TranscriptUpdate, TranscriptWatcher, WatcherStep,
 };
 use agent_watch_core::{
-    AgentSource, AgentUsageLimits, Moment, MonitoringFault, SessionMode, SessionPhase,
-    SessionSnapshot, TranscriptFact, TranscriptSignals, UsageWindow,
+    AgentSource, AgentUsageLimits, Moment, MonitoringFault, RememberedWaitEvidence,
+    SessionDescription, SessionMode, SessionPhase, SessionSnapshot, TranscriptFact,
+    TranscriptSignals, UsageWindow,
 };
 use support::{moment, seconds, session_at_index};
 
@@ -1375,4 +1376,88 @@ fn silence_keeps_the_facts_the_read_found() {
     let update = updates(&steps).first().cloned().expect("an update");
     assert_eq!(update.fault, Some(MonitoringFault::UnexplainedSilence));
     assert_eq!(update.facts, [fact]);
+}
+
+/// Which step of a read failed travels with the fault, for the log line; the words are the
+/// system's and the caller's.
+#[test]
+fn which_step_of_a_read_failed_reaches_the_row() {
+    let mut watcher = watcher();
+    watcher.update(vec![working()], start());
+
+    let steps = poll_and_finish(&mut watcher, start(), unreadable);
+
+    let update = updates(&steps).first().cloned().expect("an update");
+    assert_eq!(update.fault, Some(MonitoringFault::TranscriptUnreadable));
+    assert_eq!(
+        update.fault_detail.as_deref(),
+        Some("open: NSCocoaErrorDomain 513")
+    );
+}
+
+/// What catching up is for — the session's name and what the file says about its wait — reaches
+/// the row.
+#[test]
+fn catching_up_hands_the_description_and_the_wait_evidence_to_the_row() {
+    let mut watcher = watcher();
+    let row = restored();
+    watcher.update(vec![row.clone()], start());
+    let read = the_read(
+        &watcher
+            .catch_up(
+                std::slice::from_ref(&row),
+                &BTreeMap::from([(row.id().to_owned(), remembered())]),
+                start(),
+            )
+            .steps,
+    );
+    let description = SessionDescription {
+        title: Some("Survey".to_owned()),
+        project_name: Some("agentwatcher".to_owned()),
+        git_branch: Some("survey-foundation".to_owned()),
+    };
+    let evidence = RememberedWaitEvidence {
+        dialogs: Vec::new(),
+        newest_interruption_at: Some(at(1)),
+        open_codex_questions: BTreeSet::from(["q".to_owned()]),
+    };
+    let job = read.jobs.first().expect("the job");
+
+    let steps = watcher.finish(
+        read.generation,
+        vec![ReadResult {
+            description: Some(description.clone()),
+            wait_evidence: Some(evidence.clone()),
+            ..found(job, 100)
+        }],
+        start(),
+    );
+
+    let update = updates(&steps).first().cloned().expect("an update");
+    assert_eq!(update.description, Some(description));
+    assert_eq!(update.wait_evidence, Some(evidence));
+}
+
+/// A silent session's update says that it is silent and what was read, and nothing else the read
+/// carried: Swift builds it from the facts and the fault alone.
+#[test]
+fn a_silent_sessions_update_carries_only_its_facts_and_the_fault() {
+    let mut watcher = watcher();
+    watcher.update(vec![working()], start());
+    poll_and_finish(&mut watcher, start(), |job| found(job, 100));
+
+    let silence = agent_watch_core::silence::DEFAULT_UNEXPLAINED_AFTER;
+    let steps = poll_and_finish(&mut watcher, start().after(silence), |job| ReadResult {
+        signals: TranscriptSignals {
+            model_name: Some("gpt-5.6-terra".to_owned()),
+            ..TranscriptSignals::default()
+        },
+        fault_detail: Some("read: detail".to_owned()),
+        ..found(job, 200)
+    });
+
+    let update = updates(&steps).first().cloned().expect("an update");
+    assert_eq!(update.fault, Some(MonitoringFault::UnexplainedSilence));
+    assert_eq!(update.signals, TranscriptSignals::default());
+    assert_eq!(update.fault_detail, None);
 }

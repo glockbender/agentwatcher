@@ -810,6 +810,20 @@ pub(super) struct Verdict {
 }
 
 impl Verdict {
+    /// Adds another reading's verdict, each reason once.
+    pub(super) fn merge(&mut self, other: Self) {
+        for (mine, theirs) in [
+            (&mut self.risks, other.risks),
+            (&mut self.forbidden, other.forbidden),
+        ] {
+            for reason in theirs {
+                if !mine.contains(&reason) {
+                    mine.push(reason);
+                }
+            }
+        }
+    }
+
     fn forbid(&mut self, action: &str, branch: &str, kind: Option<String>) {
         let rule = kind.map_or(String::new(), |kind| format!(" by branch rule '{kind}'"));
         self.forbidden
@@ -941,6 +955,14 @@ pub(super) fn check(
     let mut context = Context::default();
     let mut verdict = Verdict::default();
     let mut seen = HashSet::new();
+    // ADR-0033: what a reading cannot follow may hide a push anywhere, so a push word is enough.
+    if parsed.push_words
+        && let Some(reason) = &parsed.unclear
+    {
+        verdict.risks.push(format!(
+            "the hook cannot read this command for certain: {reason}"
+        ));
+    }
     let alone = literal && parsed.total == 1 && parsed.commands.len() == 1;
     for command in parsed.commands {
         if Instant::now() >= deadline {

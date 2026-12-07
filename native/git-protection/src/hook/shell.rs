@@ -2,6 +2,7 @@
 //! Heredoc bodies are code only when their pipeline feeds an interpreter.
 
 use super::commands::{self, Embedded};
+use super::{cmd, powershell};
 use std::mem;
 use std::time::Instant;
 
@@ -23,20 +24,106 @@ pub(super) struct Parsed {
     /// Every simple command in the input, the dropped ones included, so the policy can tell
     /// a lone `git push` from one that shares the input with commands it never sees.
     pub(super) total: usize,
+    /// The first thing a PowerShell or `cmd` reading could not follow for certain, such as a
+    /// program named only when it runs (ADR-0033).
+    pub(super) unclear: Option<String>,
+    /// Whether the input, or a script decoded from it, mentions a push in any spelling the
+    /// readers undo: an unclear input is refused only then.
+    pub(super) push_words: bool,
 }
 
-const DEPTH_LIMIT: usize = 6;
+impl Parsed {
+    pub(super) fn new(text: &str) -> Self {
+        Self {
+            parents: vec![0],
+            commands: Vec::new(),
+            total: 0,
+            unclear: None,
+            push_words: push_words(text),
+        }
+    }
+
+    pub(super) fn unclear(&mut self, reason: &str) {
+        self.unclear.get_or_insert_with(|| reason.to_owned());
+    }
+
+    pub(super) fn child_scope(&mut self, parent: usize) -> usize {
+        self.parents.push(parent);
+        self.parents.len() - 1
+    }
+}
+
+/// Whether the text says `push` once the quotes and escapes of POSIX shells, PowerShell and
+/// `cmd` are taken out, with blanks and the characters that join strings: `pu''sh`, ``pu`sh``,
+/// `pu^sh`, `pu$()sh` and `'pu' + 'sh'` all run `push`. A push spelled from character codes is
+/// not found (ADR-0033).
+pub(super) fn push_words(text: &str) -> bool {
+    text.chars()
+        .filter(|c| {
+            !c.is_whitespace()
+                && !matches!(
+                    c,
+                    '`' | '\''
+                        | '"'
+                        | '^'
+                        | '\\'
+                        | '$'
+                        | '('
+                        | ')'
+                        | '{'
+                        | '}'
+                        | '+'
+                        | ','
+                        | '\u{2018}'
+                        | '\u{2019}'
+                        | '\u{201A}'
+                        | '\u{201B}'
+                        | '\u{201C}'
+                        | '\u{201D}'
+                        | '\u{201E}'
+                )
+        })
+        .flat_map(char::to_lowercase)
+        .collect::<String>()
+        .contains("push")
+}
+
+pub(super) const DEPTH_LIMIT: usize = 6;
+pub(super) const TOO_DEEP: &str = "The shell nesting is too deep to check. Split the command.";
 type Check<T> = Result<T, String>;
 
+#[cfg(test)]
 pub(super) fn parse(text: &str, deadline: Instant) -> Check<Parsed> {
-    let normalized = normalize(text);
-    let mut parsed = Parsed {
-        parents: vec![0],
-        commands: Vec::new(),
-        total: 0,
-    };
-    Parser::new(&normalized, 0, 0, 0, true, &mut parsed, deadline)?.scan(false)?;
+    let mut parsed = Parsed::new(text);
+    read_into(text, &mut parsed, 0, 0, true, deadline)?;
     Ok(parsed)
+}
+
+/// Reads POSIX shell text into `parsed`, its commands in `scope`.
+pub(super) fn read_into(
+    text: &str,
+    parsed: &mut Parsed,
+    scope: usize,
+    depth: usize,
+    exact: bool,
+    deadline: Instant,
+) -> Check<()> {
+    let normalized = normalize(text);
+    Parser::new(&normalized, 0, depth, scope, exact, parsed, deadline)?.scan(false)?;
+    Ok(())
+}
+
+/// One command another reader found, as this module reads its words: the scripts it runs
+/// inside itself are read into `parsed`, and the command is returned when the policy reads it.
+pub(super) fn launched(
+    words: Vec<String>,
+    parsed: &mut Parsed,
+    scope: usize,
+    depth: usize,
+    exact: bool,
+    deadline: Instant,
+) -> Check<Option<Command>> {
+    Parser::new("", 0, depth, scope, exact, parsed, deadline)?.nested_command(words, depth, exact)
 }
 
 fn normalize(text: &str) -> String {
@@ -80,7 +167,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         deadline: Instant,
     ) -> Check<Self> {
         if depth > DEPTH_LIMIT {
-            return Err("The shell nesting is too deep to check. Split the command.".into());
+            return Err(TOO_DEEP.into());
         }
         Ok(Self {
             text,
@@ -103,9 +190,7 @@ impl<'a, 'p> Parser<'a, 'p> {
     }
 
     fn child_scope(&mut self) -> usize {
-        let id = self.parsed.parents.len();
-        self.parsed.parents.push(self.scope);
-        id
+        self.parsed.child_scope(self.scope)
     }
 
     fn nested(&mut self, text: &str, exact: bool) -> Check<()> {
@@ -133,13 +218,42 @@ impl<'a, 'p> Parser<'a, 'p> {
         exact: bool,
     ) -> Check<Option<Command>> {
         if depth > DEPTH_LIMIT {
-            return Err("The shell nesting is too deep to check. Split the command.".into());
+            return Err(TOO_DEEP.into());
         }
         let found = commands::embedded(&words, commands::program);
         let inner = exact && found == commands::embedded(&words, commands::exact);
         for script in found {
             match script {
                 Embedded::Script(text) => self.nested(&text, inner)?,
+                // Another process too, so a folder it changes stays its own.
+                Embedded::PowerShell(Ok(text)) => {
+                    let scope = self.child_scope();
+                    self.parsed.push_words |= push_words(&text);
+                    powershell::read_into(
+                        &text,
+                        self.parsed,
+                        scope,
+                        self.depth + 1,
+                        inner,
+                        self.deadline,
+                    )?;
+                }
+                // The script is not there to read, so it may hold a push (ADR-0033).
+                Embedded::PowerShell(Err(reason)) | Embedded::Cmd(Err(reason)) => {
+                    self.parsed.unclear(reason);
+                    self.parsed.push_words = true;
+                }
+                Embedded::Cmd(Ok(text)) => {
+                    let scope = self.child_scope();
+                    cmd::read_into(
+                        &text,
+                        self.parsed,
+                        scope,
+                        self.depth + 1,
+                        inner,
+                        self.deadline,
+                    )?;
+                }
                 // Its own process, like a script: a `cd` there leaves this shell's folder alone.
                 Embedded::Command(args) => {
                     if let Some(mut command) =
