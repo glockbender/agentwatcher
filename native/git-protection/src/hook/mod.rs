@@ -5,10 +5,11 @@ mod shell;
 
 use crate::levels::BranchTypes;
 use crate::process::{Cancellation, EXPIRED};
-use crate::system::{self, Input, InputFailure};
+use crate::system;
 use serde_json::{Value, json};
-use std::io::Write;
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: &str = "The repository could not be inspected before the hook deadline.";
@@ -81,9 +82,45 @@ fn inspect(
     Ok((!reasons.is_empty()).then(|| reasons.join(" ")))
 }
 
+enum Input {
+    Bytes(Vec<u8>),
+    End,
+    Failed,
+}
+
+/// Reads standard input on a thread of its own, so waiting for it is the same on every system.
+/// A thread still waiting when the hook answers ends with the process.
+fn read_input(pieces: mpsc::SyncSender<Input>) -> Result<(), String> {
+    std::thread::Builder::new()
+        .spawn(move || {
+            let mut input = std::io::stdin();
+            let mut buffer = [0; 8192];
+            loop {
+                let piece = match input.read(&mut buffer) {
+                    Ok(0) => Input::End,
+                    Ok(count) => Input::Bytes(buffer[..count].to_vec()),
+                    Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                    // An input the parent left non-blocking is waited for, not refused.
+                    Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(10));
+                        continue;
+                    }
+                    Err(_) => Input::Failed,
+                };
+                let last = !matches!(piece, Input::Bytes(_));
+                if pieces.send(piece).is_err() || last {
+                    return;
+                }
+            }
+        })
+        .map(drop)
+        .map_err(|_| "The hook could not read the event.".into())
+}
+
 fn read_event(cancel: &Cancellation, deadline: Instant) -> Result<Value, String> {
+    let (sender, pieces) = mpsc::sync_channel(4);
+    read_input(sender)?;
     let mut bytes = Vec::new();
-    let mut buffer = [0; 8192];
     loop {
         cancel.check(deadline).map_err(|reason| {
             if reason == EXPIRED {
@@ -93,17 +130,16 @@ fn read_event(cancel: &Cancellation, deadline: Instant) -> Result<Value, String>
             }
         })?;
         let wait = deadline.saturating_duration_since(Instant::now());
-        match system::read_input(&mut buffer, wait.min(Duration::from_millis(100))) {
-            Ok(Input::Waiting) => {}
-            Ok(Input::End) => break,
-            Ok(Input::Bytes(count)) if bytes.len() + count <= MAX_EVENT_BYTES => {
-                bytes.extend_from_slice(&buffer[..count]);
+        match pieces.recv_timeout(wait.min(Duration::from_millis(100))) {
+            Ok(Input::Bytes(piece)) if bytes.len() + piece.len() <= MAX_EVENT_BYTES => {
+                bytes.extend_from_slice(&piece);
             }
             Ok(Input::Bytes(_)) => return Err("The hook event is too large to inspect.".into()),
-            Err(InputFailure::Timeout) => return Err(TIMEOUT.into()),
-            Err(InputFailure::Unreadable) => {
+            Ok(Input::End) => break,
+            Ok(Input::Failed) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                 return Err("The hook could not read the event.".into());
             }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     }
     serde_json::from_slice(&bytes).map_err(|_| "The hook could not read the event.".into())

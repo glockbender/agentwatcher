@@ -1,6 +1,7 @@
 use crate::system::{Caller, Group};
 use std::io::{ErrorKind, Read};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -69,24 +70,52 @@ pub enum RunError {
     Interrupted(String),
 }
 
-fn drain(pipe: &mut impl Read, output: &mut Vec<u8>) -> Result<bool, String> {
-    let mut buffer = [0; 8192];
-    // Limit each turn so a noisy child cannot delay cancellation indefinitely.
-    for _ in 0..32 {
-        match pipe.read(&mut buffer) {
-            Ok(0) => return Ok(true),
-            Ok(count) => {
-                output.extend_from_slice(&buffer[..count]);
-                if output.len() > MAX_OUTPUT {
-                    return Err("Git produced too much output.".into());
+#[derive(Clone, Copy)]
+enum Stream {
+    Out,
+    Err,
+}
+
+enum Piece {
+    Bytes(Stream, Vec<u8>),
+    Closed(Stream),
+    Failed,
+}
+
+/// Reads one pipe on a thread of its own, so waiting for it is the same on every system.
+/// A process outside the group that keeps the pipe open and silent keeps this thread waiting
+/// after `collect` returns; its next write ends the thread.
+fn pump(
+    mut pipe: impl Read + Send + 'static,
+    stream: Stream,
+    pieces: SyncSender<Piece>,
+) -> Result<(), String> {
+    thread::Builder::new()
+        .spawn(move || {
+            let mut buffer = [0; 8192];
+            loop {
+                let piece = match pipe.read(&mut buffer) {
+                    Ok(0) => Piece::Closed(stream),
+                    Ok(count) => Piece::Bytes(stream, buffer[..count].to_vec()),
+                    Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                    Err(_) => Piece::Failed,
+                };
+                let last = !matches!(piece, Piece::Bytes(..));
+                if pieces.send(piece).is_err() || last {
+                    return;
                 }
             }
-            Err(error) if error.kind() == ErrorKind::WouldBlock => return Ok(false),
-            Err(error) if error.kind() == ErrorKind::Interrupted => {}
-            Err(_) => return Err("Git output could not be read.".into()),
-        }
+        })
+        .map(drop)
+        .map_err(|_| "Git output could not be read.".into())
+}
+
+fn keep(output: &mut Vec<u8>, bytes: &[u8]) -> Result<(), String> {
+    output.extend_from_slice(bytes);
+    if output.len() > MAX_OUTPUT {
+        return Err("Git produced too much output.".into());
     }
-    Ok(false)
+    Ok(())
 }
 
 pub fn run(
@@ -118,24 +147,25 @@ pub fn run(
 }
 
 fn collect(mut child: Group, cancel: &Cancellation, deadline: Instant) -> Result<Output, String> {
-    let mut stdout = child
+    let stdout = child
         .child()
         .stdout
         .take()
         .ok_or("Git stdout is unavailable.")?;
-    let mut stderr = child
+    let stderr = child
         .child()
         .stderr
         .take()
         .ok_or("Git stderr is unavailable.")?;
-    crate::system::prepare_pipes(&stdout, &stderr)?;
+    let (sender, pieces) = mpsc::sync_channel(16);
+    pump(stdout, Stream::Out, sender.clone())?;
+    pump(stderr, Stream::Err, sender)?;
     let mut out = Vec::new();
     let mut err = Vec::new();
+    let (mut out_closed, mut err_closed) = (false, false);
     let mut status = None;
     loop {
         cancel.check(deadline)?;
-        let out_closed = drain(&mut stdout, &mut out)?;
-        let err_closed = drain(&mut stderr, &mut err)?;
         if status.is_none() {
             status = child
                 .child()
@@ -148,25 +178,294 @@ fn collect(mut child: Group, cancel: &Cancellation, deadline: Instant) -> Result
                 stdout: String::from_utf8(out).map_err(|_| "Git returned invalid text.")?,
             });
         }
-        // Wait for output or exit instead of waking 100 times a second during a human prompt.
-        // A short bound also lets us notice parent loss and disconnected clients.
         if out_closed && err_closed {
             // Pipe closure can precede the exit status by one scheduler turn.
             thread::sleep(Duration::from_millis(2));
             continue;
         }
+        // Wait for output or exit instead of waking 100 times a second during a human prompt.
+        // A short bound also lets us notice parent loss and disconnected clients.
         let remaining = deadline.saturating_duration_since(Instant::now());
-        crate::system::wait_for_pipes(
-            (!out_closed).then_some(&stdout),
-            (!err_closed).then_some(&stderr),
-            remaining.min(Duration::from_millis(100)),
-        )?;
+        match pieces.recv_timeout(remaining.min(Duration::from_millis(100))) {
+            Ok(Piece::Bytes(Stream::Out, bytes)) => keep(&mut out, &bytes)?,
+            Ok(Piece::Bytes(Stream::Err, bytes)) => keep(&mut err, &bytes)?,
+            Ok(Piece::Closed(Stream::Out)) => out_closed = true,
+            Ok(Piece::Closed(Stream::Err)) => err_closed = true,
+            Ok(Piece::Failed) | Err(RecvTimeoutError::Disconnected) => {
+                return Err("Git output could not be read.".into());
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+    use std::path::{Path, PathBuf};
+
+    /// Names the part a started copy of this test binary plays; see `helper`.
+    const ROLE: &str = "AGENT_WATCH_GIT_TEST_ROLE";
+
+    /// A command that starts this test binary as a child in the role `role`. The children are
+    /// programs, not shell scripts, so the same cases run on every system.
+    fn helper_command(role: &str) -> Command {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "process::tests::helper",
+                "--nocapture",
+                "--quiet",
+            ])
+            .args(["--test-threads", "1"])
+            .env(ROLE, role);
+        command
+    }
+
+    /// Plays a child when the binary was started by `helper_command`, and passes otherwise.
+    #[test]
+    fn helper() {
+        let Ok(role) = std::env::var(ROLE) else {
+            return;
+        };
+        let (part, argument) = role.split_once(':').unwrap_or((role.as_str(), ""));
+        let mut out = std::io::stdout().lock();
+        match part {
+            "print" => out.write_all(argument.as_bytes()).unwrap(),
+            // Floods its output and stays, so only being stopped ends it.
+            "flood" => {
+                let _lock = announce(Path::new(argument));
+                let chunk = vec![b'x'; 64 * 1024];
+                for _ in 0..40 {
+                    let _ = out.write_all(&chunk);
+                }
+                std::thread::sleep(Duration::from_secs(30));
+            }
+            "invalid" => out.write_all(&[0xff, 0xfe, 0xfd]).unwrap(),
+            "sleep" => {
+                let _lock = announce(Path::new(argument));
+                std::thread::sleep(Duration::from_secs(30));
+            }
+            // Starts a sleeping child of its own that keeps this one's output, then sleeps or
+            // leaves.
+            "parent" | "leaver" => {
+                let folder = Path::new(argument);
+                #[expect(
+                    clippy::zombie_processes,
+                    reason = "the grandchild is left on purpose: the cases check who stops it"
+                )]
+                helper_command(&format!("sleep:{}", folder.join("grandchild").display()))
+                    .stdin(Stdio::null())
+                    .spawn()
+                    .unwrap();
+                // The grandchild runs before this one leaves, however slow the machine.
+                pid(&folder.join("grandchild"));
+                let _lock = announce(&folder.join("child"));
+                if part == "parent" {
+                    std::thread::sleep(Duration::from_secs(30));
+                }
+            }
+            _ => panic!("unknown role {role}"),
+        }
+        out.flush().unwrap();
+        std::process::exit(0);
+    }
+
+    fn folder(label: &str) -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!(
+            "agent-watch-git-{label}-{}-{number}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// Writes `text` to `file` whole: a reader sees nothing or all of it.
+    fn publish(file: &Path, text: &str) {
+        let draft = file.with_extension("draft");
+        std::fs::write(&draft, text).unwrap();
+        std::fs::rename(draft, file).unwrap();
+    }
+
+    fn lock_file(file: &Path) -> PathBuf {
+        file.with_extension("lock")
+    }
+
+    /// Locks `file`'s lock for as long as this process runs, then writes its pid to `file`.
+    /// The system lets the lock go when the process ends, before anyone reaps it: unlike its
+    /// number, the lock tells a stopped process from a running one.
+    fn announce(file: &Path) -> std::fs::File {
+        let lock = std::fs::File::create(lock_file(file)).unwrap();
+        lock.lock().unwrap();
+        publish(file, &std::process::id().to_string());
+        lock
+    }
+
+    /// Whether the process that announced itself in `file` still runs.
+    fn running(file: &Path) -> bool {
+        let lock = std::fs::File::open(lock_file(file)).unwrap();
+        match lock.try_lock() {
+            Ok(()) => false,
+            Err(std::fs::TryLockError::WouldBlock) => true,
+            Err(std::fs::TryLockError::Error(error)) => panic!("{error}"),
+        }
+    }
+
+    fn pid(file: &Path) -> u32 {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(pid) = std::fs::read_to_string(file)
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+            {
+                return pid;
+            }
+            assert!(Instant::now() < deadline, "no pid in {}", file.display());
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn assert_gone(file: &Path) {
+        pid(file);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while running(file) {
+            assert!(Instant::now() < deadline, "{} still runs", file.display());
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn soon() -> Instant {
+        Instant::now() + Duration::from_secs(20)
+    }
+
+    #[cfg_attr(
+        windows,
+        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
+    )]
+    #[test]
+    fn the_output_of_a_finished_child_is_returned() {
+        let output = run(
+            &mut helper_command("print:agent-watch-marker"),
+            &Cancellation::new(),
+            soon(),
+            soon(),
+        )
+        .ok()
+        .unwrap();
+        assert!(output.status.success());
+        assert!(
+            output.stdout.contains("agent-watch-marker"),
+            "{}",
+            output.stdout
+        );
+    }
+
+    #[cfg_attr(
+        windows,
+        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
+    )]
+    #[test]
+    fn too_much_output_stops_the_child() {
+        let folder = folder("flood");
+        let child = folder.join("child");
+        let before = Instant::now();
+        let error = run(
+            &mut helper_command(&format!("flood:{}", child.display())),
+            &Cancellation::new(),
+            soon(),
+            soon(),
+        )
+        .err()
+        .unwrap();
+        assert!(
+            matches!(&error, RunError::Interrupted(reason) if reason == "Git produced too much output.")
+        );
+        assert!(before.elapsed() < Duration::from_secs(15));
+        assert_gone(&child);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[cfg_attr(
+        windows,
+        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
+    )]
+    #[test]
+    fn output_that_is_not_text_is_refused() {
+        let error = run(
+            &mut helper_command("invalid"),
+            &Cancellation::new(),
+            soon(),
+            soon(),
+        )
+        .err()
+        .unwrap();
+        assert!(
+            matches!(&error, RunError::Interrupted(reason) if reason == "Git returned invalid text.")
+        );
+    }
+
+    #[cfg_attr(
+        windows,
+        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
+    )]
+    #[test]
+    fn cancelling_stops_the_child_and_everything_it_started() {
+        let folder = folder("cancel");
+        let cancel = Cancellation::new();
+        let watcher = cancel.clone();
+        let (child, grandchild) = (folder.join("child"), folder.join("grandchild"));
+        let started = {
+            let (child, grandchild) = (child.clone(), grandchild.clone());
+            thread::spawn(move || {
+                pid(&child);
+                pid(&grandchild);
+                watcher.cancel();
+            })
+        };
+        let before = Instant::now();
+        let error = run(
+            &mut helper_command(&format!("parent:{}", folder.display())),
+            &cancel,
+            soon(),
+            soon(),
+        )
+        .err()
+        .unwrap();
+        started.join().unwrap();
+        assert!(
+            matches!(&error, RunError::Interrupted(reason) if reason == "The request was cancelled.")
+        );
+        assert!(before.elapsed() < Duration::from_secs(15));
+        assert_gone(&child);
+        assert_gone(&grandchild);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[cfg_attr(
+        windows,
+        ignore = "step 1.2 of docs/windows-plan.md starts processes on Windows"
+    )]
+    #[test]
+    fn a_descendant_that_keeps_the_output_open_is_stopped_at_the_deadline() {
+        let folder = folder("deadline");
+        let before = Instant::now();
+        let error = run(
+            &mut helper_command(&format!("leaver:{}", folder.display())),
+            &Cancellation::new(),
+            Instant::now() + Duration::from_secs(3),
+            soon(),
+        )
+        .err()
+        .unwrap();
+        assert!(matches!(&error, RunError::Interrupted(reason) if reason == EXPIRED));
+        assert!(before.elapsed() < Duration::from_secs(15));
+        assert_gone(&folder.join("grandchild"));
+        let _ = std::fs::remove_dir_all(folder);
+    }
 
     #[test]
     fn cancelled_or_expired_calls_never_start_a_process() {

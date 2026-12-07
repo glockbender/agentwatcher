@@ -1,8 +1,8 @@
 use crate::domain::Arguments;
 use crate::process::Cancellation;
-use crate::system::{self, Interrupts, Written};
+use crate::system::Interrupts;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{
     Arc,
@@ -130,8 +130,47 @@ enum Phase {
     Ready,
 }
 
+/// One answer for the client and where to say whether it went out.
+type Frame = (Vec<u8>, SyncSender<bool>);
+
+/// Writes answers on a thread of its own, so a client that stops reading cannot hold the server.
+/// A thread still waiting when the server stops ends with the process.
+fn write_output(frames: Receiver<Frame>) -> Result<(), String> {
+    // A copy of the output, not `stdout()`: std reports a write to a closed output as done.
+    let mut output = crate::system::output().map_err(|_| "MCP output could not be configured.")?;
+    thread::Builder::new()
+        .spawn(move || {
+            for (frame, done) in frames {
+                let written = write_frame(&mut output, &frame).is_ok();
+                let _ = done.send(written);
+                if !written {
+                    return;
+                }
+            }
+        })
+        .map(drop)
+        .map_err(|_| "MCP output could not be configured.".into())
+}
+
+/// Writes all of `frame`; an output the client left non-blocking is waited for while full.
+fn write_frame(output: &mut impl Write, mut frame: &[u8]) -> std::io::Result<()> {
+    while !frame.is_empty() {
+        match output.write(frame) {
+            Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
+            Ok(count) => frame = &frame[count..],
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    output.flush()
+}
+
 struct Server {
     sender: SyncSender<Event>,
+    output: SyncSender<Frame>,
     phase: Phase,
     forms: bool,
     titled_choices: bool,
@@ -152,19 +191,26 @@ impl Server {
         let mut frame = serde_json::to_vec(&value).map_err(|_| "Invalid server response.")?;
         frame.push(b'\n');
         let deadline = Instant::now() + Duration::from_secs(1);
-        let mut remaining = frame.as_slice();
-        while !remaining.is_empty() {
+        // A server that is stopping writes nothing more, not even an answer it already has.
+        if self.shutdown.load(Ordering::Acquire) {
+            return Err("The client stopped reading responses.".into());
+        }
+        let (done, written) = mpsc::sync_channel(1);
+        self.output
+            .send((frame, done))
+            .map_err(|_| "The client disconnected.")?;
+        loop {
             if self.shutdown.load(Ordering::Acquire) || Instant::now() >= deadline {
                 return Err("The client stopped reading responses.".into());
             }
-            match system::write_output(remaining) {
-                Written::Bytes(count) => remaining = &remaining[count..],
-                Written::Again => {}
-                Written::Later => thread::sleep(Duration::from_millis(10)),
-                Written::Closed => return Err("The client disconnected.".into()),
+            match written.recv_timeout(Duration::from_millis(10)) {
+                Ok(true) => return Ok(()),
+                Ok(false) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("The client disconnected.".into());
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
         }
-        Ok(())
     }
 
     fn error(&self, id: &Value, code: i32, message: &str) -> Result<(), String> {
@@ -287,7 +333,8 @@ impl Server {
 }
 
 pub fn run(mcp_forms: bool) -> Result<(), String> {
-    system::output_without_waiting()?;
+    let (output, frames) = mpsc::sync_channel(1);
+    write_output(frames)?;
     let shutdown = Arc::new(AtomicBool::new(false));
     let (sender, events) = mpsc::sync_channel(16);
     let signal_sender = sender.clone();
@@ -298,9 +345,12 @@ pub fn run(mcp_forms: bool) -> Result<(), String> {
     })?;
     let input_sender = sender.clone();
     let input_shutdown = shutdown.clone();
-    thread::spawn(move || input(&input_sender, &input_shutdown));
+    thread::Builder::new()
+        .spawn(move || input(&input_sender, &input_shutdown))
+        .map_err(|_| "MCP input could not be read.")?;
     let mut server = Server {
         sender,
+        output,
         phase: Phase::New,
         forms: false,
         titled_choices: false,

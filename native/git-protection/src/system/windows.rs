@@ -1,10 +1,6 @@
 //! Not written yet: every call refuses, so on Windows the hook denies and no push starts.
 
-#[cfg(feature = "mcp-fixture")]
-use super::Written;
-use super::{Input, InputFailure};
-use std::process::{Child, ChildStderr, ChildStdout, Command};
-use std::time::Duration;
+use std::process::{Child, Command};
 
 const UNWRITTEN: &str = "Windows is not supported yet; nothing was run.";
 
@@ -50,37 +46,6 @@ impl Group {
     }
 }
 
-/// Lets the output of a started command be read without blocking.
-pub fn prepare_pipes(_stdout: &ChildStdout, _stderr: &ChildStderr) -> Result<(), String> {
-    Err(UNWRITTEN.into())
-}
-
-/// Waits until one of the open pipes has output or is closed, or the timeout passes.
-pub fn wait_for_pipes(
-    _stdout: Option<&ChildStdout>,
-    _stderr: Option<&ChildStderr>,
-    _timeout: Duration,
-) -> Result<(), String> {
-    Err(UNWRITTEN.into())
-}
-
-/// Waits up to `timeout` for the hook event on standard input and reads what has come.
-pub fn read_input(_buffer: &mut [u8], _timeout: Duration) -> Result<Input, InputFailure> {
-    Err(InputFailure::Unreadable)
-}
-
-/// Makes writes to standard output return instead of waiting for a slow reader.
-#[cfg(feature = "mcp-fixture")]
-pub fn output_without_waiting() -> Result<(), String> {
-    Err(UNWRITTEN.into())
-}
-
-/// Writes what the reader takes now of `bytes` to standard output.
-#[cfg(feature = "mcp-fixture")]
-pub fn write_output(_bytes: &[u8]) -> Written {
-    Written::Closed
-}
-
 /// Calls `notify` on every request to stop this process until it answers `false`.
 #[cfg(feature = "mcp-fixture")]
 pub struct Interrupts;
@@ -96,4 +61,15 @@ impl Interrupts {
         reason = "step 1.2 of docs/windows-plan.md writes the Windows half"
     )]
     pub fn close(&self) {}
+}
+
+/// A copy of this process's standard output that fails when there is none.
+#[cfg(feature = "mcp-fixture")]
+pub fn output() -> std::io::Result<std::fs::File> {
+    use std::fs::File;
+    use std::os::windows::io::AsHandle;
+    std::io::stdout()
+        .as_handle()
+        .try_clone_to_owned()
+        .map(File::from)
 }
