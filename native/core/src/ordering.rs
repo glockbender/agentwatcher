@@ -153,13 +153,13 @@ impl SessionOrdering {
             SessionOrder::Attention => {
                 let groups: Vec<&'static str> = SessionAttention::ALL
                     .into_iter()
-                    .map(attention_name)
+                    .map(SessionAttention::name)
                     .collect();
                 self.grouped(
                     sessions,
                     &groups,
                     now,
-                    |snapshot, _| attention_name(snapshot.attention()),
+                    |snapshot, _| snapshot.attention().name(),
                     likely_joined_attention,
                 )
             }
@@ -284,18 +284,6 @@ impl SessionOrdering {
             );
             self.next_sequence += 1;
         }
-    }
-}
-
-/// The word an attention group is remembered by. `closed` is deliberately the word
-/// `SessionBlock::Closed` uses.
-const fn attention_name(attention: SessionAttention) -> &'static str {
-    match attention {
-        SessionAttention::NeedsPerson => "needsPerson",
-        SessionAttention::Working => "working",
-        SessionAttention::Done => "done",
-        SessionAttention::Quiet => "quiet",
-        SessionAttention::Closed => "closed",
     }
 }
 

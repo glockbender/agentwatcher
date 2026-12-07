@@ -92,8 +92,9 @@ impl SessionPhase {
     }
 }
 
-listed! {
-    /// Whether a session wants the person, and if not, why not.
+spelled! {
+    /// Whether a session wants the person, and if not, why not. Spelled as the Swift app spells
+    /// it — in the settings file's lists of states and in the order book's groups.
     ///
     /// Four answers plus an end, deliberately coarser than `SessionPhase`: planning and executing
     /// are a real difference in a row and no difference at all to somebody deciding whether to
@@ -101,15 +102,15 @@ listed! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum SessionAttention {
         /// Nothing moves here until a person answers, or at least looks.
-        NeedsPerson,
+        NeedsPerson = "needsPerson",
         /// Work is under way, with nothing to do but wait.
-        Working,
+        Working = "working",
         /// The turn ended and the work is done.
-        Done,
+        Done = "done",
         /// Alive, with nothing to act on.
-        Quiet,
+        Quiet = "quiet",
         /// Over. Counted nowhere — see ADR-0002.
-        Closed,
+        Closed = "closed",
     }
 }
 
