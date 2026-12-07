@@ -584,5 +584,25 @@
 | 10.0.22621 | - **Отслеживание разрыва записью нуля байт.** Запись пустого куска на Windows сообщает о разрыве, но меняет канал, который читает агент. | [0031-git-protection-runs-on-every-system-behind-one-module.md, «Отклонено»](adr/0031-git-protection-runs-on-every-system-behind-one-module.md#отклонено) |
 | 10.0.22621 | Снимок всех потоков системы стоит около 32 мс на запуск Git при 5352 потоках: заметно рядом со сроком обработчика в 6 с, но не опасно. | [0031-git-protection-runs-on-every-system-behind-one-module.md, «Отклонено»](adr/0031-git-protection-runs-on-every-system-behind-one-module.md#отклонено) |
 | 10.0.22621 | Вопрос о канале задаёт отдельный поток, потому что на Windows он ждёт, пока другой писатель того же вывода стоит на полном канале: больше 3 с. | [0031-git-protection-runs-on-every-system-behind-one-module.md, «Что делает каждая система»](adr/0031-git-protection-runs-on-every-system-behind-one-module.md#что-делает-каждая-система) |
+| 10.0.22621 | - **Slint с femtovg.** Рендерер по умолчанию: виджет тот же, а памяти в 4–14 раз больше. | [0032-the-windows-shell-is-written-with-slint.md, «Отклонено»](adr/0032-the-windows-shell-is-written-with-slint.md#отклонено) |
+| 10.0.22621 | По трём из четырёх мерок варианты сошлись: | [0032-the-windows-shell-is-written-with-slint.md, «Почему»](adr/0032-the-windows-shell-is-written-with-slint.md#почему) |
+| 10.0.22621 | - **Файл и сборка.** Исполняемый файл 10,5 МБ вместо 179 КБ; 555 пакетов в замке вместо 15; чистая сборка выпуска 2 мин 08 с вместо 18 с, папка сборки 1,6 ГБ. | [0032-the-windows-shell-is-written-with-slint.md, «Чем за это платим»](adr/0032-the-windows-shell-is-written-with-slint.md#чем-за-это-платим) |
 | 10.0.22621 | Windows PowerShell 5.1 теряет двойную кавычку внутри аргумента программы и склеивает его со следующим: `'a"b' 'x y'` приходит программе как `ab x` и `y`. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
+| 10.0.22621 | Запуск, медиана 15 запусков после одного прогревочного | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Между прогонами медиана гуляет на 30 мс: в прошлом прогоне у Win32 было 155 мс. | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Папка сборки после неё | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Процессор за 30 с покоя | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Рабочий набор с открытой страницей настроек | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Рабочий набор через 10 с покоя | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Размер исполняемого файла | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Частная память с открытой страницей настроек | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Частная память через 10 с покоя | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Чистая сборка выпуска | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
+| 10.0.22621 | Focus и Settings проходят во всех трёх сборках: окно скрипта остаётся на переднем плане после показа виджета, щелчка по строке, перетаскивания на (−120, 80) и повторного показа из значка; щелчок отмечает строку; страница настроек меняет… | [windows-shell-probe.md, «Проверка»](windows-shell-probe.md#проверка) |
+| 10.0.22621 | - **Direct2D с устройством Direct3D занимает памяти вдвое больше всего виджета.** Первая сборка Win32 рисовала через цель по умолчанию: рабочий набор 39,7 МБ, частная память 53,9 МБ, запуск 394 мс. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
+| 10.0.22621 | - **В покое процессор не занят ни в одном варианте**: за 30 секунд — ни одной миллисекунды. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
+| 10.0.22621 | - **Значок, только что добавленный в Windows 11, может оказаться в скрытой части области уведомлений.** `Shell_NotifyIconGetRect` для него вернул ошибку. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
+| 10.0.22621 | - **Поле Slint не выделило текст по `Ctrl+A`, присланному через `keybd_event`**. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
+| 10.0.22621 | Без подкласса щелчок по виджету уводил фокус. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
+| 10.0.22621 | Программный рендерер на Windows сохраняет попиксельную прозрачность, и виджет выглядит так же. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
 | 10.0.22621 | The question can block for as long as another writer of the same output waits on a full pipe (measured on Windows 10.0.22621), and an answer that does not come counts as a reader that is gone. | `native/git-protection/src/system/windows.rs` |

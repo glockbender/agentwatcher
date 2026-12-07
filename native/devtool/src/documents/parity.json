@@ -16,6 +16,8 @@
   ["status_problems", [{"docs/adr/0003-x.md": "# X\n\nText.\n\nText."}], ["docs/adr/0003-x.md:3: the third line is the status: **Статус:** принято YYYY-MM-DD."]],
   ["status_problems", [{"docs/adr/0003-x.md": "# X\n\n**Статус:** действует.\n\nText."}], ["docs/adr/0003-x.md:3: the third line is the status: **Статус:** принято YYYY-MM-DD."]],
   ["status_problems", [{"docs/adr/0003-x.md": "# X\n\n**Статус:** принято 2026-09-15.\n\nText."}], []],
+  ["status_problems", [{"docs/adr/0003-x.md": "# X\n\n**Статус:** предложено 2026-12-07.\n\nText."}], []],
+  ["status_problems", [{"docs/adr/0003-x.md": "# X\n\n**Статус:** предложено.\n\nText."}], ["docs/adr/0003-x.md:3: the third line is the status: **Статус:** принято YYYY-MM-DD."]],
   ["status_problems", [{"docs/adr/0003-x.md": "# X\n\n**Статус:** заменено [ADR-0016](0016-every-setting.md).\n\nText."}], []],
   ["status_problems", [{"docs/adr/0003-x.md": "# X\n\n**Статус:** частично заменено [ADR-0016](0016-every-setting.md) — что именно.\n\nText."}], []],
   ["problems", ["# Troubleshooting\n\n## Something looks wrong\n\n**Why:** a reason.\n\n**What to do:** a step.\n\n**Checked on:** Claude Code 2.1.284.\n", "See [Troubleshooting](TROUBLESHOOTING.md)."], []],

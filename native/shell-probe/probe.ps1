@@ -312,24 +312,43 @@ if ($Do -contains 'Capture') {
     $backdrop.Close()
     Stop-Probe $p
 
+    # The rounded corners of Windows 11 frames let a few pixels of what is behind through: a
+    # plain white sheet goes under the settings page and the menu.
+    function Show-Sheet([Drawing.Rectangle] $bounds) {
+        $sheet = New-Object Windows.Forms.Form
+        $sheet.FormBorderStyle = 'None'; $sheet.ShowInTaskbar = $false; $sheet.BackColor = 'White'
+        $sheet.StartPosition = 'Manual'; $sheet.Bounds = $bounds
+        $sheet.Show(); [Windows.Forms.Application]::DoEvents()
+        $sheet
+    }
+
     $p = Start-Process $exePath -ArgumentList '--settings' -PassThru
     $settings = Wait-Window $settingsTitle
+    Start-Sleep -Milliseconds 300
+    $f = [Probe]::Frame($settings)
+    $sheet = Show-Sheet (New-Object Drawing.Rectangle ($f.Left - 20), ($f.Top - 20), ($f.Right - $f.Left + 40), ($f.Bottom - $f.Top + 40))
     [Probe]::Front($settings) | Out-Null
     Start-Sleep -Milliseconds 800
     Save-Region ([Probe]::Frame($settings)) (Join-Path $Out 'settings.png')
+    $sheet.Close()
     Stop-Probe $p
 
     $p = Start-Process $exePath -PassThru
     Wait-Window $widgetTitle | Out-Null
     Start-Sleep -Milliseconds 500
     # Both variants open the menu at the cursor. The middle of the screen keeps notification
-    # toasts, which live in the corner by the icon, out of the picture.
+    # toasts, which live in the corner by the icon, out of the picture. The sheet goes up first:
+    # a window shown after the menu would close it.
     $work = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    [Probe]::SetCursorPos($work.Left + $work.Width / 2, $work.Top + $work.Height / 2) | Out-Null
+    $cx = $work.Left + [int]($work.Width / 2); $cy = $work.Top + [int]($work.Height / 2)
+    $sheet = Show-Sheet (New-Object Drawing.Rectangle ($cx - 420), ($cy - 420), 840, 840)
+    Start-Sleep -Milliseconds 300
+    [Probe]::SetCursorPos($cx, $cy) | Out-Null
     Send-IconEvent $p Right
     $menu = Wait-Window $null '#32768'
     Start-Sleep -Milliseconds 500
     Save-Region ([Probe]::Frame($menu)) (Join-Path $Out 'menu.png')
+    $sheet.Close()
     Stop-Probe $p
 }
 

@@ -102,6 +102,10 @@ the tests of all five.
 - `devtool` — everything behind `scripts/devtool`: the gates, `task setup`, builds, releases, the
   document checks.
 
+`native/shell-probe/` is not one of them: it holds the two packages of probe 5.1, `win32` and
+`slint`, each with its own `Cargo.lock`. They build on Windows only and stay out of the gates and
+`task test`; `docs/windows-shell-probe.md` says how to build and check them.
+
 `core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
 documents and measures sentences. The rest of `devtool` is Unix only: on Windows such a command
 answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
