@@ -140,6 +140,36 @@ final class GitHookProfileFixtureTests: XCTestCase {
         }
     }
 
+    /// What the installer's writer makes of what the profiles above do not hold: keys that differ
+    /// in case or hold digits, numbers of every size, and control characters in strings. A profile
+    /// is a person's file, so any of these can be in it.
+    private static let writerProbe = #"""
+        {"b":1,"B":2,"a":3,"A":4,"a10":5,"a2":6,"_x":7,"1":8,"é":9,"e":10,"Z":11,"ä":12,
+         "numbers":[1.0, 0.5, 100.25, 1e16, 1e17, 1e20, 1e-5, 1e-7, 3e300, -0.0, 12345678901234567, 123456789012345678901, -42, 2.5e-308, true, false, null],
+         "strings":["\u0001\b\f\t\r\n", "\u007f", "  ", "😀", "\u0000x", "a\"b\\c/d"]}
+
+        """#
+
+    func testTheWriterFormOfKeysNumbersAndStrings() throws {
+        let folder = Self.fixtures.appendingPathComponent("writer")
+        let beforeURL = folder.appendingPathComponent("probe.before.json")
+        let afterURL = folder.appendingPathComponent("probe.after.json")
+        let before = Data(Self.writerProbe.utf8)
+        // The installer's own two calls, as `GitHookInstaller.apply` makes them.
+        let after = try JSONSerialization.data(
+            withJSONObject: JSONSerialization.jsonObject(with: before),
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try before.write(to: beforeURL)
+            try after.write(to: afterURL)
+        } else {
+            XCTAssertEqual(try Data(contentsOf: beforeURL), before, "the recorded input")
+            XCTAssertEqual(
+                String(decoding: after, as: UTF8.self), String(decoding: try Data(contentsOf: afterURL), as: UTF8.self))
+        }
+    }
+
     /// Our group as the installer writes it, followed by a person's own `Bash` group.
     private func removeBefore(source: AgentSource, installer: GitHookInstaller) throws -> Data {
         let profile = root.appendingPathComponent("\(source.rawValue)-remove-seed")
