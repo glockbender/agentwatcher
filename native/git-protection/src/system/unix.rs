@@ -20,6 +20,12 @@ pub fn canonical(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> 
     std::fs::canonicalize(path)
 }
 
+/// The form a repository path takes as a key of the rules table: as written, since the app
+/// writes the key with the same resolution this side reads it with.
+pub fn repository_key(path: &str) -> String {
+    path.to_owned()
+}
+
 /// Whether the hook can read the commands agents run on this system.
 #[expect(
     clippy::unnecessary_wraps,

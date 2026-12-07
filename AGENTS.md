@@ -93,17 +93,25 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 
 ## Rust packages
 
-`native/` holds five packages and no workspace: each has its own `Cargo.lock` and is built with
+`native/` holds six packages and no workspace: each has its own `Cargo.lock` and is built with
 `rustup run 1.98.1 cargo … --locked --manifest-path native/<package>/Cargo.toml`. `task test` runs
-the tests of all five.
+the tests of all six.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
 - `sender` — the hook sender over `core`. Not in the app yet.
+- `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.
 - `devtool` — everything behind `scripts/devtool`: the gates, `task setup`, builds, releases, the
   document checks.
+
+`native/shell-probe/` is not one of them: it holds the two packages of probe 5.1, `win32` and
+`slint`, each with its own `Cargo.lock`; `docs/windows-shell-probe.md` says how to build and check
+them. `task test`, `task lint-rust` and the Windows job of `.github/workflows/verify.yml` name
+their packages one by one, and the probe is in none of them on purpose: it is not shipped, it
+builds on Windows only, and its Slint package alone pulls 241 crates and a 1.4 GB build. Format
+it by hand when you change it.
 
 `core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
 documents and measures sentences. The rest of `devtool` is Unix only: on Windows such a command
@@ -127,8 +135,8 @@ invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Un
   listed in the plan with the reason.
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
-- **`task lint-rust` checks the formatting of all five packages and runs Clippy on `core` and
-  `sender`.** It is part of `task lint`, so both gates run it. Format with
+- **`task lint-rust` checks the formatting of all six packages and runs Clippy on `core`,
+  `sender` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
   `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation

@@ -167,6 +167,6 @@ Swift: манифест и `hooks.json` плагина Claude и `hooks.json` Co
 - Целое больше 18446744073709551615 Rust читает как double и теряет цифры. Как его читает
   `JSONSerialization`, не замерено.
 
-Не решено: команда хука на Windows (шаг 1.4 плана переноса на Windows) и где на Windows лежит файл
-правил веток `git-branch-types.json`. Защита Git ищет его в `Library/Application Support`, а
-папку приложения на Windows выбирает этап 5.
+Не решена команда хука на Windows (шаг 1.7 плана переноса на Windows). Файл правил веток на
+Windows лежит в `AppData\Roaming\AgentWatch` учётной записи ([защита Git](git-protection.md)); туда
+же его пишет приложение этапа 5.

@@ -44,6 +44,23 @@ fn settings_path() -> Option<PathBuf> {
         return Some(support.join(folder).join(TABLE_FILE));
     }
 
+    // The same split as on macOS: a packaged helper asks the system for the account's folder,
+    // and only a debug build reads the scratch folder from the environment.
+    #[cfg(windows)]
+    if let Some((folder, configuration)) =
+        option_env!("AGENT_WATCH_GIT_BUNDLE_POLICY").and_then(|value| value.split_once('/'))
+    {
+        let support = if let Some(path) = (configuration == "debug")
+            .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))
+            .flatten()
+        {
+            PathBuf::from(path)
+        } else {
+            crate::system::account_data_folder()?
+        };
+        return Some(support.join(folder).join(TABLE_FILE));
+    }
+
     std::env::var_os("HOME")
         .filter(|home| !home.is_empty())
         .map(|home| {
@@ -291,6 +308,20 @@ impl BranchTypes {
                 .any(|rules| !rules.for_operation(Operation::Push).is_empty())
     }
 
+    /// The rules written for this repository: under its exact path, or else under the first key,
+    /// in key order, that the system reads as the same folder.
+    fn repository(&self, path: &str) -> Option<&OperationRules> {
+        if let Some(rules) = self.repositories.get(path) {
+            return Some(rules);
+        }
+        let wanted = crate::system::repository_key(path);
+        let mut keys: Vec<&String> = self.repositories.keys().collect();
+        keys.sort();
+        keys.into_iter()
+            .find(|key| crate::system::repository_key(key) == wanted)
+            .and_then(|key| self.repositories.get(key))
+    }
+
     pub fn rules(&self, operation: Operation, repository: Option<&str>) -> BranchRules<'_> {
         let default = self
             .defaults
@@ -299,7 +330,7 @@ impl BranchTypes {
         BranchRules {
             global: self.global.for_operation(operation),
             local: repository
-                .and_then(|key| self.repositories.get(key))
+                .and_then(|path| self.repository(path))
                 .map_or(&[], |rules| rules.for_operation(operation)),
             default: default.unwrap_or(operation.default_level()),
             protected: self
@@ -418,6 +449,46 @@ mod tests {
         assert_eq!(chosen(&types, "agent/kept", false, repo).0, Level::Name);
         assert_eq!(chosen(&types, "agent/kept", true, repo).0, Level::Forbid);
         assert_eq!(chosen(&types, "agent/kept", true, None).0, Level::None);
+    }
+
+    /// Windows reads one folder under several spellings, and the rule written for it must hold
+    /// under any of them; elsewhere the key is the exact path.
+    #[test]
+    fn a_repository_rule_is_found_under_the_spelling_the_system_reads() {
+        let table = |key: &str| {
+            BranchTypes::parse(&format!(
+                r#"{{"version":2,"enabled":true,"global":{{"forcePush":[],"delete":[]}},
+                    "repositories":{{{}:{{"forcePush":[{{"name":"Kept","patterns":["x"],"level":"forbid"}}],"delete":[]}}}}}}"#,
+                serde_json::to_string(key).unwrap()
+            ))
+            .unwrap()
+        };
+        let level = |types: &BranchTypes, repo: &str| {
+            types
+                .rules(Operation::ForcePush, Some(repo))
+                .selected("x", false)
+                .0
+        };
+        let exact = table("/work/repo/.git");
+        assert_eq!(level(&exact, "/work/repo/.git"), Level::Forbid);
+        assert_eq!(level(&exact, "/work/other/.git"), Level::Name);
+        let spelled = table(r"c:/Work/Repo/.git/");
+        let found = if cfg!(windows) {
+            Level::Forbid
+        } else {
+            Level::Name
+        };
+        assert_eq!(level(&spelled, r"C:\work\repo\.git"), found);
+        assert_eq!(level(&spelled, r"\\?\C:\WORK\REPO\.git"), found);
+        assert_eq!(level(&spelled, r"C:\work\repo2\.git"), Level::Name);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_account_folder_is_the_roaming_application_data() {
+        let folder = crate::system::account_data_folder().unwrap();
+        assert!(folder.is_absolute(), "{}", folder.display());
+        assert!(folder.ends_with(r"AppData\Roaming"), "{}", folder.display());
     }
 
     #[test]

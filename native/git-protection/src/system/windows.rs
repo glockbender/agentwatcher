@@ -77,8 +77,56 @@ fn plain(verbatim: &str) -> Option<&str> {
     (!changed).then_some(rest)
 }
 
-/// Whether the hook can read the commands agents run on this system: not on Windows until
-/// step 1.4 of `docs/windows-plan.md`, which teaches it `git.exe`, PowerShell and `cmd`.
+/// The form a repository path takes as a key of the rules table. Windows reads `C:\Work`,
+/// `c:/work/` and `\\?\C:\Work` as one folder, so the key ignores letter case, the slash, a
+/// trailing separator and the verbatim prefix; a rule written under another spelling still holds.
+pub fn repository_key(path: &str) -> String {
+    let path = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(path)
+        .replace('/', "\\");
+    path.trim_end_matches('\\').to_lowercase()
+}
+
+/// The account's roaming application data folder, as the shell names it. Asked of the system,
+/// not read from `APPDATA`: the agent that runs the executor chooses its environment.
+pub fn account_data_folder() -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{
+        FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+    };
+
+    let mut raw: windows_sys::core::PWSTR = std::ptr::null_mut();
+    // SAFETY: the folder identifier is a static GUID, the token is null for the current user,
+    // and `raw` is a valid place for the returned pointer.
+    let status = unsafe {
+        SHGetKnownFolderPath(
+            std::ptr::from_ref(&FOLDERID_RoamingAppData),
+            KF_FLAG_DEFAULT as u32,
+            std::ptr::null_mut(),
+            std::ptr::from_mut(&mut raw),
+        )
+    };
+    let path = (status == 0 && !raw.is_null()).then(|| {
+        let mut length = 0;
+        // SAFETY: on success `raw` is a NUL-terminated wide string the call allocated; every
+        // index read is at or before its terminator.
+        while unsafe { *raw.add(length) } != 0 {
+            length += 1;
+        }
+        // SAFETY: `length` characters starting at `raw` were just read one by one.
+        let wide = unsafe { std::slice::from_raw_parts(raw, length) };
+        std::path::PathBuf::from(std::ffi::OsString::from_wide(wide))
+    });
+    // SAFETY: the string is freed once, with the allocator the call documents; null is allowed.
+    unsafe { CoTaskMemFree(raw.cast()) };
+    path.filter(|path| path.is_absolute())
+}
+
+/// Whether the hook can read the commands agents run on this system. Not on Windows yet: the
+/// commands are read (step 1.4 of `docs/windows-plan.md`), but the refusal's advice is not yet
+/// written for the agents' shells, and what the clients send is not yet taken from them (1.7).
 pub fn hook_reads_commands() -> Result<(), String> {
     Err("Git protection does not read Windows commands yet; run the push from a terminal.".into())
 }
