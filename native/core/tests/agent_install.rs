@@ -860,7 +860,7 @@ fn a_configuration_is_written_as_the_swift_app_writes_it() {
 
 #[test]
 fn a_backup_is_named_by_its_second_in_utc_and_its_attempt() {
-    let moment = Moment::from_unix_nanoseconds(1_796_610_449_999_999_999);
+    let moment = Moment::from_unix_nanoseconds(1_796_610_449_900_000_000);
     assert_eq!(
         backup_name("hooks.json", moment, 1).as_deref(),
         Some("hooks.json.agentwatch-backup-2026-12-07T02-27-29Z")
@@ -869,6 +869,29 @@ fn a_backup_is_named_by_its_second_in_utc_and_its_attempt() {
         backup_name("hooks.json", moment, 2).as_deref(),
         Some("hooks.json.agentwatch-backup-2026-12-07T02-27-29Z-2")
     );
+    // What `ISO8601DateFormatter` wrote for these moments on a Mac: the nearest millisecond, a
+    // tie going up, and then the second it falls in.
+    let base = 1_796_610_449_000_000_000;
+    for (nanoseconds, stamp) in [
+        (base + 499_400_000, "2026-12-07T02-27-29Z"),
+        (base + 499_500_000, "2026-12-07T02-27-29Z"),
+        (base + 999_400_000, "2026-12-07T02-27-29Z"),
+        (base + 999_500_000, "2026-12-07T02-27-30Z"),
+        (base + 999_600_000, "2026-12-07T02-27-30Z"),
+        (base + 999_999_999, "2026-12-07T02-27-30Z"),
+        (-400_000, "1970-01-01T00-00-00Z"),
+        (-500_000, "1970-01-01T00-00-00Z"),
+        (-600_000, "1969-12-31T23-59-59Z"),
+        (-499_500_000, "1969-12-31T23-59-59Z"),
+        (-999_500_000, "1969-12-31T23-59-59Z"),
+        (-1_000_400_000, "1969-12-31T23-59-59Z"),
+    ] {
+        assert_eq!(
+            backup_name("f", Moment::from_unix_nanoseconds(nanoseconds), 1),
+            Some(format!("f.agentwatch-backup-{stamp}")),
+            "{nanoseconds}"
+        );
+    }
     for (seconds, stamp) in [
         (0, "1970-01-01T00-00-00Z"),
         (-1, "1969-12-31T23-59-59Z"),

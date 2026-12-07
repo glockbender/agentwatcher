@@ -544,10 +544,16 @@ pub fn backup_name(file_name: &str, at: Moment, attempt: u32) -> Option<String> 
     })
 }
 
-/// `2026-12-07T02-37-29Z`: the whole second a moment falls in.
+/// `2026-12-07T02-27-29Z`: the moment rounded to the nearest millisecond, a tie going up, and
+/// then the whole second that falls in — which is what `ISO8601DateFormatter` writes, so
+/// `…29.9995` is already `…30`.
 fn utc_stamp(at: Moment) -> Option<String> {
     const DAY: i64 = 86_400;
-    let seconds = at.unix_nanoseconds().div_euclid(1_000_000_000);
+    let milliseconds = at
+        .unix_nanoseconds()
+        .saturating_add(500_000)
+        .div_euclid(1_000_000);
+    let seconds = milliseconds.div_euclid(1000);
     let (days, second_of_day) = (seconds.div_euclid(DAY), seconds.rem_euclid(DAY));
     let (year, month, day) = civil_from_days(days);
     (0..=9999).contains(&year).then(|| {
