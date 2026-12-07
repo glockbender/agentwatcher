@@ -645,7 +645,7 @@ impl<'a> Push<'a> {
                     }
                 } else if protected(destination) {
                     verdict.risks.push("push targets main/master".into());
-                } else if matches!(destination, "HEAD" | "@")
+                } else if names_current_branch(destination)
                     || destination.contains("$(")
                     || destination.contains('`')
                 {
@@ -758,6 +758,13 @@ fn deleted(
     )
 }
 
+/// Whether a push destination is the current branch: `@`, or `HEAD` in any case. Git looks
+/// `head` up as a file in the repository folder, which macOS finds whatever its case:
+/// `git push origin head` in Git 2.54.0 pushes the current branch (measured on macOS 27.2).
+fn names_current_branch(destination: &str) -> bool {
+    destination == "@" || destination.eq_ignore_ascii_case("HEAD")
+}
+
 /// How a force push of `source` to `destination` is decided.
 fn rewritten(
     repo: &Repository,
@@ -768,7 +775,7 @@ fn rewritten(
     destination: &str,
     operation: Operation,
 ) -> Result<Outcome, String> {
-    let candidate = (!matches!(destination, "HEAD" | "@")).then(|| {
+    let candidate = (!names_current_branch(destination)).then(|| {
         destination
             .strip_prefix("refs/heads/")
             .unwrap_or(destination)

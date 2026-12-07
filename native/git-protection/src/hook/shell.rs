@@ -9,9 +9,10 @@ pub(super) struct Command {
     pub(super) scope: usize,
     pub(super) words: Vec<String>,
     /// Whether this command was found with names read exactly as written as well: no command
-    /// that started it, and none beside it in the same command or pipeline, is found only the
-    /// way the system finds names. A branch it switches to is remembered only then, since
-    /// `EVAL git checkout x` finds no `EVAL`; otherwise the policy is unsure of the branch.
+    /// that started it, no other launcher in that same command, and for a heredoc body no
+    /// stage of the pipeline that hands it to a shell, is found only the way the system finds
+    /// names. A branch it switches to is remembered only then, since `EVAL git checkout x`
+    /// finds no `EVAL`; otherwise the policy is unsure of the branch.
     pub(super) exact: bool,
 }
 
