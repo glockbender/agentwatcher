@@ -2,16 +2,19 @@
 //!
 //! The row's own texts: its name, the text of each part, the counters and what each counts,
 //! the context and the timer. And the two lines the hover card spends on the work a session is
-//! waiting on and the work it left running; the card itself is `widget_card`. The usage line
-//! with its system-formatted times is not here yet (`docs/rust-core-widget.md`).
+//! waiting on and the work it left running; the card itself is `widget_card`. And the usage
+//! line under the rows, whose times the caller writes in the system's own way.
 //!
 //! Every text here is the Swift app's `WidgetText.swift`, word for word: a row on one system and
 //! a row on the other must not say one fact two ways.
 
+use core::time::Duration;
+
 use crate::session::{ActivityKind, SessionSnapshot, SessionThreadKind, UserInputRequestKind};
 use crate::time::Moment;
+use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::widget_row::{ContextStyle, ModelStyle, NameStyle, RowLayout, RowPart};
-use crate::wire::{BackgroundWorkKind, SessionClientKind};
+use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind};
 
 /// Stands where a name would be, and is not one. In brackets because nothing an agent writes
 /// arrives in brackets, so the row needs no second reading.
@@ -299,6 +302,81 @@ pub fn compact_elapsed_between(later: Moment, earlier: Moment) -> String {
     let seconds = nanoseconds as f64 / 1e9;
     compact_elapsed(seconds)
 }
+
+/// Which of the two ways the usage line writes a moment: the time of day where a reset is less
+/// than a day after the figure was taken, and the weekday where it is further. How either reads
+/// — 24 hours or 12, the names of days — is the system's, so the caller writes it (on macOS the
+/// templates `jmm` and `EEE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClockText {
+    TimeOfDay,
+    Weekday,
+}
+
+/// The line under the divider: an account's windows, when they start again, and when the
+/// figures were taken — `Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  as of 14:05`.
+///
+/// Times are written out, never counted down: a countdown would change the line, and rebuild
+/// the list, on every sweep. A reset that is not after the figure says nothing about the window
+/// now and is left out. With `compact_at` the line is the menu's short form for that moment: a
+/// window whose reset has passed reads `expired`, and one with no reset after the figure reads
+/// `stale` once a whole window's length has gone by since it was taken.
+pub fn usage_text(
+    limits: &AgentUsageLimits,
+    compact_at: Option<Moment>,
+    clock: &dyn Fn(Moment, ClockText) -> String,
+) -> String {
+    // The account, not the product: these are the limits of a Claude subscription, not of
+    // Claude Code, so this deliberately differs from the agent's name on the card.
+    let source = match limits.source {
+        AgentSource::Claude => "Claude",
+        AgentSource::Codex => "Codex",
+    };
+    let window = |name: &str, window: Option<UsageWindow>, length: Duration| {
+        let window = window?;
+        let used = format!("{name} {}%", whole(window.used_percentage));
+        let reset = window.resets_at.filter(|reset| *reset > limits.observed_at);
+        if let Some(moment) = compact_at {
+            return Some(match reset {
+                Some(reset) if reset <= moment => format!("{name} expired"),
+                None if limits.observed_at.after(length) <= moment => format!("{name} stale"),
+                Some(_) | None => used,
+            });
+        }
+        let Some(reset) = reset else {
+            return Some(used);
+        };
+        let style = if reset < limits.observed_at.after(DAY) {
+            ClockText::TimeOfDay
+        } else {
+            ClockText::Weekday
+        };
+        Some(format!("{used} till {}", clock(reset, style)))
+    };
+    let windows: Vec<String> = [
+        window("5h", limits.five_hour, FIVE_HOURS),
+        window("7d", limits.seven_day, SEVEN_DAYS),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if compact_at.is_some() {
+        if windows.is_empty() {
+            return source.to_owned();
+        }
+        return format!("{source} {}", windows.join(" · "));
+    }
+    let taken = format!("as of {}", clock(limits.observed_at, ClockText::TimeOfDay));
+    std::iter::once(source.to_owned())
+        .chain(windows)
+        .chain(std::iter::once(taken))
+        .collect::<Vec<_>>()
+        .join("  ·  ")
+}
+
+const FIVE_HOURS: Duration = Duration::from_hours(5);
+const DAY: Duration = Duration::from_hours(24);
+const SEVEN_DAYS: Duration = Duration::from_hours(7 * 24);
 
 pub(crate) fn compact_token_count(value: i64) -> String {
     if value >= 1_000 {

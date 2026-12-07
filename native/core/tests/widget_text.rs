@@ -13,15 +13,15 @@ use agent_watch_core::widget_card::hover_card_text;
 use agent_watch_core::widget_row::{ContextStyle, ModelStyle, NameStyle};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_text::{
-    COUNTER_ORDER, NO_NAME_MARK, NO_NAME_YET, activities_text, activity_counts, activity_name,
-    background_work_text, compact_elapsed, compact_elapsed_between, counter_text, row_name,
-    row_part_text, thread_text, widget_context_text,
+    COUNTER_ORDER, ClockText, NO_NAME_MARK, NO_NAME_YET, activities_text, activity_counts,
+    activity_name, background_work_text, compact_elapsed, compact_elapsed_between, counter_text,
+    row_name, row_part_text, thread_text, usage_text, widget_context_text,
 };
 use agent_watch_core::{
-    ActivityKind, AgentSource, AwaitedDialog, BackgroundWorkKind, DiscoveredAgentProcess,
-    EventEnvelope, HookIngressRequest, JsonValue, Moment, SessionActivity, SessionClientKind,
-    SessionContextTelemetry, SessionMode, SessionPhase, SessionSnapshot, SessionStateEngine,
-    SessionThreadKind, UserInputRequestKind, normalize_request,
+    ActivityKind, AgentSource, AgentUsageLimits, AwaitedDialog, BackgroundWorkKind,
+    DiscoveredAgentProcess, EventEnvelope, HookIngressRequest, JsonValue, Moment, SessionActivity,
+    SessionClientKind, SessionContextTelemetry, SessionMode, SessionPhase, SessionSnapshot,
+    SessionStateEngine, SessionThreadKind, UsageWindow, UserInputRequestKind, normalize_request,
 };
 use support::{ingest, moment, session};
 
@@ -937,5 +937,172 @@ fn the_timer_between_two_moments_reads_the_seconds_between_them() {
             Moment::from_unix_nanoseconds(i64::MIN)
         ),
         "99d"
+    );
+}
+
+// MARK: - HUDStatusTextTests, the usage line
+
+/// The clock a UTC system with a 24-hour day would give: `14:05`, `Fri`.
+fn utc_clock(moment: Moment, style: ClockText) -> String {
+    let seconds = moment.unix_nanoseconds().div_euclid(1_000_000_000);
+    let days = seconds.div_euclid(86_400);
+    let of_day = seconds.rem_euclid(86_400);
+    match style {
+        ClockText::TimeOfDay => format!("{:02}:{:02}", of_day / 3_600, of_day % 3_600 / 60),
+        // The first of January 1970 was a Thursday.
+        ClockText::Weekday => ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"]
+            [usize::try_from(days.rem_euclid(7)).expect("a remainder of 7")]
+        .to_owned(),
+    }
+}
+
+/// 2026-11-20 14:05 UTC, a Friday.
+const TAKEN: i64 = 1_795_183_500;
+
+fn window(percentage: f64, resets_at: Option<i64>) -> UsageWindow {
+    UsageWindow {
+        used_percentage: percentage,
+        resets_at: resets_at.map(moment),
+    }
+}
+
+fn limits(five_hour: Option<UsageWindow>, seven_day: Option<UsageWindow>) -> AgentUsageLimits {
+    AgentUsageLimits {
+        source: AgentSource::Claude,
+        five_hour,
+        seven_day,
+        observed_at: moment(TAKEN),
+    }
+}
+
+#[test]
+fn shows_only_the_usage_windows_the_provider_actually_reported() {
+    let text = usage_text(&limits(Some(window(17.0, None)), None), None, &utc_clock);
+
+    assert_eq!(text, "Claude  ·  5h 17%  ·  as of 14:05");
+}
+
+#[test]
+fn says_when_each_window_starts_again() {
+    let text = usage_text(
+        &limits(
+            // 2026-11-20 22:30 and 2026-11-27 19:00.
+            Some(window(21.0, Some(1_795_213_800))),
+            Some(window(3.0, Some(1_795_806_000))),
+        ),
+        None,
+        &utc_clock,
+    );
+
+    assert_eq!(
+        text,
+        "Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  as of 14:05"
+    );
+}
+
+#[test]
+fn a_reset_before_the_figure_is_left_out() {
+    // 2026-11-20 12:00, two hours before the figure.
+    let text = usage_text(
+        &limits(Some(window(21.0, Some(1_795_176_000))), None),
+        None,
+        &utc_clock,
+    );
+
+    assert_eq!(text, "Claude  ·  5h 21%  ·  as of 14:05");
+}
+
+// MARK: - Only here: the usage line
+
+#[test]
+fn a_reset_a_whole_day_away_is_its_weekday_and_one_at_the_figure_is_left_out() {
+    let a_day = limits(Some(window(50.0, Some(TAKEN + 86_400))), None);
+    let a_second_less = limits(Some(window(50.0, Some(TAKEN + 86_399))), None);
+    let at_the_figure = limits(Some(window(50.0, Some(TAKEN))), None);
+
+    assert_eq!(
+        usage_text(&a_day, None, &utc_clock),
+        "Claude  ·  5h 50% till Sat  ·  as of 14:05"
+    );
+    assert_eq!(
+        usage_text(&a_second_less, None, &utc_clock),
+        "Claude  ·  5h 50% till 14:04  ·  as of 14:05"
+    );
+    assert_eq!(
+        usage_text(&at_the_figure, None, &utc_clock),
+        "Claude  ·  5h 50%  ·  as of 14:05"
+    );
+}
+
+#[test]
+fn the_share_is_rounded_and_the_account_is_named_not_the_agent() {
+    let mut codex = limits(Some(window(20.5, None)), Some(window(0.4, None)));
+    codex.source = AgentSource::Codex;
+
+    assert_eq!(
+        usage_text(&codex, None, &utc_clock),
+        "Codex  ·  5h 21%  ·  7d 0%  ·  as of 14:05"
+    );
+    assert_eq!(
+        usage_text(&limits(None, None), None, &utc_clock),
+        "Claude  ·  as of 14:05",
+        "no window, and still the time the figure was taken"
+    );
+}
+
+#[test]
+fn the_short_form_says_expired_once_a_reset_has_passed() {
+    let reset = TAKEN + 3_600;
+    let reported = limits(Some(window(80.0, Some(reset))), None);
+
+    assert_eq!(
+        usage_text(&reported, Some(moment(reset - 1)), &utc_clock),
+        "Claude 5h 80%"
+    );
+    assert_eq!(
+        usage_text(&reported, Some(moment(reset)), &utc_clock),
+        "Claude 5h expired"
+    );
+}
+
+#[test]
+fn the_short_form_says_stale_once_a_window_without_a_reset_has_gone_by() {
+    let reported = limits(Some(window(80.0, None)), Some(window(10.0, None)));
+
+    assert_eq!(
+        usage_text(&reported, Some(moment(TAKEN + 5 * 3_600 - 1)), &utc_clock),
+        "Claude 5h 80% · 7d 10%"
+    );
+    assert_eq!(
+        usage_text(&reported, Some(moment(TAKEN + 5 * 3_600)), &utc_clock),
+        "Claude 5h stale · 7d 10%"
+    );
+    assert_eq!(
+        usage_text(&reported, Some(moment(TAKEN + 7 * 86_400 - 1)), &utc_clock),
+        "Claude 5h stale · 7d 10%"
+    );
+    assert_eq!(
+        usage_text(&reported, Some(moment(TAKEN + 7 * 86_400)), &utc_clock),
+        "Claude 5h stale · 7d stale"
+    );
+    assert_eq!(
+        usage_text(&limits(None, None), Some(moment(TAKEN)), &utc_clock),
+        "Claude",
+        "the short form leaves out what is not known, the time included"
+    );
+}
+
+#[test]
+fn a_reset_behind_the_figure_ages_like_no_reset_at_all() {
+    let behind = limits(Some(window(80.0, Some(TAKEN - 60))), None);
+
+    assert_eq!(
+        usage_text(&behind, Some(moment(TAKEN + 60)), &utc_clock),
+        "Claude 5h 80%",
+        "a reset before the figure is not a reset that has passed"
+    );
+    assert_eq!(
+        usage_text(&behind, Some(moment(TAKEN + 5 * 3_600)), &utc_clock),
+        "Claude 5h stale"
     );
 }
