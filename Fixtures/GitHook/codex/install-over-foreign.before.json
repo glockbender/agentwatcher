@@ -1,0 +1,20 @@
+{
+  "emptyList" : [],
+  "emptyObject" : {},
+  "hooks" : {
+    "PostToolUse" : [],
+    "PreToolUse" : [
+      {
+        "hooks" : [
+          {
+            "command" : "echo user-write-hook",
+            "type" : "command"
+          }
+        ],
+        "matcher" : "Write"
+      }
+    ]
+  },
+  "note" : "café/путь",
+  "ratio" : 0.1
+}
