@@ -46,10 +46,17 @@ pub struct WidgetState {
 /// The most usage lines the widget shows: one per agent.
 pub const MAX_USAGE_LINES: usize = 2;
 
-/// The usage lines the widget shows, in the order of the agents' spelled names.
+/// Every agent's limits in the order the widget and the menu write them: by the agents' spelled
+/// names. Two of one agent keep no promised order between them.
+pub fn ordered_usage_limits(limits: &[AgentUsageLimits]) -> Vec<&AgentUsageLimits> {
+    let mut ordered: Vec<&AgentUsageLimits> = limits.iter().collect();
+    ordered.sort_by_key(|limits| limits.source.name());
+    ordered
+}
+
+/// The usage lines the widget shows: the first `MAX_USAGE_LINES` in `ordered_usage_limits`.
 pub fn shown_usage_limits(limits: &[AgentUsageLimits]) -> Vec<&AgentUsageLimits> {
-    let mut shown: Vec<&AgentUsageLimits> = limits.iter().collect();
-    shown.sort_by_key(|limits| limits.source.name());
+    let mut shown = ordered_usage_limits(limits);
     shown.truncate(MAX_USAGE_LINES);
     shown
 }
