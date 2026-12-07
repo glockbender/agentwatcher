@@ -220,6 +220,10 @@ pub(super) fn reads_stdin(words: &[String], name_of: Names) -> bool {
 pub(super) enum Embedded<'a> {
     Script(String),
     Command(&'a [String]),
+    /// The commands `pwsh` or `powershell` runs, or why they cannot be read.
+    PowerShell(Result<String, &'static str>),
+    /// The command line `cmd /c` runs, or why it cannot be read.
+    Cmd(Result<String, &'static str>),
 }
 
 /// The scripts and commands a command runs inside itself, its programs named as `name_of` reads
@@ -248,6 +252,12 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
         return result;
     }
     match name.as_str() {
+        "pwsh" | "powershell" => {
+            if let Some(script) = super::powershell::launched_script(rest) {
+                result.push(Embedded::PowerShell(script));
+            }
+        }
+        "cmd" => result.push(Embedded::Cmd(super::cmd::launched_script(rest))),
         "eval" => result.push(Embedded::Script(rest.join(" "))),
         "ssh" => result.push(Embedded::Script(remote_script(rest))),
         "watch" => {
