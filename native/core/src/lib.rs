@@ -63,6 +63,9 @@
 //! `event_log` is the line the event log writes about each thing that reached the app, and how
 //! much of the log the window and its file keep. `waiting_chats` is the list of chats waiting
 //! for a reply and `project_catalog` the chats the Projects & Recent window lists.
+//! `session_reach` is what a click on a row can do and the app's other decisions about live
+//! sessions outside the engine: the sweep, which process watches a row, which session a live
+//! process runs.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -116,6 +119,7 @@ pub mod resource_figures;
 pub mod resource_history;
 pub mod resources;
 pub mod session;
+pub mod session_reach;
 pub mod settings_file;
 pub mod settings_window;
 pub mod silence;
