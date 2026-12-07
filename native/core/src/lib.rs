@@ -69,6 +69,9 @@
 //! `desktop_session_link` is the link a desktop client answers with one of its sessions.
 //! `supervisor_log` is what the event log says about the sessions.
 //!
+//! When the app reads and writes: `history_store` says when the session memory is written
+//! again, and `record_watch` when Claude Code's record of a waiting session is read.
+//!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
@@ -105,6 +108,7 @@ mod foreign_json;
 pub mod freshness;
 pub mod git_hook_profile;
 pub mod history;
+pub mod history_store;
 pub mod hook_event;
 pub mod json;
 pub mod memory_files;
@@ -115,6 +119,7 @@ pub mod presence;
 pub mod process;
 pub mod project_catalog;
 pub mod read_schedule;
+pub mod record_watch;
 pub mod reducer;
 pub mod request;
 pub mod resource_attribution;
