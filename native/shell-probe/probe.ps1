@@ -11,16 +11,20 @@
 
   Measure  - startup (median of -Runs runs of --exit-after-paint after one warm-up), memory
              after -IdleSeconds at rest, CPU time over the next 30 s, file size.
-  Focus    - Notepad in front, then the probe starts, its row is clicked and the widget is
-             dragged with real input (SendInput); the foreground window must stay Notepad.
-             Moves the mouse for a few seconds.
+  Focus    - a window of this script in front, then the probe starts, its row is clicked, the
+             widget is dragged with real input (SendInput) and hidden and shown from the icon;
+             the foreground window must stay the script's. Moves the mouse for a few seconds.
+  Settings - the settings page changes the widget: a click on "Show the usage limits line" and
+             "3" typed into the row limit must leave a widget of three rows and no footer.
+             Points are in the frame of the page at 100 % scale, where both variants put
+             those controls.
   Capture  - PNG files of the widget over a fixed backdrop, of the settings page and of the
              open icon menu. Only the probe's own windows are captured.
 #>
 param(
     [Parameter(Mandatory)] [string] $Exe,
     [Parameter(Mandatory)] [string] $Out,
-    [ValidateSet('Measure', 'Focus', 'Capture')] [string[]] $Do = @('Measure', 'Focus', 'Capture'),
+    [ValidateSet('Measure', 'Focus', 'Settings', 'Capture')] [string[]] $Do = @('Measure', 'Focus', 'Settings', 'Capture'),
     [int] $Runs = 15,
     [int] $IdleSeconds = 10
 )
@@ -92,6 +96,22 @@ public static class Probe {
         SetCursorPos(x, y);
         Send(0x0001);
     }
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
+
+    /// A window of the class in the process, hidden or not: the icon's message window is hidden.
+    public static IntPtr OfProcess(string cls, int pid) {
+        IntPtr h = IntPtr.Zero;
+        while ((h = FindWindowExW(IntPtr.Zero, h, cls, null)) != IntPtr.Zero) {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p == (uint)pid) return h;
+        }
+        return IntPtr.Zero;
+    }
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint type);
+    /// With its scan code, as a keyboard sends it: winit reads keys by scan code.
+    public static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKeyW(vk, 0), up ? 2u : 0u, IntPtr.Zero); }
     public static void Down() { Button(0x0002); }
     public static void Up() { Button(0x0004); }
 }
@@ -121,6 +141,24 @@ function Save-Region($rect, [string] $file, [int] $margin = 0) {
     $g = [Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen($x, $y, 0, 0, (New-Object Drawing.Size $w, $h))
     $g.Dispose(); $bmp.Save($file, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+}
+
+# The probe's notification-icon window and the message a click on the icon sends to it.
+# Win32 variant: NOTIFYICON_VERSION_4, the event in the low word of lParam (NIN_SELECT = 0x400).
+# Slint: the default version, the icon id in wParam and the mouse message in lParam.
+function Send-IconEvent($p, [ValidateSet('Left', 'Right')] [string] $button) {
+    $h = [Probe]::OfProcess('AgentWatchProbeTray', $p.Id)
+    if ($h -ne [IntPtr]::Zero) {
+        $event = if ($button -eq 'Left') { 0x400 } else { 0x7B }
+        $at = [Windows.Forms.Cursor]::Position
+        $anchor = [IntPtr](($at.X -band 0xFFFF) -bor (($at.Y -band 0xFFFF) -shl 16))
+        [Probe]::PostMessageW($h, 0x8001, $anchor, [IntPtr]$event) | Out-Null
+        return
+    }
+    $h = [Probe]::OfProcess('SlintSystemTrayWindow', $p.Id)
+    if ($h -eq [IntPtr]::Zero) { throw 'no notification-icon window' }
+    $event = if ($button -eq 'Left') { 0x202 } else { 0x205 }
+    [Probe]::PostMessageW($h, 0x8001, [IntPtr]1, [IntPtr]$event) | Out-Null
 }
 
 function Stop-Probe($p) {
@@ -163,50 +201,88 @@ if ($Do -contains 'Measure') {
 }
 
 if ($Do -contains 'Focus') {
-    $notepad = Start-Process notepad.exe -PassThru
-    $editor = Wait-Window $null 'Notepad'
-    [Probe]::Front($editor) | Out-Null
-    Start-Sleep -Milliseconds 500
+    # A window of this script with a text field stands for whatever the person is typing into.
+    $typing = New-Object Windows.Forms.Form
+    $typing.Text = 'Probe typing window'; $typing.StartPosition = 'Manual'
+    $typing.Bounds = New-Object Drawing.Rectangle 200, 200, 420, 160
+    $field = New-Object Windows.Forms.TextBox; $field.Dock = 'Fill'; $field.Multiline = $true
+    $typing.Controls.Add($field); $typing.Show()
+    $editor = $typing.Handle
+    function Pause([int] $ms) {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while ($sw.ElapsedMilliseconds -lt $ms) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 }
+    }
+    for ($i = 0; $i -lt 10 -and [Probe]::GetForegroundWindow() -ne $editor; $i++) { [Probe]::Front($editor) | Out-Null; Pause 200 }
     $before = [Probe]::GetForegroundWindow()
     $p = Start-Process $exePath -PassThru
     $widget = Wait-Window $widgetTitle
-    Start-Sleep -Milliseconds 700
+    Pause 700
     $afterShow = [Probe]::GetForegroundWindow()
 
     $r = [Probe]::Frame($widget)
     $x = $r.Left + 120; $y = $r.Top + 40
-    [Probe]::MoveTo($x, $y); Start-Sleep -Milliseconds 150
+    [Probe]::MoveTo($x, $y); Pause 300
     # The row band at its left edge, where neither text nor lamp is drawn.
     $px = { param($x, $y) $b = New-Object Drawing.Bitmap 1, 1; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($x, $y, 0, 0, (New-Object Drawing.Size 1, 1)); $g.Dispose(); $c = $b.GetPixel(0, 0); $b.Dispose(); $c }
-    Start-Sleep -Milliseconds 300
     $bandX = $r.Left + [int](($r.Right - $r.Left) * 0.02) + 2
     $plain = & $px $bandX $y
-    [Probe]::Down(); Start-Sleep -Milliseconds 80; [Probe]::Up()
-    Start-Sleep -Milliseconds 400
+    [Probe]::Down(); Pause 80; [Probe]::Up()
+    Pause 400
     $afterClick = [Probe]::GetForegroundWindow()
     $marked = & $px $bandX $y
 
     [Probe]::Down()
     for ($i = 1; $i -le 20; $i++) {
         [Probe]::MoveTo($x - 6 * $i, $y + 4 * $i)
-        Start-Sleep -Milliseconds 15
+        Pause 15
     }
     [Probe]::Up()
-    Start-Sleep -Milliseconds 400
+    Pause 400
     $moved = [Probe]::Frame($widget)
     $afterDrag = [Probe]::GetForegroundWindow()
 
+    Send-IconEvent $p Left; Pause 600
+    $hidden = ([Probe]::Find($widgetTitle, $null) -eq [IntPtr]::Zero)
+    Send-IconEvent $p Left; Pause 600
+    $shownAgain = ([Probe]::Find($widgetTitle, $null) -ne [IntPtr]::Zero)
+    $afterReshow = [Probe]::GetForegroundWindow()
+
     $result.focus = [ordered]@{
-        foreground_was_notepad = ($before -eq $editor)
+        typing_window_in_front = ($before -eq $editor)
         kept_after_show        = ($afterShow -eq $editor)
         kept_after_click       = ($afterClick -eq $editor)
         click_marked_row       = ($plain.ToArgb() -ne $marked.ToArgb())
         kept_after_drag        = ($afterDrag -eq $editor)
         dragged_by             = "$($moved.Left - $r.Left),$($moved.Top - $r.Top) (expected -120,80)"
+        icon_hid_and_showed    = ($hidden -and $shownAgain)
+        kept_after_reshow      = ($afterReshow -eq $editor)
     }
     Stop-Probe $p
-    Stop-Process -Id $notepad.Id -ErrorAction SilentlyContinue
-    Get-Process Notepad -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -eq $editor } | Stop-Process
+    $typing.Close()
+}
+
+if ($Do -contains 'Settings') {
+    $p = Start-Process $exePath -ArgumentList '--settings' -PassThru
+    $widget = Wait-Window $widgetTitle
+    $settings = Wait-Window $settingsTitle
+    [Probe]::Front($settings) | Out-Null
+    Start-Sleep -Milliseconds 600
+    $before = [Probe]::Frame($widget)
+    $f = [Probe]::Frame($settings)
+    $click = { param($x, $y) [Probe]::MoveTo($f.Left + $x, $f.Top + $y); Start-Sleep -Milliseconds 100; [Probe]::Down(); Start-Sleep -Milliseconds 60; [Probe]::Up(); Start-Sleep -Milliseconds 300 }
+    & $click 120 189          # the label of "Show the usage limits line"
+    & $click 195 262          # the row limit field
+    # End and two Backspaces rather than Ctrl+A: Slint's field did not select all on an injected
+    # Ctrl+A (seen with Slint 1.19.1 on Windows 10.0.22621).
+    foreach ($vk in 0x23, 0x08, 0x08, 0x33) { [Probe]::Key($vk, $false); [Probe]::Key($vk, $true); Start-Sleep -Milliseconds 40 }
+    Start-Sleep -Milliseconds 600
+    $after = [Probe]::Frame($widget)
+    $result.settings_page = [ordered]@{
+        widget_height_before = $before.Bottom - $before.Top
+        widget_height_after  = $after.Bottom - $after.Top
+        expected_after       = '98 (three rows, no footer, 100 % scale)'
+    }
+    Stop-Probe $p
 }
 
 if ($Do -contains 'Capture') {
@@ -215,6 +291,8 @@ if ($Do -contains 'Capture') {
     $widget = Wait-Window $widgetTitle
     $r = [Probe]::Frame($widget)
     $pad = 40
+    # The cursor off the widget, so no row is drawn hovered.
+    [Probe]::MoveTo($r.Left - 200, $r.Bottom + 200)
     $backdrop = New-Object Windows.Forms.Form
     $backdrop.FormBorderStyle = 'None'; $backdrop.ShowInTaskbar = $false; $backdrop.TopMost = $true
     $backdrop.StartPosition = 'Manual'
@@ -241,7 +319,14 @@ if ($Do -contains 'Capture') {
     Save-Region ([Probe]::Frame($settings)) (Join-Path $Out 'settings.png')
     Stop-Probe $p
 
-    $p = Start-Process $exePath -ArgumentList '--show-menu' -PassThru
+    $p = Start-Process $exePath -PassThru
+    Wait-Window $widgetTitle | Out-Null
+    Start-Sleep -Milliseconds 500
+    # Both variants open the menu at the cursor. The middle of the screen keeps notification
+    # toasts, which live in the corner by the icon, out of the picture.
+    $work = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    [Probe]::SetCursorPos($work.Left + $work.Width / 2, $work.Top + $work.Height / 2) | Out-Null
+    Send-IconEvent $p Right
     $menu = Wait-Window $null '#32768'
     Start-Sleep -Milliseconds 500
     Save-Region ([Probe]::Frame($menu)) (Join-Path $Out 'menu.png')

@@ -55,7 +55,6 @@ pub fn run() {
         .and_then(|i| args.get(i + 1).cloned());
     EXIT_AFTER_PAINT.with(|e| *e.borrow_mut() = exit_file);
     let open_settings = args.iter().any(|a| a == "--settings");
-    let show_menu = args.iter().any(|a| a == "--show-menu");
 
     unsafe {
         // Fails only when a manifest already set the same awareness; both are fine.
@@ -71,9 +70,6 @@ pub fn run() {
         crate::settings::open();
     }
     first_frame_done();
-    if show_menu {
-        crate::tray::open_menu_later();
-    }
 
     let mut msg = MSG::default();
     unsafe {

@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateBitmap, CreateDIBSection, DIB_RGB_COLORS,
     DeleteObject, HGDIOBJ,
@@ -12,14 +12,12 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_SETVERSION, NIN_SELECT,
-    NINF_KEY, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect,
-    Shell_NotifyIconW,
+    NINF_KEY, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
     HICON, HMENU, ICONINFO, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, PostMessageW,
-    RegisterClassExW, RegisterWindowMessageW, SM_CXSMICON, SPI_GETWORKAREA,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SystemParametersInfoW, TPM_RETURNCMD,
+    RegisterClassExW, RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, TPM_RETURNCMD,
     TPM_RIGHTBUTTON, TrackPopupMenuEx, WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_NULL,
     WNDCLASSEXW, WS_OVERLAPPED,
 };
@@ -29,8 +27,6 @@ use crate::rows::{ROWS, SUMMARY};
 
 const CALLBACK: u32 = WM_APP + 1;
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
-/// Opens the menu at the icon, for screenshots.
-const OPEN_MENU: u32 = WM_APP + 2;
 const ID_TOGGLE: usize = 1;
 const ID_SETTINGS: usize = 2;
 const ID_QUIT: usize = 3;
@@ -99,13 +95,6 @@ fn add() {
     unsafe {
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
         let _ = Shell_NotifyIconW(NIM_SETVERSION, &nid);
-    }
-}
-
-pub fn open_menu_later() {
-    let hwnd = WINDOW.with(Cell::get).expect("tray window");
-    unsafe {
-        let _ = PostMessageW(Some(hwnd), OPEN_MENU, WPARAM(0), LPARAM(0));
     }
 }
 
@@ -233,39 +222,6 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
             }
             _ => {}
         }
-        return LRESULT(0);
-    }
-    if msg == OPEN_MENU {
-        let id = NOTIFYICONIDENTIFIER {
-            cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
-            hWnd: hwnd,
-            uID: 1,
-            ..Default::default()
-        };
-        // An icon in the overflow flyout has no place of its own: use the corner of the
-        // work area, where the flyout opens.
-        let at = match unsafe { Shell_NotifyIconGetRect(&id) } {
-            Ok(rect) => POINT {
-                x: rect.left,
-                y: rect.top,
-            },
-            Err(_) => {
-                let mut work = RECT::default();
-                let _ = unsafe {
-                    SystemParametersInfoW(
-                        SPI_GETWORKAREA,
-                        0,
-                        Some(&mut work as *mut RECT as *mut _),
-                        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-                    )
-                };
-                POINT {
-                    x: work.right - 16,
-                    y: work.bottom - 8,
-                }
-            }
-        };
-        show_menu(hwnd, at);
         return LRESULT(0);
     }
     if msg == TASKBAR_CREATED.with(Cell::get) {
