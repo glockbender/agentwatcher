@@ -40,7 +40,8 @@
 //! is drawn from, as the settings file keeps it, one row's model and what a new set of rows
 //! changes in the list; `widget_row_parts` what the row puts on screen; `widget_text` is what a
 //! row says, and `widget_card` what its hover card says, when it opens, and the decisions of the
-//! list the rows stand in. `menu` is what the status menu says. What is not here yet:
+//! list the rows stand in. `menu` is what the status menu says and
+//! `menu_icon` what its icon decides before it draws. What is not here yet:
 //! `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
@@ -78,6 +79,7 @@ pub mod hook_event;
 pub mod json;
 pub mod memory_files;
 pub mod menu;
+pub mod menu_icon;
 pub mod ordering;
 pub mod presence;
 pub mod process;
