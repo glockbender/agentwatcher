@@ -11,6 +11,7 @@ use crate::capture::{self, HookCaptureError};
 use crate::hook_event::HookEventName;
 use crate::json::JsonValue;
 use crate::session::{ActivityKind, SessionMode, UserInputRequestKind};
+use crate::spelling::spelled;
 use crate::text::{
     MAXIMUM_BACKGROUND_TASK_COUNT, MAXIMUM_SHORT_FIELD_LENGTH, sanitized_description,
     sanitized_text,
@@ -20,24 +21,27 @@ use crate::wire::{
     AgentSource, BackgroundWorkKind, HookIngressRequest, SessionClientKind, SessionDescription,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum EventKind {
-    SessionStarted,
-    SessionEnded,
-    TurnStarted,
-    ActivityStarted,
-    ActivityCompleted,
-    /// The call failed or was refused. Told apart from a completion because a completion can
-    /// leave work behind and a refusal cannot.
-    ActivityFailed,
-    UserInputRequired,
-    TurnCompleted,
-    /// The turn ended in an API error rather than an answer.
-    TurnFailed,
-    TurnRateLimited,
-    /// A person stopped the turn. Only Codex reports this; for Claude the same fact is
-    /// readable only from the transcript.
-    TurnInterrupted,
+spelled! {
+    /// Spelled as the Swift app spells it in the event log.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum EventKind {
+        SessionStarted = "sessionStarted",
+        SessionEnded = "sessionEnded",
+        TurnStarted = "turnStarted",
+        ActivityStarted = "activityStarted",
+        ActivityCompleted = "activityCompleted",
+        /// The call failed or was refused. Told apart from a completion because a completion
+        /// can leave work behind and a refusal cannot.
+        ActivityFailed = "activityFailed",
+        UserInputRequired = "userInputRequired",
+        TurnCompleted = "turnCompleted",
+        /// The turn ended in an API error rather than an answer.
+        TurnFailed = "turnFailed",
+        TurnRateLimited = "turnRateLimited",
+        /// A person stopped the turn. Only Codex reports this; for Claude the same fact is
+        /// readable only from the transcript.
+        TurnInterrupted = "turnInterrupted",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

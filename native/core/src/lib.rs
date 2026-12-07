@@ -60,6 +60,9 @@
 //! empty widget may say about hooks. `agents_heard` is the file that says whether hooks in each
 //! of an agent's folders have ever delivered anything.
 //!
+//! `event_log` is the line the event log writes about each thing that reached the app, and how
+//! much of the log the window and its file keep.
+//!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
@@ -90,6 +93,7 @@ pub mod capture;
 pub mod claude_usage;
 pub mod engine;
 pub mod event;
+pub mod event_log;
 mod foreign_json;
 pub mod freshness;
 pub mod git_hook_profile;
