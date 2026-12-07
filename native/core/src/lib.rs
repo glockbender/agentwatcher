@@ -22,7 +22,8 @@
 //! is how old a working row looks, `ordering` the order rows are shown in and `presence` what a
 //! person can still do about one. `transcript_reader` turns the bytes appended to a transcript
 //! into facts, and `read_schedule` says when a transcript is next worth reading. Moments are
-//! handed in (`time`).
+//! handed in (`time`). `claude_usage` reads Claude's plan limits from what Claude Code wrote or
+//! answered, and says when to ask it again.
 //!
 //! What the agents' processes cost the machine: `resources` is what a sampler hands in and
 //! what comes out, `resource_attribution` splits the processes between the rows,
@@ -54,6 +55,7 @@
 #![deny(clippy::allow_attributes_without_reason)]
 
 pub mod capture;
+pub mod claude_usage;
 pub mod engine;
 pub mod event;
 mod foreign_json;
@@ -82,6 +84,7 @@ pub mod usage;
 pub mod wire;
 
 pub use capture::{HookCaptureError, Redacted, label_for_raw_identifier, redact};
+pub use claude_usage::{ClaudeUsageProbePolicy, ClaudeUsageReply};
 pub use engine::{
     Departure, DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine,
     Withholding,

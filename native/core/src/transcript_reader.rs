@@ -616,7 +616,7 @@ fn complete_lines(increment: &[u8]) -> Vec<Line<'_>> {
 /// whole — where the Swift app still has a date, measured on macOS 27.2. A fraction of eleven
 /// digits or more is cut here like any other, and comes out of that formatter as another number
 /// altogether, measured on macOS 27.2.
-fn timestamp(text: &str) -> Option<Moment> {
+pub(crate) fn timestamp(text: &str) -> Option<Moment> {
     let mut rest = text.trim_start();
     let year = number(&mut rest)?;
     let month = number_after('-', &mut rest)?;
