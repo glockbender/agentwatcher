@@ -8,6 +8,12 @@ use std::time::Instant;
 pub(super) struct Command {
     pub(super) scope: usize,
     pub(super) words: Vec<String>,
+    /// Whether this command was found with names read exactly as written as well: no command
+    /// that started it, no other launcher in that same command, and for a heredoc body no
+    /// stage of the pipeline that hands it to a shell, is found only the way the system finds
+    /// names. A branch it switches to is remembered only then, since `EVAL git checkout x`
+    /// finds no `EVAL`; otherwise the policy is unsure of the branch.
+    pub(super) exact: bool,
 }
 
 pub(super) struct Parsed {
@@ -29,7 +35,7 @@ pub(super) fn parse(text: &str, deadline: Instant) -> Check<Parsed> {
         commands: Vec::new(),
         total: 0,
     };
-    Parser::new(&normalized, 0, 0, 0, &mut parsed, deadline)?.scan(false)?;
+    Parser::new(&normalized, 0, 0, 0, true, &mut parsed, deadline)?.scan(false)?;
     Ok(parsed)
 }
 
@@ -42,6 +48,8 @@ struct Pipeline {
     commands: Vec<Command>,
     // Once a heredoc has been seen, remember whether a later stage interprets it as code.
     interpreters: Vec<bool>,
+    // Whether a stage feeds a shell only when names are read the way the system finds them.
+    loose: bool,
     delimiters: Vec<(usize, String)>,
 }
 
@@ -50,12 +58,14 @@ struct Parser<'a, 'p> {
     pos: usize,
     depth: usize,
     scope: usize,
+    exact: bool,
     parsed: &'p mut Parsed,
     deadline: Instant,
     words: Vec<String>,
     pipe: Pipeline,
     redirected: bool,
-    heredocs: Vec<(bool, String)>,
+    // Whether the body is code, whether that was found with exact names, and its delimiter.
+    heredocs: Vec<(bool, bool, String)>,
     groups: Vec<(u8, usize)>,
 }
 
@@ -65,6 +75,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         pos: usize,
         depth: usize,
         scope: usize,
+        exact: bool,
         parsed: &'p mut Parsed,
         deadline: Instant,
     ) -> Check<Self> {
@@ -76,6 +87,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             pos,
             depth,
             scope,
+            exact,
             parsed,
             deadline,
             words: vec![],
@@ -96,7 +108,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         id
     }
 
-    fn nested(&mut self, text: &str) -> Check<()> {
+    fn nested(&mut self, text: &str, exact: bool) -> Check<()> {
         if text.is_empty() {
             return Ok(());
         }
@@ -106,6 +118,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             0,
             self.depth + 1,
             scope,
+            exact,
             self.parsed,
             self.deadline,
         )?
@@ -113,27 +126,40 @@ impl<'a, 'p> Parser<'a, 'p> {
         Ok(())
     }
 
-    fn nested_command(&mut self, words: Vec<String>, depth: usize) -> Check<Option<Command>> {
+    fn nested_command(
+        &mut self,
+        words: Vec<String>,
+        depth: usize,
+        exact: bool,
+    ) -> Check<Option<Command>> {
         if depth > DEPTH_LIMIT {
             return Err("The shell nesting is too deep to check. Split the command.".into());
         }
-        for script in commands::embedded(&words) {
+        let found = commands::embedded(&words, commands::program);
+        let inner = exact && found == commands::embedded(&words, commands::exact);
+        for script in found {
             match script {
-                Embedded::Script(text) => self.nested(&text)?,
+                Embedded::Script(text) => self.nested(&text, inner)?,
+                // Its own process, like a script: a `cd` there leaves this shell's folder alone.
                 Embedded::Command(args) => {
-                    if let Some(command) = self.nested_command(args.to_owned(), depth + 1)? {
+                    if let Some(mut command) =
+                        self.nested_command(args.to_owned(), depth + 1, inner)?
+                    {
+                        command.scope = self.child_scope();
                         self.parsed.commands.push(command);
                     }
                 }
             }
         }
-        if words
-            .get(commands::command_index(&words))
-            .is_some_and(|w| matches!(commands::basename(w), "cd" | "pushd" | "git"))
+        if commands::moves_folder(&words)
+            || words
+                .get(commands::command_index(&words))
+                .is_some_and(|w| commands::program(w) == "git")
         {
             return Ok(Some(Command {
                 words,
                 scope: self.scope,
+                exact,
             }));
         }
         Ok(None)
@@ -143,8 +169,10 @@ impl<'a, 'p> Parser<'a, 'p> {
         if !self.words.is_empty() || self.redirected {
             self.parsed.total += 1;
             let words = mem::take(&mut self.words);
-            self.pipe.interpreters.push(commands::reads_stdin(&words));
-            if let Some(command) = self.nested_command(words, self.depth)? {
+            let feeds = commands::reads_stdin(&words, commands::program);
+            self.pipe.loose |= feeds != commands::reads_stdin(&words, commands::exact);
+            self.pipe.interpreters.push(feeds);
+            if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
                 self.pipe.commands.push(command);
             }
             self.redirected = false;
@@ -162,16 +190,20 @@ impl<'a, 'p> Parser<'a, 'p> {
             feeds_shell |= *flag;
             *flag = feeds_shell;
         }
-        self.heredocs.extend(
-            pipe.delimiters
-                .into_iter()
-                .map(|(index, delimiter)| (pipe.interpreters.get(index) == Some(&true), delimiter)),
-        );
+        let exact = self.exact && !pipe.loose;
+        self.heredocs
+            .extend(pipe.delimiters.into_iter().map(|(index, delimiter)| {
+                (
+                    pipe.interpreters.get(index) == Some(&true),
+                    exact,
+                    delimiter,
+                )
+            }));
         Ok(())
     }
 
     fn read_heredocs(&mut self) -> Check<()> {
-        for (code, delimiter) in mem::take(&mut self.heredocs) {
+        for (code, exact, delimiter) in mem::take(&mut self.heredocs) {
             let start = self.pos;
             let mut end = start;
             while self.pos < self.text.len() {
@@ -188,7 +220,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 end = self.pos;
             }
             if code {
-                self.nested(&self.text[start..end])?;
+                self.nested(&self.text[start..end], exact)?;
             }
         }
         Ok(())
@@ -325,6 +357,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.pos + 2,
             self.depth + 1,
             child,
+            self.exact,
             self.parsed,
             self.deadline,
         )?
@@ -341,7 +374,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             }
             let body = &rest[i + 2..];
             let end = closing(body, b'(', b')');
-            self.nested(&body[..end])?;
+            self.nested(&body[..end], self.exact)?;
             rest = &body[(end + 1).min(body.len())..];
         }
         Ok(())
@@ -362,7 +395,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.substitution()?;
         } else if let Some(inner) = rest.strip_prefix('`') {
             let end = inner.find('`').unwrap_or(inner.len());
-            self.nested(&inner[..end])?;
+            self.nested(&inner[..end], self.exact)?;
             self.pos += (end + 2).min(rest.len());
         } else {
             return Ok(false);
@@ -495,6 +528,30 @@ mod tests {
         assert_eq!(parsed.commands.len(), 1);
         assert_eq!(parsed.commands[0].words, ["git", "push", "origin", "topic"]);
         assert_ne!(parsed.commands[0].scope, 0);
+    }
+
+    /// macOS and Windows find `git` whatever its case and with `.exe`; a path may use `\`.
+    /// `CD` is no builtin, so it does not move the folder the checks look at.
+    #[test]
+    fn git_is_recognised_however_the_system_finds_it() {
+        let script = "GIT push -f origin main; git.EXE push; 'C:\\Program Files\\Git\\cmd\\git.exe' push; /usr/bin/Git push; CD /tmp; Sudo GIT push; BASH -c 'Git push'";
+        let parsed = parse(script, Instant::now() + std::time::Duration::from_secs(1)).unwrap();
+        let first: Vec<_> = parsed
+            .commands
+            .iter()
+            .map(|command| command.words[commands::command_index(&command.words)].clone())
+            .collect();
+        assert_eq!(
+            first,
+            [
+                "GIT",
+                "git.EXE",
+                "C:\\Program Files\\Git\\cmd\\git.exe",
+                "/usr/bin/Git",
+                "GIT",
+                "Git"
+            ]
+        );
     }
 
     #[test]

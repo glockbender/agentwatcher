@@ -4,6 +4,25 @@ pub(super) fn basename(word: &str) -> &str {
     word.rsplit('/').next().unwrap_or(word)
 }
 
+/// The program a word starts, the way the system finds it: macOS and Windows ignore case in
+/// file names, and Windows adds `.exe`, `.com`, `.cmd` or `.bat`. So `GIT`, `git.exe` and
+/// `C:\Git\cmd\git.exe` all name `git`. Used to find the program a command runs, where a name read too widely only makes the
+/// hook look closer. Not used where a wider reading would make it look away: whether a `cd`
+/// moves the shell's folder (`moves_folder`), what a Git command leaves behind
+/// (`runs_git_exactly`, with `exact` for the commands that started it), and which word inside a
+/// container is its shell.
+pub(super) fn program(word: &str) -> String {
+    let name = word
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(word)
+        .to_ascii_lowercase();
+    [".exe", ".com", ".cmd", ".bat"]
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .map_or_else(|| name.clone(), str::to_owned)
+}
+
 fn wrapper(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "sudo" => &["-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"],
@@ -31,7 +50,46 @@ fn assignment(word: &str) -> bool {
     })
 }
 
+/// How a word is read as the name of a program: `program`, or `exact`.
+pub(super) type Names = fn(&str) -> String;
+
+/// The name exactly as written, the way main read every name before `program`.
+pub(super) fn exact(word: &str) -> String {
+    basename(word).to_owned()
+}
+
 pub(super) fn command_index(words: &[String]) -> usize {
+    index(words, program)
+}
+
+/// Whether the command is a `cd` or `pushd` that moves the shell's own folder.
+///
+/// The words before it are read exactly, not as `program` reads them: a builtin such as
+/// `command` or `time` is one only when spelled so. `COMMAND cd x` and `TIME cd x` start
+/// `/usr/bin/command` and `/usr/bin/time` instead, and the folder stays where it was, measured
+/// on macOS 27.2 in bash and zsh. A `cd` taken to move it would have the hook judge the next push
+/// in another repository.
+pub(super) fn moves_folder(words: &[String]) -> bool {
+    words
+        .get(index(words, exact))
+        .is_some_and(|word| matches!(basename(word), "cd" | "pushd"))
+}
+
+/// Whether the command runs `git` spelled exactly so, with the words before it read exactly too.
+///
+/// What a Git command leaves behind — above all the branch a `checkout` switched to — is
+/// remembered only then, and only when the commands that started it were read exactly as well
+/// (`shell::Command::exact`): `Git.exe checkout` and `EVAL git checkout` find no program
+/// (measured on macOS 27.2), and the push after them still goes from the old branch. A checkout
+/// read only the wide way is not ignored either: `GIT checkout` does switch, so it makes the
+/// policy unsure of the current branch instead.
+pub(super) fn runs_git_exactly(words: &[String]) -> bool {
+    words
+        .get(index(words, exact))
+        .is_some_and(|word| basename(word) == "git")
+}
+
+fn index(words: &[String], name_of: Names) -> usize {
     let mut i = words
         .iter()
         .take_while(|word| {
@@ -56,8 +114,10 @@ pub(super) fn command_index(words: &[String]) -> usize {
             i += 1;
             continue;
         }
-        let name = basename(word);
-        let Some(options) = wrapper(name) else { break };
+        let name = name_of(word);
+        let Some(options) = wrapper(&name) else {
+            break;
+        };
         i += 1;
         while let Some(option) = words.get(i).filter(|o| o.starts_with('-')) {
             i += 1;
@@ -66,7 +126,7 @@ pub(super) fn command_index(words: &[String]) -> usize {
             }
             i += usize::from(options.contains(&option.as_str()));
         }
-        i += usize::from(matches!(name, "timeout" | "gtimeout"));
+        i += usize::from(matches!(name.as_str(), "timeout" | "gtimeout"));
     }
     i.min(words.len())
 }
@@ -86,22 +146,23 @@ pub(super) fn git_subcommand(args: &[String]) -> usize {
     i.min(args.len())
 }
 
-fn is_shell(word: &str) -> bool {
-    matches!(
-        basename(word),
-        "sh" | "bash" | "zsh" | "dash" | "ksh" | "fish"
-    )
+const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
+
+fn is_shell(word: &str, name_of: Names) -> bool {
+    SHELLS.contains(&name_of(word).as_str())
 }
 
-fn shell_position(words: &[String], i: usize) -> Option<usize> {
-    let name = basename(words.get(i)?);
-    if is_shell(name) {
+fn shell_position(words: &[String], i: usize, name_of: Names) -> Option<usize> {
+    let name = name_of(words.get(i)?);
+    if is_shell(&name, name_of) {
         return Some(i);
     }
-    if matches!(name, "docker" | "podman" | "nerdctl" | "kubectl") {
+    // Exactly, unlike a shell this system starts: names inside a container are case-sensitive,
+    // and the first match is taken, so `--name SH` read as a shell would hide the real `sh -c`.
+    if matches!(name.as_str(), "docker" | "podman" | "nerdctl" | "kubectl") {
         return words[i + 1..]
             .iter()
-            .position(|w| is_shell(w))
+            .position(|w| SHELLS.contains(&basename(w)))
             .map(|n| i + 1 + n);
     }
     None
@@ -138,32 +199,37 @@ fn remote_script(args: &[String]) -> String {
     args.get(i + 1..).unwrap_or_default().join(" ")
 }
 
-pub(super) fn reads_stdin(words: &[String]) -> bool {
-    let i = command_index(words);
-    if let Some(shell) = shell_position(words, i) {
+/// Whether the command runs what reaches its standard input as code, such as `bash <<X`.
+pub(super) fn reads_stdin(words: &[String], name_of: Names) -> bool {
+    let i = index(words, name_of);
+    if let Some(shell) = shell_position(words, i, name_of) {
         return shell_script(&words[shell + 1..]).is_none();
     }
-    if words.get(i).is_some_and(|w| basename(w) == "ssh") {
+    if words.get(i).is_some_and(|w| name_of(w) == "ssh") {
         let remote = remote_script(&words[i + 1..]);
         let args: Vec<_> = remote.split_whitespace().collect();
-        return args.is_empty() || (is_shell(args[0]) && shell_script(&args[1..]).is_none());
+        return args.is_empty()
+            || (is_shell(args[0], name_of) && shell_script(&args[1..]).is_none());
     }
     i == words.len()
-        && words.iter().any(|w| basename(w) == "sudo")
+        && words.iter().any(|w| name_of(w) == "sudo")
         && words.iter().any(|w| matches!(w.as_str(), "-s" | "-i"))
 }
 
+#[derive(PartialEq, Eq)]
 pub(super) enum Embedded<'a> {
     Script(String),
     Command(&'a [String]),
 }
 
-pub(super) fn embedded(words: &[String]) -> Vec<Embedded<'_>> {
+/// The scripts and commands a command runs inside itself, its programs named as `name_of` reads
+/// them.
+pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
     let mut result = Vec::new();
-    let i = command_index(words);
+    let i = index(words, name_of);
     let mut has_env = false;
     for (position, word) in words[..i].iter().enumerate() {
-        has_env |= basename(word) == "env";
+        has_env |= name_of(word) == "env";
         if has_env
             && matches!(word.as_str(), "-S" | "--split-string")
             && let Some(value) = words.get(position + 1)
@@ -171,17 +237,17 @@ pub(super) fn embedded(words: &[String]) -> Vec<Embedded<'_>> {
             result.push(Embedded::Script(value.clone()));
         }
     }
-    let Some(name) = words.get(i).map(|w| basename(w)) else {
+    let Some(name) = words.get(i).map(|w| name_of(w)) else {
         return result;
     };
     let rest = &words[i + 1..];
-    if let Some(shell) = shell_position(words, i) {
+    if let Some(shell) = shell_position(words, i, name_of) {
         if let Some(script) = shell_script(&words[shell + 1..]) {
             result.push(Embedded::Script(script.to_owned()));
         }
         return result;
     }
-    match name {
+    match name.as_str() {
         "eval" => result.push(Embedded::Script(rest.join(" "))),
         "ssh" => result.push(Embedded::Script(remote_script(rest))),
         "watch" => {
@@ -224,7 +290,7 @@ pub(super) fn embedded(words: &[String]) -> Vec<Embedded<'_>> {
         "find" => {
             for (j, word) in rest.iter().enumerate() {
                 if matches!(word.as_str(), "-exec" | "-execdir")
-                    && rest.get(j + 1).is_some_and(|w| is_shell(w))
+                    && rest.get(j + 1).is_some_and(|w| is_shell(w, name_of))
                     && let Some(script) = shell_script(&rest[j + 2..])
                 {
                     result.push(Embedded::Script(script.to_owned()));
