@@ -2,7 +2,7 @@
 //! that are about the profile carry their Swift names; the parts of them about the disk, the
 //! lock and the bundle stay with the shell.
 
-use agent_watch_core::agent_install::{adding_our_hooks, removing_our_hooks};
+use agent_watch_core::agent_install::{adding_our_hooks, configuration_file, removing_our_hooks};
 use agent_watch_core::git_hook_profile::{
     GIT_HOOK_TIMEOUT_SECONDS, GitHookAction, GitHookEdit, GitHookRefusal, GitHookState,
     edit_git_hook, owned_group, profile_bytes, profile_file_name,
@@ -494,11 +494,25 @@ fn fixture(source: AgentSource, name: &str) -> Option<Vec<u8>> {
         AgentSource::Claude => "claude",
         AgentSource::Codex => "codex",
     };
+    recorded(folder, name)
+}
+
+fn recorded(folder: &str, name: &str) -> Option<Vec<u8>> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../Fixtures/GitHook")
         .join(folder)
         .join(name);
     std::fs::read(path).ok()
+}
+
+/// A probe of `Fixtures/GitHook/writer`: what goes in, parsed, and what the Swift writer made of it.
+fn writer_probe<T: serde::de::DeserializeOwned>(probe: &str) -> (T, String) {
+    let before = recorded("writer", &format!("{probe}.before.json")).unwrap();
+    let after = recorded("writer", &format!("{probe}.after.json")).unwrap();
+    (
+        serde_json::from_slice(&before).unwrap(),
+        String::from_utf8(after).unwrap(),
+    )
 }
 
 /// The command a first install writes, taken from the recording of that install.
@@ -539,4 +553,36 @@ fn test_the_installer_writes_the_recorded_bytes() {
             );
         }
     }
+}
+
+#[test]
+fn test_the_writer_form_of_keys_numbers_and_strings() {
+    let (document, after): (Value, _) = writer_probe("probe");
+    assert_eq!(
+        String::from_utf8(profile_bytes(&document).unwrap()).unwrap(),
+        after
+    );
+}
+
+/// The one difference the probe found: Swift keeps every digit of an integer past a double,
+/// while this crate reads it as a double and writes it as one. The case pins the difference
+/// until step 2.4 of the Windows plan decides between keeping the digits and refusing the file.
+#[test]
+fn test_the_writer_form_of_an_integer_past_a_double() {
+    let (document, after): (Value, _) = writer_probe("big-integer");
+    assert_eq!(after, "{\n  \"number\" : 123456789012345678901\n}");
+    assert_eq!(
+        String::from_utf8(profile_bytes(&document).unwrap()).unwrap(),
+        "{\n  \"number\" : 1.2345678901234568e+20\n}"
+    );
+}
+
+/// The files the app owns go through `JSONEncoder`, whose `.sortedKeys` is the order of bytes.
+#[test]
+fn test_the_encoder_order_of_the_same_keys() {
+    let (document, after): (JsonValue, _) = writer_probe("encoder-keys");
+    assert_eq!(
+        String::from_utf8(configuration_file(&document).unwrap()).unwrap(),
+        after
+    );
 }

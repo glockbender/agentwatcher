@@ -394,6 +394,7 @@
 | 27.2 | `Fixtures/Memory/readings.jsonl` — 26 необычных записей и то, как их читает декодер Swift. | [rust-core-files.md, «Файлы памяти между запусками»](rust-core-files.md#файлы-памяти-между-запусками) |
 | 27.2 | В `Fixtures/Memory/` лежат четыре файла, которые записал Swift: сессия со всеми полями, она же после отбора хранилища, сессия с одними обязательными полями и история расхода. | [rust-core-files.md, «Файлы памяти между запусками»](rust-core-files.md#файлы-памяти-между-запусками) |
 | 27.2 | Тест Swift `MemoryFileFixtureTests` читает их настоящими хранилищами, а с ними и `readings.jsonl`. | [rust-core-files.md, «Файлы памяти между запусками»](rust-core-files.md#файлы-памяти-между-запусками) |
+| 27.2 | В строках `\b \f \t \r \n` пишутся коротко, другие управляющие символы — `\u000b` строчными буквами, `DEL` — как есть. | [rust-core-files.md, «Хук защиты Git в профилях агентов»](rust-core-files.md#хук-защиты-git-в-профилях-агентов) |
 | 27.2 | Порядок ключей не зависит от языка системы: с `-AppleLocale sv_SE` и `de_DE` он тот же. | [rust-core-files.md, «Хук защиты Git в профилях агентов»](rust-core-files.md#хук-защиты-git-в-профилях-агентов) |
 | 27.2 | Форма писателя: отступ в два пробела, `: ` между ключом и значением, пустые список и объект с пустой строкой внутри (`[`, пустая строка, `]`), `0.1` пишется как `0.10000000000000001`, кириллица и `/` не экранируются, перевода строки в… | [rust-core-files.md, «Хук защиты Git в профилях агентов»](rust-core-files.md#хук-защиты-git-в-профилях-агентов) |
 | 27.2 | - `Fixtures/Wire/readings.jsonl` — 40 запросов, записанных необычно, каждый с запросом, каким его читает Swift, или `null`, если он отвергается. | [rust-core-plan.md, «Часть 1: что хук говорит приложению»](rust-core-plan.md#часть-1-что-хук-говорит-приложению) |
@@ -428,6 +429,7 @@
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a list of objects refuses such a list whole. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a number takes exactly these. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's parser passes over a byte order mark, keeps the first value of a key written twice at any depth, and reads a value nested 512 levels deep. | `native/core/src/foreign_json.rs` |
+| 27.2 | The space and every ASCII symbol in the order `.sortedKeys` puts them, before any digit or letter: the order of Unicode's root collation (Measured on macOS 27.2). | `native/core/src/git_hook_profile.rs` |
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/json.rs` |
 | 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/json.rs` |
 | 27.2 | (measured on macOS 27.2 for the request, see `json`); ! | `native/core/src/memory_files.rs` |

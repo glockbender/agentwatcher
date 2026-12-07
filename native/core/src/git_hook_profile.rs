@@ -11,6 +11,7 @@
 //! The profile is somebody else's file, so it is held as `serde_json::Value`: a whole number
 //! keeps every digit, as the Swift app's parser keeps it.
 
+use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use serde_json::{Map, Value};
 
 use crate::agent_install::{SwiftWriter, swift_pretty};
@@ -84,7 +85,107 @@ pub enum GitHookEdit {
 /// `.prettyPrinted`, `.sortedKeys` and `.withoutEscapingSlashes`, byte for byte the files of
 /// `Fixtures/GitHook`. `None` only when the document cannot be written.
 pub fn profile_bytes(document: &Value) -> Option<Vec<u8>> {
-    swift_pretty(document, SwiftWriter::Serialization)
+    swift_pretty(&Collated(document), SwiftWriter::Serialization)
+}
+
+/// A document whose object keys serialize in the order `.sortedKeys` of `JSONSerialization`
+/// gives them, which is not the order of their bytes (`Fixtures/GitHook/writer`).
+struct Collated<'a>(&'a Value);
+
+impl Serialize for Collated<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::Object(fields) => {
+                let mut entries: Vec<_> = fields
+                    .iter()
+                    .map(|(key, value)| (collation_key(key), key, value))
+                    .collect();
+                entries.sort_by(|one, other| one.0.cmp(&other.0));
+                let mut object = serializer.serialize_map(Some(entries.len()))?;
+                for (_, key, value) in entries {
+                    object.serialize_entry(key, &Collated(value))?;
+                }
+                object.end()
+            }
+            Value::Array(items) => {
+                let mut list = serializer.serialize_seq(Some(items.len()))?;
+                for item in items {
+                    list.serialize_element(&Collated(item))?;
+                }
+                list.end()
+            }
+            other => other.serialize(serializer),
+        }
+    }
+}
+
+/// The space and every ASCII symbol in the order `.sortedKeys` puts them, before any digit or
+/// letter: the order of Unicode's root collation (Measured on macOS 27.2). A symbol missing from
+/// here comes after all of these, by its code point.
+const PUNCTUATION: &str = r#" _-,;:!?.'"()[]{}@*/\&#%`^+<=>|~$"#;
+
+/// What a key is sorted by: the characters as `.sortedKeys` weighs them first, then their
+/// accents, then their case, and last the bytes, so that two keys are never equal.
+///
+/// Punctuation comes before a run of digits, which is weighed by its number; then come the
+/// Latin letters, with or without an accent, and then every other letter. An accent weighs
+/// more than case, a lowercase letter comes first, and `a2` comes before `a02`.
+fn collation_key(key: &str) -> (Vec<u64>, Vec<u64>, Vec<u8>, &[u8]) {
+    const SYMBOL: u64 = 1 << 32;
+    const NUMBER: u64 = 2 << 32;
+    const LATIN: u64 = 3 << 32;
+    const LETTER: u64 = 4 << 32;
+    let (mut primary, mut accents, mut cases) = (Vec::new(), Vec::new(), Vec::new());
+    let mut characters = key.chars().peekable();
+    while let Some(character) = characters.next() {
+        if let Some(digit) = character.to_digit(10) {
+            let mut digits = vec![digit];
+            while let Some(next) = characters.peek().and_then(|next| next.to_digit(10)) {
+                digits.push(next);
+                characters.next();
+            }
+            let zeros = digits.iter().take_while(|&&digit| digit == 0).count();
+            let significant = digits.get(zeros..).unwrap_or_default();
+            primary.push(NUMBER | significant.len() as u64);
+            primary.extend(significant.iter().map(|&digit| NUMBER | u64::from(digit)));
+            accents.push(zeros as u64);
+            cases.push(0);
+            continue;
+        }
+        let lower = character.to_lowercase().next().unwrap_or(character);
+        let (base, accented) = match unaccented(lower) {
+            Some(base) => (base, true),
+            None => (lower, false),
+        };
+        primary.push(if base.is_ascii_lowercase() {
+            LATIN | u64::from(base)
+        } else if base.is_alphabetic() {
+            LETTER | u64::from(base)
+        } else {
+            let place = PUNCTUATION
+                .find(base)
+                .map_or(0x100 + u64::from(base), |at| at as u64);
+            SYMBOL | place
+        });
+        accents.push(u64::from(accented));
+        cases.push(u8::from(character != lower));
+    }
+    (primary, accents, cases, key.as_bytes())
+}
+
+/// The letter a Latin-1 letter with an accent is made of, as Unicode decomposes it.
+fn unaccented(letter: char) -> Option<char> {
+    Some(match letter {
+        'à'..='å' => 'a',
+        'ç' => 'c',
+        'è'..='ë' => 'e',
+        'ì'..='ï' => 'i',
+        'ñ' => 'n',
+        'ò'..='ö' => 'o',
+        'ù'..='ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        _ => return None,
+    })
 }
 
 /// The group the app writes for a command.
