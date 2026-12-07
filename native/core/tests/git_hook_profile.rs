@@ -5,7 +5,7 @@
 use agent_watch_core::agent_install::{adding_our_hooks, removing_our_hooks};
 use agent_watch_core::git_hook_profile::{
     GIT_HOOK_TIMEOUT_SECONDS, GitHookAction, GitHookEdit, GitHookRefusal, GitHookState,
-    edit_git_hook, owned_group, profile_file_name,
+    edit_git_hook, owned_group, profile_bytes, profile_file_name,
 };
 use agent_watch_core::{AgentSource, JsonValue};
 use serde_json::{Value, json};
@@ -480,4 +480,63 @@ fn a_refusal_names_the_file_as_the_swift_app_does() {
         GitHookRefusal::Customized.text("/p/hooks.json"),
         "A Git hook was customized in /p/hooks.json. Put it in its own Bash group before editing it here."
     );
+}
+
+// MARK: - GitHookProfileFixtureTests
+
+/// The command the app writes now and the ones it wrote before, as `Fixtures/GitHook` holds them.
+fn recorded_ours(command: &str) -> bool {
+    command.contains("/Contents/Resources/GitProtection/hooks/git-guard.sh")
+}
+
+fn fixture(source: AgentSource, name: &str) -> Option<Vec<u8>> {
+    let folder = match source {
+        AgentSource::Claude => "claude",
+        AgentSource::Codex => "codex",
+    };
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../Fixtures/GitHook")
+        .join(folder)
+        .join(name);
+    std::fs::read(path).ok()
+}
+
+/// The command a first install writes, taken from the recording of that install.
+fn recorded_command(source: AgentSource) -> String {
+    let installed: Value =
+        serde_json::from_slice(&fixture(source, "install-no-file.after.json").unwrap()).unwrap();
+    let groups = pre_tool_use(&installed);
+    let [group] = groups.as_slice() else {
+        panic!("one group after a first install: {groups:?}");
+    };
+    group["hooks"][0]["command"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn test_the_installer_writes_the_recorded_bytes() {
+    for source in SOURCES {
+        let command = recorded_command(source);
+        for (name, action) in [
+            ("install-no-file", GitHookAction::Install),
+            ("install-over-foreign", GitHookAction::Install),
+            ("repair-changed-command", GitHookAction::Install),
+            ("remove", GitHookAction::Remove),
+        ] {
+            let before = fixture(source, &format!("{name}.before.json"));
+            let after = fixture(source, &format!("{name}.after.json")).unwrap();
+            let (document, _) = written(edit_git_hook(
+                before.as_deref(),
+                action,
+                source,
+                &command,
+                recorded_ours,
+            ));
+            let bytes = profile_bytes(&document).unwrap();
+            assert_eq!(
+                String::from_utf8(bytes).unwrap(),
+                String::from_utf8(after).unwrap(),
+                "{source:?} {name}"
+            );
+        }
+    }
 }
