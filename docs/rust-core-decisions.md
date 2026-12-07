@@ -166,10 +166,10 @@ Rust (шаг 3.6 [плана переноса на Windows](windows-plan.md)): �
 спросить у него вкладку. Настольный ли клиент держит сессию, вызывающий говорит одним значением:
 идентификаторы приложений — его. Ссылку Claude.app из записи Claude Code о процессе
 (`DesktopSessionLink.claude(record:)`) ядро не строит: записи `ClaudeSessionRecord` оно ещё не
-читает. Где переносить запись, правила маршрута у настольных клиентов
-(`claudeDesktopRoute`, `codexDesktopRoute`) и открытие фоновой сессии в новой вкладке
-(`BackgroundSessionAttach`), план не говорит — это вопрос владельцу. Вкладка Ghostty
-(`GhosttyFocus`) и адрес плагина IDE (`JetBrainsFocus`) — терминал и IDE, шаг 5.6.
+читает. Запись, правила маршрута у настольных клиентов (`claudeDesktopRoute`,
+`codexDesktopRoute`) и открытие фоновой сессии в новой вкладке (`BackgroundSessionAttach`) —
+возврат к сессии, шаг 5.6, как и вкладка Ghostty (`GhosttyFocus`) и адрес плагина IDE
+(`JetBrainsFocus`).
 
 Отличия от Swift. Сколько окон поднять, Swift отвечает параметрами `NSApplication`, здесь — да
 или нет. Адреса в маршруте — строки: типа адреса у ядра нет. Ссылка ChatGPT.app берёт имя файла
@@ -292,12 +292,12 @@ Rust (шаг 3.6 [плана переноса на Windows](windows-plan.md)): �
 
 ## Что осталось
 
-- Вопрос владельцу: где переносить запись Claude Code о процессе (`ClaudeSessionRecord`) со
-  ссылкой Claude.app из неё, маршрут у настольных клиентов и открытие фоновой сессии
-  (`BackgroundSessionAttach`) — план их не называет. Вкладка Ghostty и адрес плагина IDE — шаг
-  5.6; «macOS could not open this chat.» для Windows — слова владельца.
-- Слова владельца для Windows: подсказка и журнал называют Ghostty, `claude attach` и команды
-  `perl` и `kill`, маршрут — `TabRoute::Ghostty` и `TabRoute::JetBrains`; на Windows нет ни отнятого терминала, ни вкладки Ghostty, и что там скажут
-  подсказка о щелчке и команда «руками» — решение владельца.
+- Запись Claude Code о процессе (`ClaudeSessionRecord`) со ссылкой Claude.app из неё, маршрут у
+  настольных клиентов и открытие фоновой сессии (`BackgroundSessionAttach`) — шаг 5.6, вместе с
+  вкладкой Ghostty и адресом плагина IDE.
+- Слова для Windows пишутся вместе с оболочкой и показываются владельцу на её картинках (шаги
+  5.3–5.6): подсказка и журнал называют Ghostty, `claude attach` и команды `perl` и `kill`,
+  маршрут — `TabRoute::Ghostty` и `TabRoute::JetBrains`, а «macOS could not open this chat.» —
+  macOS. На Windows нет ни отнятого терминала, ни вкладки Ghostty.
 - Пробы на Mac: `replacingOccurrences` над `"a\r\nb"`; число U+FFFD у `String(decoding:)` на
   неверных байтах; `localizedCaseInsensitiveContains` с `İ`, `ß` и разложенным `é`.

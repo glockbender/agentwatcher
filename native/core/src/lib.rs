@@ -76,7 +76,8 @@
 //! `resource_monitor` when the agents' cost is measured and what the log says about it.
 //! `codex_recovery` reads a Codex transcript backwards after a restart for the questions it
 //! left open, and `transcript_watch` which sessions' transcripts are worth reading and what a
-//! read of one found.
+//! read of one found; `transcript_watcher` keeps the watches, hands out the reads and says
+//! when the next one is due.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -154,6 +155,7 @@ pub mod transcript;
 pub mod transcript_locator;
 pub mod transcript_reader;
 pub mod transcript_watch;
+pub mod transcript_watcher;
 pub mod usage;
 pub mod usage_profiles;
 pub mod waiting_chats;
