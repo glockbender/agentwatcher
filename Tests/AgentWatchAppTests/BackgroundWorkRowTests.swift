@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import XCTest
 
@@ -209,7 +210,7 @@ final class BackgroundWorkRowTests: XCTestCase {
     ) throws -> EventEnvelope {
         var payload = fields
         payload["session_id"] = .string("id_session")
-        return try HookEventNormalizer.normalize(
+        return try RustCore.event(
             source: .claude,
             declaredEvent: event,
             payload: .object(payload),

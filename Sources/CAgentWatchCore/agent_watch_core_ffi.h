@@ -21,6 +21,15 @@ typedef struct AWBytes {
 // written only when the result is AW_OK.
 int32_t aw_request_normalize(const uint8_t *message, size_t len, AWBytes *out);
 
+// Reads a hook request as the app reads one off its socket and writes, as JSON, the event it
+// reports or why it reports none: {"event": {...}} or {"refused": {"kind": ...}}. `out` is
+// written only when the result is AW_OK.
+int32_t aw_request_to_event(const uint8_t *message, size_t len, AWBytes *out);
+
+// The same answer for the request's payload taken as it stands: no schema check, no redaction,
+// no sanitising. For the tests that pin the normalizer down.
+int32_t aw_payload_to_event(const uint8_t *message, size_t len, AWBytes *out);
+
 void aw_bytes_free(AWBytes bytes);
 
 #endif

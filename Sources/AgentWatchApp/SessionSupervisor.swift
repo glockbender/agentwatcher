@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 
@@ -490,7 +491,7 @@ final class SessionSupervisor {
         let event: EventEnvelope
         var snapshot: SessionSnapshot
         do {
-            event = try HookIngressProcessor.normalize(request, observedAt: now())
+            event = try RustCore.event(for: request, observedAt: now())
             let change = try engine.receive(event)
             // Whatever left as this event landed: its watcher goes with it, since the row it
             // watched is gone. The watcher the arriving session gets is installed by

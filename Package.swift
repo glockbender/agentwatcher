@@ -28,7 +28,8 @@ let package = Package(
         .executableTarget(
             name: "AgentWatchApp",
             dependencies: [
-                "AgentWatchCore", "AgentWatchIngress", "AgentWatchSender", "AgentWatchLookup", "AgentWatchGit",
+                "AgentWatchCore", "AgentWatchCoreBridge", "AgentWatchIngress", "AgentWatchSender",
+                "AgentWatchLookup", "AgentWatchGit",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             swiftSettings: [.define("AGENT_WATCH_DEBUG_CAPTURE", .when(configuration: .debug))],
@@ -75,7 +76,7 @@ let package = Package(
         .systemLibrary(name: "CAgentWatchCore"),
         .target(
             name: "AgentWatchCoreBridge",
-            dependencies: ["CAgentWatchCore"],
+            dependencies: ["AgentWatchCore", "CAgentWatchCore"],
             linkerSettings: [.unsafeFlags(["-L", Context.packageDirectory + "/.build/core-ffi/release"])]
         ),
         .testTarget(
@@ -92,7 +93,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AgentWatchCoreTests",
-            dependencies: ["AgentWatchCore", "AgentWatchTestSupport"]
+            dependencies: ["AgentWatchCore", "AgentWatchCoreBridge", "AgentWatchTestSupport"]
         ),
         // Keeps the sender: the socket is checked end to end, from a real send to a
         // decoded request, rather than against a message this test wrote itself.

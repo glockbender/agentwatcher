@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchIngress
 import AgentWatchSender
 import Darwin
@@ -341,8 +342,9 @@ final class UnixSocketIngressTests: XCTestCase {
         XCTAssertEqual(sender.status, 0)
         wait(for: [received], timeout: 1)
         let request = try results.snapshot().first?.get()
-        let event = try HookIngressProcessor.normalize(
-            XCTUnwrap(request),
+        let event = try RustCore.event(
+            for:
+                XCTUnwrap(request),
             observedAt: Date(timeIntervalSince1970: 1_000)
         )
 

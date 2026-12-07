@@ -401,8 +401,9 @@ pub fn normalize(
         }
     };
 
-    // Every hook fired from inside a subagent names it, and the main thread's name none: read
-    // once here rather than in the branches that want it.
+    // Measured on Claude Code 2.1.272: every hook fired from inside a subagent carries
+    // `agent_id`, the main thread's carry none, and the field's own description names this as
+    // its purpose. Read once here rather than in the branches that want it.
     //
     // Nothing is its own parent. A subagent's start and stop report the subagent's own
     // identifier, and that same value is what its activity is identified by — so the one case

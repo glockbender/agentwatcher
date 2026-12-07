@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -31,12 +32,36 @@ final class EventProtocolTests: XCTestCase {
                 "tool_name": .string(toolName),
             ])
         )
-        return try HookIngressProcessor.normalize(request, observedAt: start).activityKind
+        return try RustCore.event(for: request, observedAt: start).activityKind
+    }
+
+    /// The Swift list of hook names asks the agents for hooks and lets them through the
+    /// redactor; the Rust core reads them. A name the core does not know would be asked for,
+    /// sent, and then refused in silence, so every name has to read for at least one agent.
+    func testEveryHookNameReadsThroughTheCore() throws {
+        let payload: JSONValue = .object([
+            "session_id": .string("s"), "tool_use_id": .string("t"), "tool_name": .string("Bash"),
+            "agent_id": .string("a"),
+        ])
+        for name in HookEventName.allCases {
+            let unsupported = AgentSource.allCases.allSatisfy { source in
+                do {
+                    _ = try RustCore.event(
+                        source: source, declaredEvent: name.rawValue, payload: payload, observedAt: Date())
+                    return false
+                } catch EventNormalizationError.unsupportedEvent {
+                    return true
+                } catch {
+                    return false
+                }
+            }
+            XCTAssertFalse(unsupported, "\(name.rawValue) is read by no agent")
+        }
     }
 
     /// The identifier that tells a subagent's call from the main thread's, end to end.
     ///
-    /// Through `HookIngressProcessor` rather than the normalizer directly, because
+    /// Through `RustCore.event(for:observedAt:)` rather than the normalizer alone, because
     /// `agent_id` is hashed on the way in — twice, once by the sender and once by the app —
     /// and what this test is actually about is that the two hooks still agree afterwards.
     /// The subagent's own activity is identified by its `agent_id`, and the calls it makes
@@ -45,40 +70,43 @@ final class EventProtocolTests: XCTestCase {
     /// Measured on Claude Code 2.1.272: `agent_id` is present on every hook fired from
     /// inside a subagent and absent on the main thread's.
     func testASubagentsCallsNameTheSubagentTheyBelongTo() throws {
-        let subagentStarted = try HookIngressProcessor.normalize(
-            HookIngressRequest(
-                source: .claude,
-                declaredEvent: "SubagentStart",
-                payload: .object([
-                    "session_id": .string("session"),
-                    "agent_id": .string("agent-a"),
-                ])
-            ),
+        let subagentStarted = try RustCore.event(
+            for:
+                HookIngressRequest(
+                    source: .claude,
+                    declaredEvent: "SubagentStart",
+                    payload: .object([
+                        "session_id": .string("session"),
+                        "agent_id": .string("agent-a"),
+                    ])
+                ),
             observedAt: start
         )
-        let itsCall = try HookIngressProcessor.normalize(
-            HookIngressRequest(
-                source: .claude,
-                declaredEvent: "PreToolUse",
-                payload: .object([
-                    "session_id": .string("session"),
-                    "agent_id": .string("agent-a"),
-                    "tool_use_id": .string("tool"),
-                    "tool_name": .string("Bash"),
-                ])
-            ),
+        let itsCall = try RustCore.event(
+            for:
+                HookIngressRequest(
+                    source: .claude,
+                    declaredEvent: "PreToolUse",
+                    payload: .object([
+                        "session_id": .string("session"),
+                        "agent_id": .string("agent-a"),
+                        "tool_use_id": .string("tool"),
+                        "tool_name": .string("Bash"),
+                    ])
+                ),
             observedAt: start
         )
-        let mainThreadCall = try HookIngressProcessor.normalize(
-            HookIngressRequest(
-                source: .claude,
-                declaredEvent: "PreToolUse",
-                payload: .object([
-                    "session_id": .string("session"),
-                    "tool_use_id": .string("tool"),
-                    "tool_name": .string("Bash"),
-                ])
-            ),
+        let mainThreadCall = try RustCore.event(
+            for:
+                HookIngressRequest(
+                    source: .claude,
+                    declaredEvent: "PreToolUse",
+                    payload: .object([
+                        "session_id": .string("session"),
+                        "tool_use_id": .string("tool"),
+                        "tool_name": .string("Bash"),
+                    ])
+                ),
             observedAt: start
         )
 
@@ -94,15 +122,16 @@ final class EventProtocolTests: XCTestCase {
     /// is identified by — so read blindly it would come out as its own parent. Nothing owns
     /// itself. (What a subagent nested inside another reports is not measured.)
     func testTheSubagentActivityIsNotItsOwnParent() throws {
-        let started = try HookIngressProcessor.normalize(
-            HookIngressRequest(
-                source: .claude,
-                declaredEvent: "SubagentStart",
-                payload: .object([
-                    "session_id": .string("session"),
-                    "agent_id": .string("agent-a"),
-                ])
-            ),
+        let started = try RustCore.event(
+            for:
+                HookIngressRequest(
+                    source: .claude,
+                    declaredEvent: "SubagentStart",
+                    payload: .object([
+                        "session_id": .string("session"),
+                        "agent_id": .string("agent-a"),
+                    ])
+                ),
             observedAt: start
         )
 
@@ -139,7 +168,7 @@ final class EventProtocolTests: XCTestCase {
 
     func testPreToolUseMapsBashToShellActivity() throws {
         let fixture = try fixtureEvents(named: "codex-basic-lifecycle")[2]
-        let event = try HookEventNormalizer.normalize(
+        let event = try RustCore.event(
             source: fixture.source,
             declaredEvent: fixture.declaredEvent,
             payload: fixture.payload,
@@ -156,7 +185,7 @@ final class EventProtocolTests: XCTestCase {
             "permission_mode": .string("plan"),
         ])
 
-        let event = try HookEventNormalizer.normalize(
+        let event = try RustCore.event(
             source: .claude,
             declaredEvent: "UserPromptSubmit",
             payload: payload,
@@ -174,7 +203,7 @@ final class EventProtocolTests: XCTestCase {
     func testPermissionRequestMapsToUserInputRequired() throws {
         let payload: JSONValue = .object(["session_id": .string("id_session")])
 
-        let event = try HookEventNormalizer.normalize(
+        let event = try RustCore.event(
             source: .claude,
             declaredEvent: "PermissionRequest",
             payload: payload,
@@ -191,7 +220,7 @@ final class EventProtocolTests: XCTestCase {
             "tool_name": .string("AskUserQuestion"),
         ])
 
-        let event = try HookEventNormalizer.normalize(
+        let event = try RustCore.event(
             source: .claude,
             declaredEvent: "PreToolUse",
             payload: payload,
@@ -206,9 +235,9 @@ final class EventProtocolTests: XCTestCase {
     func testAnMCPServersQuestionIsAWaitForThePersonAndItsResultEndsIt() throws {
         let payload: JSONValue = .object(["session_id": .string("id_session")])
 
-        let asked = try HookEventNormalizer.normalize(
+        let asked = try RustCore.event(
             source: .claude, declaredEvent: "Elicitation", payload: payload, observedAt: start)
-        let answered = try HookEventNormalizer.normalize(
+        let answered = try RustCore.event(
             source: .claude, declaredEvent: "ElicitationResult", payload: payload, observedAt: start)
 
         XCTAssertEqual(asked.kind, .userInputRequired)
@@ -222,7 +251,7 @@ final class EventProtocolTests: XCTestCase {
     func testOnlyClaudeIsHeardOnAnMCPServersQuestion() {
         for event in ["Elicitation", "ElicitationResult"] {
             XCTAssertThrowsError(
-                try HookEventNormalizer.normalize(
+                try RustCore.event(
                     source: .codex,
                     declaredEvent: event,
                     payload: .object(["session_id": .string("id_session")]),
@@ -239,13 +268,13 @@ final class EventProtocolTests: XCTestCase {
             "agent_id": .string("id_subagent"),
         ])
 
-        let started = try HookEventNormalizer.normalize(
+        let started = try RustCore.event(
             source: .claude,
             declaredEvent: "SubagentStart",
             payload: payload,
             observedAt: start
         )
-        let stopped = try HookEventNormalizer.normalize(
+        let stopped = try RustCore.event(
             source: .claude,
             declaredEvent: "SubagentStop",
             payload: payload,
@@ -279,7 +308,7 @@ final class EventProtocolTests: XCTestCase {
         ]
 
         for (declaredEvent, kind) in expected {
-            let event = try HookEventNormalizer.normalize(
+            let event = try RustCore.event(
                 source: .claude,
                 declaredEvent: declaredEvent,
                 payload: payload,
@@ -304,7 +333,7 @@ final class EventProtocolTests: XCTestCase {
             "tool_name": .string("Bash"),
         ])
 
-        let started = try HookEventNormalizer.normalize(
+        let started = try RustCore.event(
             source: .claude,
             declaredEvent: "PreToolUse",
             payload: call,
@@ -318,7 +347,7 @@ final class EventProtocolTests: XCTestCase {
 
         _ = try engine.ingest(started)
         let afterCall = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "PostToolUse",
                 payload: call,
@@ -330,7 +359,7 @@ final class EventProtocolTests: XCTestCase {
     }
 
     func testAShellTheAgentWaitsForStaysAnOrdinaryShell() throws {
-        let started = try HookEventNormalizer.normalize(
+        let started = try RustCore.event(
             source: .claude,
             declaredEvent: "PreToolUse",
             payload: .object([
@@ -350,7 +379,7 @@ final class EventProtocolTests: XCTestCase {
         var engine = SessionStateEngine()
         let payload: JSONValue = .object(["session_id": .string("id_session")])
 
-        let failed = try HookEventNormalizer.normalize(
+        let failed = try RustCore.event(
             source: .claude,
             declaredEvent: "StopFailure",
             payload: payload,
@@ -379,11 +408,11 @@ final class EventProtocolTests: XCTestCase {
         let session: JSONValue = .object(["session_id": .string("id_session")])
         for event in ["SessionStart", "UserPromptSubmit"] {
             try engine.ingest(
-                HookEventNormalizer.normalize(
+                RustCore.event(
                     source: .claude, declaredEvent: event, payload: session, observedAt: start))
         }
         let running = try engine.ingest(
-            HookEventNormalizer.normalize(
+            RustCore.event(
                 source: .claude,
                 declaredEvent: "PreToolUse",
                 payload: .object([
@@ -396,7 +425,7 @@ final class EventProtocolTests: XCTestCase {
         XCTAssertEqual(running.activities.count, 1, "the call is open, and no hook will close it")
 
         let ended = try engine.ingest(
-            HookEventNormalizer.normalize(
+            RustCore.event(
                 source: .claude, declaredEvent: "Stop", payload: session, observedAt: start + 2))
 
         XCTAssertTrue(ended.activities.isEmpty, "a call with no reported ending dies with its turn")
@@ -414,11 +443,11 @@ final class EventProtocolTests: XCTestCase {
         let session: JSONValue = .object(["session_id": .string("id_session")])
         for event in ["SessionStart", "UserPromptSubmit"] {
             try engine.ingest(
-                HookEventNormalizer.normalize(
+                RustCore.event(
                     source: .codex, declaredEvent: event, payload: session, observedAt: start))
         }
         let running = try engine.ingest(
-            HookEventNormalizer.normalize(
+            RustCore.event(
                 source: .codex,
                 declaredEvent: "PreToolUse",
                 payload: .object([
@@ -430,7 +459,7 @@ final class EventProtocolTests: XCTestCase {
             ))
         XCTAssertEqual(running.activities.count, 1)
 
-        let interrupted = try HookEventNormalizer.normalize(
+        let interrupted = try RustCore.event(
             source: .codex,
             declaredEvent: "Interrupt",
             payload: session,
@@ -456,7 +485,7 @@ final class EventProtocolTests: XCTestCase {
         ])
 
         for (index, declaredEvent) in ["UserPromptSubmit", "PreToolUse", "PermissionRequest"].enumerated() {
-            let event = try HookEventNormalizer.normalize(
+            let event = try RustCore.event(
                 source: .claude,
                 declaredEvent: declaredEvent,
                 payload: call,
@@ -465,7 +494,7 @@ final class EventProtocolTests: XCTestCase {
             _ = try engine.ingest(event)
         }
 
-        let denied = try HookEventNormalizer.normalize(
+        let denied = try RustCore.event(
             source: .claude,
             declaredEvent: "PermissionDenied",
             payload: call,
@@ -475,7 +504,7 @@ final class EventProtocolTests: XCTestCase {
 
         XCTAssertTrue(afterDenial.activities.isEmpty)
 
-        let stopped = try HookEventNormalizer.normalize(
+        let stopped = try RustCore.event(
             source: .claude,
             declaredEvent: "Stop",
             payload: .object(["session_id": .string("id_session")]),
@@ -493,7 +522,7 @@ final class EventProtocolTests: XCTestCase {
         var engine = SessionStateEngine()
         let payload: JSONValue = .object(["session_id": .string("id_session")])
 
-        let started = try HookEventNormalizer.normalize(
+        let started = try RustCore.event(
             source: .claude,
             declaredEvent: "PreCompact",
             payload: payload,
@@ -505,7 +534,7 @@ final class EventProtocolTests: XCTestCase {
 
         _ = try engine.ingest(started)
         let finished = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "PostCompact",
                 payload: payload,
@@ -523,7 +552,7 @@ final class EventProtocolTests: XCTestCase {
         let payload: JSONValue = .object(["session_id": .string("id_session")])
 
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "PreCompact",
                 payload: payload,
@@ -531,7 +560,7 @@ final class EventProtocolTests: XCTestCase {
             )
         )
         let afterStop = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: payload,
@@ -561,7 +590,7 @@ final class EventProtocolTests: XCTestCase {
         ])
 
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "PreToolUse",
                 payload: call,
@@ -571,7 +600,7 @@ final class EventProtocolTests: XCTestCase {
         )
         // The call reporting success is the handle coming back, not the command ending.
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "PostToolUse",
                 payload: call,
@@ -579,7 +608,7 @@ final class EventProtocolTests: XCTestCase {
             )
         )
         let afterStop = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "Stop",
                 payload: .object(["session_id": session]),
@@ -599,7 +628,7 @@ final class EventProtocolTests: XCTestCase {
         let session: JSONValue = .string("id_session")
 
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "PreToolUse",
                 payload: .object([
@@ -612,7 +641,7 @@ final class EventProtocolTests: XCTestCase {
             )
         )
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "SubagentStart",
                 payload: .object(["session_id": session, "agent_id": .string("id_agent")]),
@@ -620,7 +649,7 @@ final class EventProtocolTests: XCTestCase {
             )
         )
         let afterNextTurn = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude,
                 declaredEvent: "UserPromptSubmit",
                 payload: .object(["session_id": session]),
@@ -649,12 +678,12 @@ final class EventProtocolTests: XCTestCase {
         ])
 
         _ = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude, declaredEvent: "PreToolUse", payload: call, observedAt: start
             )
         )
         let running = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude, declaredEvent: "SubagentStart", payload: subagent,
                 observedAt: start.addingTimeInterval(1)
             )
@@ -665,7 +694,7 @@ final class EventProtocolTests: XCTestCase {
 
         // The call hands back its handle; the subagent runs on.
         let afterCall = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude, declaredEvent: "PostToolUse", payload: call,
                 observedAt: start.addingTimeInterval(2)
             )
@@ -675,7 +704,7 @@ final class EventProtocolTests: XCTestCase {
 
         // The parent's turn ends while the subagent is still working.
         let afterStop = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude, declaredEvent: "Stop",
                 payload: .object(["session_id": session]), observedAt: start.addingTimeInterval(3)
             )
@@ -685,7 +714,7 @@ final class EventProtocolTests: XCTestCase {
         XCTAssertEqual(afterStop.activities.map(\.kind), [.subagent])
 
         let finished = try engine.ingest(
-            try HookEventNormalizer.normalize(
+            try RustCore.event(
                 source: .claude, declaredEvent: "SubagentStop", payload: subagent,
                 observedAt: start.addingTimeInterval(60)
             )
@@ -705,12 +734,12 @@ final class EventProtocolTests: XCTestCase {
         ])
 
         for event in ["SessionStart", "UserPromptSubmit", "Stop"] {
-            let envelope = try HookEventNormalizer.normalize(
+            let envelope = try RustCore.event(
                 source: .claude, declaredEvent: event, payload: fork, observedAt: start)
             XCTAssertEqual(envelope.forkedFromSessionID, "id_original", event)
         }
 
-        let plain = try HookEventNormalizer.normalize(
+        let plain = try RustCore.event(
             source: .claude,
             declaredEvent: "SessionStart",
             payload: .object(["session_id": .string("id_session")]),
@@ -723,7 +752,7 @@ final class EventProtocolTests: XCTestCase {
     /// whose original the sender could not name is at least said out loud, rather than drawn
     /// as a second row in silence. Only a start says it; the word means nothing elsewhere.
     func testAStartSaysWhetherTheSessionIsACopy() throws {
-        let copy = try HookEventNormalizer.normalize(
+        let copy = try RustCore.event(
             source: .claude,
             declaredEvent: "SessionStart",
             payload: .object(["session_id": .string("id_fork"), "source": .string("fork")]),
@@ -731,7 +760,7 @@ final class EventProtocolTests: XCTestCase {
         )
         XCTAssertTrue(copy.startedAsCopy)
 
-        let fresh = try HookEventNormalizer.normalize(
+        let fresh = try RustCore.event(
             source: .claude,
             declaredEvent: "SessionStart",
             payload: .object(["session_id": .string("id_session"), "source": .string("startup")]),
@@ -739,7 +768,7 @@ final class EventProtocolTests: XCTestCase {
         )
         XCTAssertFalse(fresh.startedAsCopy)
 
-        let turn = try HookEventNormalizer.normalize(
+        let turn = try RustCore.event(
             source: .claude,
             declaredEvent: "UserPromptSubmit",
             payload: .object(["session_id": .string("id_fork"), "source": .string("fork")]),
@@ -823,7 +852,7 @@ final class EventProtocolTests: XCTestCase {
             ])
         )
 
-        let event = try HookIngressProcessor.normalize(request, observedAt: start)
+        let event = try RustCore.event(for: request, observedAt: start)
 
         XCTAssertEqual(event.kind, .activityStarted)
         XCTAssertEqual(event.activityKind, .shell)
@@ -840,7 +869,7 @@ final class EventProtocolTests: XCTestCase {
     /// into an ordinary identifier, and a mode of `1` came out as `standard`.
     func testAValueOfTheWrongTypeIsNoValueAtTheIngressEither() throws {
         for request in try bothWaysIn("Stop", ["session_id": .number(7)]) {
-            XCTAssertThrowsError(try HookIngressProcessor.normalize(request, observedAt: start)) {
+            XCTAssertThrowsError(try RustCore.event(for: request, observedAt: start)) {
                 XCTAssertEqual($0 as? EventNormalizationError, .missingSessionID)
             }
         }
@@ -848,12 +877,12 @@ final class EventProtocolTests: XCTestCase {
             "PreToolUse",
             ["session_id": .string("s"), "tool_use_id": .number(7), "tool_name": .string("Bash")]
         ) {
-            XCTAssertThrowsError(try HookIngressProcessor.normalize(request, observedAt: start)) {
+            XCTAssertThrowsError(try RustCore.event(for: request, observedAt: start)) {
                 XCTAssertEqual($0 as? EventNormalizationError, .missingActivityID)
             }
         }
         for request in try bothWaysIn("UserPromptSubmit", ["session_id": .string("s"), "permission_mode": .number(1)]) {
-            let event = try HookIngressProcessor.normalize(request, observedAt: start)
+            let event = try RustCore.event(for: request, observedAt: start)
             XCTAssertEqual(event.kind, .turnStarted)
             XCTAssertNil(event.mode)
         }
@@ -864,7 +893,7 @@ final class EventProtocolTests: XCTestCase {
                 "agent_id": .number(7),
             ]
         ) {
-            let event = try HookIngressProcessor.normalize(request, observedAt: start)
+            let event = try RustCore.event(for: request, observedAt: start)
             XCTAssertEqual(event.kind, .activityStarted)
             XCTAssertNil(event.agentID)
         }
@@ -907,7 +936,7 @@ final class EventProtocolTests: XCTestCase {
             agentProcessID: 4_242
         )
 
-        let event = try HookIngressProcessor.normalize(request, observedAt: start)
+        let event = try RustCore.event(for: request, observedAt: start)
         var engine = SessionStateEngine()
         let snapshot = try engine.ingest(event)
 
@@ -990,7 +1019,7 @@ final class EventProtocolTests: XCTestCase {
                 #"{"schemaVersion":1,"source":"claude","declaredEvent":"StatusLine","payload":{"session_id":"id_session","context_total_input_tokens":85000,"context_used_percentage":42.5}}"#
                     .utf8))
 
-        XCTAssertThrowsError(try HookIngressProcessor.normalize(request, observedAt: start)) {
+        XCTAssertThrowsError(try RustCore.event(for: request, observedAt: start)) {
             XCTAssertEqual($0 as? HookCaptureError, .unsupportedDeclaredEvent)
         }
     }
@@ -1000,7 +1029,7 @@ final class EventProtocolTests: XCTestCase {
         var snapshots: [SessionSnapshot] = []
 
         for (index, fixture) in try fixtureEvents(named: name).enumerated() {
-            let event = try HookEventNormalizer.normalize(
+            let event = try RustCore.event(
                 source: fixture.source,
                 declaredEvent: fixture.declaredEvent,
                 payload: fixture.payload,

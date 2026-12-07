@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -14,8 +15,9 @@ final class RateLimitTests: XCTestCase {
                 "error": .string("rate_limit"),
             ])
         )
-        let event = try HookIngressProcessor.normalize(
-            HookIngressRequest(source: .claude, declaredEvent: captured.declaredEvent, payload: captured.payload),
+        let event = try RustCore.event(
+            for:
+                HookIngressRequest(source: .claude, declaredEvent: captured.declaredEvent, payload: captured.payload),
             observedAt: now
         )
         var engine = SessionStateEngine()
@@ -155,8 +157,9 @@ final class RateLimitTests: XCTestCase {
         var payload = fields
         payload["session_id"] = .string("limited-session")
         let captured = try HookCaptureRedactor.redact(declaredEvent: name, payload: .object(payload))
-        return try HookIngressProcessor.normalize(
-            HookIngressRequest(source: .claude, declaredEvent: captured.declaredEvent, payload: captured.payload),
+        return try RustCore.event(
+            for:
+                HookIngressRequest(source: .claude, declaredEvent: captured.declaredEvent, payload: captured.payload),
             observedAt: Date(timeIntervalSince1970: 1000 + seconds)
         )
     }

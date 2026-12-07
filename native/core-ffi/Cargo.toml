@@ -11,6 +11,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 agent-watch-core = { path = "../core" }
+serde_json = "1.0.154"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -184,8 +185,9 @@ final class SubagentDialogTests: XCTestCase {
             payload["tool_use_id"] = .string(toolUseID)
             payload["tool_name"] = .string(tool)
         }
-        return try HookIngressProcessor.normalize(
-            HookIngressRequest(source: .claude, declaredEvent: event, payload: .object(payload)),
+        return try RustCore.event(
+            for:
+                HookIngressRequest(source: .claude, declaredEvent: event, payload: .object(payload)),
             observedAt: start
         )
     }

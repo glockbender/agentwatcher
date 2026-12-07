@@ -750,9 +750,11 @@ final class TranscriptWatcher {
 
     /// What the session calls itself right now, and where the two agents differ most.
     ///
-    /// Both are read only while catching up, and both go through the same cap the socket path
-    /// applies: these are a model's own words out of a file anything can write to, and
-    /// nothing about reading them locally makes them safer than reading them off a socket.
+    /// Both are read only while catching up, and both are capped like the socket path's: these
+    /// are a model's own words out of a file anything can write to, and nothing about reading
+    /// them locally makes them safer than reading them off a socket. The socket path is capped
+    /// in Rust now, which counts code points rather than characters, so a character made of
+    /// several can be cut there and not here (`docs/rust-core-plan.md`).
     private nonisolated static func currentDescription(
         tail: Data?,
         at url: URL,

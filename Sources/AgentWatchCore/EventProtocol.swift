@@ -172,8 +172,8 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
     public let clientKind: SessionClientKind?
     /// What the sender read out of the session's own files.
     ///
-    /// Free text written by a model or taken from a working directory. It is sanitised in
-    /// `HookIngressProcessor.normalize`, not here: this type is decoded straight off the
+    /// Free text written by a model or taken from a working directory. It is sanitised where the core
+    /// reads it into an event (`RustCore.event(for:observedAt:)`), not here: this type is decoded straight off the
     /// socket by a synthesized `Decodable`, which never runs the memberwise initialiser, so
     /// a cap applied here would guard only data the app produced itself and never what
     /// actually arrives.
@@ -196,7 +196,7 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
     /// own summary and is probably harmless — it is redacted because the whole entry is, not
     /// because anything here needs it kept out. A kind is a word from a fixed list.
     ///
-    /// The app does not trust the count any more than it trusts the rest — `HookEventNormalizer`
+    /// The app does not trust the count any more than it trusts the rest — the core's normalizer
     /// caps it, because anything running as this user can write to that socket.
     public let backgroundWork: [BackgroundWorkKind]?
     /// The folder the agent that ran this hook was started with, as `AgentFolders.label(of:)`
@@ -262,7 +262,8 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
     ///
     /// Public because the socket is no longer the only way in: the app reads the same values
     /// out of a transcript when it catches up after a restart, and a transcript is a file on
-    /// disk that anything can write to. One rule for both, rather than one rule and a habit.
+    /// disk that anything can write to. The socket path is capped by the Rust core now
+    /// (`sanitized_description`), which counts code points where this counts characters.
     public static func sanitized(_ raw: SessionDescription?) -> SessionDescription? {
         guard let raw else {
             return nil
@@ -316,250 +317,4 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
 
 public enum HookIngressError: Error, Equatable, Sendable {
     case unsupportedSchemaVersion(Int)
-}
-
-public enum HookIngressProcessor {
-    public static func normalize(
-        _ request: HookIngressRequest,
-        observedAt: Date
-    ) throws -> EventEnvelope {
-        guard request.schemaVersion == HookIngressRequest.currentSchemaVersion else {
-            throw HookIngressError.unsupportedSchemaVersion(request.schemaVersion)
-        }
-
-        let captured = try HookCaptureRedactor.redact(
-            declaredEvent: request.declaredEvent,
-            payload: request.payload
-        )
-
-        return try HookEventNormalizer.normalize(
-            source: request.source,
-            declaredEvent: captured.declaredEvent,
-            payload: captured.payload,
-            observedAt: observedAt,
-            agentProcessID: request.agentProcessID,
-            clientKind: request.clientKind,
-            description: HookIngressRequest.sanitized(request.description),
-            toolRunsInBackground: request.toolRunsInBackground,
-            backgroundWork: request.backgroundWork
-        )
-    }
-}
-
-public enum HookEventNormalizer {
-    public static func normalize(
-        source: AgentSource,
-        declaredEvent: String,
-        payload: JSONValue,
-        observedAt: Date,
-        agentProcessID: Int32? = nil,
-        clientKind: SessionClientKind? = nil,
-        description: SessionDescription? = nil,
-        toolRunsInBackground: Bool? = nil,
-        backgroundWork: [BackgroundWorkKind]? = nil
-    ) throws -> EventEnvelope {
-        guard case let .object(fields) = payload else {
-            throw EventNormalizationError.missingSessionID
-        }
-        guard let sessionID = string("session_id", in: fields) else {
-            throw EventNormalizationError.missingSessionID
-        }
-
-        let mode = sessionMode(from: string("permission_mode", in: fields))
-        let forkedFromSessionID = string("forked_from_session_id", in: fields)
-        // Measured on Claude Code 2.1.272: every hook fired from inside a subagent carries
-        // `agent_id`, the main thread's carry none, and the field's own description names
-        // this as its purpose. Read once here rather than in the branches that want it,
-        // because the two that want it most — `PreToolUse` and `PermissionRequest` — are not
-        // the two that already read it.
-        let declaredAgentID = string("agent_id", in: fields)
-        // Everything every branch has in common, filled once. Spelling out seven identical
-        // arguments a dozen times over is where a field quietly stops being copied — the same
-        // reason `SessionDescription` groups its four.
-        func envelope(
-            _ kind: EventKind,
-            activityID: String? = nil,
-            activityKind: ActivityKind? = nil,
-            outlivesTurn: Bool = false,
-            outlivesItsCall: Bool = false,
-            userInputRequestKind: UserInputRequestKind? = nil,
-            startedAsCopy: Bool = false,
-            backgroundWork: [BackgroundWorkKind]? = nil
-        ) -> EventEnvelope {
-            EventEnvelope(
-                source: source,
-                sessionID: sessionID,
-                description: description,
-                activityID: activityID,
-                observedAt: observedAt,
-                kind: kind,
-                mode: mode,
-                activityKind: activityKind,
-                activityOutlivesTurn: outlivesTurn,
-                activityOutlivesItsCall: outlivesItsCall,
-                userInputRequestKind: userInputRequestKind,
-                // Nothing is its own parent. `SubagentStart` and `SubagentStop` report the
-                // subagent's own `agent_id`, and that same value is what its activity is
-                // identified by — so the one case where the two are equal is the subagent
-                // itself, and it belongs to whoever spawned it, not to itself. (What a
-                // subagent nested inside another reports is not measured.)
-                agentID: declaredAgentID == activityID ? nil : declaredAgentID,
-                agentProcessID: agentProcessID,
-                clientKind: clientKind,
-                forkedFromSessionID: forkedFromSessionID,
-                startedAsCopy: startedAsCopy,
-                backgroundWork: backgroundWork
-            )
-        }
-
-        guard let hook = HookEventName(rawValue: declaredEvent) else {
-            throw EventNormalizationError.unsupportedEvent(source: source, name: declaredEvent)
-        }
-
-        switch hook {
-        case .sessionStart:
-            return envelope(.sessionStarted, startedAsCopy: string("source", in: fields) == "fork")
-        case .sessionEnd:
-            return envelope(.sessionEnded)
-        case .userPromptSubmit:
-            return envelope(.turnStarted)
-        case .stop:
-            // Capped here rather than where it was read, for the reason the redactor is run
-            // twice: the sender is one way in and the socket is another, and only this side
-            // is on both.
-            return envelope(
-                .turnCompleted,
-                backgroundWork: backgroundWork.map {
-                    Array($0.prefix(HookIngressRequest.maximumBackgroundTaskCount))
-                }
-            )
-        case .stopFailure:
-            return envelope(
-                source == .claude && string("error", in: fields) == "rate_limit" ? .turnRateLimited : .turnFailed)
-        case .interrupt:
-            return envelope(.turnInterrupted)
-        case .permissionRequest:
-            return envelope(.userInputRequired, userInputRequestKind: .approval)
-        case .preToolUse:
-            guard let activityID = string("tool_use_id", in: fields) else {
-                throw EventNormalizationError.missingActivityID
-            }
-            let toolName = string("tool_name", in: fields) ?? "Tool"
-            if toolName == "AskUserQuestion" {
-                return envelope(.userInputRequired, activityID: activityID, userInputRequestKind: .selection)
-            }
-            // A shell asked to run in the background is a different kind of work from a
-            // shell the agent waits for, and it is the one case where the call's own
-            // completion says nothing about whether the work is over.
-            let runsInBackground = toolRunsInBackground == true && toolName == "Bash"
-            return envelope(
-                .activityStarted,
-                activityID: activityID,
-                activityKind: runsInBackground ? .backgroundTask : Self.activityKind(forToolNamed: toolName),
-                outlivesTurn: runsInBackground,
-                outlivesItsCall: runsInBackground
-            )
-        // A tool call ends in one of four ways, and only one of them is `PostToolUse`:
-        // it succeeded. A failure reports `PostToolUseFailure`, a refusal reports
-        // `PermissionDenied`, and an interruption reports nothing at all. All three that do
-        // report are the same fact to a monitor — this call is over — so they normalize
-        // alike; the interrupted case is what `Stop` and the next `UserPromptSubmit` have to
-        // clean up.
-        case .postToolUse, .postToolUseFailure, .permissionDenied:
-            guard let activityID = string("tool_use_id", in: fields) else {
-                throw EventNormalizationError.missingActivityID
-            }
-            let succeeded = hook == .postToolUse
-            return envelope(succeeded ? .activityCompleted : .activityFailed, activityID: activityID)
-        // Compaction has no tool call and so no `tool_use_id`; one fixed identifier per
-        // session is enough, because a session compacts one context at a time. The pair is
-        // deliberately not marked as outliving the turn: if `PostCompact` never arrives —
-        // compaction can fail — the end of the turn is what clears it.
-        case .preCompact:
-            return envelope(.activityStarted, activityID: Self.compactionActivityID, activityKind: .compaction)
-        case .postCompact:
-            return envelope(.activityCompleted, activityID: Self.compactionActivityID)
-        // An MCP server asking the person something. Measured on 2.1.293, the hook arrives
-        // inside the server's own tool call, between its `PreToolUse` and its `PostToolUse`,
-        // and names neither the agent nor — for a form, the ordinary kind — the question. So
-        // the dialog is the main thread's, with one fixed identifier per session, as for
-        // compaction. The answer is `ElicitationResult`. When some other hook answers the
-        // question instead, none comes; the session's next call, the end of its turn or its
-        // own record (ADR-0010) then ends the wait.
-        case .elicitation:
-            guard source == .claude else {
-                throw EventNormalizationError.unsupportedEvent(source: source, name: declaredEvent)
-            }
-            return envelope(
-                .userInputRequired, activityID: Self.elicitationActivityID, userInputRequestKind: .elicitation)
-        case .elicitationResult:
-            guard source == .claude else {
-                throw EventNormalizationError.unsupportedEvent(source: source, name: declaredEvent)
-            }
-            return envelope(.activityCompleted, activityID: Self.elicitationActivityID)
-        case .subagentStart:
-            guard let activityID = identifier(in: fields, keys: ["agent_id", "subagent_id", "tool_use_id"]) else {
-                throw EventNormalizationError.missingActivityID
-            }
-            return envelope(
-                .activityStarted,
-                activityID: activityID,
-                activityKind: .subagent,
-                outlivesTurn: true
-            )
-        case .subagentStop:
-            guard let activityID = identifier(in: fields, keys: ["agent_id", "subagent_id", "tool_use_id"]) else {
-                throw EventNormalizationError.missingActivityID
-            }
-            return envelope(.activityCompleted, activityID: activityID)
-        }
-    }
-
-    /// A session compacts one context at a time, so its compaction needs no identifier of
-    /// its own to be told apart from anything else in the same session.
-    static let compactionActivityID = "compaction"
-
-    /// What an MCP server's question is waited on as. No call of that name exists, so its
-    /// answer ends this one dialog and touches nothing in the session's list of calls.
-    static let elicitationActivityID = "elicitation"
-
-    /// What kind of work a tool call is, from its name alone.
-    ///
-    /// The subagent tool is deliberately absent: a call to it is an ordinary tool call, in
-    /// flight for the two seconds it takes to hand back a handle. The subagent itself is
-    /// described by `SubagentStart` and `SubagentStop`, which cover its whole life and land
-    /// on the same session — measured, not assumed. Naming both a subagent counted one
-    /// subagent as two for those two seconds.
-    ///
-    /// Only a name on `HookCaptureRedactor`'s tool allowlist ever reaches this function;
-    /// anything else — every MCP tool, and `Agent` itself — arrives as `<redacted>` and lands
-    /// in the default. Measured over six recent transcripts, that is 12% of all calls. So a
-    /// case added here for a name outside that list would be dead code, and the test that
-    /// covers this goes through the redactor rather than calling it directly.
-    static func activityKind(forToolNamed toolName: String) -> ActivityKind {
-        switch toolName {
-        case "Bash": .shell
-        default: .tool
-        }
-    }
-
-    /// The text under the key, and `nil` where the redactor found a value of the wrong type.
-    /// `<redacted>`, a word off the redactor's lists, is still text.
-    private static func string(_ key: String, in fields: [String: JSONValue]) -> String? {
-        guard case let .string(value)? = fields[key], value != HookCaptureRedactor.invalidTypeMarker else {
-            return nil
-        }
-        return value
-    }
-
-    private static func identifier(in fields: [String: JSONValue], keys: [String]) -> String? {
-        keys.lazy.compactMap { string($0, in: fields) }.first
-    }
-
-    private static func sessionMode(from permissionMode: String?) -> SessionMode? {
-        guard let permissionMode else {
-            return nil
-        }
-        return permissionMode == "plan" ? .plan : .standard
-    }
 }
