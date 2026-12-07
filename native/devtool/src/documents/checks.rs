@@ -164,7 +164,7 @@ pub(super) fn sections(files: &Files) -> Vec<String> {
 
 pub(super) fn status(files: &Files) -> Vec<String> {
     files.iter().filter(|(n,_)|under(n,"docs/adr") && n.ends_with(".md"))
-        .filter(|(_,t)| !re!(r"^\*\*Статус:\*\* (?:принято \d{4}-\d{2}-\d{2}|заменено \[ADR-\d{4}\]\(\d{4}-[a-z0-9-]+\.md\)|частично заменено \[ADR-\d{4}\]\(\d{4}-[a-z0-9-]+\.md\) — .+)\.$").is_match(t.lines().nth(2).unwrap_or("")))
+        .filter(|(_,t)| !re!(r"^\*\*Статус:\*\* (?:(?:принято|предложено) \d{4}-\d{2}-\d{2}|заменено \[ADR-\d{4}\]\(\d{4}-[a-z0-9-]+\.md\)|частично заменено \[ADR-\d{4}\]\(\d{4}-[a-z0-9-]+\.md\) — .+)\.$").is_match(t.lines().nth(2).unwrap_or("")))
         .map(|(n,_)|format!("{n}:3: the third line is the status: **Статус:** принято YYYY-MM-DD.")).collect()
 }
 
