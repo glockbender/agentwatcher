@@ -369,6 +369,7 @@
 | 27.2 | Учебный каталог занял 152 КБ, Xcode 16.4. | [trusted-program-launch.md, «Воспроизводимая проверка»](trusted-program-launch.md#воспроизводимая-проверка) |
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
 | 27.2 | Measured on macOS 27.2: one scan in 25 on a busy machine, more while tests start and stop processes. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
+| 27.2 | Measured on macOS 27.2: the line is `f<n>` and `n(revoked)`, and a newline in a real name is written as `\n`. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Measured on macOS 27.2: in that mode a timer made by `scheduledTimer` fired 0 times in 0.6 s, a common one 6. | `Tests/AgentWatchAppTests/ResourceMonitorTests.swift` |
 | 27.2 | What a Git command leaves behind — above all the branch a `checkout` switched to — is remembered only then, and only when the commands that started it were read exactly as well (`shell::Command::exact`): `Git.exe checkout` and `EVAL git… | `native/git-protection/src/hook/commands.rs` |
 | 27.2 | `COMMAND cd x` and `TIME cd x` start `/usr/bin/command` and `/usr/bin/time` instead, and the folder stays where it was, measured on macOS 27.2 in bash and zsh. | `native/git-protection/src/hook/commands.rs` |
