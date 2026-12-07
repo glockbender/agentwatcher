@@ -32,7 +32,9 @@
 //! session after it closes.
 //!
 //! `memory_files` writes and reads the two files the app keeps between launches, in the form
-//! the Swift app gives them. What is not here yet: `docs/rust-core-plan.md`.
+//! the Swift app gives them. `working_copies` is what the app concludes about a repository's
+//! working copies from what Git answered: which belong to whom, what speaks against touching
+//! them, and which folder a chat works in. What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
 // nothing in the library may be able to, nor to put words into a terminal. Nor may anything
@@ -86,6 +88,7 @@ pub mod transcript_locator;
 pub mod transcript_reader;
 pub mod usage;
 pub mod wire;
+pub mod working_copies;
 
 pub use capture::{HookCaptureError, Redacted, label_for_raw_identifier, redact};
 pub use claude_usage::{ClaudeUsageProbePolicy, ClaudeUsageReply};
