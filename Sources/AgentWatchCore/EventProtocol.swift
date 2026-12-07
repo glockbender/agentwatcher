@@ -262,7 +262,8 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
     ///
     /// Public because the socket is no longer the only way in: the app reads the same values
     /// out of a transcript when it catches up after a restart, and a transcript is a file on
-    /// disk that anything can write to. One rule for both, rather than one rule and a habit.
+    /// disk that anything can write to. The socket path is capped by the Rust core now
+    /// (`sanitized_description`), which counts code points where this counts characters.
     public static func sanitized(_ raw: SessionDescription?) -> SessionDescription? {
         guard let raw else {
             return nil
