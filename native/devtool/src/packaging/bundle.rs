@@ -63,6 +63,7 @@ impl Settings {
         {
             return Err("Agent Watch Dev cannot replace the production app".into());
         }
+        build_core_ffi(root)?;
         run_cmd(cmd("swift").args([
             "build",
             "--configuration",

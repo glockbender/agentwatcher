@@ -365,6 +365,8 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| 27.2 | Без этого паника, вышедшая из функции `extern "C"`, завершает весь процесс вместе с приложением, а мониторинг обязан пропускать агента дальше при сбое. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Решение»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#решение) |
+| 27.2 | Все замеры — на одной машине arm64 с Xcode 27.2, Swift 6.4.2 и Rust 1.98.1, профиль release с `lto = true` и `codegen-units = 1`. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Что показала проба»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#что-показала-проба) |
 | 27.2 | - **Окружение системных программ macOS не отдаёт.** `ps -E` вернул окружение Python из Homebrew и `go`, но не `/bin/zsh` и `/bin/sleep`. | [agent-processes.md, «Маркер сессии в окружении»](agent-processes.md#маркер-сессии-в-окружении) |
 | 27.2 | В тестовой сборке с оптимизацией проход по 147 процессам агентов стоил 3 мс вместе с привязкой к строкам, первый — 11 мс. | [architecture.md, «Энергоэффективность»](architecture.md#энергоэффективность) |
 | 27.2 | `COMMAND cd` и `TIME cd` запускают программы из `/usr/bin` и папку оболочки не меняют в bash и zsh. | [git-protection.md, «Как уровень применяют обработчик и исполнитель»](git-protection.md#как-уровень-применяют-обработчик-и-исполнитель) |
@@ -414,6 +416,7 @@
 | 27.2 | Measured on macOS 27.2: in that mode a timer made by `scheduledTimer` fired 0 times in 0.6 s, a common one 6. | `Tests/AgentWatchAppTests/ResourceMonitorTests.swift` |
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth, and only that value has to make sense; an integer field takes an integer it can hold and, below 2^53, a whole number written with a fraction or an exponent,… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
 | 27.2 | Measured on macOS 27.2: past 2^53 this decoder reads a whole number written with a fraction exactly, while the core has only the double its parser made and refuses one… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
+| 27.2 | A panic escaping an `extern "C"` function aborts the whole process, the app included (measured on macOS 27.2 with Rust 1.98.1), so every exported function goes through here (ADR-0032). | `native/core-ffi/src/lib.rs` |
 | 27.2 | The bytes of a configuration file the app writes, in the form `JSONEncoder` with `.prettyPrinted` and `.sortedKeys` gives it: keys sorted, indented by two spaces, `": "` between a key and its value, `/` escaped, an empty container opened… | `native/core/src/agent_install.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a boolean takes exactly these. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a list of objects refuses such a list whole. | `native/core/src/foreign_json.rs` |

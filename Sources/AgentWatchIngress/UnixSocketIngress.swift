@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Darwin
 import Foundation
 
@@ -266,7 +267,7 @@ public final class UnixSocketIngress: @unchecked Sendable {
         guard data.count <= maximumMessageByteCount else { throw UnixSocketIngressError.messageTooLarge }
         guard !data.isEmpty else { throw UnixSocketIngressError.malformedMessage }
         do {
-            return try JSONDecoder().decode(HookIngressRequest.self, from: data)
+            return try JSONDecoder().decode(HookIngressRequest.self, from: RustCore.normalizedRequest(data))
         } catch {
             throw UnixSocketIngressError.messageDecodingFailed
         }

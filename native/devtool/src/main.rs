@@ -19,7 +19,7 @@ use std::{env, path::Path, process::ExitCode};
 const USAGE: &str = "\
 Usage: scripts/devtool COMMAND [arguments]
 
-Build and run        build-app [debug|release] [output.app], dev [--git]
+Build and run        core-ffi, build-app [debug|release] [output.app], dev [--git]
 Release              release, release-notes VERSION, probe-release [TAG], sparkle-tools
 Release files        changelog check|section VERSION [FILE], appcast VERSION URL SIGNATURE [FILE]
 Repository checks    check-docs, check-troubleshooting, measurements [--check], pre-commit, pre-push
@@ -34,8 +34,9 @@ CI checks            ci app-version|plugin-version TAG, ci local-plugin, ci app-
 /// on Unix alone, so that the rest — the document checks and the sentence counter — builds
 /// wherever the repository is edited.
 #[cfg(not(unix))]
-const UNIX_ONLY: [&str; 12] = [
+const UNIX_ONLY: [&str; 13] = [
     "update-guest",
+    "core-ffi",
     "setup",
     "media",
     "build-app",
@@ -98,7 +99,7 @@ fn run() -> Result<(), String> {
         "ci" => ci::run(rest),
         "changelog" | "appcast" | "release-notes" => notes::run(command, rest),
         #[cfg(unix)]
-        "build-app" | "dev" | "release" | "probe-release" | "sparkle-tools" => {
+        "core-ffi" | "build-app" | "dev" | "release" | "probe-release" | "sparkle-tools" => {
             packaging::run(command, rest)
         }
         #[cfg(unix)]
