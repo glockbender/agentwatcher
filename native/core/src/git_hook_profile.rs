@@ -13,6 +13,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::agent_install::{SwiftWriter, swift_pretty};
 use crate::foreign_json;
 use crate::wire::AgentSource;
 
@@ -77,6 +78,13 @@ pub enum GitHookEdit {
         document: Value,
         state: GitHookState,
     },
+}
+
+/// The bytes of a profile as the Swift app writes them: `JSONSerialization` with
+/// `.prettyPrinted`, `.sortedKeys` and `.withoutEscapingSlashes`, byte for byte the files of
+/// `Fixtures/GitHook`. `None` only when the document cannot be written.
+pub fn profile_bytes(document: &Value) -> Option<Vec<u8>> {
+    swift_pretty(document, SwiftWriter::Serialization)
 }
 
 /// The group the app writes for a command.

@@ -422,6 +422,7 @@
 | 27.2 | Measured on macOS 27.2: past 2^53 this decoder reads a whole number written with a fraction exactly, while the core has only the double its parser made and refuses one… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
 | 27.2 | A panic escaping an `extern "C"` function aborts the whole process, the app included (measured on macOS 27.2 with Rust 1.98.1), so every exported function goes through here (ADR-0032). | `native/core-ffi/src/lib.rs` |
 | 27.2 | The bytes of a configuration file the app writes, in the form `JSONEncoder` with `.prettyPrinted` and `.sortedKeys` gives it: keys sorted, indented by two spaces, `": "` between a key and its value, `/` escaped, an empty container opened… | `native/core/src/agent_install.rs` |
+| 27.2 | `JSONSerialization` with `.withoutEscapingSlashes`: `/` as it is, and a fraction with seventeen significant digits, so `0.1` is written `0.10000000000000001` (Measured on macOS 27.2). | `native/core/src/agent_install.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a boolean takes exactly these. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a list of objects refuses such a list whole. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a number takes exactly these. | `native/core/src/foreign_json.rs` |

@@ -436,17 +436,69 @@ pub fn change_codex_hooks(
 /// its own with an empty line between, and no newline at the end (Measured on macOS 27.2).
 /// `None` when the document holds a number that is not finite.
 pub fn configuration_file(document: &JsonValue) -> Option<Vec<u8>> {
+    swift_pretty(document, SwiftWriter::Encoder)
+}
+
+/// Which Swift writer a file's bytes come from. Both indent, sort and lay out alike.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum SwiftWriter {
+    /// `JSONEncoder`: `/` escaped, a fraction in its shortest form.
+    #[default]
+    Encoder,
+    /// `JSONSerialization` with `.withoutEscapingSlashes`: `/` as it is, and a fraction with
+    /// seventeen significant digits, so `0.1` is written `0.10000000000000001` (Measured on
+    /// macOS 27.2).
+    Serialization,
+}
+
+pub(crate) fn swift_pretty(document: &impl Serialize, writer: SwiftWriter) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, SwiftPretty::default());
+    let formatter = SwiftPretty {
+        writer,
+        ..SwiftPretty::default()
+    };
+    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, formatter);
     document.serialize(&mut serializer).ok()?;
     Some(bytes)
 }
 
-/// The pretty form of the Swift encoder.
+/// A fraction as C's `%.17g` writes it: seventeen significant digits without the trailing
+/// zeros, in exponent form below `1e-4` and from `1e17` on.
+fn seventeen_digits(value: f64) -> String {
+    if value == 0.0 {
+        return if value.is_sign_negative() { "-0" } else { "0" }.to_owned();
+    }
+    let scientific = format!("{value:.16e}");
+    let Some((mantissa, exponent)) = scientific.split_once('e') else {
+        return scientific;
+    };
+    let exponent: i32 = exponent.parse().unwrap_or(0);
+    if !(-4..17).contains(&exponent) {
+        let sign = if exponent < 0 { '-' } else { '+' };
+        return format!(
+            "{}e{sign}{:02}",
+            without_trailing_zeros(mantissa),
+            exponent.unsigned_abs()
+        );
+    }
+    let decimals = usize::try_from(16 - exponent).unwrap_or(0);
+    without_trailing_zeros(&format!("{value:.decimals$}")).to_owned()
+}
+
+fn without_trailing_zeros(number: &str) -> &str {
+    if number.contains('.') {
+        number.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        number
+    }
+}
+
+/// The pretty form of the Swift writers.
 #[derive(Default)]
 struct SwiftPretty {
     depth: usize,
     has_value: bool,
+    writer: SwiftWriter,
 }
 
 impl SwiftPretty {
@@ -514,11 +566,20 @@ impl serde_json::ser::Formatter for SwiftPretty {
         self.has_value = true;
         Ok(())
     }
+    fn write_f64<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
+        if self.writer == SwiftWriter::Serialization {
+            return writer.write_all(seventeen_digits(value).as_bytes());
+        }
+        serde_json::ser::CompactFormatter.write_f64(writer, value)
+    }
     fn write_string_fragment<W: ?Sized + io::Write>(
         &mut self,
         writer: &mut W,
         fragment: &str,
     ) -> io::Result<()> {
+        if self.writer == SwiftWriter::Serialization {
+            return writer.write_all(fragment.as_bytes());
+        }
         let mut pieces = fragment.split('/');
         if let Some(first) = pieces.next() {
             writer.write_all(first.as_bytes())?;
