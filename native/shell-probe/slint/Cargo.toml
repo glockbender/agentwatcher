@@ -4,8 +4,27 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[features]
+# Slint's default renderer, OpenGL through femtovg; without it the software renderer draws.
+femtovg = ["slint/renderer-femtovg"]
+
+[dependencies.slint]
+version = "1.19"
+# The default features minus femtovg: winit, the software renderer, the tray icon, screen
+# readers. Qt, Skia and the Linux backends are never built.
+default-features = false
+features = [
+  "std",
+  "backend-winit",
+  "renderer-software",
+  "accessibility",
+  "compat-1-2",
+  "system-tray",
+  "raw-window-handle-06",
+  "unstable-winit-030",
+]
+
 [dependencies]
-slint = { version = "1.19", features = ["raw-window-handle-06", "unstable-winit-030"] }
 raw-window-handle = "0.6"
 
 [target.'cfg(windows)'.dependencies.windows]

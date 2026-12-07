@@ -1,4 +1,4 @@
-﻿//! One settings page, built from the system's own controls (comctl32 v6 through the manifest),
+//! One settings page, built from the system's own controls (comctl32 v6 through the manifest),
 //! like the Rows page of the macOS settings window. Win32 has no toggle switch: check boxes
 //! stand in for them.
 

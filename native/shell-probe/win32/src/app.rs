@@ -1,4 +1,4 @@
-﻿//! Process start, shared state, the message loop and the startup measurement.
+//! Process start, shared state, the message loop and the startup measurement.
 
 use std::cell::{Cell, RefCell};
 use std::io::Write as _;
