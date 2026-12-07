@@ -570,3 +570,185 @@ fn replaced(bytes: &[u8], old: &str, new: &str) -> Vec<u8> {
     assert!(text.contains(old));
     text.replacen(old, new, 1).into_bytes()
 }
+
+// MARK: - Files the Swift app wrote
+
+/// The Swift app's answers, measured on macOS 27.2 by the Mac session: four files its stores
+/// wrote, and how its decoder reads unusual input (`readings.jsonl`).
+fn fixture(name: &str) -> Vec<u8> {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../Fixtures/Memory")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+fn since_2001(moment: Moment) -> f64 {
+    #[expect(clippy::cast_precision_loss, reason = "a test's comparison of seconds")]
+    let seconds = (moment.unix_nanoseconds() - REFERENCE * 1_000_000_000) as f64 / 1e9;
+    seconds
+}
+
+#[test]
+#[expect(
+    clippy::float_cmp,
+    reason = "each number is exact in binary, and the file must give it back exactly"
+)]
+fn files_the_swift_app_wrote_read_as_it_reads_them() {
+    let every = read_session_memory(&fixture("sessions-remembered-every-field.json"));
+    let [session] = every.sessions.as_slice() else {
+        panic!("one session: {every:?}");
+    };
+    assert_eq!(session.id(), "codex:019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b");
+    assert_eq!(session.source(), AgentSource::Codex);
+    assert_eq!(session.arrival_index, 3);
+    assert_eq!(session.phase, SessionPhase::WaitingForUser);
+    assert_eq!(session.mode, SessionMode::Plan);
+    assert_eq!(since_2001(session.last_observed_at), 786_000_000.25);
+    assert_eq!(
+        session.title.as_deref(),
+        Some("Fix the widget's empty state")
+    );
+    assert_eq!(session.viewer_process_id, Some(777));
+    assert_eq!(session.agent_process_id, Some(4242));
+    assert_eq!(session.client_kind, Some(SessionClientKind::Background));
+    assert_eq!(session.thread_kind, Some(SessionThreadKind::Subagent));
+    assert_eq!(session.worked_once, Some(true));
+    assert_eq!(
+        session.monitoring_fault,
+        Some(MonitoringFault::TranscriptNotFound)
+    );
+    assert_eq!(
+        session.background_work,
+        Some(vec![
+            BackgroundWorkKind::Shell,
+            BackgroundWorkKind::Subagent,
+            BackgroundWorkKind::Other,
+        ])
+    );
+    assert_eq!(session.activities.len(), 1);
+    assert_eq!(
+        session
+            .discovered_process
+            .as_ref()
+            .map(|process| process.process_id),
+        Some(4242)
+    );
+    assert_eq!(every.agent_processes.len(), 2);
+
+    let required = read_session_memory(&fixture("sessions-remembered-required-only.json"));
+    let [plain] = required.sessions.as_slice() else {
+        panic!("one session: {required:?}");
+    };
+    assert_eq!(plain.phase, SessionPhase::Idle);
+    assert_eq!(plain.title, None);
+    assert_eq!(plain.agent_process_id, None);
+    assert_eq!(plain.worked_once, None);
+    assert_eq!(required.agent_processes, []);
+
+    let records = read_resource_history(&fixture("session-resources.json"));
+    assert_eq!(records.len(), 2);
+    let claude = &records["claude:5c1e0b7a-2d4f-4e8a-9b36-7f0a1c2d3e4f"];
+    assert_eq!(claude.peak_footprint, 1_234_567_890);
+    assert_eq!(claude.cpu_time, 12.5);
+    assert_eq!(since_2001(claude.last_seen_at), 786_000_000.25);
+    assert_eq!(
+        records["codex:019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"].cpu_time,
+        0.03125
+    );
+}
+
+/// What the Swift store kept of the session is what this side keeps: written here from the
+/// session the Swift app wrote, the file holds the same values as the store's own.
+#[test]
+fn the_store_keeps_what_the_swift_store_keeps() {
+    let swift = json(&fixture("sessions-remembered-by-the-store.json"));
+    assert_eq!(json(&rust_written_sessions()), swift);
+}
+
+fn rust_written_sessions() -> Vec<u8> {
+    let mut every = read_session_memory(&fixture("sessions-remembered-every-field.json"));
+    // The Swift store was handed the session without the process it was found as.
+    for session in &mut every.sessions {
+        session.discovered_process = None;
+    }
+    session_memory_file(&every.sessions, &BTreeMap::new(), &every.agent_processes).expect("a file")
+}
+
+/// The files this side writes from the Swift app's sessions and records, kept in `Fixtures`
+/// for the Swift side to read. `AGENT_WATCH_WRITE_FIXTURES=1` writes them again.
+#[test]
+fn the_files_rust_writes_are_the_ones_in_fixtures() {
+    let sessions = rust_written_sessions();
+    let resources =
+        resource_history_file(&read_resource_history(&fixture("session-resources.json")))
+            .expect("a file");
+    for (name, bytes) in [
+        ("sessions-remembered-by-rust.json", sessions),
+        ("session-resources-by-rust.json", resources),
+    ] {
+        if std::env::var_os("AGENT_WATCH_WRITE_FIXTURES").is_some() {
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../Fixtures/Memory")
+                .join(name);
+            std::fs::write(path, &bytes).expect("written");
+        }
+        assert_eq!(
+            String::from_utf8(fixture(name)).unwrap(),
+            String::from_utf8(bytes).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+/// Where this side reads otherwise than the Swift decoder, and why. A moment past what
+/// `Moment` holds cannot be kept; a whole number written as a float from 2^53 up may be a
+/// rounded one, and the core reads no number it cannot be sure of (`json::whole_number`).
+const RUST_DIFFERS: [&str; 4] = [
+    "moment 1e12",
+    "moment -1e12",
+    "moment 1e300",
+    "footprint 1e19",
+];
+
+#[test]
+fn unusual_input_reads_as_the_swift_decoder_reads_it() {
+    let rows = String::from_utf8(fixture("readings.jsonl")).unwrap();
+    let mut differing = Vec::new();
+    for line in rows.lines() {
+        let row = json(line.as_bytes());
+        let name = row["name"].as_str().unwrap();
+        let document = row["document"].as_str().unwrap().as_bytes();
+        let read = match row["file"].as_str().unwrap() {
+            "sessions" => read_session_memory(document)
+                .sessions
+                .first()
+                .map(|session| {
+                    serde_json::json!({
+                        "title": session.title,
+                        "agentProcessID": session.agent_process_id,
+                        "lastObservedAt": since_2001(session.last_observed_at),
+                        "arrivalIndex": session.arrival_index,
+                    })
+                }),
+            "resources" => read_resource_history(document)
+                .get("claude:a")
+                .map(|record| serde_json::json!({ "peakFootprint": record.peak_footprint })),
+            other => panic!("{other}"),
+        };
+        if RUST_DIFFERS.contains(&name) {
+            assert_eq!(read, None, "{name}");
+            differing.push(name.to_owned());
+            continue;
+        }
+        match row["swift"].as_object() {
+            None => assert_eq!(read, None, "{name}"),
+            Some(expected) => {
+                let read = read.unwrap_or_else(|| panic!("{name}: not read"));
+                for (field, value) in expected {
+                    assert_eq!(&read[field], value, "{name}: {field}");
+                }
+            }
+        }
+    }
+    assert_eq!(differing, RUST_DIFFERS);
+}
