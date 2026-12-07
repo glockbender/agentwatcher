@@ -123,11 +123,29 @@ public struct GitProtectionRules: Codable, Equatable, Sendable {
         try data.write(to: url, options: .atomic)
     }
 
+    /// The level for `branch`, read both as written and with letter case ignored, whichever is
+    /// stronger — as the hook reads it (`BranchRules::selected` in `native/git-protection`). A
+    /// disk that ignores case stores `Main` in the file of `main`, so a rule for `main` holds for
+    /// `Main` too, and neither reading may weaken the other.
     public func level(
         for operation: GitBranchOperation, branch: String, repository: String?, protected: Bool = false
     ) -> (level: GitCheckLevel, source: String?) {
+        let exact = level(for: operation, branch: branch, repository: repository, protected: protected, folded: false)
+        let folded = level(for: operation, branch: branch, repository: repository, protected: protected, folded: true)
+        return folded.level > exact.level ? folded : exact
+    }
+
+    private func level(
+        for operation: GitBranchOperation, branch: String, repository: String?, protected: Bool, folded: Bool
+    ) -> (level: GitCheckLevel, source: String?) {
         func match(_ rules: [GitBranchType]) -> GitBranchType? {
-            rules.first { $0.patterns.contains { GitBranchTypes.matches(pattern: $0, name: branch) } }
+            rules.first {
+                $0.patterns.contains {
+                    folded
+                        ? GitBranchTypes.matches(pattern: $0.lowercased(), name: branch.lowercased())
+                        : GitBranchTypes.matches(pattern: $0, name: branch)
+                }
+            }
         }
         let globalRule = match(global[operation])
         let fallback = defaultLevel(protected ? .protected : .unmatched, for: operation)
