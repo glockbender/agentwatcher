@@ -24,7 +24,10 @@ use windows_sys::Win32::Graphics::Gdi::{
     MONITORINFO, MonitorFromPoint, ReleaseDC, SelectObject, SetBkColor,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::UI::Controls::{EM_SETCUEBANNER, EM_SETMARGINS, ShowScrollBar};
+use windows_sys::Win32::UI::Controls::{
+    EDITWORDBREAKPROCW, EM_SETCUEBANNER, EM_SETMARGINS, EM_SETWORDBREAKPROC, ShowScrollBar,
+    WB_ISDELIMITER, WB_LEFT, WORD_BREAK_ACTION,
+};
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
     GetSystemMetricsForDpi, SetProcessDpiAwarenessContext, SystemParametersInfoForDpi,
@@ -50,6 +53,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BN_KILLFOCUS, BN_SETFOCUS, BS_NOTIFY, WA_INACTIVE, WM_ACTIVATE, WM_MOUSEMOVE,
 };
+use windows_sys::core::PCWSTR;
 
 /// The button that names the permission. Enter sends `IDOK`, which is not this.
 const PROCEED: usize = 100;
@@ -215,7 +219,17 @@ fn build(window: HWND, prompt: &Prompt) -> Controls {
         label: texts
             .label
             .as_ref()
-            .map(|label| child(window, "STATIC", label, STATIC_NO_PREFIX, 0)),
+            // Read-only text, not a label, so the name can be selected and copied into the
+            // field, as on macOS.
+            .map(|label| {
+                child(
+                    window,
+                    "EDIT",
+                    label,
+                    (ES_READONLY | ES_AUTOHSCROLL).cast_unsigned(),
+                    0,
+                )
+            }),
         field: texts.label.as_ref().map(|_| {
             child(
                 window,
@@ -254,12 +268,19 @@ fn present(window: HWND, controls: Controls, placeholder: &[u16]) {
         if let Some(field) = controls.field {
             SendMessageW(field, EM_SETCUEBANNER, 1, placeholder.as_ptr() as LPARAM);
         }
-        SendMessageW(
-            controls.detail,
-            EM_SETMARGINS,
-            (EC_LEFTMARGIN | EC_RIGHTMARGIN) as WPARAM,
-            0,
-        );
+        for text in std::iter::once(controls.detail).chain(controls.label) {
+            SendMessageW(
+                text,
+                EM_SETMARGINS,
+                (EC_LEFTMARGIN | EC_RIGHTMARGIN) as WPARAM,
+                0,
+            );
+        }
+        if let Some(label) = controls.label {
+            let rule: EDITWORDBREAKPROCW = Some(word_break);
+            let rule = rule.map_or(0, |rule| (rule as usize).cast_signed());
+            SendMessageW(label, EM_SETWORDBREAKPROC, 0, rule);
+        }
         let mut cursor = POINT { x: 0, y: 0 };
         GetCursorPos(&raw mut cursor);
         let work = work_area(cursor);
@@ -395,6 +416,59 @@ fn work_area(point: POINT) -> RECT {
         );
         info.rcWork
     }
+}
+
+fn space(unit: u16) -> bool {
+    unit == u16::from(b' ') || unit == u16::from(b'\t')
+}
+
+/// Where the word left of `current` starts: past the spaces before it, as the edit control's
+/// own rule goes, but only spaces part words.
+fn word_start(text: &[u16], current: usize) -> usize {
+    let mut index = current.min(text.len()).saturating_sub(1);
+    while index > 0 && text.get(index).copied().is_some_and(space) {
+        index -= 1;
+    }
+    while index > 0 && text.get(index - 1).is_some_and(|&unit| !space(unit)) {
+        index -= 1;
+    }
+    index
+}
+
+/// Where the next word starts right of `current`: past the rest of this one and the spaces
+/// after it.
+fn word_end(text: &[u16], current: usize) -> usize {
+    let mut index = current.min(text.len());
+    while text.get(index).is_some_and(|&unit| !space(unit)) {
+        index += 1;
+    }
+    while text.get(index).copied().is_some_and(space) {
+        index += 1;
+    }
+    index
+}
+
+/// The word rule of the line with the repository name. The edit control parts words at hyphens
+/// too, so a double-click took `app` out of `example-app`; with spaces alone it takes the name.
+unsafe extern "system" fn word_break(
+    text: PCWSTR,
+    current: i32,
+    length: i32,
+    action: WORD_BREAK_ACTION,
+) -> i32 {
+    let length = usize::try_from(length).unwrap_or(0);
+    if text.is_null() || length == 0 {
+        return 0;
+    }
+    // SAFETY: The edit control hands over its text and the number of its UTF-16 units.
+    let text = unsafe { std::slice::from_raw_parts(text, length) };
+    let current = usize::try_from(current).unwrap_or(0);
+    let answer = match action {
+        WB_ISDELIMITER => usize::from(text.get(current).copied().is_some_and(space)),
+        WB_LEFT => word_start(text, current),
+        _ => word_end(text, current),
+    };
+    i32::try_from(answer).unwrap_or(0)
 }
 
 fn child(parent: HWND, class: &str, text: &[u16], style: u32, id: usize) -> HWND {
@@ -540,8 +614,8 @@ fn layout(window: HWND, dpi: u32) -> (i32, i32) {
     }
     y += detail_height.min(longest) + gap;
     if let (Some(label), Some(field)) = (controls.label, controls.field) {
-        place(label, margin, y, width, line);
-        y += line + s(4);
+        place(label, margin, y, width, line + s(2));
+        y += line + s(6);
         place(field, margin, y, width, line + s(10));
         y += line + s(10) + gap;
     }
@@ -706,5 +780,36 @@ unsafe extern "system" fn procedure(
             }
             _ => DefWindowProcW(window, message, wparam, lparam),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{word_end, word_start};
+
+    fn units(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
+
+    #[test]
+    fn a_double_click_takes_the_whole_repository_name() {
+        let line = units("Для выполнения введите: example-app.v2_x");
+        let name = 24;
+        for current in name..line.len() {
+            assert_eq!(word_start(&line, current + 1), name, "at {current}");
+            assert_eq!(word_end(&line, current), line.len(), "at {current}");
+        }
+        assert_eq!(
+            word_start(&line, name),
+            15,
+            "Ctrl+Left from the name goes back a word"
+        );
+        assert_eq!(
+            word_end(&line, 15),
+            name,
+            "the word before it ends where the name starts"
+        );
+        assert_eq!(word_start(&[], 0), 0);
+        assert_eq!(word_end(&[], 0), 0);
     }
 }

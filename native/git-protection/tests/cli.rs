@@ -368,14 +368,14 @@ fn a_person_answers_each_window_by_mouse_and_by_keyboard() {
     use std::process::{Command, Stdio};
 
     let risk = json!({
-        "message": "Шаг 1 из 1: Удаление ветки\n\nУдалить ветку «feature-login»\nРепозиторий: example-app\n\nПроверка окна: здесь ничего не удаляется.",
+        "message": "Шаг 1 из 1: Удаление ветки\n\nУдалить ветку «feature-login»\nРепозиторий: example-app\n\nПроверка окна: Здесь ничего не удаляется.",
         "schema": {"properties": {"decision": {"oneOf": [
             {"const": "stop", "title": "Отменить всю операцию"},
             {"const": "continue", "title": "Удалить ветку"}
         ]}}}
     });
     let name = json!({
-        "message": "Шаг 3 из 3: выполнить операцию\n\nПринудительно обновить ветку «main»\nРепозиторий: example-app\n\nПроверка окна: здесь ничего не отправляется.",
+        "message": "Шаг 3 из 3: выполнить операцию\n\nПринудительно обновить ветку «main»\nРепозиторий: example-app\n\nПроверка окна: Здесь ничего не отправляется.",
         "schema": {"properties": {"repository_name": {"title": "Для выполнения введите: example-app"}}}
     });
     let accepted = json!({"action": "accept", "content": {"decision": "continue"}});
@@ -416,6 +416,13 @@ fn a_person_answers_each_window_by_mouse_and_by_keyboard() {
             clip.wait().unwrap();
         }
         eprintln!("\n{}. {how}", number + 1);
+        // The person looks at the window, not at the terminal: the window says what to do.
+        let mut request = request.clone();
+        let message = request["message"].as_str().unwrap().to_owned();
+        request["message"] = json!(message.replace(
+            "Проверка окна:",
+            &format!("Проверка {} из 6. {how}", number + 1)
+        ));
         let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
             .args(["--confirmation-window", &request.to_string()])
             .stdin(Stdio::null())
