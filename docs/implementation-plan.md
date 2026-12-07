@@ -66,7 +66,8 @@ Agent Watch и агентов. [План установки, управлени�
 
 Логика, одинаковая на macOS и Windows, переезжает в крейт `native/core`
 ([ADR-0030](adr/0030-the-shared-core-is-written-in-rust.md)). Части, состояние каждой и отличия
-от Swift — в [плане переноса](rust-core-plan.md).
+от Swift — в [плане переноса](rust-core-plan.md). Весь путь до приложения на Windows — этапы,
+проверки на каждом и открытые решения — в [плане переноса на Windows](windows-plan.md).
 
 ## Наблюдение Skip в Codex
 
