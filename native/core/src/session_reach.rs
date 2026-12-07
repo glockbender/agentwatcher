@@ -1,7 +1,7 @@
-//! What a click on a session's row can do, and the other decisions the app makes about live
-//! sessions outside the engine: whether the sweep is worth running, whether Claude is working,
-//! which process a row is watched by and whether it is still the agent, which session a live
-//! process runs, and which of an agent's folders an event came from.
+//! What a click on a session's row can do, the way to its tab, and the other decisions the app
+//! makes about live sessions outside the engine: whether the sweep is worth running, whether
+//! Claude is working, which process a row is watched by and whether it is still the agent, which
+//! session a live process runs, and which of an agent's folders an event came from.
 //!
 //! Every fact about a process — when it started, whether it lost its terminal, which processes
 //! hold the terminal — is the caller's to find, and it is asked for in the order the rule asks:
@@ -245,6 +245,97 @@ pub enum TabFocusAttempt {
 pub struct FocusOutcome {
     pub raised: bool,
     pub tab: TabFocusAttempt,
+}
+
+/// The way to a session's tab, found before its host is raised: a route ends at a window of
+/// its own, which is exactly the reason not to bring every other window of the host along.
+/// Which route a host gets, and the addresses in it, are the caller's to find.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TabRoute {
+    /// Ghostty focuses this terminal: window and tab in the one call.
+    Ghostty { terminal_id: String },
+    /// The IDE plugin picks the window and the tab; this is the address it answers to.
+    JetBrains(String),
+    /// A desktop client shows the session itself, by the link it answers with one of its
+    /// sessions.
+    DesktopClient(String),
+    /// Nothing here addresses a tab, and the reason belongs in the log.
+    NoTab(TabFocusAttempt),
+}
+
+/// Whether raising the host brings every one of its windows forward: only when nothing is going
+/// to pick one. Where a route exists, the wide net would pile every window of the host on top
+/// and leave the route to put the right one above the pile.
+pub const fn raises_every_window(route: &TabRoute) -> bool {
+    matches!(route, TabRoute::NoTab(_))
+}
+
+/// Opens the chat a waiting-chats click offers. The client's own link brings it forward; raising
+/// the application by itself could show a different chat, so nothing else is tried.
+pub fn open_desktop_chat(
+    route: &TabRoute,
+    follow: impl FnOnce(&TabRoute) -> TabFocusAttempt,
+) -> FocusOutcome {
+    match route {
+        TabRoute::DesktopClient(_) => {
+            let attempt = follow(route);
+            FocusOutcome {
+                raised: attempt == TabFocusAttempt::Asked,
+                tab: attempt,
+            }
+        }
+        TabRoute::NoTab(reason) => FocusOutcome {
+            raised: false,
+            tab: reason.clone(),
+        },
+        TabRoute::Ghostty { .. } | TabRoute::JetBrains(_) => FocusOutcome {
+            raised: false,
+            tab: TabFocusAttempt::Unaddressable,
+        },
+    }
+}
+
+/// Brings a session's host forward along its route, then asks for the tab: raised first,
+/// because a host's own focus assumes it is already in front, and the route decided first,
+/// because only the route says how many windows to raise.
+///
+/// `route` is `None` when no application holds the session. `desktop_application` says whether
+/// that application is a desktop client, which the caller tells by its identity; a session
+/// whose host is a desktop client counts as well. With `require_desktop_link`, such a session
+/// is opened by its link alone. A tab that is gone raises nothing: the window that came forward
+/// would show whatever the host had, not the session. `raise` is told whether to bring every
+/// window, and `follow` walks the route, a route without a tab answering with its reason. A
+/// background session not shown in any terminal has no host to raise and is not brought here:
+/// what a click opens for it is the caller's.
+pub fn focus_by_route(
+    session: &SessionSnapshot,
+    route: Option<TabRoute>,
+    require_desktop_link: bool,
+    desktop_application: bool,
+    raise: impl FnOnce(bool) -> bool,
+    follow: impl FnOnce(&TabRoute) -> TabFocusAttempt,
+) -> FocusOutcome {
+    let Some(route) = route else {
+        return FocusOutcome {
+            raised: false,
+            tab: TabFocusAttempt::Unaddressable,
+        };
+    };
+    let desktop = session.host_kind() == Some(SessionClientKind::Desktop) || desktop_application;
+    if require_desktop_link && desktop {
+        return open_desktop_chat(&route, follow);
+    }
+    if let TabRoute::NoTab(attempt @ TabFocusAttempt::Gone(_)) = route {
+        return FocusOutcome {
+            raised: false,
+            tab: attempt,
+        };
+    }
+    let raised = raise(raises_every_window(&route));
+    FocusOutcome {
+        raised,
+        tab: follow(&route),
+    }
 }
 
 /// What a click and its answer ask of the app around them, beside the facts about processes.
