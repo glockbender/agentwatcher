@@ -17,6 +17,41 @@ pub const MAXIMUM_SHORT_FIELD_LENGTH: usize = 60;
 /// session reporting itself.
 pub const MAXIMUM_BACKGROUND_TASK_COUNT: usize = 32;
 
+/// Foundation's `CharacterSet.whitespacesAndNewlines` as its documentation states it: the tab,
+/// the line breaks from U+000A to U+000D, U+0085 and the Unicode separators (categories Zs, Zl and
+/// Zp). Not measured on a Mac yet.
+const fn is_space_or_line_break(character: char) -> bool {
+    matches!(
+        character,
+        '\t'..='\r'
+            | ' '
+            | '\u{85}'
+            | '\u{A0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200A}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202F}'
+            | '\u{205F}'
+            | '\u{3000}'
+    )
+}
+
+/// `text` without the spaces and line breaks around it, as Swift's
+/// `trimmingCharacters(in: .whitespacesAndNewlines)` leaves it.
+pub(crate) fn trimmed(text: &str) -> &str {
+    text.trim_matches(is_space_or_line_break)
+}
+
+/// Whether `needle` appears in `haystack` with case ignored: both lowercased, letter by letter.
+///
+/// Swift's `localizedCaseInsensitiveContains` goes further — it follows the locale and treats
+/// a composed letter and its decomposed spelling as one — and how far is not measured yet. For
+/// the plain text a search is usually made of, the two agree.
+pub(crate) fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
+    haystack.to_lowercase().contains(&needle.to_lowercase())
+}
+
 /// The zero-width joiner: what holds a composed emoji together.
 const JOINER: char = '\u{200D}';
 

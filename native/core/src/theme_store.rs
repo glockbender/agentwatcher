@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::json::JsonValue;
 use crate::settings_file;
+use crate::text::trimmed;
 use crate::theme::{STANDARD_NAME, Theme, ThemeMode, ThemeRefusal, UNTITLED_NAME, read_theme};
 use crate::widget_settings::SettingWrite;
 
@@ -83,30 +84,6 @@ impl ThemeProblem {
             Self::BuiltIn => "The built-in theme cannot be changed; edit a copy of it.".to_owned(),
         }
     }
-}
-
-/// Foundation's `CharacterSet.whitespacesAndNewlines` as its documentation states it: the tab,
-/// the line breaks from U+000A to U+000D, U+0085 and the Unicode separators (categories Zs, Zl and
-/// Zp). Not measured on a Mac yet.
-const fn is_space_or_line_break(character: char) -> bool {
-    matches!(
-        character,
-        '\t'..='\r'
-            | ' '
-            | '\u{85}'
-            | '\u{A0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202F}'
-            | '\u{205F}'
-            | '\u{3000}'
-    )
-}
-
-fn trimmed(name: &str) -> &str {
-    name.trim_matches(is_space_or_line_break)
 }
 
 /// `name`, or `name 2`, `name 3` and on — whichever is free. The built-in theme's name is never

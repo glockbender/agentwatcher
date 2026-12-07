@@ -61,7 +61,8 @@
 //! of an agent's folders have ever delivered anything.
 //!
 //! `event_log` is the line the event log writes about each thing that reached the app, and how
-//! much of the log the window and its file keep.
+//! much of the log the window and its file keep. `waiting_chats` is the list of chats waiting
+//! for a reply and `project_catalog` the chats the Projects & Recent window lists.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -106,6 +107,7 @@ pub mod menu_icon;
 pub mod ordering;
 pub mod presence;
 pub mod process;
+pub mod project_catalog;
 pub mod read_schedule;
 pub mod reducer;
 pub mod request;
@@ -130,6 +132,7 @@ pub mod transcript;
 pub mod transcript_locator;
 pub mod transcript_reader;
 pub mod usage;
+pub mod waiting_chats;
 pub mod widget_card;
 pub mod widget_row;
 pub mod widget_row_parts;
