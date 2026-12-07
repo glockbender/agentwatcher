@@ -150,5 +150,15 @@
   ["deny", "git tag -d widget-row-redesign && git push origin :widget-row-redesign", "feat"],
   ["deny", "git push origin main\r\necho done", "feat"],
   ["deny", "git push origin feature-x:Main", "feat"],
-  ["deny", "git push origin HEAD:refs/heads/MASTER", "feat"]
+  ["deny", "git push origin HEAD:refs/heads/MASTER", "feat"],
+  ["deny", "D={main}; cd $D && git push", "feat"],
+  ["deny", "D={main}; cd \"$D\" && git push origin HEAD", "feat"],
+  ["deny", "D={main}; pushd $D && git push", "feat"],
+  ["deny", "cd $(echo {main}) && git push", "feat"],
+  ["deny", "D={main}; git -C \"$D\" push", "feat"],
+  ["deny", "D={main}/.git; GIT_DIR=$D git push", "feat"],
+  ["deny", "cd {main}; cd - && git push", "main"],
+  ["allow", "cd $D; cd {feat} && git push", "main"],
+  ["allow", "cd -P {feat} && git push", "main"],
+  ["deny", "cd && git push", "feat"]
 ]

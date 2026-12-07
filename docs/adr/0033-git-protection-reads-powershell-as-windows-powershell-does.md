@@ -100,7 +100,9 @@ Codex на Windows пишет команды на PowerShell, как показ�
   или со словами, которые без пробела складываются в `push` (`cpu show`), получает отказ.
 - Codex на Windows получает отказ там, где POSIX чтение пропустило бы: в
   `git commit -F - <<'MSG' … MSG; git push origin feature-x` PowerShell не знает `<<`, а в
-  `(cd {main} && git fetch); git push` скобки PowerShell папку не ограничивают. И обратно:
+  `(cd {main} && git fetch); git push` скобки PowerShell папку не ограничивают, а в
+  `cd $D; cd {feat} && git push` и `cd -P {feat} && git push` PowerShell не прослеживает смену
+  папки. И обратно:
   `Set-Location {feat}; git push` из папки защищённой ветки получает отказ, потому что POSIX
   чтение `Set-Location` не знает и проверяет отправку в исходной папке.
 - В настоящих клиентах чтение не проверено.

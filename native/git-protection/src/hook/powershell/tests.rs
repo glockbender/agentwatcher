@@ -108,7 +108,7 @@ fn posix_cases_read_the_same_in_powershell() {
     let mut expected = PAIRED_EXCEPTIONS.to_vec();
     expected.sort_unstable();
     assert_eq!(differ, expected, "cases PowerShell reads differently");
-    assert_eq!(rows.len() - differ.len(), 132);
+    assert_eq!(rows.len() - differ.len(), 133);
 }
 
 /// The POSIX cases PowerShell reads differently, by index in `guard-decisions.json`.
@@ -124,6 +124,11 @@ const PAIRED_EXCEPTIONS: &[usize] = &[
     // `( … )` is a subshell in POSIX and the same runspace in PowerShell: a `cd` there is
     // unclear.
     127, 129,
+    // A folder named through a variable, a substitution or `-`: `D=…` is a command name in
+    // PowerShell, and its `cd -` and `$(…)` mean other things.
+    152, 153, 154, 155, 156, 158, 159, 160,
+    // A bare `cd` goes home in POSIX and stays in Windows PowerShell 5.1.
+    161,
 ];
 
 #[test]
