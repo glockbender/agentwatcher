@@ -27,6 +27,15 @@ Two gates, both installed by `task setup`:
 "Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the
 pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
 
+**On Windows** there is no `task` and no Swift. `scripts/devtool setup`, run in Git Bash, installs
+the same hooks, and both gates run the list in `native/devtool/src/gates.rs` instead: the
+formatting of all six packages, Clippy on `core` and `sender`, the tests of `core`, `sender`,
+`devtool` and `git-protection` (with its fixture invocation), and the three document checks. The
+push gate adds nothing there: the plugin check needs a JetBrains IDE 2026.1 and the release probe
+is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
+C runtime on its own, commit from a Developer prompt (`vcvars64.bat`): `scripts/devtool` then
+names the Visual Studio linker, because Git Bash puts its own `link` first on `PATH`.
+
 Both gates check the working tree and refuse to run when it is not exactly what goes out: a commit
 with unstaged or untracked files beside it, a push with uncommitted changes, or a push of a branch
 that is not checked out. They run `task` without the `GIT_DIR` and `GIT_INDEX_FILE` Git hands a
@@ -114,7 +123,7 @@ builds on Windows only, and its Slint package alone pulls 241 crates and a 1.4 G
 it by hand when you change it.
 
 `core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
-documents and measures sentences. The rest of `devtool` is Unix only: on Windows such a command
+documents, measures sentences, installs the hooks and runs the gates. The rest of `devtool` is Unix only: on Windows such a command
 answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
 system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
 on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` and its

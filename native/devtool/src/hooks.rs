@@ -12,7 +12,6 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Component, Path, PathBuf},
     process::{Command, Output},
 };
@@ -269,12 +268,27 @@ fn worktree_configs(common: &Path) -> Vec<PathBuf> {
     files
 }
 
+#[cfg(unix)]
 fn is_executable(file: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
     fs::metadata(file).is_ok_and(|about| about.permissions().mode() & 0o111 != 0)
 }
 
+#[cfg(unix)]
 fn make_executable(file: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(file, fs::Permissions::from_mode(0o755))
+}
+
+/// Git for Windows keeps no executable bit: its shell starts a hook by the #! line in it.
+#[cfg(not(unix))]
+fn is_executable(file: &Path) -> bool {
+    file.is_file()
+}
+
+#[cfg(not(unix))]
+fn make_executable(_file: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// Puts the dispatcher in place of `target` in one step, so a hook is never half written.
@@ -736,7 +750,8 @@ mod tests {
     }
 
     /// The repository's own gates, run from a linked worktree with `task` replaced by a
-    /// recorder.
+    /// recorder. Windows has no `task` for the gates to call.
+    #[cfg(unix)]
     mod gates {
         use super::*;
 
