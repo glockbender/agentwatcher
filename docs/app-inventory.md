@@ -72,6 +72,11 @@ Windows](windows-plan.md) он уходит. Это шаг 3.0 того план
   `SessionLamp` и `SessionAttentionAppearance`.
 - В окне настроек: доступность полей в `ThemeEditorPane`, подписи в `AppearancePane` и
   `TimingPane`, выборки примеров в `ThemePreviews`.
+- Ушло дальше: запись файла темы (`ThemeStore.encode`) и вывод темы — до пробы `.sortedKeys`;
+  что заменять в имени файла темы на Windows — решение владельца в шаге 5.2; `NSColorHex` в части
+  создания цвета, смешение и стекло `WidgetBackdrop` — в шаг 5.3; `ThemeInUse` как глобальное
+  значение — оболочке, ядро получает тему и фазы аргументом; образцы строк `SampleRowsPreview` и
+  ширина редактора — в шаг 5.5.
 
 ### Правила вне шагов 3.1–3.4
 
