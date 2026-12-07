@@ -774,3 +774,18 @@ impl ResourceRecord {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The remembered sessions and the settings file spell a kind of work the same way; this
+    /// file's own list is the one serde reads, and it must not drift from `ActivityKind::name`.
+    #[test]
+    fn a_kind_of_work_is_spelled_here_as_everywhere_else() {
+        for kind in ActivityKind::ALL {
+            let written = serde_json::to_string(&Kind::from(kind)).expect("a spelling");
+            assert_eq!(written, format!("\"{}\"", kind.name()));
+        }
+    }
+}

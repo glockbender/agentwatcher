@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use crate::process::DiscoveredAgentProcess;
-use crate::spelling::listed;
+use crate::spelling::{listed, spelled};
 use crate::time::Moment;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind};
 
@@ -147,21 +147,26 @@ pub struct AwaitedDialog {
     pub kind: Option<UserInputRequestKind>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ActivityKind {
-    Shell,
-    Subagent,
-    BackgroundTask,
-    /// The agent is compacting its own context: not a tool call, but it takes real time and
-    /// it is the reason the session went quiet.
-    Compaction,
-    /// The agent is consulting a stronger reviewer. The one kind no hook can report; it
-    /// reaches the app only through the transcript.
-    Advisor,
-    /// An MCP server is waiting for the person to answer its question. Drawn from the
-    /// session's open dialogs rather than from its calls.
-    Elicitation,
-    Tool,
+spelled! {
+    /// A kind of work a session is doing, in the order the row's counters draw them and spelled
+    /// as the Swift app spells them — in the settings file's list of counters and in the
+    /// sessions it remembers.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum ActivityKind {
+        Shell = "shell",
+        Subagent = "subagent",
+        BackgroundTask = "backgroundTask",
+        /// The agent is compacting its own context: not a tool call, but it takes real time and
+        /// it is the reason the session went quiet.
+        Compaction = "compaction",
+        /// The agent is consulting a stronger reviewer. The one kind no hook can report; it
+        /// reaches the app only through the transcript.
+        Advisor = "advisor",
+        /// An MCP server is waiting for the person to answer its question. Drawn from the
+        /// session's open dialogs rather than from its calls.
+        Elicitation = "elicitation",
+        Tool = "tool",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -36,7 +36,9 @@
 //! working copies from what Git answered: which belong to whom, what speaks against touching
 //! them, and which folder a chat works in. `agent_install` is what the app writes into each
 //! agent's configuration and what it reads back out of it, and `git_hook_profile` where Git
-//! protection's hook goes in an agent's profile. What is not here yet: `docs/rust-core-plan.md`.
+//! protection's hook goes in an agent's profile. `widget_row` is the template the widget's row
+//! is drawn from, as the settings file keeps it, and what a new set of rows changes in the
+//! list. What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
 // nothing in the library may be able to, nor to put words into a terminal. Nor may anything
@@ -91,6 +93,7 @@ pub mod transcript;
 pub mod transcript_locator;
 pub mod transcript_reader;
 pub mod usage;
+pub mod widget_row;
 pub mod wire;
 pub mod working_copies;
 
