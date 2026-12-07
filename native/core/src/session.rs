@@ -22,24 +22,26 @@ pub enum SessionMode {
     Unknown,
 }
 
-listed! {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+spelled! {
+    /// Spelled as the Swift app spells it — in a theme file's lamps and states, and in the
+    /// sessions it remembers. Ordered as declared, which is Swift's `allCases`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum SessionPhase {
-        Idle,
-        Planning,
-        Executing,
-        WaitingForUser,
-        WaitingForChildren,
-        Completed,
-        Failed,
+        Idle = "idle",
+        Planning = "planning",
+        Executing = "executing",
+        WaitingForUser = "waitingForUser",
+        WaitingForChildren = "waitingForChildren",
+        Completed = "completed",
+        Failed = "failed",
         /// The turn stopped because the provider reported a usage or rate limit.
-        RateLimited,
+        RateLimited = "rateLimited",
         /// The terminal the session ran in was closed and its agent stayed behind, hung on its
         /// way out: nothing can reach it and it will not speak again. Found by the app from the
         /// process itself, never reported by the agent.
-        TerminalClosed,
-        Disconnected,
-        SessionClosed,
+        TerminalClosed = "terminalClosed",
+        Disconnected = "disconnected",
+        SessionClosed = "sessionClosed",
     }
 }
 

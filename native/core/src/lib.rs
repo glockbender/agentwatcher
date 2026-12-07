@@ -48,6 +48,10 @@
 //! and the decisions of the list the rows stand in. `menu` is what the status menu says and
 //! `menu_icon` what its icon decides before it draws.
 //!
+//! `theme` is a theme as its file holds it — every colour and movement, for light and dark —
+//! and `theme_look` what a look of it decides: the colour and movement of each lamp, state and
+//! mark, and which text stands out from the background.
+//!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
 // The core is linked into the hook sender and into the app, and a panic here is a panic there:
@@ -102,6 +106,8 @@ pub mod settings_window;
 pub mod silence;
 mod spelling;
 pub mod text;
+pub mod theme;
+pub mod theme_look;
 pub mod time;
 pub mod transcript;
 pub mod transcript_locator;
