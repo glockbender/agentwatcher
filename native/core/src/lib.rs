@@ -74,6 +74,8 @@
 //! When the app reads and writes: `history_store` says when the session memory is written
 //! again, `record_watch` when Claude Code's record of a waiting session is read, and
 //! `resource_monitor` when the agents' cost is measured and what the log says about it.
+//! `codex_recovery` reads a Codex transcript backwards after a restart for the questions it
+//! left open.
 //!
 //! What is not here yet: `docs/rust-core-plan.md`.
 
@@ -103,6 +105,7 @@ pub mod agent_install;
 pub mod agents_heard;
 pub mod capture;
 pub mod claude_usage;
+pub mod codex_recovery;
 pub mod desktop_session_link;
 pub mod engine;
 pub mod event;
