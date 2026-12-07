@@ -75,6 +75,11 @@ Rust 1.98.1, которым их запускает `task test`, и на Windows
 читали: `HookIngressRequest::from_message` и `Deserialize` запроса применяют одно правило — ключ,
 записанный дважды, оставляет первое значение, как у Swift.
 
+Как Swift вызывает ядро — в
+[ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md). Через этот
+мост уже идёт чтение запроса из сокета: `UnixSocketIngress` декодирует то, что вернул
+`aw_request_normalize`.
+
 ## Часть 4: события и состояние сессий
 
 В `native/core` есть текст с границы доверия (`text`), хук как событие (`event`), модель сессии

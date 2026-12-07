@@ -1,0 +1,156 @@
+//! The C interface the Swift app calls `agent-watch-core` through.
+//!
+//! The core forbids `unsafe` (ADR-0030), and a C interface cannot be written without it, so every
+//! `unsafe` of the bridge lives here. Bytes cross in both directions: the caller lends its input
+//! for the length of a call, and a result is a buffer Rust allocated, which only
+//! `aw_bytes_free` may release.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use agent_watch_core::wire::HookIngressRequest;
+
+/// A buffer Rust allocated and hands to the caller. Release it with `aw_bytes_free`, once.
+#[repr(C)]
+pub struct AWBytes {
+    pub ptr: *mut u8,
+    pub len: usize,
+    pub cap: usize,
+}
+
+pub const AW_OK: i32 = 0;
+pub const AW_NOT_A_REQUEST: i32 = 1;
+/// A panic is caught here rather than left to abort the process; the caller treats it like any
+/// other failure, so monitoring stays fail-open.
+pub const AW_PANIC: i32 = 2;
+pub const AW_BAD_ARGUMENT: i32 = 3;
+
+/// Reads a hook request the way the app reads one from its socket, and writes it back as the
+/// core writes a request: its JSON, then a line feed.
+///
+/// # Safety
+///
+/// `message` points at `len` readable bytes, or is null with `len` zero. `out` points at
+/// writable memory for one `AWBytes`; it is written only when the result is `AW_OK`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_request_normalize(
+    message: *const u8,
+    len: usize,
+    out: *mut AWBytes,
+) -> i32 {
+    if out.is_null() || (message.is_null() && len != 0) {
+        return AW_BAD_ARGUMENT;
+    }
+    let input: &[u8] = if len == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller promises `len` readable bytes at `message` for this call.
+        unsafe { std::slice::from_raw_parts(message, len) }
+    };
+    let result = guarded(|| {
+        HookIngressRequest::from_message(input)
+            .ok()
+            .and_then(|request| request.to_message().ok())
+    });
+    match result {
+        Ok(bytes) => {
+            let mut bytes = std::mem::ManuallyDrop::new(bytes);
+            // SAFETY: the caller promises `out` is writable.
+            unsafe {
+                out.write(AWBytes {
+                    ptr: bytes.as_mut_ptr(),
+                    len: bytes.len(),
+                    cap: bytes.capacity(),
+                });
+            }
+            AW_OK
+        }
+        Err(status) => status,
+    }
+}
+
+/// Runs the work of one call and turns its outcome into the status the caller reads. A panic
+/// escaping an `extern "C"` function aborts the whole process, the app included (measured on
+/// macOS 27.2 with Rust 1.98.1), so every exported function goes through here (ADR-0032).
+fn guarded(work: impl FnOnce() -> Option<Vec<u8>>) -> Result<Vec<u8>, i32> {
+    match catch_unwind(AssertUnwindSafe(work)) {
+        Ok(Some(bytes)) => Ok(bytes),
+        Ok(None) => Err(AW_NOT_A_REQUEST),
+        Err(_) => Err(AW_PANIC),
+    }
+}
+
+/// Releases a buffer this library handed out. A null buffer is ignored.
+///
+/// # Safety
+///
+/// `bytes` came from this library and has not been released before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_bytes_free(bytes: AWBytes) {
+    if !bytes.ptr.is_null() {
+        // SAFETY: the buffer is a `Vec<u8>` this library leaked, with these parts.
+        drop(unsafe { Vec::from_raw_parts(bytes.ptr, bytes.len, bytes.cap) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn normalize(message: &[u8]) -> (i32, Vec<u8>) {
+        let mut out = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        let status = unsafe { aw_request_normalize(message.as_ptr(), message.len(), &raw mut out) };
+        let bytes = if status == AW_OK {
+            let copy = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
+            unsafe { aw_bytes_free(out) };
+            copy
+        } else {
+            Vec::new()
+        };
+        (status, bytes)
+    }
+
+    #[test]
+    fn a_request_comes_back_as_the_core_writes_it() {
+        let message =
+            br#"{"schemaVersion":1,"source":"codex","declaredEvent":"Stop","payload":{}}"#;
+        let (status, bytes) = normalize(message);
+        assert_eq!(status, AW_OK);
+        assert_eq!(bytes.last(), Some(&b'\n'));
+        assert_eq!(
+            HookIngressRequest::from_message(&bytes).unwrap(),
+            HookIngressRequest::from_message(message).unwrap()
+        );
+    }
+
+    #[test]
+    fn what_is_not_a_request_says_so() {
+        assert_eq!(normalize(b"{").0, AW_NOT_A_REQUEST);
+        assert_eq!(normalize(b"").0, AW_NOT_A_REQUEST);
+    }
+
+    #[test]
+    fn a_panic_comes_back_as_a_status() {
+        assert_eq!(guarded(|| panic!("the core broke")), Err(AW_PANIC));
+    }
+
+    #[test]
+    fn a_null_argument_is_refused() {
+        let mut out = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        assert_eq!(
+            unsafe { aw_request_normalize(std::ptr::null(), 1, &raw mut out) },
+            AW_BAD_ARGUMENT
+        );
+        assert_eq!(
+            unsafe { aw_request_normalize(b"{}".as_ptr(), 2, std::ptr::null_mut()) },
+            AW_BAD_ARGUMENT
+        );
+    }
+}

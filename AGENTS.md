@@ -66,6 +66,9 @@ can be tested in `AgentWatchCoreTests` without launching an application.
   nothing, and the desktop app's code clears its pin when it finds hooks in `.git/hooks/`. Run
   `task setup` again when `.githooks/` gains a hook or a commit runs another folder's hooks: it
   removes such pins and stops on anything it did not write.
+- **A Swift build outside `task` links whatever Rust core library is already built.** Xcode and a
+  bare `swift build` do not build `native/core-ffi`; run `scripts/devtool core-ffi` after a change
+  under `native/`, and once in a fresh worktree, where the link fails without it.
 - **The shared Xcode scheme is committed on purpose:** Xcode builds only the products a scheme
   names, and a generated scheme leaves out `AgentWatchSend`.
 - When Xcode is installed but `xcode-select -p` still points at the Command Line Tools:

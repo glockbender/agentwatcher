@@ -1,0 +1,5 @@
+module CAgentWatchCore [system] {
+    header "agent_watch_core_ffi.h"
+    link "agent_watch_core_ffi"
+    export *
+}
