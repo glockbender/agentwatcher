@@ -7,6 +7,7 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use agent_watch_core::engine_bridge::EngineBridge;
 use agent_watch_core::wire::HookIngressRequest;
 
 mod event;
@@ -81,6 +82,52 @@ pub unsafe extern "C" fn aw_payload_to_event(
 ) -> i32 {
     // SAFETY: as above.
     unsafe { answer(message, len, out, event::from_payload) }
+}
+
+/// A session engine the caller holds between calls (`engine_bridge`). Create it with
+/// `aw_engine_new`, drive it with `aw_engine_call`, release it with `aw_engine_free`.
+pub struct AWEngine(EngineBridge);
+
+/// A new, empty session engine, or null when it could not be made.
+#[unsafe(no_mangle)]
+pub extern "C" fn aw_engine_new() -> *mut AWEngine {
+    catch_unwind(|| Box::into_raw(Box::new(AWEngine(EngineBridge::new()))))
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// Runs one command on the engine and writes its answer (`engine_bridge`). A command that
+/// cannot be read, or that panics, leaves the engine as it was.
+///
+/// # Safety
+///
+/// `engine` came from `aw_engine_new`, has not been released, and is used by one thread at a
+/// time. `message` and `out` as for `aw_request_normalize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_engine_call(
+    engine: *mut AWEngine,
+    message: *const u8,
+    len: usize,
+    out: *mut AWBytes,
+) -> i32 {
+    // SAFETY: the caller promises the engine is live and not used elsewhere during the call.
+    let Some(engine) = (unsafe { engine.as_mut() }) else {
+        return AW_BAD_ARGUMENT;
+    };
+    // SAFETY: as for `aw_request_normalize`.
+    unsafe { answer(message, len, out, |input| engine.0.call(input)) }
+}
+
+/// Releases an engine. A null engine is ignored.
+///
+/// # Safety
+///
+/// `engine` came from `aw_engine_new` and has not been released before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_engine_free(engine: *mut AWEngine) {
+    if !engine.is_null() {
+        // SAFETY: the engine is a box this library leaked.
+        drop(unsafe { Box::from_raw(engine) });
+    }
 }
 
 /// Checks the arguments of one call, runs its work under `guarded`, and hands the bytes out.
@@ -205,5 +252,52 @@ mod tests {
             unsafe { aw_request_normalize(b"{}".as_ptr(), 2, std::ptr::null_mut()) },
             AW_BAD_ARGUMENT
         );
+    }
+
+    #[test]
+    fn an_engine_answers_until_it_is_released() {
+        let engine = aw_engine_new();
+        assert!(!engine.is_null());
+        let command = br#"{"op":"wasDismissed","id":"claude:s"}"#;
+        let mut out = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        let status =
+            unsafe { aw_engine_call(engine, command.as_ptr(), command.len(), &raw mut out) };
+        assert_eq!(status, AW_OK);
+        let answer = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
+        unsafe { aw_bytes_free(out) };
+        assert!(
+            String::from_utf8(answer)
+                .unwrap()
+                .contains(r#""result":false"#)
+        );
+        let unread = b"{";
+        let mut untouched = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        assert_eq!(
+            unsafe { aw_engine_call(engine, unread.as_ptr(), unread.len(), &raw mut untouched) },
+            AW_NOT_A_REQUEST
+        );
+        unsafe { aw_engine_free(engine) };
+    }
+
+    #[test]
+    fn a_null_engine_is_refused() {
+        let mut out = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        assert_eq!(
+            unsafe { aw_engine_call(std::ptr::null_mut(), std::ptr::null(), 0, &raw mut out) },
+            AW_BAD_ARGUMENT
+        );
+        unsafe { aw_engine_free(std::ptr::null_mut()) };
     }
 }

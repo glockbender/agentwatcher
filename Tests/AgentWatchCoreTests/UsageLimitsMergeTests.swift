@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 /// Plan limits can arrive from Claude Code's snapshot or a fresh query.

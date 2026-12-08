@@ -112,7 +112,7 @@ public enum SessionHistory {
 
     /// A wait a session was remembered in, held back until the session's own file can say
     /// whether it still holds.
-    public struct RememberedWait: Equatable, Sendable {
+    public struct RememberedWait: Codable, Equatable, Sendable {
         /// Every dialog the session was waiting on, oldest first — who was asked, about
         /// which call, and what was being asked. All of them rather than one, because the
         /// wait is over only when the last of them is answered.
@@ -133,9 +133,9 @@ public enum SessionHistory {
     ///
     /// The awaited call ending or a current interruption retracts the wait. Unrelated calls
     /// can finish while a permission dialog stays open, so their dates prove nothing about it.
-    public struct RememberedWaitEvidence: Equatable, Sendable {
+    public struct RememberedWaitEvidence: Codable, Equatable, Sendable {
         /// One remembered dialog and what the tail says about it.
-        public struct DialogEvidence: Equatable, Sendable {
+        public struct DialogEvidence: Codable, Equatable, Sendable {
             public let dialog: AwaitedDialog
             /// The newest ending of the call this dialog is about, `nil` when the tail has
             /// none. Per dialog and not per wait: one subagent's call reporting back says

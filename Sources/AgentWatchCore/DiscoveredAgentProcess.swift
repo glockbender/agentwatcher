@@ -151,9 +151,14 @@ public struct RememberedAgentProcess: Codable, Equatable, Sendable {
 }
 
 /// What one reconcile did to the rows built from processes.
-public struct DiscoveredProcessChange: Equatable, Sendable {
+public struct DiscoveredProcessChange: Codable, Equatable, Sendable {
     public let added: [SessionSnapshot]
     public let removedIDs: [String]
+
+    public init(added: [SessionSnapshot], removedIDs: [String]) {
+        self.added = added
+        self.removedIDs = removedIDs
+    }
 
     public var isEmpty: Bool {
         added.isEmpty && removedIDs.isEmpty
