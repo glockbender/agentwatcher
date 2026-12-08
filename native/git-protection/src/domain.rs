@@ -235,6 +235,9 @@ pub struct Plan {
     pub level: Level,
     /// The branch type that chose the level, shown to the person and in a refusal.
     pub branch_type: Option<String>,
+    /// The Windows confirmation window takes input a program made (ADR-0037), as the rules file
+    /// said when the operation was prepared.
+    pub window_accepts_program_input: bool,
     pub reason: Option<String>,
     pub remote_options: Vec<String>,
     pub command: Vec<String>,

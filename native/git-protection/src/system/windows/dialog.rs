@@ -8,7 +8,8 @@
 //!   the window without that press;
 //! - the window opens with the focus on the field or on the stop button, never on the permission;
 //! - keys and clicks a program made reach nothing, and only a press from a device accepts
-//!   (ADR-0035).
+//!   (ADR-0035), unless the rules file turned on program input: then any press of the
+//!   permission button accepts, as in a window without that guard (ADR-0037).
 //!
 //! The window lives in the job of the executor that asked for it, which ends it when the
 //! executor ends (ADR-0031), and leaves on its own after `LIFETIME` like the macOS window.
@@ -94,6 +95,9 @@ struct Texts {
 }
 
 thread_local! {
+    /// The person turned on program input in the rules file (ADR-0037): every key and click
+    /// counts as a device's, and every press of the permission button as the person's.
+    static PROGRAM_INPUT: Cell<bool> = const { Cell::new(false) };
     static CONTROLS: Cell<Option<Controls>> = const { Cell::new(None) };
     static TEXTS: RefCell<Option<Texts>> = const { RefCell::new(None) };
     static FONTS: Cell<Option<(HFONT, HFONT)>> = const { Cell::new(None) };
@@ -138,8 +142,10 @@ fn high_word(value: usize) -> usize {
     (value >> 16) & 0xffff
 }
 
-/// Shows the window and waits for the person.
-pub fn confirmation_dialog(prompt: &Prompt) -> Result<Choice, String> {
+/// Shows the window and waits for the person. With `program_input` the window keeps its keys
+/// and buttons but no longer asks where a press came from (ADR-0037).
+pub fn confirmation_dialog(prompt: &Prompt, program_input: bool) -> Result<Choice, String> {
+    PROGRAM_INPUT.set(program_input);
     std::thread::spawn(|| {
         std::thread::sleep(LIFETIME);
         std::process::exit(1);
@@ -356,6 +362,9 @@ fn admitted(message: &MSG) -> Option<bool> {
     let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&kind);
     if !key && !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&kind) {
         return Some(false);
+    }
+    if PROGRAM_INPUT.get() {
+        return Some(true);
     }
     // A character is posted by the translation of a key and names no origin of its own,
     // whatever the key's (measured on Windows 10.0.22621): it counts as the key's, for the
@@ -707,13 +716,15 @@ unsafe extern "system" fn procedure(
                     // Only a press from a device, delivered to the button itself, accepts: a
                     // click after a device brought the pointer there, or a key after a device
                     // brought the focus there. A press a program sent is ignored. A name a
-                    // program put into the field stops the operation.
+                    // program put into the field stops the operation. With program input on,
+                    // any press accepts with the name the field holds (ADR-0037).
                     PROCEED if from_button && high_word(wparam) == BN_CLICKED as usize => {
-                        let genuine = match PRESSING.get() {
-                            Press::None => false,
-                            Press::Pointer => POINTER_BY_DEVICE.get(),
-                            Press::Key => FOCUS_BY_DEVICE.get(),
-                        };
+                        let genuine = PROGRAM_INPUT.get()
+                            || match PRESSING.get() {
+                                Press::None => false,
+                                Press::Pointer => POINTER_BY_DEVICE.get(),
+                                Press::Key => FOCUS_BY_DEVICE.get(),
+                            };
                         if !genuine {
                             return 0;
                         }
@@ -730,7 +741,11 @@ unsafe extern "system" fn procedure(
                     PROCEED if high_word(wparam) == BN_KILLFOCUS as usize => {
                         FOCUS_BY_DEVICE.set(false);
                     }
-                    FIELD if high_word(wparam) == EN_CHANGE as usize && !TYPING.get() => {
+                    FIELD
+                        if high_word(wparam) == EN_CHANGE as usize
+                            && !TYPING.get()
+                            && !PROGRAM_INPUT.get() =>
+                    {
                         TAINTED.set(true);
                     }
                     STOP => {
