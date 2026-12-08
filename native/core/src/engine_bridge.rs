@@ -1,0 +1,854 @@
+//! The session engine driven by JSON commands, for an app that holds it across a language
+//! boundary — the Swift app on the Mac (ADR-0032).
+//!
+//! A command names one of the engine's methods under `op`, with that method's arguments beside
+//! it under the labels Swift gives them. The answer carries the method's result under `result`,
+//! and every row the command changed under `changed` and `removed`, so the app can keep its own
+//! copy of the rows and read them without a call. Values cross in the form Swift's synthesized
+//! `Codable` gives the Swift types: a moment is seconds since 2001, a snapshot is what
+//! `sessions-remembered.json` holds (`memory_files`), and an enum with values is an object
+//! keyed by its case.
+//!
+//! A command runs on a copy of the engine, which replaces the engine only once the answer is
+//! written. A command that cannot be read, or that panics, leaves the engine as it was.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::engine::{
+    DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
+};
+use crate::event::{EventEnvelope, EventKind};
+use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
+use crate::memory_files::{
+    Dialog, DiscoveredProcess, Fault, Kind, Mode, RequestKind, SessionRecord, ThreadKind,
+    file_seconds, moment_at,
+};
+use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
+use crate::session::{ActivityKind, SessionSnapshot};
+use crate::time::Moment;
+use crate::transcript::{TranscriptFact, TranscriptSignals};
+use crate::usage::{AgentUsageLimits, UsageWindow};
+use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
+
+/// An engine and the commands that drive it.
+#[derive(Debug, Clone, Default)]
+pub struct EngineBridge {
+    engine: SessionStateEngine,
+}
+
+impl EngineBridge {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The answer to one command, or `None` when the command cannot be read or its answer
+    /// cannot be written; the engine changes only when there is an answer.
+    pub fn call(&mut self, command: &[u8]) -> Option<Vec<u8>> {
+        let command: Command = serde_json::from_slice(command).ok()?;
+        let mut engine = self.engine.clone();
+        let result = command.run(&mut engine)?;
+        let mut answer = rows_changed(&self.engine, &engine)?;
+        answer.insert("result".to_owned(), result);
+        if let Some(limits) = usage_limits_changed(&self.engine, &engine).ok()? {
+            answer.insert("usageLimits".to_owned(), limits);
+        }
+        let bytes = serde_json::to_vec(&Value::Object(answer)).ok()?;
+        self.engine = engine;
+        Some(bytes)
+    }
+
+    pub fn engine(&self) -> &SessionStateEngine {
+        &self.engine
+    }
+}
+
+/// The rows the command left different, by identifier, and the ones it took away.
+fn rows_changed(
+    before: &SessionStateEngine,
+    after: &SessionStateEngine,
+) -> Option<serde_json::Map<String, Value>> {
+    let changed = after
+        .snapshots()
+        .values()
+        .filter(|row| before.snapshot(row.id()) != Some(row))
+        .map(snapshot_value)
+        .collect::<Option<Vec<_>>>()?;
+    let removed: Vec<&String> = before
+        .snapshots()
+        .keys()
+        .filter(|id| after.snapshot(id).is_none())
+        .collect();
+    let mut answer = serde_json::Map::new();
+    answer.insert("changed".to_owned(), Value::Array(changed));
+    answer.insert("removed".to_owned(), json!(removed));
+    Some(answer)
+}
+
+/// Every agent's limits, when the command changed any of them.
+fn usage_limits_changed(
+    before: &SessionStateEngine,
+    after: &SessionStateEngine,
+) -> Result<Option<Value>, Unconverted> {
+    if AgentSource::ALL
+        .iter()
+        .all(|source| before.usage_limits(*source) == after.usage_limits(*source))
+    {
+        return Ok(None);
+    }
+    let limits = AgentSource::ALL
+        .iter()
+        .filter_map(|source| after.usage_limits(*source))
+        .map(Limits::of)
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Unconverted)?;
+    serde_json::to_value(limits)
+        .map(Some)
+        .map_err(|_| Unconverted)
+}
+
+// MARK: - Commands
+
+#[derive(Deserialize)]
+#[serde(tag = "op")]
+enum Command {
+    #[serde(rename = "receive")]
+    Receive { event: Event },
+    #[serde(rename = "mergeUsageLimits")]
+    MergeUsageLimits { limits: Limits },
+    #[serde(rename = "markTerminalClosed")]
+    MarkTerminalClosed { id: String },
+    #[serde(rename = "setViewer")]
+    SetViewer {
+        id: String,
+        #[serde(rename = "processID", default)]
+        process_id: Option<i32>,
+    },
+    #[serde(rename = "applyStatus")]
+    ApplyStatus { id: String, status: Status },
+    #[serde(rename = "applyFact")]
+    ApplyFact { id: String, fact: Fact },
+    #[serde(rename = "resetCodexQuestionBeacon")]
+    ResetCodexQuestionBeacon { id: String, at: f64 },
+    #[serde(rename = "applySignals")]
+    ApplySignals { id: String, signals: Signals },
+    #[serde(rename = "applyDescription")]
+    ApplyDescription {
+        id: String,
+        description: SessionDescription,
+    },
+    #[serde(rename = "markObserved")]
+    MarkObserved { id: String, at: f64 },
+    #[serde(rename = "setMonitoringFault")]
+    SetMonitoringFault {
+        id: String,
+        #[serde(default)]
+        fault: Option<Fault>,
+    },
+    #[serde(rename = "markSessionClosed")]
+    MarkSessionClosed { id: String, at: f64 },
+    #[serde(rename = "restore")]
+    Restore { sessions: Vec<SessionRecord> },
+    #[serde(rename = "removeSession")]
+    RemoveSession { id: String },
+    #[serde(rename = "dismissSession")]
+    DismissSession { id: String },
+    #[serde(rename = "wasDismissed")]
+    WasDismissed { id: String },
+    #[serde(rename = "removeWhenClosed")]
+    RemoveWhenClosed { id: String },
+    #[serde(rename = "takeRowsEndedAsAsked")]
+    TakeRowsEndedAsAsked,
+    #[serde(rename = "rememberedWaitsAwaitingEvidence")]
+    RememberedWaitsAwaitingEvidence,
+    #[serde(rename = "confirmRememberedWait")]
+    ConfirmRememberedWait {
+        id: String,
+        #[serde(default)]
+        evidence: Option<Evidence>,
+    },
+    #[serde(rename = "reconcileDiscoveredProcesses")]
+    ReconcileDiscoveredProcesses { processes: Vec<DiscoveredProcess> },
+    #[serde(rename = "markDesktopSessionsClosed")]
+    MarkDesktopSessionsClosed { source: AgentSource, at: f64 },
+    #[serde(rename = "markUnwatchedSessionsDisconnected")]
+    MarkUnwatchedSessionsDisconnected {
+        now: f64,
+        after: f64,
+        #[serde(rename = "watchedSessionIDs")]
+        watched_session_ids: BTreeSet<String>,
+    },
+    #[serde(rename = "removeExpiredClosedSessions")]
+    RemoveExpiredClosedSessions { now: f64, retention: f64 },
+    /// Nothing changes: every row and every agent's limits come back as the result, for an app
+    /// that lost its copy.
+    #[serde(rename = "snapshots")]
+    Snapshots,
+}
+
+impl Command {
+    /// The method's result as Swift reads it, or `None` when an argument is not a value the
+    /// engine can take.
+    fn run(self, engine: &mut SessionStateEngine) -> Option<Value> {
+        let row =
+            |row: Option<SessionSnapshot>| row.as_ref().map_or(Some(Value::Null), snapshot_value);
+        let rows = |rows: Vec<SessionSnapshot>| {
+            rows.iter()
+                .map(snapshot_value)
+                .collect::<Option<Vec<_>>>()
+                .map(Value::Array)
+        };
+        match self {
+            Self::Receive { event } => match engine.receive(&event.envelope()?) {
+                Ok(change) => row_change(&change).map(|change| json!({ "change": change })),
+                Err(EventIngestionError::UnsupportedSchemaVersion(version)) => {
+                    Some(json!({ "unsupportedSchemaVersion": version }))
+                }
+            },
+            Self::MergeUsageLimits { limits } => {
+                Some(json!(engine.merge_usage_limits(limits.limits()?)))
+            }
+            Self::MarkTerminalClosed { id } => row(engine.mark_terminal_closed(&id)),
+            Self::SetViewer { id, process_id } => row(engine.set_viewer(process_id, &id)),
+            Self::ApplyStatus { id, status } => row(engine.apply_status(status.status()?, &id)),
+            Self::ApplyFact { id, fact } => row(engine.apply_fact(&fact.fact()?, &id)),
+            Self::ResetCodexQuestionBeacon { id, at } => {
+                row(engine.reset_codex_question_beacon(&id, moment(at)?))
+            }
+            Self::ApplySignals { id, signals } => {
+                row(engine.apply_signals(&signals.signals(), &id))
+            }
+            Self::ApplyDescription { id, description } => {
+                row(engine.apply_description(&description, &id))
+            }
+            Self::MarkObserved { id, at } => row(engine.mark_observed(moment(at)?, &id)),
+            Self::SetMonitoringFault { id, fault } => {
+                row(engine.set_monitoring_fault(fault.map(Into::into), &id))
+            }
+            Self::MarkSessionClosed { id, at } => row(engine.mark_session_closed(&id, moment(at)?)),
+            Self::Restore { sessions } => {
+                let sessions = sessions
+                    .into_iter()
+                    .map(SessionRecord::snapshot)
+                    .collect::<Option<Vec<_>>>()?;
+                rows(engine.restore(&sessions))
+            }
+            Self::RemoveSession { id } => row(engine.remove_session(&id)),
+            Self::DismissSession { id } => row(engine.dismiss_session(&id)),
+            Self::WasDismissed { id } => Some(json!(engine.was_dismissed(&id))),
+            Self::RemoveWhenClosed { id } => {
+                engine.remove_when_closed(&id);
+                Some(Value::Null)
+            }
+            Self::TakeRowsEndedAsAsked => rows(engine.take_rows_ended_as_asked()),
+            Self::RememberedWaitsAwaitingEvidence => engine
+                .remembered_waits_awaiting_evidence()
+                .iter()
+                .map(|(id, wait)| Some((id.clone(), Wait::of(wait)?)))
+                .collect::<Option<BTreeMap<_, _>>>()
+                .and_then(|waits| serde_json::to_value(waits).ok()),
+            Self::ConfirmRememberedWait { id, evidence } => {
+                let evidence = optional(evidence, Evidence::evidence).ok()?;
+                row(engine.confirm_remembered_wait(&id, evidence.as_ref()))
+            }
+            Self::ReconcileDiscoveredProcesses { processes } => {
+                let processes = processes
+                    .into_iter()
+                    .map(DiscoveredProcess::process)
+                    .collect::<Option<Vec<_>>>()?;
+                process_change(&engine.reconcile_discovered_processes(&processes))
+            }
+            Self::MarkDesktopSessionsClosed { source, at } => {
+                rows(engine.mark_desktop_sessions_closed(source, moment(at)?))
+            }
+            Self::MarkUnwatchedSessionsDisconnected {
+                now,
+                after,
+                watched_session_ids,
+            } => rows(engine.mark_unwatched_sessions_disconnected(
+                moment(now)?,
+                Duration::try_from_secs_f64(after).ok()?,
+                &watched_session_ids,
+            )),
+            Self::RemoveExpiredClosedSessions { now, retention } => {
+                Some(json!(engine.remove_expired_closed_sessions(
+                    moment(now)?,
+                    Duration::try_from_secs_f64(retention).ok()?
+                )))
+            }
+            Self::Snapshots => {
+                let limits = AgentSource::ALL
+                    .iter()
+                    .filter_map(|source| engine.usage_limits(*source))
+                    .map(Limits::of)
+                    .collect::<Option<Vec<_>>>()?;
+                Some(json!({
+                    "rows": rows(engine.snapshots().values().cloned().collect())?,
+                    "usageLimits": serde_json::to_value(limits).ok()?,
+                }))
+            }
+        }
+    }
+}
+
+// MARK: - Results
+
+fn snapshot_value(snapshot: &SessionSnapshot) -> Option<Value> {
+    serde_json::to_value(SessionRecord::of(snapshot)?).ok()
+}
+
+/// `RowChange`, with each enumeration keyed by its case as Swift writes one.
+fn row_change(change: &RowChange) -> Option<Value> {
+    let mut fields = serde_json::Map::new();
+    if let Some(row) = &change.row {
+        fields.insert("row".to_owned(), snapshot_value(row)?);
+    }
+    if let Some(withheld) = change.withheld {
+        let case = match withheld {
+            Withholding::AnnouncedItself => "announcedItself",
+            Withholding::EndedWithoutWorking => "endedWithoutWorking",
+            Withholding::EndedAfterItsRowWasDismissed => "endedAfterItsRowWasDismissed",
+        };
+        fields.insert("withheld".to_owned(), json!({ case: {} }));
+    }
+    let departures = change
+        .rows_that_left
+        .iter()
+        .map(|departure| {
+            let reason = match departure.reason {
+                DepartureReason::ClaimedByItsOwnSession => "claimedByItsOwnSession",
+                DepartureReason::ItsProcessNowRunsAnother => "itsProcessNowRunsAnother",
+                DepartureReason::FoldedIntoTheRowItContinues => "foldedIntoTheRowItContinues",
+            };
+            Some(json!({ "row": snapshot_value(&departure.row)?, "reason": { reason: {} } }))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    fields.insert("rowsThatLeft".to_owned(), Value::Array(departures));
+    if let Some(note) = &change.note {
+        let note = match note {
+            IngestNote::Continued { folded_own_row } => {
+                json!({ "continued": { "foldedOwnRow": folded_own_row } })
+            }
+            IngestNote::Released {
+                copies,
+                row_was_closed,
+            } => json!({ "released": { "copies": copies, "rowWasClosed": row_was_closed } }),
+        };
+        fields.insert("note".to_owned(), note);
+    }
+    Some(Value::Object(fields))
+}
+
+fn process_change(change: &DiscoveredProcessChange) -> Option<Value> {
+    let added = change
+        .added
+        .iter()
+        .map(snapshot_value)
+        .collect::<Option<Vec<_>>>()?;
+    Some(json!({ "added": added, "removedIDs": change.removed_ids }))
+}
+
+// MARK: - Values in Swift's form
+
+/// `EventEnvelope`.
+#[derive(Deserialize)]
+struct Event {
+    #[serde(rename = "schemaVersion")]
+    schema_version: i64,
+    source: AgentSource,
+    #[serde(rename = "sessionID")]
+    session_id: String,
+    #[serde(default)]
+    description: Option<SessionDescription>,
+    #[serde(rename = "activityID", default)]
+    activity_id: Option<String>,
+    #[serde(rename = "observedAt")]
+    observed_at: f64,
+    kind: String,
+    #[serde(default)]
+    mode: Option<Mode>,
+    #[serde(rename = "activityKind", default)]
+    activity_kind: Option<String>,
+    #[serde(rename = "activityOutlivesTurn")]
+    activity_outlives_turn: bool,
+    #[serde(rename = "activityOutlivesItsCall")]
+    activity_outlives_its_call: bool,
+    #[serde(rename = "userInputRequestKind", default)]
+    user_input_request_kind: Option<RequestKind>,
+    #[serde(rename = "agentID", default)]
+    agent_id: Option<String>,
+    #[serde(rename = "agentProcessID", default)]
+    agent_process_id: Option<i32>,
+    #[serde(rename = "clientKind", default)]
+    client_kind: Option<SessionClientKind>,
+    #[serde(rename = "forkedFromSessionID", default)]
+    forked_from_session_id: Option<String>,
+    #[serde(rename = "startedAsCopy")]
+    started_as_copy: bool,
+    #[serde(rename = "backgroundWork", default)]
+    background_work: Option<Vec<BackgroundWorkKind>>,
+}
+
+impl Event {
+    fn envelope(self) -> Option<EventEnvelope> {
+        Some(EventEnvelope {
+            schema_version: self.schema_version,
+            source: self.source,
+            session_id: self.session_id,
+            description: self.description,
+            activity_id: self.activity_id,
+            observed_at: moment(self.observed_at)?,
+            kind: EventKind::named(&self.kind)?,
+            mode: self.mode.map(Into::into),
+            activity_kind: match self.activity_kind {
+                Some(name) => Some(ActivityKind::named(&name)?),
+                None => None,
+            },
+            activity_outlives_turn: self.activity_outlives_turn,
+            activity_outlives_its_call: self.activity_outlives_its_call,
+            user_input_request_kind: self.user_input_request_kind.map(Into::into),
+            agent_id: self.agent_id,
+            agent_process_id: self.agent_process_id,
+            client_kind: self.client_kind,
+            forked_from_session_id: self.forked_from_session_id,
+            started_as_copy: self.started_as_copy,
+            background_work: self.background_work,
+        })
+    }
+}
+
+/// `UsageWindow`.
+#[derive(Serialize, Deserialize)]
+struct Window {
+    #[serde(rename = "usedPercentage")]
+    used_percentage: f64,
+    #[serde(rename = "resetsAt", default, skip_serializing_if = "Option::is_none")]
+    resets_at: Option<f64>,
+}
+
+/// `AgentUsageLimits`.
+#[derive(Serialize, Deserialize)]
+struct Limits {
+    source: AgentSource,
+    #[serde(rename = "fiveHour", default, skip_serializing_if = "Option::is_none")]
+    five_hour: Option<Window>,
+    #[serde(rename = "sevenDay", default, skip_serializing_if = "Option::is_none")]
+    seven_day: Option<Window>,
+    #[serde(rename = "observedAt")]
+    observed_at: f64,
+}
+
+impl Window {
+    fn of(window: &UsageWindow) -> Option<Self> {
+        Some(Self {
+            used_percentage: window.used_percentage,
+            resets_at: optional(window.resets_at, file_seconds).ok()?,
+        })
+    }
+
+    fn window(self) -> Option<UsageWindow> {
+        Some(UsageWindow {
+            used_percentage: self.used_percentage,
+            resets_at: optional(self.resets_at, moment).ok()?,
+        })
+    }
+}
+
+impl Limits {
+    fn of(limits: &AgentUsageLimits) -> Option<Self> {
+        Some(Self {
+            source: limits.source,
+            five_hour: optional(limits.five_hour.as_ref(), Window::of).ok()?,
+            seven_day: optional(limits.seven_day.as_ref(), Window::of).ok()?,
+            observed_at: file_seconds(limits.observed_at)?,
+        })
+    }
+
+    fn limits(self) -> Option<AgentUsageLimits> {
+        Some(AgentUsageLimits {
+            source: self.source,
+            five_hour: optional(self.five_hour, Window::window).ok()?,
+            seven_day: optional(self.seven_day, Window::window).ok()?,
+            observed_at: moment(self.observed_at)?,
+        })
+    }
+}
+
+/// `ClaudeSessionStatus`.
+#[derive(Deserialize)]
+struct Status {
+    state: String,
+    #[serde(rename = "updatedAt")]
+    updated_at: f64,
+}
+
+impl Status {
+    fn status(self) -> Option<ClaudeSessionStatus> {
+        let state = match self.state.as_str() {
+            "busy" => ClaudeSessionState::Busy,
+            "idle" => ClaudeSessionState::Idle,
+            "waiting" => ClaudeSessionState::Waiting,
+            "shell" => ClaudeSessionState::Shell,
+            _ => return None,
+        };
+        Some(ClaudeSessionStatus {
+            state,
+            updated_at: moment(self.updated_at)?,
+        })
+    }
+}
+
+/// `TranscriptFact`: an object with the case's name as its only key.
+#[derive(Deserialize)]
+enum Fact {
+    #[serde(rename = "callReturned")]
+    CallReturned {
+        #[serde(rename = "activityID")]
+        activity_id: String,
+        at: f64,
+    },
+    #[serde(rename = "callFailed")]
+    CallFailed {
+        #[serde(rename = "activityID")]
+        activity_id: String,
+        at: f64,
+    },
+    #[serde(rename = "workEnded")]
+    WorkEnded {
+        #[serde(rename = "activityID")]
+        activity_id: String,
+        at: f64,
+    },
+    #[serde(rename = "callStarted")]
+    CallStarted {
+        #[serde(rename = "activityID")]
+        activity_id: String,
+        kind: Kind,
+        at: f64,
+    },
+    #[serde(rename = "codexQuestionAsked")]
+    CodexQuestionAsked {
+        #[serde(rename = "activityID")]
+        activity_id: String,
+        at: f64,
+    },
+    #[serde(rename = "codexQuestionAnswered")]
+    CodexQuestionAnswered {
+        #[serde(rename = "activityID")]
+        activity_id: String,
+        at: f64,
+    },
+    #[serde(rename = "codexTextSubmitted")]
+    CodexTextSubmitted { at: f64 },
+    #[serde(rename = "turnInterrupted")]
+    TurnInterrupted { at: f64 },
+}
+
+impl Fact {
+    fn fact(self) -> Option<TranscriptFact> {
+        Some(match self {
+            Self::CallReturned { activity_id, at } => TranscriptFact::CallReturned {
+                activity_id,
+                at: moment(at)?,
+            },
+            Self::CallFailed { activity_id, at } => TranscriptFact::CallFailed {
+                activity_id,
+                at: moment(at)?,
+            },
+            Self::WorkEnded { activity_id, at } => TranscriptFact::WorkEnded {
+                activity_id,
+                at: moment(at)?,
+            },
+            Self::CallStarted {
+                activity_id,
+                kind,
+                at,
+            } => TranscriptFact::CallStarted {
+                activity_id,
+                kind: kind.into(),
+                at: moment(at)?,
+            },
+            Self::CodexQuestionAsked { activity_id, at } => TranscriptFact::CodexQuestionAsked {
+                activity_id,
+                at: moment(at)?,
+            },
+            Self::CodexQuestionAnswered { activity_id, at } => {
+                TranscriptFact::CodexQuestionAnswered {
+                    activity_id,
+                    at: moment(at)?,
+                }
+            }
+            Self::CodexTextSubmitted { at } => {
+                TranscriptFact::CodexTextSubmitted { at: moment(at)? }
+            }
+            Self::TurnInterrupted { at } => TranscriptFact::TurnInterrupted { at: moment(at)? },
+        })
+    }
+}
+
+/// `TranscriptSignals`.
+#[derive(Deserialize)]
+struct Signals {
+    #[serde(rename = "modelName", default)]
+    model_name: Option<String>,
+    #[serde(rename = "reasoningEffort", default)]
+    reasoning_effort: Option<String>,
+    #[serde(rename = "contextInputTokens", default)]
+    context_input_tokens: Option<i64>,
+    #[serde(rename = "contextWindowTokens", default)]
+    context_window_tokens: Option<i64>,
+    #[serde(rename = "gitBranch", default)]
+    git_branch: Option<String>,
+    #[serde(rename = "threadKind", default)]
+    thread_kind: Option<ThreadKind>,
+    #[serde(rename = "threadNickname", default)]
+    thread_nickname: Option<String>,
+}
+
+impl Signals {
+    fn signals(self) -> TranscriptSignals {
+        TranscriptSignals {
+            model_name: self.model_name,
+            reasoning_effort: self.reasoning_effort,
+            context_input_tokens: self.context_input_tokens,
+            context_window_tokens: self.context_window_tokens,
+            git_branch: self.git_branch,
+            thread_kind: self.thread_kind.map(Into::into),
+            thread_nickname: self.thread_nickname,
+        }
+    }
+}
+
+/// `SessionHistory.RememberedWait`.
+#[derive(Serialize)]
+struct Wait {
+    dialogs: Vec<Dialog>,
+    #[serde(rename = "observedAt")]
+    observed_at: f64,
+    #[serde(rename = "codexQuestions")]
+    codex_questions: BTreeMap<String, f64>,
+}
+
+impl Wait {
+    fn of(wait: &RememberedWait) -> Option<Self> {
+        Some(Self {
+            dialogs: wait.dialogs.iter().map(Dialog::of).collect(),
+            observed_at: file_seconds(wait.observed_at)?,
+            codex_questions: wait
+                .codex_questions
+                .iter()
+                .map(|(id, at)| Some((id.clone(), file_seconds(*at)?)))
+                .collect::<Option<_>>()?,
+        })
+    }
+}
+
+/// `SessionHistory.RememberedWaitEvidence`.
+#[derive(Deserialize)]
+struct Evidence {
+    dialogs: Vec<DialogProof>,
+    #[serde(rename = "newestInterruptionAt", default)]
+    newest_interruption_at: Option<f64>,
+    #[serde(rename = "openCodexQuestions")]
+    open_codex_questions: BTreeSet<String>,
+}
+
+/// `SessionHistory.RememberedWaitEvidence.DialogEvidence`.
+#[derive(Deserialize)]
+struct DialogProof {
+    dialog: Dialog,
+    #[serde(rename = "callEndedAt", default)]
+    call_ended_at: Option<f64>,
+}
+
+impl Evidence {
+    fn evidence(self) -> Option<RememberedWaitEvidence> {
+        Some(RememberedWaitEvidence {
+            dialogs: self
+                .dialogs
+                .into_iter()
+                .map(|proof| {
+                    Some(DialogEvidence {
+                        dialog: proof.dialog.dialog(),
+                        call_ended_at: optional(proof.call_ended_at, moment).ok()?,
+                    })
+                })
+                .collect::<Option<_>>()?,
+            newest_interruption_at: optional(self.newest_interruption_at, moment).ok()?,
+            open_codex_questions: self.open_codex_questions,
+        })
+    }
+}
+
+/// The moment a number of seconds since 2001 names. A moment past either end of what `Moment`
+/// holds — about the years 1678 and 2262 — is taken as that end, as `Moment::from_unix_seconds`
+/// takes one: a reset time a transcript puts in the year 9999 must not refuse the whole command.
+fn moment(seconds: f64) -> Option<Moment> {
+    /// The ends in whole seconds, so that the moment crosses back to Swift as a number too.
+    const LAST: i64 = i64::MAX / 1_000_000_000;
+    const FIRST: i64 = i64::MIN / 1_000_000_000;
+    if !seconds.is_finite() {
+        return None;
+    }
+    moment_at(seconds).or(Some(Moment::from_unix_seconds(if seconds < 0.0 {
+        FIRST
+    } else {
+        LAST
+    })))
+}
+
+/// `convert` applied to a value that may be absent: `Unconverted` when the value is there and does
+/// not convert, `Ok(None)` when there was nothing to convert.
+fn optional<T, U>(
+    value: Option<T>,
+    convert: impl FnOnce(T) -> Option<U>,
+) -> Result<Option<U>, Unconverted> {
+    match value {
+        Some(value) => convert(value).map(Some).ok_or(Unconverted),
+        None => Ok(None),
+    }
+}
+
+/// A value that is there and does not convert.
+struct Unconverted;
+
+/// Kept for the tests: a moment as the bridge writes it.
+#[cfg(test)]
+fn seconds(moment: Moment) -> f64 {
+    file_seconds(moment).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call(bridge: &mut EngineBridge, command: &Value) -> Value {
+        serde_json::from_slice(&bridge.call(command.to_string().as_bytes()).unwrap()).unwrap()
+    }
+
+    fn start(session: &str, at: f64) -> Value {
+        json!({ "op": "receive", "event": {
+            "schemaVersion": 1, "source": "claude", "sessionID": session, "observedAt": at,
+            "kind": "sessionStarted", "activityOutlivesTurn": false,
+            "activityOutlivesItsCall": false, "startedAsCopy": false, "agentProcessID": 4242,
+        }})
+    }
+
+    #[test]
+    fn an_event_answers_with_its_row_and_the_row_as_changed() {
+        let mut bridge = EngineBridge::new();
+        let answer = call(&mut bridge, &start("s1", 800_000_000.123_456_7));
+        let row = &answer["result"]["change"]["row"];
+        assert_eq!(row["id"], "claude:s1");
+        assert_eq!(row["lastObservedAt"], 800_000_000.123_456_7);
+        assert_eq!(answer["changed"].as_array().unwrap().len(), 1);
+        assert_eq!(answer["removed"], json!([]));
+        assert_eq!(bridge.engine().snapshots().len(), 1);
+    }
+
+    #[test]
+    fn a_command_that_changes_nothing_reports_no_rows() {
+        let mut bridge = EngineBridge::new();
+        call(&mut bridge, &start("s1", 800_000_000.0));
+        let answer = call(
+            &mut bridge,
+            &json!({ "op": "wasDismissed", "id": "claude:s1" }),
+        );
+        assert_eq!(answer["result"], false);
+        assert_eq!(answer["changed"], json!([]));
+    }
+
+    #[test]
+    fn a_removed_row_is_named_as_removed() {
+        let mut bridge = EngineBridge::new();
+        call(&mut bridge, &start("s1", 800_000_000.0));
+        let answer = call(
+            &mut bridge,
+            &json!({ "op": "removeSession", "id": "claude:s1" }),
+        );
+        assert_eq!(answer["result"]["id"], "claude:s1");
+        assert_eq!(answer["removed"], json!(["claude:s1"]));
+    }
+
+    #[test]
+    fn a_command_it_cannot_read_leaves_the_engine_as_it_was() {
+        let mut bridge = EngineBridge::new();
+        call(&mut bridge, &start("s1", 800_000_000.0));
+        let before = bridge.engine().snapshots().clone();
+        assert!(
+            bridge
+                .call(br#"{"op":"markObserved","id":"claude:s1"}"#)
+                .is_none()
+        );
+        assert!(bridge.call(br#"{"op":"nothing"}"#).is_none());
+        let negative =
+            json!({ "op": "removeExpiredClosedSessions", "now": 800_000_100.0, "retention": -1.0 });
+        assert!(bridge.call(negative.to_string().as_bytes()).is_none());
+        assert_eq!(bridge.engine().snapshots(), &before);
+    }
+
+    #[test]
+    fn an_old_schema_is_refused_by_its_version() {
+        let mut bridge = EngineBridge::new();
+        let mut event = start("s1", 800_000_000.0);
+        event["event"]["schemaVersion"] = json!(9);
+        let answer = call(&mut bridge, &event);
+        assert_eq!(answer["result"], json!({ "unsupportedSchemaVersion": 9 }));
+    }
+
+    #[test]
+    fn usage_limits_come_back_when_they_change() {
+        let mut bridge = EngineBridge::new();
+        let limits = json!({ "op": "mergeUsageLimits", "limits": {
+            "source": "claude", "fiveHour": { "usedPercentage": 12.5, "resetsAt": 800_003_600.0 },
+            "observedAt": 800_000_000.0,
+        }});
+        let answer = call(&mut bridge, &limits);
+        assert_eq!(answer["result"], true);
+        assert_eq!(answer["usageLimits"][0]["fiveHour"]["usedPercentage"], 12.5);
+        let again = call(&mut bridge, &limits);
+        assert!(again.get("usageLimits").is_none());
+    }
+
+    #[test]
+    fn a_moment_past_the_range_is_taken_as_its_end() {
+        let last = moment(1.0e12).unwrap();
+        assert_eq!(
+            moment(-1.0e12).map(Moment::unix_nanoseconds),
+            Some(-last.unix_nanoseconds())
+        );
+        assert_eq!(moment(f64::NAN), None);
+        let mut bridge = EngineBridge::new();
+        let far = json!({ "op": "mergeUsageLimits", "limits": {
+            "source": "codex", "fiveHour": { "usedPercentage": 1.0, "resetsAt": 1.0e10 },
+            "sevenDay": { "usedPercentage": 2.0 }, "observedAt": 800_000_000.0,
+        }});
+        let answer = call(&mut bridge, &far);
+        assert_eq!(answer["result"], true);
+        assert_eq!(
+            answer["usageLimits"][0]["fiveHour"]["resetsAt"],
+            seconds(last)
+        );
+        assert_eq!(answer["usageLimits"][0]["sevenDay"]["usedPercentage"], 2.0);
+    }
+
+    #[test]
+    fn every_row_and_the_limits_come_back_for_an_app_that_lost_its_copy() {
+        let mut bridge = EngineBridge::new();
+        call(&mut bridge, &start("s1", 800_000_000.0));
+        let answer = call(&mut bridge, &json!({ "op": "snapshots" }));
+        assert_eq!(answer["result"]["rows"][0]["id"], "claude:s1");
+        assert_eq!(answer["result"]["usageLimits"], json!([]));
+        assert_eq!(answer["changed"], json!([]));
+    }
+
+    #[test]
+    fn a_moment_crosses_back_as_the_same_number() {
+        for at in [800_000_000.123_456_7, 1.0e-3, 812_345_678.999_999_9] {
+            assert_eq!(seconds(moment(at).unwrap()).to_bits(), at.to_bits());
+        }
+    }
+}

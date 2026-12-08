@@ -32,4 +32,18 @@ int32_t aw_payload_to_event(const uint8_t *message, size_t len, AWBytes *out);
 
 void aw_bytes_free(AWBytes bytes);
 
+// A session engine the caller holds between calls; opaque.
+typedef struct AWEngine AWEngine;
+
+// A new, empty session engine, or NULL when it could not be made. Release it with
+// aw_engine_free.
+AWEngine *aw_engine_new(void);
+
+// Runs one JSON command on the engine and writes the JSON answer. A command that cannot be read,
+// or that panics, leaves the engine as it was. One thread at a time. `out` is written only when
+// the result is AW_OK.
+int32_t aw_engine_call(AWEngine *engine, const uint8_t *message, size_t len, AWBytes *out);
+
+void aw_engine_free(AWEngine *engine);
+
 #endif

@@ -88,7 +88,7 @@ let package = Package(
         // copies of a fixture drift apart the first time one of them grows a parameter.
         .target(
             name: "AgentWatchTestSupport",
-            dependencies: ["AgentWatchCore"],
+            dependencies: ["AgentWatchCore", "AgentWatchCoreBridge"],
             path: "Tests/AgentWatchTestSupport"
         ),
         .testTarget(

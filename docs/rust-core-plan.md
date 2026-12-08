@@ -84,6 +84,21 @@ Rust 1.98.1, которым их запускает `task test`, и на Windows
 Rust. Случаи Swift для нормализатора остались и идут через мост: `RustCore.event` без
 редактирования (`aw_payload_to_event`) — то же, что прежний `HookEventNormalizer`.
 
+Движок сессий тоже идёт через мост: `SessionStateEngine` в `AgentWatchCoreBridge` держит движок
+ядра и шлёт ему каждый свой метод командой JSON (`engine_bridge`, ADR-0032, «Движок с
+состоянием»). Его прежние случаи Swift, 565 в `AgentWatchCoreTests` и часть в `AgentWatchAppTests`,
+идут через мост без изменений. Время ходит числом секунд от 2001 года, как в файле памяти, и
+возвращается из Rust тем же числом (`a_moment_crosses_back_as_the_same_number`). Дату за
+пределами `Moment` — примерно до 1678 и после 2262 года — мост берёт как край этого промежутка,
+как ядро берёт время сброса лимита: иначе нелепое время сброса из транскрипта отклонило бы всю
+команду вместе с верным вторым окном. `SessionStateEngine` больше не `Sendable`: его копия ведёт
+тот же движок, что и оригинал.
+
+Редуктор на Swift (`SessionReducer`) остаётся до следующей части шага 4.3: `TranscriptReader`
+зовёт его `dialogEnds`, а его случаи (`SessionReducerTests`, `RateLimitTests`) зовут его напрямую
+и в приложении уже ничего не проверяют. Порядок строк (`SessionOrdering`) приложение зовёт само;
+он тоже часть шага 4.3.
+
 На Swift остаются две копии кода из `capture`, обе до шага 4.5. `HookCaptureRedactor.redact`
 зовёт отправитель (`AgentWatchSender`), `HookCaptureRedactor.label(forRawIdentifier:)` — около
 десяти мест в `AgentWatchCore` и `AgentWatchLookup`, иные на каждую строку транскрипта. Перенос

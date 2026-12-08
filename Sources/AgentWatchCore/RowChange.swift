@@ -6,9 +6,9 @@ import Foundation
 /// event landed on, which rows left as it did, and what the engine decided along the way.
 /// Read in place of asking the engine again — a second question about an event already
 /// applied is answered by an engine that has moved on.
-public struct RowChange: Equatable, Sendable {
+public struct RowChange: Codable, Equatable, Sendable {
     /// Why an event was given no row at all.
-    public enum Withholding: Equatable, Sendable {
+    public enum Withholding: Codable, Equatable, Sendable {
         /// A background session has said it exists and nothing more. Measured on Claude Code
         /// 2.1.270: the agents view refills itself from pre-warmed processes, each of which
         /// starts and ends within seconds, so a row per start was three empty rows in
@@ -23,8 +23,8 @@ public struct RowChange: Equatable, Sendable {
     }
 
     /// A row that left the widget as this event landed, and why.
-    public struct Departure: Equatable, Sendable {
-        public enum Reason: Equatable, Sendable {
+    public struct Departure: Codable, Equatable, Sendable {
+        public enum Reason: Codable, Equatable, Sendable {
             /// A row the app had built from a live process, now spoken for by the session
             /// that runs on it. Its place in the list is kept.
             case claimedByItsOwnSession
@@ -52,7 +52,7 @@ public struct RowChange: Equatable, Sendable {
     /// watcher on the process, say — and says out loud only what is news.
     public let rowsThatLeft: [Departure]
     /// What the engine decided about copies of this session, when it decided anything.
-    public let note: SessionStateEngine.IngestNote?
+    public let note: IngestNote?
 
     /// The rows that left for one reason, which is how a caller names what it is looking at.
     public func rowsThatLeft(_ reason: Departure.Reason) -> [SessionSnapshot] {
@@ -63,11 +63,24 @@ public struct RowChange: Equatable, Sendable {
         row: SessionSnapshot?,
         withheld: Withholding?,
         rowsThatLeft: [Departure],
-        note: SessionStateEngine.IngestNote?
+        note: IngestNote?
     ) {
         self.row = row
         self.withheld = withheld
         self.rowsThatLeft = rowsThatLeft
         self.note = note
     }
+}
+
+/// What applying an event decided about which row it belonged to, when it decided anything out
+/// of the ordinary.
+public enum IngestNote: Codable, Equatable, Sendable {
+    /// The event's session turned out to be a copy of the row's session and joined the
+    /// row — with its own row folded in when it had one.
+    case continued(foldedOwnRow: Bool)
+    /// The row's own session, or a copy of it, took a turn or a call of its own beside
+    /// copies that had joined after it: two live sessions, so those copies were let go and
+    /// are rows of their own from here. `rowWasClosed` when the newest copy had already
+    /// ended and closed the row — then this is a session coming back, not two running.
+    case released(copies: [String], rowWasClosed: Bool)
 }
