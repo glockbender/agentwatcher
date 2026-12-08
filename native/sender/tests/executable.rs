@@ -64,8 +64,15 @@ impl Listener {
     /// Serves `connections` clients one after another on a pipe with a single instance, so a
     /// second client finds it busy while the first is being read.
     fn start(connections: usize) -> Self {
+        Self::start_reading_after(connections, Duration::ZERO)
+    }
+
+    /// As `start`, but each client is read only `late` after it connected, as by an app busy
+    /// with something else.
+    fn start_reading_after(connections: usize, late: Duration) -> Self {
         use std::io::{BufRead, BufReader};
 
+        let late = late.as_millis();
         let name = unique_name();
         // One line, fed to PowerShell on its input: no file to write and no quoting to get
         // wrong. Each message is printed as hexadecimal, which no console encoding can bend.
@@ -74,7 +81,7 @@ impl Listener {
              [System.IO.Pipes.PipeDirection]::In, 1); \
              [Console]::Out.WriteLine('ready'); \
              for ($i = 0; $i -lt {connections}; $i++) {{ \
-             $p.WaitForConnection(); \
+             $p.WaitForConnection(); Start-Sleep -Milliseconds {late}; \
              $m = New-Object System.IO.MemoryStream; $p.CopyTo($m); \
              [Console]::Out.WriteLine('message ' + [BitConverter]::ToString($m.ToArray())); \
              $p.Disconnect() }}\n"
@@ -141,6 +148,10 @@ impl Listener {
 #[cfg(unix)]
 impl Listener {
     fn start(connections: usize) -> Self {
+        Self::start_reading_after(connections, Duration::ZERO)
+    }
+
+    fn start_reading_after(connections: usize, late: Duration) -> Self {
         use std::os::unix::net::UnixListener;
 
         let directory = std::env::temp_dir().join(unique_name());
@@ -154,6 +165,7 @@ impl Listener {
                 let Ok((mut client, _)) = listener.accept() else {
                     break;
                 };
+                thread::sleep(late);
                 let mut message = Vec::new();
                 let _ = client.read_to_end(&mut message);
                 if received.send(message).is_err() {
@@ -559,6 +571,30 @@ fn an_input_left_open_does_not_keep_it_alive() {
     );
     assert!(run.took < GONE_WITHIN, "still there after {:?}", run.took);
     assert_nothing_was_sent(&listener);
+}
+
+/// An app that reads a while after the hook connected still gets the event, if it reads within
+/// the hook's time. The pipe this test serves has no buffer, as a `NamedPipeServerStream` has by
+/// default: the write is taken only when it is read, and the sender waits for that.
+#[test]
+fn an_app_that_reads_late_still_gets_the_event() {
+    let listener = Listener::start_reading_after(1, Duration::from_millis(500));
+    let run = run_sender(
+        &[
+            "--source",
+            "claude",
+            "--event",
+            "Stop",
+            "--socket",
+            &listener.endpoint,
+            "--timeout-ms",
+            DELIVERY_MS,
+        ],
+        &Input::Closed(br#"{"session_id":"session"}"#),
+    );
+
+    run.assert_quiet_success();
+    assert_eq!(listener.next_request().declared_event, "Stop");
 }
 
 /// A pipe that never becomes free must not keep the hook alive either: this test is the

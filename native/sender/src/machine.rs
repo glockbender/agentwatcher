@@ -320,7 +320,7 @@ mod tests {
         records: &[(i32, &str)],
         ancestors: Vec<ProcessSnapshot>,
         arguments: BTreeMap<i32, Vec<String>>,
-        start: Moment,
+        start: Option<Moment>,
     ) -> System {
         let home = temporary(label);
         let sessions = home.join(".claude").join("sessions");
@@ -331,7 +331,7 @@ mod tests {
         System::new(Some(home), |_| None).with_processes(Processes {
             ancestors: Box::new(move || ancestors.clone()),
             arguments: Box::new(move |process_id| arguments.get(&process_id).cloned()),
-            start_time: Box::new(move |_| Some(start)),
+            start_time: Box::new(move |_| start),
             spelling: WINDOWS,
         })
     }
@@ -360,7 +360,7 @@ mod tests {
             &[(400, record)],
             claude_desktop_chain(),
             BTreeMap::new(),
-            RECORDED_START,
+            Some(RECORDED_START),
         );
         let facts = machine.facts(AgentSource::Claude, &json!({})).unwrap();
         assert_eq!(facts.agent_process_id, Some(400));
@@ -372,9 +372,22 @@ mod tests {
             &[(400, record)],
             claude_desktop_chain(),
             BTreeMap::new(),
-            Moment::from_unix_seconds(1_796_564_599 + 3_600),
+            Some(Moment::from_unix_seconds(1_796_564_599 + 3_600)),
         );
         let facts = stranger.facts(AgentSource::Claude, &json!({})).unwrap();
+        assert_eq!(facts.agent_process_id, None);
+        assert_eq!(facts.client_kind, None);
+
+        // A start the system does not give, as for a process already gone: the record is not
+        // taken on its word.
+        let unknown = windows_machine(
+            "unknown-start",
+            &[(400, record)],
+            claude_desktop_chain(),
+            BTreeMap::new(),
+            None,
+        );
+        let facts = unknown.facts(AgentSource::Claude, &json!({})).unwrap();
         assert_eq!(facts.agent_process_id, None);
         assert_eq!(facts.client_kind, None);
     }
@@ -394,7 +407,7 @@ mod tests {
             &[(400, record)],
             claude_desktop_chain(),
             arguments,
-            RECORDED_START,
+            Some(RECORDED_START),
         );
         let facts = machine
             .facts(AgentSource::Claude, &json!({"session_id": "b95a16c1"}))
@@ -419,7 +432,7 @@ mod tests {
                 Some(r"C:\Users\someone\AppData\Local\OpenAI\Codex\bin\0a\codex.exe"),
             ),
         ];
-        let machine = windows_machine("codex", &[], chain, BTreeMap::new(), RECORDED_START);
+        let machine = windows_machine("codex", &[], chain, BTreeMap::new(), Some(RECORDED_START));
         let facts = machine.facts(AgentSource::Codex, &json!({})).unwrap();
         assert_eq!(facts.agent_process_id, Some(200));
         assert_eq!(facts.client_kind, None);

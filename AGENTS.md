@@ -108,7 +108,7 @@ the tests of all seven.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
-- `sender` — the hook sender over `core`. Not in the app yet.
+- `sender` — the hook sender over `core`, asking the machine through `lookup`. Not in the app yet.
 - `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`
   (ADR-0039). Only Windows is asked so far; `src/system/windows.rs` is the one place of the package
   allowed `unsafe`.
