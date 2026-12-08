@@ -153,7 +153,7 @@ fn call(binary: &Path, readings: &[Shells], windows: bool, codex: bool) -> Strin
     let path = binary.to_string_lossy();
     if windows && codex && bare(&path) {
         format!(
-            "run {path} push '<JSON object>' as a plain call, alone in the command: no pipe into it, no & before it, nothing assigned before it. Only such a call leaves the Codex sandbox through the Agent Watch rule. Inside the quotes write each \" as \\\", each space as \\u0020, a \" inside a value as \\u0022, each ' as '', Windows paths with / and any other \\ as \\u005c. {GUIDANCE}"
+            "run {path} push '<JSON object>' {GUIDANCE} Run it as a plain call, alone in the command: no pipe into it, no & before it, nothing assigned before it. Only such a call leaves the Codex sandbox through the Agent Watch rule. Inside the quotes write each \" as \\\", each space as \\u0020, a \" inside a value as \\u0022, each ' as '', Windows paths with / and any other \\ as \\u005c."
         )
     } else if readings.contains(&Shells::PowerShell) {
         format!(
@@ -312,14 +312,11 @@ mod tests {
             .strip_prefix("run ")
             .or_else(|| advice.strip_prefix("call "))
             .unwrap();
-        let end = [
-            " as a plain call",
-            " (inside the quotes",
-            " with repository",
-        ]
-        .iter()
-        .find_map(|marker| rest.find(marker))
-        .unwrap();
+        let end = [" (inside the quotes", " with repository"]
+            .iter()
+            .filter_map(|marker| rest.find(marker))
+            .min()
+            .unwrap();
         let request = if advice.contains("each space as \\u0020") {
             request
                 .replace('\'', "''")
@@ -414,10 +411,12 @@ mod tests {
         );
         let both = [Shells::Posix, Shells::PowerShell];
         let plain = r"C:\Users\me\AppData\Local\AgentWatch\agent-watch-git.exe";
+        let codex = call(Path::new(plain), &both, true, true);
         assert!(
-            call(Path::new(plain), &both, true, true)
-                .starts_with(&format!("run {plain} push '<JSON object>' as a plain call")),
+            codex.starts_with(&format!("run {plain} push '<JSON object>' with repository")),
+            "{codex}"
         );
+        assert!(codex.contains(" Run it as a plain call"), "{codex}");
         for (path, codex) in [
             (plain, false),
             (r"C:\Agent Watch\agent-watch-git.exe", true),

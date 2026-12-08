@@ -133,7 +133,7 @@ The confirmation window of Windows is `windows/dialog.rs`: it takes only input f
 program input (ADR-0037); the `#[ignore]`d cases `a_program_press_…` and
 `program_input_from_the_rules_file_…` in `tests/cli.rs` press it from a program. The hook reads `git.exe`, PowerShell and `cmd`;
 its refusal advises the executor call in the language the command runs in, a pipe into `push -`
-for PowerShell (ADR-0033). Its tests
+for PowerShell (ADR-0033) and a plain call for Codex on Windows (ADR-0038). Its tests
 start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
 program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
 invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Unix only. The case

@@ -233,11 +233,11 @@ const WINDOWS_TOOLS: [(&[&str], &str); 3] = [
 fn the_hook_reads_windows_commands_and_advises_each_shell() {
     let hook = WindowsHook::new();
     let pipe = "$OutputEncoding = [Text.Encoding]::UTF8; '<JSON object>' | & ";
-    // The path is the one the system names the running executor by, whose separators Cargo's
-    // name for it may spell otherwise.
-    let plain = " push '<JSON object>' as a plain call";
+    let plain = " Run it as a plain call";
     // Codex gets a plain call where the path stands without quotes (ADR-0038), else the pipe.
-    let bare = !WindowsHook::BINARY.contains([' ', '\'']);
+    let bare = WindowsHook::BINARY
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "\\/:._-".contains(c));
     let push = "git push --force origin main";
     for (args, tool) in WINDOWS_TOOLS {
         assert_eq!(
