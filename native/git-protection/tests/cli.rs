@@ -135,33 +135,43 @@ fn production_binary_requires_an_explicit_command_and_never_serves_mcp() {
     }
 }
 
-/// The hook refuses on Windows until step 1.4 of `docs/windows-plan.md` teaches it Windows
-/// commands, and says so to `--check`: a switched-off table does not let a command through.
+/// The hook on Windows, as the clients run it (step 1.7 of `docs/windows-plan.md`): it lets a
+/// command that pushes nothing through, refuses a push with advice in the language the command
+/// runs in, follows a switched-off table, and answers `--check`.
 #[cfg(windows)]
 #[test]
-fn the_hook_refuses_on_windows_until_it_reads_windows_commands() {
+fn the_hook_reads_windows_commands_and_advises_each_shell() {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
     let binary = env!("CARGO_BIN_EXE_agent-watch-git");
     let folder = support::TestDirectory::new("git-hook");
     let home = folder.path();
+    let repository = home.join("repo");
+    std::fs::create_dir_all(&repository).unwrap();
+    let init = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(&repository)
+        .output()
+        .unwrap();
+    assert!(init.status.success());
     let settings = home.join("Library/Application Support/AgentWatch");
     std::fs::create_dir_all(&settings).unwrap();
-    std::fs::write(
-        settings.join("git-branch-types.json"),
-        r#"{"version":2,"enabled":false,"global":{"forcePush":[],"delete":[]},"repositories":{}}"#,
-    )
-    .unwrap();
-    let event = serde_json::json!({
-        "tool_input": {"command": "git.exe push --force origin main"},
-        "cwd": home,
-    });
-    for args in [
-        &["hook"][..],
-        &["hook", "--host", "codex"],
-        &["hook", "--host", "claude"],
-    ] {
+    let table = |enabled: bool| {
+        std::fs::write(
+            settings.join("git-branch-types.json"),
+            format!(
+                r#"{{"version":2,"enabled":{enabled},"global":{{"forcePush":[],"delete":[]}},"repositories":{{}}}}"#
+            ),
+        )
+        .unwrap();
+    };
+    let decide = |args: &[&str], tool: &str, command: &str| -> Option<String> {
+        let event = serde_json::json!({
+            "tool_name": tool,
+            "tool_input": {"command": command},
+            "cwd": repository,
+        });
         let mut child = Command::new(binary)
             .args(args)
             .env("HOME", home)
@@ -170,33 +180,96 @@ fn the_hook_refuses_on_windows_until_it_reads_windows_commands() {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        // The hook refuses before reading: a closed pipe is no failure here.
-        let _ = child
+        child
             .stdin
             .take()
             .unwrap()
-            .write_all(event.to_string().as_bytes());
+            .write_all(event.to_string().as_bytes())
+            .unwrap();
         let output = child.wait_with_output().unwrap();
         assert!(output.status.success(), "{args:?}");
+        if output.stdout.is_empty() {
+            return None;
+        }
         let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        let decision = &answer["hookSpecificOutput"];
-        assert_eq!(decision["permissionDecision"], "deny", "{args:?}");
-        assert!(
-            decision["permissionDecisionReason"]
+        assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "deny");
+        Some(
+            answer["hookSpecificOutput"]["permissionDecisionReason"]
                 .as_str()
                 .unwrap()
-                .contains("does not read Windows commands"),
-            "{answer}"
-        );
+                .to_owned(),
+        )
+    };
+    let pipe = "$OutputEncoding = [Text.Encoding]::UTF8; '<JSON object>' | & ";
+    table(true);
+    let push = "git push --force origin main";
+    for (args, tool) in [
+        (&["hook"][..], "Bash"),
+        (&["hook", "--host", "claude"], "PowerShell"),
+        (&["hook", "--host", "codex"], "Bash"),
+    ] {
+        assert_eq!(decide(args, tool, "git status"), None, "{args:?} {tool}");
+        let reason = decide(args, tool, push).expect("a force push is refused");
+        let posix = tool == "Bash" && args.len() == 1;
+        assert_eq!(reason.contains(pipe), !posix, "{reason}");
+        assert_eq!(reason.contains("push '<JSON object>'"), posix, "{reason}");
     }
+    table(false);
+    assert_eq!(decide(&["hook", "--host", "codex"], "Bash", push), None);
     let output = Command::new(binary)
         .args(["hook", "--check"])
         .env("HOME", home)
         .stdin(Stdio::null())
         .output()
         .unwrap();
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "agent-watch-git-hook-ok"
+    );
+}
+
+/// `push -` takes the request from standard input, past the byte order marks PowerShell writes
+/// and its line end, and refuses what is not one request.
+#[test]
+fn a_push_request_comes_through_standard_input() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let push = |input: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
+            .args(["push", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(!output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let parse_error = "Expected one JSON object containing valid push arguments.";
+    // A relative repository is refused only once the request is read.
+    let request = r#"{"repository":"relative","destination":"refs/heads/main","reason":"я"}"#;
+    for input in [
+        format!("{request}\r\n"),
+        format!("\u{feff}{request}"),
+        format!("\u{feff}\u{feff}{request}\r\n"),
+    ] {
+        let stderr = push(input.as_bytes());
+        assert!(
+            stderr.contains("repository must be an absolute path"),
+            "{stderr}"
+        );
+    }
+    for input in [&b""[..], b"push", b"{} {}", b"\xff\xfe{}"] {
+        let stderr = push(input);
+        assert!(
+            stderr.contains(parse_error) || stderr.contains("not UTF-8"),
+            "{stderr}"
+        );
+    }
 }
 
 /// The process numbers of `parent`'s children that run this executable: its windows.
