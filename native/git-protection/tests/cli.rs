@@ -568,3 +568,78 @@ fn a_program_press_counts_only_where_the_rules_turn_program_input_on() {
         }
     }
 }
+
+/// The setting goes the whole way a person sets it: from the rules file through the executor to
+/// its window. A program presses the window of a branch delete; the branch goes only when the
+/// rules file turned program input on (ADR-0037). It opens real windows, so it runs only when
+/// asked: `cargo test --test cli -- --ignored program_input_from_the_rules_file`.
+#[cfg(windows)]
+#[test]
+#[ignore = "opens real confirmation windows on this desktop"]
+fn program_input_from_the_rules_file_lets_a_program_confirm_a_delete() {
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    for open in [false, true] {
+        let folder = support::TestDirectory::new("git-window-program-input");
+        let root = folder.path();
+        let work = repository_with_branch(root);
+        let git = |folder: &Path, args: &[&str]| run_git(root, folder, args);
+        // An unpackaged executor reads the rules from under `HOME`.
+        let rules = root.join("Library/Application Support/AgentWatch");
+        std::fs::create_dir_all(&rules).unwrap();
+        std::fs::write(
+            rules.join("git-branch-types.json"),
+            serde_json::json!({
+                "version": 2, "enabled": true,
+                "global": {"forcePush": [], "delete": []}, "repositories": {},
+                "windowAcceptsProgramInput": open
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let request = serde_json::json!({
+            "repository": work, "destination": "refs/heads/example", "delete": true
+        });
+        let executor = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
+            .args(["push", &request.to_string()])
+            .env("HOME", root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let window = loop {
+            if let Some(&window) = children(executor.id()).first() {
+                break window;
+            }
+            assert!(Instant::now() < deadline, "no window opened");
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        press_from_a_program(window, false);
+        // A press that counts ends the window at once. One that does not leaves it open until it
+        // is ended from outside, before anyone at this desktop could press it instead.
+        let deadline = Instant::now() + Duration::from_secs(if open { 20 } else { 2 });
+        while running(window) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let ignored = running(window);
+        if ignored {
+            Command::new("taskkill.exe")
+                .args(["/F", "/PID", &window.to_string()])
+                .output()
+                .unwrap();
+        }
+        assert_eq!(ignored, !open, "a program's press counted: {}", !ignored);
+        let output = executor.wait_with_output().unwrap();
+        let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let expected = if open { "completed" } else { "not_pushed" };
+        assert_eq!(answer["status"], expected, "{answer}");
+        assert_eq!(
+            git(&work, &["ls-remote", "origin"]).contains("refs/heads/example"),
+            !open,
+            "{answer}"
+        );
+    }
+}
