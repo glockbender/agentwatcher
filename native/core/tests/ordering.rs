@@ -1,8 +1,8 @@
 //! Which block a session is in, and the order a list shows sessions in.
 //!
-//! The cases of `SessionOrderingTests` on the Swift side, under the same names. Three of them
-//! call the reducer and are in `reducer.rs`: `a_session_that_has_only_started_has_not_worked`,
-//! `a_turn_marks_a_session_as_having_worked_for_good` and
+//! The cases of `SessionOrderingTests` on the Swift side, under the same names. Three are in
+//! `reducer.rs`: `a_session_that_has_only_started_has_not_worked` and
+//! `a_turn_marks_a_session_as_having_worked_for_good`, which only the core has now, and
 //! `every_phase_says_whether_a_session_in_it_has_worked`. Two are not here at all, because each
 //! writes a session as JSON and reads it back, and this crate has no such form of a session:
 //! `testARememberedSessionFromBeforeThisFieldDecodes` and

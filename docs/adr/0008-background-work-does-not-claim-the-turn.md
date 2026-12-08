@@ -24,9 +24,9 @@
 ## Что пока не сведено
 
 **Команда, которую агент сам отправил в фон (`run_in_background: true`), по-прежнему держит
-`waitingForChildren`** — её активность помечена `outlivesTurn`, и `SessionReducer` на
-`turnCompleted` оставляет её в списке (`testTurnCompletionWaitsForBackgroundActivities`,
-`testABackgroundShellSurvivesTheStopOfItsOwnTurn`). Значит одна и та же ситуация — оболочка
+`waitingForChildren`** — её активность помечена `outlivesTurn`, и редуктор ядра на
+`turnCompleted` оставляет её в списке (`turn_completion_waits_for_background_activities` и
+`a_background_shell_survives_the_stop_of_its_own_turn` в `native/core/tests`). Значит одна и та же ситуация — оболочка
 работает после конца хода — выглядит по-разному в зависимости от того, кто отправил её в фон:
 пульсирующая голубая лампа «waiting for subtasks», если попросил агент, и ровная серая
 «completed», если Claude Code перевёл её сам по таймауту. Расходится не только цвет: фаза,

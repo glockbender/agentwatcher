@@ -5,7 +5,7 @@ import XCTest
 @testable import AgentWatchCore
 
 /// The transcript's way into the engine. What matters here is not that a fact reaches the
-/// reducer — `SessionReducerTests` covers the rules themselves — but that it arrives under
+/// reducer — the core's `reducer` tests cover the rules themselves — but that it arrives under
 /// the same two guards a hook event does. A transcript read is late by construction, so it
 /// is the most likely source of exactly the out-of-order facts those guards exist for.
 final class TranscriptFactIngestionTests: XCTestCase {
@@ -345,7 +345,7 @@ final class TranscriptFactIngestionTests: XCTestCase {
         }
     }
 
-    /// The mirror of the rule in `SessionReducer`. That one drops a fault once the phase
+    /// The mirror of the rule in the core's `reducer`. That one drops a fault once the phase
     /// leaves work; this one refuses a fault that was still on its way when it did. The
     /// reader works a poll behind, so a complaint computed while a turn ran can arrive after
     /// it ended — and nothing would ever clear it, because a session at rest is not watched.

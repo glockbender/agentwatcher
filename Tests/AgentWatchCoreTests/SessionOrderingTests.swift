@@ -10,33 +10,6 @@ final class SessionOrderingTests: XCTestCase {
 
     // MARK: - Whether a session has worked
 
-    func testASessionThatHasOnlyStartedHasNotWorked() {
-        let started = SessionReducer.reduce(
-            testSession(phase: .idle, lastObservedAt: start),
-            event: .sessionStarted(mode: nil, at: start)
-        )
-
-        XCTAssertFalse(started.hasWorked)
-    }
-
-    /// Once is enough, and it is never taken back: finishing, resting, losing the signal and
-    /// closing all leave a session that has worked.
-    func testATurnMarksASessionAsHavingWorkedForGood() {
-        var session = testSession(phase: .idle, lastObservedAt: start)
-        session = SessionReducer.reduce(session, event: .turnStarted(mode: .standard, at: start))
-        XCTAssertTrue(session.hasWorked)
-
-        for event: SessionEvent in [
-            .turnCompleted(at: start + 1),
-            .sessionStarted(mode: nil, at: start + 2),
-            .disconnected(at: start + 3),
-            .sessionClosed(at: start + 4),
-        ] {
-            session = SessionReducer.reduce(session, event: event)
-            XCTAssertTrue(session.hasWorked, "\(event) took it back")
-        }
-    }
-
     /// The phases a session reaches only once a turn has begun, written out.
     func testEveryPhaseSaysWhetherASessionInItHasWorked() {
         let working: Set<SessionPhase> = [
@@ -89,7 +62,9 @@ final class SessionOrderingTests: XCTestCase {
         let remembered = try JSONDecoder().decode(
             SessionSnapshot.self, from: JSONEncoder().encode(SessionHistory.remembered(restored)))
         XCTAssertTrue(remembered.hasWorked, "the inferred fact must survive the next restart")
-        let idle = SessionReducer.reduce(remembered, event: .sessionStarted(mode: nil, at: start + 4_000))
+        var later = SessionStateEngine()
+        later.restore([remembered])
+        let idle = try later.ingest(testEvent(sessionLabel: "session-0", observedAt: start + 4_000))
         XCTAssertTrue(idle.hasWorked)
         XCTAssertEqual(SessionBlock.of(idle, now: start + 8_000), .active)
     }

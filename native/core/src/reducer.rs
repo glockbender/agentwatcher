@@ -263,10 +263,11 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
                 next.rate_limit_reached_at = None;
             }
             next.phase = SessionPhase::WaitingForUser;
-            // A permission request names no call of its own, but it always follows the start
-            // of the call it is asking about, in that same agent. So the asking agent's most
-            // recent call is the one being waited on. An inference, but from event order, not
-            // from any model's words.
+            // A permission request names no call of its own — measured on Claude Code
+            // 2.1.272, it is the one tool hook with no `tool_use_id` — but it always follows the
+            // start of the call it is asking about, in that same agent. So the asking agent's
+            // most recent call is the one being waited on. An inference, but from event order,
+            // not from any model's words.
             //
             // Filtered by owner, because the session's own last call belongs to whichever
             // agent happened to speak last, which on a session running several subagents is
