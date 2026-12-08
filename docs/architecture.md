@@ -101,7 +101,7 @@ Agent Watch — локальное приложение, а не облачны�
   переживает перезапуск. Не импортирует AppKit и не открывает сокетов, поэтому проверяется тестами
   без запущенного приложения. Менять состояние можно только через `SessionStateEngine`
   ([ADR-0004](adr/0004-one-door-into-session-state.md)); сам движок — в ядре на Rust, а
-  `AgentWatchCoreBridge` ведёт его через мост
+  `AgentWatchCoreBridge` ведёт его и порядок строк через мост
   ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md)).
 - `AgentWatchApp` — жизнь приложения в macOS и всё, что видно: виджет, меню, окно настроек. Приём хуков (`HookIngressController`), наблюдение за живыми сессиями
   (`SessionSupervisor`, [ADR-0007](adr/0007-the-session-supervisor-stays-in-the-app.md)), встраивание

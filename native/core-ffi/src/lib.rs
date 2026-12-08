@@ -7,7 +7,7 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use agent_watch_core::engine_bridge::EngineBridge;
+use agent_watch_core::engine_bridge::{self, EngineBridge};
 use agent_watch_core::wire::HookIngressRequest;
 
 mod event;
@@ -82,6 +82,18 @@ pub unsafe extern "C" fn aw_payload_to_event(
 ) -> i32 {
     // SAFETY: as above.
     unsafe { answer(message, len, out, event::from_payload) }
+}
+
+/// Answers one question that needs no state: a rule of the core asked through JSON
+/// (`engine_bridge::query`), such as the block a session is in.
+///
+/// # Safety
+///
+/// As for `aw_request_normalize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_core_call(message: *const u8, len: usize, out: *mut AWBytes) -> i32 {
+    // SAFETY: as above.
+    unsafe { answer(message, len, out, engine_bridge::query) }
 }
 
 /// A session engine the caller holds between calls (`engine_bridge`). Create it with
@@ -284,7 +296,36 @@ mod tests {
             unsafe { aw_engine_call(engine, unread.as_ptr(), unread.len(), &raw mut untouched) },
             AW_NOT_A_REQUEST
         );
+        assert!(untouched.ptr.is_null(), "written only on AW_OK");
         unsafe { aw_engine_free(engine) };
+    }
+
+    #[test]
+    fn a_rule_answers_without_an_engine() {
+        let question = br#"{"op":"holdingPlaces","shownIDs":[],"ordered":[]}"#;
+        let mut out = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        assert_eq!(
+            unsafe { aw_core_call(question.as_ptr(), question.len(), &raw mut out) },
+            AW_OK
+        );
+        let answer = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
+        unsafe { aw_bytes_free(out) };
+        assert_eq!(String::from_utf8(answer).unwrap(), r#"{"result":[]}"#);
+        let unread = b"{";
+        let mut untouched = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        assert_eq!(
+            unsafe { aw_core_call(unread.as_ptr(), unread.len(), &raw mut untouched) },
+            AW_NOT_A_REQUEST
+        );
+        assert!(untouched.ptr.is_null(), "written only on AW_OK");
     }
 
     #[test]

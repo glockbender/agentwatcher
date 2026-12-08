@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// Not `final`, and the only class here that is not: `HUDOverflowTests` subclasses it to

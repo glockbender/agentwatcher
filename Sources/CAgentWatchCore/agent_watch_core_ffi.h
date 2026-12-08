@@ -30,6 +30,10 @@ int32_t aw_request_to_event(const uint8_t *message, size_t len, AWBytes *out);
 // no sanitising. For the tests that pin the normalizer down.
 int32_t aw_payload_to_event(const uint8_t *message, size_t len, AWBytes *out);
 
+// Answers one JSON question that needs no state, such as the block a session is in, with
+// {"result": ...}. `out` is written only when the result is AW_OK.
+int32_t aw_core_call(const uint8_t *message, size_t len, AWBytes *out);
+
 void aw_bytes_free(AWBytes bytes);
 
 // A session engine the caller holds between calls; opaque.
