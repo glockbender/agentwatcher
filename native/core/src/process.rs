@@ -1,4 +1,5 @@
-//! An agent process found running, and what Claude Code's own record says one is doing.
+//! An agent process found running, what Claude Code's own record says one is doing, and which of
+//! a hook's ancestors is its agent's (`agent_rules`).
 //!
 //! Nothing here looks for a process or opens a record: the caller found the process, or read the
 //! record's bytes, and hands them over.
@@ -7,6 +8,13 @@ use crate::foreign_json;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::time::Moment;
 use crate::wire::{AgentSource, SessionClientKind};
+
+mod agent_rules;
+
+pub use agent_rules::{
+    AgentProcessRules, ArgumentsOf, ClaudeProcessRules, CodexProcessRules, LiveRecordOf,
+    MAXIMUM_ANCESTOR_DEPTH, ProcessSnapshot, ancestor_snapshots, process_rules,
+};
 
 /// A live agent process no session has spoken for yet.
 ///
