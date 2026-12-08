@@ -8,7 +8,7 @@
 //!
 //! This is the sender on its way over from Swift, not yet the one hooks point at. Of what the
 //! machine says about a session (`Machine`) only the agent's folder is ported (`machine`), and
-//! outside Windows nothing is sent unless the command line names where: `docs/rust-core-plan.md`.
+//! outside Windows nothing is sent unless the command line names where: `docs/rust-core-sender.md`.
 
 // A panic would end the hook with an error and a message; nothing here may be able to.
 #![cfg_attr(

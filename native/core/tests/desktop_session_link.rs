@@ -1,10 +1,63 @@
 //! The address a desktop client answers with one of its sessions, and what may go into it. The
-//! cases named after `DesktopSessionLinkTests` are those cases; the three about Claude Code's
-//! record of a process wait for that record's reader. Measured on Claude.app 2.26454.0 and
-//! ChatGPT.app 26.1002.52244 — `docs/session-focus.md`, «Десктопные клиенты».
+//! cases named after `DesktopSessionLinkTests` are those cases. Measured on Claude.app 2.26454.0
+//! and ChatGPT.app 26.1002.52244 — `docs/session-focus.md`, «Десктопные клиенты».
 
-use agent_watch_core::desktop_session_link::{claude, codex};
+use agent_watch_core::desktop_session_link::{claude, claude_for_record, codex};
 use agent_watch_core::label_for_raw_identifier;
+use agent_watch_core::process::ClaudeSessionRecord;
+
+fn record(text: &str) -> ClaudeSessionRecord {
+    ClaudeSessionRecord::from_bytes(text.as_bytes()).expect("a record")
+}
+
+/// The record of a process Claude.app started, as Claude Code 2.1.289 wrote it.
+#[test]
+fn a_record_claude_app_wrote_names_the_session_inside_the_app() {
+    let record = record(
+        r#"{"pid":8864,"sessionId":"b328413e-5219-4a09-a31d-fa7339d39d6e",
+            "procStart":"Wed Oct  7 17:43:39 2026","kind":"interactive",
+            "entrypoint":"claude-desktop","hostSessionId":"local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8"}"#,
+    );
+
+    assert!(record.is_desktop_session);
+    assert_eq!(
+        record.desktop_session_id.as_deref(),
+        Some("local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8")
+    );
+}
+
+/// A terminal session's record has no host of its own, and a host other than Claude.app would
+/// name the session in a scheme Claude.app's link does not take.
+#[test]
+fn only_a_record_claude_app_wrote_names_a_session_inside_it() {
+    let terminal = record(r#"{"pid":58741,"procStart":"Mon Sep 28 15:58:38 2026"}"#);
+    let elsewhere = record(
+        r#"{"pid":400,"entrypoint":"cli","hostSessionId":"local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8"}"#,
+    );
+
+    assert!(!terminal.is_desktop_session);
+    assert_eq!(terminal.desktop_session_id, None);
+    assert!(!elsewhere.is_desktop_session);
+    assert_eq!(elsewhere.desktop_session_id, None);
+}
+
+/// The record is of a live process, but a number handed out again may by now be another of
+/// Claude.app's sessions: only the row's own session gets the link.
+#[test]
+fn claude_app_is_asked_only_for_the_rows_own_session() {
+    let record = record(
+        r#"{"pid":8864,"sessionId":"b328413e-5219-4a09-a31d-fa7339d39d6e","entrypoint":"claude-desktop",
+            "hostSessionId":"local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8"}"#,
+    );
+    let own = label_for_raw_identifier("b328413e-5219-4a09-a31d-fa7339d39d6e");
+    let other = label_for_raw_identifier("a9afa821-f4f2-4a6c-b65e-4535a6e5c1bb");
+
+    assert_eq!(
+        claude_for_record(&record, &own).as_deref(),
+        Some("claude://code/continue?session=local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8")
+    );
+    assert_eq!(claude_for_record(&record, &other), None);
+}
 
 #[test]
 fn claude_app_is_asked_to_continue_the_session() {

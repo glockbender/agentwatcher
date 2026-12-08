@@ -3,7 +3,7 @@
 //! So far only the folder the agent was started with: which of its folders ran the hook, so
 //! the app can tell a folder whose hooks run from one whose hooks were never approved. The
 //! agent's process, its client kind, the session's name and branch and the session it was
-//! copied from are not ported yet (`docs/rust-core-plan.md`, part 2).
+//! copied from are not ported yet (`docs/rust-core-sender.md`).
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};

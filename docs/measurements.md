@@ -29,6 +29,7 @@
 | Claude Code 2.1.335 | С ними оба клиента отказывают и без исполнителя, и с исполнителем, который завис: Claude — через 10 секунд срока хука, и зависший процесс не остаётся, Codex — так же. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | Claude Code 2.1.335 | В `claude -p` оба инструмента Claude по совету дошли до окна, а закрытое окно дало `not_pushed`. | [windows-plan.md, «Этап 1. Защита Git на обеих системах»](windows-plan.md#этап-1-защита-git-на-обеих-системах) |
 | Claude Code 2.1.335 | Окно, ждущее человека дольше 120 секунд, Claude не обрывает: вызов уходит в фон, и ответ исполнителя агент читает после. | [windows-plan.md, «Этап 1. Защита Git на обеих системах»](windows-plan.md#этап-1-защита-git-на-обеих-системах) |
+| Claude Code 2.1.335 | On Windows it is a number in quotes: the process's creation time in hundreds of nanoseconds since 1601, which matches the system's answer to the microsecond, while `startedAt` lags it by up to 68 seconds (measured on Claude Code 2.1.335,… | `native/core/src/process.rs` |
 | Claude Code 2.1.335 | Claude Code's Bash tool on Windows turns `\\` into `\` before Git Bash reads the command (measured on Claude Code 2.1.335), so there paths are written with `/`. | `native/git-protection/src/hook/mod.rs` |
 | Claude Code 2.1.335 | PowerShell writes a byte order mark ahead of UTF-8, sometimes two (measured on Claude Code 2.1.335 and Codex 0.174.0-alpha.17, Windows 10.0.22621), and a line end after it; both are passed over. | `native/git-protection/src/main.rs` |
 | Claude Code 2.1.334 | Замеры: Claude Code в терминале, `codex exec`. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
@@ -255,7 +256,7 @@
 | Claude.app 2.26454.0 | Ссылка Claude.app переключает его окно на сессию — в `~/Library/Logs/Claude/main.log` это `setFocusedSession`. | [session-focus.md, «Десктопные клиенты»](session-focus.md#десктопные-клиенты) |
 | Claude.app 2.26454.0 | Measured on Claude.app 2.26454.0 and ChatGPT.app 26.1002.52244 — `docs/session-focus.md`, «Десктопные клиенты». | `Tests/AgentWatchCoreTests/DesktopSessionLinkTests.swift` |
 | Claude.app 2.26454.0 | Measured on Claude.app 2.26454.0 with Claude Code 2.1.289, on all four such processes. | `Tests/AgentWatchLookupTests/ClaudeRecordRecognitionTests.swift` |
-| Claude.app 2.26454.0 | Measured on Claude.app 2.26454.0 and ! | `native/core/tests/desktop_session_link.rs` |
+| Claude.app 2.26454.0 | Measured on Claude.app 2.26454.0 ! | `native/core/tests/desktop_session_link.rs` |
 
 ## Codex
 

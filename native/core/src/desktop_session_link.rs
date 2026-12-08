@@ -8,10 +8,10 @@
 //!
 //! An identifier goes into an address only in the shape the application itself checks for: any
 //! other value would be refused there too, but after the window came forward, so the click would
-//! look like it had worked. The link from Claude Code's record of a process waits for that
-//! record's reader; which application is which is the caller's.
+//! look like it had worked. Which application is which is the caller's.
 
 use crate::capture::label_for_raw_identifier;
+use crate::process::ClaudeSessionRecord;
 use crate::transcript_locator::session_identifier;
 use crate::wire::AgentSource;
 
@@ -35,6 +35,16 @@ pub fn claude(desktop_session_id: &str) -> Option<String> {
 pub fn codex(transcript_stem: &str, session_label: &str) -> Option<String> {
     let thread = session_identifier(transcript_stem, AgentSource::Codex)?;
     (label_for_raw_identifier(thread) == session_label).then(|| format!("codex://threads/{thread}"))
+}
+
+/// The same link for the process Claude Code's record speaks of, and only when that record is
+/// one Claude.app wrote for the row's own session: the record is of a live process, but a
+/// number handed out again may by now be another of Claude.app's sessions.
+pub fn claude_for_record(record: &ClaudeSessionRecord, session_label: &str) -> Option<String> {
+    if !record.is_desktop_session || record.session_label().as_deref() != Some(session_label) {
+        return None;
+    }
+    claude(record.desktop_session_id.as_deref()?)
 }
 
 /// `^local_[A-Za-z0-9-]{1,64}$`, the pattern Claude.app checks the parameter against.
