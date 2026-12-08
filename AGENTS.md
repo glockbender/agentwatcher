@@ -136,7 +136,9 @@ its refusal advises the executor call in the language the command runs in, a pip
 for PowerShell (ADR-0033) and a plain call for Codex on Windows (ADR-0038). Its tests
 start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
 program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
-invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Unix only. The case
+invocation. `tests/git_guard.rs` runs the hook through `git-guard.sh` on Unix and as the
+executable itself on Windows, where its decision tables name the rows Codex refuses there
+(ADR-0033); its `--check` case and the cases that send a Unix signal run on Unix only. The case
 that opens real windows on Windows is `#[ignore]`d: run it by hand with
 `cargo test --test cli -- --ignored`.
 

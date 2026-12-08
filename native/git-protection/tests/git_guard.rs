@@ -1,7 +1,6 @@
-//! The hook as the macOS app installs it: `git-guard.sh` from the bundle in front of the
-//! executable. Unix only: Windows gets its own hook command in step 1.6 of
-//! `docs/windows-plan.md`, and until step 1.4 the hook there refuses every command.
-#![cfg(unix)]
+//! The hook as each system installs it. On macOS that is `git-guard.sh` from the bundle in front
+//! of the executable; on Windows the executable itself, as the hook command of step 1.7 of
+//! `docs/windows-plan.md` calls it: `<executable> hook [--host codex]`.
 
 mod support;
 
@@ -14,11 +13,13 @@ use support::TestDirectory;
 
 struct Bundle {
     root: TestDirectory,
+    #[cfg(unix)]
     hook: PathBuf,
     cli: PathBuf,
 }
 
 impl Bundle {
+    #[cfg(unix)]
     fn new() -> Self {
         let root = TestDirectory::new("guard");
         let contents = root.path().join("Example Application.app/Contents");
@@ -37,6 +38,18 @@ impl Bundle {
         Self { root, hook, cli }
     }
 
+    /// The executable in a folder of its own whose path has no space, as the Codex advice
+    /// needs (ADR-0038).
+    #[cfg(windows)]
+    fn new() -> Self {
+        let root = TestDirectory::new("guard");
+        let cli = root.path().join("bin").join("agent-watch-git.exe");
+        std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_agent-watch-git"), &cli).unwrap();
+        Self { root, cli }
+    }
+
+    #[cfg(unix)]
     fn command(&self, program: &str) -> Command {
         let mut cmd = Command::new(program);
         cmd.current_dir(self.root.path()).env_clear().envs([
@@ -45,6 +58,34 @@ impl Bundle {
             ("GIT_CONFIG_NOSYSTEM", "1"),
             ("GIT_CONFIG_GLOBAL", "/dev/null"),
             ("GIT_ALLOW_PROTOCOL", "file"),
+        ]);
+        cmd
+    }
+
+    /// The same clean environment on Windows: the folder of the machine's Git and the system
+    /// folder on `PATH`, and the system root, without which Windows programs fail to start.
+    #[cfg(windows)]
+    fn command(&self, program: &str) -> Command {
+        let root = std::env::var("SystemRoot").unwrap();
+        let path = std::env::join_paths([
+            git().parent().unwrap().to_owned(),
+            Path::new(&root).join("System32"),
+        ])
+        .unwrap();
+        let program = if program == "git" {
+            git()
+        } else {
+            program.into()
+        };
+        let mut cmd = Command::new(program);
+        cmd.current_dir(self.root.path()).env_clear().envs([
+            ("HOME", self.root.path().as_os_str()),
+            ("USERPROFILE", self.root.path().as_os_str()),
+            ("PATH", path.as_os_str()),
+            ("SystemRoot", root.as_ref()),
+            ("GIT_CONFIG_NOSYSTEM", "1".as_ref()),
+            ("GIT_CONFIG_GLOBAL", "NUL".as_ref()),
+            ("GIT_ALLOW_PROTOCOL", "file".as_ref()),
         ]);
         cmd
     }
@@ -78,8 +119,15 @@ impl Bundle {
     }
 
     fn spawn(&self, args: &[&str]) -> Child {
-        self.command("/bin/bash")
-            .arg(&self.hook)
+        #[cfg(unix)]
+        let mut command = self.command("/bin/bash");
+        #[cfg(unix)]
+        command.arg(&self.hook);
+        #[cfg(windows)]
+        let mut command = self.command(self.cli.to_str().unwrap());
+        #[cfg(windows)]
+        command.arg("hook");
+        command
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -93,6 +141,17 @@ impl Bundle {
             &["--host", "codex"][..]
         } else {
             &[]
+        };
+        // Both clients name their shell tool `Bash`. On Windows a tool the event does not name
+        // is read both as POSIX and as PowerShell, which no client sends (ADR-0033).
+        let named;
+        let payload = match serde_json::from_str::<Value>(payload) {
+            Ok(Value::Object(mut event)) if cfg!(windows) && !event.contains_key("tool_name") => {
+                event.insert("tool_name".into(), "Bash".into());
+                named = Value::Object(event).to_string();
+                &named
+            }
+            _ => payload,
         };
         let mut child = self.spawn(args);
         child
@@ -123,6 +182,26 @@ fn finish(mut child: Child) -> Output {
         std::thread::sleep(Duration::from_millis(3));
     }
     child.wait_with_output().unwrap()
+}
+
+/// Runs `check` on every item, on four threads: each call starts the hook and Git, which on
+/// Windows takes most of a second.
+fn on_threads<T: Sync>(items: &[T], check: impl Fn(&T) + Sync) {
+    std::thread::scope(|scope| {
+        for chunk in items.chunks(items.len().div_ceil(4).max(1)) {
+            let check = &check;
+            scope.spawn(move || chunk.iter().for_each(check));
+        }
+    });
+}
+
+/// The machine's `git.exe`, first on the test's own `PATH`.
+#[cfg(windows)]
+fn git() -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|folder| folder.join("git.exe"))
+        .find(|path| path.is_file())
+        .expect("git.exe on PATH")
 }
 
 fn denial(output: &str) -> String {
@@ -164,11 +243,23 @@ fn shell_decisions(fixture: &str, tool: Option<&str>) {
         );
     }
     let cases: Vec<(String, String, String)> = serde_json::from_str(fixture).unwrap();
-    let mut failures = Vec::new();
-    for (want, command, folder) in cases {
-        let command = command
-            .replace("{feat}", feature.to_str().unwrap())
-            .replace("{main}", main.to_str().unwrap());
+    if tool.is_none() {
+        for command in CODEX_ON_WINDOWS_REFUSES {
+            assert!(
+                cases
+                    .iter()
+                    .any(|(want, row, _)| want == "allow" && row == command),
+                "no row that allows {command:?}"
+            );
+        }
+    }
+    // A path in a command is written with `/`: Git Bash would read `\` as an escape.
+    let spelled = |path: &Path| path.to_str().unwrap().replace('\\', "/");
+    let mut jobs = Vec::new();
+    for (want, row, folder) in &cases {
+        let command = row
+            .replace("{feat}", &spelled(&feature))
+            .replace("{main}", &spelled(&main));
         let cwd = match folder.as_str() {
             "main" => &main,
             "feat" => &feature,
@@ -182,20 +273,40 @@ fn shell_decisions(fixture: &str, tool: Option<&str>) {
             if let Some(tool) = tool {
                 payload["tool_name"] = tool.into();
             }
-            let result = bundle.invoke(host, &payload.to_string());
-            match (want.as_str(), result.is_empty()) {
-                ("allow", true) => {}
-                ("deny", false) => {
-                    denial(&result);
-                }
-                _ => failures.push(format!(
-                    "{host} expected {want}: {command:?}, got {result:?}"
-                )),
-            }
+            let refused = cfg!(windows)
+                && host == "codex"
+                && tool.is_none()
+                && CODEX_ON_WINDOWS_REFUSES.contains(&row.as_str());
+            let want = if refused { "deny" } else { want.as_str() };
+            jobs.push((host, want, command.clone(), payload.to_string()));
         }
     }
+    let failures = std::sync::Mutex::new(Vec::new());
+    on_threads(&jobs, |(host, want, command, payload)| {
+        let result = bundle.invoke(host, payload);
+        match (*want, result.is_empty()) {
+            ("allow", true) => {}
+            ("deny", false) => {
+                denial(&result);
+            }
+            _ => failures.lock().unwrap().push(format!(
+                "{host} expected {want}: {command:?}, got {result:?}"
+            )),
+        }
+    });
+    let failures = failures.into_inner().unwrap();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Rows the POSIX reading lets through that Codex on Windows refuses: it reads a command both as
+/// a POSIX shell and as PowerShell, and the PowerShell reading cannot follow these
+/// (ADR-0033, "Чем за это платим").
+const CODEX_ON_WINDOWS_REFUSES: [&str; 4] = [
+    "git commit -q -F - <<'MSG'\nmain carried both; see --force\nMSG\ngit push origin feature-x",
+    "(cd {main} && git fetch); git push",
+    "cd $D; cd {feat} && git push",
+    "cd -P {feat} && git push",
+];
 
 #[test]
 fn both_hosts_check_configured_push_routing() {
@@ -273,13 +384,18 @@ fn both_hosts_direct_deletion_to_the_installed_cli() {
             r#"{"tool_input":{"command":"git push origin --delete topic"}}"#,
         );
         let reason = denial(&output);
-        assert!(
-            reason.contains(&format!(
-                "'{}' push",
-                bundle.cli.canonicalize().unwrap().display()
-            )),
-            "{reason}"
-        );
+        #[cfg(unix)]
+        let call = format!("'{}' push", bundle.cli.canonicalize().unwrap().display());
+        // Git Bash reads the path with `/`; Codex runs it bare, as its rule names it (ADR-0038).
+        #[cfg(windows)]
+        let call = match host {
+            "codex" => format!("run {} push", bundle.cli.display()),
+            _ => format!(
+                "call {} push",
+                bundle.cli.to_str().unwrap().replace('\\', "/")
+            ),
+        };
+        assert!(reason.contains(&call), "{reason}");
         assert!(reason.contains("delete to true"), "{reason}");
         assert!(
             bundle
@@ -316,6 +432,9 @@ fn incomplete_event_is_denied_before_the_client_timeout() {
     assert!(reason.contains("hook deadline"), "{reason}");
 }
 
+/// Unix only: the request to stop is a signal. On Windows the console event does the same, and
+/// `the_caller_is_gone_on_a_request_to_stop` in `process.rs` checks that path.
+#[cfg(unix)]
 #[test]
 fn cancelling_the_hook_reaps_its_git_query() {
     use nix::errno::Errno;
@@ -386,6 +505,8 @@ fn cancelling_the_hook_reaps_its_git_query() {
     assert_eq!(kill(query, None), Err(Errno::ESRCH));
 }
 
+/// Unix only: `--check` belongs to `git-guard.sh`; Windows runs the executable without a script.
+#[cfg(unix)]
 #[test]
 fn installation_check_returns_with_stdin_open_and_rejects_missing_cli() {
     let bundle = Bundle::new();
@@ -606,17 +727,17 @@ fn branch_types_decide_force_pushes_and_deletions_in_the_hook() {
                 &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
             )
         };
-        for command in allowed {
+        on_threads(&allowed, |command| {
             assert_eq!(check(command), "", "{host} should allow {command}");
-        }
-        for (command, risk) in checked {
+        });
+        on_threads(&checked, |(command, risk)| {
             let output = check(command);
             assert!(!output.is_empty(), "{host} should deny {command}");
             let reason = denial(&output);
             assert!(reason.contains(risk), "{host} {command}: {reason}");
             assert!(reason.contains("push '<JSON object>'"), "{reason}");
             assert!(!reason.contains("forbidden"), "{reason}");
-        }
+        });
         for (command, refusal) in [
             (
                 "git push origin --delete refs/heads/locked/x",
