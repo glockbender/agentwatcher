@@ -233,6 +233,11 @@ const WINDOWS_TOOLS: [(&[&str], &str); 3] = [
 fn the_hook_reads_windows_commands_and_advises_each_shell() {
     let hook = WindowsHook::new();
     let pipe = "$OutputEncoding = [Text.Encoding]::UTF8; '<JSON object>' | & ";
+    // The path is the one the system names the running executor by, whose separators Cargo's
+    // name for it may spell otherwise.
+    let plain = " push '<JSON object>' as a plain call";
+    // Codex gets a plain call where the path stands without quotes (ADR-0038), else the pipe.
+    let bare = !WindowsHook::BINARY.contains([' ', '\'']);
     let push = "git push --force origin main";
     for (args, tool) in WINDOWS_TOOLS {
         assert_eq!(
@@ -244,8 +249,10 @@ fn the_hook_reads_windows_commands_and_advises_each_shell() {
             .decide(args, tool, push)
             .expect("a force push is refused");
         let posix = tool == "Bash" && args.len() == 1;
-        assert_eq!(reason.contains(pipe), !posix, "{reason}");
-        assert_eq!(reason.contains("push '<JSON object>'"), posix, "{reason}");
+        let codex = args.contains(&"codex") && bare;
+        assert_eq!(reason.contains(pipe), !posix && !codex, "{reason}");
+        assert_eq!(reason.contains(plain), codex, "{reason}");
+        assert_eq!(reason.contains("reference call "), posix, "{reason}");
     }
     hook.table(false);
     assert_eq!(
