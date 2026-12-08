@@ -357,7 +357,8 @@ fn a_window_without_an_answer_pushes_nothing_and_goes_with_its_executor() {
 }
 
 /// A person, not a program, presses each Windows confirmation window: no program can, since the
-/// window takes only input from a device (ADR-0035). Run it at the machine, not over a remote
+/// window takes only input from a device (ADR-0035) unless the rules file turned program input
+/// on (ADR-0037), which these requests do not. Run it at the machine, not over a remote
 /// desktop, and follow what it prints:
 /// `cargo test --test cli -- --ignored --nocapture a_person_answers`.
 #[cfg(windows)]
@@ -441,5 +442,129 @@ fn a_person_answers_each_window_by_mouse_and_by_keyboard() {
             "case {}; refused input: {refused:?}",
             number + 1
         );
+    }
+}
+
+/// Presses the permission button of the window of process `window` from a program, after
+/// writing the repository name into its field when `write_name`.
+///
+/// UI Automation finds the controls by their identifiers, 100 the permission and 101 the
+/// name field. From PowerShell 5.1 it offers no pattern on them, Invoke included (Measured on
+/// Windows 10.0.22621), so the press is `BM_CLICK` and the name `WM_SETTEXT`, sent by
+/// PowerShell: a test of this package has no `unsafe` (ADR-0031).
+#[cfg(windows)]
+fn press_from_a_program(window: u32, write_name: bool) {
+    use std::process::{Command, Stdio};
+
+    let write = if write_name {
+        "[void][Probe.W]::SendMessageW((Find '101'), 0x000C, [IntPtr]::Zero, 'example-app')"
+    } else {
+        ""
+    };
+    let script = format!(
+        r"$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -Namespace Probe -Name W -MemberDefinition @'
+[DllImport(`user32.dll`)] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
+[DllImport(`user32.dll`, CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, string l);
+'@
+$A = [Windows.Automation.AutomationElement]
+$c = New-Object Windows.Automation.PropertyCondition($A::ProcessIdProperty, [int]{window})
+$w = $null; $end = (Get-Date).AddSeconds(30)
+while (-not $w -and (Get-Date) -lt $end) {{
+  $w = $A::RootElement.FindFirst([Windows.Automation.TreeScope]::Children, $c)
+  if (-not $w) {{ Start-Sleep -Milliseconds 100 }}
+}}
+function Find($id) {{
+  [IntPtr]$w.FindFirst([Windows.Automation.TreeScope]::Descendants,
+    (New-Object Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id))).Current.NativeWindowHandle
+}}
+{write}
+[void][Probe.W]::SendMessageW((Find '100'), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+'pressed'"
+    )
+    .replace('`', "\"");
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("pressed"),
+        "{output:?}"
+    );
+}
+
+/// A program presses the permission button with a message to it: the window ignores the press,
+/// unless the request carries the program input the rules file turned on (ADR-0037); then the
+/// press accepts, with a name a program wrote into the field.
+/// It opens real windows, so it runs only when asked:
+/// `cargo test --test cli -- --ignored a_program_press`.
+#[cfg(windows)]
+#[test]
+#[ignore = "opens real confirmation windows on this desktop"]
+fn a_program_press_counts_only_where_the_rules_turn_program_input_on() {
+    use serde_json::json;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let risk = json!({
+        "message": "Шаг 1 из 1: Удаление ветки\n\nУдалить ветку «feature-login»\n\nПроверка окна: Здесь ничего не удаляется.",
+        "schema": {"properties": {"decision": {"oneOf": [
+            {"const": "stop", "title": "Отменить всю операцию"},
+            {"const": "continue", "title": "Удалить ветку"}
+        ]}}}
+    });
+    let name = json!({
+        "message": "Шаг 1 из 1: выполнить операцию\n\nПринудительно обновить ветку «main»\n\nПроверка окна: Здесь ничего не отправляется.",
+        "schema": {"properties": {"repository_name": {"title": "Для выполнения введите: example-app"}}}
+    });
+    let cases = [
+        (&risk, false, false, None),
+        (
+            &risk,
+            true,
+            false,
+            Some(json!({"action": "accept", "content": {"decision": "continue"}})),
+        ),
+        (&name, false, true, None),
+        (
+            &name,
+            true,
+            true,
+            Some(json!({"action": "accept", "content": {"repository_name": "example-app"}})),
+        ),
+    ];
+    for (number, (request, open, write_name, expected)) in cases.into_iter().enumerate() {
+        let mut request = request.clone();
+        if open {
+            request["accepts_program_input"] = json!(true);
+        }
+        let mut window = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
+            .args(["--confirmation-window", &request.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        press_from_a_program(window.id(), write_name);
+        // A press that counts ends the window at once; one that does not leaves it open.
+        let deadline = Instant::now() + Duration::from_secs(if open { 10 } else { 2 });
+        while window.try_wait().unwrap().is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let still_open = window.try_wait().unwrap().is_none();
+        if still_open {
+            window.kill().unwrap();
+        }
+        let output = window.wait_with_output().unwrap();
+        if let Some(expected) = expected {
+            assert!(!still_open, "case {}: the press was ignored", number + 1);
+            let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(answer, expected, "case {}", number + 1);
+        } else {
+            assert!(still_open, "case {}: the window ended", number + 1);
+            assert!(output.stdout.is_empty(), "case {}", number + 1);
+        }
     }
 }

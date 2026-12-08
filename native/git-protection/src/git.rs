@@ -222,6 +222,7 @@ impl Git {
     /// Ask the remote for its default branch only when it changes the outcome.
     fn level(
         &self,
+        types: &BranchTypes,
         repo: &str,
         url: &str,
         destination: &str,
@@ -230,7 +231,6 @@ impl Git {
         let branch = destination
             .strip_prefix("refs/heads/")
             .unwrap_or(destination);
-        let types = BranchTypes::load();
         let common = if types.has_repository_rules() {
             Some(levels::canonical_directory(
                 Path::new(repo),
@@ -428,8 +428,10 @@ impl Git {
         } else {
             Operation::Push
         };
+        // Read once for the whole operation: a tag has no level but still opens windows.
+        let types = BranchTypes::load();
         let (level, branch_type, protected) = if args.destination.starts_with("refs/heads/") {
-            self.level(&root, &url, &args.destination, operation)?
+            self.level(&types, &root, &url, &args.destination, operation)?
         } else {
             (Level::Name, None, false)
         };
@@ -462,6 +464,7 @@ impl Git {
             risks,
             level,
             branch_type,
+            window_accepts_program_input: types.window_accepts_program_input(),
             reason: args.reason.clone(),
             remote_options: options,
             command,
@@ -481,6 +484,7 @@ impl Git {
         // The rules or the remote's default branch can change while a window is open.
         if plan.destination.starts_with("refs/heads/") {
             let (level, _, _) = self.level(
+                &BranchTypes::load(),
                 &plan.repository,
                 &plan.url,
                 &plan.destination,

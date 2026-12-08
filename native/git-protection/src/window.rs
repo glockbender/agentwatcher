@@ -10,16 +10,26 @@ use std::time::Instant;
 pub struct Request {
     pub message: String,
     pub schema: Value,
+    /// The executor read it from the rules file; the window never reads that file itself.
+    /// Absent means false, the window of ADR-0035; only Windows reads it (ADR-0037).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accepts_program_input: bool,
+}
+
+/// The request the executor hands its window process.
+fn request(form: Form) -> Request {
+    Request {
+        message: form.message,
+        schema: form.schema,
+        accepts_program_input: form.window_accepts_program_input,
+    }
 }
 
 pub fn confirm(form: Form, cancel: &Cancellation, deadline: Instant) -> Result<Value, String> {
     let executable =
         std::env::current_exe().map_err(|_| "The confirmation program is unavailable.")?;
-    let request = serde_json::to_string(&Request {
-        message: form.message,
-        schema: form.schema,
-    })
-    .map_err(|_| "The confirmation could not be prepared.")?;
+    let request = serde_json::to_string(&request(form))
+        .map_err(|_| "The confirmation could not be prepared.")?;
     let mut command = Command::new(executable);
     command.args(["--confirmation-window", &request]);
     obtain(&mut command, cancel, deadline)
@@ -129,7 +139,8 @@ pub fn show(request: &str) -> Result<Value, String> {
     // (ADR-0031); it never runs Git.
     #[cfg(windows)]
     {
-        crate::system::confirmation_dialog(&prompt(&request)?).map(answer)
+        crate::system::confirmation_dialog(&prompt(&request)?, request.accepts_program_input)
+            .map(answer)
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
@@ -250,7 +261,34 @@ mod tests {
         Request {
             message: "Шаг 1 из 2: Основная ветка\n\nОбновить ветку «main»\n\nДалее.".into(),
             schema,
+            accepts_program_input: false,
         }
+    }
+
+    /// The setting the executor read reaches the window process in its request, and a request
+    /// without it, such as one written before ADR-0037, keeps the window closed to programs.
+    #[test]
+    fn program_input_reaches_the_window_only_when_the_rules_turn_it_on() {
+        for open in [false, true] {
+            let sent = super::request(Form {
+                message: "a\n\nb".into(),
+                schema: serde_json::json!({"properties":{}}),
+                window_accepts_program_input: open,
+            });
+            assert_eq!(sent.accepts_program_input, open);
+            let text = serde_json::to_string(&sent).unwrap();
+            assert_eq!(text.contains("accepts_program_input"), open, "{text}");
+            let read: Request = serde_json::from_str(&text).unwrap();
+            assert_eq!(read.accepts_program_input, open, "{text}");
+        }
+        let without: Request = serde_json::from_str(r#"{"message":"a","schema":{}}"#).unwrap();
+        assert!(!without.accepts_program_input);
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"message":"a","schema":{},"accepts_program_input":"yes"}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -300,6 +338,7 @@ mod tests {
             let request = Request {
                 message: message.into(),
                 schema,
+                accepts_program_input: false,
             };
             assert!(prompt(&request).is_err(), "{message}");
         }

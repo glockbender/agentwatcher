@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 pub struct Form {
     pub message: String,
     pub schema: Value,
+    /// Only the Windows window reads it (ADR-0037); a client's form has nothing to open.
+    pub window_accepts_program_input: bool,
 }
 
 fn reference_name(plan: &Plan) -> &str {
@@ -159,6 +161,7 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
             context(plan),
         ),
         schema: json!({"type":"object","properties":{"decision":decision},"required":["decision"]}),
+        window_accepts_program_input: plan.window_accepts_program_input,
     }
 }
 
@@ -189,5 +192,6 @@ pub fn execution_form(plan: &Plan) -> Form {
             context(plan),
         ),
         schema: json!({"type":"object","properties":{"repository_name":{"type":"string","title":format!("Для выполнения введите: {}",plan.name),"description":"Введите имя репозитория точно, без пробелов в начале и конце.","minLength":1}},"required":["repository_name"]}),
+        window_accepts_program_input: plan.window_accepts_program_input,
     }
 }

@@ -146,6 +146,9 @@ pub struct BranchTypes {
     repositories: HashMap<String, OperationRules>,
     defaults: Option<LevelOverrides>,
     protected_branches: Option<LevelOverrides>,
+    /// Lets the Windows confirmation window take input a program made (ADR-0037). Absent, null
+    /// or false keeps the window to input from a device (ADR-0035); other systems ignore it.
+    window_accepts_program_input: Option<bool>,
 }
 
 impl Default for BranchTypes {
@@ -156,6 +159,7 @@ impl Default for BranchTypes {
             repositories: HashMap::new(),
             defaults: None,
             protected_branches: None,
+            window_accepts_program_input: None,
         }
     }
 }
@@ -294,6 +298,12 @@ impl BranchTypes {
 
     pub fn enabled(&self) -> bool {
         self.enabled
+    }
+
+    /// Whether the person turned on program input for the Windows confirmation window
+    /// (ADR-0037).
+    pub fn window_accepts_program_input(&self) -> bool {
+        self.window_accepts_program_input == Some(true)
     }
 
     pub fn has_repository_rules(&self) -> bool {
@@ -589,6 +599,44 @@ mod tests {
         assert_eq!(rules.selected("main", true).0, Level::Name);
         assert_eq!(rules.selected("master", true).0, Level::Forbid);
         assert_eq!(rules.selected("main", false).0, Level::None);
+    }
+
+    /// Only an explicit `true` opens the Windows window to program input; the rules stay as
+    /// they are either way, and a version 1 file has no such field.
+    #[test]
+    fn program_input_for_the_window_is_on_only_when_written_true() {
+        let table = |extra: &str| {
+            BranchTypes::parse(&format!(
+                r#"{{"version":2,"enabled":true,"global":{{"forcePush":[],"delete":[]}},
+                    "repositories":{{}}{extra}}}"#
+            ))
+            .unwrap()
+        };
+        for (extra, open) in [
+            (r#","windowAcceptsProgramInput":true"#, true),
+            (r#","windowAcceptsProgramInput":false"#, false),
+            (r#","windowAcceptsProgramInput":null"#, false),
+            ("", false),
+        ] {
+            let types = table(extra);
+            assert_eq!(types.window_accepts_program_input(), open, "{extra}");
+            assert!(types.enabled(), "{extra}");
+            assert_eq!(chosen(&types, "x", false, None).0, Level::Name, "{extra}");
+        }
+        assert!(!BranchTypes::default().window_accepts_program_input());
+        let legacy =
+            BranchTypes::parse(r#"{"version":1,"types":[],"windowAcceptsProgramInput":true}"#)
+                .unwrap();
+        assert!(!legacy.window_accepts_program_input());
+        // A value that is not a boolean makes the file unreadable, as any wrong field does:
+        // built-in checks, and the window closed to programs.
+        assert!(
+            BranchTypes::parse(
+                r#"{"version":2,"enabled":true,"global":{"forcePush":[],"delete":[]},
+                    "repositories":{},"windowAcceptsProgramInput":"yes"}"#
+            )
+            .is_none()
+        );
     }
 
     #[test]
