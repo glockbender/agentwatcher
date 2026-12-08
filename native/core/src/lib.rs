@@ -11,7 +11,8 @@
 //! and the files under `Fixtures` are what keeps the two from drifting apart.
 //!
 //! `request` is what a sender is given to send: a request that cannot be built without the
-//! redaction. The sender itself, and everything it asks the machine, is `native/sender`.
+//! redaction. The sender itself, and everything it asks the machine, is `native/sender`;
+//! `session_description` is what it reads out of a session's own files.
 //!
 //! On the app's side of the channel: `event` reads a request as one event about one session,
 //! `text` is what words from outside may reach a row as, `session` is what the app knows about
@@ -144,6 +145,7 @@ pub mod resource_monitor;
 pub mod resources;
 pub mod resources_page;
 pub mod session;
+pub mod session_description;
 pub mod session_reach;
 pub mod settings_file;
 pub mod settings_window;

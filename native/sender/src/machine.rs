@@ -4,12 +4,14 @@
 //! tell a folder whose hooks run from one whose hooks were never approved — and, from the
 //! processes above the hook, the agent's process, the kind of client it runs in and the session
 //! it was copied from. `agent_watch_lookup` asks the system about the processes; which of them is
-//! the agent's is the core's rule. The session's name and branch are not ported yet
-//! (`docs/rust-core-sender.md`).
+//! the agent's is the core's rule. What the session is called, its project and branch, and whether
+//! a Codex hook is about a thread a person started are read out of the agent's own files by the
+//! core's `session_description`.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 use agent_watch_core::Moment;
@@ -19,6 +21,9 @@ use agent_watch_core::agent_folders::{
 use agent_watch_core::process::{
     ClaudeSessionRecord, PathSpelling, ProcessSnapshot, process_rules,
 };
+use agent_watch_core::session_description::{TitleFiles, resolve, resolve_codex_session};
+use agent_watch_core::transcript_locator::CODEX_THREAD_INDEX_NAME;
+use agent_watch_core::wire::{SessionClientKind, SessionDescription};
 use agent_watch_core::{AgentSource, JsonValue, SessionFacts};
 
 use crate::Machine;
@@ -131,11 +136,58 @@ impl System {
         .then_some(record)
     }
 
-    /// The facts the processes above this hook give, as `AgentWatchSend` asks them.
-    ///
-    /// Codex says whether it is `codex exec` in its transcript, which the core does not read
-    /// yet: its kind of client stays unsent rather than said wrongly.
-    fn process_facts(&self, source: AgentSource, payload: &JsonValue, facts: &mut SessionFacts) {
+    /// Codex's index of named threads. It follows `CODEX_HOME` whatever it says, as Codex and the
+    /// Swift sender do — a relative value is relative to where the hook runs — and is otherwise
+    /// in the default folder; with neither there is none.
+    fn codex_index_path(&self) -> Option<PathBuf> {
+        let folder = (self.variable)(variable_name(AgentSource::Codex))
+            .map(PathBuf::from)
+            .or_else(|| {
+                let home = self.home.as_ref()?;
+                Some(home.join(default_folder_name(AgentSource::Codex)))
+            })?;
+        Some(folder.join(CODEX_THREAD_INDEX_NAME))
+    }
+
+    /// What the session says about itself in its files, and whether it is a `codex exec` run;
+    /// `None` for a Codex hook about a thread no person started, which is not sent at all.
+    fn described(
+        &self,
+        source: AgentSource,
+        payload: &JsonValue,
+    ) -> Option<(Option<SessionDescription>, bool)> {
+        let files = TitleFiles {
+            read_tail: &read_tail,
+            read_head: &read_head,
+        };
+        let index = self
+            .codex_index_path()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let spelling = self.processes.spelling;
+        match source {
+            AgentSource::Claude => {
+                Some((resolve(source, payload, &index, &files, spelling), false))
+            }
+            AgentSource::Codex => {
+                let resolution = resolve_codex_session(payload, &index, &files, spelling);
+                resolution
+                    .is_admitted
+                    .then_some((resolution.description, resolution.is_headless_run))
+            }
+        }
+    }
+
+    /// The facts the processes above this hook give, as `AgentWatchSend` asks them. A `codex
+    /// exec` run, as its transcript says, is its process's only thread: its process is named
+    /// wherever the program is installed, and its kind is headless.
+    fn process_facts(
+        &self,
+        source: AgentSource,
+        payload: &JsonValue,
+        headless_run: bool,
+        facts: &mut SessionFacts,
+    ) {
         let ancestors = (self.processes.ancestors)();
         if ancestors.is_empty() {
             return;
@@ -153,8 +205,11 @@ impl System {
         };
         let arguments = |process_id: i32| (self.processes.arguments)(process_id);
         let rules = process_rules(source, &live_record, self.processes.spelling);
-        facts.agent_process_id = rules.agent_process_id(&ancestors);
-        if source == AgentSource::Claude {
+        if headless_run {
+            facts.agent_process_id = rules.headless_run_process_id(&ancestors);
+            facts.client_kind = Some(SessionClientKind::Headless);
+        } else {
+            facts.agent_process_id = rules.agent_process_id(&ancestors);
             facts.client_kind = rules.client_kind(&ancestors, &arguments);
         }
         facts.forked_from_session_id = string("session_id", payload).and_then(|session_id| {
@@ -166,13 +221,44 @@ impl System {
 
 impl Machine for System {
     fn facts(&self, source: AgentSource, payload: &JsonValue) -> Option<SessionFacts> {
+        // ChatGPT.app runs the hooks for the internal session that names a new thread too;
+        // withholding it here keeps that turn out of session state altogether.
+        let (description, headless_run) = self.described(source, payload)?;
         let mut facts = SessionFacts {
+            description,
             agent_folder_label: self.agent_folder_label(source, payload),
             ..SessionFacts::default()
         };
-        self.process_facts(source, payload, &mut facts);
+        self.process_facts(source, payload, headless_run, &mut facts);
         Some(facts)
     }
+}
+
+/// At most `byte_count` bytes from the end of a file: all of it when it is shorter.
+fn read_tail(path: &str, byte_count: usize) -> Option<Vec<u8>> {
+    if byte_count == 0 {
+        return None;
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    let start = length.saturating_sub(u64::try_from(byte_count).unwrap_or(u64::MAX));
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail).ok()?;
+    Some(tail)
+}
+
+/// At most `byte_count` bytes from the start of a file.
+fn read_head(path: &str, byte_count: usize) -> Option<Vec<u8>> {
+    if byte_count == 0 {
+        return None;
+    }
+    let file = std::fs::File::open(path).ok()?;
+    let mut head = Vec::new();
+    file.take(u64::try_from(byte_count).unwrap_or(u64::MAX))
+        .read_to_end(&mut head)
+        .ok()?;
+    Some(head)
 }
 
 /// A string field of the payload.
@@ -227,7 +313,6 @@ fn home_folder() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use agent_watch_core::wire::SessionClientKind;
 
     /// A payload as the sender reads one.
     macro_rules! json {
@@ -417,9 +502,11 @@ mod tests {
         assert_eq!(facts.forked_from_session_id.as_deref(), Some("ab007d7a"));
     }
 
-    /// `codex exec` names its process; its kind waits for the transcript to be read.
+    /// A Codex hook is described by the thread's own files: `codex exec`, as its transcript says,
+    /// is a headless run of its `codex`; a thread typed into a window is a terminal one and takes
+    /// its name from the index; a hook about a thread no person started is not sent.
     #[test]
-    fn a_codex_hook_names_its_codex_and_no_kind() {
+    fn a_codex_hook_is_described_by_its_transcript_and_index() {
         let chain = vec![
             ProcessSnapshot::new(
                 300,
@@ -433,10 +520,119 @@ mod tests {
             ),
         ];
         let machine = windows_machine("codex", &[], chain, BTreeMap::new(), Some(RECORDED_START));
-        let facts = machine.facts(AgentSource::Codex, &json!({})).unwrap();
-        assert_eq!(facts.agent_process_id, Some(200));
-        assert_eq!(facts.client_kind, None);
-        assert_eq!(facts.forked_from_session_id, None);
+        let home = temporary("codex");
+        let transcript = |session_id: &str, source: &str| {
+            let path = home.join(format!("rollout-{session_id}.jsonl"));
+            let meta = format!(
+                r#"{{"type":"session_meta","payload":{{"id":"{session_id}","source":"{source}","thread_source":"user"}}}}"#
+            );
+            std::fs::write(&path, format!("{meta}\n")).unwrap();
+            path.to_str().unwrap().to_owned()
+        };
+        let payload = |session_id: &str, transcript: Option<String>| {
+            json!({
+                "session_id": session_id,
+                "cwd": r"C:\Users\someone\Projects\agent-watch",
+                "transcript_path": transcript,
+            })
+        };
+
+        let exec = machine
+            .facts(
+                AgentSource::Codex,
+                &payload("exec-run", Some(transcript("exec-run", "exec"))),
+            )
+            .unwrap();
+        assert_eq!(exec.agent_process_id, Some(200));
+        assert_eq!(exec.client_kind, Some(SessionClientKind::Headless));
+        assert_eq!(
+            exec.description,
+            Some(SessionDescription {
+                project_name: Some("agent-watch".to_owned()),
+                ..SessionDescription::default()
+            })
+        );
+        assert_eq!(exec.forked_from_session_id, None);
+
+        std::fs::create_dir_all(home.join(".codex")).unwrap();
+        std::fs::write(
+            home.join(".codex").join("session_index.jsonl"),
+            "{\"id\":\"typed\",\"thread_name\":\"Имя потока\"}\n",
+        )
+        .unwrap();
+        let typed = machine
+            .facts(
+                AgentSource::Codex,
+                &payload("typed", Some(transcript("typed", "cli"))),
+            )
+            .unwrap();
+        assert_eq!(typed.agent_process_id, Some(200));
+        assert_eq!(typed.client_kind, Some(SessionClientKind::Cli));
+        assert_eq!(
+            typed
+                .description
+                .and_then(|description| description.title)
+                .as_deref(),
+            Some("Имя потока")
+        );
+
+        // The session ChatGPT.app runs to name a thread: no transcript, not in the index.
+        assert_eq!(
+            machine.facts(AgentSource::Codex, &payload("namer", None)),
+            None
+        );
+    }
+
+    /// Codex's index follows `CODEX_HOME` whenever it is set, and is in the default folder
+    /// otherwise.
+    #[test]
+    fn the_codex_index_path_follows_codex_home_when_it_is_set() {
+        let home = temporary("index-path");
+        let moved = home.join("elsewhere");
+        let with_variable = System::new(Some(home.clone()), {
+            let moved = moved.clone();
+            move |name| (name == "CODEX_HOME").then(|| moved.clone().into_os_string())
+        });
+        assert_eq!(
+            with_variable.codex_index_path(),
+            Some(moved.join("session_index.jsonl"))
+        );
+        assert_eq!(
+            System::new(Some(home.clone()), |_| None).codex_index_path(),
+            Some(home.join(".codex").join("session_index.jsonl"))
+        );
+        assert_eq!(System::new(None, |_| None).codex_index_path(), None);
+    }
+
+    /// The real reads: the end of a long file, a short file whole, nothing from an empty window
+    /// or a missing file.
+    #[test]
+    fn the_live_read_returns_only_the_tail_of_a_long_file() {
+        let folder = temporary("reads");
+        let long = folder.join("long.jsonl");
+        std::fs::write(&long, format!("{}TAIL", "a".repeat(500))).unwrap();
+        let long = long.to_str().unwrap();
+        assert_eq!(
+            read_tail(long, 16).as_deref(),
+            Some(&b"aaaaaaaaaaaaTAIL"[..])
+        );
+        assert_eq!(read_head(long, 4).as_deref(), Some(&b"aaaa"[..]));
+
+        let short = folder.join("short.jsonl");
+        std::fs::write(&short, "короткий").unwrap();
+        let short = short.to_str().unwrap();
+        assert_eq!(
+            read_tail(short, 64 * 1024),
+            Some("короткий".as_bytes().to_vec())
+        );
+        assert_eq!(
+            read_tail(short, usize::MAX),
+            Some("короткий".as_bytes().to_vec())
+        );
+
+        assert_eq!(read_tail(short, 0), None);
+        let missing = folder.join("missing.jsonl");
+        assert_eq!(read_tail(missing.to_str().unwrap(), 1024), None);
     }
 
     #[test]

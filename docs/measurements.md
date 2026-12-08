@@ -26,6 +26,7 @@
 | Claude Code 2.1.335 | Текст macOS из него не разобрать, а запасной `startedAt` отстаёт от создания процесса на 0,4–68 секунд: при допуске Swift в 60 секунд две из семи живых сессий Claude Desktop не были бы узнаны. | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | Claude Code 2.1.335 | У сессий Claude Desktop в записи `entrypoint` — `claude-desktop`, `kind` — `interactive`. | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | Claude Code 2.1.335 | Под этой сессией Claude Desktop отправитель назвал её `claude.exe` и вид `desktop`. | [rust-core-sender.md](rust-core-sender.md) |
+| Claude Code 2.1.335 | Под этой сессией Claude Desktop отправитель прочёл её название, папку и ветку; из хука `codex exec` — вид `headless` и папку. | [rust-core-sender.md](rust-core-sender.md) |
 | Claude Code 2.1.335 | - Как клиенты доставляют совет. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | Claude Code 2.1.335 | - Что приходит в хук. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | Claude Code 2.1.335 | С ними оба клиента отказывают и без исполнителя, и с исполнителем, который завис: Claude — через 10 секунд срока хука, и зависший процесс не остаётся, Codex — так же. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
@@ -123,6 +124,7 @@
 | Claude Code 2.1.284 | The record and a hook's pairing named the same session on all thirteen live processes that had both, measured on Claude Code 2.1.281, 2.1.282, 2.1.283, 2.1.284, 2.1.289, 2.1.291 and 2.1.292. | `Sources/AgentWatchLookup/ClaudeProcessRules.swift` |
 | Claude Code 2.1.284 | What `claude -p --name aw-name-probe` wrote, measured on Claude Code 2.1.284: no `ai-title` at all, which is also every session of a person whose Claude Code generates no titles. | `Tests/AgentWatchLookupTests/SessionDescriptionResolverTests.swift` |
 | Claude Code 2.1.284 | Claude's rule is Claude Code's own and moves when it does: a name is asked of a model only after a prompt of at least ten characters (measured on Claude Code 2.1.284). | `native/core/src/widget_card.rs` |
+| Claude Code 2.1.284 | What `claude -p --name aw-name-probe` wrote, measured on Claude Code 2.1.284. | `native/core/tests/session_description.rs` |
 | Claude Code 2.1.283 | На тринадцати живых процессах, у которых были и пара, и запись, обе назвали одну и ту же сессию. | [session-recovery.md, «Агент работает, а приложение о нём не слышало»](session-recovery.md#агент-работает-а-приложение-о-нём-не-слышало) |
 | Claude Code 2.1.283 | The record and a hook's pairing named the same session on all thirteen live processes that had both, measured on Claude Code 2.1.281, 2.1.282, 2.1.283, 2.1.284, 2.1.289, 2.1.291 and 2.1.292. | `Sources/AgentWatchLookup/ClaudeProcessRules.swift` |
 | Claude Code 2.1.282 | Запись пишет сам процесс, и в ней его время запуска по ядру: на трёх сравненных записях `procStart` совпал с `ps` до секунды. | [agent-processes.md, «Путь к программе называет файл, а не запуск»](agent-processes.md#путь-к-программе-называет-файл-а-не-запуск) |
@@ -280,6 +282,7 @@
 | Codex 0.174.0-alpha.17 | Замеры: Claude Code в терминале, `codex exec`. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
 | Codex 0.174.0-alpha.17 | Codex на Windows в песочнице `elevated` выполняет команды агента от имени другой учётной записи, и вызванный там исполнитель отвечает «Git could not inspect the repository or destination; nothing was pushed.». | [git-protection.md, «Команды PowerShell и `cmd`»](git-protection.md#команды-powershell-и-cmd) |
 | Codex 0.174.0-alpha.17 | Из хука `codex exec` он назвал процесс `codex` над собой: процесс агента открывается правами хука. | [rust-core-sender.md](rust-core-sender.md) |
+| Codex 0.174.0-alpha.17 | Под этой сессией Claude Desktop отправитель прочёл её название, папку и ветку; из хука `codex exec` — вид `headless` и папку. | [rust-core-sender.md](rust-core-sender.md) |
 | Codex 0.174.0-alpha.17 | - Как клиенты доставляют совет. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | Codex 0.174.0-alpha.17 | - Что приходит в хук. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | Codex 0.174.0-alpha.17 | `APPDATA` у команды остаётся папкой человека, исполнитель запускается, а Git в рабочей копии человека отказывает: «detected dubious ownership». | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
@@ -317,6 +320,8 @@
 | Codex 0.162.0-alpha.2 | Measured on Codex 0.162.0-alpha.2: ChatGPT.app writes a new thread there only once the thread is named, seconds into its first turn, and that turn's first hooks come earlier. | `Sources/AgentWatchLookup/SessionDescriptionResolver.swift` |
 | Codex 0.162.0-alpha.2 | Measured on Codex 0.162.0-alpha.2: a transcript opens with `session_meta`, which carries the instructions the thread started with, 23 KB on this machine. | `Sources/AgentWatchLookup/SessionDescriptionResolver.swift` |
 | Codex 0.162.0-alpha.2 | Measured on Codex 0.162.0-alpha.2 inside ChatGPT.app 26.1002.52244. | `Tests/AgentWatchAppTests/SessionSupervisorTests.swift` |
+| Codex 0.162.0-alpha.2 | Measured on Codex 0.162.0-alpha.2: ChatGPT.app writes a thread there only once it is named, seconds into its first turn, after that turn's first hooks. | `native/core/src/session_description.rs` |
+| Codex 0.162.0-alpha.2 | Measured on Codex 0.162.0-alpha.2: `session_meta` carries the instructions the thread started with, 23 KB on the machine measured, and a window that ends before its line break reads as a record not yet written. | `native/core/src/session_description.rs` |
 | Codex 0.161.0 | Агент, запущенный с `CODEX_HOME` или `CLAUDE_CONFIG_DIR`, читает хуки только из этой папки. | [0022-a-person-names-the-agents-other-folders.md](adr/0022-a-person-names-the-agents-other-folders.md) |
 | Codex 0.161.0 | A click on a Codex session brings Ghostty forward, but not its tab | [TROUBLESHOOTING.md, «A click on a Codex session brings Ghostty forward, but not its tab»](../TROUBLESHOOTING.md#a-click-on-a-codex-session-brings-ghostty-forward-but-not-its-tab) |
 | Codex 0.161.0 | - Codex читает хуки только из `$CODEX_HOME/hooks.json`, а `~/.codex/hooks.json` не читает вовсе. | [agent-install.md, «Другие папки агента»](agent-install.md#другие-папки-агента) |
@@ -358,6 +363,7 @@
 | Codex 0.153.4 | An agent started with its variable reads hooks from that folder only — measured on Codex 0.153.4 and 0.161.0 and Claude Code 2.1.294 — so that is where they go, in the same shape as in the default folder, and the default folder is left as… | `Tests/AgentWatchAppTests/ToolingInstallerTests.swift` |
 | Codex 0.153.4 | Measured on Codex 0.153.4, where the hook is that process's child or its shell's. | `Tests/AgentWatchLookupTests/AgentProcessRulesTests.swift` |
 | Codex 0.153.4 | started that way reads hooks only from its own folder (measured on Codex 0.153.4 and 0.161.0 ! | `native/core/src/agent_folders.rs` |
+| Codex 0.153.4 | `codex exec`, measured on Codex 0.153.4 to say `source: "exec"` with `thread_source` still `user`. | `native/core/src/session_description.rs` |
 | Codex 0.140 | **Codex требует доверия к каждому хуку, и доверие привязано к позиции записи.** Замерено на 0.140 и 0.153.4: `~/.codex/config.toml` держит таблицу `[hooks.state]`, где у каждого хука лежит `trusted_hash`, а ключ имеет вид… | [agent-install.md, «Доверие к хукам у Codex»](agent-install.md#доверие-к-хукам-у-codex) |
 | Codex 0.140 | Measured on Codex 0.140. | `Tests/AgentWatchCoreTests/ToolingIntegrationTests.swift` |
 | Codex версия не записана | **Проходят и треды терминального Codex (`source: "cli"`), ещё не получившие имени:** одним индексом они отсекались бы, на этой машине таких 4 из 6. | [agent-events.md, «Приём сеансов Codex, и открытый вопрос про `/clear`»](agent-events.md#приём-сеансов-codex-и-открытый-вопрос-про-clear) |
@@ -697,6 +703,8 @@
 | 10.0.22621 | Из хука `codex exec` он назвал процесс `codex` над собой: процесс агента открывается правами хука. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | Обвязка того замера — `Start-Process` и сервер канала в PowerShell — другая, с ней отправитель идёт 14 мс вместо 2,9, поэтому из него взята только разница. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | Под этой сессией Claude Desktop отправитель назвал её `claude.exe` и вид `desktop`. | [rust-core-sender.md](rust-core-sender.md) |
+| 10.0.22621 | Под этой сессией Claude Desktop отправитель прочёл её название, папку и ветку; из хука `codex exec` — вид `headless` и папку. | [rust-core-sender.md](rust-core-sender.md) |
+| 10.0.22621 | Под этой сессией Claude Desktop отправитель прочёл её название, папку и ветку; из хука `codex exec` — вид `headless` и папку. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | У канала без буфера, как у `NamedPipeServerStream` по умолчанию, запись принята, когда её прочли, и событие пропадает, если чтение позже времени хука. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | 10.0.22621 | - Как клиенты доставляют совет. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
