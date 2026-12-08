@@ -667,6 +667,29 @@ fn only_a_label_shaped_value_is_kept() {
 /// The cap counts what a person sees as one character, as the Swift app's `String` does: a
 /// composed emoji, a flag and a letter with a separate accent are each one, and a cut never
 /// falls inside one. So a title from a hook and the same title from a transcript agree.
+/// `Fixtures/Wire/cuts.jsonl`: text cut at a character made of several code points, as the
+/// Swift side cuts it.
+#[test]
+fn every_cut_in_the_fixture_keeps_whole_characters() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Wire/cuts.jsonl");
+    let rows = fs::read_to_string(path).unwrap();
+    let cuts: Vec<serde_json::Value> = rows
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(cuts.len(), 5);
+    for cut in cuts {
+        let limit = usize::try_from(cut["limit"].as_u64().unwrap()).unwrap();
+        assert_eq!(
+            sanitized_text(cut["text"].as_str(), limit).as_deref(),
+            cut["cutsTo"].as_str(),
+            "{}",
+            cut["name"]
+        );
+    }
+}
+
 #[test]
 fn the_cap_counts_what_a_person_sees_as_one_character() {
     let family = "👨‍👩‍👧";

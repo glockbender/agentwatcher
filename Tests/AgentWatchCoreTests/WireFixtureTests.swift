@@ -175,6 +175,17 @@ final class WireFixtureTests: XCTestCase {
         ).payload
     }
 
+    /// `cuts.jsonl` holds text cut at a character made of several code points: a flag, a letter
+    /// with its accent written separately, a family joined by zero-width joiners. The rows are
+    /// what this side makes of them, and the core's `sanitized_text` must cut the same way.
+    func testEveryCutInTheFixtureKeepsWholeCharacters() throws {
+        let cuts = try lines(of: "cuts.jsonl").map { try decoded(Cut.self, $0) }
+        XCTAssertEqual(cuts.count, 5)
+        for cut in cuts {
+            XCTAssertEqual(HookIngressRequest.sanitizedText(cut.text, limit: cut.limit), cut.cutsTo, cut.name)
+        }
+    }
+
     private func decoded<Value: Decodable>(_ type: Value.Type, _ text: String) throws -> Value {
         try JSONDecoder().decode(type, from: Data(text.utf8))
     }
@@ -203,4 +214,11 @@ private struct LabelVector: Decodable {
     let raw: String
     let acrossTheSocket: String
     let label: String
+}
+
+private struct Cut: Decodable {
+    let name: String
+    let text: String
+    let limit: Int
+    let cutsTo: String
 }
