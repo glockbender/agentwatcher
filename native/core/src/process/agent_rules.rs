@@ -2,10 +2,11 @@
 //! runs — the rules of `AgentProcessRules`, `ClaudeProcessRules` and `CodexProcessRules`.
 //!
 //! The caller walks the processes and reads their arguments; the rules get the chain as data and
-//! a function to ask for arguments, so they can be asked on every system. They still read paths
-//! the macOS way, split at `/`: where that does not hold on Windows is in
-//! `docs/agent-processes-windows.md`. Finding every live session in the process table, which needs
-//! the whole table rather than a chain, stays with the caller.
+//! a function to ask for arguments, so they can be asked on every system. Paths are read split at
+//! `/`, as Swift reads them, unless the caller's `PathSpelling` says `\` separates too and programs
+//! carry a suffix (`docs/agent-processes-windows.md`). The install paths they recognise are still
+//! the macOS ones. Finding every live session in the process table, which needs the whole table
+//! rather than a chain, stays with the caller.
 
 use super::{ClaudeSessionRecord, DiscoveredAgentProcess};
 use crate::time::Moment;
@@ -39,8 +40,25 @@ impl ProcessSnapshot {
         executable_path: Option<&str>,
         command_name: Option<&str>,
     ) -> Option<Self> {
+        Self::from_system_spelled(
+            process_id,
+            executable_path,
+            command_name,
+            PathSpelling::default(),
+        )
+    }
+
+    /// The same, from a system that spells paths and names programs as `spelling` says: the
+    /// name is the file's name without the program suffix.
+    pub fn from_system_spelled(
+        process_id: i32,
+        executable_path: Option<&str>,
+        command_name: Option<&str>,
+        spelling: PathSpelling,
+    ) -> Option<Self> {
         if let Some(path) = executable_path {
-            return Some(Self::new(process_id, last_path_component(path), Some(path)));
+            let name = spelling.program_name(last_path_component(path, spelling));
+            return Some(Self::new(process_id, name, Some(path)));
         }
         command_name.map(|name| Self::new(process_id, name, None))
     }
@@ -123,14 +141,48 @@ pub trait AgentProcessRules {
     ) -> bool;
 }
 
-/// The rules for this agent's processes. Claude's read the records through `live_record`.
+/// The rules for this agent's processes. Claude's read the records through `live_record` and
+/// the paths in its arguments as `spelling` says.
 pub fn process_rules<'a>(
     source: AgentSource,
     live_record: LiveRecordOf<'a>,
+    spelling: PathSpelling,
 ) -> Box<dyn AgentProcessRules + 'a> {
     match source {
-        AgentSource::Claude => Box::new(ClaudeProcessRules::new(live_record)),
+        AgentSource::Claude => Box::new(ClaudeProcessRules::new(live_record).spelling(spelling)),
         AgentSource::Codex => Box::new(CodexProcessRules),
+    }
+}
+
+/// How the system that answered spells a path and names a program. The rules read paths as macOS
+/// spells them unless the caller says otherwise; the system itself is never named here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PathSpelling {
+    /// Whether `\` separates the parts of a path as `/` does.
+    pub backslash_separates: bool,
+    /// The ending a program's file carries and its name does not, such as `.exe`, compared
+    /// without regard to letter case; empty where there is none.
+    pub program_suffix: &'static str,
+}
+
+impl PathSpelling {
+    fn separates(self, character: char) -> bool {
+        character == '/' || (self.backslash_separates && character == '\\')
+    }
+
+    /// The program's name in its file's name: the file's name without the suffix.
+    fn program_name(self, file_name: &str) -> &str {
+        let suffix_start = file_name.len().saturating_sub(self.program_suffix.len());
+        match (file_name.get(..suffix_start), file_name.get(suffix_start..)) {
+            (Some(name), Some(ending))
+                if !self.program_suffix.is_empty()
+                    && !name.is_empty()
+                    && ending.eq_ignore_ascii_case(self.program_suffix) =>
+            {
+                name
+            }
+            _ => file_name,
+        }
     }
 }
 
@@ -144,80 +196,119 @@ fn no_record(_: i32) -> Option<ClaudeSessionRecord> {
 #[derive(Clone, Copy)]
 pub struct ClaudeProcessRules<'a> {
     live_record: LiveRecordOf<'a>,
+    spelling: PathSpelling,
 }
 
 impl<'a> ClaudeProcessRules<'a> {
     pub fn new(live_record: LiveRecordOf<'a>) -> Self {
-        Self { live_record }
+        Self {
+            live_record,
+            spelling: PathSpelling::default(),
+        }
     }
 
     /// The rules with no record anywhere: a process is the agent's by its path alone.
     pub fn by_path_alone() -> ClaudeProcessRules<'static> {
-        ClaudeProcessRules {
-            live_record: &no_record,
-        }
+        ClaudeProcessRules::new(&no_record)
+    }
+
+    /// The same rules reading paths as `spelling` says.
+    #[must_use]
+    pub fn spelling(self, spelling: PathSpelling) -> Self {
+        Self { spelling, ..self }
     }
 
     /// Whether this process is the Claude CLI itself, by its path or by its record.
     pub fn is_agent_process(&self, snapshot: &ProcessSnapshot) -> bool {
-        Self::is_claude_process(snapshot) || (self.live_record)(snapshot.process_id).is_some()
+        claude_path(snapshot, self.spelling) || (self.live_record)(snapshot.process_id).is_some()
     }
 
     /// Whether the path is the one Claude Code installs its versions under.
     pub fn is_claude_process(snapshot: &ProcessSnapshot) -> bool {
-        let Some(path) = snapshot.executable_path.as_deref() else {
-            return false;
-        };
-        let path = path.to_lowercase();
-        let mut from_the_end = path_components(&path).into_iter().rev().skip(1);
-        from_the_end.next() == Some("versions") && from_the_end.next() == Some("claude")
+        claude_path(snapshot, PathSpelling::default())
     }
 
     /// Whether these are the arguments of `claude -p`: `-p` or `--print` among the words, up to
     /// a `--`, after which every word is the prompt's.
     pub fn is_headless_run(arguments: &[String]) -> bool {
-        Self::command_words(arguments)
-            .iter()
-            .take_while(|word| *word != "--")
-            .any(|word| word == "-p" || word == "--print")
+        headless_run(arguments, PathSpelling::default())
     }
 
     /// Whether a process running the Claude executable is one of the agent's own helpers — or a
     /// viewer of a background session — rather than a session. The list is what was observed.
     pub fn is_helper_command(arguments: &[String]) -> bool {
-        let words = Self::command_words(arguments);
-        let Some(subcommand) = words.first() else {
-            return false;
-        };
-        // `claude bg-pty-host …` in one build, `claude --bg-pty-host …` in the next. One `--`
-        // and no more.
-        let name = subcommand.strip_prefix("--").unwrap_or(subcommand);
-        ["daemon", "bg-pty-host", "bg-spare", "attach"].contains(&name)
+        helper_command(arguments, PathSpelling::default())
     }
 
     /// The words a process was started with, after the program itself. A helper renames itself
     /// into the first argument; a program named by its path carries no words there, whatever
     /// spaces the path has.
     pub fn command_words(arguments: &[String]) -> Vec<String> {
-        let Some(program) = arguments.first() else {
-            return Vec::new();
-        };
-        let renamed = if program.contains('/') {
-            Vec::new()
-        } else {
-            program
-                .split(' ')
-                .filter(|word| !word.is_empty())
-                .skip(1)
-                .map(str::to_owned)
-                .collect()
-        };
-        renamed
-            .into_iter()
-            .chain(arguments.iter().skip(1).cloned())
-            .collect()
+        command_words(arguments, PathSpelling::default())
     }
+}
 
+fn claude_path(snapshot: &ProcessSnapshot, spelling: PathSpelling) -> bool {
+    let Some(path) = snapshot.executable_path.as_deref() else {
+        return false;
+    };
+    let path = path.to_lowercase();
+    let mut from_the_end = path_components(&path, spelling).into_iter().rev().skip(1);
+    from_the_end.next() == Some("versions") && from_the_end.next() == Some("claude")
+}
+
+fn headless_run(arguments: &[String], spelling: PathSpelling) -> bool {
+    command_words(arguments, spelling)
+        .iter()
+        .take_while(|word| *word != "--")
+        .any(|word| word == "-p" || word == "--print")
+}
+
+fn helper_command(arguments: &[String], spelling: PathSpelling) -> bool {
+    let words = command_words(arguments, spelling);
+    let Some(subcommand) = words.first() else {
+        return false;
+    };
+    // `claude bg-pty-host …` in one build, `claude --bg-pty-host …` in the next. One `--` and
+    // no more.
+    let name = subcommand.strip_prefix("--").unwrap_or(subcommand);
+    ["daemon", "bg-pty-host", "bg-spare", "attach"].contains(&name)
+}
+
+fn command_words(arguments: &[String], spelling: PathSpelling) -> Vec<String> {
+    let Some(program) = arguments.first() else {
+        return Vec::new();
+    };
+    let renamed = if program.contains(|character| spelling.separates(character)) {
+        Vec::new()
+    } else {
+        program
+            .split(' ')
+            .filter(|word| !word.is_empty())
+            .skip(1)
+            .map(str::to_owned)
+            .collect()
+    };
+    renamed
+        .into_iter()
+        .chain(arguments.iter().skip(1).cloned())
+        .collect()
+}
+
+/// Whether these are the arguments of a process running the agent's own program, by the name it
+/// was started under: `claude`, a path to a file of that name, or a name `claude …` a process gave
+/// itself.
+fn the_agents_executable(arguments: &[String], spelling: PathSpelling) -> bool {
+    arguments.first().is_some_and(|program| {
+        let file_name = program
+            .rsplit(|character| spelling.separates(character))
+            .next()
+            .unwrap_or(program);
+        spelling.program_name(file_name) == "claude" || program.starts_with("claude ")
+    })
+}
+
+impl ClaudeProcessRules<'_> {
     /// Whether the process with `own_process_id` started this one itself, as the app starts a
     /// Claude Code to ask for the plan's usage. The whole chain above is asked, because a shim
     /// can start Claude Code as a grandchild of the app.
@@ -259,14 +350,6 @@ impl<'a> ClaudeProcessRules<'a> {
             client_kind: self.client_kind(ancestors, arguments_of),
         }
     }
-
-    /// Whether these are the arguments of a process running the agent's own program, by the
-    /// name it was started under.
-    fn is_the_agents_executable(arguments: &[String]) -> bool {
-        arguments.first().is_some_and(|program| {
-            program == "claude" || program.ends_with("/claude") || program.starts_with("claude ")
-        })
-    }
 }
 
 impl AgentProcessRules for ClaudeProcessRules<'_> {
@@ -294,16 +377,18 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
         // would otherwise take that session's kind.
         let agent = from_the_agent.first()?;
         let record = (self.live_record)(agent.process_id);
-        if Self::is_headless_run(&arguments_of(agent.process_id).unwrap_or_default())
-            || record.as_ref().is_some_and(|record| record.is_headless_run)
+        if headless_run(
+            &arguments_of(agent.process_id).unwrap_or_default(),
+            self.spelling,
+        ) || record.as_ref().is_some_and(|record| record.is_headless_run)
         {
             return Some(SessionClientKind::Headless);
         }
         // A helper of the agent's — and only of the agent's — at or above the session.
         let runs_under_a_helper = from_the_agent.iter().any(|process| {
             let arguments = arguments_of(process.process_id).unwrap_or_default();
-            (self.is_agent_process(process) || Self::is_the_agents_executable(&arguments))
-                && Self::is_helper_command(&arguments)
+            (self.is_agent_process(process) || the_agents_executable(&arguments, self.spelling))
+                && helper_command(&arguments, self.spelling)
         });
         if runs_under_a_helper {
             return Some(SessionClientKind::Background);
@@ -317,17 +402,17 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
     /// `--fork-session` says the process is a copy, and `--resume` names what it was copied
     /// from — only for the session the process was started for, named by `--session-id`.
     fn forked_from_session_id(&self, arguments: &[String], session_id: &str) -> Option<String> {
-        let words = Self::command_words(arguments);
+        let words = command_words(arguments, self.spelling);
         if !words.iter().any(|word| word == "--fork-session")
             || option_value(&["--session-id"], &words) != Some(session_id)
         {
             return None;
         }
         let resumed = option_value(&["--resume", "-r"], &words)?;
-        if !resumed.contains('/') {
+        if !resumed.contains(|character| self.spelling.separates(character)) {
             return Some(resumed.to_owned());
         }
-        let identifier = without_extension(last_path_component(resumed));
+        let identifier = without_extension(last_path_component(resumed, self.spelling));
         (!identifier.is_empty()).then(|| identifier.to_owned())
     }
 
@@ -369,7 +454,7 @@ impl CodexProcessRules {
             return false;
         };
         let path = path.to_lowercase();
-        let components = path_components(&path);
+        let components = path_components(&path, PathSpelling::default());
         snapshot.executable_name.to_lowercase() == "codex"
             && !components.contains(&"chatgpt.app")
             && !components.contains(&"codex.app")
@@ -464,22 +549,28 @@ fn option_value<'w>(names: &[&str], words: &'w [String]) -> Option<&'w str> {
     None
 }
 
-/// The parts of a `/` path as Foundation names them: a leading `/` is a part of its own, and
-/// empty parts are dropped.
-fn path_components(path: &str) -> Vec<&str> {
+/// The parts of a path as Foundation names them: a leading `/` is a part of its own, and empty
+/// parts are dropped.
+fn path_components(path: &str, spelling: PathSpelling) -> Vec<&str> {
     let root = path.starts_with('/').then_some("/");
     root.into_iter()
-        .chain(path.split('/').filter(|part| !part.is_empty()))
+        .chain(
+            path.split(|character| spelling.separates(character))
+                .filter(|part| !part.is_empty()),
+        )
         .collect()
 }
 
-/// The last part of a `/` path, ignoring a trailing slash.
-fn last_path_component(path: &str) -> &str {
-    let trimmed = path.trim_end_matches('/');
+/// The last part of a path, ignoring a trailing separator.
+fn last_path_component(path: &str, spelling: PathSpelling) -> &str {
+    let trimmed = path.trim_end_matches(|character| spelling.separates(character));
     if trimmed.is_empty() {
         return if path.is_empty() { "" } else { "/" };
     }
-    trimmed.rsplit('/').next().unwrap_or(trimmed)
+    trimmed
+        .rsplit(|character| spelling.separates(character))
+        .next()
+        .unwrap_or(trimmed)
 }
 
 /// A file name without its extension; a name that is only an extension, `.jsonl`, keeps it.

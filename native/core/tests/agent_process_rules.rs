@@ -6,7 +6,8 @@
 //! is Rust's own: Swift has no case for `isSharedHost`.
 
 use agent_watch_core::process::{
-    AgentProcessRules, ClaudeProcessRules, CodexProcessRules, ProcessSnapshot, process_rules,
+    AgentProcessRules, ClaudeProcessRules, CodexProcessRules, PathSpelling, ProcessSnapshot,
+    process_rules,
 };
 use agent_watch_core::wire::{AgentSource, SessionClientKind};
 
@@ -465,8 +466,8 @@ fn a_codex_hook_inside_a_claude_session_names_its_own_process_and_no_original() 
         "ab007d7a-0000",
     ]);
     let no_record = |_: i32| None;
-    let claude = process_rules(AgentSource::Claude, &no_record);
-    let codex = process_rules(AgentSource::Codex, &no_record);
+    let claude = process_rules(AgentSource::Claude, &no_record, PathSpelling::default());
+    let codex = process_rules(AgentSource::Codex, &no_record, PathSpelling::default());
 
     assert_eq!(claude.agent_process_id(&ancestors), Some(400));
     assert_eq!(codex.agent_process_id(&ancestors), Some(700));

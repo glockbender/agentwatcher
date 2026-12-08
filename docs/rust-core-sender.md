@@ -32,10 +32,12 @@
 процесса и живую запись Claude Code они получают от вызывающего: обход — с функциями «процесс» и
 «родитель», запись — функцией, которая уже сверила старт записи со стартом процесса в системе, как
 `ClaudeSessionRegistry.record(ofLiveProcess:)`. Пути — по-прежнему macOS: `…/claude/versions/`,
-`/Applications/ChatGPT.app/`, части пути делятся по `/`; где это не держится на Windows — в
-[процессах агентов на Windows](agent-processes-windows.md). Имя процесса правила сравнивают без
-учёта регистра и без отрезания `.exe`: на Windows имя без него даёт тот, кто спрашивает систему
-([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md)). Случаи
+`/Applications/ChatGPT.app/`, части пути делятся по `/`. Вызывающий на Windows передаёт
+`PathSpelling`: `\` тоже разделяет, программа кончается на `.exe`, — и командную строку процесса,
+одну строку, делит на слова `process::command_line_arguments`
+([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md),
+[процессы агентов на Windows](agent-processes-windows.md)). Этих случаев у Swift нет: они в
+`tests/windows_process_reading.rs`. Случаи
 `AgentProcessLocatorTests`, `AgentProcessRulesTests`, `ClaudeRecordRecognitionTests` и два случая
 `ClaudeUsageProbeTests` о Claude Code, запущенном самим приложением, есть на обеих сторонах под
 одними именами. Не перенесены случаи, что спрашивают ядро о самом процессе теста, и `liveSessions`

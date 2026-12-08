@@ -10,10 +10,13 @@ use crate::time::Moment;
 use crate::wire::{AgentSource, SessionClientKind};
 
 mod agent_rules;
+mod command_line;
+
+pub use command_line::command_line_arguments;
 
 pub use agent_rules::{
     AgentProcessRules, ArgumentsOf, ClaudeProcessRules, CodexProcessRules, LiveRecordOf,
-    MAXIMUM_ANCESTOR_DEPTH, ProcessSnapshot, ancestor_snapshots, process_rules,
+    MAXIMUM_ANCESTOR_DEPTH, PathSpelling, ProcessSnapshot, ancestor_snapshots, process_rules,
 };
 
 /// A live agent process no session has spoken for yet.
