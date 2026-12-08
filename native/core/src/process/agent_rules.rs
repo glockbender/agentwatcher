@@ -2,8 +2,8 @@
 //! runs — the rules of `AgentProcessRules`, `ClaudeProcessRules` and `CodexProcessRules`.
 //!
 //! The caller walks the processes and reads their arguments; the rules get the chain as data and
-//! a function to ask for arguments, so they hold on every system. The paths they recognise are
-//! still the macOS ones: what the same rules have to know on Windows is in
+//! a function to ask for arguments, so they can be asked on every system. They still read paths
+//! the macOS way, split at `/`: where that does not hold on Windows is in
 //! `docs/agent-processes-windows.md`. Finding every live session in the process table, which needs
 //! the whole table rather than a chain, stays with the caller.
 
@@ -79,8 +79,9 @@ pub fn ancestor_snapshots(
 /// What a process was started with, or `None` when the system will not say.
 pub type ArgumentsOf<'a> = &'a dyn Fn(i32) -> Option<Vec<String>>;
 
-/// Claude Code's own record of a live process: the record, read and checked by the caller
-/// against the system's start of that process, or `None` when there is no such record.
+/// Claude Code's own record of a live process, or `None` when there is none. The caller has
+/// checked that the record names this process and that its start is the system's start of it
+/// (`ClaudeSessionRecord::starts_match`); a record with no start is no record.
 pub type LiveRecordOf<'a> = &'a dyn Fn(i32) -> Option<ClaudeSessionRecord>;
 
 /// What one agent's sessions look like from the system's side. One implementation per agent,

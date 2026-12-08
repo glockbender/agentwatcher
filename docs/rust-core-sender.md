@@ -32,14 +32,17 @@
 процесса и живую запись Claude Code они получают от вызывающего: обход — с функциями «процесс» и
 «родитель», запись — функцией, которая уже сверила старт записи со стартом процесса в системе, как
 `ClaudeSessionRegistry.record(ofLiveProcess:)`. Пути — по-прежнему macOS: `…/claude/versions/`,
-`/Applications/ChatGPT.app/`. Имя процесса правила сравнивают без учёта регистра и без отрезания
-`.exe`: на Windows имя без него даёт тот, кто спрашивает систему
+`/Applications/ChatGPT.app/`, части пути делятся по `/`; где это не держится на Windows — в
+[процессах агентов на Windows](agent-processes-windows.md). Имя процесса правила сравнивают без
+учёта регистра и без отрезания `.exe`: на Windows имя без него даёт тот, кто спрашивает систему
 ([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md), предложено). Случаи
-`AgentProcessLocatorTests`, `AgentProcessRulesTests` и `ClaudeRecordRecognitionTests` есть на
-обеих сторонах под одними именами, кроме тех, что спрашивают ядро о самом процессе теста, и
-`liveSessions` Codex: поиск сессий по всей таблице процессов остаётся у вызывающего. В
+`AgentProcessLocatorTests`, `AgentProcessRulesTests`, `ClaudeRecordRecognitionTests` и два случая
+`ClaudeUsageProbeTests` о Claude Code, запущенном самим приложением, есть на обеих сторонах под
+одними именами. Не перенесены случаи, что спрашивают ядро о самом процессе теста, и `liveSessions`
+Codex: поиск сессий по всей таблице процессов остаётся у вызывающего. В
 `classifies_claude_hook_as_cli_without_sending_its_host_path` Rust не спрашивает аргументы
-процесса 400 у системы, как Swift, а получает «не знаю».
+процесса 400 у системы, как Swift, а получает «не знаю». Случай `isSharedHost` есть только у Rust:
+у Swift его нет.
 
 Чего в отправителе на Rust нет, и почему его нельзя ставить вместо `AgentWatchSend`:
 

@@ -1,7 +1,9 @@
 //! Which of a hook's ancestors is its agent's process, and what kind of session it runs — the
-//! cases of `AgentProcessLocatorTests` and `AgentProcessRulesTests` under the same names. Left on
-//! the Swift side: the two cases that ask the kernel about the test's own process, and Codex's
-//! `liveSessions`, which needs the process table.
+//! cases of `AgentProcessLocatorTests` and `AgentProcessRulesTests`, and the two of
+//! `ClaudeUsageProbeTests` about a Claude Code the app started, under the same names. Left on the
+//! Swift side: the two cases that ask the kernel about the test's own process, and Codex's
+//! `liveSessions`, which needs the process table. `the_desktop_applications_app_server_is_the_shared_host`
+//! is Rust's own: Swift has no case for `isSharedHost`.
 
 use agent_watch_core::process::{
     AgentProcessRules, ClaudeProcessRules, CodexProcessRules, ProcessSnapshot, process_rules,
@@ -542,4 +544,65 @@ fn a_codex_thread_in_the_desktop_application_names_no_process() {
         CodexProcessRules.client_kind(&ancestors, &no_arguments),
         Some(SessionClientKind::Desktop)
     );
+}
+
+fn parent_in(table: &[(i32, i32)]) -> impl Fn(i32) -> Option<i32> + '_ {
+    move |process_id| {
+        table
+            .iter()
+            .find(|(child, _)| *child == process_id)
+            .map(|(_, parent)| *parent)
+    }
+}
+
+#[test]
+fn a_claude_the_app_started_is_not_a_session() {
+    let parents = [(700, 42), (701, 1)];
+    assert!(ClaudeProcessRules::is_started_by_this_process(
+        700,
+        parent_in(&parents),
+        42
+    ));
+    assert!(!ClaudeProcessRules::is_started_by_this_process(
+        701,
+        parent_in(&parents),
+        42
+    ));
+    assert!(!ClaudeProcessRules::is_started_by_this_process(
+        702,
+        parent_in(&parents),
+        42
+    ));
+}
+
+#[test]
+fn a_claude_under_a_shim_the_app_started_is_not_a_session_either() {
+    let parents = [(800, 799), (799, 42), (42, 1)];
+    assert!(ClaudeProcessRules::is_started_by_this_process(
+        800,
+        parent_in(&parents),
+        42
+    ));
+}
+
+/// Only the desktop application's `codex app-server` holds many threads; the same program in a
+/// terminal, the desktop's other `codex` processes and any other program do not. Claude never
+/// does: one `claude` process is one session.
+#[test]
+fn the_desktop_applications_app_server_is_the_shared_host() {
+    let desktop = || {
+        Some("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex".to_owned())
+    };
+    let terminal = || Some("/opt/homebrew/bin/codex".to_owned());
+    let app_server = || Some(words(&["codex", "app-server"]));
+    let exec_server = || Some(words(&["codex", "exec-server"]));
+    let unasked = || -> Option<String> { panic!("the name alone answers") };
+    let no_path = || None;
+
+    assert!(CodexProcessRules.is_shared_host("codex", &desktop, &app_server));
+    assert!(!CodexProcessRules.is_shared_host("codex", &desktop, &exec_server));
+    assert!(!CodexProcessRules.is_shared_host("codex", &terminal, &app_server));
+    assert!(!CodexProcessRules.is_shared_host("codex", &no_path, &app_server));
+    assert!(!CodexProcessRules.is_shared_host("zsh", &unasked, &app_server));
+    assert!(!by_path_alone().is_shared_host("claude", &desktop, &app_server));
 }
