@@ -664,21 +664,29 @@ fn only_a_label_shaped_value_is_kept() {
 
 // MARK: - Not held by a Swift case
 
-/// Where this differs from the Swift app, written down: the cap counts code points, and the
-/// app counts what a person sees as one character. So text made of composed characters is
-/// cut shorter here than there — and a cut that falls inside one leaves no joiner hanging.
+/// The cap counts what a person sees as one character, as the Swift app's `String` does: a
+/// composed emoji, a flag and a letter with a separate accent are each one, and a cut never
+/// falls inside one. So a title from a hook and the same title from a transcript agree.
 #[test]
-fn the_cap_counts_code_points_and_leaves_no_joiner_hanging() {
+fn the_cap_counts_what_a_person_sees_as_one_character() {
     let family = "👨‍👩‍👧";
     assert_eq!(family.chars().count(), 5);
 
-    assert_eq!(sanitized_text(Some(family), 5).as_deref(), Some(family));
+    assert_eq!(sanitized_text(Some(family), 1).as_deref(), Some(family));
     assert_eq!(
-        sanitized_text(Some(family), 4).as_deref(),
-        Some("👨‍👩"),
-        "the joiner the cut left at the end is dropped"
+        sanitized_text(Some(&format!("ab{family}cd")), 3).as_deref(),
+        Some(format!("ab{family}").as_str())
     );
-    assert_eq!(sanitized_text(Some(family), 3).as_deref(), Some("👨‍👩"));
+    assert_eq!(
+        sanitized_text(Some("🇺🇦🇯🇵"), 1).as_deref(),
+        Some("🇺🇦"),
+        "a flag is two code points and one character"
+    );
+    assert_eq!(
+        sanitized_text(Some("e\u{0301}e\u{0301}"), 1).as_deref(),
+        Some("e\u{0301}"),
+        "an accent written separately stays with its letter"
+    );
     assert_eq!(
         sanitized_text(Some("\u{200D}"), 5).as_deref(),
         Some("\u{200D}"),
