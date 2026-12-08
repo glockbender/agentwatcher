@@ -364,12 +364,6 @@ flowchart LR
   вызвать по желанию.
 - Ревью шага 1.1, не исправлено. Clippy на защиту Git в CI не запускается: у пакета три старых
   замечания, и `-D warnings` упал бы.
-- Регрессии, которые ревью находили в сравнении имён без учёта регистра (`COMMAND cd`, `TIME cd`,
-  `docker run --name SH`, `Git.exe checkout`, `SUDO git checkout`, `GIT bisect run cd`, `EVAL`,
-  `bash.exe -c`, `SSH host`, `find -exec BASH.exe`, встроенный документ для `Bash.exe`, нестрогое
-  слово запуска рядом со строгим `checkout`, `GIT checkout main`), исправлены в `main` (`99aee77`) и
-  пришли в эту ветку. Каждая — строка отказа в `tests/fixtures/guard-decisions.json`; в выпущенной
-  версии исправления нет.
 - Дыры, которые есть и в `main`, для решения владельца: `env cd x; git push`,
   `/usr/bin/cd x; git push`, `docker run --name sh …` строчными, `env '-Sgit …'`; `command cd` в
   zsh папку не меняет (замер: macOS 27.2), а обработчик считает, что меняет.
@@ -381,12 +375,8 @@ flowchart LR
   чтение пропускает, у него получают отказ: `git commit -F - <<'MSG' … MSG; git push origin
   feature-x`, `(cd {main} && git fetch); git push`, `cd $D; cd {feat} && git push` и
   `cd -P {feat} && git push` (ADR-0033, «Чем за это платим»).
-- Найдено на шаге 1.6, есть и в `main` (0.6.0), исправлено в этой ветке. Папку, названную
-  переменной в `cd`, `pushd`, `git -C` или `GIT_DIR=`, обработчик не менял: из папки ветки
-  `feature-x` проходил `D=<репозиторий на main>; cd $D && git push`. Теперь такая отправка
-  получает отказ ([защита Git](git-protection.md)). Обратно
-  так же: `Set-Location` или `Push-Location` в папку другой ветки перед `git push` POSIX чтение
-  не видит и проверяет отправку в исходной папке.
+- `Set-Location` или `Push-Location` в папку другой ветки перед `git push` POSIX чтение не видит
+  и проверяет отправку в исходной папке.
 - На Unix обработчик теперь ищет `git` так же, как `push`, и не проверяет право на запуск: `git`
   без этого права раньше в `PATH` даёт отказ, а не следующий `git`.
 - Найдено на шаге 1.3, не исправлено. Windows PowerShell 5.1 теряет двойную кавычку внутри
