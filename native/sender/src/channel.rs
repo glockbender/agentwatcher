@@ -48,24 +48,32 @@ pub fn pipe_name(support_folder: &str) -> Option<String> {
     Some(format!(r"\\.\pipe\AgentWatch-{hash:016x}"))
 }
 
-/// Where a hook on Windows sends when its command line names no endpoint: the pipe of the
-/// folder `AGENT_WATCH_SUPPORT_DIR` names, or else of `AgentWatch` in `APPDATA`. The app asks
-/// the system for the same folder; a hook whose environment says otherwise sends to a pipe
-/// nobody listens on, which only loses its own events (ADR-0036).
-pub fn windows_endpoint(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
+/// Where a hook on Windows sends when its command line names no endpoint: the pipe of
+/// `AgentWatch` in `APPDATA`. The app asks the system for the same folder; a hook whose
+/// environment says otherwise sends to a pipe nobody listens on, which only loses its own
+/// events (ADR-0036).
+///
+/// With `debug`, `AGENT_WATCH_SUPPORT_DIR` stands in for `APPDATA`, as it stands in for
+/// Application Support in a debug build of the Swift app: it names the folder that holds
+/// `AgentWatch`, not that folder itself. A release build ignores it, for the Swift app's reason:
+/// a stray value in somebody's environment would send every hook somewhere nobody listens.
+pub fn windows_endpoint(variable: impl Fn(&str) -> Option<String>, debug: bool) -> Option<String> {
     let set = |name: &str| variable(name).filter(|value| !value.is_empty());
-    let folder = set("AGENT_WATCH_SUPPORT_DIR").or_else(|| {
-        set("APPDATA")
-            .map(|roaming| format!(r"{}\AgentWatch", roaming.trim_end_matches(['\\', '/'])))
-    })?;
-    pipe_name(&folder)
+    let enclosing = debug
+        .then(|| set("AGENT_WATCH_SUPPORT_DIR"))
+        .flatten()
+        .or_else(|| set("APPDATA"))?;
+    pipe_name(&format!(
+        r"{}\AgentWatch",
+        enclosing.trim_end_matches(['\\', '/'])
+    ))
 }
 
 /// Where the app listens when the command line does not say: the pipe of ADR-0036 on Windows.
 /// Elsewhere this sender has no default yet, and nothing is sent without `--socket`.
 pub fn default_endpoint(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
     if cfg!(windows) {
-        windows_endpoint(variable)
+        windows_endpoint(variable, cfg!(debug_assertions))
     } else {
         None
     }
@@ -252,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn the_support_folder_comes_from_the_override_or_else_from_appdata() {
+    fn the_support_folder_is_agentwatch_in_appdata_or_in_the_debug_override() {
         let environment = |pairs: &'static [(&'static str, &'static str)]| {
             move |name: &str| {
                 pairs
@@ -262,33 +270,53 @@ mod tests {
             }
         };
         let roaming = pipe_name(r"C:\Users\Me\AppData\Roaming\AgentWatch");
+        let both = environment(&[
+            ("APPDATA", r"C:\Users\Me\AppData\Roaming"),
+            ("AGENT_WATCH_SUPPORT_DIR", r"D:\scratch"),
+        ]);
+        for debug in [false, true] {
+            assert_eq!(
+                windows_endpoint(
+                    environment(&[("APPDATA", r"C:\Users\Me\AppData\Roaming")]),
+                    debug
+                ),
+                roaming
+            );
+            assert_eq!(
+                windows_endpoint(
+                    environment(&[("APPDATA", r"C:\Users\Me\AppData\Roaming\")]),
+                    debug
+                ),
+                roaming
+            );
+            assert_eq!(
+                windows_endpoint(
+                    environment(&[
+                        ("APPDATA", r"C:\Users\Me\AppData\Roaming"),
+                        ("AGENT_WATCH_SUPPORT_DIR", ""),
+                    ]),
+                    debug
+                ),
+                roaming,
+                "an empty override is no override"
+            );
+            assert_eq!(windows_endpoint(environment(&[]), debug), None);
+            assert_eq!(
+                windows_endpoint(environment(&[("APPDATA", "")]), debug),
+                None
+            );
+        }
         assert_eq!(
-            windows_endpoint(environment(&[("APPDATA", r"C:\Users\Me\AppData\Roaming")])),
-            roaming
+            windows_endpoint(both, true),
+            pipe_name(r"D:\scratch\AgentWatch"),
+            "the override names the folder that holds AgentWatch, as on macOS"
         );
         assert_eq!(
-            windows_endpoint(environment(&[("APPDATA", r"C:\Users\Me\AppData\Roaming\")])),
-            roaming
-        );
-        assert_eq!(
-            windows_endpoint(environment(&[
-                ("APPDATA", r"C:\Users\Me\AppData\Roaming"),
-                ("AGENT_WATCH_SUPPORT_DIR", r"D:\scratch"),
-            ])),
-            pipe_name(r"D:\scratch")
-        );
-        assert_eq!(
-            windows_endpoint(environment(&[
-                ("APPDATA", r"C:\Users\Me\AppData\Roaming"),
-                ("AGENT_WATCH_SUPPORT_DIR", ""),
-            ])),
+            windows_endpoint(both, false),
             roaming,
-            "an empty override is no override"
+            "a release build ignores the override"
         );
-        assert_eq!(windows_endpoint(environment(&[])), None);
-        assert_eq!(windows_endpoint(environment(&[("APPDATA", "")])), None);
     }
-
     #[test]
     fn only_windows_has_a_default_endpoint_yet() {
         let appdata = |name: &str| (name == "APPDATA").then(|| r"C:\R".to_owned());

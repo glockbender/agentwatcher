@@ -560,7 +560,7 @@ fn whole_count(count: f64) -> Option<i64> {
 /// A short, non-empty string.
 fn text(value: Option<&Value>) -> Option<String> {
     let text = as_str(value)?;
-    (!text.is_empty() && text.chars().count() <= MAXIMUM_SIGNAL_TEXT_LENGTH)
+    (!text.is_empty() && crate::text::character_count(text) <= MAXIMUM_SIGNAL_TEXT_LENGTH)
         .then(|| text.to_owned())
 }
 

@@ -5,6 +5,8 @@
 //! transcript, which is a file on disk. One rule for every way in: hostile or malformed text
 //! reaches the widget neither as layout nor as an unbounded string.
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::wire::SessionDescription;
 
 /// The longest a session's title is kept.
@@ -52,9 +54,6 @@ pub(crate) fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
     haystack.to_lowercase().contains(&needle.to_lowercase())
 }
 
-/// The zero-width joiner: what holds a composed emoji together.
-const JOINER: char = '\u{200D}';
-
 /// U+202A–202E and U+2066–2069: the embeddings, overrides and isolates.
 fn is_bidirectional_control(character: char) -> bool {
     matches!(character, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
@@ -68,9 +67,10 @@ fn is_bidirectional_control(character: char) -> bool {
 /// composed emoji into pieces. The overrides are separable from it and are the ones that can
 /// make a label read backwards.
 ///
-/// The limit counts code points. The Swift app counts what a person sees as one character, so
-/// for text made of composed characters this keeps less than the app does, and never more. A
-/// cut that falls inside a composed emoji leaves no joiner hanging at the end.
+/// The limit counts what a person sees as one character — an extended grapheme cluster, as the
+/// Swift app's `String` counts it — so a flag, a composed emoji or a letter written with a
+/// separate accent is kept whole or not at all, and a title read from a hook and the same title
+/// read from a transcript are cut alike.
 pub fn sanitized_text(raw: Option<&str>, limit: usize) -> Option<String> {
     let without_controls: String = raw?
         .chars()
@@ -90,13 +90,12 @@ pub fn sanitized_text(raw: Option<&str>, limit: usize) -> Option<String> {
     if collapsed.is_empty() {
         return None;
     }
-    let mut kept: String = collapsed.chars().take(limit).collect();
-    if kept.len() < collapsed.len() {
-        while kept.ends_with(JOINER) {
-            kept.pop();
-        }
-    }
-    Some(kept)
+    Some(collapsed.graphemes(true).take(limit).collect())
+}
+
+/// How many characters a person sees in `text`, counted as the Swift app's `String.count`.
+pub fn character_count(text: &str) -> usize {
+    text.graphemes(true).count()
 }
 
 /// The description with each field sanitised, or `None` when nothing in it is left.

@@ -629,6 +629,7 @@
 | 10.0.22621 | Codex пишет команды на PowerShell. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | 10.0.22621 | Windows PowerShell 5.1 теряет двойную кавычку внутри аргумента программы и склеивает его со следующим: `'a"b' 'x y'` приходит программе как `ab x` и `y`. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
 | 10.0.22621 | У Claude Code инструменты `Bash` (Git Bash) и `PowerShell` (Windows PowerShell 5.1), оба с полем `command`. | [windows-plan.md, «Что известно и не сделано»](windows-plan.md#что-известно-и-не-сделано) |
+| 10.0.22621 | Хук на Windows пока отказывает во всём, даже `git status`, и `hook --check` кончается кодом 1. | [windows-plan.md, «Этап 1. Защита Git на обеих системах»](windows-plan.md#этап-1-защита-git-на-обеих-системах) |
 | 10.0.22621 | Запуск, медиана 15 запусков после одного прогревочного | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
 | 10.0.22621 | Между прогонами медиана гуляет на 30 мс: в прошлом прогоне у Win32 было 155 мс. | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
 | 10.0.22621 | Папка сборки после неё | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
