@@ -1,9 +1,9 @@
 //! What one event does to one session.
 //!
-//! The cases of `SessionReducerTests` on the Swift side, under the same names, and after them
-//! the ones that call the reducer directly from `RateLimitTests`, `SessionOrderingTests` and
-//! `ClosedTerminalTests`. The cases at the end have no Swift counterpart: they hold what the
-//! Swift tests reach only through the engine.
+//! The Swift copy of the reducer is gone, and so are its cases: those of `SessionReducerTests`
+//! and the ones in `RateLimitTests`, `SessionOrderingTests` and `ClosedTerminalTests` that
+//! called it directly live on here under their names. The cases at the end never had a Swift
+//! counterpart: they hold what the Swift tests reach only through the engine.
 
 mod support;
 
@@ -88,7 +88,7 @@ fn asked(
     }
 }
 
-// MARK: - SessionReducerTests
+// MARK: - The cases of the former SessionReducerTests
 
 #[test]
 fn turn_starts_in_planning_phase_when_plan_mode_is_reported() {
@@ -713,8 +713,9 @@ fn a_failed_background_call_is_cleared_though_a_completed_one_is_not() {
     );
 }
 
-/// Every hook fired from inside a subagent names it, and the main thread's hooks name none.
-/// So a dialog has an owner, and only its owner's events say anything about it.
+/// Measured on Claude Code 2.1.272: every hook fired from inside a subagent carries
+/// `agent_id`, and the main thread's hooks carry none. So a dialog has an owner, and only its
+/// owner's events say anything about it.
 ///
 /// The sequence is a real one: a subagent asked for permission, a second subagent started a
 /// call one second later, the main turn ended and was given a new prompt — and the dialog was

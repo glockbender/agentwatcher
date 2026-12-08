@@ -55,11 +55,12 @@ public enum TranscriptFact: Codable, Equatable, Sendable {
     /// The same rule as a live wait, including its limits: with no call named, any ending
     /// answers a dialog the main thread is waiting on, and none answers a subagent's. The
     /// transcript being read is the parent's, so an ending in it that a subagent's dialog
-    /// cannot name belongs to somebody else by definition.
+    /// cannot name belongs to somebody else by definition. The core's `reducer::dialog_ends`
+    /// holds the same rule; this copy goes when the app reads transcripts through the core.
     public func ends(_ dialog: AwaitedDialog) -> Bool {
         switch self {
         case let .callReturned(id, _), let .callFailed(id, _), let .workEnded(id, _):
-            return SessionReducer.dialogEnds(dialog, atActivityID: id)
+            return dialog.activityID.map { $0 == id } ?? (dialog.agentID == nil)
         case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered, .codexTextSubmitted:
             return false
         }

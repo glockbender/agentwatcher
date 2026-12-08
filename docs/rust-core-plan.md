@@ -94,10 +94,15 @@ Rust. Случаи Swift для нормализатора остались и �
 команду вместе с верным вторым окном. `SessionStateEngine` больше не `Sendable`: его копия ведёт
 тот же движок, что и оригинал.
 
-Редуктор на Swift (`SessionReducer`) остаётся до следующей части шага 4.3: `TranscriptReader`
-зовёт его `dialogEnds`, а его случаи (`SessionReducerTests`, `RateLimitTests`) зовут его напрямую
-и в приложении уже ничего не проверяют. Порядок строк (`SessionOrdering`) приложение зовёт само;
-он тоже часть шага 4.3.
+Редуктора на Swift больше нет: приложение не зовёт его мимо движка, а все его случаи есть у
+ядра под теми же именами (`native/core/tests/reducer.rs` и соседние файлы). Отдельного входа в мост
+он не получил: вход, который зовут одни тесты, проверял бы мост, а не приложение. Случаи Swift,
+которые звали `SessionReducer` напрямую, удалены, а те, где он лишь готовил строку, строят её
+движком или руками. От `testAnotherEndingOrLossOfStateClearsTheLimit` на Swift осталась половина о
+файле памяти, под именем своего двойника в ядре (`…_in_what_is_remembered`). На Swift остались три помощника `SessionSnapshot`, которые нужны файлу памяти
+(`setAwaitedDialogs`, `clearAwaited`, `canTrackCodexQuestion`), и правило `ends` у `TranscriptFact`
+— копия `reducer::dialog_ends`; оно уйдёт вместе с чтением транскрипта на Swift. Порядок строк
+(`SessionOrdering`) приложение зовёт само; это последняя часть шага 4.3.
 
 На Swift остаются две копии кода из `capture`, обе до шага 4.5. `HookCaptureRedactor.redact`
 зовёт отправитель (`AgentWatchSender`), `HookCaptureRedactor.label(forRawIdentifier:)` — около

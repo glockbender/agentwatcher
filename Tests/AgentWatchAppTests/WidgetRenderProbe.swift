@@ -131,8 +131,12 @@ final class WidgetRenderProbe: XCTestCase {
         // The card for a session whose terminal was closed: the one click in the widget that
         // ends something, said before it is done, and the command that does it by hand — long
         // enough that how it wraps is the question.
-        // Through the reducer, as the app marks it: what was running goes with the terminal.
-        let abandoned = SessionReducer.reduce(sessions()[0], event: .terminalClosed)
+        // As the core marks it: what was running goes with the terminal.
+        var abandoned = sessions()[0]
+        abandoned.phase = .terminalClosed
+        abandoned.activities = []
+        abandoned.backgroundWork = nil
+        abandoned.clearAwaited()
         try draw(
             hoverCard(for: abandoned, reach: .closedTerminal(.discardOutput(devicePath: "/dev/ttys012"))),
             named: "card-terminal-closed",
