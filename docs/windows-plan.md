@@ -412,8 +412,10 @@ flowchart LR
   исполнителя (код 1, `CommandNotFoundException`) тоже её выполняет. **Claude Code 2.1.286 знает
   `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без
   исполнителя и с зависшим исполнителем молча выполняет команду (замер: Claude Code 2.1.286, Windows
-  10.0.22621). Граница поддержки Claude — первая версия после 2.1.286, знающая `onFailure`, не
-  позже 2.1.335; точнее не замерено. Для Codex граница не замерена.
+  10.0.22621). Claude Code 2.1.334 из winget в тех же двух случаях отказывает: «blocking because
+  onFailure is "block"» (замер: Claude Code 2.1.334, Windows 10.0.22621). Граница поддержки Claude
+  — первая версия после 2.1.286, знающая `onFailure`, не позже 2.1.334; точнее не замерено. Для
+  Codex граница не замерена.
 - Что приходит в хук (замер: Claude Code 2.1.335, Codex 0.174.0-alpha.17, Windows 10.0.22621).
   Claude: `tool_name` `Bash` или `PowerShell` и `tool_input.command`, рядом `description`,
   `prompt_id`, `effort`, `tool_use_id`. Codex называет свой инструмент `Bash` и шлёт
