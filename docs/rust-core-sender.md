@@ -35,7 +35,7 @@
 `/Applications/ChatGPT.app/`, части пути делятся по `/`; где это не держится на Windows — в
 [процессах агентов на Windows](agent-processes-windows.md). Имя процесса правила сравнивают без
 учёта регистра и без отрезания `.exe`: на Windows имя без него даёт тот, кто спрашивает систему
-([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md), предложено). Случаи
+([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md)). Случаи
 `AgentProcessLocatorTests`, `AgentProcessRulesTests`, `ClaudeRecordRecognitionTests` и два случая
 `ClaudeUsageProbeTests` о Claude Code, запущенном самим приложением, есть на обеих сторонах под
 одними именами. Не перенесены случаи, что спрашивают ядро о самом процессе теста, и `liveSessions`
@@ -46,8 +46,8 @@ Codex: поиск сессий по всей таблице процессов �
 
 Чего в отправителе на Rust нет, и почему его нельзя ставить вместо `AgentWatchSend`:
 
-- Вопросов к системе о процессах: какими вызовами их задавать на Windows, предлагает
-  [ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md), и пока он не принят,
+- Вопросов к системе о процессах: на Windows их задаёт пакет `native/lookup`
+  ([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md)), пока он не написан,
   у отправителя нет процесса агента, вида клиента и исходной сессии копии. Нет и имени с веткой,
   отбора служебного сеанса Codex и отладочной записи.
 - Сверки канонического пути с Swift на Mac. Приложение хеширует то, что даёт
