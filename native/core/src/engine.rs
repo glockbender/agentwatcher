@@ -250,10 +250,13 @@ impl SessionStateEngine {
     /// Whether this event belongs to a background session that has no row yet — and gets
     /// none from this event (ADR-0005).
     ///
-    /// A background session starts before it is anybody's conversation: the agent keeps one
-    /// pre-warmed and refills it the instant the current one settles, and every one of those
-    /// sends a start and, seconds later, an end. So the row waits for the session to do
-    /// something. Any event but a start or an end is enough, because a session that works is
+    /// A background session starts before it is anybody's conversation. Measured on Claude
+    /// Code 2.1.270: the agents view always holds one live background session and refills it
+    /// from a pre-warmed process the instant the current one settles — `~/.claude/daemon.log`
+    /// shows `bg settled … (done)` and, eight milliseconds later, `bg claimed-spare <new id>
+    /// (spare)`. Every one of those sends `SessionStart` and, seconds later, `SessionEnd`,
+    /// and every one of them was a row: three empty rows in fifteen seconds for one `/stop`.
+    /// So the row waits for the session to do something. Any event but a start or an end is enough, because a session that works is
     /// a conversation whatever started it.
     ///
     /// Only a session with no row of its own is held. A copy continuing a row, a job the file

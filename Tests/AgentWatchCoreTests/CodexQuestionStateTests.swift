@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import XCTest
 
 @testable import AgentWatchCore

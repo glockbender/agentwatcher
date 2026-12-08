@@ -115,6 +115,7 @@ pub mod claude_usage;
 pub mod codex_recovery;
 pub mod desktop_session_link;
 pub mod engine;
+pub mod engine_bridge;
 pub mod event;
 pub mod event_log;
 mod foreign_json;

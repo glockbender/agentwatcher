@@ -141,7 +141,7 @@ const NANOSECONDS: i64 = 1_000_000_000;
 /// microsecond — so the number written is the nearest one that is not later than the moment.
 /// Read back, a moment is then never later than the one written: a row restored from the file
 /// is never newer than an event that happened at the moment the row was last heard from.
-fn file_seconds(moment: Moment) -> Option<f64> {
+pub(crate) fn file_seconds(moment: Moment) -> Option<f64> {
     let relative = i128::from(moment.unix_nanoseconds())
         - i128::from(REFERENCE_UNIX_SECONDS) * i128::from(NANOSECONDS);
     let whole = i64::try_from(relative.div_euclid(i128::from(NANOSECONDS))).ok()?;
@@ -162,7 +162,7 @@ fn file_seconds(moment: Moment) -> Option<f64> {
 }
 
 /// The moment a number of seconds since 2001 names, or `None` when no moment holds it.
-fn moment_at(seconds: f64) -> Option<Moment> {
+pub(crate) fn moment_at(seconds: f64) -> Option<Moment> {
     if !seconds.is_finite() {
         return None;
     }
@@ -201,7 +201,7 @@ struct SessionMemoryDocument {
 
 /// `SessionSnapshot` as the Swift app's encoder writes it.
 #[derive(Serialize, Deserialize)]
-struct SessionRecord {
+pub(crate) struct SessionRecord {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "source")]
@@ -347,7 +347,7 @@ struct SessionRecord {
 }
 
 impl SessionRecord {
-    fn of(snapshot: &SessionSnapshot) -> Option<Self> {
+    pub(crate) fn of(snapshot: &SessionSnapshot) -> Option<Self> {
         let seconds = |moment: Option<Moment>| {
             moment
                 .map(file_seconds)
@@ -412,7 +412,7 @@ impl SessionRecord {
         })
     }
 
-    fn snapshot(self) -> Option<SessionSnapshot> {
+    pub(crate) fn snapshot(self) -> Option<SessionSnapshot> {
         let moment =
             |seconds: Option<f64>| seconds.map(moment_at).map_or(Some(None), |at| at.map(Some));
         let mut snapshot = SessionSnapshot::new(
@@ -470,7 +470,7 @@ impl SessionRecord {
 
 /// `AwaitedDialog`.
 #[derive(Serialize, Deserialize)]
-struct Dialog {
+pub(crate) struct Dialog {
     #[serde(rename = "agentID", default, skip_serializing_if = "Option::is_none")]
     agent_id: Option<String>,
     #[serde(
@@ -484,7 +484,7 @@ struct Dialog {
 }
 
 impl Dialog {
-    fn of(dialog: &AwaitedDialog) -> Self {
+    pub(crate) fn of(dialog: &AwaitedDialog) -> Self {
         Self {
             agent_id: dialog.agent_id.clone(),
             activity_id: dialog.activity_id.clone(),
@@ -492,7 +492,7 @@ impl Dialog {
         }
     }
 
-    fn dialog(self) -> AwaitedDialog {
+    pub(crate) fn dialog(self) -> AwaitedDialog {
         AwaitedDialog {
             agent_id: self.agent_id,
             activity_id: self.activity_id,
@@ -579,7 +579,7 @@ impl Telemetry {
 
 /// `DiscoveredAgentProcess`.
 #[derive(Serialize, Deserialize)]
-struct DiscoveredProcess {
+pub(crate) struct DiscoveredProcess {
     #[serde(rename = "source")]
     source: AgentSource,
     #[serde(rename = "processID", deserialize_with = "whole_number::required")]
@@ -618,7 +618,7 @@ impl DiscoveredProcess {
         })
     }
 
-    fn process(self) -> Option<DiscoveredAgentProcess> {
+    pub(crate) fn process(self) -> Option<DiscoveredAgentProcess> {
         Some(DiscoveredAgentProcess {
             source: self.source,
             process_id: self.process_id,
@@ -667,7 +667,7 @@ impl ProcessPairing {
 macro_rules! spelled_as_swift {
     ($file:ident for $type:ident { $($value:ident = $word:literal,)+ }) => {
         #[derive(Clone, Copy, Serialize, Deserialize)]
-        enum $file {
+        pub(crate) enum $file {
             $(#[serde(rename = $word)] $value,)+
         }
 
