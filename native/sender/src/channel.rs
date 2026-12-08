@@ -28,6 +28,49 @@ pub enum DeliveryError {
     WriteFailed,
 }
 
+/// The pipe the app listens on, named after its support folder (ADR-0036), or `None` for a
+/// folder with no name. Two spellings of one folder give one name: `/` is `\`, a separator at
+/// the end is dropped, and case does not count. The folder itself does not go out: a pipe's
+/// name is seen by every account on the machine, so only a hash of the folder is in it.
+pub fn pipe_name(support_folder: &str) -> Option<String> {
+    /// FNV-1a, 64 bits: written here because the standard hasher promises no stable value
+    /// and the app must arrive at the same name from another program.
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let spelled = support_folder.replace('/', "\\").to_lowercase();
+    let folder = spelled.trim_end_matches('\\');
+    if folder.is_empty() {
+        return None;
+    }
+    let hash = folder.bytes().fold(OFFSET, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(PRIME)
+    });
+    Some(format!(r"\\.\pipe\AgentWatch-{hash:016x}"))
+}
+
+/// Where a hook on Windows sends when its command line names no endpoint: the pipe of the
+/// folder `AGENT_WATCH_SUPPORT_DIR` names, or else of `AgentWatch` in `APPDATA`. The app asks
+/// the system for the same folder; a hook whose environment says otherwise sends to a pipe
+/// nobody listens on, which only loses its own events (ADR-0036).
+pub fn windows_endpoint(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let set = |name: &str| variable(name).filter(|value| !value.is_empty());
+    let folder = set("AGENT_WATCH_SUPPORT_DIR").or_else(|| {
+        set("APPDATA")
+            .map(|roaming| format!(r"{}\AgentWatch", roaming.trim_end_matches(['\\', '/'])))
+    })?;
+    pipe_name(&folder)
+}
+
+/// Where the app listens when the command line does not say: the pipe of ADR-0036 on Windows.
+/// Elsewhere this sender has no default yet, and nothing is sent without `--socket`.
+pub fn default_endpoint(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if cfg!(windows) {
+        windows_endpoint(variable)
+    } else {
+        None
+    }
+}
+
 /// Sends one request to the app listening at `endpoint` and waits no longer than `timeout`.
 ///
 /// Takes a redacted request and nothing else, so no payload reaches a channel as the agent
@@ -165,4 +208,90 @@ fn connect_and_write(
     _deadline: Instant,
 ) -> Result<(), DeliveryError> {
     Err(DeliveryError::ConnectionFailed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hash is FNV-1a as its authors define it, so the app can arrive at the same name:
+    /// 64-bit FNV-1a of `a` is `af63dc4c8601ec8c` in their published test vectors.
+    #[test]
+    fn the_pipe_name_is_fnv_1a_of_the_folder() {
+        assert_eq!(
+            pipe_name("a").as_deref(),
+            Some(r"\\.\pipe\AgentWatch-af63dc4c8601ec8c")
+        );
+    }
+
+    #[test]
+    fn two_spellings_of_one_folder_name_one_pipe() {
+        let name = pipe_name(r"C:\Users\Me\AppData\Roaming\AgentWatch");
+        for spelling in [
+            r"c:\users\me\appdata\roaming\agentwatch",
+            "C:/Users/Me/AppData/Roaming/AgentWatch/",
+            r"C:\Users\Me\AppData\Roaming\AgentWatch\\",
+        ] {
+            assert_eq!(pipe_name(spelling), name, "{spelling}");
+        }
+        assert_ne!(
+            pipe_name(r"C:\Users\Me\AppData\Roaming\AgentWatch Dev"),
+            name
+        );
+        for nothing in ["", r"\", "//"] {
+            assert_eq!(pipe_name(nothing), None, "{nothing:?}");
+        }
+    }
+
+    /// The name holds no separator, so `deliver` takes it as a pipe on this machine.
+    #[test]
+    fn the_pipe_name_is_one_the_sender_opens() {
+        let name = pipe_name(r"C:\Users\Me\AppData\Roaming\AgentWatch").unwrap();
+        let rest = name.strip_prefix(r"\\.\pipe\").unwrap();
+        assert!(!rest.contains(['\\', '/']), "{rest}");
+    }
+
+    #[test]
+    fn the_support_folder_comes_from_the_override_or_else_from_appdata() {
+        let environment = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| (*value).to_owned())
+            }
+        };
+        let roaming = pipe_name(r"C:\Users\Me\AppData\Roaming\AgentWatch");
+        assert_eq!(
+            windows_endpoint(environment(&[("APPDATA", r"C:\Users\Me\AppData\Roaming")])),
+            roaming
+        );
+        assert_eq!(
+            windows_endpoint(environment(&[("APPDATA", r"C:\Users\Me\AppData\Roaming\")])),
+            roaming
+        );
+        assert_eq!(
+            windows_endpoint(environment(&[
+                ("APPDATA", r"C:\Users\Me\AppData\Roaming"),
+                ("AGENT_WATCH_SUPPORT_DIR", r"D:\scratch"),
+            ])),
+            pipe_name(r"D:\scratch")
+        );
+        assert_eq!(
+            windows_endpoint(environment(&[
+                ("APPDATA", r"C:\Users\Me\AppData\Roaming"),
+                ("AGENT_WATCH_SUPPORT_DIR", ""),
+            ])),
+            roaming,
+            "an empty override is no override"
+        );
+        assert_eq!(windows_endpoint(environment(&[])), None);
+        assert_eq!(windows_endpoint(environment(&[("APPDATA", "")])), None);
+    }
+
+    #[test]
+    fn only_windows_has_a_default_endpoint_yet() {
+        let appdata = |name: &str| (name == "APPDATA").then(|| r"C:\R".to_owned());
+        assert_eq!(default_endpoint(appdata).is_some(), cfg!(windows));
+    }
 }
