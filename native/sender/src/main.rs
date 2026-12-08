@@ -7,7 +7,7 @@
     clippy::unwrap_used
 )]
 
-use agent_watch_sender::{NothingKnown, run};
+use agent_watch_sender::{NothingKnown, default_endpoint, run};
 
 fn main() {
     // A panic prints a message and ends the process with a failure — an error in the agent's
@@ -20,5 +20,12 @@ fn main() {
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
-    let _ = run(&arguments, std::io::stdin(), &NothingKnown);
+    // Not `var`: a variable that is not Unicode is one this hook does not use.
+    let fallback = default_endpoint(|name| std::env::var_os(name)?.into_string().ok());
+    let _ = run(
+        &arguments,
+        std::io::stdin(),
+        &NothingKnown,
+        fallback.as_deref(),
+    );
 }

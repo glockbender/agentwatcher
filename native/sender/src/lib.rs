@@ -7,8 +7,8 @@
 //! never hold up an agent or put words into its terminal.
 //!
 //! This is the sender on its way over from Swift, not yet the one hooks point at. What the
-//! machine says about a session (`Machine`) is not ported, and nothing is sent unless the
-//! command line names where: `docs/rust-core-plan.md`.
+//! machine says about a session (`Machine`) is not ported, and outside Windows nothing is sent
+//! unless the command line names where: `docs/rust-core-plan.md`.
 
 // A panic would end the hook with an error and a message; nothing here may be able to.
 #![cfg_attr(
@@ -30,7 +30,7 @@ use std::io::Read;
 use agent_watch_core::capture::MAXIMUM_INPUT_BYTE_COUNT;
 use agent_watch_core::{AgentSource, JsonValue, RedactedRequest, SessionFacts};
 
-pub use channel::{DEFAULT_TIMEOUT, DeliveryError, deliver};
+pub use channel::{DEFAULT_TIMEOUT, DeliveryError, default_endpoint, deliver};
 pub use options::Options;
 
 /// What this machine knows about the session a hook is about.
@@ -65,14 +65,20 @@ pub enum Outcome {
     NoInput,
     /// The machine said this hook is not about a session, or the payload cannot be redacted.
     Withheld,
-    /// The command line does not say where the app listens.
+    /// Neither the command line nor the system's default says where the app listens.
     NoEndpoint,
     NotDelivered(DeliveryError),
     Delivered,
 }
 
-/// Handles one hook: `arguments` as the hook was configured, `input` as the agent wrote it.
-pub fn run<R>(arguments: &[String], input: R, machine: &dyn Machine) -> Outcome
+/// Handles one hook: `arguments` as the hook was configured, `input` as the agent wrote it,
+/// and `fallback` where to send when the command line does not say (`default_endpoint`).
+pub fn run<R>(
+    arguments: &[String],
+    input: R,
+    machine: &dyn Machine,
+    fallback: Option<&str>,
+) -> Outcome
 where
     R: Read + Send + 'static,
 {
@@ -90,7 +96,7 @@ where
     else {
         return Outcome::Withheld;
     };
-    let Some(endpoint) = options.endpoint.as_deref() else {
+    let Some(endpoint) = options.endpoint.as_deref().or(fallback) else {
         return Outcome::NoEndpoint;
     };
     match deliver(&request, endpoint, options.timeout) {

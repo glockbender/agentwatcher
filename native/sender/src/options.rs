@@ -31,8 +31,8 @@ pub struct Options {
     pub source: AgentSource,
     /// One of the names in `HookEventName`, as it was written.
     pub event: String,
-    /// Where the app listens, when the command line says. Nothing is sent without it yet:
-    /// where the app listens by default is not this crate's to decide on every system.
+    /// Where the app listens, when the command line says. Without it a hook on Windows sends
+    /// to the pipe of ADR-0036 (`channel::default_endpoint`); elsewhere nothing is sent yet.
     pub endpoint: Option<String>,
     /// How long reading the hook's input may take, and separately how long delivery may.
     pub timeout: Duration,
