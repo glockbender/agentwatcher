@@ -140,6 +140,75 @@ final class GitHookProfileFixtureTests: XCTestCase {
         }
     }
 
+    /// What the installer's writer makes of what the profiles above do not hold: keys that differ
+    /// in case or hold digits, numbers of every size, and control characters in strings. A profile
+    /// is a person's file, so any of these can be in it.
+    private static let writerProbe = #"""
+        {"b":1,"B":2,"a":3,"A":4,"a10":5,"a2":6,"_x":7,"1":8,"é":9,"e":10,"Z":11,"ä":12,
+         "$schema":13,"name@market-place":14,"a-b":15,"a.b":16,"a/b":17,"a:b":18,"a b":19,"a_b":20,"A_B":21,
+         "a02":22,"aB":23,"Ab":24,"Ä":25,"путь":26,
+         "a!b":30,"a\"b":31,"a#b":32,"a$b":33,"a%b":34,"a&b":35,"a'b":36,"a(b":37,"a)b":38,"a*b":39,"a+b":40,
+         "a,b":41,"a;b":42,"a<b":43,"a=b":44,"a>b":45,"a?b":46,"a@b":47,"a[b":48,"a\\b":49,"a]b":50,"a^b":51,
+         "a`b":52,"a{b":53,"a|b":54,"a}b":55,"a~b":56,
+         "numbers":[1.0, 0.5, 100.25, 1e16, 1e17, 1e20, 1e-5, 1e-7, 3e300, -0.0, 12345678901234567, -42, 2.5e-308, true, false, null],
+         "strings":["\u0001\b\f\t\r\n", "\u007f", "  ", "😀", "\u0000x", "a\"b\\c/d", "\u000b\u001f"]}
+
+        """#
+
+    /// An integer past what a double holds exactly, apart from the probe above so that the probe
+    /// can match byte for byte where this one does not yet.
+    private static let bigIntegerProbe = """
+        {"number":123456789012345678901}
+
+        """
+
+    /// The installer's own two calls, as `GitHookInstaller.apply` makes them.
+    private static func installerWriter(_ data: Data) throws -> Data {
+        try JSONSerialization.data(
+            withJSONObject: JSONSerialization.jsonObject(with: data),
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+    func testTheWriterFormOfKeysNumbersAndStrings() throws {
+        try compareWriter(probe: "probe", input: Self.writerProbe, writer: Self.installerWriter)
+    }
+
+    func testTheWriterFormOfAnIntegerPastADouble() throws {
+        try compareWriter(probe: "big-integer", input: Self.bigIntegerProbe, writer: Self.installerWriter)
+    }
+
+    /// The probe's keys through `JSONEncoder`, the writer Agent Watch uses for the files it owns
+    /// itself, which sorts keys by a rule of its own.
+    func testTheEncoderOrderOfTheSameKeys() throws {
+        let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Self.writerProbe.utf8)) as? [String: Any])
+            .keys.filter { $0 != "numbers" && $0 != "strings" }
+        let input = try JSONSerialization.data(
+            withJSONObject: Dictionary(uniqueKeysWithValues: keys.map { ($0, 1) }),
+            options: [.sortedKeys, .withoutEscapingSlashes])
+        try compareWriter(probe: "encoder-keys", input: String(decoding: input, as: UTF8.self) + "\n") { data in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            return try encoder.encode(JSONDecoder().decode([String: Int].self, from: data))
+        }
+    }
+
+    private func compareWriter(probe: String, input: String, writer: (Data) throws -> Data) throws {
+        let folder = Self.fixtures.appendingPathComponent("writer")
+        let beforeURL = folder.appendingPathComponent("\(probe).before.json")
+        let afterURL = folder.appendingPathComponent("\(probe).after.json")
+        let before = Data(input.utf8)
+        let after = try writer(before)
+        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try before.write(to: beforeURL)
+            try after.write(to: afterURL)
+        } else {
+            XCTAssertEqual(try Data(contentsOf: beforeURL), before, "the recorded input")
+            XCTAssertEqual(
+                String(decoding: after, as: UTF8.self), String(decoding: try Data(contentsOf: afterURL), as: UTF8.self))
+        }
+    }
+
     /// Our group as the installer writes it, followed by a person's own `Bash` group.
     private func removeBefore(source: AgentSource, installer: GitHookInstaller) throws -> Data {
         let profile = root.appendingPathComponent("\(source.rawValue)-remove-seed")
