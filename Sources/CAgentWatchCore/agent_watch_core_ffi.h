@@ -34,6 +34,10 @@ int32_t aw_payload_to_event(const uint8_t *message, size_t len, AWBytes *out);
 // {"result": ...}. `out` is written only when the result is AW_OK.
 int32_t aw_core_call(const uint8_t *message, size_t len, AWBytes *out);
 
+// Answers one JSON question about `bytes` the caller read, such as a transcript's tail, with
+// {"result": ...}. The bytes need not be text. `out` is written only when the result is AW_OK.
+int32_t aw_core_read(const uint8_t *message, size_t len, const uint8_t *bytes, size_t bytes_len, AWBytes *out);
+
 void aw_bytes_free(AWBytes bytes);
 
 // A session engine the caller holds between calls; opaque.

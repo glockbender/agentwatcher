@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -34,13 +35,13 @@ final class TranscriptReaderTests: XCTestCase {
         ])
 
         XCTAssertEqual(
-            increment.facts,
-            [
+            toTheMillisecond(increment.facts),
+            toTheMillisecond([
                 .callFailed(
                     activityID: HookCaptureRedactor.label(forRawIdentifier: rawToolUseID),
                     at: Date(timeIntervalSince1970: 1_788_574_196.557)
                 )
-            ]
+            ])
         )
     }
 
@@ -81,14 +82,14 @@ final class TranscriptReaderTests: XCTestCase {
         ])
 
         XCTAssertEqual(
-            increment.facts,
-            [
+            toTheMillisecond(increment.facts),
+            toTheMillisecond([
                 .callStarted(
                     activityID: HookCaptureRedactor.label(forRawIdentifier: rawAdvisorID),
                     kind: .advisor,
                     at: Date(timeIntervalSince1970: 1_788_477_769.253)
                 )
-            ]
+            ])
         )
     }
 
@@ -118,13 +119,13 @@ final class TranscriptReaderTests: XCTestCase {
         ])
 
         XCTAssertEqual(
-            increment.facts,
-            [
+            toTheMillisecond(increment.facts),
+            toTheMillisecond([
                 .callReturned(
                     activityID: HookCaptureRedactor.label(forRawIdentifier: rawAdvisorID),
                     at: Date(timeIntervalSince1970: 1_788_477_857.096)
                 )
-            ]
+            ])
         )
     }
 
@@ -719,6 +720,25 @@ extension TranscriptFact {
         switch self {
         case let .callReturned(id, _), let .callFailed(id, _), let .workEnded(id, _): id
         case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered, .codexTextSubmitted: nil
+        }
+    }
+}
+
+/// Facts with their dates to the millisecond, the precision a transcript writes. The core hands
+/// a moment back as the double not later than it (`file_seconds`), which can be a step below the
+/// double `Date(timeIntervalSince1970:)` rounds the same moment to.
+private func toTheMillisecond(_ facts: [TranscriptFact]) -> [TranscriptFact] {
+    facts.map { fact in
+        let at = Date(timeIntervalSince1970: (fact.at.timeIntervalSince1970 * 1_000).rounded() / 1_000)
+        switch fact {
+        case let .callReturned(id, _): return .callReturned(activityID: id, at: at)
+        case let .callFailed(id, _): return .callFailed(activityID: id, at: at)
+        case let .workEnded(id, _): return .workEnded(activityID: id, at: at)
+        case let .callStarted(id, kind, _): return .callStarted(activityID: id, kind: kind, at: at)
+        case let .codexQuestionAsked(id, _): return .codexQuestionAsked(activityID: id, at: at)
+        case let .codexQuestionAnswered(id, _): return .codexQuestionAnswered(activityID: id, at: at)
+        case .codexTextSubmitted: return .codexTextSubmitted(at: at)
+        case .turnInterrupted: return .turnInterrupted(at: at)
         }
     }
 }
