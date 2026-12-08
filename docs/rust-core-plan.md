@@ -101,8 +101,13 @@ Rust. Случаи Swift для нормализатора остались и �
 движком или руками. От `testAnotherEndingOrLossOfStateClearsTheLimit` на Swift осталась половина о
 файле памяти, под именем своего двойника в ядре (`…_in_what_is_remembered`). На Swift остались три помощника `SessionSnapshot`, которые нужны файлу памяти
 (`setAwaitedDialogs`, `clearAwaited`, `canTrackCodexQuestion`), и правило `ends` у `TranscriptFact`
-— копия `reducer::dialog_ends`; оно уйдёт вместе с чтением транскрипта на Swift. Порядок строк
-(`SessionOrdering`) приложение зовёт само; это последняя часть шага 4.3.
+— копия `reducer::dialog_ends`; оно уйдёт вместе с чтением транскрипта на Swift.
+
+Порядок строк приложение тоже берёт у ядра: `SessionOrdering` и `SessionBlock.of` в
+`AgentWatchCoreBridge` — обёртки над `ordering` ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md),
+«Движок с состоянием»), их копий на Swift больше нет. Случаи Swift о порядке остались и теперь
+проверяют ядро через мост: каждая строка возвращается ровно один раз, а при сбое вызова список
+остаётся как был, со всеми строками.
 
 На Swift остаются две копии кода из `capture`, обе до шага 4.5. `HookCaptureRedactor.redact`
 зовёт отправитель (`AgentWatchSender`), `HookCaptureRedactor.label(forRawIdentifier:)` — около

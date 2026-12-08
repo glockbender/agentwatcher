@@ -11,6 +11,11 @@
 //!
 //! A command runs on a copy of the engine, which replaces the engine only once the answer is
 //! written. A command that cannot be read, or that panics, leaves the engine as it was.
+//!
+//! A bridge also holds the order a list of sessions is shown in (`ordering`), because that
+//! order remembers when each session joined its group; the app keeps a bridge of its own for
+//! each list it orders. The sessions to order come with the command, so a list the engine does not hold — the settings' demonstration — is ordered the
+//! same way. The rules that remember nothing go through `query` instead, with no object at all.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -27,6 +32,7 @@ use crate::memory_files::{
     Dialog, DiscoveredProcess, Fault, Kind, Mode, RequestKind, SessionRecord, ThreadKind,
     file_seconds, moment_at,
 };
+use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
 use crate::session::{ActivityKind, SessionSnapshot};
 use crate::time::Moment;
@@ -34,10 +40,11 @@ use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
 
-/// An engine and the commands that drive it.
+/// An engine, the order of the lists it is shown in, and the commands that drive them.
 #[derive(Debug, Clone, Default)]
 pub struct EngineBridge {
     engine: SessionStateEngine,
+    ordering: SessionOrdering,
 }
 
 impl EngineBridge {
@@ -50,7 +57,8 @@ impl EngineBridge {
     pub fn call(&mut self, command: &[u8]) -> Option<Vec<u8>> {
         let command: Command = serde_json::from_slice(command).ok()?;
         let mut engine = self.engine.clone();
-        let result = command.run(&mut engine)?;
+        let mut ordering = self.ordering.clone();
+        let result = command.run(&mut engine, &mut ordering)?;
         let mut answer = rows_changed(&self.engine, &engine)?;
         answer.insert("result".to_owned(), result);
         if let Some(limits) = usage_limits_changed(&self.engine, &engine).ok()? {
@@ -58,6 +66,7 @@ impl EngineBridge {
         }
         let bytes = serde_json::to_vec(&Value::Object(answer)).ok()?;
         self.engine = engine;
+        self.ordering = ordering;
         Some(bytes)
     }
 
@@ -187,12 +196,44 @@ enum Command {
     /// that lost its copy.
     #[serde(rename = "snapshots")]
     Snapshots,
+    /// The sessions given, in the order `mode` puts them; the result is each one's place in
+    /// the list given. Only the ordering's memory changes.
+    #[serde(rename = "order")]
+    Order(Order),
+}
+
+/// The arguments of `order`.
+#[derive(Deserialize)]
+struct Order {
+    sessions: Vec<SessionRecord>,
+    mode: String,
+    blocks: Vec<String>,
+    now: f64,
+}
+
+impl Order {
+    /// Each session's place in the list given, in the order `mode` puts them.
+    fn run(self, ordering: &mut SessionOrdering) -> Option<Value> {
+        let sessions = snapshots(self.sessions)?;
+        let blocks = self
+            .blocks
+            .iter()
+            .map(|name| SessionBlock::named(name))
+            .collect::<Option<Vec<_>>>()?;
+        let ordered = ordering.order(
+            &sessions,
+            SessionOrder::named(&self.mode)?,
+            &blocks,
+            moment(self.now)?,
+        );
+        Some(json!(places(&sessions, &ordered)?))
+    }
 }
 
 impl Command {
     /// The method's result as Swift reads it, or `None` when an argument is not a value the
     /// engine can take.
-    fn run(self, engine: &mut SessionStateEngine) -> Option<Value> {
+    fn run(self, engine: &mut SessionStateEngine, ordering: &mut SessionOrdering) -> Option<Value> {
         let row =
             |row: Option<SessionSnapshot>| row.as_ref().map_or(Some(Value::Null), snapshot_value);
         let rows = |rows: Vec<SessionSnapshot>| {
@@ -290,8 +331,62 @@ impl Command {
                     "usageLimits": serde_json::to_value(limits).ok()?,
                 }))
             }
+            Self::Order(order) => order.run(ordering),
         }
     }
+}
+
+// MARK: - Queries
+
+/// A rule that remembers nothing, asked once.
+#[derive(Deserialize)]
+#[serde(tag = "op")]
+enum Query {
+    /// The block a session is in at this moment.
+    #[serde(rename = "block")]
+    Block {
+        session: Box<SessionRecord>,
+        now: f64,
+    },
+    /// The sessions given, in the places the shown list held them; the result is each one's
+    /// place in the list given.
+    #[serde(rename = "holdingPlaces")]
+    HoldingPlaces {
+        #[serde(rename = "shownIDs")]
+        shown_ids: Vec<String>,
+        ordered: Vec<SessionRecord>,
+    },
+}
+
+/// The answer to one query, as `{"result": …}`, or `None` when the query cannot be read.
+pub fn query(command: &[u8]) -> Option<Vec<u8>> {
+    let result = match serde_json::from_slice(command).ok()? {
+        Query::Block { session, now } => {
+            json!(SessionBlock::of(&session.snapshot()?, moment(now)?).name())
+        }
+        Query::HoldingPlaces { shown_ids, ordered } => {
+            let ordered = snapshots(ordered)?;
+            let references: Vec<&SessionSnapshot> = ordered.iter().collect();
+            json!(places(
+                &ordered,
+                &SessionOrdering::holding_places(&shown_ids, &references)
+            )?)
+        }
+    };
+    serde_json::to_vec(&json!({ "result": result })).ok()
+}
+
+fn snapshots(records: Vec<SessionRecord>) -> Option<Vec<SessionSnapshot>> {
+    records.into_iter().map(SessionRecord::snapshot).collect()
+}
+
+/// Where each of `arranged` stands in `given`, by identity rather than by name: two sessions
+/// with one identifier are still two rows.
+fn places(given: &[SessionSnapshot], arranged: &[&SessionSnapshot]) -> Option<Vec<usize>> {
+    arranged
+        .iter()
+        .map(|snapshot| given.iter().position(|row| std::ptr::eq(row, *snapshot)))
+        .collect()
 }
 
 // MARK: - Results
@@ -735,6 +830,112 @@ mod tests {
             "kind": "sessionStarted", "activityOutlivesTurn": false,
             "activityOutlivesItsCall": false, "startedAsCopy": false, "agentProcessID": 4242,
         }})
+    }
+
+    /// Two rows as the engine writes them: `s1` arrived first, `s2` second and later.
+    fn two_rows() -> (Value, Value) {
+        let mut bridge = EngineBridge::new();
+        let first = call(&mut bridge, &start("s1", 800_000_000.0));
+        let second = call(&mut bridge, &start("s2", 800_000_100.0));
+        (
+            first["result"]["change"]["row"].clone(),
+            second["result"]["change"]["row"].clone(),
+        )
+    }
+
+    fn ask(query: &Value) -> Value {
+        serde_json::from_slice::<Value>(&super::query(query.to_string().as_bytes()).unwrap())
+            .unwrap()["result"]
+            .clone()
+    }
+
+    #[test]
+    fn an_order_answers_with_each_rows_place_in_the_list_given() {
+        let (first, second) = two_rows();
+        let mut bridge = EngineBridge::new();
+        let order = |mode: &str| {
+            json!({ "op": "order", "sessions": [second, first], "mode": mode,
+                "blocks": ["active", "inactive", "broken", "closed"], "now": 800_000_200.0 })
+        };
+        assert_eq!(
+            call(&mut bridge, &order("arrival"))["result"],
+            json!([1, 0])
+        );
+        assert_eq!(
+            call(&mut bridge, &order("recentActivity"))["result"],
+            json!([0, 1])
+        );
+        let answer = call(&mut bridge, &order("blocks"));
+        assert_eq!(
+            answer["changed"],
+            json!([]),
+            "ordering moves no row of the engine"
+        );
+        assert!(bridge.engine().snapshots().is_empty());
+    }
+
+    /// The order remembers when each session joined its group, so the object keeps it between
+    /// commands: a session that speaks again without changing its block keeps its place, where
+    /// a fresh order would lift it by its newer word.
+    #[test]
+    fn an_order_remembers_who_joined_a_group_first() {
+        let (first, second) = two_rows();
+        let order = |first: &Value| {
+            json!({ "op": "order", "sessions": [first, second], "mode": "blocks",
+                "blocks": ["active", "inactive", "broken", "closed"], "now": 800_000_400.0 })
+        };
+        let mut bridge = EngineBridge::new();
+        assert_eq!(call(&mut bridge, &order(&first))["result"], json!([1, 0]));
+        let mut spoke_again = first.clone();
+        spoke_again["lastObservedAt"] = json!(800_000_300.0);
+        assert_eq!(
+            call(&mut bridge, &order(&spoke_again))["result"],
+            json!([1, 0]),
+            "still in the block it joined first"
+        );
+        assert_eq!(
+            call(&mut EngineBridge::new(), &order(&spoke_again))["result"],
+            json!([0, 1]),
+            "a fresh order places it by its newer word"
+        );
+    }
+
+    #[test]
+    fn an_order_in_a_mode_it_does_not_know_answers_nothing() {
+        let (first, _) = two_rows();
+        let mut bridge = EngineBridge::new();
+        let order = json!({ "op": "order", "sessions": [first], "mode": "sideways",
+            "blocks": [], "now": 800_000_200.0 });
+        assert!(bridge.call(order.to_string().as_bytes()).is_none());
+    }
+
+    #[test]
+    fn two_rows_with_one_identifier_keep_two_places() {
+        let (first, _) = two_rows();
+        let mut bridge = EngineBridge::new();
+        let order = json!({ "op": "order", "sessions": [first, first], "mode": "arrival",
+            "blocks": [], "now": 800_000_200.0 });
+        assert_eq!(call(&mut bridge, &order)["result"], json!([0, 1]));
+    }
+
+    #[test]
+    fn a_query_names_the_block_a_session_is_in() {
+        let (first, _) = two_rows();
+        assert_eq!(
+            ask(&json!({ "op": "block", "session": first, "now": 800_000_001.0 })),
+            "active"
+        );
+    }
+
+    #[test]
+    fn a_query_holds_the_places_a_shown_list_gave() {
+        let (first, second) = two_rows();
+        let held = ask(
+            &json!({ "op": "holdingPlaces", "shownIDs": ["claude:s2", "claude:s1"],
+            "ordered": [first, second] }),
+        );
+        assert_eq!(held, json!([1, 0]));
+        assert!(super::query(b"{\"op\": \"sideways\"}").is_none());
     }
 
     #[test]

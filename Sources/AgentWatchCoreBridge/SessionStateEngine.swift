@@ -163,8 +163,9 @@ public struct SessionStateEngine {
 // MARK: - The engine across the boundary
 
 /// The Rust engine and the copy of its rows. A class so that it is released once, with the
-/// engine that holds it.
-private final class Engine {
+/// engine that holds it. Each `SessionOrdering` holds one of its own, whose Rust object keeps the
+/// order's memory beside an engine it never uses.
+final class Engine {
     private let handle: OpaquePointer?
     private(set) var snapshots: [String: SessionSnapshot] = [:]
     private(set) var usageLimits: [AgentSource: AgentUsageLimits] = [:]
@@ -226,16 +227,7 @@ private final class Engine {
         let status = message.withUnsafeBytes { raw in
             aw_engine_call(handle, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, &out)
         }
-        switch status {
-        case AW_OK:
-            defer { aw_bytes_free(out) }
-            guard let pointer = out.ptr else { return Data() }
-            return Data(bytes: pointer, count: out.len)
-        case AW_NOT_A_REQUEST: throw .notARequest
-        case AW_PANIC: throw .panicked
-        case AW_BAD_ARGUMENT: throw .badArgument
-        default: throw .unknown(status)
-        }
+        return try RustCore.bytes(status, out)
     }
 }
 
