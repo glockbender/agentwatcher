@@ -3,6 +3,23 @@
 What changed in each release of Agent Watch, for the person updating it. An installed copy shows
 the versions newer than itself in its update window.
 
+## [0.7.0] - 2026-12-08
+
+### Added
+
+- **Settings → Git Protection** lets you edit the **Default** and **Protected branches** rules for all repositories, after a confirmation.
+- `Reset Beacon` in the waiting chats list turns off the beacon for Codex questions you have already seen. A regular message in that chat does the same.
+
+### Changed
+
+- The beacon ring and the medium widget open **Recent** in **Projects & Recent** with the **Waiting for you** filter, which lists every waiting chat.
+
+### Fixed
+
+- Git Protection refuses a push whose folder is set by a variable or a command, such as `D=<repo>; cd $D && git push`.
+- Git Protection recognizes Git spelled in any case, such as `GIT push -f`, and `head` as the current branch.
+- Cleaning build caches no longer fails on the whole Mac while a program holds a revoked terminal or device.
+
 ## [0.6.0] - 2026-11-28
 
 ### Added
