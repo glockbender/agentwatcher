@@ -664,9 +664,6 @@ fn only_a_label_shaped_value_is_kept() {
 
 // MARK: - Not held by a Swift case
 
-/// The cap counts what a person sees as one character, as the Swift app's `String` does: a
-/// composed emoji, a flag and a letter with a separate accent are each one, and a cut never
-/// falls inside one. So a title from a hook and the same title from a transcript agree.
 /// `Fixtures/Wire/cuts.jsonl`: text cut at a character made of several code points, as the
 /// Swift side cuts it.
 #[test]
@@ -690,6 +687,9 @@ fn every_cut_in_the_fixture_keeps_whole_characters() {
     }
 }
 
+/// The cap counts what a person sees as one character, as the Swift app's `String` does: a
+/// composed emoji, a flag and a letter with a separate accent are each one, and a cut never
+/// falls inside one. So a title from a hook and the same title from a transcript agree.
 #[test]
 fn the_cap_counts_what_a_person_sees_as_one_character() {
     let family = "👨‍👩‍👧";
