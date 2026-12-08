@@ -12,7 +12,10 @@ import Foundation
 /// A call that fails — the core panicked, or a value did not cross — changes nothing on the
 /// Rust side and answers as if the row were not there, so monitoring stays fail-open; the
 /// debug build stops on it, because it means the two sides disagree about a form.
-public struct SessionStateEngine: Sendable {
+///
+/// Not `Sendable`, unlike the Swift engine it replaces: a copy of this value drives the same
+/// engine as the original, so two copies on two threads would call it at once.
+public struct SessionStateEngine {
     public var snapshots: [String: SessionSnapshot] { engine.snapshots }
     public var usageLimitsBySource: [AgentSource: AgentUsageLimits] { engine.usageLimits }
     private var engine = Engine()
@@ -161,10 +164,7 @@ public struct SessionStateEngine: Sendable {
 
 /// The Rust engine and the copy of its rows. A class so that it is released once, with the
 /// engine that holds it.
-///
-/// `@unchecked Sendable`: the Rust engine takes one call at a time, and its one holder in the
-/// app, `SessionSupervisor`, runs on the main actor; a test holds its own.
-private final class Engine: @unchecked Sendable {
+private final class Engine {
     private let handle: OpaquePointer?
     private(set) var snapshots: [String: SessionSnapshot] = [:]
     private(set) var usageLimits: [AgentSource: AgentUsageLimits] = [:]
@@ -199,7 +199,7 @@ private final class Engine: @unchecked Sendable {
             answer = try JSONDecoder().decode(Answer<Result>.self, from: bytes)
         } catch {
             // The engine took the command but its answer did not cross, so the copy may be
-            // behind it: read every row again.
+            // behind it: read every row and every agent's limits again.
             resynchronize()
             throw error
         }
@@ -214,9 +214,10 @@ private final class Engine: @unchecked Sendable {
     private func resynchronize() {
         guard
             let bytes = try? send(JSONEncoder().encode(Op(op: "snapshots"))),
-            let answer = try? JSONDecoder().decode(Answer<[SessionSnapshot]>.self, from: bytes)
+            let answer = try? JSONDecoder().decode(Answer<Everything>.self, from: bytes)
         else { return }
-        snapshots = Dictionary(answer.result.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        snapshots = Dictionary(answer.result.rows.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        usageLimits = Dictionary(answer.result.usageLimits.map { ($0.source, $0) }, uniquingKeysWith: { $1 })
     }
 
     private func send(_ message: Data) throws(RustCore.Failure) -> Data {
@@ -244,6 +245,12 @@ private struct Answer<Result: Decodable>: Decodable {
     let changed: [SessionSnapshot]
     let removed: [String]
     let usageLimits: [AgentUsageLimits]?
+}
+
+/// What `snapshots` answers: the whole state the copy holds.
+private struct Everything: Decodable {
+    let rows: [SessionSnapshot]
+    let usageLimits: [AgentUsageLimits]
 }
 
 /// The result of a command that has none: JSON's `null`.

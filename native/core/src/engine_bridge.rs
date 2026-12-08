@@ -29,6 +29,7 @@ use crate::memory_files::{
 };
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
 use crate::session::{ActivityKind, SessionSnapshot};
+use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
@@ -182,7 +183,8 @@ enum Command {
     },
     #[serde(rename = "removeExpiredClosedSessions")]
     RemoveExpiredClosedSessions { now: f64, retention: f64 },
-    /// Nothing changes: every row comes back as the result, for an app that lost its copy.
+    /// Nothing changes: every row and every agent's limits come back as the result, for an app
+    /// that lost its copy.
     #[serde(rename = "snapshots")]
     Snapshots,
 }
@@ -214,7 +216,7 @@ impl Command {
             Self::ApplyStatus { id, status } => row(engine.apply_status(status.status()?, &id)),
             Self::ApplyFact { id, fact } => row(engine.apply_fact(&fact.fact()?, &id)),
             Self::ResetCodexQuestionBeacon { id, at } => {
-                row(engine.reset_codex_question_beacon(&id, moment_at(at)?))
+                row(engine.reset_codex_question_beacon(&id, moment(at)?))
             }
             Self::ApplySignals { id, signals } => {
                 row(engine.apply_signals(&signals.signals(), &id))
@@ -222,13 +224,11 @@ impl Command {
             Self::ApplyDescription { id, description } => {
                 row(engine.apply_description(&description, &id))
             }
-            Self::MarkObserved { id, at } => row(engine.mark_observed(moment_at(at)?, &id)),
+            Self::MarkObserved { id, at } => row(engine.mark_observed(moment(at)?, &id)),
             Self::SetMonitoringFault { id, fault } => {
                 row(engine.set_monitoring_fault(fault.map(Into::into), &id))
             }
-            Self::MarkSessionClosed { id, at } => {
-                row(engine.mark_session_closed(&id, moment_at(at)?))
-            }
+            Self::MarkSessionClosed { id, at } => row(engine.mark_session_closed(&id, moment(at)?)),
             Self::Restore { sessions } => {
                 let sessions = sessions
                     .into_iter()
@@ -262,24 +262,34 @@ impl Command {
                 process_change(&engine.reconcile_discovered_processes(&processes))
             }
             Self::MarkDesktopSessionsClosed { source, at } => {
-                rows(engine.mark_desktop_sessions_closed(source, moment_at(at)?))
+                rows(engine.mark_desktop_sessions_closed(source, moment(at)?))
             }
             Self::MarkUnwatchedSessionsDisconnected {
                 now,
                 after,
                 watched_session_ids,
             } => rows(engine.mark_unwatched_sessions_disconnected(
-                moment_at(now)?,
+                moment(now)?,
                 Duration::try_from_secs_f64(after).ok()?,
                 &watched_session_ids,
             )),
             Self::RemoveExpiredClosedSessions { now, retention } => {
                 Some(json!(engine.remove_expired_closed_sessions(
-                    moment_at(now)?,
+                    moment(now)?,
                     Duration::try_from_secs_f64(retention).ok()?
                 )))
             }
-            Self::Snapshots => rows(engine.snapshots().values().cloned().collect()),
+            Self::Snapshots => {
+                let limits = AgentSource::ALL
+                    .iter()
+                    .filter_map(|source| engine.usage_limits(*source))
+                    .map(Limits::of)
+                    .collect::<Option<Vec<_>>>()?;
+                Some(json!({
+                    "rows": rows(engine.snapshots().values().cloned().collect())?,
+                    "usageLimits": serde_json::to_value(limits).ok()?,
+                }))
+            }
         }
     }
 }
@@ -390,7 +400,7 @@ impl Event {
             session_id: self.session_id,
             description: self.description,
             activity_id: self.activity_id,
-            observed_at: moment_at(self.observed_at)?,
+            observed_at: moment(self.observed_at)?,
             kind: EventKind::named(&self.kind)?,
             mode: self.mode.map(Into::into),
             activity_kind: match self.activity_kind {
@@ -442,7 +452,7 @@ impl Window {
     fn window(self) -> Option<UsageWindow> {
         Some(UsageWindow {
             used_percentage: self.used_percentage,
-            resets_at: optional(self.resets_at, moment_at).ok()?,
+            resets_at: optional(self.resets_at, moment).ok()?,
         })
     }
 }
@@ -462,7 +472,7 @@ impl Limits {
             source: self.source,
             five_hour: optional(self.five_hour, Window::window).ok()?,
             seven_day: optional(self.seven_day, Window::window).ok()?,
-            observed_at: moment_at(self.observed_at)?,
+            observed_at: moment(self.observed_at)?,
         })
     }
 }
@@ -486,7 +496,7 @@ impl Status {
         };
         Some(ClaudeSessionStatus {
             state,
-            updated_at: moment_at(self.updated_at)?,
+            updated_at: moment(self.updated_at)?,
         })
     }
 }
@@ -542,15 +552,15 @@ impl Fact {
         Some(match self {
             Self::CallReturned { activity_id, at } => TranscriptFact::CallReturned {
                 activity_id,
-                at: moment_at(at)?,
+                at: moment(at)?,
             },
             Self::CallFailed { activity_id, at } => TranscriptFact::CallFailed {
                 activity_id,
-                at: moment_at(at)?,
+                at: moment(at)?,
             },
             Self::WorkEnded { activity_id, at } => TranscriptFact::WorkEnded {
                 activity_id,
-                at: moment_at(at)?,
+                at: moment(at)?,
             },
             Self::CallStarted {
                 activity_id,
@@ -559,22 +569,22 @@ impl Fact {
             } => TranscriptFact::CallStarted {
                 activity_id,
                 kind: kind.into(),
-                at: moment_at(at)?,
+                at: moment(at)?,
             },
             Self::CodexQuestionAsked { activity_id, at } => TranscriptFact::CodexQuestionAsked {
                 activity_id,
-                at: moment_at(at)?,
+                at: moment(at)?,
             },
             Self::CodexQuestionAnswered { activity_id, at } => {
                 TranscriptFact::CodexQuestionAnswered {
                     activity_id,
-                    at: moment_at(at)?,
+                    at: moment(at)?,
                 }
             }
             Self::CodexTextSubmitted { at } => {
-                TranscriptFact::CodexTextSubmitted { at: moment_at(at)? }
+                TranscriptFact::CodexTextSubmitted { at: moment(at)? }
             }
-            Self::TurnInterrupted { at } => TranscriptFact::TurnInterrupted { at: moment_at(at)? },
+            Self::TurnInterrupted { at } => TranscriptFact::TurnInterrupted { at: moment(at)? },
         })
     }
 }
@@ -663,14 +673,31 @@ impl Evidence {
                 .map(|proof| {
                     Some(DialogEvidence {
                         dialog: proof.dialog.dialog(),
-                        call_ended_at: optional(proof.call_ended_at, moment_at).ok()?,
+                        call_ended_at: optional(proof.call_ended_at, moment).ok()?,
                     })
                 })
                 .collect::<Option<_>>()?,
-            newest_interruption_at: optional(self.newest_interruption_at, moment_at).ok()?,
+            newest_interruption_at: optional(self.newest_interruption_at, moment).ok()?,
             open_codex_questions: self.open_codex_questions,
         })
     }
+}
+
+/// The moment a number of seconds since 2001 names. A moment past either end of what `Moment`
+/// holds — about the years 1678 and 2262 — is taken as that end, as `Moment::from_unix_seconds`
+/// takes one: a reset time a transcript puts in the year 9999 must not refuse the whole command.
+fn moment(seconds: f64) -> Option<Moment> {
+    /// The ends in whole seconds, so that the moment crosses back to Swift as a number too.
+    const LAST: i64 = i64::MAX / 1_000_000_000;
+    const FIRST: i64 = i64::MIN / 1_000_000_000;
+    if !seconds.is_finite() {
+        return None;
+    }
+    moment_at(seconds).or(Some(Moment::from_unix_seconds(if seconds < 0.0 {
+        FIRST
+    } else {
+        LAST
+    })))
 }
 
 /// `convert` applied to a value that may be absent: `Unconverted` when the value is there and does
@@ -690,7 +717,7 @@ struct Unconverted;
 
 /// Kept for the tests: a moment as the bridge writes it.
 #[cfg(test)]
-fn seconds(moment: crate::time::Moment) -> f64 {
+fn seconds(moment: Moment) -> f64 {
     file_seconds(moment).unwrap()
 }
 
@@ -787,9 +814,41 @@ mod tests {
     }
 
     #[test]
+    fn a_moment_past_the_range_is_taken_as_its_end() {
+        let last = moment(1.0e12).unwrap();
+        assert_eq!(
+            moment(-1.0e12).map(Moment::unix_nanoseconds),
+            Some(-last.unix_nanoseconds())
+        );
+        assert_eq!(moment(f64::NAN), None);
+        let mut bridge = EngineBridge::new();
+        let far = json!({ "op": "mergeUsageLimits", "limits": {
+            "source": "codex", "fiveHour": { "usedPercentage": 1.0, "resetsAt": 1.0e10 },
+            "sevenDay": { "usedPercentage": 2.0 }, "observedAt": 800_000_000.0,
+        }});
+        let answer = call(&mut bridge, &far);
+        assert_eq!(answer["result"], true);
+        assert_eq!(
+            answer["usageLimits"][0]["fiveHour"]["resetsAt"],
+            seconds(last)
+        );
+        assert_eq!(answer["usageLimits"][0]["sevenDay"]["usedPercentage"], 2.0);
+    }
+
+    #[test]
+    fn every_row_and_the_limits_come_back_for_an_app_that_lost_its_copy() {
+        let mut bridge = EngineBridge::new();
+        call(&mut bridge, &start("s1", 800_000_000.0));
+        let answer = call(&mut bridge, &json!({ "op": "snapshots" }));
+        assert_eq!(answer["result"]["rows"][0]["id"], "claude:s1");
+        assert_eq!(answer["result"]["usageLimits"], json!([]));
+        assert_eq!(answer["changed"], json!([]));
+    }
+
+    #[test]
     fn a_moment_crosses_back_as_the_same_number() {
         for at in [800_000_000.123_456_7, 1.0e-3, 812_345_678.999_999_9] {
-            assert_eq!(seconds(moment_at(at).unwrap()).to_bits(), at.to_bits());
+            assert_eq!(seconds(moment(at).unwrap()).to_bits(), at.to_bits());
         }
     }
 }
