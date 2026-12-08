@@ -26,15 +26,6 @@ pub fn repository_key(path: &str) -> String {
     path.to_owned()
 }
 
-/// Whether the hook can read the commands agents run on this system.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the Windows half answers with an error"
-)]
-pub fn hook_reads_commands() -> Result<(), String> {
-    Ok(())
-}
-
 /// The process that asked for this command, and whether it still listens.
 pub struct Caller {
     parent: Pid,

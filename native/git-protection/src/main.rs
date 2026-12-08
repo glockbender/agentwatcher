@@ -12,8 +12,43 @@ mod push;
 mod system;
 mod window;
 
+/// The most a request on standard input may hold, and how long the caller has to write it.
+const MAX_REQUEST_BYTES: u64 = 1024 * 1024;
+const REQUEST_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The request `push -` reads from standard input: a PowerShell 5.1 argument loses its `"`, a
+/// pipe keeps them (docs/windows-plan.md, step 1.7). PowerShell writes a byte order mark ahead of
+/// UTF-8, sometimes two (measured on Claude Code 2.1.335 and Codex 0.174.0-alpha.17, Windows
+/// 10.0.22621), and a line end after it; both are passed over.
+fn request_from_input() -> Result<String, String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = std::io::Read::read_to_end(
+            &mut std::io::Read::take(std::io::stdin(), MAX_REQUEST_BYTES + 1),
+            &mut bytes,
+        );
+        let _ = sender.send(read.map(|_| bytes));
+    });
+    let bytes = match receiver.recv_timeout(REQUEST_WAIT) {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(_)) => return Err("The push request could not be read.".into()),
+        Err(_) => return Err("No push request arrived on standard input.".into()),
+    };
+    if bytes.len() as u64 > MAX_REQUEST_BYTES {
+        return Err("The push request is too large.".into());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "The push request is not UTF-8 text.")?;
+    Ok(text.trim_start_matches('\u{feff}').to_owned())
+}
+
 fn push_once(request: &str) -> Result<(), String> {
-    let args: domain::Arguments = serde_json::from_str(request)
+    let request = if request == "-" {
+        request_from_input()?
+    } else {
+        request.to_owned()
+    };
+    let args: domain::Arguments = serde_json::from_str(&request)
         .map_err(|_| "Expected one JSON object containing valid push arguments.")?;
     let cancel = process::Cancellation::for_command()?;
     let result = push::execute(&args, &cancel, true, |form, deadline| {
@@ -47,7 +82,7 @@ fn main() {
         [flag, request] if flag == "--confirmation-window" => {
             window::show(request).map(|answer| println!("{answer}"))
         }
-        _ => Err("Usage: agent-watch-git push <JSON object> | --version".into()),
+        _ => Err("Usage: agent-watch-git push <JSON object> | push - | --version".into()),
     };
     if let Err(message) = result {
         eprintln!("{message}");

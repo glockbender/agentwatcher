@@ -127,13 +127,6 @@ pub fn account_data_folder() -> Option<std::path::PathBuf> {
     path.filter(|path| path.is_absolute())
 }
 
-/// Whether the hook can read the commands agents run on this system. Not on Windows yet: the
-/// commands are read (step 1.4 of `docs/windows-plan.md`), but the refusal's advice is not yet
-/// written for the agents' shells, and what the clients send is not yet taken from them (1.7).
-pub fn hook_reads_commands() -> Result<(), String> {
-    Err("Git protection does not read Windows commands yet; run the push from a terminal.".into())
-}
-
 /// Set by the console handler: Ctrl+C, Ctrl+Break, the console closing, logoff or shutdown.
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 /// How many such events came, for the test server; events close together count as one.

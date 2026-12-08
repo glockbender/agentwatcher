@@ -259,7 +259,7 @@ pub fn quote(text: &str) -> String {
 /// takes the typographic quotes `‘ ’ ‚ ‛` for `'` as well, so they are doubled too. A word stays
 /// bare only when PowerShell passes it on unchanged: no `,` `;` `@` `$` braces or backtick, and no
 /// dash before anything but letters — Windows PowerShell splits `-a.b` at the dot.
-fn quote_powershell(text: &str) -> String {
+pub fn quote_powershell(text: &str) -> String {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b"_./\\:=".contains(&b);
     let bare = match text.as_bytes() {
         [] => false,

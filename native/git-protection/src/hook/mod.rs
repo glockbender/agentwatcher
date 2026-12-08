@@ -7,7 +7,6 @@ mod shell;
 
 use crate::levels::BranchTypes;
 use crate::process::{Cancellation, EXPIRED};
-use crate::system;
 use serde_json::{Value, json};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
@@ -121,12 +120,39 @@ fn inspect(
     }
     if !verdict.risks.is_empty() {
         reasons.push(format!(
-            "{}. For one intended reference call {} push '<JSON object>' {GUIDANCE}",
+            "{}. For one intended reference {}",
             verdict.risks.join("; "),
-            crate::domain::quote(&binary.to_string_lossy())
+            call(binary, &readings, cfg!(windows))
         ));
     }
     Ok((!reasons.is_empty()).then(|| reasons.join(" ")))
+}
+
+/// How the refusal tells the agent to call the executor, in the language its command runs in.
+/// Windows PowerShell 5.1 drops the `"` of a JSON argument, so there the request goes through a
+/// pipe, which keeps them, with UTF-8 chosen for it: PowerShell 5.1 pipes ASCII by default and
+/// turns every other character into `?` (measured on Codex 0.174.0-alpha.17, Windows
+/// 10.0.22621). Claude Code's Bash tool on Windows turns `\\` into `\` before Git Bash reads the
+/// command (measured on Claude Code 2.1.335), so there paths are written with `/`. Every form
+/// is one both readings of the hook let through (the tests below).
+fn call(binary: &Path, readings: &[Shells], windows: bool) -> String {
+    let path = binary.to_string_lossy();
+    if readings.contains(&Shells::PowerShell) {
+        format!(
+            "run $OutputEncoding = [Text.Encoding]::UTF8; '<JSON object>' | & {} push - (inside the quotes write each ' as '') {GUIDANCE}",
+            crate::domain::quote_powershell(&path)
+        )
+    } else if windows {
+        format!(
+            "call {} push '<JSON object>' {GUIDANCE} Write Windows paths in the JSON with / instead of \\.",
+            crate::domain::quote(&path.replace('\\', "/"))
+        )
+    } else {
+        format!(
+            "call {} push '<JSON object>' {GUIDANCE}",
+            crate::domain::quote(&path)
+        )
+    }
 }
 
 enum Input {
@@ -193,9 +219,6 @@ fn read_event(cancel: &Cancellation, deadline: Instant) -> Result<Value, String>
 }
 
 fn inspect_event(host: Option<&str>) -> Result<Option<String>, String> {
-    // Before the settings: a switched-off table must not let a command through where the
-    // commands cannot be read.
-    system::hook_reads_commands()?;
     let deadline = Instant::now() + Duration::from_secs(6);
     let rules = BranchTypes::load();
     if !rules.enabled() {
@@ -210,7 +233,6 @@ fn inspect_event(host: Option<&str>) -> Result<Option<String>, String> {
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     if args == ["--check"] {
-        system::hook_reads_commands()?;
         return writeln!(std::io::stdout().lock(), "agent-watch-git-hook-ok")
             .map_err(|_| "The hook output is unavailable.".into());
     }
@@ -233,4 +255,123 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         ).map_err(|_| "The hook output is unavailable.")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the hook makes of `command` in one reading: whether it would refuse it.
+    fn refused(command: &str, shell: &Shells) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let cwd = std::env::current_dir().unwrap();
+        let verdict = read(command, shell, deadline).and_then(|parsed| {
+            policy::check(
+                parsed,
+                policy::literal(command),
+                &cwd,
+                Path::new("/home/me"),
+                &BranchTypes::default(),
+                &Cancellation::new(),
+                deadline,
+            )
+        });
+        verdict.map_or(true, |v| !v.risks.is_empty() || !v.forbidden.is_empty())
+    }
+
+    /// The command a refusal advises, with `request` in place of the JSON object.
+    fn advised(advice: &str, request: &str) -> String {
+        let rest = advice
+            .strip_prefix("run ")
+            .or_else(|| advice.strip_prefix("call "))
+            .unwrap();
+        let end = rest
+            .find(" (inside the quotes")
+            .or_else(|| rest.find(" with repository"))
+            .unwrap();
+        rest[..end].replace("'<JSON object>'", &format!("'{request}'"))
+    }
+
+    /// Every form a refusal advises runs the executor in each reading it is advised for, with
+    /// shell syntax inside the request, and the same form followed by a push is refused: the
+    /// advice is no way round the hook.
+    #[test]
+    fn every_advised_call_passes_its_readings_and_a_push_after_it_does_not() {
+        let paths = [
+            r"C:\Program Files\Agent Watch\agent-watch-git.exe",
+            r"C:\Users\O'Neil\AppData\Local\AgentWatch\agent-watch-git.exe",
+            "/Applications/Agent Watch.app/Contents/Helpers/agent-watch-git",
+        ];
+        let sets = [
+            vec![Shells::Posix],
+            vec![Shells::PowerShell],
+            vec![Shells::Posix, Shells::PowerShell],
+        ];
+        for path in paths {
+            for readings in &sets {
+                for windows in [false, true] {
+                    let advice = call(Path::new(path), readings, windows);
+                    let powershell = readings.contains(&Shells::PowerShell);
+                    // A quote is doubled inside PowerShell's quotes, as the advice says.
+                    let reason = if powershell {
+                        "it''s $(whoami) `x`; | git push -f origin main"
+                    } else {
+                        "it is $(whoami) `x`; | git push -f origin main"
+                    };
+                    let request = format!(
+                        r#"{{"repository":"C:/work/repo","destination":"refs/heads/main","reason":"{reason}"}}"#
+                    );
+                    let command = advised(&advice, &request);
+                    for shell in readings {
+                        assert!(!refused(&command, shell), "{shell:?}: {command}");
+                        let after = format!("{command}; git push -f origin main");
+                        assert!(refused(&after, shell), "{shell:?}: {after}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The same pipe with Git in the executor's place is refused in both readings.
+    #[test]
+    fn the_advised_pipe_into_git_is_refused() {
+        let command = "$OutputEncoding = [Text.Encoding]::UTF8; '{}' | & git push -f origin main";
+        for shell in [Shells::Posix, Shells::PowerShell] {
+            assert!(refused(command, &shell), "{shell:?}");
+        }
+    }
+
+    /// Off Windows a POSIX shell gets the advice it always had; on Windows its paths use `/`,
+    /// and PowerShell gets the pipe.
+    #[test]
+    fn the_advice_follows_the_language_the_command_runs_in() {
+        assert_eq!(
+            call(Path::new("/x/agent-watch-git"), &[Shells::Posix], false),
+            format!("call /x/agent-watch-git push '<JSON object>' {GUIDANCE}")
+        );
+        let windows = call(
+            Path::new(r"C:\Agent Watch\agent-watch-git.exe"),
+            &[Shells::Posix],
+            true,
+        );
+        assert!(
+            windows.starts_with("call 'C:/Agent Watch/agent-watch-git.exe' push '<JSON object>' "),
+            "{windows}"
+        );
+        assert!(
+            !windows.contains('\\') || windows.ends_with("instead of \\."),
+            "{windows}"
+        );
+        let piped = call(
+            Path::new(r"C:\Agent Watch\agent-watch-git.exe"),
+            &[Shells::Posix, Shells::PowerShell],
+            true,
+        );
+        assert!(
+            piped.starts_with(
+                "run $OutputEncoding = [Text.Encoding]::UTF8; '<JSON object>' | & 'C:\\Agent Watch\\agent-watch-git.exe' push - "
+            ),
+            "{piped}"
+        );
+    }
 }

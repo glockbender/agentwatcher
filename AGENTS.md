@@ -131,8 +131,9 @@ submodules in `src/system/windows/` are the one place of the package allowed `un
 The confirmation window of Windows is `windows/dialog.rs`: it takes only input from a device
 (ADR-0035), so no test can press it; a person checks it by hand. A setting in the rules file opens it to
 program input (ADR-0037); the `#[ignore]`d cases `a_program_press_…` and
-`program_input_from_the_rules_file_…` in `tests/cli.rs` press it from a program. The hook reads `git.exe`, PowerShell and `cmd`, but
-refuses every command there and `--check` fails until step 1.7 settles what the clients send. Its tests
+`program_input_from_the_rules_file_…` in `tests/cli.rs` press it from a program. The hook reads `git.exe`, PowerShell and `cmd`;
+its refusal advises the executor call in the language the command runs in, a pipe into `push -`
+for PowerShell (ADR-0033). Its tests
 start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
 program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
 invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Unix only. The case
