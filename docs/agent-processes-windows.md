@@ -58,5 +58,6 @@
 
 ## Что не замерено
 
-- Хук в Codex Desktop и в Claude Code, запущенном в терминале без `-p`.
+- Хук в Codex Desktop и в Claude Code, запущенном в терминале без `-p`. От первого зависит, верно
+  ли отправитель на Rust называет вид клиента и процесс агента Codex Desktop.
 - Установка Claude Code в `%USERPROFILE%\.local\bin`.

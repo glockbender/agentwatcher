@@ -188,6 +188,11 @@ impl System {
         headless_run: bool,
         facts: &mut SessionFacts,
     ) {
+        // The transcript says it, whatever the processes say: a system that answers nothing
+        // about them still sends the kind.
+        if headless_run {
+            facts.client_kind = Some(SessionClientKind::Headless);
+        }
         let ancestors = (self.processes.ancestors)();
         if ancestors.is_empty() {
             return;
@@ -207,7 +212,6 @@ impl System {
         let rules = process_rules(source, &live_record, self.processes.spelling);
         if headless_run {
             facts.agent_process_id = rules.headless_run_process_id(&ancestors);
-            facts.client_kind = Some(SessionClientKind::Headless);
         } else {
             facts.agent_process_id = rules.agent_process_id(&ancestors);
             facts.client_kind = rules.client_kind(&ancestors, &arguments);
@@ -581,6 +585,18 @@ mod tests {
             machine.facts(AgentSource::Codex, &payload("namer", None)),
             None
         );
+
+        // A system that says nothing about processes, as the Unix half of the lookup does yet:
+        // the transcript alone still makes the run headless.
+        let unasked = System::new(Some(home.clone()), |_| None);
+        let exec = unasked
+            .facts(
+                AgentSource::Codex,
+                &payload("exec-run", Some(transcript("exec-run", "exec"))),
+            )
+            .unwrap();
+        assert_eq!(exec.client_kind, Some(SessionClientKind::Headless));
+        assert_eq!(exec.agent_process_id, None);
     }
 
     /// Codex's index follows `CODEX_HOME` whenever it is set, and is in the default folder

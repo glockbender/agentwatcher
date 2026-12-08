@@ -161,7 +161,7 @@ pub fn codex_thread_starter(
 }
 
 /// The working directory's own name; the path that leads to it never leaves the hook process.
-/// The root, and an empty path, have none.
+/// The root `/`, and an empty path, have none; a Windows drive's root is named by its drive.
 pub fn project_name(path: &str, spelling: PathSpelling) -> Option<String> {
     let separates =
         |character: char| character == '/' || (spelling.backslash_separates && character == '\\');

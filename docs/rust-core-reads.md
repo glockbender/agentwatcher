@@ -340,8 +340,8 @@ Codex в покое, порог крестика ровно, сроки и ра�
 | `testCatchingUpIsDeclinedWhileReadingIsTurnedOff` | здесь, `transcript_watcher` |
 | `testACatchUpDeclinedWhileAnotherReadRunsIsAskedAgainWhenItEnds` | здесь, `transcript_watcher` |
 | `testCatchingUpLeavesTheReaderAtTheEndOfTheFile` | здесь, `transcript_watcher` |
-| `testCatchingUpTakesTheSessionsCurrentNameFromTheEndOfTheFile` | шаг 4: описание сессии по хвосту (`SessionDescriptionResolver`) |
-| `testCatchingUpTakesTheBranchTheSessionIsOnNow` | шаг 4: описание сессии по хвосту (`SessionDescriptionResolver`) |
+| `testCatchingUpTakesTheSessionsCurrentNameFromTheEndOfTheFile` | шаг 4: правило — в ядре, `session_description`; его вызова при догоне нет |
+| `testCatchingUpTakesTheBranchTheSessionIsOnNow` | шаг 4: правило — в ядре, `session_description`; его вызова при догоне нет |
 | `testAnOrdinaryPollDoesNotReadTheTailForADescription` | здесь, `transcript_watcher` |
 | `testCatchingUpTakesACodexThreadsNameFromTheIndexBesideIt` | шаг 4: имя потока Codex (`CodexThreadIndex`) |
 | `testCatchingUpTakesTheNameFromTheIndexOfTheFolderTheThreadLivesIn` | шаг 4: имя потока Codex (`CodexThreadIndex`) |
@@ -362,7 +362,8 @@ Swift ловят 13 из 25: не замечают строк без памят�
 ## Что осталось
 
 - Таймеры, потоки и файлы всех частей этого документа — оболочки, шаг 5.2. Описание сессии по
-  хвосту файла и имя потока Codex для догона — шаг 4.
+  хвосту файла ядро читает (`session_description`), но догон его не зовёт; это и имя потока Codex
+  для догона — шаг 4.
 - На Mac: случай Swift о тике во время чтения смотрит на `isPolling`; усилить его до таймера,
   заведённого концом чтения, как здесь.
 - Слова для Windows пишутся вместе с оболочкой и показываются владельцу на её картинках (шаги
