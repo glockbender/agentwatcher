@@ -217,6 +217,7 @@ pub(super) fn read_into(
                             scope,
                             words: vec!["cd".into(), (*path).clone()],
                             exact: true,
+                            drive_paths: false,
                         });
                     }
                     _ => parsed.unclear("a folder change the hook cannot follow"),

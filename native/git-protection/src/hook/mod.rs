@@ -48,12 +48,19 @@ fn readings(shells: Shells) -> Vec<Shells> {
     }
 }
 
-fn read(command: &str, shell: &Shells, deadline: Instant) -> Result<shell::Parsed, String> {
+/// `command` in one reading. On Windows the POSIX reading is Git Bash's, which finds `/c/x` at
+/// `C:/x`.
+fn read(
+    command: &str,
+    shell: &Shells,
+    windows: bool,
+    deadline: Instant,
+) -> Result<shell::Parsed, String> {
     let mut parsed = shell::Parsed::new(command);
     if *shell == Shells::PowerShell {
         powershell::read_into(command, &mut parsed, 0, 0, true, deadline)?;
     } else {
-        shell::read_into(command, &mut parsed, 0, 0, true, deadline)?;
+        shell::read_into(command, &mut parsed, 0, 0, true, windows, deadline)?;
     }
     Ok(parsed)
 }
@@ -100,7 +107,7 @@ fn inspect(
     let readings = readings(shells(payload, host, cfg!(windows)));
     let mut verdict = policy::Verdict::default();
     for shell in &readings {
-        let parsed = read(command, shell, deadline)?;
+        let parsed = read(command, shell, cfg!(windows), deadline)?;
         verdict.merge(policy::check(
             parsed,
             policy::literal(command),
@@ -265,7 +272,7 @@ mod tests {
     fn refused(command: &str, shell: &Shells) -> bool {
         let deadline = Instant::now() + Duration::from_secs(5);
         let cwd = std::env::current_dir().unwrap();
-        let verdict = read(command, shell, deadline).and_then(|parsed| {
+        let verdict = read(command, shell, cfg!(windows), deadline).and_then(|parsed| {
             policy::check(
                 parsed,
                 policy::literal(command),
@@ -373,5 +380,51 @@ mod tests {
             ),
             "{piped}"
         );
+    }
+
+    /// Only the POSIX reading on Windows, and what it reads inside its own text, takes `/c/x`
+    /// for a drive; a command PowerShell or `cmd` reads or starts never does.
+    #[test]
+    fn only_git_bash_text_names_drives() {
+        let marks = |command: &str, shell: Shells, windows: bool| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let parsed = read(command, &shell, windows, deadline).unwrap();
+            assert!(!parsed.commands.is_empty(), "{command}");
+            parsed
+                .commands
+                .iter()
+                .map(|c| c.drive_paths)
+                .collect::<Vec<_>>()
+        };
+        let all = |command: &str, shell: Shells, windows: bool, expected: bool| {
+            let found = marks(command, shell, windows);
+            assert!(found.iter().all(|m| *m == expected), "{command}: {found:?}");
+        };
+        let posix = [
+            "cd /c/x && git push",
+            "pushd /c/x; git push",
+            "git -C /c/x push",
+            "bash -c 'cd /c/x && git push'",
+            "echo $(cd /c/x && git push)",
+            "(cd /c/x && git push)",
+        ];
+        for command in posix {
+            all(command, Shells::Posix, true, true);
+            all(command, Shells::Posix, false, false);
+        }
+        for command in [
+            "cd /c/x; git push",
+            "git -C /c/x push",
+            "bash -c 'cd /c/x && git push'",
+            "cmd /c 'cd /c/x && git push'",
+        ] {
+            all(command, Shells::PowerShell, true, false);
+        }
+        for command in [
+            "powershell -Command 'cd /c/x; git push'",
+            "cmd /c 'cd /c/x && git push'",
+        ] {
+            all(command, Shells::Posix, true, false);
+        }
     }
 }

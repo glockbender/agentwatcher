@@ -908,11 +908,27 @@ fn deletion(repo: &Repository, context: &Context, name: &str, tag: bool) -> Resu
     ))
 }
 
-fn resolve(path: &str, cwd: &Path, home: &Path) -> PathBuf {
+fn resolve(path: &str, cwd: &Path, home: &Path, drive_paths: bool) -> PathBuf {
     match path {
         "~" => home.to_owned(),
         _ if path.starts_with("~/") => home.join(&path[2..]),
-        _ => cwd.join(path),
+        _ => drive_path(path, drive_paths).map_or_else(|| cwd.join(path), PathBuf::from),
+    }
+}
+
+/// The Windows folder Git Bash finds at `/c` or `/c/x`: `C:/` or `C:/x`. `None` for any other
+/// path, and for every path where Git Bash does not run the command.
+fn drive_path(path: &str, drive_paths: bool) -> Option<String> {
+    let rest = path.strip_prefix('/').filter(|_| drive_paths)?;
+    let mut chars = rest.chars();
+    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+    let after = chars.as_str();
+    if after.is_empty() {
+        Some(format!("{}:/", letter.to_ascii_uppercase()))
+    } else {
+        after
+            .starts_with('/')
+            .then(|| format!("{}:{after}", letter.to_ascii_uppercase()))
     }
 }
 
@@ -927,7 +943,13 @@ fn known_only_when_run(path: &str) -> bool {
 
 /// The folder Git works in for this command, or `None` when the command names it through
 /// something the shell works out only when it runs.
-fn repository(here: &Path, home: &Path, prefix: &[String], options: &[String]) -> Option<PathBuf> {
+fn repository(
+    here: &Path,
+    home: &Path,
+    prefix: &[String],
+    options: &[String],
+    drive_paths: bool,
+) -> Option<PathBuf> {
     let mut folder = here.to_owned();
     let mut git_dir = "";
     for word in prefix {
@@ -943,7 +965,7 @@ fn repository(here: &Path, home: &Path, prefix: &[String], options: &[String]) -
             if known_only_when_run(path) {
                 return None;
             }
-            folder = resolve(path, &folder, home);
+            folder = resolve(path, &folder, home, drive_paths);
         } else if option == "--git-dir"
             && let Some(path) = value
         {
@@ -957,14 +979,14 @@ fn repository(here: &Path, home: &Path, prefix: &[String], options: &[String]) -
     } else if known_only_when_run(git_dir) {
         None
     } else {
-        Some(resolve(git_dir, &folder, home))
+        Some(resolve(git_dir, &folder, home, drive_paths))
     }
 }
 
 /// The folder `cd` or `pushd` leaves the shell in, or `None` when it is known only when the
 /// command runs: named through the shell, or relative to such a folder. `cd -P dir` and
 /// `cd -- dir` name it after their options, and a bare `cd` goes home.
-fn moved(args: &[String], here: Option<&Path>, home: &Path) -> Option<PathBuf> {
+fn moved(args: &[String], here: Option<&Path>, home: &Path, drive_paths: bool) -> Option<PathBuf> {
     let target = args
         .iter()
         .skip_while(|w| w.starts_with('-') && w.len() > 1 && w.as_str() != "--")
@@ -972,10 +994,13 @@ fn moved(args: &[String], here: Option<&Path>, home: &Path) -> Option<PathBuf> {
     match target {
         None => Some(home.to_owned()),
         Some(path) if known_only_when_run(path) => None,
-        Some(path) if path == "~" || path.starts_with("~/") || Path::new(path).is_absolute() => {
-            Some(resolve(path, home, home))
+        Some(path) if drive_path(path, drive_paths).is_some() => {
+            Some(resolve(path, home, home, drive_paths))
         }
-        Some(path) => here.map(|here| resolve(path, here, home)),
+        Some(path) if path == "~" || path.starts_with("~/") || Path::new(path).is_absolute() => {
+            Some(resolve(path, home, home, drive_paths))
+        }
+        Some(path) => here.map(|here| resolve(path, here, home, drive_paths)),
     }
 }
 
@@ -1020,7 +1045,7 @@ pub(super) fn check(
         let i = command_index(&command.words);
         let args = &command.words[i + 1..];
         if moves_folder(&command.words) {
-            folders[command.scope] = Some(moved(args, here.as_deref(), home));
+            folders[command.scope] = Some(moved(args, here.as_deref(), home, command.drive_paths));
             continue;
         }
         let pos = git_subcommand(args);
@@ -1051,7 +1076,7 @@ pub(super) fn check(
                 let options = &args[..pos];
                 let path = here
                     .as_deref()
-                    .and_then(|here| repository(here, home, prefix, options));
+                    .and_then(|here| repository(here, home, prefix, options, command.drive_paths));
                 let Some(path) = path else {
                     if seen.insert(UNKNOWN_FOLDER.to_owned()) {
                         verdict.risks.push(UNKNOWN_FOLDER.to_owned());
@@ -1121,7 +1146,7 @@ mod tests {
         let home = Path::new("/home/me");
         let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
         let folder = |prefix: &[&str], options: &[&str]| {
-            repository(here, home, &words(prefix), &words(options))
+            repository(here, home, &words(prefix), &words(options), false)
         };
         assert_eq!(folder(&[], &["-C", "$D"]), None);
         assert_eq!(folder(&[], &["--git-dir", "$D/.git"]), None);
@@ -1130,5 +1155,65 @@ mod tests {
         assert_eq!(folder(&[], &["-C", "repo"]), Some(here.join("repo")));
         assert_eq!(folder(&["GIT_DIR=x.git"], &[]), Some(here.join("x.git")));
         assert_eq!(folder(&[], &[]), Some(here.to_owned()));
+    }
+
+    #[test]
+    fn git_bash_names_a_drive_by_its_letter_and_nothing_else_does() {
+        for (path, drive) in [
+            ("/c", "C:/"),
+            ("/c/", "C:/"),
+            ("/c/work/repo", "C:/work/repo"),
+            ("/D/work", "D:/work"),
+        ] {
+            assert_eq!(drive_path(path, true).as_deref(), Some(drive), "{path}");
+            assert_eq!(drive_path(path, false), None, "{path}");
+        }
+        for path in [
+            "//server/share",
+            "/cx/y",
+            "/1/x",
+            "/é/x",
+            "c/x",
+            "C:/x",
+            "/",
+            "",
+            "~/x",
+        ] {
+            assert_eq!(drive_path(path, true), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_drive_git_bash_names_is_the_folder_only_where_git_bash_runs() {
+        let here = Path::new("/work/here");
+        let home = Path::new("/home/me");
+        let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        let drive = Some(PathBuf::from("C:/work/repo"));
+        // Where the path stays as written it is rooted, so every folder ends there.
+        let literal = || PathBuf::from("/c/work/repo");
+
+        for drive_paths in [true, false] {
+            let cd = |args: &[&str], here| moved(&words(args), here, home, drive_paths);
+            let git = |prefix: &[&str], options: &[&str]| {
+                repository(here, home, &words(prefix), &words(options), drive_paths)
+            };
+            let expected = |literal: PathBuf| {
+                if drive_paths {
+                    drive.clone()
+                } else {
+                    Some(literal)
+                }
+            };
+            assert_eq!(cd(&["/c/work/repo"], Some(here)), expected(literal()));
+            assert_eq!(cd(&["-P", "/c/work/repo"], Some(here)), expected(literal()));
+            assert_eq!(git(&[], &["-C", "/c/work/repo"]), expected(literal()));
+            assert_eq!(git(&[], &["--git-dir=/c/work/repo"]), expected(literal()));
+            assert_eq!(git(&["GIT_DIR=/c/work/repo"], &[]), expected(literal()));
+            assert_eq!(cd(&["repo"], Some(here)), Some(here.join("repo")));
+            assert_eq!(cd(&["~/repo"], None), Some(home.join("repo")));
+        }
+        // After a folder known only when the command runs, a drive is still a place to stand.
+        assert_eq!(moved(&words(&["/c/work/repo"]), None, home, true), drive);
+        assert_eq!(moved(&words(&["sub"]), None, home, true), None);
     }
 }

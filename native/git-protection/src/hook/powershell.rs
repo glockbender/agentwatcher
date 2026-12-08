@@ -1480,6 +1480,7 @@ fn location(found: &Found, parsed: &mut Parsed, scope: usize, name: &str) {
             scope,
             words: vec![if name == "pushd" { "pushd" } else { "cd" }.into(), path],
             exact: true,
+            drive_paths: false,
         }),
         None => parsed.unclear("a folder change the hook cannot follow"),
     }

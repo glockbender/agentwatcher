@@ -15,6 +15,11 @@ pub(super) struct Command {
     /// names. A branch it switches to is remembered only then, since `EVAL git checkout x`
     /// finds no `EVAL`; otherwise the policy is unsure of the branch.
     pub(super) exact: bool,
+    /// Whether Git Bash on Windows runs this command, so a folder it names as `/c/x` is
+    /// `C:/x`. Only the POSIX reading of a command on Windows says so, and what it reads inside
+    /// that text inherits it; a command another reader hands over never does: a `bash` that
+    /// PowerShell starts may as well be WSL's, where `/c/x` is no drive.
+    pub(super) drive_paths: bool,
 }
 
 pub(super) struct Parsed {
@@ -95,21 +100,25 @@ type Check<T> = Result<T, String>;
 #[cfg(test)]
 pub(super) fn parse(text: &str, deadline: Instant) -> Check<Parsed> {
     let mut parsed = Parsed::new(text);
-    read_into(text, &mut parsed, 0, 0, true, deadline)?;
+    read_into(text, &mut parsed, 0, 0, true, false, deadline)?;
     Ok(parsed)
 }
 
-/// Reads POSIX shell text into `parsed`, its commands in `scope`.
+/// Reads POSIX shell text into `parsed`, its commands in `scope`. `drive_paths`: Git Bash on
+/// Windows runs it (`Command::drive_paths`).
 pub(super) fn read_into(
     text: &str,
     parsed: &mut Parsed,
     scope: usize,
     depth: usize,
     exact: bool,
+    drive_paths: bool,
     deadline: Instant,
 ) -> Check<()> {
     let normalized = normalize(text);
-    Parser::new(&normalized, 0, depth, scope, exact, parsed, deadline)?.scan(false)?;
+    Parser::new(&normalized, 0, depth, scope, exact, parsed, deadline)?
+        .drive_paths(drive_paths)
+        .scan(false)?;
     Ok(())
 }
 
@@ -154,6 +163,7 @@ struct Parser<'a, 'p> {
     // Whether the body is code, whether that was found with exact names, and its delimiter.
     heredocs: Vec<(bool, bool, String)>,
     groups: Vec<(u8, usize)>,
+    drive_paths: bool,
 }
 
 impl<'a, 'p> Parser<'a, 'p> {
@@ -182,7 +192,13 @@ impl<'a, 'p> Parser<'a, 'p> {
             pipe: Pipeline::default(),
             heredocs: vec![],
             groups: vec![],
+            drive_paths: false,
         })
+    }
+
+    const fn drive_paths(mut self, drive_paths: bool) -> Self {
+        self.drive_paths = drive_paths;
+        self
     }
 
     fn remaining(&self) -> &'a str {
@@ -207,6 +223,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.parsed,
             self.deadline,
         )?
+        .drive_paths(self.drive_paths)
         .scan(false)?;
         Ok(())
     }
@@ -274,6 +291,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 words,
                 scope: self.scope,
                 exact,
+                drive_paths: self.drive_paths,
             }));
         }
         Ok(None)
@@ -477,6 +495,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.parsed,
             self.deadline,
         )?
+        .drive_paths(self.drive_paths)
         .scan(true)?;
         Ok(())
     }

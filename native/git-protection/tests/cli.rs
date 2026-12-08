@@ -135,29 +135,39 @@ fn production_binary_requires_an_explicit_command_and_never_serves_mcp() {
     }
 }
 
-/// The hook on Windows, as the clients run it (step 1.7 of `docs/windows-plan.md`): it lets a
-/// command that pushes nothing through, refuses a push with advice in the language the command
-/// runs in, follows a switched-off table, and answers `--check`.
+/// A repository and a settings folder in a home of its own, and the hook run on events there as
+/// the clients run it on Windows.
 #[cfg(windows)]
-#[test]
-fn the_hook_reads_windows_commands_and_advises_each_shell() {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
+struct WindowsHook {
+    folder: support::TestDirectory,
+    repository: std::path::PathBuf,
+}
 
-    let binary = env!("CARGO_BIN_EXE_agent-watch-git");
-    let folder = support::TestDirectory::new("git-hook");
-    let home = folder.path();
-    let repository = home.join("repo");
-    std::fs::create_dir_all(&repository).unwrap();
-    let init = Command::new("git")
-        .args(["init", "--quiet"])
-        .current_dir(&repository)
-        .output()
-        .unwrap();
-    assert!(init.status.success());
-    let settings = home.join("Library/Application Support/AgentWatch");
-    std::fs::create_dir_all(&settings).unwrap();
-    let table = |enabled: bool| {
+#[cfg(windows)]
+impl WindowsHook {
+    const BINARY: &str = env!("CARGO_BIN_EXE_agent-watch-git");
+
+    fn new() -> Self {
+        let folder = support::TestDirectory::new("git-hook");
+        let repository = folder.path().join("repo");
+        std::fs::create_dir_all(&repository).unwrap();
+        let init = std::process::Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(&repository)
+            .output()
+            .unwrap();
+        assert!(init.status.success());
+        let hook = Self { folder, repository };
+        hook.table(true);
+        hook
+    }
+
+    fn table(&self, enabled: bool) {
+        let settings = self
+            .folder
+            .path()
+            .join("Library/Application Support/AgentWatch");
+        std::fs::create_dir_all(&settings).unwrap();
         std::fs::write(
             settings.join("git-branch-types.json"),
             format!(
@@ -165,16 +175,21 @@ fn the_hook_reads_windows_commands_and_advises_each_shell() {
             ),
         )
         .unwrap();
-    };
-    let decide = |args: &[&str], tool: &str, command: &str| -> Option<String> {
+    }
+
+    /// The reason the hook refuses `command` with, or `None` when it lets it through.
+    fn decide(&self, args: &[&str], tool: &str, command: &str) -> Option<String> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+
         let event = serde_json::json!({
             "tool_name": tool,
             "tool_input": {"command": command},
-            "cwd": repository,
+            "cwd": self.repository,
         });
-        let mut child = Command::new(binary)
+        let mut child = Command::new(Self::BINARY)
             .args(args)
-            .env("HOME", home)
+            .env("HOME", self.folder.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -199,27 +214,48 @@ fn the_hook_reads_windows_commands_and_advises_each_shell() {
                 .unwrap()
                 .to_owned(),
         )
-    };
+    }
+}
+
+/// How each client's tool is run: Claude's Bash, Claude's PowerShell, Codex.
+#[cfg(windows)]
+const WINDOWS_TOOLS: [(&[&str], &str); 3] = [
+    (&["hook"], "Bash"),
+    (&["hook", "--host", "claude"], "PowerShell"),
+    (&["hook", "--host", "codex"], "Bash"),
+];
+
+/// The hook on Windows, as the clients run it (step 1.7 of `docs/windows-plan.md`): it lets a
+/// command that pushes nothing through, refuses a push with advice in the language the command
+/// runs in, follows a switched-off table, and answers `--check`.
+#[cfg(windows)]
+#[test]
+fn the_hook_reads_windows_commands_and_advises_each_shell() {
+    let hook = WindowsHook::new();
     let pipe = "$OutputEncoding = [Text.Encoding]::UTF8; '<JSON object>' | & ";
-    table(true);
     let push = "git push --force origin main";
-    for (args, tool) in [
-        (&["hook"][..], "Bash"),
-        (&["hook", "--host", "claude"], "PowerShell"),
-        (&["hook", "--host", "codex"], "Bash"),
-    ] {
-        assert_eq!(decide(args, tool, "git status"), None, "{args:?} {tool}");
-        let reason = decide(args, tool, push).expect("a force push is refused");
+    for (args, tool) in WINDOWS_TOOLS {
+        assert_eq!(
+            hook.decide(args, tool, "git status"),
+            None,
+            "{args:?} {tool}"
+        );
+        let reason = hook
+            .decide(args, tool, push)
+            .expect("a force push is refused");
         let posix = tool == "Bash" && args.len() == 1;
         assert_eq!(reason.contains(pipe), !posix, "{reason}");
         assert_eq!(reason.contains("push '<JSON object>'"), posix, "{reason}");
     }
-    table(false);
-    assert_eq!(decide(&["hook", "--host", "codex"], "Bash", push), None);
-    let output = Command::new(binary)
+    hook.table(false);
+    assert_eq!(
+        hook.decide(&["hook", "--host", "codex"], "Bash", push),
+        None
+    );
+    let output = std::process::Command::new(WindowsHook::BINARY)
         .args(["hook", "--check"])
-        .env("HOME", home)
-        .stdin(Stdio::null())
+        .env("HOME", hook.folder.path())
+        .stdin(std::process::Stdio::null())
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -227,6 +263,31 @@ fn the_hook_reads_windows_commands_and_advises_each_shell() {
         String::from_utf8_lossy(&output.stdout).trim(),
         "agent-watch-git-hook-ok"
     );
+}
+
+/// Git Bash finds the repository at `/c/…`. PowerShell, and Codex's reading in it, look in
+/// `\c\…` on the current drive, where there is none, and refuse because they cannot read it.
+#[cfg(windows)]
+#[test]
+fn only_git_bash_finds_a_repository_at_its_drive_path() {
+    let hook = WindowsHook::new();
+    let written = hook.repository.to_string_lossy().replace('\\', "/");
+    let (drive, rest) = written.split_once(":/").unwrap();
+    let command = format!(
+        "cd /{}/{rest}; git push --force origin main",
+        drive.to_ascii_lowercase()
+    );
+    for (args, tool) in WINDOWS_TOOLS {
+        let found = tool == "Bash" && args.len() == 1;
+        let reason = hook
+            .decide(args, tool, &command)
+            .expect("a force push is refused");
+        assert_eq!(
+            reason.contains("could not be read"),
+            !found,
+            "{args:?} {tool}: {reason}"
+        );
+    }
 }
 
 /// `push -` takes the request from standard input, past the byte order marks PowerShell writes
