@@ -37,6 +37,7 @@ use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessC
 use crate::session::{ActivityKind, SessionSnapshot};
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
+use crate::transcript_reader::{self, TranscriptReadError};
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
 
@@ -376,6 +377,54 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
 
+/// A rule asked about bytes the caller read, such as the tail of a transcript. The bytes travel
+/// beside the question rather than inside it: a tail can end part-way through a character, and
+/// the offsets in an answer count the bytes as they lie in the file.
+#[derive(Deserialize)]
+#[serde(tag = "op")]
+enum Reading {
+    /// The facts and signals in the bytes appended to a transcript since the last read
+    /// (`transcript_reader::read`).
+    #[serde(rename = "readTranscript")]
+    ReadTranscript {
+        source: AgentSource,
+        #[serde(rename = "observedAt")]
+        observed_at: f64,
+    },
+    /// What the opening of a transcript says about the session
+    /// (`transcript_reader::read_opening`).
+    #[serde(rename = "readOpening")]
+    ReadOpening { source: AgentSource },
+}
+
+/// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
+/// cannot be read.
+///
+/// A transcript tail too large to be read is an answer, not a failure:
+/// `{"incrementTooLarge": count}` beside `{"increment": …}`, because the caller acts on it.
+pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
+    let result = match serde_json::from_slice(command).ok()? {
+        Reading::ReadTranscript {
+            source,
+            observed_at,
+        } => match transcript_reader::read(bytes, source, moment(observed_at)?) {
+            Ok(increment) => json!({ "increment": {
+                "facts": increment.facts.iter().map(Fact::of).collect::<Option<Vec<_>>>()?,
+                "consumedByteCount": increment.consumed_byte_count,
+                "newestRecordAt": optional(increment.newest_record_at, file_seconds).ok()?,
+                "signals": Signals::of(&increment.signals),
+            } }),
+            Err(TranscriptReadError::IncrementTooLarge { actual_byte_count }) => {
+                json!({ "incrementTooLarge": actual_byte_count })
+            }
+        },
+        Reading::ReadOpening { source } => {
+            json!(Signals::of(&transcript_reader::read_opening(bytes, source)))
+        }
+    };
+    serde_json::to_vec(&json!({ "result": result })).ok()
+}
+
 fn snapshots(records: Vec<SessionRecord>) -> Option<Vec<SessionSnapshot>> {
     records.into_iter().map(SessionRecord::snapshot).collect()
 }
@@ -597,7 +646,7 @@ impl Status {
 }
 
 /// `TranscriptFact`: an object with the case's name as its only key.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 enum Fact {
     #[serde(rename = "callReturned")]
     CallReturned {
@@ -643,6 +692,48 @@ enum Fact {
 }
 
 impl Fact {
+    fn of(fact: &TranscriptFact) -> Option<Self> {
+        Some(match fact {
+            TranscriptFact::CallReturned { activity_id, at } => Self::CallReturned {
+                activity_id: activity_id.clone(),
+                at: file_seconds(*at)?,
+            },
+            TranscriptFact::CallFailed { activity_id, at } => Self::CallFailed {
+                activity_id: activity_id.clone(),
+                at: file_seconds(*at)?,
+            },
+            TranscriptFact::WorkEnded { activity_id, at } => Self::WorkEnded {
+                activity_id: activity_id.clone(),
+                at: file_seconds(*at)?,
+            },
+            TranscriptFact::CallStarted {
+                activity_id,
+                kind,
+                at,
+            } => Self::CallStarted {
+                activity_id: activity_id.clone(),
+                kind: Kind::from(*kind),
+                at: file_seconds(*at)?,
+            },
+            TranscriptFact::CodexQuestionAsked { activity_id, at } => Self::CodexQuestionAsked {
+                activity_id: activity_id.clone(),
+                at: file_seconds(*at)?,
+            },
+            TranscriptFact::CodexQuestionAnswered { activity_id, at } => {
+                Self::CodexQuestionAnswered {
+                    activity_id: activity_id.clone(),
+                    at: file_seconds(*at)?,
+                }
+            }
+            TranscriptFact::CodexTextSubmitted { at } => Self::CodexTextSubmitted {
+                at: file_seconds(*at)?,
+            },
+            TranscriptFact::TurnInterrupted { at } => Self::TurnInterrupted {
+                at: file_seconds(*at)?,
+            },
+        })
+    }
+
     fn fact(self) -> Option<TranscriptFact> {
         Some(match self {
             Self::CallReturned { activity_id, at } => TranscriptFact::CallReturned {
@@ -685,7 +776,7 @@ impl Fact {
 }
 
 /// `TranscriptSignals`.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Signals {
     #[serde(rename = "modelName", default)]
     model_name: Option<String>,
@@ -704,6 +795,18 @@ struct Signals {
 }
 
 impl Signals {
+    fn of(signals: &TranscriptSignals) -> Self {
+        Self {
+            model_name: signals.model_name.clone(),
+            reasoning_effort: signals.reasoning_effort.clone(),
+            context_input_tokens: signals.context_input_tokens,
+            context_window_tokens: signals.context_window_tokens,
+            git_branch: signals.git_branch.clone(),
+            thread_kind: signals.thread_kind.map(ThreadKind::from),
+            thread_nickname: signals.thread_nickname.clone(),
+        }
+    }
+
     fn signals(self) -> TranscriptSignals {
         TranscriptSignals {
             model_name: self.model_name,
@@ -841,6 +944,118 @@ mod tests {
             first["result"]["change"]["row"].clone(),
             second["result"]["change"]["row"].clone(),
         )
+    }
+
+    fn read(question: &Value, bytes: &[u8]) -> Value {
+        let answer = query_about(question.to_string().as_bytes(), bytes).unwrap();
+        serde_json::from_slice::<Value>(&answer).unwrap()["result"].clone()
+    }
+
+    /// A Codex call's output, the half-written line after it, and the bytes counted as they
+    /// lie in the file: the half line is left for the next read.
+    #[test]
+    fn a_transcript_tail_answers_with_facts_in_swifts_form() {
+        let line = concat!(
+            r#"{"type":"response_item","timestamp":"2026-09-05T02:09:56Z","#,
+            r#""payload":{"type":"function_call_output","call_id":"call_abc"}}"#,
+            "\n"
+        );
+        let mut tail = line.as_bytes().to_vec();
+        tail.extend_from_slice("{\"type\":\"résumé".as_bytes());
+        tail.truncate(tail.len() - 1);
+        let question =
+            json!({ "op": "readTranscript", "source": "codex", "observedAt": 800_000_000.0 });
+        let increment = &read(&question, &tail)["increment"];
+        let expected = transcript_reader::read(
+            line.as_bytes(),
+            AgentSource::Codex,
+            Moment::from_unix_seconds(0),
+        )
+        .unwrap()
+        .facts;
+        assert_eq!(
+            increment["facts"],
+            json!([Fact::of(&expected[0]).unwrap()]),
+            "the reader's fact, with the label it gives the call"
+        );
+        assert_eq!(increment["facts"][0]["callReturned"]["at"], 810_266_996.0);
+        assert_eq!(increment["consumedByteCount"], line.len());
+        assert_eq!(increment["newestRecordAt"], 810_266_996.0);
+        assert_eq!(increment["signals"]["modelName"], Value::Null);
+        assert!(
+            increment["signals"].get("modelName").is_some(),
+            "written as null"
+        );
+    }
+
+    #[test]
+    fn a_tail_too_large_to_read_is_an_answer() {
+        let tail = vec![b'\n'; transcript_reader::MAXIMUM_INCREMENT_BYTE_COUNT + 1];
+        let question =
+            json!({ "op": "readTranscript", "source": "claude", "observedAt": 800_000_000.0 });
+        assert_eq!(
+            read(&question, &tail),
+            json!({ "incrementTooLarge": transcript_reader::MAXIMUM_INCREMENT_BYTE_COUNT + 1 })
+        );
+    }
+
+    #[test]
+    fn an_opening_answers_with_its_signals() {
+        let opening = concat!(
+            r#"{"type":"session_meta","payload":{"session_id":"s","thread_source":"subagent","#,
+            r#""agent_nickname":"Ada","git":{"branch":"main"}}}"#,
+            "\n"
+        );
+        let signals = read(
+            &json!({ "op": "readOpening", "source": "codex" }),
+            opening.as_bytes(),
+        );
+        assert_eq!(signals["gitBranch"], "main");
+        assert_eq!(signals["threadKind"], "subagent");
+        assert_eq!(signals["threadNickname"], "Ada");
+    }
+
+    /// Every case of fact crosses in the form the engine takes back: what Swift decodes from a
+    /// read is what it sends with `applyFact`. The moment is one a double holds exactly; a
+    /// millisecond one comes back up to a step earlier (`file_seconds`).
+    #[test]
+    fn every_case_of_fact_crosses_back() {
+        let at = moment(810_266_996.5).unwrap();
+        let id = || "call".to_owned();
+        let facts = [
+            TranscriptFact::CallReturned {
+                activity_id: id(),
+                at,
+            },
+            TranscriptFact::CallFailed {
+                activity_id: id(),
+                at,
+            },
+            TranscriptFact::WorkEnded {
+                activity_id: id(),
+                at,
+            },
+            TranscriptFact::CallStarted {
+                activity_id: id(),
+                kind: ActivityKind::Advisor,
+                at,
+            },
+            TranscriptFact::CodexQuestionAsked {
+                activity_id: id(),
+                at,
+            },
+            TranscriptFact::CodexQuestionAnswered {
+                activity_id: id(),
+                at,
+            },
+            TranscriptFact::CodexTextSubmitted { at },
+            TranscriptFact::TurnInterrupted { at },
+        ];
+        for fact in facts {
+            let written = serde_json::to_vec(&Fact::of(&fact).unwrap()).unwrap();
+            let back = serde_json::from_slice::<Fact>(&written).unwrap().fact();
+            assert_eq!(back, Some(fact));
+        }
     }
 
     fn ask(query: &Value) -> Value {

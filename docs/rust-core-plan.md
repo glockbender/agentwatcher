@@ -101,13 +101,26 @@ Rust. Случаи Swift для нормализатора остались и �
 движком или руками. От `testAnotherEndingOrLossOfStateClearsTheLimit` на Swift осталась половина о
 файле памяти, под именем своего двойника в ядре (`…_in_what_is_remembered`). На Swift остались три помощника `SessionSnapshot`, которые нужны файлу памяти
 (`setAwaitedDialogs`, `clearAwaited`, `canTrackCodexQuestion`), и правило `ends` у `TranscriptFact`
-— копия `reducer::dialog_ends`; оно уйдёт вместе с чтением транскрипта на Swift.
+— копия `reducer::dialog_ends`; его зовёт `SessionHistory.RememberedWaitEvidence`, и оно уйдёт
+вместе с ним.
 
 Порядок строк приложение тоже берёт у ядра: `SessionOrdering` и `SessionBlock.of` в
 `AgentWatchCoreBridge` — обёртки над `ordering` ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md),
 «Движок с состоянием»), их копий на Swift больше нет. Случаи Swift о порядке остались и теперь
 проверяют ядро через мост: каждая строка возвращается ровно один раз, а при сбое вызова список
 остаётся как был, со всеми строками.
+
+Транскрипт приложение читает ядром: `TranscriptReader` в `AgentWatchCoreBridge` — обёртка над
+`transcript_reader` (`read` и `read_opening`), копии на Swift больше нет. Байты хвоста идут через
+`aw_core_read` ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md),
+«Движок с состоянием»); слишком большой хвост — ответ, а не сбой, и приложение по-прежнему
+перескакивает к концу файла. Случаи Swift о чтении, файл `Fixtures/Transcript/lines.jsonl` и
+случаи о происхождении фактов проходят через мост. Поэтому на Mac теперь действуют и отличия
+чтения от Swift, перечисленные в части 5: запись с необычным временем датируется моментом чтения,
+JSON глубже 127 уровней не читается. Запись без своего времени при догоне после перезапуска Swift
+датировал `.distantPast`; мост берёт его как начало `Moment`, сентябрь 1677 года, а это правило сравнивает
+только с моментом сохранённого ожидания, и ответ тот же. `TranscriptLocator` пока на Swift: он
+обходит папки, и проба `isHexDigit` ещё не сделана.
 
 На Swift остаются две копии кода из `capture`, обе до шага 4.5. `HookCaptureRedactor.redact`
 зовёт отправитель (`AgentWatchSender`), `HookCaptureRedactor.label(forRawIdentifier:)` — около

@@ -460,8 +460,8 @@ fn claude_signals(record: &Object) -> TranscriptSignals {
     }
 }
 
-/// The same response records carry fresh input and both cache counts, and the context is the
-/// three together. The request's model can be the same for windows of different sizes, so
+/// Measured on Claude Code 2.1.326: the same response records carry fresh input and both
+/// cache counts. The context is the three together. The request's model can be the same for windows of different sizes, so
 /// the window is not read from here (ADR-0027).
 fn claude_input_tokens(usage: Option<&Object>) -> Option<i64> {
     let usage = usage?;

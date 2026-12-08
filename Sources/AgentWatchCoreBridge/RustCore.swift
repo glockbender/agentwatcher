@@ -21,19 +21,34 @@ public enum RustCore {
         return try bytes(status, out)
     }
 
-    /// The result of one question that needs no state (`engine_bridge::query` in the core), or
-    /// `nil` when the call failed; the debug build stops on that, because it means the two
-    /// sides disagree about a form.
-    static func ask<Result: Decodable>(_ question: some Encodable, answering: Result.Type) -> Result? {
+    /// The result of one question that needs no state, or `nil` when the call failed; the debug
+    /// build stops on that, because it means the two sides disagree about a form.
+    ///
+    /// With `bytes`, the question is about bytes the caller read (`engine_bridge::query_about`
+    /// in the core), which travel beside it as they are; without, it is a rule asked through
+    /// JSON alone (`engine_bridge::query`). A failure names the question's type and nothing
+    /// in it: a question about a transcript carries what a person wrote.
+    static func ask<Result: Decodable>(
+        _ question: some Encodable,
+        about bytes: Data? = nil,
+        answering: Result.Type
+    ) -> Result? {
         do {
             let message = try JSONEncoder().encode(question)
             var out = AWBytes(ptr: nil, len: 0, cap: 0)
             let status = message.withUnsafeBytes { raw in
-                aw_core_call(raw.bindMemory(to: UInt8.self).baseAddress, raw.count, &out)
+                let question = raw.bindMemory(to: UInt8.self).baseAddress
+                guard let bytes else {
+                    return aw_core_call(question, raw.count, &out)
+                }
+                return bytes.withUnsafeBytes { payload in
+                    aw_core_read(
+                        question, raw.count, payload.bindMemory(to: UInt8.self).baseAddress, payload.count, &out)
+                }
             }
-            return try JSONDecoder().decode(Answer<Result>.self, from: bytes(status, out)).result
+            return try JSONDecoder().decode(Answer<Result>.self, from: self.bytes(status, out)).result
         } catch {
-            assertionFailure("The core refused \(question): \(error)")
+            assertionFailure("The core refused a \(type(of: question)): \(error)")
             return nil
         }
     }

@@ -96,6 +96,39 @@ pub unsafe extern "C" fn aw_core_call(message: *const u8, len: usize, out: *mut 
     unsafe { answer(message, len, out, engine_bridge::query) }
 }
 
+/// Answers one question about bytes the caller read, such as the tail of a transcript
+/// (`engine_bridge::query_about`). The bytes travel beside the question, as they lie in the
+/// file: they need not be text, nor end on a whole character.
+///
+/// # Safety
+///
+/// `message` and `out` as for `aw_request_normalize`. `bytes` points at `bytes_len` readable
+/// bytes, or is null with `bytes_len` zero.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn aw_core_read(
+    message: *const u8,
+    len: usize,
+    bytes: *const u8,
+    bytes_len: usize,
+    out: *mut AWBytes,
+) -> i32 {
+    if bytes.is_null() && bytes_len != 0 {
+        return AW_BAD_ARGUMENT;
+    }
+    let bytes: &[u8] = if bytes_len == 0 {
+        &[]
+    } else {
+        // SAFETY: the caller promises `bytes_len` readable bytes at `bytes` for this call.
+        unsafe { std::slice::from_raw_parts(bytes, bytes_len) }
+    };
+    // SAFETY: as for `aw_request_normalize`.
+    unsafe {
+        answer(message, len, out, |question| {
+            engine_bridge::query_about(question, bytes)
+        })
+    }
+}
+
 /// A session engine the caller holds between calls (`engine_bridge`). Create it with
 /// `aw_engine_new`, drive it with `aw_engine_call`, release it with `aw_engine_free`.
 pub struct AWEngine(EngineBridge);
@@ -324,6 +357,52 @@ mod tests {
         assert_eq!(
             unsafe { aw_core_call(unread.as_ptr(), unread.len(), &raw mut untouched) },
             AW_NOT_A_REQUEST
+        );
+        assert!(untouched.ptr.is_null(), "written only on AW_OK");
+    }
+
+    #[test]
+    fn a_reading_takes_its_bytes_beside_the_question() {
+        let question = br#"{"op":"readOpening","source":"codex"}"#;
+        let opening = b"{\"type\":\"session_meta\",\"payload\":{\"git\":{\"branch\":\"main\"}}}\n";
+        let mut out = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        let status = unsafe {
+            aw_core_read(
+                question.as_ptr(),
+                question.len(),
+                opening.as_ptr(),
+                opening.len(),
+                &raw mut out,
+            )
+        };
+        assert_eq!(status, AW_OK);
+        let answer = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
+        unsafe { aw_bytes_free(out) };
+        assert!(
+            String::from_utf8(answer)
+                .unwrap()
+                .contains(r#""gitBranch":"main""#)
+        );
+        let mut untouched = AWBytes {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        };
+        assert_eq!(
+            unsafe {
+                aw_core_read(
+                    question.as_ptr(),
+                    question.len(),
+                    std::ptr::null(),
+                    1,
+                    &raw mut untouched,
+                )
+            },
+            AW_BAD_ARGUMENT
         );
         assert!(untouched.ptr.is_null(), "written only on AW_OK");
     }
