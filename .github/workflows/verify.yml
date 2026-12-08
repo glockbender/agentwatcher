@@ -34,8 +34,8 @@ jobs:
       - name: Verify
         run: task verify
 
-  # What Windows builds from this repository: the shared core, the hook sender, Git protection
-  # and the half of the development tool that needs no Unix. `task` is Unix only, so the commands
+  # What Windows builds from this repository: the shared core, the hook sender and its lookup,
+  # Git protection and the half of the development tool that needs no Unix. `task` is Unix only, so the commands
   # are named here; the Windows gates keep their own list in native/devtool/src/gates.rs.
   windows:
     runs-on: windows-latest
@@ -48,18 +48,18 @@ jobs:
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy
 
-      - name: Lint the core and the sender
+      - name: Lint the core, the sender and the lookup
         run: |
-          for package in core sender; do
+          for package in core sender lookup; do
             rustup run 1.98.1 cargo clippy --locked --all-targets \
               --manifest-path "native/$package/Cargo.toml" -- -D warnings
           done
 
       # Git protection runs its rules, its Windows half and the transaction matrix here. The
       # helper program the cases start in place of Git and hooks needs the fixture feature.
-      - name: Test the core, the sender, the development tool and Git protection
+      - name: Test the core, the sender, the lookup, the development tool and Git protection
         run: |
-          for package in core sender devtool git-protection; do
+          for package in core sender lookup devtool git-protection; do
             rustup run 1.98.1 cargo test --locked --manifest-path "native/$package/Cargo.toml"
           done
           rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml \

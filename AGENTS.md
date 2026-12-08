@@ -29,8 +29,8 @@ pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
 
 **On Windows** there is no `task` and no Swift. `scripts/devtool setup`, run in Git Bash, installs
 the same hooks, and both gates run the list in `native/devtool/src/gates.rs` instead: the
-formatting of all six packages, Clippy on `core` and `sender`, the tests of `core`, `sender`,
-`devtool` and `git-protection` (with its fixture invocation), and the three document checks. The
+formatting of all seven packages, Clippy on `core`, `sender` and `lookup`, the tests of `core`,
+`sender`, `lookup`, `devtool` and `git-protection` (with its fixture invocation), and the three document checks. The
 push gate adds nothing there: the plugin check needs a JetBrains IDE 2026.1 and the release probe
 is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
 C runtime on its own, commit from a Developer prompt (`vcvars64.bat`): `scripts/devtool` then
@@ -102,13 +102,16 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 
 ## Rust packages
 
-`native/` holds six packages and no workspace: each has its own `Cargo.lock` and is built with
+`native/` holds seven packages and no workspace: each has its own `Cargo.lock` and is built with
 `rustup run 1.98.1 cargo … --locked --manifest-path native/<package>/Cargo.toml`. `task test` runs
-the tests of all six.
+the tests of all seven.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
 - `sender` — the hook sender over `core`. Not in the app yet.
+- `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`
+  (ADR-0039). Only Windows is asked so far; `src/system/windows.rs` is the one place of the package
+  allowed `unsafe`.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.
@@ -122,7 +125,7 @@ their packages one by one, and the probe is in none of them on purpose: it is no
 builds on Windows only, and its Slint package alone pulls 241 crates and a 1.4 GB build. Format
 it by hand when you change it.
 
-`core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
+`core`, `sender` and `lookup` build and test on Windows, and so does the half of `devtool` that checks the
 documents, measures sentences, installs the hooks and runs the gates. The rest of `devtool` is Unix only: on Windows such a command
 answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
 system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
@@ -152,8 +155,8 @@ that opens real windows on Windows is `#[ignore]`d: run it by hand with
   listed in the plan with the reason.
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
-- **`task lint-rust` checks the formatting of all six packages and runs Clippy on `core`,
-  `sender` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
+- **`task lint-rust` checks the formatting of all seven packages and runs Clippy on `core`,
+  `sender`, `lookup` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
   `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation

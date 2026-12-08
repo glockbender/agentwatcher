@@ -97,9 +97,10 @@ const TOOLCHAIN: &str = "1.98.1";
 
 /// Every Rust package of the repository. `native/shell-probe` holds none of them (AGENTS.md).
 #[cfg(any(windows, test))]
-const PACKAGES: [&str; 6] = [
+const PACKAGES: [&str; 7] = [
     "core",
     "sender",
+    "lookup",
     "core-ffi",
     "devtool",
     "git-protection",
@@ -138,7 +139,7 @@ fn windows_checks() -> Vec<Vec<String>> {
         .iter()
         .map(|package| cargo("fmt", package, &["--check"]))
         .collect();
-    for package in ["core", "sender"] {
+    for package in ["core", "sender", "lookup"] {
         checks.push(cargo(
             "clippy",
             package,
@@ -157,7 +158,7 @@ fn windows_checks() -> Vec<Vec<String>> {
                 .collect(),
         );
     }
-    for package in ["core", "sender", "devtool", "git-protection"] {
+    for package in ["core", "sender", "lookup", "devtool", "git-protection"] {
         checks.push(cargo("test", package, &["--locked"]));
     }
     checks.push(cargo(
