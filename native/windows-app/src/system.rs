@@ -21,7 +21,8 @@ use std::time::Instant;
 
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_NO_DATA, ERROR_PIPE_CONNECTED,
-    GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree, WAIT_ABANDONED, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertSidToStringSidW,
@@ -42,8 +43,8 @@ use windows_sys::Win32::System::Pipes::{
     PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, GetCurrentProcess, INFINITE, OpenProcessToken, SetEvent, WaitForMultipleObjects,
-    WaitForSingleObject,
+    CreateEventW, CreateMutexW, GetCurrentProcess, INFINITE, OpenProcessToken, ReleaseMutex,
+    SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 
 use crate::channel::{READ_TIMEOUT, Reading, Received};
@@ -509,24 +510,37 @@ pub fn channel_endpoint(debug: bool) -> Option<String> {
 /// shell, not read, and only the debug folder comes from the environment.
 fn app_variable(name: &str) -> Option<String> {
     match name {
-        "APPDATA" => roaming_folder()?.into_os_string().into_string().ok(),
+        "APPDATA" => known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_RoamingAppData)?
+            .into_os_string()
+            .into_string()
+            .ok(),
         "AGENT_WATCH_SUPPORT_DIR" => std::env::var("AGENT_WATCH_SUPPORT_DIR").ok(),
         _ => None,
     }
 }
 
-fn roaming_folder() -> Option<PathBuf> {
+/// The account's home folder, which holds the agents' `.claude` and `.codex`: asked of the shell,
+/// as both agents find it. With `debug`, `AGENT_WATCH_HOME_DIR` stands in for it, as in a debug
+/// build of the Swift app.
+pub fn home_folder(debug: bool) -> Option<PathBuf> {
+    debug
+        .then(|| std::env::var_os("AGENT_WATCH_HOME_DIR"))
+        .flatten()
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Profile))
+}
+
+fn known_folder(identifier: &windows_sys::core::GUID) -> Option<PathBuf> {
     use windows_sys::Win32::System::Com::CoTaskMemFree;
-    use windows_sys::Win32::UI::Shell::{
-        FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
-    };
+    use windows_sys::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
     let mut raw: *mut u16 = std::ptr::null_mut();
-    // SAFETY: the folder identifier is a static GUID, the token is null for the current user,
+    // SAFETY: the folder identifier is a live GUID, the token is null for the current user,
     // and `raw` is a live place for the returned pointer.
     let status = unsafe {
         SHGetKnownFolderPath(
-            std::ptr::from_ref(&FOLDERID_RoamingAppData),
+            std::ptr::from_ref(identifier),
             u32::try_from(KF_FLAG_DEFAULT).unwrap_or(0),
             std::ptr::null_mut(),
             &raw mut raw,
@@ -539,6 +553,57 @@ fn roaming_folder() -> Option<PathBuf> {
     // SAFETY: the string is freed once, with the allocator the call documents; null is allowed.
     unsafe { CoTaskMemFree(raw.cast()) };
     path.map(PathBuf::from).filter(|path| path.is_absolute())
+}
+
+/// Held while one of the app's writers changes an agent's profile folder, so that two of them
+/// never merge into one file at once: the Windows form of `AgentProfileLock`, which takes
+/// `flock` on the folder.
+///
+/// A named mutex of the logon session rather than a lock on a file: Windows locks no folder, and
+/// a lock file would leave a file of the app's in somebody else's folder. The name carries the
+/// hash the channel's name does, of the folder as written, so two spellings of one folder share
+/// one lock. A mutex its holder left without releasing, by ending, is taken over.
+pub(crate) struct ProfileLock(OwnedHandle);
+
+/// Why a profile lock was not taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LockRefused {
+    /// Another writer holds it.
+    Busy,
+    /// The system refused, with this error.
+    System(u32),
+}
+
+impl ProfileLock {
+    pub(crate) fn take(folder: &std::path::Path) -> Result<Self, LockRefused> {
+        let name = folder
+            .to_str()
+            .and_then(agent_watch_sender::channel::pipe_name)
+            .map(|pipe| pipe.replace(r"\\.\pipe\AgentWatch-", r"Local\AgentWatchProfile-"))
+            .ok_or(LockRefused::System(0))?;
+        let name = wide(&name);
+        // SAFETY: no attributes; the name is NUL-terminated; the result is checked before use.
+        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+        if handle.is_null() {
+            return Err(LockRefused::System(last_error()));
+        }
+        // SAFETY: a valid handle nobody else owns; `OwnedHandle` closes it.
+        let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+        // SAFETY: the mutex is open; a zero wait only asks.
+        match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
+            WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self(handle)),
+            WAIT_TIMEOUT => Err(LockRefused::Busy),
+            _ => Err(LockRefused::System(last_error())),
+        }
+    }
+}
+
+impl Drop for ProfileLock {
+    fn drop(&mut self) {
+        // SAFETY: the mutex is open and owned by this thread, which took it in `take`: the lock
+        // lives in one function's frame.
+        unsafe { ReleaseMutex(self.0.as_raw_handle()) };
+    }
 }
 
 /// Memory the system allocated with `LocalAlloc`, freed once.
@@ -656,6 +721,14 @@ mod tests {
         // SAFETY: the event is open.
         unsafe { SetEvent(stop.as_raw_handle()) };
         assert_eq!(wait_for_client(&instance, &stop), Wait::Stopped);
+    }
+
+    /// The home the shell names is the one this account's environment names.
+    #[test]
+    fn the_home_folder_is_the_accounts() {
+        let home = home_folder(false).expect("a home folder");
+        assert!(home.is_dir(), "{}", home.display());
+        assert_eq!(Some(home.into_os_string()), std::env::var_os("USERPROFILE"));
     }
 
     /// The app's pipe is the one named after its support folder, the way the sender names it.

@@ -114,7 +114,7 @@ the tests of all eight.
   (ADR-0039). Windows and macOS are asked; `src/system/windows.rs` and `src/system/macos.rs` are
   the only places of the package allowed `unsafe`. The macOS half has not run on a Mac yet.
 - `windows-app` — the Windows app's own code under its shell (ADR-0034): so far the channel hooks
-  send to (ADR-0036). Off Windows it builds to the rules of reading a request; `src/system.rs` is
+  send to (ADR-0036) and the writer of the agents' hooks. Off Windows it builds to the rules of reading a request; `src/system.rs` is
   the only place of the package allowed `unsafe`, and its listening thread may not panic.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
