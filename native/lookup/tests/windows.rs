@@ -4,7 +4,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use agent_watch_lookup::{ancestors, command_arguments, start_time};
+use agent_watch_lookup::{ancestors, command_arguments, parent, start_time};
 
 /// A number no process holds: Windows hands out multiples of four and rounds any other down, so
 /// the largest multiple of four is the one to ask.
@@ -68,4 +68,17 @@ fn the_walk_reaches_the_processes_above_and_each_is_older() {
             .iter()
             .all(|process| process.executable_path.is_some())
     );
+}
+
+/// The parent of any process is the one the walk from that process takes first.
+#[test]
+fn a_processes_parent_is_the_first_step_of_the_walk() {
+    let chain = ancestors();
+    let first = chain.first().expect("a parent").process_id;
+    assert_eq!(parent(own_id()), Some(first));
+    if let Some(second) = chain.get(1) {
+        assert_eq!(parent(first), Some(second.process_id));
+    }
+    assert_eq!(parent(NOBODY), None);
+    assert_eq!(parent(-1), None);
 }

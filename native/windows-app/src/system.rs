@@ -1,5 +1,5 @@
-//! Windows, asked through Win32: the one place of the package allowed `unsafe` (ADR-0036,
-//! «Решение», the last point).
+//! Windows, asked through Win32: with its submodules, the one place of the package allowed
+//! `unsafe` (ADR-0036, «Решение», the last point).
 //!
 //! The server keeps one instance waiting for a connection at every moment: it creates the next
 //! one before it reads the client that took the last (ADR-0036). Every instance reads through
@@ -48,6 +48,9 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use crate::channel::{READ_TIMEOUT, Reading, Received};
+
+mod top_windows;
+pub(crate) use top_windows::top_windows;
 
 /// What a request's sender may put in the pipe before the server reads: a whole request, so
 /// that a sender's write is accepted at once and what it wrote outlives it.

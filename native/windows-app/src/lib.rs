@@ -1,9 +1,10 @@
 //! The Windows app's own code under its shell (ADR-0034): what it asks of Windows and serves to
 //! other programs. The rules stay in `agent_watch_core`; this package only reaches the system.
 //!
-//! So far it holds the channel hooks send to (ADR-0036) and the writer of the agents' hooks. On
-//! every other system it builds to the rules of reading a message and nothing more, so the
-//! checks of every package run everywhere.
+//! So far it holds the channel hooks send to (ADR-0036), the writers of the agents' hooks and of
+//! Git protection's hook, and the search for the window that shows a process's console. On every
+//! other system it builds to the rules of reading a message and of that search and nothing more,
+//! so the checks of every package run everywhere.
 
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 // A panic on the app's listening thread would end the listening without a word.
@@ -20,6 +21,7 @@
 #[cfg(windows)]
 pub mod agent_install;
 pub mod channel;
+pub mod console_window;
 #[cfg(windows)]
 pub mod git_hook;
 #[cfg(windows)]

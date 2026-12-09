@@ -55,18 +55,7 @@ pub fn ancestors() -> Vec<ProcessSnapshot> {
             .or_insert_with(|| system::process(process_id))
             .clone()
     };
-    let parent_of = |process_id: u32| -> Option<u32> {
-        let child = process(process_id)?;
-        let parent = child.parent.filter(|parent| *parent != process_id)?;
-        if !system::PARENT_NUMBER_MAY_BE_STALE {
-            return Some(parent);
-        }
-        let older = match (process(parent)?.created, child.created) {
-            (Some(parent_created), Some(child_created)) => parent_created <= child_created,
-            _ => true,
-        };
-        older.then_some(parent)
-    };
+    let parent_of = |process_id: u32| living_parent(process_id, &process);
     let Some(first) = parent_of(std::process::id()).and_then(|id| i32::try_from(id).ok()) else {
         return Vec::new();
     };
@@ -85,6 +74,28 @@ pub fn ancestors() -> Vec<ProcessSnapshot> {
             parent_of(u32::try_from(process_id).ok()?).and_then(|id| i32::try_from(id).ok())
         },
     )
+}
+
+/// The process that started this one, or `None` when the system will not say or when, as on
+/// Windows, the number it keeps now belongs to a process created after this one.
+pub fn parent(process_id: i32) -> Option<i32> {
+    let found = living_parent(u32::try_from(process_id).ok()?, &system::process)?;
+    i32::try_from(found).ok()
+}
+
+/// The parent a process names, unless that is the process itself or, where a parent's number may
+/// since have gone to another, a process created after it.
+fn living_parent(process_id: u32, process: &impl Fn(u32) -> Option<Process>) -> Option<u32> {
+    let child = process(process_id)?;
+    let parent = child.parent.filter(|parent| *parent != process_id)?;
+    if !system::PARENT_NUMBER_MAY_BE_STALE {
+        return Some(parent);
+    }
+    let older = match (process(parent)?.created, child.created) {
+        (Some(parent_created), Some(child_created)) => parent_created <= child_created,
+        _ => true,
+    };
+    older.then_some(parent)
 }
 
 /// When the system created this process, or `None` when it will not say.
