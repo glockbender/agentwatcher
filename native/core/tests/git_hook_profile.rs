@@ -474,7 +474,13 @@ fn every_digit_of_somebody_elses_number_survives() {
 /// another form, where the Swift app keeps its digits. Such a profile is read, and not written.
 #[test]
 fn a_profile_whose_number_would_come_back_changed_is_not_written() {
-    for number in ["123456789012345678901", "-12345678901234567890", "1e20"] {
+    for number in [
+        "123456789012345678901",
+        "18446744073709551616",
+        "-12345678901234567890",
+        "-9223372036854775809",
+        "1e20",
+    ] {
         let text = format!(r#"{{"number":{number}}}"#);
         assert_eq!(
             edit_git_hook(

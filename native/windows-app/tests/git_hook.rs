@@ -129,10 +129,19 @@ fn invalid_existing_hook_list_is_left_intact() {
     let path = root.join("settings.json");
     let content = r#"{"hooks":{"PreToolUse":{"unknown":12}}}"#;
     std::fs::write(&path, content).unwrap();
+    let refused = apply(GitHookAction::Install, AgentSource::Claude, &root).unwrap_err();
     assert!(matches!(
-        apply(GitHookAction::Install, AgentSource::Claude, &root),
-        Err(GitHookError::Refused(GitHookRefusal::Invalid, _))
+        refused,
+        GitHookError::Refused(GitHookRefusal::Invalid, _)
     ));
+    // Named as the Swift app names it, without the `\\?\` of a canonical Windows path.
+    let text = refused.text();
+    assert!(
+        text.starts_with("Cannot safely edit the hooks in ")
+            && text.ends_with(r"\settings.json.")
+            && !text.contains(r"\\?\"),
+        "{text}"
+    );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
 }
 

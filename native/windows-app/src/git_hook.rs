@@ -61,7 +61,7 @@ pub fn apply_git_hook(
     command: &str,
     is_ours: impl Fn(&str) -> bool,
 ) -> Result<GitHookState, GitHookError> {
-    if !profile.is_dir() {
+    if !profile.exists() {
         if action != GitHookAction::Install {
             return Ok(GitHookState::Absent);
         }
@@ -69,7 +69,7 @@ pub fn apply_git_hook(
             .map_err(|error| GitHookError::Disk(profile.to_path_buf(), error.kind()))?;
     }
     let named = profile.join(profile_file_name(source));
-    let path = std::fs::canonicalize(&named).unwrap_or(named);
+    let path = std::fs::canonicalize(&named).map_or(named, plain);
     let _lock = if action == GitHookAction::Status {
         None
     } else {
@@ -96,6 +96,22 @@ pub fn apply_git_hook(
     Ok(state)
 }
 
+/// The path without the `\\?\` that `canonicalize` puts before it on Windows, so that a refusal
+/// names the file as the person writes it. The standard library adds the prefix again itself to
+/// a path too long to open without it.
+fn plain(path: PathBuf) -> PathBuf {
+    let Some(text) = path.to_str() else {
+        return path;
+    };
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path,
+    }
+}
+
 fn read(path: &Path) -> Result<Option<Vec<u8>>, GitHookError> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -118,6 +134,27 @@ mod tests {
         apply_git_hook(action, source, profile, COMMAND, |command| {
             command == COMMAND
         })
+    }
+
+    #[test]
+    fn a_path_is_named_as_the_person_writes_it() {
+        for (verbatim, written) in [
+            (
+                r"\\?\C:\Users\a\.codex\hooks.json",
+                r"C:\Users\a\.codex\hooks.json",
+            ),
+            (
+                r"\\?\UNC\server\share\settings.json",
+                r"\\server\share\settings.json",
+            ),
+            (
+                r"\\?\Volume{1}\settings.json",
+                r"\\?\Volume{1}\settings.json",
+            ),
+            (r"C:\plain\settings.json", r"C:\plain\settings.json"),
+        ] {
+            assert_eq!(plain(PathBuf::from(verbatim)), PathBuf::from(written));
+        }
     }
 
     /// Status reads without the lock; a change waits for it. The lock is held on another thread,

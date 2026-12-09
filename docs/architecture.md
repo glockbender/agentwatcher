@@ -126,8 +126,8 @@ Agent Watch — локальное приложение, а не облачны�
   через неё запрос из сокета и событие из хука; что перенесено, говорит [план переноса](rust-core-plan.md).
 - `native/windows-app/` — свой код приложения для Windows под его оболочкой
   ([ADR-0034](adr/0034-the-windows-shell-is-written-with-slint.md)): пока только канал,
-  в который пишут хуки ([ADR-0036](adr/0036-the-windows-channel-belongs-to-one-account.md)), и
-  запись хуков в агентов.
+  в который пишут хуки ([ADR-0036](adr/0036-the-windows-channel-belongs-to-one-account.md)),
+  запись хуков в агентов и запись хука защиты Git в их профили.
   Оболочки ещё нет.
 - `native/core-ffi/` — интерфейс C к `native/core`, статическая библиотека внутри исполняемого
   файла приложения. Со стороны Swift его вызывает `AgentWatchCoreBridge`

@@ -323,7 +323,9 @@ fn holds_a_number_that_would_change(value: &Value) -> bool {
             number.is_f64()
                 && number.as_f64().is_some_and(|number| {
                     number.fract() == 0.0
-                        && (number >= PAST_EVERY_INTEGER || number < -PAST_EVERY_INTEGER / 2.0)
+                        // −2⁶³ itself is read as an integer, so a double equal to it was a
+                        // number below it that rounded up.
+                        && (number >= PAST_EVERY_INTEGER || number <= -PAST_EVERY_INTEGER / 2.0)
                 })
         }
         Value::Array(items) => items.iter().any(holds_a_number_that_would_change),
