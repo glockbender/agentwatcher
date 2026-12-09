@@ -15,7 +15,25 @@ use serde_json::Value;
 
 const COMMAND: &str = r"& 'C:\Program Files\Agent Watch\agent-watch-git.exe' hook";
 
-fn make_root() -> PathBuf {
+/// A folder of the test's own, removed with it unless the test failed.
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+fn make_root() -> Scratch {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let root = std::env::temp_dir().join(format!(
         "AgentWatchGitHookTests.{}.{}",
@@ -24,7 +42,7 @@ fn make_root() -> PathBuf {
     ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    root
+    Scratch(root)
 }
 
 fn apply(

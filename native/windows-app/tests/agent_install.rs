@@ -10,7 +10,25 @@ use agent_watch_core::AgentSource;
 use agent_watch_core::agent_install::{HookDelivery, InstallationState, hooks};
 use agent_watch_windows::agent_install::{InstallError, Installer};
 
-fn make_home() -> PathBuf {
+/// A folder of the test's own, removed with it unless the test failed.
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+fn make_home() -> Scratch {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let home = std::env::temp_dir().join(format!(
         "AgentWatchToolingTests.{}.{}",
@@ -19,7 +37,7 @@ fn make_home() -> PathBuf {
     ));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
-    home
+    Scratch(home)
 }
 
 /// A sender in a folder whose name holds both kinds of quote PowerShell reads, so a word that
@@ -99,7 +117,7 @@ fn a_folder_of_the_same_name_that_is_not_ours_is_left_alone() {
     std::fs::write(theirs.join("SKILL.md"), "their own skill").unwrap();
 
     assert!(matches!(
-        Installer::new(home).remove_hooks(AgentSource::Claude, None),
+        Installer::new(home.to_path_buf()).remove_hooks(AgentSource::Claude, None),
         Err(InstallError::NotOurs(_))
     ));
     assert!(theirs.join("SKILL.md").is_file());
@@ -118,7 +136,7 @@ fn codex_hooks_are_installed_into_its_own_file_and_taken_back_out_of_it() {
         r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say bye"}]}]}}"#,
     )
     .unwrap();
-    let installer = Installer::new(home);
+    let installer = Installer::new(home.to_path_buf());
 
     install(&installer, AgentSource::Codex, &sender).unwrap();
     assert_eq!(
@@ -148,7 +166,7 @@ fn installing_into_a_folder_that_is_not_ours_is_refused() {
     let theirs = home.join(r".claude\skills\agent-watch");
     std::fs::create_dir_all(&theirs).unwrap();
     std::fs::write(theirs.join("SKILL.md"), "their own skill").unwrap();
-    let installer = Installer::new(home);
+    let installer = Installer::new(home.to_path_buf());
 
     assert!(matches!(
         install(&installer, AgentSource::Claude, &sender),
@@ -173,7 +191,7 @@ fn an_unreadable_codex_hooks_file_stops_the_merge_instead_of_replacing_it() {
     std::fs::create_dir_all(hooks_path.parent().unwrap()).unwrap();
     let theirs = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say bye"#;
     std::fs::write(&hooks_path, theirs).unwrap();
-    let installer = Installer::new(home);
+    let installer = Installer::new(home.to_path_buf());
 
     assert!(matches!(
         install(&installer, AgentSource::Codex, &sender),
@@ -188,7 +206,7 @@ fn installing_codex_hooks_refuses_unexpected_json_shapes() {
     let sender = make_sender(&home);
     let hooks_path = home.join(r".codex\hooks.json");
     std::fs::create_dir_all(hooks_path.parent().unwrap()).unwrap();
-    let installer = Installer::new(home);
+    let installer = Installer::new(home.to_path_buf());
     for json in ["[]", r#"{"hooks":[]}"#, r#"{"hooks":{"Stop":{}}}"#] {
         std::fs::write(&hooks_path, json).unwrap();
         assert_eq!(
@@ -213,7 +231,7 @@ fn a_configuration_that_cannot_be_read_is_reported_as_such_rather_than_as_absent
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "{ not json").unwrap();
     }
-    let installer = Installer::new(home);
+    let installer = Installer::new(home.to_path_buf());
 
     assert_eq!(
         installer.hook_state(AgentSource::Claude, None, HookDelivery::Arrived),
