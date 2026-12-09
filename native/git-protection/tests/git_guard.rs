@@ -882,6 +882,8 @@ fn a_protected_push_level_alone_refers_a_command_of_several_parts() {
 /// guess is referred to the executor, which pushes an ordinary branch without a window at the
 /// original Allow (ADR-0045).
 #[test]
+// A table of commands, read best in one place.
+#[allow(clippy::too_many_lines)]
 fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
     let bundle = Bundle::new();
     let repo = bundle.repo_with_remote();
@@ -915,6 +917,9 @@ fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
             "cd \"$D\"; cd {} && echo \"$B\" && git push",
             repo.display()
         ),
+        // A rebase onto one base keeps the branch; `remote update` only fetches.
+        "git rebase origin/main && git push -u origin HEAD".to_owned(),
+        "git remote update && git push -u origin HEAD".to_owned(),
     ];
     for command in &shown {
         assert_eq!(check(command), "", "{command}");
@@ -965,6 +970,35 @@ fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
         "echo /tmp/h .git/HEAD | xargs cp && git push",
         "git checkout main && git push origin $(git branch --show-current)",
         "git push origin HEAD:$(git branch --show-current; echo main)",
+        // A checkout the hook cannot read exactly: a name the shell works out, an option with
+        // its value stuck to it, a tracking form.
+        r#"git switch "${BASE:-main}" && git merge --ff-only agent/x && git push"#,
+        "git checkout -Bmain && git push origin HEAD",
+        "git checkout -Bmain origin/main && git merge --ff-only agent/x && git push",
+        "git checkout --track=direct origin/main && git push",
+        "git checkout -qt origin/main && git push",
+        "git checkout -t remotes/origin/main && git push",
+        // `$'…'` that the shell decodes into a key or a path.
+        r"git config $'\x72emote.origin.push' refs/heads/agent/x:refs/heads/main && git push origin agent/x",
+        r"git branch -f main HEAD && printf 'ref: refs/heads/main\n' > $'\x2egit/\x48EAD' && git push origin HEAD",
+        // Braces that the shell splits into a remote and a refspec.
+        "git push {https://github.com/o/r.git,HEAD:main}",
+        "git push {/tmp/aw-remote,HEAD:main}",
+        // Words added after `-n` or `--tags`.
+        "echo --no-dry-run main | xargs git push -n origin",
+        "echo main | xargs git push --tags origin",
+        "env -S 'git push origin' HEAD:main",
+        "touch main && find main -prune -exec env -S 'git push origin' {} +",
+        "echo main | xargs -J % git push origin %",
+        // A write that only looks like a read, and a hook or a folder set for one command.
+        "git config remote.origin.push refs/heads/agent/x:refs/heads/main get && git push origin agent/x",
+        "git -c core.hooksPath=/tmp/h commit -qam wip && git push origin HEAD",
+        r#"GIT_CONFIG_PARAMETERS="'core.hookspath'='/tmp/h'" git commit -qam wip && git push origin HEAD"#,
+        "env -C../x git push origin HEAD",
+        "env -P /usr/bin git push origin HEAD:main",
+        // Another global configuration for the push itself.
+        "HOME=/tmp/h git push origin agent/x",
+        "XDG_CONFIG_HOME=/tmp/h git push origin agent/x",
     ];
     for command in guessed {
         let output = check(command);
@@ -991,5 +1025,41 @@ fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
             "{key}: {command}"
         );
         bundle.git(&repo, &["config", "--unset", key]);
+    }
+}
+
+/// Starting on `main`, a new branch, a commit and a push pass when only `&&` joins the switch and
+/// the push: if the switch fails, nothing runs after it (ADR-0045).
+#[test]
+fn starting_on_main_a_switch_joined_by_and_carries_the_push() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    bundle.git(&repo, &["checkout", "-q", "main"]);
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    for command in [
+        "git switch -c fix/x && git add -A && git commit -qm m && git push -u origin HEAD",
+        "git checkout -b fix/x && git push -u origin fix/x",
+        "git switch -c fix/x && git push 2>&1 | tail -3",
+    ] {
+        assert_eq!(check(command), "", "{command}");
+    }
+    for command in [
+        "git switch -c fix/x; git push -u origin HEAD",
+        "git switch -c fix/x || git push -u origin HEAD",
+        "git switch -c fix/x | cat && git push -u origin HEAD",
+        "git push",
+        "git push origin HEAD",
+    ] {
+        let output = check(command);
+        assert!(!output.is_empty(), "{command}");
+        assert!(
+            denial(&output).contains("push '<JSON object>'"),
+            "{command}"
+        );
     }
 }

@@ -20,6 +20,11 @@ pub(super) struct Command {
     /// A command the policy does not read ran earlier in the input, or one wrote through a
     /// redirection: either may have switched the branch.
     pub(super) after_unread: bool,
+    /// How many places before it let the next command run although the one before failed
+    /// (`;`, `||`, `&`, a new line, a pipeline). Two commands with the same count are joined by
+    /// `&&` alone: the second runs only if the first succeeded. `None` from a reader that does not
+    /// count them: then no two commands are taken as joined.
+    pub(super) chain: Option<usize>,
 }
 
 pub(super) struct Parsed {
@@ -31,6 +36,8 @@ pub(super) struct Parsed {
     pub(super) total: usize,
     /// How many commands so far the policy does not read and cannot call harmless.
     pub(super) unread: usize,
+    /// How many separators so far let a command run after a failure (`shell::Command::chain`).
+    pub(super) breaks: usize,
 }
 
 const DEPTH_LIMIT: usize = 6;
@@ -43,6 +50,7 @@ pub(super) fn parse(text: &str, deadline: Instant) -> Check<Parsed> {
         commands: Vec::new(),
         total: 0,
         unread: 0,
+        breaks: 0,
     };
     Parser::new(&normalized, 0, 0, 0, true, &mut parsed, deadline)?.scan(false)?;
     Ok(parsed)
@@ -163,9 +171,11 @@ impl<'a, 'p> Parser<'a, 'p> {
                 Embedded::Script(text) => self.nested(&text, inner, filled)?,
                 // Its own process, like a script: a `cd` there leaves this shell's folder alone.
                 Embedded::Command(args) => {
-                    if let Some(mut command) =
-                        self.nested_command(args.to_owned(), depth + 1, inner)?
-                    {
+                    // What runs inside the command is filled in as much as the command itself.
+                    let outer = mem::replace(&mut self.filled, filled);
+                    let found = self.nested_command(args.to_owned(), depth + 1, inner);
+                    self.filled = outer;
+                    if let Some(mut command) = found? {
                         command.scope = self.child_scope();
                         command.filled |= filled;
                         self.parsed.commands.push(command);
@@ -184,6 +194,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 exact,
                 filled,
                 after_unread: self.parsed.unread > 0,
+                chain: Some(self.parsed.breaks),
             }));
         }
         Ok(None)
@@ -214,6 +225,11 @@ impl<'a, 'p> Parser<'a, 'p> {
         self.end_command()?;
         let mut pipe = mem::take(&mut self.pipe);
         self.parsed.commands.append(&mut pipe.commands);
+        // A pipeline's status is its last command's, so what follows may run after an earlier
+        // stage failed.
+        if pipe.interpreters.len() > 1 {
+            self.parsed.breaks += 1;
+        }
         // A heredoc on one command also supplies a shell downstream of that command.
         let mut feeds_shell = false;
         for flag in pipe.interpreters.iter_mut().rev() {
@@ -285,6 +301,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 b'\n' => {
                     self.pos += 1;
                     self.end_pipeline()?;
+                    self.parsed.breaks += 1;
                     self.read_heredocs()?;
                 }
                 b'#' => self.pos += rest.find('\n').unwrap_or(rest.len()),
@@ -293,12 +310,17 @@ impl<'a, 'p> Parser<'a, 'p> {
                         || rest.starts_with("&&")
                         || rest.starts_with("||") =>
                 {
+                    let and = rest.starts_with("&&");
                     self.pos += 2;
                     self.end_pipeline()?;
+                    if !and {
+                        self.parsed.breaks += 1;
+                    }
                 }
                 b';' => {
                     self.pos += 1;
                     self.end_pipeline()?;
+                    self.parsed.breaks += 1;
                 }
                 b'|' => {
                     self.pos += if rest.starts_with("|&") { 2 } else { 1 };
@@ -307,6 +329,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 b'&' if !rest.starts_with("&>") => {
                     self.pos += 1;
                     self.end_pipeline()?;
+                    self.parsed.breaks += 1;
                 }
                 b'(' if rest.starts_with("((")
                     && (self.words.is_empty() || self.words == ["for"]) =>
@@ -474,6 +497,11 @@ impl<'a, 'p> Parser<'a, 'p> {
                 let begin = 1 + usize::from(ansi);
                 let inner = &rest[begin..];
                 let end = quote_end(inner.as_bytes(), b'\'', ansi);
+                // The shell decodes `\x2e` and the like, which the policy does not: keeping the
+                // `$'` marks the word as one the shell works out.
+                if ansi && inner.as_bytes()[..end].contains(&b'\\') {
+                    out.extend_from_slice(b"$'");
+                }
                 out.extend_from_slice(&inner.as_bytes()[..end]);
                 self.pos += (begin + end + 1).min(rest.len());
                 quoted = true;

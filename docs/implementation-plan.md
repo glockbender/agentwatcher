@@ -65,19 +65,26 @@ Agent Watch и агентов. [План установки, управлени�
 Ветка переноса на Rust и Windows (`claude/rust-rows-and-transcripts` и ветки от неё) создана до
 [ADR-0043](adr/0043-the-executor-applies-the-level-the-settings-show.md),
 [ADR-0044](adr/0044-the-off-switch-silences-the-executor-too.md) и
-[ADR-0045](adr/0045-original-settings-pass-a-push-whose-text-shows-the-branch.md). При слиянии
-main с ней:
+[ADR-0045](adr/0045-original-settings-pass-a-push-whose-text-shows-the-branch.md). Пробное слияние
+main с ней 2026-12-10 дало конфликты в `git.rs`, `levels.rs`, `tests/push.rs`, `hook/policy.rs`,
+`hook/shell.rs`, `docs/git-protection.md` и в этом плане. Почти везде обе стороны добавили своё, и
+нужно оставить обе:
 
-- В `git.rs`, `levels.rs` и `tests/push.rs` нужно взять поведение main и сохранить изменения
-  Windows. Исполнитель применяет уровень из настроек, исходный тоже, а при выключенной защите —
-  `none`. `BranchTypes::for_direct_push` удалён. Тест
+- В `git.rs`, `levels.rs` и `tests/push.rs` взять поведение main и сохранить изменения Windows.
+  Исполнитель применяет уровень из настроек, исходный тоже, а при выключенной защите — `none`.
+  `BranchTypes::for_direct_push` удалён. Тест
   `the_direct_executor_keeps_repository_rules_when_hooks_are_off` заменён на
   `the_direct_executor_follows_the_protection_switch`.
-- `shell::Command` получил поля `filled` и `after_unread`, а `Parsed` — счётчик `unread`. Разборщики
-  PowerShell и cmd сами создают `Command`. Им нужно ставить `filled` для команд, которые дописывают
-  аргументы или запускают отправку в другом месте, и считать в `unread` команды, которые политика не
-  читает. Пока этого нет, на Windows отправка из текущей ветки после такой команды проходит без
-  отсылки.
+- В `hook/shell.rs` у `Command` остаются `filled`, `after_unread`, `chain` и `drive_paths`, у
+  `Parsed` — `unread`, `breaks`, `unclear` и `push_words`. `Parsed::new` ставит `unread` и `breaks`
+  в ноль, а вложенный разбор передаёт и `drive_paths`, и `filled`. В `hook/policy.rs` функция
+  `left_in` передаёт `drive_paths` в `moved`.
+- Разборщики PowerShell и cmd сами создают `Command`. Им нужно ставить `filled` для команд, которые
+  дописывают аргументы или запускают отправку в другом месте, считать в `unread` команды, которые
+  политика не читает, и увеличивать `breaks` на каждом разделителе, после которого следующая
+  команда выполнится и при неудаче предыдущей. Пока этого нет, на Windows отправка из текущей ветки
+  после такой команды проходит без отсылки, а переключение ветки перед ней считается связанным с
+  отправкой через `&&`.
 
 ## Наблюдение Skip в Codex
 

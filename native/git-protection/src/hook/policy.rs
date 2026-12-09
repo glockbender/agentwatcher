@@ -103,7 +103,6 @@ impl Repository<'_> {
         Ok(risks)
     }
 
-    /// The remote a push without a remote operand goes to, in Git's own order.
     /// Whether Git takes the remote from a file in its folder, `remotes/<name>` or
     /// `branches/<name>`, whose push rules the hook does not read. Git reads them only for a
     /// remote the configuration gives no URL.
@@ -120,6 +119,7 @@ impl Repository<'_> {
                 .any(|kind| folder.join(kind).join(remote).exists()))
     }
 
+    /// The remote a push without a remote operand goes to, in Git's own order.
     fn implicit_remote(&self, branch: &str) -> Result<String, String> {
         for key in [
             format!("branch.{branch}.pushRemote"),
@@ -348,7 +348,7 @@ struct Context {
     /// Every branch an earlier `checkout` or `switch` named. Any of them, or the branch checked
     /// out before the command, may be the current one when the push runs: with `;` a failed
     /// switch leaves the old branch.
-    targets: Vec<String>,
+    targets: Vec<(String, Option<usize>)>,
     /// An earlier command may have left a branch the hook cannot name: `checkout -`, a rename,
     /// a rebase, or a Git command it does not know.
     lost: bool,
@@ -360,43 +360,84 @@ struct Context {
 }
 
 impl Context {
-    fn checkout(&mut self, args: &[String]) {
+    /// Records the branch a `checkout` or `switch` leaves, with the place of the command among
+    /// `&&` chains (`shell::Command::chain`). An option it does not know, or a name the shell
+    /// works out, leaves the branch unknown.
+    fn checkout(&mut self, args: &[String], chain: Option<usize>) {
         let args = match args.iter().position(|w| w == "--") {
             // Paths after `--` restore files, and the branch stays.
             Some(end) if end + 1 < args.len() => return,
             Some(end) => &args[..end],
             None => args,
         };
-        // `-` and `@{-1}` name the previous branch, which the hook does not know.
-        if args.iter().any(|w| w == "-" || w.contains("@{")) {
+        let mut tracking = false;
+        let mut target = None;
+        let mut i = 0;
+        while let Some(word) = args.get(i) {
+            match word.as_str() {
+                "-b" | "-B" | "-c" | "-C" | "--orphan" => {
+                    target = args.get(i + 1).cloned();
+                    break;
+                }
+                "-t" | "--track" => tracking = true,
+                "-f"
+                | "--force"
+                | "-q"
+                | "--quiet"
+                | "--no-track"
+                | "--detach"
+                | "-d"
+                | "--discard-changes"
+                | "-m"
+                | "--merge"
+                | "--guess"
+                | "--no-guess"
+                | "--ignore-other-worktrees"
+                | "--progress"
+                | "--no-progress"
+                | "--overwrite-ignore"
+                | "--no-overwrite-ignore" => {}
+                // `-Bmain`, `--track=direct` and `-qt` among them.
+                option if option.starts_with('-') => {
+                    self.lost = true;
+                    return;
+                }
+                name => {
+                    target = Some(if tracking {
+                        // Git drops `refs/` and `remotes/`, then the remote's name.
+                        let name = name.strip_prefix("refs/").unwrap_or(name);
+                        let name = name.strip_prefix("remotes/").unwrap_or(name);
+                        name.split_once('/')
+                            .map_or(name, |(_, tail)| tail)
+                            .to_owned()
+                    } else {
+                        name.to_owned()
+                    });
+                }
+            }
+            i += 1;
+        }
+        let Some(target) = target else {
+            return;
+        };
+        // `-` and `@{-1}` name the previous branch; `$`, braces and quotes the shell's result.
+        if !plain(&target) {
             self.lost = true;
             return;
         }
-        let tracking = args.iter().any(|w| matches!(w.as_str(), "-t" | "--track"));
-        let mut target = None;
-        for (i, word) in args.iter().enumerate() {
-            if matches!(word.as_str(), "-b" | "-B" | "-c" | "-C") {
-                target = args.get(i + 1).cloned();
-                break;
-            }
-            if !word.starts_with('-') {
-                let branch = if tracking {
-                    word.split_once('/').map_or(word.as_str(), |(_, tail)| tail)
-                } else {
-                    word
-                };
-                target = Some(branch.to_owned());
-            }
-        }
-        if let Some(target) = target.filter(|target| !target.is_empty()) {
-            self.switched.clone_from(&target);
-            self.targets.push(target);
-        }
+        self.switched.clone_from(&target);
+        self.targets.push((target, chain));
     }
 
     /// What an earlier Git command may change for a later push: the branch it goes from, or
     /// where Git sends it. A command that only reads, records or fetches changes neither.
-    fn note(&mut self, subcommand: &str, args: &[String]) {
+    fn note(&mut self, subcommand: &str, args: &[String], configured: bool) {
+        // `-c` or `GIT_CONFIG*` can set a hook or an alias that does anything.
+        if configured {
+            self.lost = true;
+            self.rerouted = true;
+            return;
+        }
         let first = args
             .iter()
             .find(|w| !w.starts_with('-'))
@@ -415,15 +456,10 @@ impl Context {
                 if !args
                     .iter()
                     .any(|w| matches!(w.as_str(), "-m" | "-M" | "--move")) => {}
-            "remote" if matches!(first, None | Some("show" | "get-url")) => {}
-            "config"
-                if !args.iter().any(|w| routes(w))
-                    || args.iter().any(|w| {
-                        matches!(
-                            w.as_str(),
-                            "--get" | "--get-all" | "--get-regexp" | "--list" | "-l" | "get"
-                        )
-                    }) => {}
+            "remote" if matches!(first, None | Some("show" | "get-url" | "update" | "prune")) => {}
+            "config" if !args.iter().any(|w| routes(w)) || reads_configuration(args) => {}
+            // With one argument it rebases the current branch, which stays checked out.
+            "rebase" if args.iter().filter(|w| !w.starts_with('-')).count() <= 1 => {}
             // With one name it only reads where HEAD points.
             "symbolic-ref" if args.iter().filter(|w| !w.starts_with('-')).count() <= 1 => {}
             "rebase" | "branch" | "bisect" | "stash" => self.lost = true,
@@ -433,6 +469,58 @@ impl Context {
             }
         }
     }
+}
+
+/// Whether a program in front of `git` runs it in another folder: `env -C <dir>`,
+/// `env -C<dir>`, `sudo -D <dir>` or `--chdir`.
+fn relocated(prefix: &[String]) -> bool {
+    prefix
+        .iter()
+        .any(|word| word.starts_with("-C") || word.starts_with("-D") || word.starts_with("--chdir"))
+}
+
+/// Whether a Git command carries configuration of its own: `-c`, `--config-env` or a `GIT_`
+/// variable in front of it. It can set a hook or an alias that does anything.
+fn configured(options: &[String], prefix: &[String]) -> bool {
+    options
+        .iter()
+        .any(|w| w.starts_with("-c") || w.starts_with("--config-env"))
+        || prefix
+            .iter()
+            .any(|w| w.starts_with("GIT_") || names_global_configuration(w))
+}
+
+/// Whether the push carries configuration of its own that can change where it goes.
+fn overrides(options: &[String], prefix: &[String]) -> bool {
+    options.iter().any(|word| {
+        word.starts_with("-c") || word == "--config-env" || word.starts_with("--config-env=")
+    }) || prefix.iter().any(|word| {
+        word.starts_with("GIT_CONFIG")
+            || word.starts_with("GIT_NAMESPACE=")
+            || names_global_configuration(word)
+    })
+}
+
+/// Whether an assignment in front of `git` moves the global configuration it reads.
+fn names_global_configuration(word: &str) -> bool {
+    word.starts_with("HOME=") || word.starts_with("XDG_CONFIG_HOME=")
+}
+
+/// Whether `git config` only reads: its first argument after the scope is a reading one.
+fn reads_configuration(args: &[String]) -> bool {
+    args.iter()
+        .find(|w| {
+            !matches!(
+                w.as_str(),
+                "--global" | "--local" | "--system" | "--worktree"
+            )
+        })
+        .is_some_and(|w| {
+            matches!(
+                w.as_str(),
+                "--get" | "--get-all" | "--get-regexp" | "--list" | "-l" | "get" | "list"
+            )
+        })
 }
 
 /// Whether a word of `git config` may name a setting that changes where a push goes.
@@ -450,8 +538,7 @@ fn routes(word: &str) -> bool {
     ]
     .iter()
     .any(|prefix| word.starts_with(prefix))
-        || word.contains('$')
-        || word.contains('`')
+        || word.contains(['$', '`', '\\', '{', '}'])
         || matches!(word.as_str(), "-e" | "--edit")
 }
 
@@ -510,6 +597,8 @@ struct Push<'a> {
     after_unread: bool,
     /// A program in front of `git` runs it in another folder (`env -C`, `sudo -D`).
     relocated: bool,
+    /// Its place among `&&` chains (`shell::Command::chain`).
+    chain: Option<usize>,
 }
 
 /// Whether an argument of `git push` can do more than force or delete the named refs. Only a
@@ -654,6 +743,8 @@ impl<'a> Push<'a> {
         sole: bool,
     ) -> Result<Verdict, String> {
         let mut verdict = Verdict::default();
+        // Words added after the push, or another folder, can undo `-n` or name any branch.
+        verdict.risks.extend(self.launch_risks());
         if self.dry {
             return Ok(verdict);
         }
@@ -843,6 +934,21 @@ impl<'a> Push<'a> {
 }
 
 impl Push<'_> {
+    /// What the program that starts the push may change: the words Git gets, or its folder.
+    fn launch_risks(&self) -> Vec<String> {
+        let mut risks = Vec::new();
+        if self.filled {
+            risks.push(
+                "the push runs inside a command that adds its arguments or runs it elsewhere"
+                    .into(),
+            );
+        }
+        if self.relocated {
+            risks.push("a program in front of git runs the push in another folder".into());
+        }
+        risks
+    }
+
     /// Why the command does not show where an ordinary push goes, if it does not; `destination`
     /// is `None` for a push without refspecs. With the original settings such a push goes to the
     /// executor, which knows the exact destination (ADR-0045).
@@ -853,17 +959,6 @@ impl Push<'_> {
         remote: Option<&str>,
         destination: Option<&str>,
     ) -> Result<Option<String>, String> {
-        if self.filled {
-            return Ok(Some(
-                "the push runs inside a command that adds its arguments or runs it elsewhere"
-                    .into(),
-            ));
-        }
-        if self.relocated {
-            return Ok(Some(
-                "a program in front of git runs the push in another folder".into(),
-            ));
-        }
         if context.rerouted {
             return Ok(Some(
                 "an earlier Git command may change where the push goes".into(),
@@ -892,8 +987,15 @@ impl Push<'_> {
                             .into(),
                     ));
                 }
+                // A switch joined to the push by `&&` alone has happened when the push runs;
+                // one before a `;` may have failed and left the branch it started from.
                 let mut branches = vec![repo.branch(&Context::default())?];
-                branches.extend(context.targets.iter().cloned());
+                for (target, chain) in &context.targets {
+                    if chain.is_some() && *chain == self.chain {
+                        branches.clear();
+                    }
+                    branches.push(target.clone());
+                }
                 // The branch the switches leave is reported on its own.
                 let current = repo.branch(context)?;
                 if let Some(branch) = branches
@@ -915,6 +1017,14 @@ impl Push<'_> {
                 .collect::<Result<Vec<_>, _>>()?,
         };
         for remote in remotes {
+            // Braces, quotes and variables can turn one word into a remote and a refspec.
+            if remote.contains(['$', '`', '{', '}', '\\', '*', '?', '['])
+                || remote.contains(char::is_whitespace)
+            {
+                return Ok(Some(format!(
+                    "the remote '{remote}' is known only when the command runs"
+                )));
+            }
             if names_location(&remote) {
                 continue;
             }
@@ -1265,9 +1375,9 @@ pub(super) fn check(
             continue;
         };
         let exact = command.exact && runs_git_exactly(&command.words);
-        context.note(sub, rest);
+        context.note(sub, rest, configured(&args[..pos], &command.words[..i]));
         match sub.as_str() {
-            "checkout" | "switch" if exact => context.checkout(rest),
+            "checkout" | "switch" if exact => context.checkout(rest, command.chain),
             "checkout" | "switch" => context.unsure = true,
             "branch"
                 if exact
@@ -1296,19 +1406,12 @@ pub(super) fn check(
                     }
                     continue;
                 };
-                let overrides = options.iter().any(|word| {
-                    word.starts_with("-c")
-                        || word == "--config-env"
-                        || word.starts_with("--config-env=")
-                }) || prefix.iter().any(|word| {
-                    word.starts_with("GIT_CONFIG") || word.starts_with("GIT_NAMESPACE=")
-                });
+                let overrides = overrides(options, prefix);
                 let mut push = Push::parse(rest);
                 push.filled = command.filled;
                 push.after_unread = command.after_unread;
-                push.relocated = prefix.iter().any(|word| {
-                    matches!(word.as_str(), "-C" | "-D" | "--chdir") || word.starts_with("--chdir=")
-                });
+                push.chain = command.chain;
+                push.relocated = relocated(prefix);
                 let found = push.risks(
                     &Repository {
                         path: &path,
@@ -1406,18 +1509,24 @@ mod tests {
     #[test]
     fn a_checkout_records_every_branch_it_may_leave() {
         let mut context = Context::default();
-        context.checkout(&words(&["main"]));
-        context.checkout(&words(&["-b", "feature"]));
-        assert_eq!(context.targets, ["main", "feature"]);
+        context.checkout(&words(&["main"]), Some(0));
+        context.checkout(&words(&["-b", "feature"]), Some(0));
+        assert_eq!(
+            context.targets,
+            [
+                ("main".to_owned(), Some(0)),
+                ("feature".to_owned(), Some(0))
+            ]
+        );
         assert_eq!(context.switched, "feature");
         let mut restore = Context::default();
-        restore.checkout(&words(&["main", "--", "file"]));
+        restore.checkout(&words(&["main", "--", "file"]), Some(0));
         assert!(restore.targets.is_empty() && restore.switched.is_empty());
         let mut switch = Context::default();
-        switch.checkout(&words(&["main", "--"]));
-        assert_eq!(switch.targets, ["main"]);
+        switch.checkout(&words(&["main", "--"]), Some(0));
+        assert_eq!(switch.targets, [("main".to_owned(), Some(0))]);
         let mut previous = Context::default();
-        previous.checkout(&words(&["-"]));
+        previous.checkout(&words(&["-"]), Some(0));
         assert!(previous.lost);
     }
 

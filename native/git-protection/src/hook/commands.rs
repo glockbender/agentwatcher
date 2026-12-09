@@ -27,11 +27,13 @@ fn wrapper(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "sudo" => &["-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"],
         "doas" => &["-u", "-C"],
-        "env" => &["-u", "-C", "-S", "--split-string"],
+        "env" => &["-u", "-C", "-S", "--split-string", "-P", "-L", "-U"],
         "exec" => &["-a"],
         "nice" => &["-n"],
         "timeout" | "gtimeout" => &["-k", "-s", "--kill-after", "--signal"],
-        "xargs" => &["-I", "-L", "-n", "-P", "-s", "-E", "-d", "-a"],
+        "xargs" => &[
+            "-I", "-L", "-n", "-P", "-s", "-E", "-d", "-a", "-J", "-R", "-S",
+        ],
         "stdbuf" => &["-i", "-o", "-e"],
         "caffeinate" => &["-t", "-w"],
         "ionice" => &["-c", "-n", "-p"],
@@ -68,7 +70,22 @@ pub(super) fn command_index(words: &[String]) -> usize {
 /// words.
 pub(super) fn fills_arguments(words: &[String]) -> bool {
     let i = command_index(words);
-    if words[..i].iter().any(|word| program(word) == "xargs") {
+    // `xargs`, and `env -S` with the string it splits, add words after the program.
+    let added = words[..i]
+        .iter()
+        .enumerate()
+        .any(|(j, word)| match program(word).as_str() {
+            "xargs" => true,
+            "env" => words[j + 1..i].iter().any(|option| {
+                option.starts_with("-S")
+                    || option.starts_with("--split-string")
+                    || (option.starts_with('-')
+                        && !option.starts_with("--")
+                        && option.contains('S'))
+            }),
+            _ => false,
+        });
+    if added {
         return true;
     }
     let Some(name) = words.get(i).map(|word| program(word)) else {
@@ -104,12 +121,13 @@ pub(super) fn harmless(words: &[String]) -> bool {
         return false;
     }
     match name.as_str() {
-        // They read, print, wait or signal, and write no file.
+        // They read, print, wait or signal, write no file and start no program. `rg --pre` and
+        // `sort --compress-program` start one, so they are not here.
         "true" | "false" | ":" | "echo" | "printf" | "pwd" | "sleep" | "date" | "ls" | "test"
-        | "[" | "which" | "cat" | "head" | "tail" | "wc" | "grep" | "rg" | "diff" | "jq"
-        | "kill" | "pkill" | "killall" => true,
-        // They write only the files their words name.
-        "tee" | "rm" | "mkdir" | "touch" | "cp" | "mv" | "ln" | "chmod" | "sort" | "uniq" => {
+        | "[" | "which" | "cat" | "head" | "tail" | "wc" | "grep" | "diff" | "jq" | "kill"
+        | "pkill" | "killall" => true,
+        // They write the files their words name, or files inside the folders they name.
+        "tee" | "rm" | "mkdir" | "touch" | "cp" | "mv" | "ln" | "chmod" | "uniq" => {
             !words.iter().any(|word| may_name_git_files(word))
         }
         _ => false,
