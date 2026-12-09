@@ -728,7 +728,7 @@
 | 10.0.22621 | Claude.app объявляет `claude`, и `HKEY_CLASSES_ROOT\claude` открывает `claude.exe` из папки пакета. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Codex Desktop объявляет `codex`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Рядом, прямо под главным, идёт второй `codex.exe` с `exec-server`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
-| 10.0.22621 | Владелец этого окна (`GetWindow(…, GW_OWNER)`) — окно Windows Terminal (`CASCADIA_HOSTING_WINDOW_CLASS`) с её вкладкой. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
+| 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
