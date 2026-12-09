@@ -13,7 +13,7 @@
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
 use agent_watch_core::Moment;
-use agent_watch_core::process::PathSpelling;
+use agent_watch_core::process::{PathSpelling, command_line_arguments};
 use windows_sys::Wdk::System::Threading::{
     NtQueryInformationProcess, ProcessBasicInformation, ProcessCommandLineInformation,
 };
@@ -30,6 +30,10 @@ pub(crate) const PATH_SPELLING: PathSpelling = PathSpelling {
     program_suffix: ".exe",
 };
 
+/// A process keeps the number of the process that started it, which Windows may since have handed
+/// to another: a parent created after its child is not its parent.
+pub(crate) const PARENT_NUMBER_MAY_BE_STALE: bool = true;
+
 /// A process's start in hundreds of nanoseconds since 1601, as a moment.
 pub(crate) fn moment(created: u64) -> Option<Moment> {
     const AT_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
@@ -43,11 +47,19 @@ pub(crate) fn process(process_id: u32) -> Option<Process> {
         parent: parent(&handle),
         executable_path: executable_path(&handle),
         created: created(&handle),
+        // Every process Windows opens has a path; a name of its own it does not keep.
+        command_name: None,
     })
 }
 
+/// The words the process was started with: its command line, split by the core as a C program
+/// splits its own.
+pub(crate) fn arguments(process_id: u32) -> Option<Vec<String>> {
+    command_line(process_id).map(|line| command_line_arguments(&line))
+}
+
 /// The command line the process was started with, as one string.
-pub(crate) fn command_line(process_id: u32) -> Option<String> {
+fn command_line(process_id: u32) -> Option<String> {
     // The header, then at most 32 767 units of text: the longest command line Windows takes.
     const HEADER: usize = size_of::<UNICODE_STRING>();
     let handle = open(process_id)?;

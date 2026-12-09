@@ -2,10 +2,10 @@
 //! no rule about agents — which process is an agent's is `agent_watch_core::process` — and it
 //! never fails loudly: a question the system will not answer is answered with nothing.
 //!
-//! Only Windows is asked so far (ADR-0039); on every other system each answer is nothing, and the
-//! Swift sender still runs on macOS.
+//! Windows and macOS are asked (ADR-0039), each in its own module of `system`, the only places of
+//! the package allowed `unsafe`. On every other system each answer is nothing.
 
-#![cfg_attr(not(windows), forbid(unsafe_code))]
+#![cfg_attr(not(any(windows, target_os = "macos")), forbid(unsafe_code))]
 // A panic would end the hook with an error and a message; nothing here may be able to.
 #![cfg_attr(
     not(test),
@@ -23,25 +23,26 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use agent_watch_core::Moment;
-use agent_watch_core::process::{
-    PathSpelling, ProcessSnapshot, ancestor_snapshots, command_line_arguments,
-};
+use agent_watch_core::process::{PathSpelling, ProcessSnapshot, ancestor_snapshots};
 
 /// How this system spells a path and names a program, for the rules that read them.
 pub const PATH_SPELLING: PathSpelling = system::PATH_SPELLING;
 
-/// What one process says about itself, read through one handle.
+/// What one process says about itself.
 #[derive(Debug, Clone, Default)]
 struct Process {
     parent: Option<u32>,
     executable_path: Option<String>,
-    /// When the system created it, in hundreds of nanoseconds since 1601 on Windows.
+    /// When the system created it, in the system's own count: `system::moment` reads it.
     created: Option<u64>,
+    /// The name the process runs under, as the kernel keeps it, for a process it names no path
+    /// for.
+    command_name: Option<String>,
 }
 
 /// The processes above this one, nearest first: its parent, its parent's parent, and so on,
-/// until one the system will not open or one created after the process below it — a number the
-/// system handed to somebody else.
+/// until one the system will not answer for. Where a process keeps a number its parent may no
+/// longer hold, as on Windows, the walk also stops at a parent created after its child.
 pub fn ancestors() -> Vec<ProcessSnapshot> {
     let known: RefCell<BTreeMap<u32, Option<Process>>> = RefCell::new(BTreeMap::new());
     let process = |process_id: u32| -> Option<Process> {
@@ -51,10 +52,12 @@ pub fn ancestors() -> Vec<ProcessSnapshot> {
             .or_insert_with(|| system::process(process_id))
             .clone()
     };
-    // The parent, unless it was created after its child: then the number is somebody else's.
     let parent_of = |process_id: u32| -> Option<u32> {
         let child = process(process_id)?;
         let parent = child.parent.filter(|parent| *parent != process_id)?;
+        if !system::PARENT_NUMBER_MAY_BE_STALE {
+            return Some(parent);
+        }
         let older = match (process(parent)?.created, child.created) {
             (Some(parent_created), Some(child_created)) => parent_created <= child_created,
             _ => true,
@@ -71,7 +74,7 @@ pub fn ancestors() -> Vec<ProcessSnapshot> {
             ProcessSnapshot::from_system_spelled(
                 process_id,
                 found.executable_path.as_deref(),
-                None,
+                found.command_name.as_deref(),
                 PATH_SPELLING,
             )
         },
@@ -90,5 +93,5 @@ pub fn start_time(process_id: i32) -> Option<Moment> {
 /// The arguments the process was started with, the program first, or `None` when the system will
 /// not say.
 pub fn command_arguments(process_id: i32) -> Option<Vec<String>> {
-    system::command_line(u32::try_from(process_id).ok()?).map(|line| command_line_arguments(&line))
+    system::arguments(u32::try_from(process_id).ok()?)
 }

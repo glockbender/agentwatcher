@@ -110,8 +110,8 @@ the tests of all seven.
   differs from Swift.
 - `sender` — the hook sender over `core`, asking the machine through `lookup`. Not in the app yet.
 - `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`
-  (ADR-0039). Only Windows is asked so far; `src/system/windows.rs` is the one place of the package
-  allowed `unsafe`.
+  (ADR-0039). Windows and macOS are asked; `src/system/windows.rs` and `src/system/macos.rs` are
+  the only places of the package allowed `unsafe`. The macOS half has not run on a Mac yet.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.

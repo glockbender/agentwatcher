@@ -17,6 +17,7 @@ name = "agent-watch-lookup"
 version = "0.1.0"
 dependencies = [
  "agent-watch-core",
+ "libc",
  "windows-sys",
 ]
 

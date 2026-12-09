@@ -586,7 +586,7 @@ mod tests {
             None
         );
 
-        // A system that says nothing about processes, as the Unix half of the lookup does yet:
+        // A system that says nothing about processes, as a Unix other than macOS does:
         // the transcript alone still makes the run headless.
         let unasked = System::new(Some(home.clone()), |_| None);
         let exec = unasked

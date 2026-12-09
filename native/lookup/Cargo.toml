@@ -12,6 +12,9 @@ agent-watch-core = { path = "../core" }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Wdk_System_Threading", "Win32_Foundation", "Win32_System_Kernel", "Win32_System_Threading"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.191"
+
 [lints.rust]
 unsafe_code = "deny"
 

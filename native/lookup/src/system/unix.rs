@@ -1,6 +1,5 @@
-//! Unix is not asked yet: the Swift sender answers there until the Rust one replaces it
-//! (ADR-0039, «Половина Unix — позже»). Every answer is nothing, which the sender sends as a
-//! hook without process facts.
+//! A Unix other than macOS is not asked: no agent this app watches runs there yet. Every answer is
+//! nothing, which the sender sends as a hook without process facts.
 
 use agent_watch_core::Moment;
 use agent_watch_core::process::PathSpelling;
@@ -12,11 +11,13 @@ pub(crate) const PATH_SPELLING: PathSpelling = PathSpelling {
     program_suffix: "",
 };
 
+pub(crate) const PARENT_NUMBER_MAY_BE_STALE: bool = false;
+
 pub(crate) fn process(_process_id: u32) -> Option<Process> {
     None
 }
 
-pub(crate) fn command_line(_process_id: u32) -> Option<String> {
+pub(crate) fn arguments(_process_id: u32) -> Option<Vec<String>> {
     None
 }
 
