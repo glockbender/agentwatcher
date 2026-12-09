@@ -19,6 +19,7 @@
 
 #[cfg(windows)]
 pub mod exit_watcher;
+pub mod resource_sampler;
 mod system;
 
 use std::cell::RefCell;

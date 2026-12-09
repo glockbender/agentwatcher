@@ -113,7 +113,9 @@ the tests of all eight.
 - `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`
   (ADR-0039). Windows and macOS are asked; `src/system/windows.rs` with its submodules and
   `src/system/macos.rs` are the only places of the package allowed `unsafe`. The macOS half has not
-  run on a Mac yet. On Windows it also watches agent processes for their end (`exit_watcher`).
+  run on a Mac yet. On Windows it also watches agent processes for their end (`exit_watcher`), and
+  everywhere it holds the resource sampler's pass over a kernel of functions (`resource_sampler`),
+  with a live kernel for Windows.
 - `windows-app` — the Windows app's own code under its shell (ADR-0034): so far the channel hooks
   send to (ADR-0036), the writer of the agents' hooks and the writer of Git protection's hook.
   Off Windows it builds to the rules of reading a request; `src/system.rs` is

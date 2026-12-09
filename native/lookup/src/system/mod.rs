@@ -5,9 +5,9 @@
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub(crate) use windows::process_wait;
-#[cfg(windows)]
 pub(crate) use windows::{PARENT_NUMBER_MAY_BE_STALE, PATH_SPELLING, arguments, moment, process};
+#[cfg(windows)]
+pub(crate) use windows::{machine, process_wait};
 
 #[cfg(target_os = "macos")]
 mod macos;
