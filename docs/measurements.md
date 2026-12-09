@@ -249,6 +249,7 @@
 | Claude.app 18.35363.2.0 | Строка Claude Desktop снята не с хука, а с процесса инструмента оболочки той же сессии, который Claude Code запускает так же своим потомком. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
 | Claude.app 18.35363.2.0 | Программа в ней — путь через `\`: в кавычках, если в нём пробел, как у `"C:\Program Files\WindowsApps\Claude_…\app\claude.exe" --type=utility …`, и без кавычек у `claude.exe` сессии Claude Desktop. | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | Claude.app 18.35363.2.0 | Под этой сессией Claude Desktop отправитель назвал её `claude.exe` и вид `desktop`. | [rust-core-sender.md](rust-core-sender.md) |
+| Claude.app 18.35363.2.0 | Claude.app объявляет `claude`, и `HKEY_CLASSES_ROOT\claude` открывает `claude.exe` из папки пакета. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Claude.app 18.35363.2.0 | Процесс внутри пакета Claude Desktop видит файл, который сам записал в `%APPDATA%\AgentWatch\`, а программа вне пакета его не видит: запись легла в `%LOCALAPPDATA%\Packages\<пакет>\LocalCache\Roaming\`. | [windows-plan.md, «Этап 6. Поставка и обновление Windows»](windows-plan.md#этап-6-поставка-и-обновление-windows) |
 | Claude.app 5.11492.5 | Команда агента — оболочка, поэтому её время целиком ложится в счётчик агента в момент, когда оболочка выходит, а не когда закончилась программа внутри неё: 3 секунды занятого процессора в команде появились у агента только после выхода… | [agent-processes.md, «Маркер сессии в окружении»](agent-processes.md#маркер-сессии-в-окружении) |
 | Claude.app 5.11492.5 | Под главным процессом Claude.app между приложением и каждым агентом Claude Code стоит процесс `disclaimer`, и такой же — над каждым MCP-сервером самого чата Claude. | [agent-processes.md, «Маркер сессии в окружении»](agent-processes.md#маркер-сессии-в-окружении) |
@@ -270,6 +271,8 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Codex Desktop 26.1201.5006.0 | Codex Desktop объявляет `codex`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
+| Codex Desktop 26.1201.5006.0 | Рядом, прямо под главным, идёт второй `codex.exe` с `exec-server`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Codex Desktop 26.1201.5006.0 | Манифест Claude не выключает виртуализацию записи (`desktop6:FileSystemWriteVirtualization`), манифест Codex выключает. | [windows-plan.md, «Этап 6. Поставка и обновление Windows»](windows-plan.md#этап-6-поставка-и-обновление-windows) |
 | Codex Desktop 26.1120.41243 | The waiting lamp stays on after Skip in Codex | [TROUBLESHOOTING.md, «The waiting lamp stays on after Skip in Codex»](../TROUBLESHOOTING.md#the-waiting-lamp-stays-on-after-skip-in-codex) |
 | Codex Desktop 26.1120.41243 | Skip не даёт такого ответа: в проверенном журнале пропущенный вопрос остаётся без записи закрытия. | [transcript-reader.md, «Концы работы, которых нет в хуках»](transcript-reader.md#концы-работы-которых-нет-в-хуках) |
@@ -722,6 +725,11 @@
 | 10.0.22621 | Под этой сессией Claude Desktop отправитель прочёл её название, папку и ветку; из хука `codex exec` — вид `headless` и папку. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | Так и тогда, когда сервер ещё не ждал подключения: `ConnectNamedPipe` отвечает ошибкой 232, а чтение отдаёт записанное целиком. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | У канала без буфера, как у `NamedPipeServerStream` по умолчанию, запись принята, когда её прочли, и событие пропадает, если чтение позже времени хука. | [rust-core-sender.md](rust-core-sender.md) |
+| 10.0.22621 | Claude.app объявляет `claude`, и `HKEY_CLASSES_ROOT\claude` открывает `claude.exe` из папки пакета. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
+| 10.0.22621 | Codex Desktop объявляет `codex`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
+| 10.0.22621 | Рядом, прямо под главным, идёт второй `codex.exe` с `exec-server`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
+| 10.0.22621 | Владелец этого окна (`GetWindow(…, GW_OWNER)`) — окно Windows Terminal (`CASCADIA_HOSTING_WINDOW_CLASS`) с её вкладкой. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
+| 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Как клиенты доставляют совет. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
