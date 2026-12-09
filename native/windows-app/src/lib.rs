@@ -21,6 +21,8 @@
 pub mod agent_install;
 pub mod channel;
 #[cfg(windows)]
+pub mod git_hook;
+#[cfg(windows)]
 mod system;
 
 #[cfg(windows)]

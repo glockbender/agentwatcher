@@ -275,37 +275,38 @@ fn save_a_copy(path: &Path, bytes: &[u8]) -> Result<(), InstallError> {
     Err(InstallError::Disk(path.to_path_buf(), ErrorKind::Other))
 }
 
-/// Writes a configuration file whole or not at all: the bytes go to a file beside it, which then
-/// takes its name. A reader sees the old file or the new one, never half of one.
+/// Writes a configuration file the app owns, in the form `JSONEncoder` gives it.
 fn write(document: &JsonValue, path: &Path) -> Result<(), InstallError> {
-    // One name per write, so two writes at once in this process or another never share one.
-    static NEXT: AtomicU64 = AtomicU64::new(0);
     let bytes = configuration_file(document)
         .ok_or_else(|| InstallError::Disk(path.to_path_buf(), ErrorKind::InvalidData))?;
+    replace_file(path, &bytes).map_err(|error| disk(path, &error))
+}
+
+/// Writes a file whole or not at all: the bytes go to a file beside it, which then takes its
+/// name. A reader sees the old file or the new one, never half of one.
+pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    // One name per write, so two writes at once in this process or another never share one.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let (Some(folder), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
     else {
-        return Err(InstallError::Disk(
-            path.to_path_buf(),
-            ErrorKind::InvalidInput,
-        ));
+        return Err(ErrorKind::InvalidInput.into());
     };
-    std::fs::create_dir_all(folder).map_err(|error| disk(folder, &error))?;
+    std::fs::create_dir_all(folder)?;
     let temporary = folder.join(format!(
         ".{name}.agentwatch-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let written = std::fs::File::create(&temporary).and_then(|mut file| {
-        file.write_all(&bytes)?;
+        file.write_all(bytes)?;
         file.sync_all()
     });
-    let placed = written.and_then(|()| std::fs::rename(&temporary, path));
-    placed.map_err(|error| {
-        let _ = std::fs::remove_file(&temporary);
-        disk(path, &error)
-    })
+    written
+        .and_then(|()| std::fs::rename(&temporary, path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&temporary);
+        })
 }
-
 fn disk(path: &Path, error: &std::io::Error) -> InstallError {
     InstallError::Disk(path.to_path_buf(), error.kind())
 }
