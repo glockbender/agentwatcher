@@ -33,17 +33,28 @@ pub(crate) fn moment(created: u64) -> Option<Moment> {
     ))
 }
 
+/// The process, from its full record, or from its short one when the full one is refused: the
+/// kernel may keep the full record of another account's process — root's `login` above a Terminal
+/// shell — from this one. The short record has no start.
 pub(crate) fn process(process_id: u32) -> Option<Process> {
     let process_id = c_int::try_from(process_id).ok()?;
-    let info = bsd_info(process_id)?;
+    if let Some(info) = bsd_info(process_id) {
+        return Some(Process {
+            parent: Some(info.pbi_ppid),
+            executable_path: executable_path(process_id),
+            created: info
+                .pbi_start_tvsec
+                .checked_mul(1_000_000)
+                .and_then(|microseconds| microseconds.checked_add(info.pbi_start_tvusec)),
+            command_name: command_name(&info.pbi_comm),
+        });
+    }
+    let info = bsd_short_info(process_id)?;
     Some(Process {
-        parent: Some(info.pbi_ppid),
+        parent: Some(info.pbsi_ppid),
         executable_path: executable_path(process_id),
-        created: info
-            .pbi_start_tvsec
-            .checked_mul(1_000_000)
-            .and_then(|microseconds| microseconds.checked_add(info.pbi_start_tvusec)),
-        command_name: command_name(&info.pbi_comm),
+        created: None,
+        command_name: command_name(&info.pbsi_comm),
     })
 }
 
@@ -110,6 +121,26 @@ fn bsd_info(process_id: c_int) -> Option<libc::proc_bsdinfo> {
     (written == size && i64::from(info.pbi_pid) == i64::from(process_id)).then_some(info)
 }
 
+/// The kernel's short record of the process, under the same checks as the full one.
+fn bsd_short_info(process_id: c_int) -> Option<libc::proc_bsdshortinfo> {
+    let size = c_int::try_from(size_of::<libc::proc_bsdshortinfo>()).ok()?;
+    // SAFETY: `proc_bsdshortinfo` holds integers and arrays of them, for which all zeros is a
+    // value.
+    let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+    // SAFETY: `info` is a live `proc_bsdshortinfo` of `size` bytes, and the call writes at most
+    // `size`.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            process_id,
+            libc::PROC_PIDT_SHORTBSDINFO,
+            0,
+            (&raw mut info).cast(),
+            size,
+        )
+    };
+    (written == size && i64::from(info.pbsi_pid) == i64::from(process_id)).then_some(info)
+}
+
 /// The executable behind the process, or `None` when the kernel will not say.
 fn executable_path(process_id: c_int) -> Option<String> {
     let mut buffer = vec![0_u8; usize::try_from(libc::PROC_PIDPATHINFO_MAXSIZE).ok()?];
@@ -132,4 +163,23 @@ fn command_name(name: &[c_char]) -> Option<String> {
         .take_while(|byte| *byte != 0)
         .collect();
     (!bytes.is_empty()).then(|| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bsd_info, process};
+
+    /// `launchd` is process 1 and root's, so a test run by anybody else asks about another
+    /// account's process. It prints which record answered, for the Mac session to report.
+    #[test]
+    fn another_accounts_process_is_answered_for() {
+        println!(
+            "the full record of launchd answered: {}",
+            bsd_info(1).is_some()
+        );
+        let launchd = process(1).expect("launchd answers");
+        assert_eq!(launchd.parent, Some(0));
+        assert_eq!(launchd.command_name.as_deref(), Some("launchd"));
+        assert_eq!(launchd.executable_path.as_deref(), Some("/sbin/launchd"));
+    }
 }
