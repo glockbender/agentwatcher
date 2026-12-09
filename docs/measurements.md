@@ -778,6 +778,7 @@
 | 10.0.22621 | Программный рендерер на Windows сохраняет попиксельную прозрачность, и виджет выглядит так же. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
 | 10.0.22621 | Сборка Slint скачала 422 крейта: 61 МБ архивов, около 510 МБ после распаковки. | [windows-shell-probe.md, «Что построено»](windows-shell-probe.md#что-построено) |
 | 10.0.22621 | Сборке iced, уже после Slint, не хватило 26 крейтов, 6 МБ архивов. | [windows-shell-probe.md, «Что построено»](windows-shell-probe.md#что-построено) |
+| 10.0.22621 | - **Всё дерево в одном объекте задания.** `git.exe` из `PATH` в Git for Windows 2.45.1 — это `cmd\git.exe`, запускатель: настоящий Git, `mingw64\bin\git.exe`, идёт его дочерним процессом. | [working-copies-windows.md, «Запуск Git»](working-copies-windows.md#запуск-git) |
 | 10.0.22621 | What Windows PowerShell 5.1 reads from a doubled typographic quote is one quote (Measured on Windows 10.0.22621). | `native/core/tests/agent_install.rs` |
 | 10.0.22621 | The rules of the C runtime, which Rust's own `std::env::args` read the same way on every line here (measured on Windows 10.0.22621): backslashes count only before a quote, and inside quotes `""` is one quote. | `native/core/tests/windows_process_reading.rs` |
 | 10.0.22621 | Inside a word a backtick escapes even a line end: ``a`<CR><LF>b`` is the word `a<CR>` and then the command `b` (measured on Windows 10.0.22621). | `native/git-protection/src/hook/powershell.rs` |

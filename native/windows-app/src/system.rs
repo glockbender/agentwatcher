@@ -49,8 +49,10 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::channel::{READ_TIMEOUT, Reading, Received};
 
+mod file_facts;
 mod process_group;
 mod top_windows;
+pub use file_facts::{FileFacts, file_facts};
 pub use process_group::ProcessGroup;
 pub(crate) use top_windows::top_windows;
 

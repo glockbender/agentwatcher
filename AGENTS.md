@@ -118,8 +118,9 @@ the tests of all eight.
   with a live kernel for Windows.
 - `windows-app` — the Windows app's own code under its shell (ADR-0034): so far the channel hooks
   send to (ADR-0036), the writer of the agents' hooks, the writer of Git protection's hook, the
-  search for the window that shows a process's console and Git run in a job with a time limit
-  (`git_command`), the twin of Swift's `GitCommand`. Off Windows it builds to the rules of
+  search for the window that shows a process's console, Git run in a job with a time limit
+  (`git_command`, the twin of Swift's `GitCommand`) and the disk walk of a working copy
+  (`disk_usage`). Off Windows it builds to the rules of
   reading a request and of that search; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
   `tests/console_window.rs` opens a console for a few seconds: run it by hand.
