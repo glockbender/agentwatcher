@@ -2,6 +2,8 @@
 //! Ctrl+Alt+Shift+F24, for well under a second, and presses no key.
 #![cfg(windows)]
 
+use std::time::{Duration, Instant};
+
 use agent_watch_windows::global_shortcut::{
     GlobalShortcut, Modifiers, RegistrationOutcome, Shortcut,
 };
@@ -21,7 +23,15 @@ fn a_held_combination_is_refused_to_another_until_it_is_let_go() {
     };
     let first = GlobalShortcut::start(|| {}).unwrap();
     let second = GlobalShortcut::start(|| {}).unwrap();
-    assert_eq!(first.register(combination), RegistrationOutcome::Registered);
+    // The gate of another working copy may run this case at the same moment: wait for it to let
+    // go rather than fail on its registration.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut outcome = first.register(combination);
+    while outcome == RegistrationOutcome::TakenByAnother && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+        outcome = first.register(combination);
+    }
+    assert_eq!(outcome, RegistrationOutcome::Registered);
     assert_eq!(
         first.register(combination),
         RegistrationOutcome::AlreadyOurs

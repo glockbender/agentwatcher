@@ -24,6 +24,16 @@ struct Fixture {
     repository: PathBuf,
 }
 
+/// The folder goes with the test, and stays to be looked at when the test failed. A junction in
+/// it is removed as a link: its target is not entered.
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+}
+
 /// A repository with one empty commit on `main`, in a folder of its own.
 fn fixture() -> Fixture {
     let root = std::env::temp_dir().join(format!(
@@ -361,7 +371,8 @@ fn nested_registration_without_its_git_file_does_not_read_the_parent_as_its_owne
 
 #[test]
 fn nested_copy_sizes_exclude_shared_metadata_and_other_copies_and_sort_largest_first() {
-    let project = fixture().repository;
+    let fixture = fixture();
+    let project = fixture.repository.clone();
     let nested = project.join(".trees").join("small");
     std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
     git(
@@ -402,7 +413,8 @@ fn nested_copy_sizes_exclude_shared_metadata_and_other_copies_and_sort_largest_f
 
 #[test]
 fn changes_distinguish_index_worktree_and_untracked_files_without_changing_index() {
-    let project = fixture().repository;
+    let fixture = fixture();
+    let project = fixture.repository.clone();
     let tracked = project.join("tracked-file");
     std::fs::write(&tracked, [1]).unwrap();
     git(&["add", "tracked-file"], &project);
@@ -441,7 +453,8 @@ fn changes_distinguish_index_worktree_and_untracked_files_without_changing_index
 
 #[test]
 fn staged_removal_of_submodule_is_reported() {
-    let project = fixture().repository;
+    let fixture = fixture();
+    let project = fixture.repository.clone();
     let gitlink = "160000,1111111111111111111111111111111111111111,external";
     git(&["update-index", "--add", "--cacheinfo", gitlink], &project);
     commit(&project, "Track a submodule");
@@ -461,7 +474,8 @@ fn staged_removal_of_submodule_is_reported() {
 /// does not.
 #[test]
 fn status_cannot_launch_a_configured_clean_filter() {
-    let project = fixture().repository;
+    let fixture = fixture();
+    let project = fixture.repository.clone();
     let path = project.join("tracked-file");
     std::fs::write(&path, [1]).unwrap();
     git(&["add", "tracked-file"], &project);
@@ -496,7 +510,8 @@ fn status_cannot_launch_a_configured_clean_filter() {
 /// last write.
 #[test]
 fn status_runs_no_hook_of_the_repository() {
-    let project = fixture().repository;
+    let fixture = fixture();
+    let project = fixture.repository.clone();
     let hooks = project.join(".git").join("hooks");
     std::fs::create_dir_all(&hooks).unwrap();
     let marker = project.join("hook-was-run");

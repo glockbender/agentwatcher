@@ -16,7 +16,26 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 /// A megabyte: far more than any folder's own entry, so a count that includes it shows.
 const LARGE: usize = 1 << 20;
 
-fn scratch() -> PathBuf {
+/// A folder of the test's own, removed with it unless the test failed. A junction in it is
+/// removed as a link: its target is not entered.
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+fn scratch() -> Scratch {
     let root = std::env::temp_dir().join(format!(
         "AgentWatchDiskUsageTests.{}.{}",
         std::process::id(),
@@ -24,7 +43,7 @@ fn scratch() -> PathBuf {
     ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    plain_canonical(&root).unwrap()
+    Scratch(plain_canonical(&root).unwrap())
 }
 
 fn measure(folder: &Path, boundaries: &[PathBuf]) -> Result<i64, WorktreeScanFailure> {

@@ -182,6 +182,12 @@
 - Ждёт сессии на Mac. В `native/lookup` теперь есть `resource_sampler`, и его случаи против
   выдуманной машины идут и на Mac. Метод `PathSpelling::program_name` ядра стал открытым; поведение
   ядра от этого не изменилось.
+- Ждёт сессии на Mac. С `4652000` по `0d108af` общее с Mac изменилось в двух местах, и ни одно на
+  Mac не собиралось. В `native/lookup` появился `parent`, а `ancestors` теперь идёт через
+  `living_parent`. Его правило об устаревшем родителе прежнее, но код общий с половиной macOS. В
+  `native/windows-app` появился `console_window`, который собирается и проверяется на любой
+  системе, а `Cargo.lock` пакета получил `agent-watch-lookup` (только для Windows). Проверить
+  нужно `task test` и `task lint-rust`.
 - Ждёт сессии на Mac. По правилу ядра `raises_every_window` клик без маршрута к вкладке поднимает
   все окна хозяина. На Windows окно сессии в терминале известно точно
   ([ADR-0041](adr/0041-a-click-raises-the-windows-terminal-window-not-its-tab.md)); поднимать ли тогда

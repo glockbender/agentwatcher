@@ -12,7 +12,25 @@ use agent_watch_windows::git_command::{
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
-fn scratch() -> PathBuf {
+/// A folder of the test's own, removed with it unless the test failed.
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+fn scratch() -> Scratch {
     let root = std::env::temp_dir().join(format!(
         "AgentWatchGitCommandTests.{}.{}",
         std::process::id(),
@@ -20,7 +38,7 @@ fn scratch() -> PathBuf {
     ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    root
+    Scratch(root)
 }
 
 fn inherited() -> Vec<(OsString, OsString)> {
