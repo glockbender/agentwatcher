@@ -18,13 +18,19 @@ fn live_kernel_reports_this_process() {
     let basics = (kernel.basics)(own()).unwrap();
 
     assert!(usage.footprint > 0 && usage.resident > 0);
-    // Some work so that the processor time is above zero.
+    // Work until the processor time moves: Windows counts it in scheduler ticks of about 15 ms,
+    // so a short burst of work may not show at all.
+    let started = std::time::Instant::now();
     let mut sum = 0_u64;
-    for value in 0..5_000_000_u64 {
-        sum = sum.wrapping_add(value * value);
+    let mut value = 0_u64;
+    while (kernel.usage)(own()).unwrap().cpu_time == 0.0 {
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        for _ in 0..1_000_000 {
+            value = value.wrapping_add(1);
+            sum = sum.wrapping_add(std::hint::black_box(value * value));
+        }
     }
     assert!(sum > 0);
-    assert!((kernel.usage)(own()).unwrap().cpu_time > 0.0);
     assert_eq!(kernel.own_process_id, own());
     assert!(basics.account.is_some());
     assert_eq!(basics.account, kernel.account);
