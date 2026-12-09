@@ -489,7 +489,11 @@ fn status_cannot_launch_a_configured_clean_filter() {
     assert!(!marker.exists());
 }
 
-/// A hook the repository names does not run either.
+/// A hook the repository names does not run either. The file is written again with the same
+/// bytes a second later: its content is unchanged and its time is not, so a status that may write
+/// the index refreshes the entry, writes the index and runs `post-index-change`. A changed
+/// content would not do it reliably: Git then writes the index only in the racy second after the
+/// last write.
 #[test]
 fn status_runs_no_hook_of_the_repository() {
     let project = fixture().repository;
@@ -503,9 +507,8 @@ fn status_runs_no_hook_of_the_repository() {
     .unwrap();
     std::fs::write(project.join("tracked-file"), [1]).unwrap();
     git(&["add", "tracked-file"], &project);
-    // A second later, so the file's time tells the index it changed.
     std::thread::sleep(Duration::from_millis(1100));
-    std::fs::write(project.join("tracked-file"), [2, 2]).unwrap();
+    std::fs::write(project.join("tracked-file"), [1]).unwrap();
     // The control: a plain status, which may write the index, runs the hook.
     let program = git_program(std::env::var_os("PATH").as_deref()).expect("git on PATH");
     let plain: Vec<(OsString, OsString)> = std::env::vars_os()
@@ -530,8 +533,8 @@ fn status_runs_no_hook_of_the_repository() {
     assert!(marker.exists(), "the control status ran no hook");
     std::fs::remove_file(&marker).unwrap();
     std::thread::sleep(Duration::from_millis(1100));
-    std::fs::write(project.join("tracked-file"), [3, 3, 3]).unwrap();
+    std::fs::write(project.join("tracked-file"), [1]).unwrap();
     let state = first(&project).changes.unwrap();
-    assert!(state.has_tracked_edits);
+    assert!(state.has_staged_changes && !state.has_tracked_edits);
     assert!(!marker.exists());
 }
