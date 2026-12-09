@@ -218,6 +218,11 @@ impl Git {
             .strip_prefix("refs/heads/")
             .unwrap_or(destination);
         let types = BranchTypes::load();
+        if !types.enabled() {
+            // Protection is off: the hook lets the agent's own `git push` through, so a window
+            // here would guard nothing (ADR-0044).
+            return Ok((Level::None, None, main_branch(destination)));
+        }
         let common = if types.has_repository_rules() {
             Some(levels::canonical_directory(
                 Path::new(repo),
@@ -226,10 +231,9 @@ impl Git {
         } else {
             None
         };
-        let mut rules = types.rules(operation, common.as_deref());
-        if operation == Operation::Push {
-            rules = rules.for_direct_push();
-        }
+        // The level the settings show, the original default included: at Allow an ordinary
+        // push runs here without a window, as the agent's own `git push` would (ADR-0043).
+        let rules = types.rules(operation, common.as_deref());
         let protected = main_branch(destination)
             || (operation != Operation::Push
                 && rules.depends_on_protection(branch)
@@ -417,6 +421,8 @@ impl Git {
         };
         let (level, branch_type, protected) = if args.destination.starts_with("refs/heads/") {
             self.level(&root, &url, &args.destination, operation)?
+        } else if !BranchTypes::load().enabled() {
+            (Level::None, None, false)
         } else {
             (Level::Name, None, false)
         };

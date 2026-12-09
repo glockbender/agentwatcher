@@ -803,3 +803,76 @@ fn linked_worktrees_share_the_repository_rule_for_the_selected_operation() {
         }
     }
 }
+
+/// With only the level for protected branches changed, the hook lets a lone `git push` to
+/// another branch through and refers a command of several parts to the executor, which pushes
+/// that branch without a window at the original Allow (ADR-0043). Only `main` and `master` get
+/// the new level.
+#[test]
+fn a_protected_push_level_alone_refers_a_command_of_several_parts() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |host: &str, command: &str| {
+        bundle.invoke(
+            host,
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    let lone = "git push origin HEAD:refs/heads/feature/y";
+    let several = [
+        "true && git push origin agent/x".to_owned(),
+        format!("cd {} && git push -u origin agent/x", repo.display()),
+    ];
+    let referred = |output: &str, label: &str| {
+        let reason = denial(output);
+        assert!(reason.contains("push '<JSON object>'"), "{label}: {reason}");
+        assert!(!reason.contains("forbidden"), "{label}: {reason}");
+    };
+    let mut files = ["none", "click", "name", "forbid"]
+        .map(|level| {
+            let file = json!({
+                "version": 2,
+                "enabled": true,
+                // A rule without patterns, as the editor adds it, names no branch.
+                "global": {
+                    "push": [{"name": "New type", "patterns": [], "level": "click"}],
+                    "forcePush": [],
+                    "delete": [],
+                },
+                "repositories": {},
+                "protectedBranches": {"push": level},
+            });
+            (level, file.to_string())
+        })
+        .to_vec();
+    // The owner's file when agents in Claude Code and Codex were asked for the repository name.
+    files.push((
+        "click",
+        include_str!("fixtures/branch-rules-protected-click.json").to_owned(),
+    ));
+    for (level, file) in files {
+        bundle.branch_types(&file);
+        for host in ["claude", "codex"] {
+            assert_eq!(check(host, lone), "", "{level} {host}");
+            for command in &several {
+                referred(&check(host, command), &format!("{level} {host}: {command}"));
+            }
+            let bare = check(host, "git push origin HEAD:refs/heads/main");
+            let main = check(host, "true && git push origin HEAD:refs/heads/main");
+            match level {
+                "none" => {
+                    assert_eq!(bare, "", "{host}");
+                    referred(&main, host);
+                }
+                "forbid" => {
+                    assert!(denial(&bare).contains("is forbidden"), "{host}: {bare}");
+                    assert!(denial(&main).contains("is forbidden"), "{host}: {main}");
+                }
+                _ => {
+                    referred(&bare, host);
+                    referred(&main, host);
+                }
+            }
+        }
+    }
+}

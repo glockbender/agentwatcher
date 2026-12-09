@@ -1,0 +1,34 @@
+{
+  "defaults" : {
+    "forcePush" : "click"
+  },
+  "enabled" : true,
+  "global" : {
+    "delete" : [
+      {
+        "level" : "click",
+        "name" : "New type",
+        "patterns" : [
+
+        ]
+      }
+    ],
+    "forcePush" : [
+      {
+        "level" : "click",
+        "name" : "New type",
+        "patterns" : [
+
+        ]
+      }
+    ]
+  },
+  "protectedBranches" : {
+    "forcePush" : "click",
+    "push" : "click"
+  },
+  "repositories" : {
+
+  },
+  "version" : 2
+}
