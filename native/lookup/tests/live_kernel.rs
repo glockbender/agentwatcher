@@ -30,7 +30,8 @@ fn live_kernel_reports_this_process() {
             sum = sum.wrapping_add(std::hint::black_box(value * value));
         }
     }
-    assert!(sum > 0);
+    // The time may have moved before the loop, which then does no work at all.
+    std::hint::black_box(sum);
     assert_eq!(kernel.own_process_id, own());
     assert!(basics.account.is_some());
     assert_eq!(basics.account, kernel.account);
