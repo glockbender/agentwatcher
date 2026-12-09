@@ -2,7 +2,9 @@
 //! other programs. The rules stay in `agent_watch_core`; this package only reaches the system.
 //!
 //! So far it holds the channel hooks send to (ADR-0036), the writers of the agents' hooks and of
-//! Git protection's hook, and the search for the window that shows a process's console. On every
+//! Git protection's hook, the search for the window that shows a process's console, Git run with
+//! a time limit, the disk walk and report of working copies, the working copy a folder belongs
+//! to and the global shortcut's registration. On every
 //! other system it builds to the rules of reading a message and of that search and nothing more,
 //! so the checks of every package run everywhere.
 
@@ -28,6 +30,8 @@ pub mod disk_usage;
 pub mod git_command;
 #[cfg(windows)]
 pub mod git_hook;
+#[cfg(windows)]
+pub mod git_working_copy;
 #[cfg(windows)]
 mod system;
 #[cfg(windows)]

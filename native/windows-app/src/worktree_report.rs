@@ -405,7 +405,7 @@ fn resolved(path: &Path) -> PathBuf {
 
 /// One absolute path Git prints, resolved. Only Git's last line feed is taken off: one inside
 /// the path belongs to it.
-fn git_path(
+pub(crate) fn git_path(
     arguments: &[&str],
     folder: &Path,
     deadline: Instant,
