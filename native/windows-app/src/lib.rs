@@ -30,6 +30,8 @@ pub mod git_command;
 pub mod git_hook;
 #[cfg(windows)]
 mod system;
+#[cfg(windows)]
+pub mod worktree_report;
 
 #[cfg(windows)]
 pub use system::home_folder;
