@@ -152,3 +152,45 @@ fn a_folder_outside_any_repository_has_none() {
     git(&["init", "--quiet"], &folder);
     assert!(read(&folder).is_some());
 }
+
+/// Git's format of a linked copy written by hand, as Swift's case writes it, outside the
+/// repository: the copy names the first repository and not the second of the same name. Paths
+/// are written with forward slashes, which Git for Windows reads.
+#[test]
+fn repository_identity_survives_an_external_worktree_and_separates_same_named_roots() {
+    let scratch = scratch();
+    let repository = |parent: &str| {
+        let root = scratch.0.join(parent).join("project");
+        std::fs::create_dir_all(&root).unwrap();
+        git(&["init", "--quiet"], &root);
+        root
+    };
+    let first = repository("first");
+    let second = repository("second");
+    let admin = first.join(".git").join("worktrees").join("external");
+    let copy = scratch.0.join("external");
+    let nested = copy.join("src");
+    std::fs::create_dir_all(&admin).unwrap();
+    std::fs::create_dir_all(&nested).unwrap();
+    let slashed = |path: &Path| text(path).replace('\\', "/");
+    std::fs::write(copy.join(".git"), format!("gitdir: {}\n", slashed(&admin))).unwrap();
+    std::fs::write(
+        admin.join("gitdir"),
+        format!("{}\n", slashed(&copy.join(".git"))),
+    )
+    .unwrap();
+    std::fs::write(admin.join("commondir"), "../..\n").unwrap();
+    std::fs::write(admin.join("HEAD"), "ref: refs/heads/example\n").unwrap();
+
+    let linked = read(&nested).unwrap();
+    assert_eq!(
+        Some(&linked.common_directory),
+        read(&first).map(|copy| copy.common_directory).as_ref()
+    );
+    assert_eq!(linked.root, text(&copy));
+    assert_eq!(linked.project, text(&first));
+    assert_ne!(
+        linked.common_directory,
+        read(&second).unwrap().common_directory
+    );
+}

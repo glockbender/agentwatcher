@@ -121,7 +121,8 @@ the tests of all eight.
   search for the window that shows a process's console, Git run in a job with a time limit
   (`git_command`, the twin of Swift's `GitCommand`), the disk walk of a working copy
   (`disk_usage`), the report of a repository's working copies (`worktree_report`), the working
-  copy a folder belongs to (`git_working_copy`) and the global shortcut's registration
+  copy a folder belongs to (`git_working_copy`), where a desktop chat can be opened
+  (`project_sessions`) and the global shortcut's registration
   (`global_shortcut`). Off Windows it builds to the rules of
   reading a request and of that search; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
