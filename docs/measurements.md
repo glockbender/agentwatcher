@@ -717,6 +717,7 @@
 | 10.0.22621 | Под этой сессией Claude Desktop отправитель прочёл её название, папку и ветку; из хука `codex exec` — вид `headless` и папку. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | Так и тогда, когда сервер ещё не ждал подключения: `ConnectNamedPipe` отвечает ошибкой 232, а чтение отдаёт записанное целиком. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | У канала без буфера, как у `NamedPipeServerStream` по умолчанию, запись принята, когда её прочли, и событие пропадает, если чтение позже времени хука. | [rust-core-sender.md](rust-core-sender.md) |
+| 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Как клиенты доставляют совет. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Таблицы решений `guard-decisions.json` и `guard-decisions-powershell.json` прогнаны через хук Windows-сборки для обоих клиентов: 422 решения, ни одна отправка не прошла там, где таблица ждёт отказа. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
@@ -778,6 +779,8 @@
 | 10.0.22621 | The focus can be moved from another process that attaches to this window's input (measured on Windows 10.0.22621). | `native/git-protection/src/system/windows/dialog.rs` |
 | 10.0.22621 | has the focus and nothing else (measured on Windows 10.0.22621); ! | `native/git-protection/src/system/windows/dialog.rs` |
 | 10.0.22621 | From PowerShell 5.1 it offers no pattern on them, Invoke included (Measured on Windows 10.0.22621), so the press is `BM_CLICK` and the name `WM_SETTEXT`, sent by PowerShell: a test of this package has no `unsafe` (ADR-0031). | `native/git-protection/tests/cli.rs` |
+| 10.0.22621 | No process has this number: error 87 `ERROR_INVALID_PARAMETER`, as for a number never used (measured on Windows 10.0.22621). | `native/lookup/src/system/windows/process_wait.rs` |
+| 10.0.22621 | The System process (4) refuses even `PROCESS_SYNCHRONIZE` (measured on Windows 10.0.22621), and 0 is the idle process, which answers as a missing one does. | `native/lookup/tests/exit_watcher.rs` |
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
 | версия не записана | document and which works with `PROCESS_QUERY_LIMITED_INFORMATION` (measured on Windows ! | `native/lookup/src/system/windows.rs` |

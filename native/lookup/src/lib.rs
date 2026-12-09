@@ -17,6 +17,8 @@
     )
 )]
 
+#[cfg(windows)]
+pub mod exit_watcher;
 mod system;
 
 use std::cell::RefCell;

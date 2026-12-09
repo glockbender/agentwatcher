@@ -1,8 +1,11 @@
 //! The questions put to the operating system, one implementation per system under the same names.
-//! `windows.rs` and `macos.rs` are the only places of the package allowed `unsafe` (ADR-0039).
+//! `windows.rs` with its submodules and `macos.rs` are the only places of the package allowed
+//! `unsafe` (ADR-0039).
 
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub(crate) use windows::process_wait;
 #[cfg(windows)]
 pub(crate) use windows::{PARENT_NUMBER_MAY_BE_STALE, PATH_SPELLING, arguments, moment, process};
 

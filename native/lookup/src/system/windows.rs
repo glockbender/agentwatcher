@@ -25,6 +25,8 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::Process;
 
+pub(crate) mod process_wait;
+
 pub(crate) const PATH_SPELLING: PathSpelling = PathSpelling {
     backslash_separates: true,
     program_suffix: ".exe",
