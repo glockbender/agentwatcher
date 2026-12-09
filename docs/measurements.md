@@ -732,6 +732,7 @@
 | 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
+| 10.0.22621 | Здесь конфликт с чужим приложением бывает: пока сочетание держит другой процесс, регистрация получает отказ `ERROR_HOTKEY_ALREADY_REGISTERED`, а после его выхода проходит. | [settings.md, «Сочетание клавиш»](settings.md#сочетание-клавиш) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Как клиенты доставляют совет. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Таблицы решений `guard-decisions.json` и `guard-decisions-powershell.json` прогнаны через хук Windows-сборки для обоих клиентов: 422 решения, ни одна отправка не прошла там, где таблица ждёт отказа. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
@@ -798,6 +799,7 @@
 | 10.0.22621 | No process has this number: error 87 `ERROR_INVALID_PARAMETER`, as for a number never used (measured on Windows 10.0.22621). | `native/lookup/src/system/windows/process_wait.rs` |
 | 10.0.22621 | The System process (4) refuses even `PROCESS_SYNCHRONIZE` to a standard account (measured on Windows 10.0.22621); an elevated one may open it. | `native/lookup/tests/exit_watcher.rs` |
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
+| 10.0.22621 | Unlike macOS, Windows refuses a combination another process holds (measured on Windows 10.0.22621). | `native/windows-app/src/system/global_shortcut.rs` |
 | 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
 | версия не записана | document and which works with `PROCESS_QUERY_LIMITED_INFORMATION` (measured on Windows ! | `native/lookup/src/system/windows.rs` |

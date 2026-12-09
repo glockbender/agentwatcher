@@ -50,6 +50,7 @@ use windows_sys::Win32::System::Threading::{
 use crate::channel::{READ_TIMEOUT, Reading, Received};
 
 mod file_facts;
+pub mod global_shortcut;
 mod process_group;
 mod top_windows;
 pub use file_facts::{FileFacts, file_facts};

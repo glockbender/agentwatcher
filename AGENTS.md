@@ -120,7 +120,8 @@ the tests of all eight.
   send to (ADR-0036), the writer of the agents' hooks, the writer of Git protection's hook, the
   search for the window that shows a process's console, Git run in a job with a time limit
   (`git_command`, the twin of Swift's `GitCommand`), the disk walk of a working copy
-  (`disk_usage`) and the report of a repository's working copies (`worktree_report`). Off Windows it builds to the rules of
+  (`disk_usage`), the report of a repository's working copies (`worktree_report`) and the global
+  shortcut's registration (`global_shortcut`). Off Windows it builds to the rules of
   reading a request and of that search; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
   `tests/console_window.rs` opens a console for a few seconds: run it by hand.

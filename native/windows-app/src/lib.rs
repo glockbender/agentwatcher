@@ -34,4 +34,6 @@ mod system;
 pub mod worktree_report;
 
 #[cfg(windows)]
+pub use system::global_shortcut;
+#[cfg(windows)]
 pub use system::home_folder;
