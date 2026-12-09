@@ -464,7 +464,8 @@ fn a_parent_started_after_its_child_is_no_parent_on_windows() {
     assert!(sampled(&table, 40).markers.is_empty());
 }
 
-/// A name comes from the last part of a path that `\` separates, and an installed application is
+/// A name comes from the last part of a path that `\` separates, without the program's `.exe`,
+/// and an installed application is
 /// recognized whatever the case of its folder.
 #[test]
 fn a_windows_path_names_the_process_and_an_installed_application_in_any_case() {
@@ -487,7 +488,8 @@ fn a_windows_path_names_the_process_and_an_installed_application_in_any_case() {
     let table = sampler.sample(&BTreeSet::new(), moment(0));
 
     assert_eq!(ids(&table), [300]);
-    assert_eq!(sampled(&table, 300).name, "worker.exe");
+    // Without `.exe`, as the core names a program: `bash.exe` is the shell `bash`.
+    assert_eq!(sampled(&table, 300).name, "worker");
 }
 
 /// Without an adopter, an application starts at the process whose parent is outside it, and its
@@ -521,4 +523,44 @@ fn without_an_adopter_an_application_starts_where_its_parent_is_outside_it() {
         }]
     );
     assert_eq!(ids(&table), [50, 51]);
+}
+
+/// A process whose parent's old number now holds a shared host is no child of that host: it is not
+/// grouped by folder, and the host's tree does not take it.
+#[test]
+fn a_stale_parent_that_is_now_a_host_does_not_make_a_host_child() {
+    let machine = FakeMachine::new(vec![
+        (
+            500,
+            process(1, "codex")
+                .started(20)
+                .path(DESKTOP_CODEX)
+                .arguments(&[DESKTOP_CODEX, "app-server"]),
+        ),
+        (
+            503,
+            process(500, "plata-mcp")
+                .started(10)
+                .folder("/p/agent-watch")
+                .environment("CODEX_THREAD_ID", "t"),
+        ),
+    ]);
+    let kernel = ProcessKernel {
+        parent_number_may_be_stale: true,
+        ..machine.kernel(999_999)
+    };
+    let mut sampler = ProcessResourceSampler::new(kernel);
+
+    let table = sampler.sample(&BTreeSet::new(), moment(0));
+
+    assert_eq!(table.hosts.len(), 1);
+    assert_eq!(sampled(&table, 503).parent_process_id, 0);
+    assert_eq!(sampled(&table, 503).working_directory, None);
+    assert_eq!(
+        sampled(&table, 503).markers,
+        [SessionMarker::new(
+            AgentSource::Codex,
+            &label_for_raw_identifier("t")
+        )]
+    );
 }

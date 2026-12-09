@@ -33,14 +33,19 @@ pub(crate) fn open(process_id: u32) -> Opened {
     let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, process_id) };
     if raw.is_null() {
         // SAFETY: reads this thread's last error, set by the call above.
-        return if unsafe { GetLastError() } == ERROR_INVALID_PARAMETER {
-            Opened::Gone
-        } else {
-            Opened::Refused
-        };
+        return refusal(unsafe { GetLastError() });
     }
     // SAFETY: `raw` is an open process handle nobody else owns; `OwnedHandle` closes it.
     Opened::Open(unsafe { OwnedHandle::from_raw_handle(raw) })
+}
+
+/// What a failed opening means: only "no such process" is an end.
+fn refusal(error: u32) -> Opened {
+    if error == ERROR_INVALID_PARAMETER {
+        Opened::Gone
+    } else {
+        Opened::Refused
+    }
 }
 
 /// What a wait does when its process ends: it may hand back the wait itself, which is then let go
@@ -130,5 +135,20 @@ unsafe extern "system" fn ended(context: *mut c_void, _timed_out: bool) {
         // which waits for its callback as everywhere else.
         Some(own) if own.on_end.cast::<c_void>() == context => own.release_from_callback(),
         other => drop(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Opened, refusal};
+
+    /// 87 is a number without a process; 5, a process that will not open, and any other answer
+    /// are not ends.
+    #[test]
+    fn only_a_missing_process_is_gone() {
+        assert!(matches!(refusal(87), Opened::Gone));
+        for error in [5, 6, 1314] {
+            assert!(matches!(refusal(error), Opened::Refused), "{error}");
+        }
     }
 }

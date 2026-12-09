@@ -702,6 +702,7 @@
 | 10.0.22621 | Codex прислал `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop` и `SessionEnd` из `codex exec`. | [agent-install.md, «Команда хука на Windows»](agent-install.md#команда-хука-на-windows) |
 | 10.0.22621 | Запуск Windows PowerShell с отправителем занимает около 0,28 с при сроке хука в три секунды на машине, где Defender выключен. | [agent-install.md, «Команда хука на Windows»](agent-install.md#команда-хука-на-windows) |
 | 10.0.22621 | Путь стоит в одинарных кавычках, и каждый знак, который PowerShell читает как одинарную кавычку, удвоен: `'` и типографские `‘ ’ ‚ ‛` — так Windows PowerShell 5.1 читает их удвоенными. | [agent-install.md, «Команда хука на Windows»](agent-install.md#команда-хука-на-windows) |
+| 10.0.22621 | Почти всё это время уходит на открытие каждого процесса. | [agent-processes-windows.md, «Замер расхода на Windows»](agent-processes-windows.md#замер-расхода-на-windows) |
 | 10.0.22621 | Замеры: Claude Code в терминале, `codex exec`. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
 | 10.0.22621 | Замеры: Claude Code в терминале, `codex exec`. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
 | 10.0.22621 | Строка Claude Desktop снята не с хука, а с процесса инструмента оболочки той же сессии, который Claude Code запускает так же своим потомком. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
@@ -738,7 +739,6 @@
 | 10.0.22621 | Открытое окно Codex не обрывает: вызов шёл 200 секунд, пока `codex exec` не закончил ход, и исполнитель закрылся вместе с ним, ничего не отправив. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Правило совпадает с вызовом только буква в букву: с правилом в другом регистре вызов в написании хука кончился без вывода, а в написании правила дошёл до окна. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | Программа под `powershell -NoProfile -Command "& '<путь>' …"` получает вход без изменений; мерилось в Windows PowerShell 5.1.22621. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
-| 10.0.22621 | Проход по машине в сборке release длится 21 мс, на машине около 330 процессов. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | С ними оба клиента отказывают и без исполнителя, и с исполнителем, который завис: Claude — через 10 секунд срока хука, и зависший процесс не остаётся, Codex — так же. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | С ними оба клиента отказывают и без исполнителя, и с исполнителем, который завис: Claude — через 10 секунд срока хука, и зависший процесс не остаётся, Codex — так же. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | С правилом только на путь через `\`, как его печатает хук, Codex по одному отказу `git push --force` сам написал простой вызов с `\"` и ` `, исполнитель открыл окно от имени человека, закрытое окно дало `not_pushed`. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
@@ -785,7 +785,7 @@
 | 10.0.22621 | has the focus and nothing else (measured on Windows 10.0.22621); ! | `native/git-protection/src/system/windows/dialog.rs` |
 | 10.0.22621 | From PowerShell 5.1 it offers no pattern on them, Invoke included (Measured on Windows 10.0.22621), so the press is `BM_CLICK` and the name `WM_SETTEXT`, sent by PowerShell: a test of this package has no `unsafe` (ADR-0031). | `native/git-protection/tests/cli.rs` |
 | 10.0.22621 | No process has this number: error 87 `ERROR_INVALID_PARAMETER`, as for a number never used (measured on Windows 10.0.22621). | `native/lookup/src/system/windows/process_wait.rs` |
-| 10.0.22621 | The System process (4) refuses even `PROCESS_SYNCHRONIZE` (measured on Windows 10.0.22621), and 0 is the idle process, which answers as a missing one does. | `native/lookup/tests/exit_watcher.rs` |
+| 10.0.22621 | The System process (4) refuses even `PROCESS_SYNCHRONIZE` to a standard account (measured on Windows 10.0.22621); an elevated one may open it. | `native/lookup/tests/exit_watcher.rs` |
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
 | версия не записана | document and which works with `PROCESS_QUERY_LIMITED_INFORMATION` (measured on Windows ! | `native/lookup/src/system/windows.rs` |

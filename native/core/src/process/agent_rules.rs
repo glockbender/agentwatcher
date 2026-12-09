@@ -170,8 +170,9 @@ impl PathSpelling {
         character == '/' || (self.backslash_separates && character == '\\')
     }
 
-    /// The program's name in its file's name: the file's name without the suffix.
-    fn program_name(self, file_name: &str) -> &str {
+    /// The program's name in its file's name: the file's name without the suffix. The resource
+    /// sampler names a process by it too, so that `bash.exe` is the shell `bash`.
+    pub fn program_name(self, file_name: &str) -> &str {
         let suffix_start = file_name.len().saturating_sub(self.program_suffix.len());
         match (file_name.get(..suffix_start), file_name.get(suffix_start..)) {
             (Some(name), Some(ending))

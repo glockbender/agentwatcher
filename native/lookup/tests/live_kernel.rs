@@ -28,10 +28,9 @@ fn live_kernel_reports_this_process() {
     assert_eq!(kernel.own_process_id, own());
     assert!(basics.account.is_some());
     assert_eq!(basics.account, kernel.account);
+    // The program's name without `.exe`, as the core reads a name from a path.
     assert!(
-        std::path::Path::new(&basics.command_name)
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe")),
+        !basics.command_name.is_empty() && !basics.command_name.to_lowercase().ends_with(".exe"),
         "{}",
         basics.command_name
     );
@@ -57,7 +56,9 @@ fn live_kernel_reports_this_process() {
 #[test]
 fn a_process_of_another_account_is_not_ours() {
     let kernel = ProcessKernel::live();
-    assert!((kernel.basics)(4).is_none());
+    // The System process (4) does not open for a standard account; where it does, from an
+    // elevated one, its account is not this one.
+    assert!((kernel.basics)(4).is_none_or(|system| system.account != kernel.account));
     let ids = (kernel.list_process_ids)();
     assert!(ids.contains(&own()) && ids.contains(&4));
     let others = ids
@@ -73,6 +74,77 @@ fn a_process_of_another_account_is_not_ours() {
     // On a desktop, services run as other accounts; which of them a token answers for is the
     // system's to say, so only that some are told apart is asserted.
     assert!(others + without_account > 0, "{others} {without_account}");
+}
+
+/// A real tree opened as every row's is, through `OpenProcess`, not this process's own pseudo
+/// handle: a `cmd.exe` that started another, and an unrelated one beside them.
+#[test]
+fn a_real_tree_below_a_root_is_sampled_with_its_cost() {
+    use std::process::{Command, Stdio};
+    let mut root = Command::new("cmd.exe")
+        .args(["/d", "/c", "cmd.exe /d /c set /p line="])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut sibling = Command::new("cmd.exe")
+        .args(["/d", "/c", "set /p line="])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let root_id = i32::try_from(root.id()).unwrap();
+    let sibling_id = i32::try_from(sibling.id()).unwrap();
+    let mut sampler = ProcessResourceSampler::new(ProcessKernel::live());
+
+    // The inner `cmd.exe` takes a moment to start.
+    let mut table = None;
+    for _ in 0..50 {
+        let found = sampler.sample(
+            &BTreeSet::from([root_id]),
+            Moment::from_unix_nanoseconds(1_000_000_000),
+        );
+        if found
+            .processes
+            .iter()
+            .any(|process| process.parent_process_id == root_id && process.name == "cmd")
+        {
+            table = Some(found);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let _ = root.kill();
+    let _ = sibling.kill();
+    let _ = root.wait();
+    let _ = sibling.wait();
+
+    let table = table.expect("the inner cmd under the root");
+    let below_root = |process: &&agent_watch_core::resources::SampledProcess| {
+        process.process_id == root_id || process.parent_process_id == root_id
+    };
+    let tree: Vec<_> = table.processes.iter().filter(below_root).collect();
+    // The root, its `cmd.exe` and the console host Windows gives the root.
+    assert!(tree.len() >= 2, "{tree:?}");
+    assert!(
+        table
+            .processes
+            .iter()
+            .all(|process| process.process_id != sibling_id)
+    );
+    let inner = tree
+        .iter()
+        .find(|process| process.parent_process_id == root_id && process.name == "cmd")
+        .unwrap();
+    let outer = tree
+        .iter()
+        .find(|process| process.process_id == root_id)
+        .unwrap();
+    assert_eq!(outer.name, "cmd");
+    for process in [outer, inner] {
+        assert!(process.footprint > 0 && process.resident > 0, "{process:?}");
+        assert!(process.started_at.is_some());
+    }
 }
 
 /// One pass over the real machine with this process as a row's root: the pass finds it and

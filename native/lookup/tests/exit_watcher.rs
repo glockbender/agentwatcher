@@ -95,11 +95,18 @@ fn only_a_missing_process_is_gone_and_a_refusal_is_unknown() {
     // Not the number of a child just ended: its console host holds it a moment longer, and it is
     // then opened and told at once (above). This number no process here has had.
     assert_eq!(watcher.watch("gone", 99_999_996), Watch::Gone);
-    // The System process (4) refuses even `PROCESS_SYNCHRONIZE` (measured on Windows 10.0.22621),
-    // and 0 is the idle process, which answers as a missing one does.
-    for refused in [4, 0, -1] {
+    // 0 is the idle process, which answers as a missing one does.
+    for refused in [0, -1] {
         assert_eq!(watcher.watch("refused", refused), Watch::Unknown);
     }
+    // The System process (4) refuses even `PROCESS_SYNCHRONIZE` to a standard account (measured
+    // on Windows 10.0.22621); an elevated one may open it. Either way it is never gone.
+    let system = watcher.watch("refused", 4);
+    assert!(
+        matches!(system, Watch::Unknown | Watch::Watching),
+        "{system:?}"
+    );
+    watcher.unwatch("refused");
     assert_eq!(watcher.watched_process("refused"), None);
     assert_quiet(&ends);
 }

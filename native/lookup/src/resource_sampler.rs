@@ -103,6 +103,7 @@ impl ProcessKernel {
                         .executable_path
                         .as_deref()
                         .and_then(|path| last_component(path, spelling))
+                        .map(|file| spelling.program_name(file))
                         .unwrap_or_default()
                         .to_owned(),
                 })
@@ -360,7 +361,10 @@ impl Pass<'_> {
             let Some(usage) = (kernel.usage)(process_id) else {
                 continue;
             };
-            let is_host_child = host_ids.contains(&found.parent_process_id);
+            // By the parent as the tree reads it: a stale number may now be a host's.
+            let is_host_child = self
+                .parent(process_id)
+                .is_some_and(|parent| host_ids.contains(&parent));
             let markers = if reason == Reason::Markers {
                 self.markers(process_id)
             } else {
@@ -488,7 +492,9 @@ impl Pass<'_> {
     fn name(&mut self, process_id: i32) -> String {
         let spelling = self.kernel.spelling;
         self.executable_path(process_id)
-            .and_then(|path| last_component(&path, spelling).map(str::to_owned))
+            .and_then(|path| {
+                last_component(&path, spelling).map(|file| spelling.program_name(file).to_owned())
+            })
             .or_else(|| {
                 self.basics
                     .get(&process_id)
