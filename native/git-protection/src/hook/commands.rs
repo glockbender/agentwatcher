@@ -62,6 +62,118 @@ pub(super) fn command_index(words: &[String]) -> usize {
     index(words, program)
 }
 
+/// Whether the command hands the commands it runs arguments the hook never sees (`xargs`,
+/// `parallel`, `find -exec`), or runs them in another repository or on another machine
+/// (`git submodule foreach`, `git bisect run`, `ssh`). A push found inside proves nothing by its
+/// words.
+pub(super) fn fills_arguments(words: &[String]) -> bool {
+    let i = command_index(words);
+    if words[..i].iter().any(|word| program(word) == "xargs") {
+        return true;
+    }
+    let Some(name) = words.get(i).map(|word| program(word)) else {
+        return false;
+    };
+    match name.as_str() {
+        "xargs" | "parallel" | "find" | "ssh" => true,
+        "git" => {
+            let rest = &words[i + 1..];
+            matches!(
+                &rest[git_subcommand(rest)..],
+                [sub, operation, ..]
+                    if (sub == "submodule" && operation == "foreach")
+                        || (sub == "bisect" && operation == "run")
+            )
+        }
+        _ => false,
+    }
+}
+
+/// Whether a command the policy does not read leaves the current branch where it was: a
+/// program that runs no other program and writes no file of Git's own. Its redirections are
+/// checked apart.
+pub(super) fn harmless(words: &[String]) -> bool {
+    let i = command_index(words);
+    let Some(name) = words.get(i).map(|word| program(word)) else {
+        return false;
+    };
+    // `xargs` in front adds file names the hook never sees.
+    if words[..i].iter().any(|word| program(word) == "xargs")
+        || !embedded(words, program).is_empty()
+    {
+        return false;
+    }
+    match name.as_str() {
+        // They read, print, wait or signal, and write no file.
+        "true" | "false" | ":" | "echo" | "printf" | "pwd" | "sleep" | "date" | "ls" | "test"
+        | "[" | "which" | "cat" | "head" | "tail" | "wc" | "grep" | "rg" | "diff" | "jq"
+        | "kill" | "pkill" | "killall" => true,
+        // They write only the files their words name.
+        "tee" | "rm" | "mkdir" | "touch" | "cp" | "mv" | "ln" | "chmod" | "sort" | "uniq" => {
+            !words.iter().any(|word| may_name_git_files(word))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a word may name a file in Git's own folder: it names `.git` or `HEAD` in any case,
+/// as the macOS file system reads them, matches a hidden name by a pattern, or the shell fills
+/// it in. `.gitignore` and `.github` do not count.
+pub(super) fn may_name_git_files(word: &str) -> bool {
+    names_git_folder(word)
+        || word.to_ascii_lowercase().contains("head")
+        || word.contains('$')
+        || word.contains('`')
+}
+
+/// Whether a word may name Git's own folder: `.git` itself, a path through it, or a pattern
+/// that can match a hidden name. Paths are split by `/` and by `\`, as Windows writes them.
+pub(super) fn names_git_folder(word: &str) -> bool {
+    let word = word.to_ascii_lowercase();
+    word.contains(".git/")
+        || word.contains(".git\\")
+        || word.rsplit(['/', '\\']).next() == Some(".git")
+        || ((word.starts_with('.') || word.contains("/.") || word.contains("\\."))
+            && word.contains(['*', '?', '[']))
+}
+
+/// The command `parallel` runs: its words up to the first `:::`, after the options and their
+/// values.
+fn parallel_template(rest: &[String]) -> Option<String> {
+    let mut pos = 0;
+    while let Some(option) = rest.get(pos).filter(|w| w.starts_with('-')) {
+        pos += 1 + usize::from(matches!(
+            option.as_str(),
+            "-j" | "--jobs"
+                | "-P"
+                | "-S"
+                | "--sshlogin"
+                | "-n"
+                | "-N"
+                | "--max-args"
+                | "--colsep"
+                | "-d"
+                | "--delimiter"
+                | "-a"
+                | "--arg-file"
+                | "--timeout"
+                | "--delay"
+                | "-I"
+                | "--joblog"
+                | "--results"
+                | "--workdir"
+                | "--wd"
+                | "--tag-string"
+        ));
+    }
+    let template: Vec<&str> = rest[pos.min(rest.len())..]
+        .iter()
+        .map(String::as_str)
+        .take_while(|w| !w.starts_with(":::"))
+        .collect();
+    (!template.is_empty()).then(|| template.join(" "))
+}
+
 /// Whether the command is a `cd` or `pushd` that moves the shell's own folder.
 ///
 /// The words before it are read exactly, not as `program` reads them: a builtin such as
@@ -72,7 +184,7 @@ pub(super) fn command_index(words: &[String]) -> usize {
 pub(super) fn moves_folder(words: &[String]) -> bool {
     words
         .get(index(words, exact))
-        .is_some_and(|word| matches!(basename(word), "cd" | "pushd"))
+        .is_some_and(|word| matches!(basename(word), "cd" | "pushd" | "popd"))
 }
 
 /// Whether the command runs `git` spelled exactly so, with the words before it read exactly too.
@@ -263,12 +375,8 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
             }
         }
         "parallel" => {
-            if let Some(template) = rest
-                .iter()
-                .find(|w| !w.starts_with('-'))
-                .filter(|w| *w != ":::")
-            {
-                result.push(Embedded::Script(template.clone()));
+            if let Some(template) = parallel_template(rest) {
+                result.push(Embedded::Script(template));
             }
         }
         "git" => {
@@ -289,11 +397,22 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
         }
         "find" => {
             for (j, word) in rest.iter().enumerate() {
-                if matches!(word.as_str(), "-exec" | "-execdir")
-                    && rest.get(j + 1).is_some_and(|w| is_shell(w, name_of))
-                    && let Some(script) = shell_script(&rest[j + 2..])
-                {
-                    result.push(Embedded::Script(script.to_owned()));
+                if !matches!(word.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir") {
+                    continue;
+                }
+                if rest.get(j + 1).is_some_and(|w| is_shell(w, name_of)) {
+                    if let Some(script) = shell_script(&rest[j + 2..]) {
+                        result.push(Embedded::Script(script.to_owned()));
+                    }
+                } else {
+                    // A program run directly, up to the `;` or `+` that ends its words.
+                    let end = rest[j + 1..]
+                        .iter()
+                        .position(|w| matches!(w.as_str(), ";" | "+"))
+                        .map_or(rest.len(), |k| j + 1 + k);
+                    if end > j + 1 {
+                        result.push(Embedded::Command(&rest[j + 1..end]));
+                    }
                 }
             }
         }

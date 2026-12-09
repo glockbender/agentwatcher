@@ -62,6 +62,23 @@ Agent Watch и агентов. [План установки, управлени�
 усилить проверку ([ADR-0029](adr/0029-branch-defaults-are-editable.md)). Остаётся проверка
 окон `click` и `name`, отказа `forbid` и отправки без окна при `none` в обоих настольных клиентах.
 
+Ветка переноса на Rust и Windows (`claude/rust-rows-and-transcripts` и ветки от неё) создана до
+[ADR-0043](adr/0043-the-executor-applies-the-level-the-settings-show.md),
+[ADR-0044](adr/0044-the-off-switch-silences-the-executor-too.md) и
+[ADR-0045](adr/0045-original-settings-pass-a-push-whose-text-shows-the-branch.md). При слиянии
+main с ней:
+
+- В `git.rs`, `levels.rs` и `tests/push.rs` нужно взять поведение main и сохранить изменения
+  Windows. Исполнитель применяет уровень из настроек, исходный тоже, а при выключенной защите —
+  `none`. `BranchTypes::for_direct_push` удалён. Тест
+  `the_direct_executor_keeps_repository_rules_when_hooks_are_off` заменён на
+  `the_direct_executor_follows_the_protection_switch`.
+- `shell::Command` получил поля `filled` и `after_unread`, а `Parsed` — счётчик `unread`. Разборщики
+  PowerShell и cmd сами создают `Command`. Им нужно ставить `filled` для команд, которые дописывают
+  аргументы или запускают отправку в другом месте, и считать в `unread` команды, которые политика не
+  читает. Пока этого нет, на Windows отправка из текущей ветки после такой команды проходит без
+  отсылки.
+
 ## Наблюдение Skip в Codex
 
 Исследование закрыто 2026-11-25: [проверенные каналы и границы результата](research/codex-question-skip.md).

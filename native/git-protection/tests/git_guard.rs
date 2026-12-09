@@ -876,3 +876,120 @@ fn a_protected_push_level_alone_refers_a_command_of_several_parts() {
         }
     }
 }
+
+/// With the original settings a push goes without a check only when its text shows which branch
+/// it updates, and that branch is neither `main` nor `master`. Anything the hook would have to
+/// guess is referred to the executor, which pushes an ordinary branch without a window at the
+/// original Allow (ADR-0045).
+#[test]
+fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    // The repository is on `agent/x`, and `main` was checked out before it.
+    let shown = [
+        "git push origin HEAD:refs/heads/feature/y".to_owned(),
+        format!("cd {} && git push origin feature/y", repo.display()),
+        "git add -A && git commit -q -m m && git push origin feature/y".to_owned(),
+        "git push -u origin HEAD".to_owned(),
+        "git fetch -q origin && git push origin HEAD".to_owned(),
+        "git pull --rebase && git push".to_owned(),
+        "git stash && git pull --rebase && git stash pop && git push origin HEAD".to_owned(),
+        "git checkout -b feat && git push -u origin HEAD".to_owned(),
+        "git switch -c feat && git push".to_owned(),
+        "go test ./... && git push origin feature/y".to_owned(),
+        "timeout 120 git push origin feature/y".to_owned(),
+        "git tag v9 && git push origin v9".to_owned(),
+        "echo done && git push origin HEAD".to_owned(),
+        // The usual ways to name the current branch through the shell.
+        "git push -u origin \"$(git branch --show-current)\"".to_owned(),
+        "git push -u origin $(git rev-parse --abbrev-ref HEAD)".to_owned(),
+        "git config --get remote.origin.url && git push".to_owned(),
+        "cat .gitignore && echo ok > /tmp/aw-log && git push".to_owned(),
+        format!(
+            "cd \"$D\"; cd {} && echo \"$B\" && git push",
+            repo.display()
+        ),
+    ];
+    for command in &shown {
+        assert_eq!(check(command), "", "{command}");
+    }
+    let guessed = [
+        // A name the shell works out.
+        "for b in main; do git push origin $b; done",
+        "git push origin HEAD:${BASE:-main}",
+        "B=main; git push origin \"$B\"",
+        "git push origin HEAD:$(echo main)",
+        // Arguments a launcher fills in, or a push it runs in another repository.
+        "echo main | xargs git push origin",
+        "echo main | xargs git push origin agent/x",
+        "echo main | xargs -I X git push origin X",
+        "echo main | xargs -I X sh -c 'git push origin X'",
+        "echo main | xargs -I % bash -c 'git push origin HEAD:%'",
+        "parallel 'git push origin' ::: main",
+        "parallel git push origin ::: main",
+        "git submodule foreach 'git push origin HEAD'",
+        // A branch switch the hook cannot follow.
+        "git checkout - && git push",
+        "git checkout - && git push origin HEAD",
+        "git checkout main -- && git push",
+        "git checkout main && git checkout missing-branch; git push",
+        "git branch -M main && git push -u origin HEAD",
+        "git symbolic-ref HEAD refs/heads/main && git push origin HEAD",
+        "echo 'ref: refs/heads/main' > .git/HEAD && git push",
+        "git stash branch main && git push",
+        "gh pr checkout 5 && git push",
+        // Routing or the folder changed earlier in the same command.
+        "git config push.default matching && git push",
+        "git config remote.origin.push refs/heads/agent/x:refs/heads/main && git push origin agent/x",
+        "pushd /tmp && popd && git push origin feature/y",
+        // A remote from `.git/branches` pushes to its own branch, `main` here.
+        "git push legacy",
+        "true && git push legacy",
+        "git push empty",
+        // Git may read `@` as the branch named `@`, which points at `main`.
+        "git push origin @",
+        "true && git push origin @",
+        // Submodules push their own branches.
+        "git push --recurse-submodules=on-demand origin HEAD",
+        // A program that may run Git, or a write into Git's folder, before a push from HEAD.
+        "make && git push",
+        "echo x > .git/HEAD; git push",
+        "cd .git && cp /tmp/h HEAD; cd .. && git push",
+        "cd .GIT && cp /tmp/h Head; cd .. && git push",
+        "echo /tmp/h .git/HEAD | xargs cp && git push",
+        "git checkout main && git push origin $(git branch --show-current)",
+        "git push origin HEAD:$(git branch --show-current; echo main)",
+    ];
+    for command in guessed {
+        let output = check(command);
+        assert!(!output.is_empty(), "{command}");
+        assert!(
+            denial(&output).contains("push '<JSON object>'"),
+            "{command}"
+        );
+    }
+    // Configuration the hook reads before the command runs.
+    for (key, value, command) in [
+        ("remote.pushDefault", "legacy", "git push"),
+        (
+            "push.recurseSubmodules",
+            "on-demand",
+            "git push origin HEAD",
+        ),
+    ] {
+        bundle.git(&repo, &["config", key, value]);
+        let output = check(command);
+        assert!(!output.is_empty(), "{key}: {command}");
+        assert!(
+            denial(&output).contains("push '<JSON object>'"),
+            "{key}: {command}"
+        );
+        bundle.git(&repo, &["config", "--unset", key]);
+    }
+}

@@ -14,6 +14,12 @@ pub(super) struct Command {
     /// names. A branch it switches to is remembered only then, since `EVAL git checkout x`
     /// finds no `EVAL`; otherwise the policy is unsure of the branch.
     pub(super) exact: bool,
+    /// Found inside a script or command that a program fills in or runs elsewhere (`xargs`,
+    /// `parallel`, `find -exec`, `git submodule foreach`, `ssh`): its words are not all it runs.
+    pub(super) filled: bool,
+    /// A command the policy does not read ran earlier in the input, or one wrote through a
+    /// redirection: either may have switched the branch.
+    pub(super) after_unread: bool,
 }
 
 pub(super) struct Parsed {
@@ -23,6 +29,8 @@ pub(super) struct Parsed {
     /// Every simple command in the input, the dropped ones included, so the policy can tell
     /// a lone `git push` from one that shares the input with commands it never sees.
     pub(super) total: usize,
+    /// How many commands so far the policy does not read and cannot call harmless.
+    pub(super) unread: usize,
 }
 
 const DEPTH_LIMIT: usize = 6;
@@ -34,6 +42,7 @@ pub(super) fn parse(text: &str, deadline: Instant) -> Check<Parsed> {
         parents: vec![0],
         commands: Vec::new(),
         total: 0,
+        unread: 0,
     };
     Parser::new(&normalized, 0, 0, 0, true, &mut parsed, deadline)?.scan(false)?;
     Ok(parsed)
@@ -53,17 +62,24 @@ struct Pipeline {
     delimiters: Vec<(usize, String)>,
 }
 
+// Each flag records a separate fact about the text being read.
+#[allow(clippy::struct_excessive_bools)]
 struct Parser<'a, 'p> {
     text: &'a str,
     pos: usize,
     depth: usize,
     scope: usize,
     exact: bool,
+    /// Whether a program fills in what this text runs (`shell::Command::filled`).
+    filled: bool,
     parsed: &'p mut Parsed,
     deadline: Instant,
     words: Vec<String>,
     pipe: Pipeline,
     redirected: bool,
+    /// A redirection writes to a file the hook cannot rule out as Git's own: one in `.git`, or
+    /// one named through the shell.
+    writes_unknown: bool,
     // Whether the body is code, whether that was found with exact names, and its delimiter.
     heredocs: Vec<(bool, bool, String)>,
     groups: Vec<(u8, usize)>,
@@ -88,10 +104,12 @@ impl<'a, 'p> Parser<'a, 'p> {
             depth,
             scope,
             exact,
+            filled: false,
             parsed,
             deadline,
             words: vec![],
             redirected: false,
+            writes_unknown: false,
             pipe: Pipeline::default(),
             heredocs: vec![],
             groups: vec![],
@@ -108,21 +126,23 @@ impl<'a, 'p> Parser<'a, 'p> {
         id
     }
 
-    fn nested(&mut self, text: &str, exact: bool) -> Check<()> {
+    fn nested(&mut self, text: &str, exact: bool, filled: bool) -> Check<()> {
         if text.is_empty() {
             return Ok(());
         }
         let scope = self.child_scope();
-        Parser::new(
-            &normalize(text),
+        let text = normalize(text);
+        let mut parser = Parser::new(
+            &text,
             0,
             self.depth + 1,
             scope,
             exact,
             self.parsed,
             self.deadline,
-        )?
-        .scan(false)?;
+        )?;
+        parser.filled = filled;
+        parser.scan(false)?;
         Ok(())
     }
 
@@ -137,15 +157,17 @@ impl<'a, 'p> Parser<'a, 'p> {
         }
         let found = commands::embedded(&words, commands::program);
         let inner = exact && found == commands::embedded(&words, commands::exact);
+        let filled = self.filled || commands::fills_arguments(&words);
         for script in found {
             match script {
-                Embedded::Script(text) => self.nested(&text, inner)?,
+                Embedded::Script(text) => self.nested(&text, inner, filled)?,
                 // Its own process, like a script: a `cd` there leaves this shell's folder alone.
                 Embedded::Command(args) => {
                     if let Some(mut command) =
                         self.nested_command(args.to_owned(), depth + 1, inner)?
                     {
                         command.scope = self.child_scope();
+                        command.filled |= filled;
                         self.parsed.commands.push(command);
                     }
                 }
@@ -160,6 +182,8 @@ impl<'a, 'p> Parser<'a, 'p> {
                 words,
                 scope: self.scope,
                 exact,
+                filled,
+                after_unread: self.parsed.unread > 0,
             }));
         }
         Ok(None)
@@ -172,8 +196,14 @@ impl<'a, 'p> Parser<'a, 'p> {
             let feeds = commands::reads_stdin(&words, commands::program);
             self.pipe.loose |= feeds != commands::reads_stdin(&words, commands::exact);
             self.pipe.interpreters.push(feeds);
+            let harmless = commands::harmless(&words);
             if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
                 self.pipe.commands.push(command);
+            } else if !harmless {
+                self.parsed.unread += 1;
+            }
+            if mem::take(&mut self.writes_unknown) {
+                self.parsed.unread += 1;
             }
             self.redirected = false;
         }
@@ -220,7 +250,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 end = self.pos;
             }
             if code {
-                self.nested(&self.text[start..end], exact)?;
+                self.nested(&self.text[start..end], exact, self.filled)?;
             }
         }
         Ok(())
@@ -342,6 +372,9 @@ impl<'a, 'p> Parser<'a, 'p> {
             }
         }
         let (target, _) = self.word()?;
+        if op.contains('>') && commands::may_name_git_files(&target) {
+            self.writes_unknown = true;
+        }
         if matches!(op, "<<" | "<<-") {
             self.pipe
                 .delimiters
@@ -352,7 +385,8 @@ impl<'a, 'p> Parser<'a, 'p> {
 
     fn substitution(&mut self) -> Check<()> {
         let child = self.child_scope();
-        self.pos = Parser::new(
+        let filled = self.filled;
+        let mut parser = Parser::new(
             self.text,
             self.pos + 2,
             self.depth + 1,
@@ -360,8 +394,9 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.exact,
             self.parsed,
             self.deadline,
-        )?
-        .scan(true)?;
+        )?;
+        parser.filled = filled;
+        self.pos = parser.scan(true)?;
         Ok(())
     }
 
@@ -374,7 +409,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             }
             let body = &rest[i + 2..];
             let end = closing(body, b'(', b')');
-            self.nested(&body[..end], self.exact)?;
+            self.nested(&body[..end], self.exact, self.filled)?;
             rest = &body[(end + 1).min(body.len())..];
         }
         Ok(())
@@ -395,7 +430,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             self.substitution()?;
         } else if let Some(inner) = rest.strip_prefix('`') {
             let end = inner.find('`').unwrap_or(inner.len());
-            self.nested(&inner[..end], self.exact)?;
+            self.nested(&inner[..end], self.exact, self.filled)?;
             self.pos += (end + 2).min(rest.len());
         } else {
             return Ok(false);
