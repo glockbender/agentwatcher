@@ -561,9 +561,13 @@ fn known_folder(identifier: &windows_sys::core::GUID) -> Option<PathBuf> {
 ///
 /// A named mutex of the logon session rather than a lock on a file: Windows locks no folder, and
 /// a lock file would leave a file of the app's in somebody else's folder. The name carries the
-/// hash the channel's name does, of the folder as written, so two spellings of one folder share
-/// one lock. A mutex its holder left without releasing, by ending, is taken over.
-pub(crate) struct ProfileLock(OwnedHandle);
+/// hash the channel's name does, of the folder's final path, so two spellings of one folder — a
+/// short name, a junction, another case — share one lock. A mutex its holder left without
+/// releasing, by ending, is taken over.
+///
+/// Not `Send`: only the thread that took a mutex can release it, and one dropped elsewhere would
+/// stay held for as long as the process runs.
+pub(crate) struct ProfileLock(OwnedHandle, std::marker::PhantomData<*const ()>);
 
 /// Why a profile lock was not taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -575,7 +579,11 @@ pub(crate) enum LockRefused {
 }
 
 impl ProfileLock {
+    /// Takes the lock of `folder`, which exists.
     pub(crate) fn take(folder: &std::path::Path) -> Result<Self, LockRefused> {
+        let folder = std::fs::canonicalize(folder).map_err(|error| {
+            LockRefused::System(error.raw_os_error().map_or(0, i32::cast_unsigned))
+        })?;
         let name = folder
             .to_str()
             .and_then(agent_watch_sender::channel::pipe_name)
@@ -591,7 +599,7 @@ impl ProfileLock {
         let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
         // SAFETY: the mutex is open; a zero wait only asks.
         match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
-            WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self(handle)),
+            WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self(handle, std::marker::PhantomData)),
             WAIT_TIMEOUT => Err(LockRefused::Busy),
             _ => Err(LockRefused::System(last_error())),
         }
