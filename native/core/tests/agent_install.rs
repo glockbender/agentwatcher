@@ -4,11 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_watch_core::agent_install::{
-    CLAUDE_PLUGIN_NAME, HookDelivery, HooksFileChange, InstallationState, SetupJourney, SetupStep,
-    Unreadable, adding_our_hooks, backup_name, change_codex_hooks, claude_hooks_document,
+    CLAUDE_PLUGIN_NAME, HookCommandForm, HookDelivery, HooksFileChange, InstallationState,
+    SetupJourney, SetupStep, Unreadable, adding_our_hooks, adding_our_hooks_written_as,
+    backup_name, change_codex_hooks, claude_hooks_document, claude_hooks_document_written_as,
     claude_plugin_manifest, configuration_file, hooks, installation_state, is_our_plugin_manifest,
-    read_codex_hooks_file, read_hooks_file, removing_our_hooks, sender_paths, shell_quoted,
-    shell_unquoted,
+    powershell_quoted, powershell_unquoted, read_codex_hooks_file, read_hooks_file,
+    removing_our_hooks, sender_paths, shell_quoted, shell_unquoted,
 };
 use agent_watch_core::{AgentSource, JsonValue, Moment, RequestFacts, normalize};
 
@@ -952,6 +953,180 @@ fn the_files_the_swift_installer_wrote_are_the_ones_this_side_writes() {
             String::from_utf8(bytes.expect("a file")).unwrap(),
             String::from_utf8(install_fixture(name)).unwrap(),
             "{name}"
+        );
+    }
+}
+
+// MARK: - The forms of a hook command on Windows
+
+/// A sender where a Windows installer may put it: a space, and an account called `O'Brien` or
+/// `O’Brien`, which PowerShell reads as a quote too.
+const WINDOWS_SENDER: &str =
+    r"C:\Users\O'Brien O’Neil\AppData\Local\Agent Watch\agent-watch-send.exe";
+
+fn entry(document: &JsonValue, event: &str) -> BTreeMap<String, JsonValue> {
+    let JsonValue::Array(groups) =
+        &document.as_object().unwrap()["hooks"].as_object().unwrap()[event]
+    else {
+        panic!("no groups for {event}");
+    };
+    let JsonValue::Array(entries) = &groups[0].as_object().unwrap()["hooks"] else {
+        panic!("no entries for {event}");
+    };
+    assert_eq!(entries.len(), 1, "{event}");
+    entries[0].as_object().unwrap().clone()
+}
+
+/// Claude Code on Windows runs a hook in Git Bash, where a path through `\` loses its separators;
+/// with `args` it runs the program with no shell. No `onFailure`: a sender that fails lets the
+/// action through, as monitoring must.
+#[test]
+fn a_claude_entry_on_windows_is_the_sender_and_its_words_apart() {
+    let document = claude_hooks_document_written_as(
+        WINDOWS_SENDER,
+        &["Stop"],
+        HookCommandForm::ProgramAndArguments,
+    );
+    let written = entry(&document, "Stop");
+    assert_eq!(
+        written.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["args", "command", "timeout", "type"]
+    );
+    assert_eq!(written["command"].as_str(), Some(WINDOWS_SENDER));
+    assert_eq!(
+        written["args"],
+        parse(r#"["--source","claude","--event","Stop"]"#)
+    );
+    assert_eq!(
+        sender_paths(&document, AgentSource::Claude),
+        paths(&[("Stop", WINDOWS_SENDER)])
+    );
+}
+
+/// Codex on Windows runs a hook's command in Windows PowerShell.
+#[test]
+fn a_codex_entry_on_windows_is_a_powershell_call() {
+    let document = adding_our_hooks_written_as(
+        &JsonValue::object([]),
+        AgentSource::Codex,
+        WINDOWS_SENDER,
+        &["Stop"],
+        HookCommandForm::PowerShellCall,
+    );
+    assert_eq!(
+        command(&document, "Stop"),
+        r"& 'C:\Users\O''Brien O’’Neil\AppData\Local\Agent Watch\agent-watch-send.exe' --source codex --event Stop"
+    );
+    assert!(!entry(&document, "Stop").contains_key("args"));
+    assert_eq!(
+        sender_paths(&document, AgentSource::Codex),
+        paths(&[("Stop", WINDOWS_SENDER)])
+    );
+}
+
+/// A file written in one form and installed again in another holds one entry per event, and
+/// removing takes out every form.
+#[test]
+fn an_entry_of_any_form_is_ours_whatever_form_is_written() {
+    let forms = [
+        HookCommandForm::PosixShell,
+        HookCommandForm::ProgramAndArguments,
+        HookCommandForm::PowerShellCall,
+    ];
+    for source in SOURCES {
+        for before in forms {
+            for after in forms {
+                let first = adding_our_hooks_written_as(
+                    &JsonValue::object([]),
+                    source,
+                    WINDOWS_SENDER,
+                    &hooks(source),
+                    before,
+                );
+                let again = adding_our_hooks_written_as(
+                    &first,
+                    source,
+                    r"D:\moved\agent-watch-send.exe",
+                    &hooks(source),
+                    after,
+                );
+                assert_eq!(
+                    sender_paths(&again, source),
+                    every_hook(source, r"D:\moved\agent-watch-send.exe"),
+                    "{source:?} {before:?} then {after:?}"
+                );
+                for event in hooks(source) {
+                    assert_eq!(groups(&again, event).len(), 1, "{source:?} {event}");
+                }
+                assert_eq!(
+                    removing_our_hooks(&again, source),
+                    parse("{}"),
+                    "{source:?} {before:?} then {after:?}"
+                );
+            }
+        }
+    }
+}
+
+/// An entry that looks like ours and is not is left alone.
+#[test]
+fn an_entry_that_only_looks_like_ours_is_somebody_elses() {
+    for theirs in [
+        r#"{"type":"command","command":"C:\\S.exe","args":["--source","claude","--event","Stop","--more"]}"#,
+        r#"{"type":"command","command":"C:\\S.exe","args":["--source","claude","--event","Start"]}"#,
+        r#"{"type":"command","command":"C:\\S.exe","args":"--source claude --event Stop"}"#,
+        r#"{"type":"command","command":"","args":["--source","claude","--event","Stop"]}"#,
+        r#"{"type":"command","command":"C:\\S.exe --source claude --event Stop","args":[]}"#,
+        r#"{"type":"command","command":"& C:\\S.exe --source claude --event Stop"}"#,
+        r#"{"type":"command","command":"& 'C:\\O'B\\S.exe' --source claude --event Stop"}"#,
+    ] {
+        let document = parse(&format!(
+            r#"{{"hooks":{{"Stop":[{{"hooks":[{theirs}]}}]}}}}"#
+        ));
+        assert!(
+            sender_paths(&document, AgentSource::Claude).is_empty(),
+            "{theirs}"
+        );
+        assert_eq!(
+            removing_our_hooks(&document, AgentSource::Claude),
+            document,
+            "{theirs}"
+        );
+    }
+}
+
+/// What Windows PowerShell 5.1 reads from a doubled typographic quote is one quote (Measured on
+/// Windows 10.0.22621).
+#[test]
+fn every_quote_powershell_reads_survives_the_trip_through_its_word() {
+    for value in [WINDOWS_SENDER, "'", "’‘‚‛", "a''b", "plain", ""] {
+        assert_eq!(
+            powershell_unquoted(&powershell_quoted(value)).as_deref(),
+            Some(value),
+            "{value:?}"
+        );
+    }
+    assert_eq!(powershell_quoted("a'b’c"), "'a''b’’c'");
+    for not_a_word in ["'", "'a'b'", "a", "'a’b'", "'half"] {
+        assert_eq!(powershell_unquoted(not_a_word), None, "{not_a_word:?}");
+    }
+}
+
+/// The file the app writes keeps a path through `\` as it is.
+#[test]
+fn a_windows_path_comes_back_out_of_the_written_file() {
+    for form in [
+        HookCommandForm::ProgramAndArguments,
+        HookCommandForm::PowerShellCall,
+    ] {
+        let document = claude_hooks_document_written_as(WINDOWS_SENDER, &["Stop"], form);
+        let bytes = configuration_file(&document).expect("a file");
+        let read = read_hooks_file(Some(&bytes)).unwrap().unwrap();
+        assert_eq!(read, document, "{form:?}");
+        assert_eq!(
+            sender_paths(&read, AgentSource::Claude),
+            paths(&[("Stop", WINDOWS_SENDER)]),
+            "{form:?}"
         );
     }
 }
