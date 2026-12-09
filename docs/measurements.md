@@ -754,6 +754,7 @@
 | 10.0.22621 | В `claude -p` оба инструмента Claude по совету дошли до окна, а закрытое окно дало `not_pushed`. | [windows-plan.md, «Этап 1. Защита Git на обеих системах»](windows-plan.md#этап-1-защита-git-на-обеих-системах) |
 | 10.0.22621 | Окно ждало человека около 300 секунд, Codex вызов не оборвал. | [windows-plan.md, «Этап 1. Защита Git на обеих системах»](windows-plan.md#этап-1-защита-git-на-обеих-системах) |
 | 10.0.22621 | Окно, ждущее человека дольше 120 секунд, Claude не обрывает: вызов уходит в фон, и ответ исполнителя агент читает после. | [windows-plan.md, «Этап 1. Защита Git на обеих системах»](windows-plan.md#этап-1-защита-git-на-обеих-системах) |
+| 10.0.22621 | Запуск Git с пределом времени и вывода написан (`git_command`): Git и всё, что он запустил, идут в одном объекте задания, так что по истечении времени останавливается всё дерево — `git.exe` из `PATH` в Git for Windows 2.45.1 запускает… | [windows-plan.md, «Этап 2. Ядро и отправитель до конца»](windows-plan.md#этап-2-ядро-и-отправитель-до-конца) |
 | 10.0.22621 | Процесс внутри пакета Claude Desktop видит файл, который сам записал в `%APPDATA%\AgentWatch\`, а программа вне пакета его не видит: запись легла в `%LOCALAPPDATA%\Packages\<пакет>\LocalCache\Roaming\`. | [windows-plan.md, «Этап 6. Поставка и обновление Windows»](windows-plan.md#этап-6-поставка-и-обновление-windows) |
 | 10.0.22621 | Запуск, медиана 15 запусков после одного прогревочного | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
 | 10.0.22621 | Между прогонами медиана гуляет на 30 мс: в прошлом прогоне у Win32 было 155 мс. | [windows-shell-probe.md, «Замеры»](windows-shell-probe.md#замеры) |
@@ -795,5 +796,6 @@
 | 10.0.22621 | No process has this number: error 87 `ERROR_INVALID_PARAMETER`, as for a number never used (measured on Windows 10.0.22621). | `native/lookup/src/system/windows/process_wait.rs` |
 | 10.0.22621 | The System process (4) refuses even `PROCESS_SYNCHRONIZE` to a standard account (measured on Windows 10.0.22621); an elevated one may open it. | `native/lookup/tests/exit_watcher.rs` |
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
+| 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
 | версия не записана | document and which works with `PROCESS_QUERY_LIMITED_INFORMATION` (measured on Windows ! | `native/lookup/src/system/windows.rs` |

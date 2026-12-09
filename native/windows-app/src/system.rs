@@ -49,7 +49,9 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::channel::{READ_TIMEOUT, Reading, Received};
 
+mod process_group;
 mod top_windows;
+pub use process_group::ProcessGroup;
 pub(crate) use top_windows::top_windows;
 
 /// What a request's sender may put in the pipe before the server reads: a whole request, so
