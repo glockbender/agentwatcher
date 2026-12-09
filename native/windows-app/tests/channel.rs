@@ -150,6 +150,9 @@ fn the_pipe_belongs_to_this_account_alone() {
 fn an_account_the_pipe_is_not_open_to_is_refused() {
     let name = unique_name();
     let _server = Server::start_for(&name, "S-1-5-19", |_| {}).expect("the pipe is created");
+    // Denied, not absent: the pipe is there and the system says this account may not open it.
+    let opened = std::fs::OpenOptions::new().write(true).open(&name);
+    assert_eq!(opened.err().and_then(|error| error.raw_os_error()), Some(5));
     assert_eq!(
         deliver(&request("refused"), &name, Duration::from_millis(300)),
         Err(DeliveryError::ConnectionFailed)
