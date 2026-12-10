@@ -1,6 +1,6 @@
 {
   "name": "push_once",
-  "description": "Push one explicit Git ref after user confirmation in the Agent Watch macOS window (independent of client approval mode). An ordinary branch deletion takes one click. Deleting a protected branch takes one click followed by typing the repository name. Other operations confirm any risks separately and require the repository name. Other platforms or an explicit --client-forms server configuration use client MCP forms. Include a short reason in the user's language; it is context, never an approval. The tool waits for the person and executes the push itself. After refusal, show manual_command; never execute it or retry automatically. Never answer or automate confirmation windows or forms.",
+  "description": "Push one explicit Git ref at the level the user chose in Agent Watch (independent of client approval mode): no window, one click, one click followed by typing the repository name, or a refusal. With the original settings an ordinary push needs no window, an ordinary branch deletion takes one click, and other operations confirm any risks separately and require the repository name. Other platforms or an explicit --client-forms server configuration use client MCP forms. Include a short reason in the user's language; it is context, never an approval. The tool waits for the person and executes the push itself. After refusal, show manual_command; never execute it or retry automatically. Never answer or automate confirmation windows or forms.",
   "inputSchema": {
     "type": "object",
     "properties": {

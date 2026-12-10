@@ -170,13 +170,6 @@ impl<'a> BranchRules<'a> {
             || !self.local.is_empty()
     }
 
-    pub fn for_direct_push(mut self) -> Self {
-        if !self.has_default_override {
-            self.default = Level::Name;
-        }
-        self
-    }
-
     pub fn selected(self, branch: &str, protected: bool) -> (Level, Option<&'a BranchType>) {
         let matching = |rules: &'a [BranchType]| {
             rules.iter().find(|rule| {
@@ -215,8 +208,8 @@ impl BranchTypes {
         settings_path().map_or_else(Self::default, |path| Self::load_from(&path))
     }
 
-    /// A missing or unreadable file means no types. Never a lower level: with no types every
-    /// branch keeps the behaviour it had before types existed.
+    /// A missing or unreadable file means the original settings: no types and the original
+    /// default and protected levels, which the settings page shows for such a file.
     pub fn load_from(path: &Path) -> Self {
         let Ok(file) = std::fs::File::open(path) else {
             return Self::default();
