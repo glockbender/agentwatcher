@@ -102,6 +102,8 @@ fn lines(text: &str) -> Vec<Line> {
     split.result
 }
 
+// Each flag records a separate fact about the word or line being split.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Default)]
 struct Split {
     result: Vec<Line>,
@@ -161,6 +163,20 @@ fn usable(path: &str, switches_drive: bool) -> bool {
         && (!path.contains(':') || (switches_drive && drive && !path[2..].contains(':')))
 }
 
+/// The words without the `@` before a command, which only keeps it from being echoed.
+fn unechoed(mut words: Vec<String>) -> Vec<String> {
+    if let Some(first) = words.first_mut()
+        && let Some(rest) = first.strip_prefix('@')
+    {
+        if rest.is_empty() {
+            words.remove(0);
+        } else {
+            *first = rest.to_owned();
+        }
+    }
+    words
+}
+
 /// Commands of `cmd` itself that only print, beside the programs `commands::harmless` names:
 /// none of them runs a program or writes a file. `rem` is a comment.
 const PRINTS: [&str; 6] = ["rem", "type", "dir", "cls", "ver", "vol"];
@@ -187,31 +203,20 @@ pub(super) fn read_into(
     // A write through a redirection counts once its line has run, as the POSIX reading counts
     // it (`Parsed::unread`).
     let mut wrote = false;
-    for Line {
-        mut words,
-        grouped,
-        writes,
-    } in lines(text)
-    {
+    for line in lines(text) {
         if Instant::now() >= deadline {
             return Err(super::TIMEOUT.into());
         }
-        if std::mem::replace(&mut wrote, writes) {
+        if std::mem::replace(&mut wrote, line.writes) {
             parsed.unread += 1;
         }
-        if words.is_empty() {
+        if line.words.is_empty() {
             continue;
         }
         parsed.total += 1;
-        // `@` before a command only keeps it from being echoed.
-        if words[0].starts_with('@') {
-            words[0].remove(0);
-            if words[0].is_empty() {
-                words.remove(0);
-                if words.is_empty() {
-                    continue;
-                }
-            }
+        let (words, grouped) = (unechoed(line.words), line.grouped);
+        if words.is_empty() {
+            continue;
         }
         let name = words[0].to_ascii_lowercase();
         // `cd..`, `cd\other` and `D:` change the folder or the drive with no blank after them.

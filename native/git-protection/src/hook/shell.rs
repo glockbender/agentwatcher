@@ -6,6 +6,8 @@ use super::{cmd, powershell};
 use std::mem;
 use std::time::Instant;
 
+// Each flag records a separate fact about how the command was found.
+#[allow(clippy::struct_excessive_bools)]
 pub(super) struct Command {
     pub(super) scope: usize,
     pub(super) words: Vec<String>,

@@ -1286,3 +1286,46 @@ fn a_line_ending_in_a_comment_or_heredoc_never_hides_the_next_one() {
         }
     }
 }
+
+/// A command from the `PowerShell` tool is held to ADR-0045 as a POSIX one: a push from the
+/// current branch after a command the hook does not read, or after a write that may reach Git's
+/// own files, is referred; one that names its branch, or follows only commands that print, goes
+/// through. A push in a block handed to a command gets what that command decides, so it is
+/// referred whatever it names. A push's own redirection counts before it, where the POSIX
+/// reading counts it only for later commands.
+#[test]
+fn powershell_commands_are_referred_as_posix_ones_are() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_name": "PowerShell", "tool_input": {"command": command}})
+                .to_string(),
+        )
+    };
+    for command in [
+        "git push origin feature/y",
+        "Write-Host ok; git push",
+        "make; git push origin feature/y",
+        "git push 2> $null",
+    ] {
+        assert_eq!(check(command), "", "{command}");
+    }
+    let switched = "an earlier part of the command may switch the branch the push goes from";
+    let handed = "the push runs inside a command that adds its arguments or runs it elsewhere";
+    for (command, risk) in [
+        ("make; git push", switched),
+        ("'ref: refs/heads/main' > .git/HEAD; git push", switched),
+        ("git push *> $log", switched),
+        ("cmd /c 'make & git push'", switched),
+        (
+            "1..2 | ForEach-Object { git push origin feature/y }",
+            handed,
+        ),
+    ] {
+        let reason = denial(&check(command));
+        assert!(reason.contains(risk), "{command}: {reason}");
+        assert!(!reason.contains("forbidden"), "{command}: {reason}");
+    }
+}
