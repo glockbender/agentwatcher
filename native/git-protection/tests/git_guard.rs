@@ -1016,6 +1016,10 @@ fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
         "git push --tags {origin,HEAD:main}",
         "git push --tags {https://github.com/o/r.git,HEAD:main}",
         "git push -n origin {--no-dry-run,HEAD:main}",
+        // An option word the shell splits.
+        "git push -${X:-q origin HEAD:main}",
+        "git push --tags -${X:-q origin HEAD:main}",
+        "git push -n origin HEAD:main -${X:-q --no-dry-run}",
     ];
     for command in guessed {
         let output = check(command);
@@ -1090,5 +1094,44 @@ fn starting_on_main_a_switch_joined_by_and_carries_the_push() {
             denial(&output).contains("push '<JSON object>'"),
             "{command}"
         );
+    }
+}
+
+/// A comment or a heredoc at the end of a line never joins the next line to it: the push there is
+/// read on its own, with the original settings and with changed ones.
+#[test]
+fn a_line_ending_in_a_comment_or_heredoc_never_hides_the_next_one() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    let commands = [
+        "echo ok # &&\ngit push --force origin main",
+        "git status # a|\ngit push origin HEAD:main",
+        "cat <<EOF |\nEOF\ngit push --force origin main",
+        "cat <<EOF &&\nEOF\ngit push --force origin main",
+    ];
+    for changed in [false, true] {
+        if changed {
+            bundle.branch_types(
+                &json!({
+                    "version": 2,
+                    "enabled": true,
+                    "defaults": {"push": "click"},
+                    "global": {"push": [], "forcePush": [], "delete": []},
+                    "repositories": {},
+                })
+                .to_string(),
+            );
+        }
+        for command in commands {
+            let output = check(command);
+            assert!(!output.is_empty(), "changed rules {changed}: {command:?}");
+            denial(&output);
+        }
     }
 }

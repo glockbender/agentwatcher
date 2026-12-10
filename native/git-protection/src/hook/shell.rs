@@ -90,6 +90,8 @@ struct Parser<'a, 'p> {
     /// A redirection writes to a file the hook cannot rule out as Git's own: one in `.git`, or
     /// one named through the shell.
     writes_unknown: bool,
+    // Only blanks and comments followed the last `&&`, so a new line does not end its chain.
+    after_and: bool,
     // Whether the body is code, whether that was found with exact names, and its delimiter.
     heredocs: Vec<(bool, bool, String)>,
     groups: Vec<(u8, usize)>,
@@ -120,6 +122,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             words: vec![],
             redirected: false,
             writes_unknown: false,
+            after_and: false,
             pipe: Pipeline::default(),
             heredocs: vec![],
             groups: vec![],
@@ -297,30 +300,25 @@ impl<'a, 'p> Parser<'a, 'p> {
         Ok(true)
     }
 
-    /// Whether the line before the new line at `pos` ends in an operator that needs the next
-    /// command: `&&`, `||`, `|` or `|&`.
-    fn continues(&self) -> bool {
-        let line = self.text[..self.pos].trim_end_matches([' ', '\t']);
-        (line.ends_with("&&") || line.ends_with('|') || line.ends_with("|&"))
-            && !line.ends_with("\\|")
-            && !line.ends_with("\\&")
-    }
-
     fn scan(mut self, until_paren: bool) -> Check<usize> {
         while self.pos < self.text.len() {
             if Instant::now() >= self.deadline {
                 return Err(super::TIMEOUT.into());
             }
             let rest = self.remaining();
+            // Only blanks, new lines and comments may stand between `&&` and the next command.
+            if !matches!(rest.as_bytes()[0], b' ' | b'\t' | b'\n' | b'#') {
+                self.after_and = false;
+            }
             match rest.as_bytes()[0] {
                 b' ' | b'\t' => self.pos += 1,
                 b'\n' => {
-                    // After `&&`, `||` or `|` the command goes on on the next line.
-                    if !self.continues() {
-                        self.end_pipeline()?;
+                    self.pos += 1;
+                    self.end_pipeline()?;
+                    // After `&&` the next line runs only if the command before it succeeded.
+                    if !self.after_and {
                         self.parsed.breaks += 1;
                     }
-                    self.pos += 1;
                     self.read_heredocs()?;
                 }
                 b'#' => self.pos += rest.find('\n').unwrap_or(rest.len()),
@@ -335,6 +333,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                     if !and {
                         self.parsed.breaks += 1;
                     }
+                    self.after_and = and;
                 }
                 b';' => {
                     self.pos += 1;

@@ -512,6 +512,12 @@ fn relocated(prefix: &[String]) -> bool {
         .any(|word| word.starts_with("-C") || word.starts_with("-D") || word.starts_with("--chdir"))
 }
 
+/// Whether the shell still rewrites a word: a variable, a substitution, braces, a pattern or an
+/// escape, or a space left in it.
+fn shell_works_out(word: &str) -> bool {
+    word.contains(['$', '`', '{', '}', '\\', '*', '?', '[']) || word.contains(char::is_whitespace)
+}
+
 /// Where a `checkout` or `switch` ran and its `&&` chain (`Switch::joins`), unless a program in
 /// front of it may add words or its folder is known only when it runs.
 fn joins(
@@ -682,6 +688,9 @@ struct Push<'a> {
     after_unread: bool,
     /// A program in front of `git` runs it in another folder (`env -C`, `sudo -D`).
     relocated: bool,
+    /// An option the shell works out, which it may split into a remote and a refspec:
+    /// `-${X:-q origin HEAD:main}`.
+    shell_option: bool,
     /// Its place among `&&` chains (`shell::Command::chain`), and its scope.
     chain: Option<usize>,
     scope: usize,
@@ -722,6 +731,9 @@ fn abbreviated(arg: &str, names: &[&str]) -> bool {
 impl<'a> Push<'a> {
     fn parse(arguments: &'a [String]) -> Self {
         let mut push = Self {
+            shell_option: arguments
+                .iter()
+                .any(|word| word.starts_with('-') && shell_works_out(word)),
             unusual: arguments.iter().any(|arg| unusual(arg)),
             ..Self::default()
         };
@@ -1033,10 +1045,10 @@ impl Push<'_> {
             risks.push("a program in front of git runs the push in another folder".into());
         }
         // The shell can split such a word into a remote and a refspec, or into `--no-dry-run`.
-        let rewritten = |word: &&str| {
-            word.contains(['$', '`', '{', '}', '\\', '*', '?', '['])
-                || word.contains(char::is_whitespace)
-        };
+        let rewritten = |word: &&str| shell_works_out(word);
+        if self.shell_option {
+            risks.push("an option the shell works out may add a remote or a branch".into());
+        }
         if let Some(remote) = self.operands.first().copied().filter(rewritten) {
             risks.push(format!(
                 "the remote '{remote}' is known only when the command runs"

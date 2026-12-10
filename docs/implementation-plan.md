@@ -78,7 +78,8 @@ main с ней 2026-12-10 дало конфликты в `git.rs`, `levels.rs`, 
 - В `hook/shell.rs` у `Command` остаются `filled`, `after_unread`, `chain` и `drive_paths`, у
   `Parsed` — `unread`, `breaks`, `unclear` и `push_words`. `Parsed::new` ставит `unread` и `breaks`
   в ноль, а вложенный разбор передаёт и `drive_paths`, и `filled`. В `hook/policy.rs` функция
-  `left_in` передаёт `drive_paths` в `moved`.
+  `left_in` передаёт `drive_paths` в `moved`, а `joins` — `command.drive_paths` в `repository`:
+  этот вызов Git сольёт без конфликта, и без правки сборка упадёт.
 - Разборщики PowerShell и cmd сами создают `Command`. Им нужно ставить `chain: None`, пока они не
   считают `breaks`: тогда никакое переключение не считается связанным с отправкой, и это безопасная
   сторона. Ещё им нужно ставить `filled` для команд, которые дописывают аргументы или запускают
