@@ -67,6 +67,8 @@ struct Pipeline {
     interpreters: Vec<bool>,
     // Whether a stage feeds a shell only when names are read the way the system finds them.
     loose: bool,
+    // Whether `!` inverts its status, so what follows `&&` runs when it fails.
+    negated: bool,
     delimiters: Vec<(usize, String)>,
 }
 
@@ -166,6 +168,8 @@ impl<'a, 'p> Parser<'a, 'p> {
         let found = commands::embedded(&words, commands::program);
         let inner = exact && found == commands::embedded(&words, commands::exact);
         let filled = self.filled || commands::fills_arguments(&words);
+        // The command itself gets added words only from a program in front of it.
+        let own = self.filled || commands::adds_arguments(&words);
         for script in found {
             match script {
                 Embedded::Script(text) => self.nested(&text, inner, filled)?,
@@ -192,7 +196,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 words,
                 scope: self.scope,
                 exact,
-                filled,
+                filled: own,
                 after_unread: self.parsed.unread > 0,
                 chain: Some(self.parsed.breaks),
             }));
@@ -206,6 +210,9 @@ impl<'a, 'p> Parser<'a, 'p> {
             let words = mem::take(&mut self.words);
             let feeds = commands::reads_stdin(&words, commands::program);
             self.pipe.loose |= feeds != commands::reads_stdin(&words, commands::exact);
+            if self.pipe.interpreters.is_empty() {
+                self.pipe.negated = commands::negated(&words);
+            }
             self.pipe.interpreters.push(feeds);
             let harmless = commands::harmless(&words);
             if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
@@ -226,8 +233,8 @@ impl<'a, 'p> Parser<'a, 'p> {
         let mut pipe = mem::take(&mut self.pipe);
         self.parsed.commands.append(&mut pipe.commands);
         // A pipeline's status is its last command's, so what follows may run after an earlier
-        // stage failed.
-        if pipe.interpreters.len() > 1 {
+        // stage failed; `!` makes it run after the only stage failed.
+        if pipe.interpreters.len() > 1 || pipe.negated {
             self.parsed.breaks += 1;
         }
         // A heredoc on one command also supplies a shell downstream of that command.
@@ -290,6 +297,15 @@ impl<'a, 'p> Parser<'a, 'p> {
         Ok(true)
     }
 
+    /// Whether the line before the new line at `pos` ends in an operator that needs the next
+    /// command: `&&`, `||`, `|` or `|&`.
+    fn continues(&self) -> bool {
+        let line = self.text[..self.pos].trim_end_matches([' ', '\t']);
+        (line.ends_with("&&") || line.ends_with('|') || line.ends_with("|&"))
+            && !line.ends_with("\\|")
+            && !line.ends_with("\\&")
+    }
+
     fn scan(mut self, until_paren: bool) -> Check<usize> {
         while self.pos < self.text.len() {
             if Instant::now() >= self.deadline {
@@ -299,9 +315,12 @@ impl<'a, 'p> Parser<'a, 'p> {
             match rest.as_bytes()[0] {
                 b' ' | b'\t' => self.pos += 1,
                 b'\n' => {
+                    // After `&&`, `||` or `|` the command goes on on the next line.
+                    if !self.continues() {
+                        self.end_pipeline()?;
+                        self.parsed.breaks += 1;
+                    }
                     self.pos += 1;
-                    self.end_pipeline()?;
-                    self.parsed.breaks += 1;
                     self.read_heredocs()?;
                 }
                 b'#' => self.pos += rest.find('\n').unwrap_or(rest.len()),

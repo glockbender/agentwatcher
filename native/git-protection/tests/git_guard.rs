@@ -920,6 +920,8 @@ fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
         // A rebase onto one base keeps the branch; `remote update` only fetches.
         "git rebase origin/main && git push -u origin HEAD".to_owned(),
         "git remote update && git push -u origin HEAD".to_owned(),
+        // A variable that only turns off Git's prompt.
+        "GIT_TERMINAL_PROMPT=0 git fetch && git push origin feature/y".to_owned(),
     ];
     for command in &shown {
         assert_eq!(check(command), "", "{command}");
@@ -999,6 +1001,21 @@ fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
         // Another global configuration for the push itself.
         "HOME=/tmp/h git push origin agent/x",
         "XDG_CONFIG_HOME=/tmp/h git push origin agent/x",
+        // Words a program in front adds to an earlier Git command.
+        "echo main | xargs git switch && git push origin HEAD",
+        "echo main | xargs git checkout -B && git push origin HEAD",
+        "env -S 'git switch' main && git push origin HEAD",
+        "echo remote.origin.push refs/heads/agent/x:refs/heads/main | xargs git config && git push origin agent/x",
+        // Every spelling of `env -S`, and `--chdir`.
+        "env -S'git push origin HEAD:main'",
+        "env -iS 'git push origin' HEAD:main",
+        "env --split-string='git push origin HEAD:main'",
+        "env --chdir ../x git push origin HEAD",
+        "sudo --chdir ../x git push origin HEAD",
+        // Braces that undo `--tags` or `-n`.
+        "git push --tags {origin,HEAD:main}",
+        "git push --tags {https://github.com/o/r.git,HEAD:main}",
+        "git push -n origin {--no-dry-run,HEAD:main}",
     ];
     for command in guessed {
         let output = check(command);
@@ -1045,6 +1062,8 @@ fn starting_on_main_a_switch_joined_by_and_carries_the_push() {
         "git switch -c fix/x && git add -A && git commit -qm m && git push -u origin HEAD",
         "git checkout -b fix/x && git push -u origin fix/x",
         "git switch -c fix/x && git push 2>&1 | tail -3",
+        "git switch -c fix/x &&\n  git push -u origin HEAD",
+        "git checkout -b fix/x origin/main && git push -u origin HEAD",
     ] {
         assert_eq!(check(command), "", "{command}");
     }
@@ -1052,6 +1071,16 @@ fn starting_on_main_a_switch_joined_by_and_carries_the_push() {
         "git switch -c fix/x; git push -u origin HEAD",
         "git switch -c fix/x || git push -u origin HEAD",
         "git switch -c fix/x | cat && git push -u origin HEAD",
+        "git switch -c fix/x\ngit push -u origin HEAD",
+        "! git switch -c fix/x && git push origin HEAD",
+        // A checkout that may restore a file, and a switch in another repository.
+        "git checkout fix && git push",
+        "git checkout . && git push",
+        "git checkout origin/main package-lock.json && git commit -qm x && git push",
+        "git -C ../lib switch -c fix && git push origin HEAD",
+        "(cd ../lib && git switch -c fix) && git push origin HEAD",
+        "git submodule foreach 'git switch -c fix' && git push origin HEAD",
+        "find . -maxdepth 0 -exec git switch -c fix \\; && git push origin HEAD",
         "git push",
         "git push origin HEAD",
     ] {

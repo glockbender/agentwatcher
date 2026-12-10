@@ -25,9 +25,20 @@ pub(super) fn program(word: &str) -> String {
 
 fn wrapper(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
-        "sudo" => &["-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"],
+        "sudo" => &[
+            "-u", "-g", "-h", "-p", "-C", "-D", "--chdir", "-r", "-t", "-U",
+        ],
         "doas" => &["-u", "-C"],
-        "env" => &["-u", "-C", "-S", "--split-string", "-P", "-L", "-U"],
+        "env" => &[
+            "-u",
+            "-C",
+            "--chdir",
+            "-S",
+            "--split-string",
+            "-P",
+            "-L",
+            "-U",
+        ],
         "exec" => &["-a"],
         "nice" => &["-n"],
         "timeout" | "gtimeout" => &["-k", "-s", "--kill-after", "--signal"],
@@ -64,14 +75,11 @@ pub(super) fn command_index(words: &[String]) -> usize {
     index(words, program)
 }
 
-/// Whether the command hands the commands it runs arguments the hook never sees (`xargs`,
-/// `parallel`, `find -exec`), or runs them in another repository or on another machine
-/// (`git submodule foreach`, `git bisect run`, `ssh`). A push found inside proves nothing by its
-/// words.
-pub(super) fn fills_arguments(words: &[String]) -> bool {
+/// Whether a program in front of this one adds words after it: `xargs`, or `env -S` with the
+/// string it splits. The command it starts gets arguments the hook never sees.
+pub(super) fn adds_arguments(words: &[String]) -> bool {
     let i = command_index(words);
-    // `xargs`, and `env -S` with the string it splits, add words after the program.
-    let added = words[..i]
+    words[..i]
         .iter()
         .enumerate()
         .any(|(j, word)| match program(word).as_str() {
@@ -84,10 +92,18 @@ pub(super) fn fills_arguments(words: &[String]) -> bool {
                         && option.contains('S'))
             }),
             _ => false,
-        });
-    if added {
+        })
+}
+
+/// Whether the command hands the commands it runs arguments the hook never sees (`xargs`,
+/// `parallel`, `find -exec`), or runs them in another repository or on another machine
+/// (`git submodule foreach`, `git bisect run`, `ssh`). A push found inside proves nothing by its
+/// words.
+pub(super) fn fills_arguments(words: &[String]) -> bool {
+    if adds_arguments(words) {
         return true;
     }
+    let i = command_index(words);
     let Some(name) = words.get(i).map(|word| program(word)) else {
         return false;
     };
@@ -352,6 +368,51 @@ pub(super) enum Embedded<'a> {
     Command(&'a [String]),
 }
 
+/// The string `env -S` splits into a command, in every spelling `env` accepts: `-S <text>`,
+/// `-S<text>`, `-iS <text>`, `--split-string <text>` and `--split-string=<text>`.
+fn split_string(words: &[String], position: usize) -> Option<String> {
+    let word = &words[position];
+    let next = || words.get(position + 1).cloned();
+    if word == "--split-string" {
+        return next();
+    }
+    if let Some(value) = word.strip_prefix("--split-string=") {
+        return Some(value.to_owned());
+    }
+    let flags = word
+        .strip_prefix('-')
+        .filter(|flags| !flags.starts_with('-'))?;
+    for (at, flag) in flags.char_indices() {
+        match flag {
+            'S' => {
+                let value = &flags[at + 1..];
+                return if value.is_empty() {
+                    next()
+                } else {
+                    Some(value.to_owned())
+                };
+            }
+            // The rest of the word is this option's value.
+            'u' | 'C' | 'P' | 'L' | 'U' => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether a pipeline that starts with these words has its status inverted by `!`.
+pub(super) fn negated(words: &[String]) -> bool {
+    words
+        .iter()
+        .take_while(|word| {
+            matches!(
+                word.as_str(),
+                "!" | "{" | "if" | "then" | "elif" | "else" | "do" | "while" | "until"
+            )
+        })
+        .any(|word| word == "!")
+}
+
 /// The scripts and commands a command runs inside itself, its programs named as `name_of` reads
 /// them.
 pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
@@ -360,11 +421,8 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
     let mut has_env = false;
     for (position, word) in words[..i].iter().enumerate() {
         has_env |= name_of(word) == "env";
-        if has_env
-            && matches!(word.as_str(), "-S" | "--split-string")
-            && let Some(value) = words.get(position + 1)
-        {
-            result.push(Embedded::Script(value.clone()));
+        if has_env && let Some(value) = split_string(words, position) {
+            result.push(Embedded::Script(value));
         }
     }
     let Some(name) = words.get(i).map(|w| name_of(w)) else {
