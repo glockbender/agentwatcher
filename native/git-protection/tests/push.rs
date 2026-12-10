@@ -500,6 +500,31 @@ fn a_saved_file_gets_the_windows_its_settings_show() {
     }
 }
 
+/// The same file once the owner also set Default to Confirm: every push asks for one press, on
+/// an ordinary branch and on main alike, and none asks for the repository name.
+#[test]
+fn confirm_for_every_branch_asks_one_press_and_no_name() {
+    let mut fixture = Fixture::new(true);
+    let mut rules: Value =
+        serde_json::from_str(include_str!("fixtures/branch-rules-protected-click.json")).unwrap();
+    rules["defaults"]["push"] = json!("click");
+    fixture.branch_types(&rules.to_string());
+    for branch in ["feature/x", "main"] {
+        let destination = format!("refs/heads/{branch}");
+        fixture.arguments = json!({"repository":fixture.repo,"destination":destination});
+        let result = fixture.push_accept();
+        assert_eq!(result["status"], "completed", "{branch}: {result}");
+        assert_eq!(fixture.prompts.len(), 1, "{branch}");
+        assert!(
+            fixture.prompts[0]["params"]["requestedSchema"]["properties"]["repository_name"]
+                .is_null(),
+            "{branch}: {}",
+            fixture.prompts[0]
+        );
+        assert!(fixture.remote_refs().contains(&destination));
+    }
+}
+
 /// With protection off the hook lets every `git push` through, so the executor runs what it is
 /// asked without a window, even what a rule forbids.
 #[test]

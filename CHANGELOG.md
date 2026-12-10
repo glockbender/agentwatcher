@@ -3,6 +3,12 @@
 What changed in each release of Agent Watch, for the person updating it. An installed copy shows
 the versions newer than itself in its update window.
 
+## [Unreleased]
+
+### Changed
+
+- **Settings → Git Protection** now applies the push level you chose to every push an agent makes. If you set **Push → Default** to **Confirm** only to stop being asked for the repository name, set it back to **Allow**: an ordinary push then runs without a window, and **Confirm** asks for one press on every push.
+
 ## [0.7.0] - 2026-12-08
 
 ### Added
