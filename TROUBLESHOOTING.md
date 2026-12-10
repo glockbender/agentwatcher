@@ -239,6 +239,19 @@ and links to the [request for a supported event](https://github.com/openai/codex
 captured through a conditional DevTools breakpoint: 2026-11-25, on the newer version.
 Database and OpenTelemetry export were not retested on the newer version.
 
+## Every agent push asks for a confirmation
+
+**Why:** **Push → Default** in **Settings… → Git Protection → Branch rules** is **Confirm**.
+**Default** covers every branch without a rule of its own, so each push to a working branch asks
+for one press. Agent Watch applies the level the settings show; only **Allow** lets an ordinary
+push run without a window. No push at **Confirm** asks for the repository name.
+
+**What to do:** To confirm only pushes to `main` and `master`, set **Default** to **Allow** and keep
+**Protected branches** at **Confirm**. **Preview a Branch** shows which rule applies to a branch.
+
+**Checked on:** not recorded. Tests with local repositories cover `AgentWatchGit push` with these
+settings; a live Claude Code or Codex session has not been tried yet.
+
 ## The agent says a Git push is "forbidden by branch rule"
 
 **Why:** The effective rule in **Settings… → Git Protection → Branch rules** is **Block**.

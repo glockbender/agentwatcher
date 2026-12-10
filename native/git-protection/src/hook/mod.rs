@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 const TIMEOUT: &str = "The repository could not be inspected before the hook deadline.";
 const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_COMMAND_CHARS: usize = 1_000_000;
-const GUIDANCE: &str = "with repository (absolute working tree path), destination (refs/heads/name or refs/tags/name), remote (configured name, default origin), and reason. For deletion set delete to true and omit source and force. For an update use source (default HEAD) and set force to true only when explicitly requested. The CLI shows the user an approval window and executes the approved operation itself. Never answer the window, retry a refusal or execute a fallback push.";
+const GUIDANCE: &str = "with repository (absolute working tree path), destination (refs/heads/name or refs/tags/name), remote (configured name, default origin), and reason. For deletion set delete to true and omit source and force. For an update use source (default HEAD) and set force to true only when explicitly requested. The CLI checks the operation at the level the user chose in Agent Watch, shows an approval window when that level asks for one, and executes the operation itself. Never answer the window, retry a refusal or execute a fallback push.";
 
 /// The languages a command is read in.
 #[derive(Debug, PartialEq, Eq)]

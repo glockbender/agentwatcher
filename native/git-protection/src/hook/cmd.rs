@@ -218,6 +218,8 @@ pub(super) fn read_into(
                             words: vec!["cd".into(), (*path).clone()],
                             exact: true,
                             drive_paths: false,
+                            filled: false,
+                            after_unread: parsed.unread > 0,
                         });
                     }
                     _ => parsed.unclear("a folder change the hook cannot follow"),

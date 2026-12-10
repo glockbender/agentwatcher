@@ -204,6 +204,11 @@ fn git() -> PathBuf {
         .expect("git.exe on PATH")
 }
 
+/// A path as a POSIX command writes it: with `/`, since Git Bash would read `\` as an escape.
+fn spelled(path: &Path) -> String {
+    path.to_str().unwrap().replace('\\', "/")
+}
+
 fn denial(output: &str) -> String {
     let parsed: Value = serde_json::from_str(output).unwrap();
     let verdict = &parsed["hookSpecificOutput"];
@@ -253,8 +258,6 @@ fn shell_decisions(fixture: &str, tool: Option<&str>) {
             );
         }
     }
-    // A path in a command is written with `/`: Git Bash would read `\` as an escape.
-    let spelled = |path: &Path| path.to_str().unwrap().replace('\\', "/");
     let mut jobs = Vec::new();
     for (want, row, folder) in &cases {
         let command = row
@@ -944,6 +947,342 @@ fn linked_worktrees_share_the_repository_rule_for_the_selected_operation() {
             assert!(confirmed.contains("push '<JSON object>'"), "{confirmed}");
             assert!(!confirmed.contains("forbidden"), "{confirmed}");
             assert!(check("git push origin --delete refs/heads/agent/x").is_empty());
+        }
+    }
+}
+
+/// With only the level for protected branches changed, the hook lets a lone `git push` to
+/// another branch through and refers a command of several parts to the executor, which pushes
+/// that branch without a window at the original Allow (ADR-0043). Only `main` and `master` get
+/// the new level.
+#[test]
+fn a_protected_push_level_alone_refers_a_command_of_several_parts() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |host: &str, command: &str| {
+        bundle.invoke(
+            host,
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    let lone = "git push origin HEAD:refs/heads/feature/y";
+    let several = [
+        "true && git push origin agent/x".to_owned(),
+        format!("cd {} && git push -u origin agent/x", spelled(&repo)),
+    ];
+    let referred = |output: &str, label: &str| {
+        let reason = denial(output);
+        assert!(reason.contains("push '<JSON object>'"), "{label}: {reason}");
+        assert!(!reason.contains("forbidden"), "{label}: {reason}");
+    };
+    let mut files = ["none", "click", "name", "forbid"]
+        .map(|level| {
+            let file = json!({
+                "version": 2,
+                "enabled": true,
+                // A rule without patterns, as the editor adds it, names no branch.
+                "global": {
+                    "push": [{"name": "New type", "patterns": [], "level": "click"}],
+                    "forcePush": [],
+                    "delete": [],
+                },
+                "repositories": {},
+                "protectedBranches": {"push": level},
+            });
+            (level, file.to_string())
+        })
+        .to_vec();
+    // The owner's file when agents in Claude Code and Codex were asked for the repository name.
+    files.push((
+        "click",
+        include_str!("fixtures/branch-rules-protected-click.json").to_owned(),
+    ));
+    for (level, file) in files {
+        bundle.branch_types(&file);
+        for host in ["claude", "codex"] {
+            assert_eq!(check(host, lone), "", "{level} {host}");
+            for command in &several {
+                referred(&check(host, command), &format!("{level} {host}: {command}"));
+            }
+            let bare = check(host, "git push origin HEAD:refs/heads/main");
+            let main = check(host, "true && git push origin HEAD:refs/heads/main");
+            match level {
+                "none" => {
+                    assert_eq!(bare, "", "{host}");
+                    referred(&main, host);
+                }
+                "forbid" => {
+                    assert!(denial(&bare).contains("is forbidden"), "{host}: {bare}");
+                    assert!(denial(&main).contains("is forbidden"), "{host}: {main}");
+                }
+                _ => {
+                    referred(&bare, host);
+                    referred(&main, host);
+                }
+            }
+        }
+    }
+}
+
+/// With the original settings a push goes without a check only when its text shows which branch
+/// it updates, and that branch is neither `main` nor `master`. Anything the hook would have to
+/// guess is referred to the executor, which pushes an ordinary branch without a window at the
+/// original Allow (ADR-0045).
+#[test]
+// A table of commands, read best in one place.
+#[allow(clippy::too_many_lines)]
+fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    // The repository is on `agent/x`, and `main` was checked out before it.
+    let shown = [
+        "git push origin HEAD:refs/heads/feature/y".to_owned(),
+        format!("cd {} && git push origin feature/y", spelled(&repo)),
+        "git add -A && git commit -q -m m && git push origin feature/y".to_owned(),
+        "git push -u origin HEAD".to_owned(),
+        "git fetch -q origin && git push origin HEAD".to_owned(),
+        "git pull --rebase && git push".to_owned(),
+        "git stash && git pull --rebase && git stash pop && git push origin HEAD".to_owned(),
+        "git checkout -b feat && git push -u origin HEAD".to_owned(),
+        "git switch -c feat && git push".to_owned(),
+        "go test ./... && git push origin feature/y".to_owned(),
+        "timeout 120 git push origin feature/y".to_owned(),
+        "git tag v9 && git push origin v9".to_owned(),
+        "echo done && git push origin HEAD".to_owned(),
+        // The usual ways to name the current branch through the shell.
+        "git push -u origin \"$(git branch --show-current)\"".to_owned(),
+        "git push -u origin $(git rev-parse --abbrev-ref HEAD)".to_owned(),
+        "git config --get remote.origin.url && git push".to_owned(),
+        "cat .gitignore && echo ok > /tmp/aw-log && git push".to_owned(),
+        format!(
+            "cd \"$D\"; cd {} && echo \"$B\" && git push",
+            spelled(&repo)
+        ),
+        // A rebase onto one base keeps the branch; `remote update` only fetches.
+        "git rebase origin/main && git push -u origin HEAD".to_owned(),
+        "git remote update && git push -u origin HEAD".to_owned(),
+        // A variable that only turns off Git's prompt.
+        "GIT_TERMINAL_PROMPT=0 git fetch && git push origin feature/y".to_owned(),
+    ];
+    for command in &shown {
+        assert_eq!(check(command), "", "{command}");
+    }
+    let guessed = [
+        // A name the shell works out.
+        "for b in main; do git push origin $b; done",
+        "git push origin HEAD:${BASE:-main}",
+        "B=main; git push origin \"$B\"",
+        "git push origin HEAD:$(echo main)",
+        // Arguments a launcher fills in, or a push it runs in another repository.
+        "echo main | xargs git push origin",
+        "echo main | xargs git push origin agent/x",
+        "echo main | xargs -I X git push origin X",
+        "echo main | xargs -I X sh -c 'git push origin X'",
+        "echo main | xargs -I % bash -c 'git push origin HEAD:%'",
+        "parallel 'git push origin' ::: main",
+        "parallel git push origin ::: main",
+        "git submodule foreach 'git push origin HEAD'",
+        // A branch switch the hook cannot follow.
+        "git checkout - && git push",
+        "git checkout - && git push origin HEAD",
+        "git checkout main -- && git push",
+        "git checkout main && git checkout missing-branch; git push",
+        "git branch -M main && git push -u origin HEAD",
+        "git symbolic-ref HEAD refs/heads/main && git push origin HEAD",
+        "echo 'ref: refs/heads/main' > .git/HEAD && git push",
+        "git stash branch main && git push",
+        "gh pr checkout 5 && git push",
+        // Routing or the folder changed earlier in the same command.
+        "git config push.default matching && git push",
+        "git config remote.origin.push refs/heads/agent/x:refs/heads/main && git push origin agent/x",
+        "pushd /tmp && popd && git push origin feature/y",
+        // A remote from `.git/branches` pushes to its own branch, `main` here.
+        "git push legacy",
+        "true && git push legacy",
+        "git push empty",
+        // Git may read `@` as the branch named `@`, which points at `main`.
+        "git push origin @",
+        "true && git push origin @",
+        // Submodules push their own branches.
+        "git push --recurse-submodules=on-demand origin HEAD",
+        // A program that may run Git, or a write into Git's folder, before a push from HEAD.
+        "make && git push",
+        "echo x > .git/HEAD; git push",
+        "cd .git && cp /tmp/h HEAD; cd .. && git push",
+        "cd .GIT && cp /tmp/h Head; cd .. && git push",
+        "echo /tmp/h .git/HEAD | xargs cp && git push",
+        "git checkout main && git push origin $(git branch --show-current)",
+        "git push origin HEAD:$(git branch --show-current; echo main)",
+        // A checkout the hook cannot read exactly: a name the shell works out, an option with
+        // its value stuck to it, a tracking form.
+        r#"git switch "${BASE:-main}" && git merge --ff-only agent/x && git push"#,
+        "git checkout -Bmain && git push origin HEAD",
+        "git checkout -Bmain origin/main && git merge --ff-only agent/x && git push",
+        "git checkout --track=direct origin/main && git push",
+        "git checkout -qt origin/main && git push",
+        "git checkout -t remotes/origin/main && git push",
+        // `$'…'` that the shell decodes into a key or a path.
+        r"git config $'\x72emote.origin.push' refs/heads/agent/x:refs/heads/main && git push origin agent/x",
+        r"git branch -f main HEAD && printf 'ref: refs/heads/main\n' > $'\x2egit/\x48EAD' && git push origin HEAD",
+        // Braces that the shell splits into a remote and a refspec.
+        "git push {https://github.com/o/r.git,HEAD:main}",
+        "git push {/tmp/aw-remote,HEAD:main}",
+        // Words added after `-n` or `--tags`.
+        "echo --no-dry-run main | xargs git push -n origin",
+        "echo main | xargs git push --tags origin",
+        "env -S 'git push origin' HEAD:main",
+        "touch main && find main -prune -exec env -S 'git push origin' {} +",
+        "echo main | xargs -J % git push origin %",
+        // A write that only looks like a read, and a hook or a folder set for one command.
+        "git config remote.origin.push refs/heads/agent/x:refs/heads/main get && git push origin agent/x",
+        "git -c core.hooksPath=/tmp/h commit -qam wip && git push origin HEAD",
+        r#"GIT_CONFIG_PARAMETERS="'core.hookspath'='/tmp/h'" git commit -qam wip && git push origin HEAD"#,
+        "env -C../x git push origin HEAD",
+        "env -P /usr/bin git push origin HEAD:main",
+        // Another global configuration for the push itself.
+        "HOME=/tmp/h git push origin agent/x",
+        "XDG_CONFIG_HOME=/tmp/h git push origin agent/x",
+        // Words a program in front adds to an earlier Git command.
+        "echo main | xargs git switch && git push origin HEAD",
+        "echo main | xargs git checkout -B && git push origin HEAD",
+        "env -S 'git switch' main && git push origin HEAD",
+        "echo remote.origin.push refs/heads/agent/x:refs/heads/main | xargs git config && git push origin agent/x",
+        // Every spelling of `env -S`, and `--chdir`.
+        "env -S'git push origin HEAD:main'",
+        "env -iS 'git push origin' HEAD:main",
+        "env --split-string='git push origin HEAD:main'",
+        "env --chdir ../x git push origin HEAD",
+        "sudo --chdir ../x git push origin HEAD",
+        // Braces that undo `--tags` or `-n`.
+        "git push --tags {origin,HEAD:main}",
+        "git push --tags {https://github.com/o/r.git,HEAD:main}",
+        "git push -n origin {--no-dry-run,HEAD:main}",
+        // An option word the shell splits.
+        "git push -${X:-q origin HEAD:main}",
+        "git push --tags -${X:-q origin HEAD:main}",
+        "git push -n origin HEAD:main -${X:-q --no-dry-run}",
+    ];
+    for command in guessed {
+        let output = check(command);
+        assert!(!output.is_empty(), "{command}");
+        assert!(
+            denial(&output).contains("push '<JSON object>'"),
+            "{command}"
+        );
+    }
+    // Configuration the hook reads before the command runs.
+    for (key, value, command) in [
+        ("remote.pushDefault", "legacy", "git push"),
+        (
+            "push.recurseSubmodules",
+            "on-demand",
+            "git push origin HEAD",
+        ),
+    ] {
+        bundle.git(&repo, &["config", key, value]);
+        let output = check(command);
+        assert!(!output.is_empty(), "{key}: {command}");
+        assert!(
+            denial(&output).contains("push '<JSON object>'"),
+            "{key}: {command}"
+        );
+        bundle.git(&repo, &["config", "--unset", key]);
+    }
+}
+
+/// Starting on `main`, a switch before a push of the current branch is not trusted: the hook
+/// does not tell whether the push still runs when the switch fails, so it refers the push. A push
+/// that names its branch passes (ADR-0045).
+#[test]
+fn starting_on_main_only_a_push_that_names_its_branch_follows_a_switch() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    bundle.git(&repo, &["checkout", "-q", "main"]);
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    for command in [
+        "git checkout -b fix/x && git push -u origin fix/x",
+        "git switch -c fix/x && git add -A && git commit -qm m && git push -u origin fix/x",
+    ] {
+        assert_eq!(check(command), "", "{command}");
+    }
+    for command in [
+        "git switch -c fix/x && git add -A && git commit -qm m && git push -u origin HEAD",
+        "git switch -c fix/x && git push 2>&1 | tail -3",
+        "git switch -c fix/x &&\n  git push -u origin HEAD",
+        "git checkout -b fix/x origin/main && git push -u origin HEAD",
+        "git switch -c fix/x; git push -u origin HEAD",
+        "git switch -c fix/x || git push -u origin HEAD",
+        "git switch -c fix/x | cat && git push -u origin HEAD",
+        "git switch -c fix/x\ngit push -u origin HEAD",
+        "! git switch -c fix/x && git push origin HEAD",
+        // A checkout that may restore a file, and a switch in another repository.
+        "git checkout fix && git push",
+        "git checkout . && git push",
+        "git checkout origin/main package-lock.json && git commit -qm x && git push",
+        "git -C ../lib switch -c fix && git push origin HEAD",
+        "(cd ../lib && git switch -c fix) && git push origin HEAD",
+        "git submodule foreach 'git switch -c fix' && git push origin HEAD",
+        "find . -maxdepth 0 -exec git switch -c fix \\; && git push origin HEAD",
+        "git switch -c agent/x | git push origin HEAD",
+        "env -C ../lib git switch -c fix && git push origin HEAD",
+        "git push",
+        "git push origin HEAD",
+    ] {
+        let output = check(command);
+        assert!(!output.is_empty(), "{command}");
+        assert!(
+            denial(&output).contains("push '<JSON object>'"),
+            "{command}"
+        );
+    }
+}
+
+/// A comment or a heredoc at the end of a line never joins the next line to it: the push there is
+/// read on its own, with the original settings and with changed ones.
+#[test]
+fn a_line_ending_in_a_comment_or_heredoc_never_hides_the_next_one() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    let commands = [
+        "echo ok # &&\ngit push --force origin main",
+        "git status # a|\ngit push origin HEAD:main",
+        "cat <<EOF |\nEOF\ngit push --force origin main",
+        "cat <<EOF &&\nEOF\ngit push --force origin main",
+    ];
+    for changed in [false, true] {
+        if changed {
+            bundle.branch_types(
+                &json!({
+                    "version": 2,
+                    "enabled": true,
+                    "defaults": {"push": "click"},
+                    "global": {"push": [], "forcePush": [], "delete": []},
+                    "repositories": {},
+                })
+                .to_string(),
+            );
+        }
+        for command in commands {
+            let output = check(command);
+            assert!(!output.is_empty(), "changed rules {changed}: {command:?}");
+            denial(&output);
         }
     }
 }

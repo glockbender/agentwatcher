@@ -234,7 +234,10 @@ In Codex, approve the hook in **Settings → Hooks** or `/hooks`, then open a ne
 Agent Watch at the same path when updating.
 
 **Protect Git commands** turns checks on or off for all connected profiles. Turning them off
-requires confirmation and keeps the hooks and rules. Under **Branch rules**, select **Push**,
+requires confirmation and keeps the hooks and rules. Agent Watch reads the text of each Git
+command, and some ways of writing one escape it, such as a Git alias or a shell function. It lowers
+the chance of an unwanted push; to make sure no agent pushes to `main`, also protect the branch on
+GitHub or GitLab. Under **Branch rules**, select **Push**,
 **Force Push**, or **Delete Remote Branch**. In **All repositories**, edit **Default** or
 **Protected branches**, then confirm the change. A repository can require a stricter check.
 Use **Preview a Branch** to see which check applies.

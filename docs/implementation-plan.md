@@ -62,6 +62,16 @@ Agent Watch и агентов. [План установки, управлени�
 усилить проверку ([ADR-0029](adr/0029-branch-defaults-are-editable.md)). Остаётся проверка
 окон `click` и `name`, отказа `forbid` и отправки без окна при `none` в обоих настольных клиентах.
 
+Ветка переноса на Rust и Windows (`claude/rust-rows-and-transcripts`) получила
+[ADR-0043](adr/0043-the-executor-applies-the-level-the-settings-show.md),
+[ADR-0044](adr/0044-the-off-switch-silences-the-executor-too.md) и
+[ADR-0045](adr/0045-original-settings-pass-a-push-whose-text-shows-the-branch.md) слиянием main
+2026-12-10. Разборщики PowerShell и cmd сами создают `Command`, а признаки `filled` и `unread`
+пока ставит только разбор POSIX shell. Им нужно ставить `filled` для команд, которые дописывают
+аргументы или запускают команду в другом месте, и считать в `unread` команды, которые политика не
+читает. Пока этого нет, на Windows отправка из текущей ветки после такой команды проходит без
+отсылки.
+
 ## Перенос ядра на Rust
 
 Логика, одинаковая на macOS и Windows, переезжает в крейт `native/core`

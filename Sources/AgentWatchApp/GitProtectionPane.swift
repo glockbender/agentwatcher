@@ -135,6 +135,12 @@ struct GitProtectionPane: View {
             if let settingsError {
                 Text(settingsError).font(.caption).foregroundStyle(.red)
             }
+        } footer: {
+            // The hook judges a command by its text, which can always be written another way
+            // (ADR-0045): say so where the person turns it on, so the switch reads as no promise.
+            Footnote(
+                "Agent Watch reads the text of each Git command, and some ways of writing one escape it. To make sure no agent pushes to main, also protect the branch on GitHub or GitLab."
+            )
         }
     }
 

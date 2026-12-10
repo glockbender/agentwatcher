@@ -487,10 +487,129 @@ fn each_risk_then_name_executes_once() {
 }
 
 #[test]
-fn feature_push_still_requires_name() {
+fn feature_push_at_the_original_allow_runs_without_a_window() {
     let mut fixture = Fixture::new(true);
     fixture.arguments["destination"] = json!("refs/heads/feature");
-    assert_eq!(fixture.push_accept()["status"], "completed");
+    let result = fixture.push_accept();
+    assert_eq!(result["status"], "completed", "{result}");
+    assert!(fixture.prompts.is_empty(), "{:?}", fixture.prompts);
+    assert!(fixture.remote_refs().contains("refs/heads/feature"));
+}
+
+#[test]
+fn feature_push_at_name_asks_for_the_repository_name() {
+    let mut fixture = Fixture::new(true);
+    let mut rules: Value =
+        serde_json::from_str(include_str!("fixtures/branch-rules-protected-click.json")).unwrap();
+    rules["defaults"]["push"] = json!("name");
+    fixture.branch_types(&rules.to_string());
+    fixture.arguments["destination"] = json!("refs/heads/feature");
+    let result = fixture.push_accept();
+    assert_eq!(result["status"], "completed", "{result}");
+    assert_eq!(fixture.prompts.len(), 1);
+    assert!(
+        fixture.prompts[0]["params"]["requestedSchema"]["properties"]["repository_name"]
+            .is_object()
+    );
+}
+
+/// The file the settings page wrote when the owner chose Confirm for protected pushes and for
+/// every force push, and left an ordinary push at the original Allow.
+#[test]
+fn a_saved_file_gets_the_windows_its_settings_show() {
+    let mut fixture = Fixture::new(true);
+    fixture.branch_types(include_str!("fixtures/branch-rules-protected-click.json"));
+    for (branch, windows) in [("feature/x", 0), ("main", 1)] {
+        let destination = format!("refs/heads/{branch}");
+        fixture.arguments = json!({"repository":fixture.repo,"destination":destination});
+        let result = fixture.push_accept();
+        assert_eq!(result["status"], "completed", "{branch}: {result}");
+        assert_eq!(fixture.prompts.len(), windows, "{branch}");
+        for prompt in &fixture.prompts {
+            assert!(
+                prompt["params"]["requestedSchema"]["properties"]["repository_name"].is_null(),
+                "{branch}: {prompt}"
+            );
+        }
+        assert!(fixture.remote_refs().contains(&destination));
+    }
+    for branch in ["feature/x", "main"] {
+        let (result, prompts) = run_level(&mut fixture, branch, false);
+        assert_eq!(result["status"], "completed", "force {branch}: {result}");
+        assert_eq!(prompts, 1, "force {branch}");
+    }
+}
+
+/// The same file once the owner also set Default to Confirm: every push asks for one press, on
+/// an ordinary branch and on main alike, and none asks for the repository name.
+#[test]
+fn confirm_for_every_branch_asks_one_press_and_no_name() {
+    let mut fixture = Fixture::new(true);
+    let mut rules: Value =
+        serde_json::from_str(include_str!("fixtures/branch-rules-protected-click.json")).unwrap();
+    rules["defaults"]["push"] = json!("click");
+    fixture.branch_types(&rules.to_string());
+    for branch in ["feature/x", "main"] {
+        let destination = format!("refs/heads/{branch}");
+        fixture.arguments = json!({"repository":fixture.repo,"destination":destination});
+        let result = fixture.push_accept();
+        assert_eq!(result["status"], "completed", "{branch}: {result}");
+        assert_eq!(fixture.prompts.len(), 1, "{branch}");
+        assert!(
+            fixture.prompts[0]["params"]["requestedSchema"]["properties"]["repository_name"]
+                .is_null(),
+            "{branch}: {}",
+            fixture.prompts[0]
+        );
+        assert!(fixture.remote_refs().contains(&destination));
+    }
+}
+
+/// With protection off the hook lets every `git push` through, so the executor runs what it is
+/// asked without a window, even what a rule forbids.
+#[test]
+fn protection_off_runs_every_operation_without_a_window() {
+    let mut fixture = Fixture::new(true);
+    let mut rules: Value =
+        serde_json::from_str(include_str!("fixtures/branch-rules-defaults.json")).unwrap();
+    rules["enabled"] = json!(false);
+    fixture.branch_types(&rules.to_string());
+    fixture.arguments = json!({"repository":fixture.repo,"destination":"refs/heads/feature/off"});
+    let result = fixture.push_accept();
+    assert_eq!(result["status"], "completed", "{result}");
+    assert!(fixture.prompts.is_empty());
+    // A force push the rules forbid, one to main, and deletions, main's included.
+    for (branch, delete) in [
+        ("feature/new", false),
+        ("main", false),
+        ("feature/new", true),
+        ("main", true),
+    ] {
+        let (result, prompts) = run_level(&mut fixture, branch, delete);
+        assert_eq!(
+            result["status"], "completed",
+            "{branch} delete={delete}: {result}"
+        );
+        assert_eq!(prompts, 0, "{branch} delete={delete}");
+    }
+    assert!(!fixture.remote_refs().contains("refs/heads/main"));
+    fixture.git(&["tag", "v-off"]);
+    fixture.arguments = json!({"repository":fixture.repo,"destination":"refs/tags/v-off"});
+    let result = fixture.push_accept();
+    assert_eq!(result["status"], "completed", "{result}");
+    assert!(fixture.prompts.is_empty());
+    assert!(fixture.remote_refs().contains("refs/tags/v-off"));
+
+    // A file that cannot be read turns nothing off, whatever its flag says.
+    rules["defaults"]["delete"] = json!("sometimes");
+    fixture.branch_types(&rules.to_string());
+    let (result, prompts) = run_level(&mut fixture, "feature/kept-on", true);
+    assert_eq!(result["status"], "completed", "{result}");
+    assert_eq!(prompts, 1);
+    fixture.git(&["tag", "v-on"]);
+    fixture.arguments = json!({"repository":fixture.repo,"destination":"refs/tags/v-on"});
+    let result = fixture.push_accept();
+    assert_eq!(result["status"], "completed", "{result}");
     assert_eq!(fixture.prompts.len(), 1);
 }
 
@@ -1855,8 +1974,10 @@ fn a_level_raised_during_the_window_stops_the_push() {
     assert!(fixture.remote_refs().contains(branch));
 }
 
+/// The direct executor follows the switch, as the hook does: on, a repository rule forbids the
+/// deletion without a window; off, the deletion runs without one (ADR-0044).
 #[test]
-fn the_direct_executor_keeps_repository_rules_when_hooks_are_off() {
+fn the_direct_executor_follows_the_protection_switch() {
     let fixture = Fixture::new(false);
     let branch = "agent/kept";
     let reference = format!("refs/heads/{branch}");
@@ -1867,17 +1988,23 @@ fn the_direct_executor_keeps_repository_rules_when_hooks_are_off() {
         serde_json::from_str(include_str!("fixtures/branch-rules-v2.json")).unwrap();
     let entries = rules["repositories"]["/work/agent-watch/.git"].take();
     rules["repositories"] = json!({common: entries});
-    rules["enabled"] = json!(false);
-    fixture.branch_types(&rules.to_string());
     let request = json!({"repository":fixture.repo,"destination":reference,"delete":true});
-    let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
-        .args(["push", &request.to_string()])
-        .env("HOME", &fixture.home)
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let result: Value = serde_json::from_slice(&output.stdout)
-        .unwrap_or_else(|error| panic!("{error}: {}", String::from_utf8_lossy(&output.stderr)));
+    let run = |enabled: bool| -> (bool, Value) {
+        let mut rules = rules.clone();
+        rules["enabled"] = json!(enabled);
+        fixture.branch_types(&rules.to_string());
+        let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
+            .args(["push", &request.to_string()])
+            .env("HOME", &fixture.home)
+            .output()
+            .unwrap();
+        let result = serde_json::from_slice(&output.stdout)
+            .unwrap_or_else(|error| panic!("{error}: {}", String::from_utf8_lossy(&output.stderr)));
+        (output.status.success(), result)
+    };
+
+    let (succeeded, result) = run(true);
+    assert!(!succeeded);
     assert_eq!(result["status"], "not_pushed", "{result}");
     assert!(
         result["message"]
@@ -1887,4 +2014,9 @@ fn the_direct_executor_keeps_repository_rules_when_hooks_are_off() {
         "{result}"
     );
     assert_eq!(fixture.remote_refs(), before);
+
+    let (succeeded, result) = run(false);
+    assert!(succeeded, "{result}");
+    assert_eq!(result["status"], "completed", "{result}");
+    assert!(!fixture.remote_refs().contains(&reference));
 }
