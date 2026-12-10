@@ -133,15 +133,20 @@ pub(super) fn read_into(
 
 /// One command another reader found, as this module reads its words: the scripts it runs
 /// inside itself are read into `parsed`, and the command is returned when the policy reads it.
+/// `filled`: a program fills in what that reader's text runs (`Command::filled`). A command it
+/// returns nothing for is the caller's to count in `Parsed::unread`.
 pub(super) fn launched(
     words: Vec<String>,
     parsed: &mut Parsed,
     scope: usize,
     depth: usize,
     exact: bool,
+    filled: bool,
     deadline: Instant,
 ) -> Check<Option<Command>> {
-    Parser::new("", 0, depth, scope, exact, parsed, deadline)?.nested_command(words, depth, exact)
+    let mut parser = Parser::new("", 0, depth, scope, exact, parsed, deadline)?;
+    parser.filled = filled;
+    parser.nested_command(words, depth, exact)
 }
 
 fn normalize(text: &str) -> String {
@@ -275,6 +280,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                         scope,
                         self.depth + 1,
                         inner,
+                        filled,
                         self.deadline,
                     )?;
                 }
@@ -291,6 +297,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                         scope,
                         self.depth + 1,
                         inner,
+                        filled,
                         self.deadline,
                     )?;
                 }

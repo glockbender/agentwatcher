@@ -188,6 +188,11 @@
   `native/windows-app` появился `console_window`, который собирается и проверяется на любой
   системе, а `Cargo.lock` пакета получил `agent-watch-lookup` (только для Windows). Проверить
   нужно `task test` и `task lint-rust`.
+- Ждёт сессии на Mac. Слияние main в `2204678` (ADR-0043, ADR-0044, ADR-0045) разрешено на
+  Windows, и защита Git после него на Unix не собиралась: исполнитель читает таблицу веток один
+  раз на операцию, разбор POSIX несёт и `drive_paths`, и `filled`. Следующий коммит учит тому же
+  разборщики PowerShell и `cmd`, а они работают на любой системе. Проверить нужно тесты и Clippy
+  `native/git-protection` (`task test`, `task lint`) и `tests/git_guard.rs` целиком.
 - Тесты `git-protection` на Windows оставляют свои папки во `%TEMP%`. `TestDirectory` нарочно не
   удаляет папку рекурсивно, а отправляет её в корзину утилитой `trash`, которой на Windows нет.
   С 7 декабря 2026 года набралось 11 094 папки `mothership-*` на 3,1 ГБ, и каждый гейт добавляет

@@ -44,6 +44,9 @@ struct Line {
     words: Vec<String>,
     /// Inside `( … )`, a block whose folder changes the hook does not follow.
     grouped: bool,
+    /// A redirection writes to a file the hook cannot rule out as Git's own
+    /// (`commands::may_name_git_files`, or one `%` or `!` names).
+    writes: bool,
 }
 
 /// Splits at `&`, `&&`, `|`, `||`, brackets and line ends outside quotes; `^` escapes the next
@@ -108,6 +111,8 @@ struct Split {
     expands: bool,
     /// Whether the next word names the file of a redirection, which is no word of the command.
     target: bool,
+    /// `Line::writes` of the line being split.
+    writes: bool,
     depth: usize,
 }
 
@@ -116,6 +121,7 @@ impl Split {
         if self.started {
             if self.target {
                 self.target = false;
+                self.writes |= self.expands || commands::may_name_git_files(&self.word);
             } else {
                 self.words.push(if self.expands {
                     DYNAMIC.to_owned()
@@ -132,10 +138,13 @@ impl Split {
     fn end_line(&mut self) {
         self.end_word();
         self.target = false;
-        if !self.words.is_empty() {
+        let writes = std::mem::take(&mut self.writes);
+        // `> .git\HEAD` with no command still writes the file.
+        if !self.words.is_empty() || writes {
             self.result.push(Line {
                 words: std::mem::take(&mut self.words),
                 grouped: self.depth > 0,
+                writes,
             });
         }
     }
@@ -152,13 +161,19 @@ fn usable(path: &str, switches_drive: bool) -> bool {
         && (!path.contains(':') || (switches_drive && drive && !path[2..].contains(':')))
 }
 
-/// Reads a `cmd` command line into `parsed`, its commands in `scope`.
+/// Commands of `cmd` itself that only print, beside the programs `commands::harmless` names:
+/// none of them runs a program or writes a file. `rem` is a comment.
+const PRINTS: [&str; 6] = ["rem", "type", "dir", "cls", "ver", "vol"];
+
+/// Reads a `cmd` command line into `parsed`, its commands in `scope`. `filled`: a program fills
+/// in what it runs (`shell::Command::filled`).
 pub(super) fn read_into(
     text: &str,
     parsed: &mut Parsed,
     scope: usize,
     depth: usize,
     exact: bool,
+    filled: bool,
     deadline: Instant,
 ) -> Check<()> {
     if depth > DEPTH_LIMIT {
@@ -169,9 +184,23 @@ pub(super) fn read_into(
     if text.contains('$') {
         parsed.unclear("a cmd command line known only when it runs");
     }
-    for Line { mut words, grouped } in lines(text) {
+    // A write through a redirection counts once its line has run, as the POSIX reading counts
+    // it (`Parsed::unread`).
+    let mut wrote = false;
+    for Line {
+        mut words,
+        grouped,
+        writes,
+    } in lines(text)
+    {
         if Instant::now() >= deadline {
             return Err(super::TIMEOUT.into());
+        }
+        if std::mem::replace(&mut wrote, writes) {
+            parsed.unread += 1;
+        }
+        if words.is_empty() {
+            continue;
         }
         parsed.total += 1;
         // `@` before a command only keeps it from being echoed.
@@ -218,7 +247,7 @@ pub(super) fn read_into(
                             words: vec!["cd".into(), (*path).clone()],
                             exact: true,
                             drive_paths: false,
-                            filled: false,
+                            filled,
                             after_unread: parsed.unread > 0,
                         });
                     }
@@ -243,12 +272,15 @@ pub(super) fn read_into(
             continue;
         }
         let exact = exact && !grouped;
-        if let Some(command) = shell::launched(words, parsed, scope, depth, exact, deadline)? {
-            if commands::moves_folder(&command.words) {
+        let harmless = commands::harmless(&words) || PRINTS.contains(&name.as_str());
+        match shell::launched(words, parsed, scope, depth, exact, filled, deadline)? {
+            Some(command) if commands::moves_folder(&command.words) => {
                 parsed.unclear("a folder change through another program");
-            } else {
-                parsed.commands.push(command);
             }
+            Some(command) => parsed.commands.push(command),
+            // It may have switched the branch a later push goes from.
+            None if !harmless => parsed.unread += 1,
+            None => {}
         }
     }
     Ok(())

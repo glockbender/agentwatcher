@@ -58,7 +58,7 @@ fn read(
 ) -> Result<shell::Parsed, String> {
     let mut parsed = shell::Parsed::new(command);
     if *shell == Shells::PowerShell {
-        powershell::read_into(command, &mut parsed, 0, 0, true, deadline)?;
+        powershell::read_into(command, &mut parsed, 0, 0, true, false, deadline)?;
     } else {
         shell::read_into(command, &mut parsed, 0, 0, true, windows, deadline)?;
     }
