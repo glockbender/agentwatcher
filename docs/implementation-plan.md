@@ -75,16 +75,14 @@ main с ней 2026-12-10 дало конфликты в `git.rs`, `levels.rs`, 
   `BranchTypes::for_direct_push` удалён. Тест
   `the_direct_executor_keeps_repository_rules_when_hooks_are_off` заменён на
   `the_direct_executor_follows_the_protection_switch`.
-- В `hook/shell.rs` у `Command` остаются `filled`, `after_unread`, `chain` и `drive_paths`, у
-  `Parsed` — `unread`, `breaks`, `unclear` и `push_words`. `Parsed::new` ставит `unread` и `breaks`
-  в ноль, а вложенный разбор передаёт и `drive_paths`, и `filled`. В `hook/policy.rs` функция
-  `left_in` передаёт `drive_paths` в `moved`, а `joins` — `command.drive_paths` в `repository`:
-  этот вызов Git сольёт без конфликта, и без правки сборка упадёт.
-- Разборщики PowerShell и cmd сами создают `Command`. Им нужно ставить `chain: None`, пока они не
-  считают `breaks`: тогда никакое переключение не считается связанным с отправкой, и это безопасная
-  сторона. Ещё им нужно ставить `filled` для команд, которые дописывают аргументы или запускают
-  команду в другом месте, и считать в `unread` команды, которые политика не читает. Пока этого нет,
-  на Windows отправка из текущей ветки после такой команды проходит без отсылки.
+- В `hook/shell.rs` у `Command` остаются `filled`, `after_unread` и `drive_paths`, у `Parsed` —
+  `unread`, `unclear` и `push_words`. `Parsed::new` ставит `unread` в ноль, а вложенный разбор
+  передаёт и `drive_paths`, и `filled`. В `hook/policy.rs` функция `left_in` передаёт
+  `drive_paths` в `moved`.
+- Разборщики PowerShell и cmd сами создают `Command`. Им нужно ставить `filled` для команд, которые
+  дописывают аргументы или запускают команду в другом месте, и считать в `unread` команды, которые
+  политика не читает. Пока этого нет, на Windows отправка из текущей ветки после такой команды
+  проходит без отсылки.
 
 ## Наблюдение Skip в Codex
 

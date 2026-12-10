@@ -1049,10 +1049,11 @@ fn original_settings_let_a_push_through_only_when_its_text_shows_the_branch() {
     }
 }
 
-/// Starting on `main`, a new branch, a commit and a push pass when only `&&` joins the switch and
-/// the push: if the switch fails, nothing runs after it (ADR-0045).
+/// Starting on `main`, a switch before a push of the current branch is not trusted: the hook
+/// does not tell whether the push still runs when the switch fails, so it refers the push. A push
+/// that names its branch passes (ADR-0045).
 #[test]
-fn starting_on_main_a_switch_joined_by_and_carries_the_push() {
+fn starting_on_main_only_a_push_that_names_its_branch_follows_a_switch() {
     let bundle = Bundle::new();
     let repo = bundle.repo_with_remote();
     bundle.git(&repo, &["checkout", "-q", "main"]);
@@ -1063,15 +1064,16 @@ fn starting_on_main_a_switch_joined_by_and_carries_the_push() {
         )
     };
     for command in [
-        "git switch -c fix/x && git add -A && git commit -qm m && git push -u origin HEAD",
         "git checkout -b fix/x && git push -u origin fix/x",
-        "git switch -c fix/x && git push 2>&1 | tail -3",
-        "git switch -c fix/x &&\n  git push -u origin HEAD",
-        "git checkout -b fix/x origin/main && git push -u origin HEAD",
+        "git switch -c fix/x && git add -A && git commit -qm m && git push -u origin fix/x",
     ] {
         assert_eq!(check(command), "", "{command}");
     }
     for command in [
+        "git switch -c fix/x && git add -A && git commit -qm m && git push -u origin HEAD",
+        "git switch -c fix/x && git push 2>&1 | tail -3",
+        "git switch -c fix/x &&\n  git push -u origin HEAD",
+        "git checkout -b fix/x origin/main && git push -u origin HEAD",
         "git switch -c fix/x; git push -u origin HEAD",
         "git switch -c fix/x || git push -u origin HEAD",
         "git switch -c fix/x | cat && git push -u origin HEAD",
@@ -1085,6 +1087,8 @@ fn starting_on_main_a_switch_joined_by_and_carries_the_push() {
         "(cd ../lib && git switch -c fix) && git push origin HEAD",
         "git submodule foreach 'git switch -c fix' && git push origin HEAD",
         "find . -maxdepth 0 -exec git switch -c fix \\; && git push origin HEAD",
+        "git switch -c agent/x | git push origin HEAD",
+        "env -C ../lib git switch -c fix && git push origin HEAD",
         "git push",
         "git push origin HEAD",
     ] {

@@ -20,11 +20,6 @@ pub(super) struct Command {
     /// A command the policy does not read ran earlier in the input, or one wrote through a
     /// redirection: either may have switched the branch.
     pub(super) after_unread: bool,
-    /// How many places before it let the next command run although the one before failed
-    /// (`;`, `||`, `&`, a new line, a pipeline). Two commands with the same count are joined by
-    /// `&&` alone: the second runs only if the first succeeded. `None` from a reader that does not
-    /// count them: then no two commands are taken as joined.
-    pub(super) chain: Option<usize>,
 }
 
 pub(super) struct Parsed {
@@ -36,8 +31,6 @@ pub(super) struct Parsed {
     pub(super) total: usize,
     /// How many commands so far the policy does not read and cannot call harmless.
     pub(super) unread: usize,
-    /// How many separators so far let a command run after a failure (`shell::Command::chain`).
-    pub(super) breaks: usize,
 }
 
 const DEPTH_LIMIT: usize = 6;
@@ -50,7 +43,6 @@ pub(super) fn parse(text: &str, deadline: Instant) -> Check<Parsed> {
         commands: Vec::new(),
         total: 0,
         unread: 0,
-        breaks: 0,
     };
     Parser::new(&normalized, 0, 0, 0, true, &mut parsed, deadline)?.scan(false)?;
     Ok(parsed)
@@ -67,8 +59,6 @@ struct Pipeline {
     interpreters: Vec<bool>,
     // Whether a stage feeds a shell only when names are read the way the system finds them.
     loose: bool,
-    // Whether `!` inverts its status, so what follows `&&` runs when it fails.
-    negated: bool,
     delimiters: Vec<(usize, String)>,
 }
 
@@ -90,8 +80,6 @@ struct Parser<'a, 'p> {
     /// A redirection writes to a file the hook cannot rule out as Git's own: one in `.git`, or
     /// one named through the shell.
     writes_unknown: bool,
-    // Only blanks and comments followed the last `&&`, so a new line does not end its chain.
-    after_and: bool,
     // Whether the body is code, whether that was found with exact names, and its delimiter.
     heredocs: Vec<(bool, bool, String)>,
     groups: Vec<(u8, usize)>,
@@ -122,7 +110,6 @@ impl<'a, 'p> Parser<'a, 'p> {
             words: vec![],
             redirected: false,
             writes_unknown: false,
-            after_and: false,
             pipe: Pipeline::default(),
             heredocs: vec![],
             groups: vec![],
@@ -201,7 +188,6 @@ impl<'a, 'p> Parser<'a, 'p> {
                 exact,
                 filled: own,
                 after_unread: self.parsed.unread > 0,
-                chain: Some(self.parsed.breaks),
             }));
         }
         Ok(None)
@@ -213,9 +199,6 @@ impl<'a, 'p> Parser<'a, 'p> {
             let words = mem::take(&mut self.words);
             let feeds = commands::reads_stdin(&words, commands::program);
             self.pipe.loose |= feeds != commands::reads_stdin(&words, commands::exact);
-            if self.pipe.interpreters.is_empty() {
-                self.pipe.negated = commands::negated(&words);
-            }
             self.pipe.interpreters.push(feeds);
             let harmless = commands::harmless(&words);
             if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
@@ -235,11 +218,6 @@ impl<'a, 'p> Parser<'a, 'p> {
         self.end_command()?;
         let mut pipe = mem::take(&mut self.pipe);
         self.parsed.commands.append(&mut pipe.commands);
-        // A pipeline's status is its last command's, so what follows may run after an earlier
-        // stage failed; `!` makes it run after the only stage failed.
-        if pipe.interpreters.len() > 1 || pipe.negated {
-            self.parsed.breaks += 1;
-        }
         // A heredoc on one command also supplies a shell downstream of that command.
         let mut feeds_shell = false;
         for flag in pipe.interpreters.iter_mut().rev() {
@@ -306,19 +284,11 @@ impl<'a, 'p> Parser<'a, 'p> {
                 return Err(super::TIMEOUT.into());
             }
             let rest = self.remaining();
-            // Only blanks, new lines and comments may stand between `&&` and the next command.
-            if !matches!(rest.as_bytes()[0], b' ' | b'\t' | b'\n' | b'#') {
-                self.after_and = false;
-            }
             match rest.as_bytes()[0] {
                 b' ' | b'\t' => self.pos += 1,
                 b'\n' => {
                     self.pos += 1;
                     self.end_pipeline()?;
-                    // After `&&` the next line runs only if the command before it succeeded.
-                    if !self.after_and {
-                        self.parsed.breaks += 1;
-                    }
                     self.read_heredocs()?;
                 }
                 b'#' => self.pos += rest.find('\n').unwrap_or(rest.len()),
@@ -327,18 +297,12 @@ impl<'a, 'p> Parser<'a, 'p> {
                         || rest.starts_with("&&")
                         || rest.starts_with("||") =>
                 {
-                    let and = rest.starts_with("&&");
                     self.pos += 2;
                     self.end_pipeline()?;
-                    if !and {
-                        self.parsed.breaks += 1;
-                    }
-                    self.after_and = and;
                 }
                 b';' => {
                     self.pos += 1;
                     self.end_pipeline()?;
-                    self.parsed.breaks += 1;
                 }
                 b'|' => {
                     self.pos += if rest.starts_with("|&") { 2 } else { 1 };
@@ -347,7 +311,6 @@ impl<'a, 'p> Parser<'a, 'p> {
                 b'&' if !rest.starts_with("&>") => {
                     self.pos += 1;
                     self.end_pipeline()?;
-                    self.parsed.breaks += 1;
                 }
                 b'(' if rest.starts_with("((")
                     && (self.words.is_empty() || self.words == ["for"]) =>

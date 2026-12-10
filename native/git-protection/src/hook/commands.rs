@@ -400,19 +400,6 @@ fn split_string(words: &[String], position: usize) -> Option<String> {
     None
 }
 
-/// Whether a pipeline that starts with these words has its status inverted by `!`.
-pub(super) fn negated(words: &[String]) -> bool {
-    words
-        .iter()
-        .take_while(|word| {
-            matches!(
-                word.as_str(),
-                "!" | "{" | "if" | "then" | "elif" | "else" | "do" | "while" | "until"
-            )
-        })
-        .any(|word| word == "!")
-}
-
 /// The scripts and commands a command runs inside itself, its programs named as `name_of` reads
 /// them.
 pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {

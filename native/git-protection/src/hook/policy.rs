@@ -4,7 +4,7 @@
 use super::commands::{
     basename, command_index, git_subcommand, moves_folder, names_git_folder, runs_git_exactly,
 };
-use super::shell::{self, Parsed};
+use super::shell::Parsed;
 use crate::levels::{self, BranchRules, BranchTypes, Level, Operation};
 use crate::process::{self, Cancellation, Output};
 use std::collections::HashSet;
@@ -348,7 +348,7 @@ struct Context {
     /// Every branch an earlier `checkout` or `switch` named. Any of them, or the branch checked
     /// out before the command, may be the current one when the push runs: with `;` a failed
     /// switch leaves the old branch.
-    targets: Vec<Switch>,
+    targets: Vec<String>,
     /// An earlier command may have left a branch the hook cannot name: `checkout -`, a rename,
     /// a rebase, or a Git command it does not know.
     lost: bool,
@@ -359,34 +359,16 @@ struct Context {
     deleted_branches: HashSet<String>,
 }
 
-/// A branch an earlier `checkout` or `switch` may have left HEAD on.
-#[derive(Debug, PartialEq, Eq)]
-struct Switch {
-    branch: String,
-    /// Where it ran and its place among `&&` chains, when a push there with the same place
-    /// runs only after it succeeded: `(scope, folder, chain)`. Only a command that surely
-    /// switches gets one: `switch`, or `checkout` with `-b`, `-B` or `--orphan`.
-    joins: Option<(usize, PathBuf, usize)>,
-}
-
 impl Context {
-    /// Records the branch a `checkout` or `switch` leaves; `joins` is where it ran and its
-    /// `&&` chain (`Switch::joins`). An option it does not know, or a name the shell works out,
-    /// leaves the branch unknown.
-    fn checkout(
-        &mut self,
-        subcommand: &str,
-        args: &[String],
-        joins: Option<(usize, PathBuf, usize)>,
-    ) {
+    /// Records the branch a `checkout` or `switch` leaves. An option it does not know, or a
+    /// name the shell works out, leaves the branch unknown.
+    fn checkout(&mut self, args: &[String]) {
         let args = match args.iter().position(|w| w == "--") {
             // Paths after `--` restore files, and the branch stays.
             Some(end) if end + 1 < args.len() => return,
             Some(end) => &args[..end],
             None => args,
         };
-        // `checkout <name>` may restore a file of that name instead.
-        let mut surely = subcommand == "switch";
         let mut tracking = false;
         let mut target = None;
         let mut names = 0;
@@ -400,7 +382,6 @@ impl Context {
                         return;
                     };
                     target = Some(name.clone());
-                    surely = true;
                     break;
                 }
                 "-t" | "--track" => tracking = true,
@@ -443,7 +424,7 @@ impl Context {
             i += 1;
         }
         // `checkout <tree> <path>` restores the file, and the branch stays.
-        if names > 1 && !surely {
+        if names > 1 {
             return;
         }
         let Some(target) = target else {
@@ -455,10 +436,7 @@ impl Context {
             return;
         }
         self.switched.clone_from(&target);
-        self.targets.push(Switch {
-            branch: target,
-            joins: joins.filter(|_| surely),
-        });
+        self.targets.push(target);
     }
 
     /// What an earlier Git command may change for a later push: the branch it goes from, or
@@ -516,25 +494,6 @@ fn relocated(prefix: &[String]) -> bool {
 /// escape, or a space left in it.
 fn shell_works_out(word: &str) -> bool {
     word.contains(['$', '`', '{', '}', '\\', '*', '?', '[']) || word.contains(char::is_whitespace)
-}
-
-/// Where a `checkout` or `switch` ran and its `&&` chain (`Switch::joins`), unless a program in
-/// front of it may add words or its folder is known only when it runs.
-fn joins(
-    command: &shell::Command,
-    here: Option<&Path>,
-    home: &Path,
-) -> Option<(usize, PathBuf, usize)> {
-    let chain = command.chain.filter(|_| !command.filled)?;
-    let i = command_index(&command.words);
-    let args = &command.words[i + 1..];
-    let folder = repository(
-        here?,
-        home,
-        &command.words[..i],
-        &args[..git_subcommand(args)],
-    )?;
-    Some((command.scope, folder, chain))
 }
 
 /// Whether no words added to this Git subcommand can switch the branch or change where a push
@@ -691,9 +650,6 @@ struct Push<'a> {
     /// An option the shell works out, which it may split into a remote and a refspec:
     /// `-${X:-q origin HEAD:main}`.
     shell_option: bool,
-    /// Its place among `&&` chains (`shell::Command::chain`), and its scope.
-    chain: Option<usize>,
-    scope: usize,
 }
 
 /// Whether an argument of `git push` can do more than force or delete the named refs. Only a
@@ -1097,17 +1053,10 @@ impl Push<'_> {
                             .into(),
                     ));
                 }
-                // A switch joined to the push by `&&` alone has happened when the push runs;
-                // one before a `;` may have failed and left the branch it started from.
+                // A switch may fail and leave the branch before it, and the hook does not tell
+                // whether the push then still runs (ADR-0045).
                 let mut branches = vec![repo.branch(&Context::default())?];
-                for switch in &context.targets {
-                    if let (Some((scope, folder, chain)), Some(own)) = (&switch.joins, self.chain)
-                        && (*scope, folder.as_path(), *chain) == (self.scope, repo.path, own)
-                    {
-                        branches.clear();
-                    }
-                    branches.push(switch.branch.clone());
-                }
+                branches.extend(context.targets.iter().cloned());
                 // The branch the switches leave is reported on its own.
                 let current = repo.branch(context)?;
                 if let Some(branch) = branches
@@ -1492,10 +1441,7 @@ pub(super) fn check(
             configured(&args[..pos], &command.words[..i]) || (command.filled && !fixed_route(sub));
         context.note(sub, rest, opaque);
         match sub.as_str() {
-            "checkout" | "switch" if exact => {
-                let joins = joins(&command, here.as_deref(), home);
-                context.checkout(sub, rest, joins);
-            }
+            "checkout" | "switch" if exact => context.checkout(rest),
             "checkout" | "switch" => context.unsure = true,
             "branch"
                 if exact
@@ -1528,8 +1474,6 @@ pub(super) fn check(
                 let mut push = Push::parse(rest);
                 push.filled = command.filled;
                 push.after_unread = command.after_unread;
-                push.chain = command.chain;
-                push.scope = command.scope;
                 push.relocated = relocated(prefix);
                 let found = push.risks(
                     &Repository {
@@ -1627,45 +1571,28 @@ mod tests {
 
     #[test]
     fn a_checkout_records_every_branch_it_may_leave() {
-        let place = || Some((0, PathBuf::from("/repo"), 0));
-        let branches = |context: &Context| {
-            context
-                .targets
-                .iter()
-                .map(|switch| (switch.branch.clone(), switch.joins.is_some()))
-                .collect::<Vec<_>>()
-        };
         let mut context = Context::default();
-        context.checkout("checkout", &words(&["main"]), place());
-        context.checkout("checkout", &words(&["-b", "feature"]), place());
-        context.checkout("switch", &words(&["fix"]), place());
-        // Only a command that surely switches joins a later push.
-        assert_eq!(
-            branches(&context),
-            [
-                ("main".to_owned(), false),
-                ("feature".to_owned(), true),
-                ("fix".to_owned(), true)
-            ]
-        );
-        assert_eq!(context.switched, "fix");
+        context.checkout(&words(&["main"]));
+        context.checkout(&words(&["-b", "feature"]));
+        assert_eq!(context.targets, ["main", "feature"]);
+        assert_eq!(context.switched, "feature");
         for restore in [
             &["main", "--", "file"][..],
             &["origin/main", "package-lock.json"],
         ] {
             let mut context = Context::default();
-            context.checkout("checkout", &words(restore), place());
+            context.checkout(&words(restore));
             assert!(
                 context.targets.is_empty() && context.switched.is_empty(),
                 "{restore:?}"
             );
         }
         let mut switch = Context::default();
-        switch.checkout("checkout", &words(&["main", "--"]), place());
-        assert_eq!(branches(&switch), [("main".to_owned(), false)]);
+        switch.checkout(&words(&["main", "--"]));
+        assert_eq!(switch.targets, ["main"]);
         for unknown in [&["-"][..], &["-B"], &["-Bmain"]] {
             let mut context = Context::default();
-            context.checkout("checkout", &words(unknown), place());
+            context.checkout(&words(unknown));
             assert!(context.lost, "{unknown:?}");
         }
     }
