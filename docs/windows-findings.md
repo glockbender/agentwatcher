@@ -37,11 +37,15 @@
   замечания, три старых и длина `policy::check` после слияния main, и `-D warnings` упал бы.
 - Дыры, которые есть и в `main`, для решения владельца: `env cd x; git push`,
   `/usr/bin/cd x; git push`, `docker run --name sh …` строчными, `env '-Sgit …'`; `command cd` в
-  zsh папку не меняет (замер: macOS 27.2), а обработчик считает, что меняет.
-- Найдено на шаге 1.4, есть и в `main`, не исправлено. Назначение, известное только при
-  выполнении, правила считают текущей веткой: из `feature-x` проходят `b=main; git push origin $b`
-  и `git push origin $(echo main)`, а в PowerShell — `$b = 'main'; git push origin $b`. Отказ
-  изменил бы и поведение на macOS, поэтому он ждёт решения владельца.
+  zsh папку не меняет (замер: macOS 27.2), а обработчик считает, что меняет. Проверено хуком на
+  `294f156` при исходных настройках: из `main` проходят `env cd <папка ветки feature>; git push` и
+  то же с `/usr/bin/cd`. Обработчик проверяет отправку в той папке, а shell отправляет `main` из
+  исходной. При изменённых правилах эти команды получают отсылку к исполнителю.
+- Назначение, известное только при выполнении, больше не дыра: при исходных настройках
+  `b=main; git push origin $b`, `git push origin $(echo main)` и `$b = 'main'; git push origin $b`
+  из PowerShell получают отсылку «known only when the command runs»
+  ([ADR-0045](adr/0045-original-settings-pass-a-push-whose-text-shows-the-branch.md)), при
+  изменённых — отсылку к исполнителю.
 - Codex на Windows читается и как POSIX shell, и как PowerShell, и четыре команды, которые POSIX
   чтение пропускает, у него получают отказ: `git commit -F - <<'MSG' … MSG; git push origin
   feature-x`, `(cd {main} && git fetch); git push`, `cd $D; cd {feat} && git push` и
