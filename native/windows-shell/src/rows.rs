@@ -3,13 +3,14 @@
 //! only puts them together for the window, so it can be checked without one.
 
 use agent_watch_core::menu::{MenuSessionLine, menu_session_lines, summary_line};
-use agent_watch_core::session::{SessionAttention, SessionAttentionCounts};
-use agent_watch_core::theme::{MenuBarTiming, Theme, default_lamp_style, srgb_bytes};
+use agent_watch_core::session::SessionAttentionCounts;
+use agent_watch_core::theme::{Look, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, phase_counts};
-use agent_watch_core::widget_row::RowLayout;
 use agent_watch_core::widget_row_parts::accessible_row_name;
 use agent_watch_core::widget_text::{compact_elapsed_between, row_name};
-use agent_watch_core::{Moment, SessionOrder, SessionOrdering, SessionSnapshot};
+use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot};
+
+use crate::settings::Settings;
 
 /// One row as the window draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,23 +27,24 @@ pub struct RowView {
 /// accessible name says it.
 const UNNAMED: &str = "Session";
 
-/// The rows of `sessions`, in the order the core gives them. The order is remembered across
-/// calls by `ordering`, as the core asks; the default order is `Arrival` until the settings come.
+/// The rows of `sessions`, in the order the settings name. The order is remembered across calls
+/// by `ordering`, as the core asks; each lamp is the theme's for the session's phase.
 pub fn rows<'a>(
     sessions: impl IntoIterator<Item = &'a SessionSnapshot>,
     ordering: &mut SessionOrdering,
-    layout: &RowLayout,
+    settings: &Settings,
+    look: &Look,
     now: Moment,
 ) -> Vec<RowView> {
     ordering
-        .order(sessions, SessionOrder::Arrival, &[], now)
+        .order(sessions, settings.order, &settings.blocks, now)
         .into_iter()
         .map(|snapshot| RowView {
             id: snapshot.id().to_owned(),
             elapsed: compact_elapsed_between(now, snapshot.last_observed_at),
-            lamp: lamp(snapshot),
-            title: row_name(snapshot, layout, true).unwrap_or_else(|| UNNAMED.to_owned()),
-            spoken: accessible_row_name(snapshot, layout),
+            lamp: rgb(&look.lamp_style(snapshot.phase).color),
+            title: row_name(snapshot, &settings.layout, true).unwrap_or_else(|| UNNAMED.to_owned()),
+            spoken: accessible_row_name(snapshot, &settings.layout),
         })
         .collect()
 }
@@ -53,35 +55,35 @@ pub fn summary<'a>(sessions: impl IntoIterator<Item = &'a SessionSnapshot>) -> S
     summary_line(SessionAttentionCounts::of(&sessions))
 }
 
-/// The icon's cells: every counted state, in the built-in theme's colours for a `dark` or light
-/// bar, as macOS draws them before any setting is changed.
-pub fn icon_cells(sessions: &[SessionSnapshot], dark: bool) -> Vec<IconCell> {
+/// The icon's cells: the states the settings show, in the colours of `look`.
+pub fn icon_cells(sessions: &[SessionSnapshot], settings: &Settings, look: &Look) -> Vec<IconCell> {
     theme_look::icon_cells(
         SessionAttentionCounts::of(sessions),
-        &SessionAttention::COUNTED,
-        Theme::standard().look(dark),
+        &settings.icon_attentions,
+        look,
         &phase_counts(sessions),
-        &MenuBarTiming::default(),
+        &settings.theme.timing.menu_bar,
     )
 }
 
 /// The menu's lines for `sessions`, handed in the widget's order so a line sits where its row
-/// does. Nothing here can end an agent yet, so a headless run's line says so and is disabled.
-pub fn menu_lines(sessions: &[SessionSnapshot]) -> Vec<MenuSessionLine> {
-    menu_session_lines(sessions, &SessionAttention::COUNTED, |_| false)
+/// does, for the states the settings list. Nothing here can end an agent yet, so a headless
+/// run's line says so and is disabled.
+pub fn menu_lines(sessions: &[SessionSnapshot], settings: &Settings) -> Vec<MenuSessionLine> {
+    menu_session_lines(sessions, &settings.menu_attentions, |_| false)
 }
 
-/// The default lamp of the session's phase; the theme comes with the settings.
-fn lamp(snapshot: &SessionSnapshot) -> u32 {
-    srgb_bytes(&default_lamp_style(snapshot.phase).color)
-        .map_or(0x0098_989D, |[red, green, blue, _]| {
-            u32::from_be_bytes([0, red, green, blue])
-        })
+/// A colour as `0xRRGGBB`; what is not one is the grey of a lamp with nothing to say.
+pub fn rgb(colour: &str) -> u32 {
+    srgb_bytes(colour).map_or(0x0098_989D, |[red, green, blue, _]| {
+        u32::from_be_bytes([0, red, green, blue])
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use agent_watch_core::widget_row::RowLayout;
     use agent_watch_core::{AgentSource, SessionPhase};
 
     fn session(
@@ -114,10 +116,12 @@ mod tests {
             session("a", 1, SessionPhase::Executing, None),
         ];
         let now = Moment::from_unix_seconds(1_700_000_000 + 90);
+        let settings = Settings::standard();
         let rows = rows(
             &sessions,
             &mut SessionOrdering::new(),
-            &RowLayout::standard(),
+            &settings,
+            settings.look(true),
             now,
         );
         let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();

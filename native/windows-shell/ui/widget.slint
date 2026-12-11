@@ -13,6 +13,11 @@ export component Widget inherits Window {
     in property <[Row]> rows;
     // What the widget says when it is shown with no rows.
     in property <string> empty-text;
+    // The theme's colours, as the core picks them for its background (`text_colours`).
+    in property <color> surface: #006996d1;
+    in property <color> text: #FFFFFF;
+    in property <color> secondary: #B8C4CF;
+    in property <color> hover-wash: #FFFFFF1A;
     property <int> hover: -1;
     property <bool> dragging: false;
     // The widget moves by a delta in logical pixels; Rust moves the window.
@@ -29,7 +34,7 @@ export component Widget inherits Window {
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
-        background: #1F3549e6;
+        background: surface;
         border-radius: 12px;
     }
 
@@ -41,7 +46,7 @@ export component Widget inherits Window {
         text: empty-text;
         vertical-alignment: center;
         font-size: 14px;
-        color: #B8C4CF;
+        color: secondary;
     }
 
     for row[i] in rows: Rectangle {
@@ -50,7 +55,7 @@ export component Widget inherits Window {
         width: parent.width - 8px;
         height: 26px;
         border-radius: 6px;
-        background: i == hover ? #FFFFFF1A : transparent;
+        background: i == hover ? hover-wash : transparent;
         accessible-role: list-item;
         accessible-label: row.spoken;
 
@@ -64,7 +69,7 @@ export component Widget inherits Window {
             font-family: "Cascadia Mono";
             font-size: 13px;
             font-weight: 500;
-            color: #B8C4CF;
+            color: secondary;
         }
         Rectangle {
             x: 50px;
@@ -83,7 +88,7 @@ export component Widget inherits Window {
             overflow: elide;
             font-size: 15px;
             font-weight: 600;
-            color: #F4F6F8;
+            color: text;
         }
     }
 

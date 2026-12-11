@@ -13,10 +13,20 @@
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
+    [string]$ThemePicture = (Join-Path $env:TEMP 'agent-watch-widget-light.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
 $ErrorActionPreference = 'Stop'
+# `cargo clippy` and `cargo test` do not rebuild the app's executable: a check of an older build
+# would pass for code it never ran.
+$built = (Get-Item $App).LastWriteTimeUtc
+$newer = Get-ChildItem (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui') -Recurse -File |
+    Where-Object { $_.LastWriteTimeUtc -gt $built }
+if ($newer) {
+    "the app is older than its sources ($($newer[0].Name)): build it first"
+    exit 2
+}
 $support = Join-Path $env:TEMP ("agent-watch-widget-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $support | Out-Null
 
@@ -298,6 +308,29 @@ try {
     Test-Style $widget 'after a second copy asked for it'
     [WidgetCheck]::Shot($widget, $EmptyPicture)
     "picture with no sessions: $EmptyPicture"
+
+    # The settings file, read at the start: with `showsWidget` off a new session brings no
+    # widget, and a second copy's request still shows it, in the light look the file names.
+    $process.Kill(); $process.WaitForExit()
+    # A debug build's support folder is `AgentWatch` in AGENT_WATCH_SUPPORT_DIR, as the release's
+    # is in APPDATA.
+    $appFolder = Join-Path $support 'AgentWatch'
+    New-Item -ItemType Directory -Force $appFolder | Out-Null
+    [IO.File]::WriteAllText((Join-Path $appFolder 'settings.json'), '{"showsWidget": false, "themeMode": "light"}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"77777777-7777-4777-8777-777777777777`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Hidden`"}"
+    Start-Sleep -Milliseconds 2000
+    Test-That 'with showsWidget off a new session brings no widget' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    $second = [System.Diagnostics.Process]::Start($start)
+    $second.WaitForExit(5000) | Out-Null
+    Start-Sleep -Milliseconds 1500
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    Test-That 'a second copy shows it all the same' ($widget -ne [IntPtr]::Zero)
+    if ($widget -ne [IntPtr]::Zero) {
+        [WidgetCheck]::Shot($widget, $ThemePicture)
+        "picture in the light look: $ThemePicture"
+    }
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

@@ -13,6 +13,7 @@ compile_error!("agent-watch-windows-shell builds on Windows only");
 
 mod click;
 mod rows;
+mod settings;
 mod sphere;
 mod system;
 
@@ -31,17 +32,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use agent_watch_core::event::normalize_request;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::session_reach::{self, SessionClick};
-use agent_watch_core::theme::MenuBarTiming;
+use agent_watch_core::theme::Look;
 use agent_watch_core::theme_look::IconCell;
-use agent_watch_core::widget_row::RowLayout;
-use agent_watch_core::widget_settings::DEFAULT_CLOSED_SESSION_RETENTION;
+use agent_watch_core::widget_settings::ClosedSessionRetention;
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
 use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
-use agent_watch_windows::channel::{ListenError, Received, Server, channel_endpoint};
+use agent_watch_windows::channel::{
+    ListenError, Received, Server, channel_endpoint, support_folder,
+};
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
+use settings::Settings;
 use ui::{MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
@@ -58,7 +61,8 @@ thread_local! {
 struct App {
     engine: SessionStateEngine,
     ordering: SessionOrdering,
-    layout: RowLayout,
+    /// The settings file and the theme in use, read once at the start.
+    settings: Settings,
     widget: Widget,
     tray: Tray,
     /// Ticks once a second while a row shows a time; stopped when there is none.
@@ -218,6 +222,10 @@ fn main() -> Result<(), slint::PlatformError> {
     widget.on_row_clicked(click_row);
     place_top_right(&widget);
 
+    // Read once: until the settings window comes, a change to the file takes a new start.
+    let settings =
+        support_folder(DEBUG).map_or_else(Settings::standard, |folder| Settings::load(&folder));
+
     let tray = Tray::new()?;
     tray.on_quit(|| {
         let _ = slint::quit_event_loop();
@@ -230,7 +238,8 @@ fn main() -> Result<(), slint::PlatformError> {
         *app.borrow_mut() = Some(App {
             engine: SessionStateEngine::new(),
             ordering: SessionOrdering::new(),
-            layout: RowLayout::standard(),
+            hidden: !settings.shows_widget,
+            settings,
             widget,
             tray,
             clock: Timer::default(),
@@ -244,7 +253,6 @@ fn main() -> Result<(), slint::PlatformError> {
             }),
             ids: Vec::new(),
             menu_ids: Vec::new(),
-            hidden: false,
             painted: None,
         });
     });
@@ -333,16 +341,22 @@ fn refresh() {
             return;
         };
         let now = now();
-        // A closed session's row goes after the retention, as on macOS; the settings' choice
-        // comes with the settings, until then the default.
-        for gone in app.engine.remove_expired_closed_sessions(
-            now,
-            Duration::from_secs_f64(DEFAULT_CLOSED_SESSION_RETENTION),
-        ) {
-            app.exits.unwatch(&gone);
+        // A closed session's row goes after the retention the settings name, as on macOS; kept
+        // by hand, it stays until the dismiss button comes with the card.
+        if let ClosedSessionRetention::After(seconds) = app.settings.retention {
+            for gone in app
+                .engine
+                .remove_expired_closed_sessions(now, Duration::from_secs_f64(seconds))
+            {
+                app.exits.unwatch(&gone);
+            }
         }
+        // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
+        let taskbar_dark = system::taskbar_is_dark();
+        let look = app.settings.look(taskbar_dark).clone();
+        paint_widget(&app.widget, &look, &app.settings);
         let sessions = app.engine.snapshots().values();
-        let views = rows::rows(sessions, &mut app.ordering, &app.layout, now);
+        let views = rows::rows(sessions, &mut app.ordering, &app.settings, &look, now);
         app.tray
             .set_summary(rows::summary(app.engine.snapshots().values()).into());
         let model: Vec<Row> = views
@@ -362,7 +376,7 @@ fn refresh() {
             .iter()
             .filter_map(|id| app.engine.snapshot(id).cloned())
             .collect();
-        let lines = rows::menu_lines(&ordered);
+        let lines = rows::menu_lines(&ordered, &app.settings);
         app.menu_ids = lines.iter().map(|line| line.session_id.clone()).collect();
         let menu: Vec<MenuLine> = lines
             .iter()
@@ -372,12 +386,11 @@ fn refresh() {
             })
             .collect();
         app.tray.set_sessions(ModelRc::new(VecModel::from(menu)));
-        let dark = system::taskbar_is_dark();
-        let cells = rows::icon_cells(&ordered, dark);
-        if app.painted.as_ref() != Some(&(cells.clone(), dark)) {
-            app.tray
-                .set_sphere(sphere(&cells, dark, &MenuBarTiming::default()));
-            app.painted = Some((cells, dark));
+        let cells = rows::icon_cells(&ordered, &app.settings, &look);
+        if app.painted.as_ref() != Some(&(cells.clone(), taskbar_dark)) {
+            let ink = app.settings.theme.timing.menu_bar.empty_mark;
+            app.tray.set_sphere(sphere(&cells, taskbar_dark, ink));
+            app.painted = Some((cells, taskbar_dark));
         }
 
         // The clock runs while a row shows a time, shown or not: it also retires closed rows.
@@ -402,6 +415,32 @@ fn refresh() {
     });
 }
 
+/// The widget in the theme's colours: its background at the theme's opacity, and the text the
+/// core picks for that background. There is no glass on Windows, so the text follows the
+/// background itself.
+fn paint_widget(widget: &Widget, look: &Look, settings: &Settings) {
+    let background = look.text_background(true, false);
+    let colours = look.text_colours(&background, &settings.theme.timing.widget);
+    widget.set_surface(colour(&look.widget_background(), look.widget_opacity()));
+    widget.set_text(colour(&colours.text, 1.0));
+    widget.set_secondary(colour(&colours.secondary, 1.0));
+    widget.set_hover_wash(colour(&colours.text, colours.hover_wash));
+}
+
+/// `#RRGGBB` at `alpha`.
+fn colour(spelling: &str, alpha: f64) -> slint::Color {
+    let [red, green, blue] = rows::rgb(spelling).to_be_bytes()[1..] else {
+        return slint::Color::from_argb_u8(0, 0, 0, 0);
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "an alpha clamped to a byte's range first"
+    )]
+    let alpha = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    slint::Color::from_argb_u8(alpha, red, green, blue)
+}
+
 fn now() -> Moment {
     let since = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -424,7 +463,7 @@ fn place_top_right(widget: &Widget) {
 }
 
 /// The icon: the core's sphere, painted for the notification area's size at the system's scale.
-fn sphere(cells: &[IconCell], dark: bool, menu_bar: &MenuBarTiming) -> Image {
+fn sphere(cells: &[IconCell], dark: bool, empty_ink: f64) -> Image {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -432,7 +471,7 @@ fn sphere(cells: &[IconCell], dark: bool, menu_bar: &MenuBarTiming) -> Image {
     )]
     let size = (16.0 * system::system_scale().max(1.0)).round() as u32;
     let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size, size);
-    let painted = sphere::paint(cells, size, dark, menu_bar.empty_mark);
+    let painted = sphere::paint(cells, size, dark, empty_ink);
     for (pixel, [r, g, b, a]) in buffer.make_mut_slice().iter_mut().zip(painted) {
         *pixel = Rgba8Pixel { r, g, b, a };
     }
