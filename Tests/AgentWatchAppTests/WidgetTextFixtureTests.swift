@@ -35,6 +35,13 @@ final class WidgetTextFixtureTests: XCTestCase {
         try compare(try Self.encoder.encode(Shared()), with: "shared.json")
     }
 
+    /// What the row decides beside its words: whether and from when its `×` works, at moments
+    /// around each threshold, and whether its memory and processor can be measured. Recorded
+    /// before these moved to the core (step 3.1(b2)).
+    func testTheDecisionsOfEachRowAreTheRecordedOnes() throws {
+        try compare(try Self.encoder.encode(Self.sessions.map(Decisions.init)), with: "decisions.json")
+    }
+
     // MARK: - Sessions
 
     private static var sessions: [SessionSnapshot] {
@@ -287,6 +294,51 @@ final class WidgetTextFixtureTests: XCTestCase {
             case id, names, parts, activityCounts, activitiesText, backgroundWorkText, context, threadText
             case noNameText, card, cardTitled, cardNotRead, cardMeasured, dismissHint, lampName
         }
+    }
+
+    /// Seconds after the sessions were last heard, around the half hour of silence after which
+    /// any row can be dismissed.
+    nonisolated private static let decisionOffsets: [TimeInterval] = [-60, 0, 400, 1_799, 1_800, 1_801, 7_200, 100_000]
+
+    private struct Decisions: Encodable {
+        let id: String
+        /// `SessionPresence.dismissal` at `base` plus each of `decisionOffsets`, in order.
+        let dismissals: [Dismissal]
+        let canMeasure: Bool
+        let isAppThread: Bool
+
+        init(_ snapshot: SessionSnapshot) {
+            id = snapshot.id
+            dismissals = WidgetTextFixtureTests.decisionOffsets.map {
+                Dismissal(
+                    SessionPresence.dismissal(of: snapshot, now: WidgetTextFixtureTests.base.addingTimeInterval($0)))
+            }
+            canMeasure = WidgetResources.canMeasure(snapshot)
+            isAppThread = WidgetResources.isAppThread(snapshot)
+        }
+    }
+
+    /// A dismissal spelled out: `now`, or `notYet` and `notOffered` with their moment in
+    /// seconds since 2001, as the session memory writes dates.
+    private struct Dismissal: Encodable {
+        let kind: String
+        let at: Double?
+
+        init(_ dismissal: RowDismissal) {
+            switch dismissal {
+            case .now: (kind, at) = ("now", nil)
+            case let .notYet(date): (kind, at) = ("notYet", date.timeIntervalSinceReferenceDate)
+            case let .notOffered(date): (kind, at) = ("notOffered", date.timeIntervalSinceReferenceDate)
+            }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: Keys.self)
+            try container.encode(kind, forKey: .kind)
+            try container.encode(at, forKey: .at)
+        }
+
+        private enum Keys: String, CodingKey { case kind, at }
     }
 
     private struct Counted: Encodable {
