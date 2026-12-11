@@ -1,0 +1,108 @@
+//! What Slint does not say about the widget's window, asked of Win32: the one place of the
+//! package allowed `unsafe`, as in `windows-app`.
+//!
+//! winit recomputes the extended style whenever one of its window flags changes (topmost,
+//! visibility), which drops any bit it does not know. So the widget's window is subclassed: the
+//! bits that keep it from taking focus are put back on every `WM_STYLECHANGING`, and a click
+//! answers `MA_NOACTIVATE` (measured in the probe, `docs/windows-shell-probe.md`).
+#![expect(
+    unsafe_code,
+    reason = "Win32 is reached only through unsafe calls; this module keeps them in one place"
+)]
+#![deny(clippy::undocumented_unsafe_blocks)]
+
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetWindowLongPtrW, MA_NOACTIVATE, SPI_GETWORKAREA, STYLESTRUCT, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
+    SystemParametersInfoW, WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
+};
+
+const SUBCLASS_ID: usize = 0x4157;
+
+/// Keeps the window from ever taking focus. False while the window does not exist yet.
+pub fn never_activate(window: &slint::Window) -> bool {
+    let handle = window.window_handle();
+    let Ok(handle) = handle.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+        return false;
+    };
+    let hwnd = win32.hwnd.get() as HWND;
+    // SAFETY: `hwnd` is the live window Slint just handed out, on the thread that owns it; the
+    // subclass procedure lives for the whole program.
+    unsafe {
+        if SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, 0) == 0 {
+            return false;
+        }
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, never_active_style(style));
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+    true
+}
+
+/// The extended style with the bits that keep a window from taking focus and off the taskbar.
+fn never_active_style(style: isize) -> isize {
+    let add = isize::try_from(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW).unwrap_or(0);
+    let remove = isize::try_from(WS_EX_APPWINDOW).unwrap_or(0);
+    (style | add) & !remove
+}
+
+unsafe extern "system" fn subclass(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    match message {
+        WM_MOUSEACTIVATE => return LRESULT::try_from(MA_NOACTIVATE).unwrap_or(3),
+        // `GWL_EXSTYLE` is negative: it arrives sign-extended, so it is compared signed.
+        WM_STYLECHANGING if wparam.cast_signed() == GWL_EXSTYLE as isize && lparam != 0 => {
+            // SAFETY: for `GWL_EXSTYLE` the system passes a valid `STYLESTRUCT` to change.
+            let style = unsafe { &mut *(lparam as *mut STYLESTRUCT) };
+            style.styleNew =
+                (style.styleNew | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW;
+        }
+        _ => {}
+    }
+    // SAFETY: the arguments are the ones the system gave this procedure.
+    unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+/// The right and top edges of the primary screen's work area, in physical pixels.
+pub fn work_area_top_right() -> (i32, i32) {
+    let mut work = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: `SPI_GETWORKAREA` writes one `RECT` into the buffer it is given.
+    unsafe {
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut work).cast(), 0);
+    }
+    (work.right, work.top)
+}
+
+/// The system's scale, 1.0 at 96 dots per inch.
+pub fn system_scale() -> f32 {
+    // SAFETY: no arguments; the call only reads.
+    let dpi = unsafe { GetDpiForSystem() };
+    f32::from(u16::try_from(dpi).unwrap_or(96)) / 96.0
+}

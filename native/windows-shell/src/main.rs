@@ -1,12 +1,243 @@
 //! Agent Watch on Windows: the shell on Slint (ADR-0034) over `agent_watch_core` and
 //! `agent_watch_windows`. The rules stay in the core; this package draws and wires.
 //!
-//! So far it holds nothing but its dependency: the widget comes next (step 5.3 of
-//! `docs/windows-plan.md`).
+//! So far: the hook channel feeds the core's session engine, the widget shows a row for each
+//! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
+//! many sessions are in which state and quits. The widget never takes focus.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
-fn main() {}
+mod rows;
+mod system;
+
+#[allow(
+    clippy::all,
+    clippy::pedantic,
+    reason = "Slint generates this module; its lints are Slint's"
+)]
+mod ui {
+    slint::include_modules!();
+}
+
+use std::cell::{Cell, RefCell};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use agent_watch_core::event::normalize_request;
+use agent_watch_core::widget_row::RowLayout;
+use agent_watch_core::wire::HookIngressRequest;
+use agent_watch_core::{Moment, SessionOrdering, SessionStateEngine};
+use agent_watch_windows::channel::{Received, Server, channel_endpoint};
+use slint::winit_030::winit;
+use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
+
+use ui::{Row, Tray, Widget};
+
+/// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
+/// runs beside an installed copy.
+const DEBUG: bool = cfg!(debug_assertions);
+
+thread_local! {
+    /// Set while the widget is constructed: the attribute hook is global, and it runs when the
+    /// component creates its window adapter, not when the window is shown.
+    static CREATING_WIDGET: Cell<bool> = const { Cell::new(false) };
+    static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+}
+
+struct App {
+    engine: SessionStateEngine,
+    ordering: SessionOrdering,
+    layout: RowLayout,
+    widget: Widget,
+    tray: Tray,
+    /// Ticks once a second while a row shows a time; stopped when there is none.
+    clock: Timer,
+    styled: bool,
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .with_winit_window_attributes_hook(|attributes| {
+            if CREATING_WIDGET.with(Cell::get) {
+                use winit::platform::windows::WindowAttributesExtWindows;
+                // `with_active(false)` covers only the first show; `system::never_activate`
+                // covers every later one and every click.
+                attributes.with_active(false).with_skip_taskbar(true)
+            } else {
+                attributes
+            }
+        })
+        .select()?;
+
+    CREATING_WIDGET.with(|creating| creating.set(true));
+    let widget = Widget::new();
+    CREATING_WIDGET.with(|creating| creating.set(false));
+    let widget = widget?;
+    let moved = widget.as_weak();
+    widget.on_drag_by(move |dx, dy| {
+        let Some(widget) = moved.upgrade() else {
+            return;
+        };
+        let window = widget.window();
+        let scale = window.scale_factor();
+        let at = window.position();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a drag of a few pixels, rounded to whole pixels"
+        )]
+        window.set_position(slint::PhysicalPosition::new(
+            at.x + (dx * scale).round() as i32,
+            at.y + (dy * scale).round() as i32,
+        ));
+    });
+    place_top_right(&widget);
+
+    let tray = Tray::new()?;
+    tray.set_sphere(sphere());
+    tray.on_quit(|| {
+        let _ = slint::quit_event_loop();
+    });
+    tray.show()?;
+
+    APP.with(|app| {
+        *app.borrow_mut() = Some(App {
+            engine: SessionStateEngine::new(),
+            ordering: SessionOrdering::new(),
+            layout: RowLayout::standard(),
+            widget,
+            tray,
+            clock: Timer::default(),
+            styled: false,
+        });
+    });
+    refresh();
+
+    // The channel's thread hands each request to the event loop; the engine lives there alone.
+    let Some(name) = channel_endpoint(DEBUG) else {
+        return Ok(());
+    };
+    let server = Server::start(&name, |received| {
+        if let Received::Message(bytes) = received {
+            let _ = slint::invoke_from_event_loop(move || receive(&bytes));
+        }
+    });
+    // Another copy holds the channel. Waking it is ADR-0047's, not built yet: this one leaves.
+    let Ok(_server) = server else {
+        return Ok(());
+    };
+    slint::run_event_loop_until_quit()
+}
+
+/// One request off the channel: read, made an event by the core and given to the engine. A
+/// request the core does not take changes nothing.
+fn receive(bytes: &[u8]) {
+    let Ok(request) = HookIngressRequest::from_message(bytes) else {
+        return;
+    };
+    let Ok(event) = normalize_request(&request, now()) else {
+        return;
+    };
+    let changed = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .is_some_and(|app| app.engine.receive(&event).is_ok())
+    });
+    if changed {
+        refresh();
+    }
+}
+
+/// Puts the engine's sessions on the screen: the rows, the icon's summary, whether the widget
+/// shows at all and whether the clock ticks.
+fn refresh() {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        let now = now();
+        let sessions = app.engine.snapshots().values();
+        let views = rows::rows(sessions, &mut app.ordering, &app.layout, now);
+        app.tray
+            .set_summary(rows::summary(app.engine.snapshots().values()).into());
+        let model: Vec<Row> = views
+            .iter()
+            .map(|view| Row {
+                elapsed: view.elapsed.as_str().into(),
+                lamp: slint::Color::from_argb_encoded(0xFF00_0000 | view.lamp),
+                title: view.title.as_str().into(),
+                spoken: view.spoken.as_str().into(),
+            })
+            .collect();
+        app.widget.set_rows(ModelRc::new(VecModel::from(model)));
+        if views.is_empty() {
+            let _ = app.widget.hide();
+            app.clock.stop();
+            return;
+        }
+        if !app.widget.window().is_visible() {
+            let _ = app.widget.show();
+        }
+        if !app.styled {
+            app.styled = system::never_activate(app.widget.window());
+        }
+        if !app.clock.running() {
+            app.clock
+                .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
+        }
+    });
+}
+
+fn now() -> Moment {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    Moment::from_unix_nanoseconds(i64::try_from(since.as_nanos()).unwrap_or(i64::MAX))
+}
+
+/// Top right of the primary work area, 24 logical pixels in from the corner.
+fn place_top_right(widget: &Widget) {
+    let (right, top) = system::work_area_top_right();
+    let scale = system::system_scale().max(1.0);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a margin and the widget's width in whole pixels"
+    )]
+    widget.window().set_position(slint::PhysicalPosition::new(
+        right - ((380.0 + 24.0) * scale).round() as i32,
+        top + (24.0 * scale).round() as i32,
+    ));
+}
+
+/// The icon: a lit sphere, until the core's icon is drawn here (step 5.4).
+fn sphere() -> Image {
+    const SIZE: u32 = 32;
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(SIZE, SIZE);
+    let radius = 16.0_f32;
+    for (index, pixel) in (0_u16..).zip(buffer.make_mut_slice().iter_mut()) {
+        let x = f32::from(index % 32) + 0.5 - radius;
+        let y = f32::from(index / 32) + 0.5 - radius;
+        let coverage = (radius - x.hypot(y)).clamp(0.0, 1.0);
+        let light =
+            (1.0 - (x + radius * 0.35).hypot(y + radius * 0.35) / (radius * 1.6)).clamp(0.0, 1.0);
+        let byte = |value: f32| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "clamped to a byte's range first"
+            )]
+            let byte = value.clamp(0.0, 255.0) as u8;
+            byte
+        };
+        *pixel = Rgba8Pixel {
+            r: byte(60.0 + 140.0 * light),
+            g: byte(190.0 + 60.0 * light),
+            b: byte(90.0 + 120.0 * light),
+            a: byte(coverage * 255.0),
+        };
+    }
+    Image::from_rgba8(buffer)
+}

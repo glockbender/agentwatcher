@@ -133,7 +133,10 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   Windows-only entries included, before it builds anything: in `windows-app` Slint's 549 crates
   would have to be in every Mac's cargo cache. macOS only checks its formatting, which resolves no
   lock; on Windows the gates build, lint and test it, and its `target/` grows to about 4 GB.
-  Updating Slint is a download of hundreds of crates and needs the owner's yes.
+  Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
+  widget fed by the hook channel (`docs/widget-windows.md`); `src/system.rs` is the only place of
+  the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
+  `check.ps1`, a real click included, which also takes the widget's picture.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.
