@@ -96,9 +96,9 @@ pub(super) fn adds_arguments(words: &[String]) -> bool {
 }
 
 /// Whether the command hands the commands it runs arguments the hook never sees (`xargs`,
-/// `parallel`, `find -exec`), or runs them in another repository or on another machine
-/// (`git submodule foreach`, `git bisect run`, `ssh`). A push found inside proves nothing by its
-/// words.
+/// `parallel`, `find -exec`, `forfiles`), or runs them in another repository, on another machine
+/// or as another account (`git submodule foreach`, `git bisect run`, `ssh`, `runas`). A push found
+/// inside proves nothing by its words.
 pub(super) fn fills_arguments(words: &[String]) -> bool {
     if adds_arguments(words) {
         return true;
@@ -108,7 +108,9 @@ pub(super) fn fills_arguments(words: &[String]) -> bool {
         return false;
     };
     match name.as_str() {
-        "xargs" | "parallel" | "find" | "ssh" => true,
+        // `forfiles` fills in `@file` and its kin; `runas` runs as another account, with its
+        // own Git configuration.
+        "xargs" | "parallel" | "find" | "ssh" | "forfiles" | "runas" => true,
         "git" => {
             let rest = &words[i + 1..];
             matches!(
@@ -372,6 +374,58 @@ pub(super) enum Embedded<'a> {
     Cmd(Result<String, &'static str>),
 }
 
+/// A Windows switch without its `/`, `-` or Git Bash's `//`.
+fn switch(word: &str) -> Option<&str> {
+    word.strip_prefix("//")
+        .or_else(|| word.strip_prefix('/'))
+        .or_else(|| word.strip_prefix('-'))
+}
+
+/// The command lines `forfiles /c` runs, with its `0xHH` character codes undone: `0x70ush` runs
+/// `push`. The value may follow the switch or be joined to it. Without `/c` it runs
+/// `cmd /c echo @file`.
+fn forfiles_commands(args: &[String]) -> impl Iterator<Item = String> + '_ {
+    args.iter().enumerate().filter_map(|(i, word)| {
+        let option = switch(word)?;
+        let (letter, joined) = option.split_at(option.chars().next()?.len_utf8());
+        if !letter.eq_ignore_ascii_case("c") {
+            return None;
+        }
+        let line = if joined.is_empty() {
+            args.get(i + 1)?.as_str()
+        } else {
+            joined
+        };
+        Some(character_codes(line))
+    })
+}
+
+/// `0xHH` replaced by the character it codes, as `forfiles` does before it runs a command line.
+fn character_codes(line: &str) -> String {
+    let mut result = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest
+        .as_bytes()
+        .windows(2)
+        .position(|pair| pair[0] == b'0' && pair[1].eq_ignore_ascii_case(&b'x'))
+    {
+        result.push_str(&rest[..at]);
+        let code = rest
+            .get(at + 2..at + 4)
+            .filter(|digits| digits.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+        if let Some(code) = code {
+            result.push(char::from(code));
+            rest = &rest[at + 4..];
+        } else {
+            result.push_str(&rest[at..at + 2]);
+            rest = &rest[at + 2..];
+        }
+    }
+    result.push_str(rest);
+    result
+}
+
 /// The string `env -S` splits into a command, in every spelling `env` accepts: `-S <text>`,
 /// `-S<text>`, `-iS <text>`, `--split-string <text>` and `--split-string=<text>`.
 fn split_string(words: &[String], position: usize) -> Option<String> {
@@ -433,6 +487,14 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
             }
         }
         "cmd" => result.push(Embedded::Cmd(super::cmd::launched_script(rest))),
+        // Windows' own `find -exec` and `sudo`: each runs a command line, which is read as `cmd`
+        // reads one.
+        "forfiles" => result.extend(forfiles_commands(rest).map(|line| Embedded::Cmd(Ok(line)))),
+        "runas" => {
+            if let Some(line) = rest.iter().find(|word| switch(word).is_none()) {
+                result.push(Embedded::Cmd(Ok(line.clone())));
+            }
+        }
         "eval" => result.push(Embedded::Script(rest.join(" "))),
         "ssh" => result.push(Embedded::Script(remote_script(rest))),
         "watch" => {

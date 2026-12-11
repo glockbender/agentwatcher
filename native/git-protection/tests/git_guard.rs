@@ -1329,3 +1329,76 @@ fn powershell_commands_are_referred_as_posix_ones_are() {
         assert!(!reason.contains("forbidden"), "{command}: {reason}");
     }
 }
+
+/// `forfiles` is Windows' `find -exec` and `runas` its `sudo` as another account: a push in the
+/// command line either runs is referred whatever it names, in every reading, and one spelled
+/// with `forfiles`' character codes too. A `forfiles` that runs no push, or one beside a push that
+/// names its branch, goes through.
+#[test]
+fn a_push_that_forfiles_or_runas_runs_is_referred() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |host: &str, tool: &str, command: &str| {
+        bundle.invoke(
+            host,
+            &json!({"cwd": repo, "tool_name": tool, "tool_input": {"command": command}})
+                .to_string(),
+        )
+    };
+    for (host, tool, command) in [
+        (
+            "claude",
+            "PowerShell",
+            "forfiles /m *.log /d -7 /c \"cmd /c del @path\"",
+        ),
+        (
+            "claude",
+            "PowerShell",
+            "forfiles /m *.log; git push origin feature/y",
+        ),
+        (
+            "claude",
+            "Bash",
+            "forfiles //m '*.log' //c 'cmd //c del @path'",
+        ),
+    ] {
+        assert_eq!(check(host, tool, command), "", "{tool}: {command}");
+    }
+    let handed = "the push runs inside a command that adds its arguments or runs it elsewhere";
+    for (host, tool, command) in [
+        ("claude", "PowerShell", "forfiles /c \"cmd /c git push\""),
+        (
+            "claude",
+            "PowerShell",
+            "forfiles /m *.txt /c \"git push origin feature/y\"",
+        ),
+        (
+            "claude",
+            "PowerShell",
+            "FORFILES.EXE -C\"git push origin feature/y\"",
+        ),
+        (
+            "claude",
+            "PowerShell",
+            "forfiles /c \"cmd /c git 0x70ush --force origin main\"",
+        ),
+        (
+            "claude",
+            "PowerShell",
+            "runas /user:x 'git push origin feature/y'",
+        ),
+        (
+            "claude",
+            "Bash",
+            "forfiles //c 'cmd //c git push origin feature/y'",
+        ),
+        (
+            "codex",
+            "Bash",
+            "forfiles /c \"cmd /c git push origin feature/y\"",
+        ),
+    ] {
+        let reason = denial(&check(host, tool, command));
+        assert!(reason.contains(handed), "{tool}: {command}: {reason}");
+    }
+}
