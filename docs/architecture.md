@@ -128,7 +128,9 @@ Agent Watch — локальное приложение, а не облачны�
   ([ADR-0034](adr/0034-the-windows-shell-is-written-with-slint.md)): пока только канал,
   в который пишут хуки ([ADR-0036](adr/0036-the-windows-channel-belongs-to-one-account.md)),
   запись хуков в агентов и запись хука защиты Git в их профили.
-  Оболочки ещё нет.
+- `native/windows-shell/` — само приложение Windows на Slint поверх `native/core` и
+  `native/windows-app`: пока виджет со строками сессий из канала хуков и значок в области
+  уведомлений ([виджет на Windows](widget-windows.md)). Собирается только на Windows.
 - `native/core-ffi/` — интерфейс C к `native/core`, статическая библиотека внутри исполняемого
   файла приложения. Со стороны Swift его вызывает `AgentWatchCoreBridge`
   ([ADR-0032](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md)).
