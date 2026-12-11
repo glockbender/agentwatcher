@@ -1,5 +1,14 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
+
+// The words of a row — each part's text, the counters, the context, the timer, a session's name
+// and its work — are kept by the Rust core (`widget_text`) and asked through `RowTextCore`; the
+// functions here say what each answers and why. A row asks for a whole list at once
+// (`RowLayout.texts(of:)`), and the hover card asks once about its session
+// (`RowTextCore.session`). These answer for one session: `compactElapsed` for the card's ages,
+// and the rest for the tests that check the words against what the Swift app printed
+// (`Fixtures/WidgetText`).
 
 /// Where the session runs, as the card says it.
 ///
@@ -27,27 +36,9 @@ extension SessionClientKind {
 /// Returned as counts rather than as one string: each counter carries its own symbol, and
 /// a single label could explain none of them.
 func activityCounts(for snapshot: SessionSnapshot) -> [(kind: ActivityKind, count: Int)] {
-    let grouped = Dictionary(grouping: snapshot.activities, by: \.kind)
-    // An MCP server's question first: the lamp says only that something is being asked, and
-    // this is what. Then compaction and the advisor: while either runs the session is doing
-    // nothing else, and together they are the answer to "why has this row gone quiet".
-    //
-    // Written out rather than taken from `ActivityKind.allCases`, so a kind added there is
-    // drawn nowhere until it is given its place here.
-    return [ActivityKind.elicitation, .compaction, .advisor, .subagent, .shell, .backgroundTask, .tool]
-        .compactMap { kind in
-            if kind == .backgroundTask {
-                let drawn = drawnBackgroundWork(for: snapshot)
-                return drawn.isEmpty ? nil : (kind: kind, count: drawn.count)
-            }
-            // From the open dialogs rather than the calls: the question is something the
-            // session waits on, not work it started.
-            if kind == .elicitation {
-                let asked = snapshot.unansweredDialogs.filter { $0.kind == .elicitation }.count
-                return asked == 0 ? nil : (kind: kind, count: asked)
-            }
-            return grouped[kind].map { (kind: kind, count: $0.count) }
-        }
+    (RowTextCore.session(snapshot)?.activityCounts ?? []).compactMap { counted in
+        ActivityKind(rawValue: counted.kind).map { (kind: $0, count: counted.count) }
+    }
 }
 
 /// The number beside a counter's symbol, or none when the number can only ever be one.
@@ -55,12 +46,7 @@ func activityCounts(for snapshot: SessionSnapshot) -> [(kind: ActivityKind, coun
 /// A session compacts one context at a time and consults one advisor at a time, so a `1`
 /// there is a digit that never varies — it takes room in every row and answers nothing.
 func counterText(for kind: ActivityKind, count: Int) -> String? {
-    switch kind {
-    // A session's main thread is asked one thing at a time, so the question has no digit
-    // either.
-    case .compaction, .advisor, .elicitation: nil
-    case .subagent, .shell, .backgroundTask, .tool: "\(count)"
-    }
+    RowTextCore.counterTexts([(kind: kind.rawValue, count: count)])?.first ?? nil
 }
 
 /// What the session is waiting on, as one line: `waiting on 1 subagent · 2 shell commands`.
@@ -77,15 +63,7 @@ func counterText(for kind: ActivityKind, count: Int) -> String? {
 /// opposite of what was true of a turn that had ended. The row's counter still shows it;
 /// the card is where the two can be told apart in words.
 func activitiesText(for snapshot: SessionSnapshot) -> String {
-    let counts = activityCounts(for: snapshot).filter { $0.kind != .backgroundTask }
-    guard !counts.isEmpty else {
-        return ""
-    }
-    let listed =
-        counts
-        .map { ActivityIcon.name(for: $0.kind, count: $0.count) }
-        .joined(separator: " · ")
-    return "waiting on \(listed)"
+    RowTextCore.session(snapshot)?.activities ?? ""
 }
 
 /// What the last turn left running, as one line: `still running in the background: 1 shell
@@ -99,65 +77,7 @@ func activitiesText(for snapshot: SessionSnapshot) -> String {
 /// "Still running", not "waiting on": the turn is not waiting for any of this. It ended, and
 /// this work carried on past it.
 func backgroundWorkText(for snapshot: SessionSnapshot) -> String {
-    let counts = backgroundWorkCounts(for: snapshot)
-    guard !counts.isEmpty else {
-        return ""
-    }
-    let listed =
-        counts
-        .map { name(for: $0.kind, count: $0.count) }
-        .joined(separator: " · ")
-    return "still running in the background: \(listed)"
-}
-
-/// The background work a row draws, which is deliberately not the whole list the session
-/// reported.
-///
-/// The session's own list replaces the calls this app counted rather than adding to them: a
-/// command the agent sent to the background is one piece of work and is in both, and the
-/// session's list is the complete one — it includes the command Claude Code moved there
-/// itself after its timeout, which started as an ordinary call and was never counted here.
-///
-/// A subagent is dropped from it. Measured on Claude Code 2.1.272: a `Stop` sent while a
-/// spawned agent was still working carried `type: "subagent"` in the same array — and a
-/// subagent already has a symbol in the row and a word in the card, so leaving it in drew one
-/// agent as two pieces of work.
-///
-/// With no list at all — an older Claude Code, or a sender not yet reinstalled — the
-/// background calls this app counted stand in for it. Same work; the only thing missing is
-/// the session's own word for the kind, so they are `other`.
-private func drawnBackgroundWork(for snapshot: SessionSnapshot) -> [BackgroundWorkKind] {
-    let reported =
-        snapshot.backgroundWork
-        ?? snapshot.activities.filter { $0.kind == .backgroundTask }.map { _ in BackgroundWorkKind.other }
-    return reported.filter { $0 != .subagent }
-}
-
-/// The same fixed order the row's counters use, so the card never lists two kinds in an
-/// order the row would not.
-private func backgroundWorkCounts(
-    for snapshot: SessionSnapshot
-) -> [(kind: BackgroundWorkKind, count: Int)] {
-    let grouped = Dictionary(grouping: drawnBackgroundWork(for: snapshot), by: { $0 })
-    return BackgroundWorkKind.allCases.compactMap { kind in
-        grouped[kind].map { (kind: kind, count: $0.count) }
-    }
-}
-
-/// A count and what it counts. `shell` is spelled out as a command because that is the word
-/// for it outside this app — nobody waiting on a script calls it a shell.
-private func name(for kind: BackgroundWorkKind, count: Int) -> String {
-    let noun =
-        switch kind {
-        case .shell: count == 1 ? "shell command" : "shell commands"
-        case .subagent: count == 1 ? "subagent" : "subagents"
-        case .monitor: count == 1 ? "monitor" : "monitors"
-        case .workflow: count == 1 ? "workflow" : "workflows"
-        // A kind this app has no word for. Naming it "other" would say less than the number
-        // does; "task" says what every one of them is.
-        case .other: count == 1 ? "task" : "tasks"
-        }
-    return "\(count) \(noun)"
+    RowTextCore.session(snapshot)?.backgroundWork ?? ""
 }
 
 /// How much of the context window the session has used, when the provider reported it.
@@ -177,22 +97,7 @@ func widgetContextText(
     for snapshot: SessionSnapshot,
     style: RowLayout.ContextStyle
 ) -> String? {
-    guard let telemetry = snapshot.contextTelemetry else {
-        return nil
-    }
-    let tokens = compactTokenCount(telemetry.totalInputTokens)
-    // A count with nothing to be a fraction of is still worth more than a blank column,
-    // which would read as "context unknown" for a session whose context is known. So a
-    // percentage nobody reported falls back to the count rather than to nothing.
-    guard let percentage = telemetry.usedPercentage else {
-        return tokens
-    }
-    let share = "\(Int(percentage.rounded()))%"
-    switch style {
-    case .percent: return share
-    case .tokens: return tokens
-    case .both: return "\(share) · \(tokens)"
-    }
+    RowLayout.standard.changing(contextStyle: style).texts(of: [snapshot]).first?.context
 }
 
 /// The interval a person picks, said the way it now works.
@@ -271,28 +176,19 @@ func monitoringFaultSummary(for fault: MonitoringFault) -> String {
 /// asks it something — which may be never. Observed sitting in the widget as an empty row
 /// for minutes.
 ///
-/// The card does not do the same, and that is why this rule lives here rather than there: a
-/// card has room for a line naming the project, and a name line repeating it would say the
-/// same word twice.
+/// The card does not do the same: a card has room for a line naming the project, and a name
+/// line repeating it would say the same word twice.
 ///
 /// All of the above describes `NameStyle.fallback`, which is what every row does unless it is
 /// told otherwise. `NameStyle.title` turns the stand-in off and accepts the empty row it
 /// brings back: the control says `Name only`, and a person who wants the project in the row
 /// has a part for it. See ADR-0011.
 ///
-/// - Parameter marked: whether the stand-in ends in `noNameMark`. Off for what VoiceOver
+/// - Parameter marked: whether the stand-in ends in its mark, `ⓘ`. Off for what VoiceOver
 ///   reads, which would otherwise spell out the glyph.
 func rowName(for snapshot: SessionSnapshot, layout: RowLayout, marked: Bool = true) -> String? {
-    guard layout.shows(.name) else {
-        return nil
-    }
-    if let title = snapshot.title?.nonEmpty {
-        return title
-    }
-    guard layout.nameStyle == .fallback else {
-        return nil
-    }
-    return snapshot.projectName?.nonEmpty.map { "\(noNameYet) in \($0)" + (marked ? " \(noNameMark)" : "") }
+    let texts = layout.texts(of: [snapshot]).first
+    return marked ? texts?.parts[RowPart.name.rawValue] : texts?.unmarkedName
 }
 
 /// What one text part of a row says, or nothing when the session has nothing to say there.
@@ -304,45 +200,12 @@ func rowName(for snapshot: SessionSnapshot, layout: RowLayout, marked: Bool = tr
 /// same wording. A row and its card disagreeing about the branch would make one of them
 /// wrong, and there is no way for a reader to tell which.
 func rowPartText(_ part: RowPart, for snapshot: SessionSnapshot, layout: RowLayout) -> String? {
-    switch part {
-    case .name:
-        return rowName(for: snapshot, layout: layout)
-    case .project:
-        return snapshot.projectName?.nonEmpty
-    case .branch:
-        return snapshot.gitBranch?.nonEmpty
-    case .model:
-        guard let model = snapshot.modelName?.nonEmpty else {
-            return nil
-        }
-        // Codex is the only agent that writes an effort, so a Claude row draws the same
-        // thing either way rather than an empty separator.
-        guard layout.modelStyle == .effort, let effort = snapshot.reasoningEffort?.nonEmpty else {
-            return model
-        }
-        return "\(model) · \(effort)"
-    case .host:
-        return snapshot.hostKind?.displayName
-    case .thread:
-        return threadText(for: snapshot)
-    case .timer, .lamp, .agent, .fault, .counters, .context, .resources, .gap:
-        // Not text: a dot, a picture, a number beside a symbol, or the row's slack.
-        return nil
-    }
+    layout.texts(of: [snapshot]).first?.parts[part.rawValue]
 }
 
 /// Stands where a name would be, and is not one. In brackets because nothing an agent
 /// writes arrives in brackets, so the row needs no second reading.
 let noNameYet = "[still no name]"
-
-/// Ends the stand-in in a row to say its hover card explains it. Why a running session has
-/// no name cannot be guessed: it was reported as a bug by somebody whose prompts were too
-/// short for Claude Code to name a session after.
-///
-/// Text rather than a symbol view, so the width the row measures and cuts already includes
-/// it; last, because a row too narrow for its name is cut in the middle and keeps the end.
-/// The menu shows the stand-in without it: a menu has no card to point at.
-let noNameMark = "ⓘ"
 
 /// The first line of the card when the session has no name to put there.
 ///
@@ -352,15 +215,7 @@ let noNameMark = "ⓘ"
 /// re-checked when Claude Code updates. Codex has no rule anybody here has found, so its line
 /// claims none.
 func noNameText(for snapshot: SessionSnapshot) -> String {
-    if snapshot.discoveredProcess != nil {
-        return "No name yet — found by its process; the name comes with the session's first event"
-    }
-    return switch snapshot.source {
-    case .claude:
-        "No name yet — Claude Code names a session after a prompt of 10 or more characters; /rename names it now"
-    case .codex:
-        "No name yet — Codex has not named this thread"
-    }
+    RowTextCore.session(snapshot)?.noName ?? noNameYet
 }
 
 /// Everything known about a session, as the lines of its hover card.
@@ -386,6 +241,9 @@ func hoverCardText(
     /// process to measure.
     resources: CardResources? = nil
 ) -> String {
+    // One question about the session for every line that needs it: the card is restated
+    // every second while it is open.
+    let words = RowTextCore.session(snapshot)
     let identity = [
         AgentIcon.name(for: snapshot.source),
         // Where the session is read rather than where it runs: a background session on
@@ -394,7 +252,7 @@ func hoverCardText(
         // Whose thread this is belongs with what it is rather than on a line of its own. A
         // person reading the top of the card is asking one question, and "Codex · Desktop ·
         // subagent Darwin · working" answers all of it at once.
-        threadText(for: snapshot),
+        words?.thread,
         // The wording is never overridden — only the colour and the motion are.
         SessionLamp.builtInAppearance(for: snapshot).name,
     ]
@@ -411,10 +269,10 @@ func hoverCardText(
         .compactMap { $0 }
         .joined(separator: " · ")
 
-    let work = activitiesText(for: snapshot)
+    let work = words?.activities ?? ""
     // Below what the turn is waiting on, because it is the opposite fact: that list is work
     // the turn is held up by, this is work it walked away from.
-    let leftRunning = backgroundWorkText(for: snapshot)
+    let leftRunning = words?.backgroundWork ?? ""
 
     let context = snapshot.contextTelemetry.map { telemetry in
         let tokens = "\(compactTokenCount(telemetry.totalInputTokens)) tokens in context"
@@ -425,7 +283,7 @@ func hoverCardText(
     // keep exactly the promise the rows had just stopped keeping. Nor then does it say why
     // there is none — but `Name only` does, since its row draws nothing and this is the one
     // place left to find out.
-    let name = layout.shows(.name) ? snapshot.title?.nonEmpty ?? noNameText(for: snapshot) : nil
+    let name = layout.shows(.name) ? snapshot.title?.nonEmpty ?? words?.noName ?? noNameYet : nil
 
     let focus = focusHint(reach, runsWithoutAWindow: snapshot.hostKind == .background)
     // Below the context, which is also about what the session holds, and above the fault,
@@ -589,14 +447,7 @@ func headlessRunHint(_ ending: AgentEnding?) -> String {
 /// and never becomes a row of its own. Saying "user thread" on every other row would spend a
 /// line on the absence of news.
 func threadText(for snapshot: SessionSnapshot) -> String? {
-    switch snapshot.threadKind {
-    case .none, .user:
-        return nil
-    case .subagent:
-        return snapshot.threadNickname.map { "subagent \($0)" } ?? "subagent"
-    case .review:
-        return "review thread"
-    }
+    RowTextCore.session(snapshot)?.thread
 }
 
 /// Time since the session's last event, in three characters: a number and its unit.
@@ -605,19 +456,7 @@ func threadText(for snapshot: SessionSnapshot) -> String? {
 /// minute, then minutes up to an hour, then hours, then days. A clock that ran backwards —
 /// a correction from a time server, typically — reads as `0s` rather than as a negative age.
 func compactElapsed(_ interval: TimeInterval) -> String {
-    let seconds = max(0, Int(interval.rounded()))
-    if seconds < 60 {
-        return "\(seconds)s"
-    }
-    let minutes = seconds / 60
-    if minutes < 60 {
-        return "\(minutes)m"
-    }
-    let hours = minutes / 60
-    if hours < 24 {
-        return "\(hours)h"
-    }
-    return "\(min(99, hours / 24))d"
+    RowTextCore.elapsed([interval])?.first ?? ""
 }
 
 // No actor: nothing here touches AppKit. It was `@MainActor` only because everything in this

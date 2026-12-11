@@ -414,6 +414,22 @@ enum Query {
     /// The parts of a row that narrow when the widget does.
     #[serde(rename = "rowPartsGivingWay")]
     RowPartsGivingWay,
+    /// What each session's row says under one template.
+    #[serde(rename = "rowTexts")]
+    RowTexts {
+        /// Read one by one, so that a session this core cannot read costs only its own row.
+        sessions: Vec<Value>,
+        template: row_bridge::Template,
+    },
+    /// What the hover card says of one session's work and name.
+    #[serde(rename = "sessionTexts")]
+    SessionTexts { session: Box<SessionRecord> },
+    /// The number beside each counter.
+    #[serde(rename = "counterTexts")]
+    CounterTexts { counts: Vec<row_bridge::Counted> },
+    /// Each row's timer, from the seconds since its session last spoke.
+    #[serde(rename = "elapsedTexts")]
+    ElapsedTexts { seconds: Vec<f64> },
 }
 
 /// The answer to one query, as `{"result": …}`, or `None` when the query cannot be read.
@@ -443,6 +459,10 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::RowLayoutRead { settings } => row_bridge::read(&settings)?,
         Query::RowLayoutValues { template } => row_bridge::values(&template)?,
         Query::RowPartsGivingWay => row_bridge::giving_way(),
+        Query::RowTexts { sessions, template } => row_bridge::texts(sessions, &template)?,
+        Query::SessionTexts { session } => row_bridge::session_texts(*session)?,
+        Query::CounterTexts { counts } => row_bridge::counter_texts(&counts)?,
+        Query::ElapsedTexts { seconds } => row_bridge::elapsed_texts(&seconds),
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }

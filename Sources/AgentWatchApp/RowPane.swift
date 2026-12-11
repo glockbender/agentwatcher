@@ -203,6 +203,11 @@ enum RowPartText {
 
 /// One session that has something for every part, so every part can be seen and placed.
 enum SampleSession {
+    /// Long enough ago that the timer reads its widest, `99d`. Not `Date.distantPast`: the core
+    /// holds a moment in nanoseconds since 1970, from September 1677 to 2262, and does not read a session
+    /// outside that span.
+    private static let longAgo = Date(timeIntervalSinceReferenceDate: 0)
+
     static func make(id: String, phase: SessionPhase) -> SessionSnapshot {
         var sample = SessionSnapshot(
             id: id,
@@ -214,10 +219,10 @@ enum SampleSession {
             mode: .unknown,
             phase: phase,
             activities: [
-                SessionActivity(id: "a", kind: .shell, startedAt: .distantPast),
-                SessionActivity(id: "b", kind: .tool, startedAt: .distantPast),
+                SessionActivity(id: "a", kind: .shell, startedAt: longAgo),
+                SessionActivity(id: "b", kind: .tool, startedAt: longAgo),
             ],
-            lastObservedAt: .distantPast,
+            lastObservedAt: longAgo,
             clientKind: .cli
         )
         sample.modelName = "gpt-5-codex"
