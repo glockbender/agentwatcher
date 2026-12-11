@@ -139,8 +139,12 @@ export component Tray inherits SystemTrayIcon {
     in property <[MenuLine]> sessions;
     // "Show Widget" or "Hide Widget", as the core says for the widget's state.
     in property <string> widget-line;
+    // Whether the app starts at login, as the registry says; flipped by the item itself, then
+    // set again from what the registry says after the change.
+    in-out property <bool> starts-at-login;
     callback quit();
     callback toggle-widget();
+    callback toggle-login();
     callback session-clicked(int);
 
     icon: sphere;
@@ -160,6 +164,12 @@ export component Tray inherits SystemTrayIcon {
         MenuItem {
             title: widget-line;
             activated => { toggle-widget(); }
+        }
+        MenuItem {
+            title: "Start at Login";
+            checkable: true;
+            checked <=> starts-at-login;
+            activated => { toggle-login(); }
         }
         MenuItem {
             title: "Quit Agent Watch";

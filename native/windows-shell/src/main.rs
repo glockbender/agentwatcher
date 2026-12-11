@@ -12,6 +12,7 @@
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
 mod click;
+mod login;
 mod rows;
 mod settings;
 mod sphere;
@@ -231,6 +232,19 @@ fn main() -> Result<(), slint::PlatformError> {
         let _ = slint::quit_event_loop();
     });
     tray.on_toggle_widget(toggle_widget);
+    // Starting at login is the registry's, read when the menu is built and after each change.
+    if let Ok(executable) = std::env::current_exe() {
+        let keys = login::Keys::for_build(DEBUG);
+        tray.set_starts_at_login(login::starts_at_login(keys, &executable));
+        let switched = tray.as_weak();
+        tray.on_toggle_login(move || {
+            let Some(tray) = switched.upgrade() else {
+                return;
+            };
+            let wanted = tray.get_starts_at_login();
+            tray.set_starts_at_login(login::set_starts_at_login(keys, &executable, wanted));
+        });
+    }
     tray.on_session_clicked(click_menu_line);
     tray.show()?;
 

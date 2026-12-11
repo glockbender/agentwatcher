@@ -13,7 +13,10 @@
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows_sys::Win32::System::Registry::{
+    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+};
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -140,6 +143,126 @@ pub fn taskbar_is_dark() -> bool {
         )
     };
     status != ERROR_SUCCESS || light == 0
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// The raw bytes of a value under the current account's `key`, of `kind`.
+fn registry_value(key: &str, name: &str, kind: u32) -> Option<Vec<u8>> {
+    let (key, name) = (wide(key), wide(name));
+    let mut size = 0_u32;
+    // SAFETY: both names end in a zero; a null buffer asks only for the size.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            kind,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &raw mut size,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let mut bytes = vec![0_u8; usize::try_from(size).ok()?];
+    // SAFETY: the buffer is `size` bytes long and `size` says so.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            kind,
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr().cast(),
+            &raw mut size,
+        )
+    };
+    (status == ERROR_SUCCESS).then(|| {
+        bytes.truncate(usize::try_from(size).unwrap_or(0));
+        bytes
+    })
+}
+
+/// A string value under the current account's `key`, or `None` when there is none.
+pub fn registry_string(key: &str, name: &str) -> Option<String> {
+    let bytes = registry_value(key, name, RRF_RT_REG_SZ)?;
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .take_while(|unit| *unit != 0)
+        .collect();
+    String::from_utf16(&units).ok()
+}
+
+/// A binary value under the current account's `key`.
+pub fn registry_bytes(key: &str, name: &str) -> Option<Vec<u8>> {
+    registry_value(key, name, RRF_RT_REG_BINARY)
+}
+
+/// Writes a string value, creating `key` when it is missing. False when Windows refused.
+pub fn registry_set_string(key: &str, name: &str, value: &str) -> bool {
+    let data = wide(value);
+    let bytes: Vec<u8> = data.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+    registry_set(key, name, REG_SZ, &bytes)
+}
+
+/// Writes a binary value, creating `key` when it is missing: what Task Manager writes, so only a
+/// test writes it here.
+#[cfg(test)]
+pub fn registry_set_bytes(key: &str, name: &str, value: &[u8]) -> bool {
+    registry_set(
+        key,
+        name,
+        windows_sys::Win32::System::Registry::REG_BINARY,
+        value,
+    )
+}
+
+fn registry_set(key: &str, name: &str, kind: u32, bytes: &[u8]) -> bool {
+    let (key, name) = (wide(key), wide(name));
+    let Ok(size) = u32::try_from(bytes.len()) else {
+        return false;
+    };
+    // SAFETY: both names end in a zero, and `size` is the length of `bytes`.
+    unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            kind,
+            bytes.as_ptr().cast(),
+            size,
+        ) == ERROR_SUCCESS
+    }
+}
+
+/// Removes a value; a value or key that is not there is no failure.
+pub fn registry_delete(key: &str, name: &str) {
+    let (key, name) = (wide(key), wide(name));
+    // SAFETY: both names end in a zero.
+    unsafe {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
+    }
+}
+
+/// Removes a test's own key and everything under it, and then `Software\AgentWatch` if that is
+/// left empty: a test leaves the account's registry as it found it.
+#[cfg(test)]
+pub fn registry_delete_tree(key: &str) {
+    use windows_sys::Win32::System::Registry::{RegDeleteKeyW, RegDeleteTreeW};
+    let (key, parent) = (wide(key), wide(r"Software\AgentWatch"));
+    // SAFETY: both names end in a zero; `RegDeleteKeyW` removes only a key with no subkeys.
+    unsafe {
+        RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr());
+        RegDeleteKeyW(HKEY_CURRENT_USER, key.as_ptr());
+        RegDeleteKeyW(HKEY_CURRENT_USER, parent.as_ptr());
+    }
 }
 
 /// The right and top edges of the primary screen's work area, in physical pixels.
