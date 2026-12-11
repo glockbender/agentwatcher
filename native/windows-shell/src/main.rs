@@ -13,6 +13,7 @@ compile_error!("agent-watch-windows-shell builds on Windows only");
 
 mod click;
 mod rows;
+mod sphere;
 mod system;
 
 #[allow(
@@ -28,7 +29,10 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::event::normalize_request;
-use agent_watch_core::menu::NO_ACTIVE_SESSIONS;
+use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
+use agent_watch_core::session_reach::{self, SessionClick};
+use agent_watch_core::theme::MenuBarTiming;
+use agent_watch_core::theme_look::IconCell;
 use agent_watch_core::widget_row::RowLayout;
 use agent_watch_core::widget_settings::DEFAULT_CLOSED_SESSION_RETENTION;
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
@@ -38,7 +42,7 @@ use agent_watch_windows::channel::{ListenError, Received, Server, channel_endpoi
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
-use ui::{Row, Tray, Widget};
+use ui::{MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -67,10 +71,16 @@ struct App {
     exits: ExitWatcher,
     /// The sessions of the rows on the screen, in their order: what a click's index names.
     ids: Vec<String>,
+    /// The sessions of the menu's lines, in their order; a closed session has none.
+    menu_ids: Vec<String>,
+    /// Hidden from the icon's menu: the widget stays away, rows or not, until it is shown again,
+    /// as `showsWidget` off on macOS. Not kept between launches until the settings come.
+    hidden: bool,
+    /// The cells the icon was last painted from, so it is painted only when they change.
+    painted: Option<(Vec<IconCell>, bool)>,
 }
 
-/// A click on the row at `index`, as the row stood when it was drawn. No borrow of the app is
-/// held while the window is raised: Windows may send this thread's windows messages meanwhile.
+/// A click on the row at `index`, as the row stood when it was drawn.
 fn click_row(index: i32) {
     let session = APP.with(|app| {
         let app = app.borrow();
@@ -78,19 +88,41 @@ fn click_row(index: i32) {
         let id = app.ids.get(usize::try_from(index).ok()?)?;
         app.engine.snapshot(id).cloned()
     });
-    let Some(session) = session else {
-        return;
-    };
-    let mut clicker = click::Clicker::new(|session_id: &str| {
+    if let Some(session) = session {
+        click_session(|clicker| clicker.click(&session));
+    }
+}
+
+/// A click on the menu's line at `index`, answered from the session as it is now: the core's
+/// `menu_click` says so when it has gone or closed since the menu opened.
+fn click_menu_line(index: i32) {
+    let session = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        let id = app.menu_ids.get(usize::try_from(index).ok()?)?;
+        Some(app.engine.snapshot(id).cloned())
+    });
+    if let Some(session) = session {
+        click_session(|clicker| session_reach::menu_click(session.as_ref(), clicker));
+    }
+}
+
+/// Runs a click through the core with no borrow of the app held while a window is raised:
+/// Windows may send this thread's windows messages meanwhile. The core's question about ending
+/// an agent has no dialog to go to yet, so such an answer does nothing.
+fn click_session(
+    click: impl FnOnce(&mut click::Clicker<fn(&str) -> Option<SessionSnapshot>>) -> SessionClick,
+) {
+    fn mark(session_id: &str) -> Option<SessionSnapshot> {
         APP.with(|app| {
             app.borrow_mut()
                 .as_mut()?
                 .engine
                 .mark_terminal_closed(session_id)
         })
-    });
-    // The core's question about ending an agent has no dialog to go to yet: nothing is done.
-    let _ = clicker.click(&session);
+    }
+    let mut clicker = click::Clicker::new(mark as fn(&str) -> Option<SessionSnapshot>);
+    let _ = click(&mut clicker);
     refresh();
 }
 
@@ -98,10 +130,31 @@ fn click_row(index: i32) {
 fn reveal() {
     APP.with(|app| {
         if let Some(app) = app.borrow_mut().as_mut() {
+            app.hidden = false;
             app.revealed = true;
         }
     });
     refresh();
+}
+
+/// The menu's widget line: hides a widget on the screen, and shows one that is not.
+fn toggle_widget() {
+    let shown = APP.with(|app| {
+        app.borrow()
+            .as_ref()
+            .is_some_and(|app| app.widget.window().is_visible())
+    });
+    if shown {
+        APP.with(|app| {
+            if let Some(app) = app.borrow_mut().as_mut() {
+                app.hidden = true;
+                app.revealed = false;
+            }
+        });
+        refresh();
+    } else {
+        reveal();
+    }
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -166,11 +219,11 @@ fn main() -> Result<(), slint::PlatformError> {
     place_top_right(&widget);
 
     let tray = Tray::new()?;
-    tray.set_sphere(sphere());
     tray.on_quit(|| {
         let _ = slint::quit_event_loop();
     });
-    tray.on_show_widget(reveal);
+    tray.on_toggle_widget(toggle_widget);
+    tray.on_session_clicked(click_menu_line);
     tray.show()?;
 
     APP.with(|app| {
@@ -190,6 +243,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 let _ = slint::invoke_from_event_loop(move || agent_exited(&session_id));
             }),
             ids: Vec::new(),
+            menu_ids: Vec::new(),
+            hidden: false,
+            painted: None,
         });
     });
     refresh();
@@ -300,22 +356,48 @@ fn refresh() {
             .collect();
         app.widget.set_rows(ModelRc::new(VecModel::from(model)));
         app.ids = views.iter().map(|view| view.id.clone()).collect();
+        // The menu lists the sessions where the widget has their rows.
+        let ordered: Vec<SessionSnapshot> = app
+            .ids
+            .iter()
+            .filter_map(|id| app.engine.snapshot(id).cloned())
+            .collect();
+        let lines = rows::menu_lines(&ordered);
+        app.menu_ids = lines.iter().map(|line| line.session_id.clone()).collect();
+        let menu: Vec<MenuLine> = lines
+            .iter()
+            .map(|line| MenuLine {
+                title: line.title.as_str().into(),
+                enabled: line.is_enabled,
+            })
+            .collect();
+        app.tray.set_sessions(ModelRc::new(VecModel::from(menu)));
+        let dark = system::taskbar_is_dark();
+        let cells = rows::icon_cells(&ordered, dark);
+        if app.painted.as_ref() != Some(&(cells.clone(), dark)) {
+            app.tray
+                .set_sphere(sphere(&cells, dark, &MenuBarTiming::default()));
+            app.painted = Some((cells, dark));
+        }
+
+        // The clock runs while a row shows a time, shown or not: it also retires closed rows.
         if views.is_empty() {
             app.clock.stop();
-            if !app.revealed {
-                let _ = app.widget.hide();
-                return;
-            }
+        } else if !app.clock.running() {
+            app.clock
+                .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
+        }
+        let shows = !app.hidden && (!views.is_empty() || app.revealed);
+        app.tray.set_widget_line(widget_line_title(shows).into());
+        if !shows {
+            let _ = app.widget.hide();
+            return;
         }
         if !app.widget.window().is_visible() {
             let _ = app.widget.show();
         }
         if !app.styled {
             app.styled = system::never_activate(app.widget.window());
-        }
-        if !views.is_empty() && !app.clock.running() {
-            app.clock
-                .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
         }
     });
 }
@@ -341,32 +423,18 @@ fn place_top_right(widget: &Widget) {
     ));
 }
 
-/// The icon: a lit sphere, until the core's icon is drawn here (step 5.4).
-fn sphere() -> Image {
-    const SIZE: u32 = 32;
-    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(SIZE, SIZE);
-    let radius = 16.0_f32;
-    for (index, pixel) in (0_u16..).zip(buffer.make_mut_slice().iter_mut()) {
-        let x = f32::from(index % 32) + 0.5 - radius;
-        let y = f32::from(index / 32) + 0.5 - radius;
-        let coverage = (radius - x.hypot(y)).clamp(0.0, 1.0);
-        let light =
-            (1.0 - (x + radius * 0.35).hypot(y + radius * 0.35) / (radius * 1.6)).clamp(0.0, 1.0);
-        let byte = |value: f32| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "clamped to a byte's range first"
-            )]
-            let byte = value.clamp(0.0, 255.0) as u8;
-            byte
-        };
-        *pixel = Rgba8Pixel {
-            r: byte(60.0 + 140.0 * light),
-            g: byte(190.0 + 60.0 * light),
-            b: byte(90.0 + 120.0 * light),
-            a: byte(coverage * 255.0),
-        };
+/// The icon: the core's sphere, painted for the notification area's size at the system's scale.
+fn sphere(cells: &[IconCell], dark: bool, menu_bar: &MenuBarTiming) -> Image {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "sixteen logical pixels at a scale of a few times"
+    )]
+    let size = (16.0 * system::system_scale().max(1.0)).round() as u32;
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size, size);
+    let painted = sphere::paint(cells, size, dark, menu_bar.empty_mark);
+    for (pixel, [r, g, b, a]) in buffer.make_mut_slice().iter_mut().zip(painted) {
+        *pixel = Rgba8Pixel { r, g, b, a };
     }
     Image::from_rgba8(buffer)
 }

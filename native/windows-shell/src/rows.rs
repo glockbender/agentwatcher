@@ -2,9 +2,10 @@
 //! the core's: the order, the name, the time since the last event and the lamp's colour; this
 //! only puts them together for the window, so it can be checked without one.
 
-use agent_watch_core::menu::summary_line;
-use agent_watch_core::session::SessionAttentionCounts;
-use agent_watch_core::theme::{default_lamp_style, srgb_bytes};
+use agent_watch_core::menu::{MenuSessionLine, menu_session_lines, summary_line};
+use agent_watch_core::session::{SessionAttention, SessionAttentionCounts};
+use agent_watch_core::theme::{MenuBarTiming, Theme, default_lamp_style, srgb_bytes};
+use agent_watch_core::theme_look::{self, IconCell, phase_counts};
 use agent_watch_core::widget_row::RowLayout;
 use agent_watch_core::widget_row_parts::accessible_row_name;
 use agent_watch_core::widget_text::{compact_elapsed_between, row_name};
@@ -50,6 +51,24 @@ pub fn rows<'a>(
 pub fn summary<'a>(sessions: impl IntoIterator<Item = &'a SessionSnapshot>) -> String {
     let sessions: Vec<SessionSnapshot> = sessions.into_iter().cloned().collect();
     summary_line(SessionAttentionCounts::of(&sessions))
+}
+
+/// The icon's cells: every counted state, in the built-in theme's colours for a `dark` or light
+/// bar, as macOS draws them before any setting is changed.
+pub fn icon_cells(sessions: &[SessionSnapshot], dark: bool) -> Vec<IconCell> {
+    theme_look::icon_cells(
+        SessionAttentionCounts::of(sessions),
+        &SessionAttention::COUNTED,
+        Theme::standard().look(dark),
+        &phase_counts(sessions),
+        &MenuBarTiming::default(),
+    )
+}
+
+/// The menu's lines for `sessions`, handed in the widget's order so a line sits where its row
+/// does. Nothing here can end an agent yet, so a headless run's line says so and is disabled.
+pub fn menu_lines(sessions: &[SessionSnapshot]) -> Vec<MenuSessionLine> {
+    menu_session_lines(sessions, &SessionAttention::COUNTED, |_| false)
 }
 
 /// The default lamp of the session's phase; the theme comes with the settings.

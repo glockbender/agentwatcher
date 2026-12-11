@@ -12,7 +12,8 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -115,6 +116,30 @@ pub fn raise_window(window: isize, process_id: u32) -> bool {
         }
         SetForegroundWindow(hwnd) != 0
     }
+}
+
+/// Whether the taskbar is dark: `SystemUsesLightTheme` under the account's personalization is
+/// zero, or missing, as it is on a system that never offered the choice.
+pub fn taskbar_is_dark() -> bool {
+    let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
+        .encode_utf16()
+        .collect();
+    let value: Vec<u16> = "SystemUsesLightTheme\0".encode_utf16().collect();
+    let mut light = 0_u32;
+    let mut size = u32::try_from(std::mem::size_of::<u32>()).unwrap_or(4);
+    // SAFETY: both names end in a zero, and the buffer is one `u32` whose size is passed.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut light).cast(),
+            &raw mut size,
+        )
+    };
+    status != ERROR_SUCCESS || light == 0
 }
 
 /// The right and top edges of the primary screen's work area, in physical pixels.

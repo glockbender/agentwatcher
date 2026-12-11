@@ -121,11 +121,22 @@ export component Widget inherits Window {
     }
 }
 
+// One session's line in the icon's menu, as the core words it.
+export struct MenuLine {
+    title: string,
+    enabled: bool,
+}
+
 export component Tray inherits SystemTrayIcon {
     in property <image> sphere;
     in property <string> summary;
+    // The sessions, in the widget's order.
+    in property <[MenuLine]> sessions;
+    // "Show Widget" or "Hide Widget", as the core says for the widget's state.
+    in property <string> widget-line;
     callback quit();
-    callback show-widget();
+    callback toggle-widget();
+    callback session-clicked(int);
 
     icon: sphere;
     tooltip: "Agent Watch — " + summary;
@@ -135,10 +146,15 @@ export component Tray inherits SystemTrayIcon {
             title: summary;
             enabled: false;
         }
+        for line[i] in sessions: MenuItem {
+            title: line.title;
+            enabled: line.enabled;
+            activated => { session-clicked(i); }
+        }
         MenuSeparator { }
         MenuItem {
-            title: "Show Widget";
-            activated => { show-widget(); }
+            title: widget-line;
+            activated => { toggle-widget(); }
         }
         MenuItem {
             title: "Quit Agent Watch";
