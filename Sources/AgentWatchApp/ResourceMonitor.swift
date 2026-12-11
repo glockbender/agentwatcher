@@ -55,18 +55,17 @@ final class ResourceSettings: PreferenceDefaults {
 
 /// Samples what the agents cost, every five seconds while it is on and a row is open.
 ///
-/// A pass runs off the main thread: the first one reads the environment of every process of
-/// the person's that lost its parent, and that is tens of milliseconds. The sampler is a value
-/// handed to the pass and back, so one pass runs at a time and nothing is shared between
-/// threads. The report is kept here and never written into a row: a figure that changes every
-/// five seconds would make every row look changed, and the widget redraws a row only when it
-/// changed.
+/// When to sample, which pass to take in and what to log is the Rust core's schedule
+/// (`ResourceMonitorSchedule`); this class keeps what the schedule asks it to: the timer, the
+/// sampler and the thread a pass runs on. A pass runs off the main thread: the first one reads
+/// the environment of every process of the person's that lost its parent, and that is tens of
+/// milliseconds. The sampler is a value handed to the pass and back, so one pass runs at a time
+/// and nothing is shared between threads. The report is kept here and never written into a row:
+/// a figure that changes every five seconds would make every row look changed, and the widget
+/// redraws a row only when it changed.
 @MainActor
 final class ResourceMonitor {
     static let defaultInterval: TimeInterval = 5
-    /// How often a report goes into the debug log. The log keeps a few hundred lines, and a line
-    /// per pass would push the events out of it within the hour.
-    static let logInterval: TimeInterval = 60
 
     private(set) var report: ResourceReport?
     var onReport: ((ResourceReport) -> Void)?
@@ -74,16 +73,17 @@ final class ResourceMonitor {
     var onCleared: (() -> Void)?
     var onLog: ((String) -> Void)?
 
+    /// Whether a timer is kept: the one cost the monitor has while nothing is shown.
+    private(set) var isSampling = false
+    /// Whether a pass is running off the main thread now.
+    private(set) var isPassUnderWay = false
+
     private var isEnabled: Bool
     private var sessions: [SessionSnapshot] = []
     /// `nil` while a pass holds it.
     private var sampler: ProcessResourceSampler? = ProcessResourceSampler()
     private var timer: Timer?
-    private var lastLoggedAt: Date?
-    /// Moved on whenever the timer stops — watching switched off, the last row closed — so a
-    /// pass that was under way then is not taken in: its load would span the time nobody
-    /// watched, and its rows are not the ones open now.
-    private var generation = 0
+    private let schedule: ResourceMonitorSchedule
     private let now: () -> Date
     private let interval: TimeInterval
 
@@ -91,74 +91,94 @@ final class ResourceMonitor {
         self.isEnabled = isEnabled
         self.interval = interval
         self.now = now
-    }
-
-    /// Whether a timer is kept: the one cost the monitor has while nothing is shown.
-    var isSampling: Bool {
-        timer != nil
+        schedule = ResourceMonitorSchedule(isEnabled: isEnabled, interval: interval)
     }
 
     /// Whether there is anything to sample: the monitor is on and a row is still open. A Codex
     /// thread in ChatGPT.app counts without a process of its own — its commands are found under
     /// the application's shared host.
-    static func shouldSample(isEnabled: Bool, sessions: some Collection<SessionSnapshot>) -> Bool {
-        isEnabled && sessions.contains { $0.phase != .sessionClosed }
+    static func shouldSample(isEnabled: Bool, sessions: [SessionSnapshot]) -> Bool {
+        ResourceMonitorSchedule.shouldSample(isEnabled: isEnabled, sessions: sessions)
     }
 
     func setEnabled(_ enabled: Bool) {
         isEnabled = enabled
-        if !enabled {
-            report = nil
-            lastLoggedAt = nil
+        let moment = now()
+        if enabled {
+            // The rows are not handed over while the monitor is off; the schedule hears them
+            // before it hears that it is on, and takes nothing from them until then.
+            apply(schedule.sessionsChanged(sessions, now: moment), at: moment)
         }
-        updateTimer()
+        apply(schedule.setEnabled(enabled, now: moment), at: moment)
     }
 
+    /// Every change of every row comes here. While the monitor is off — as it is until a person
+    /// turns it on — the rows are only kept, and nothing crosses to the core.
     func sessionsChanged(_ sessions: [SessionSnapshot]) {
         self.sessions = sessions
-        updateTimer()
+        guard isEnabled else {
+            return
+        }
+        let moment = now()
+        apply(schedule.sessionsChanged(sessions, now: moment), at: moment)
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
-        generation += 1
-    }
-
-    /// Whether a pass is running off the main thread now.
-    var isPassUnderWay: Bool {
-        sampler == nil
+        apply(schedule.stop(), at: now())
     }
 
     /// A pass now rather than at the next tick: the menu opening wants a figure that is no
     /// older than the opening. Nothing happens while a pass runs; its report is that fresh.
     func sampleSoon() {
-        guard timer != nil else {
-            return
-        }
-        sampleNow()
+        let moment = now()
+        apply(schedule.sampleSoon(now: moment), at: moment)
     }
 
-    private func updateTimer() {
-        guard Self.shouldSample(isEnabled: isEnabled, sessions: sessions) else {
-            let wasReading = timer != nil || report != nil
-            stop()
-            // With nothing open there is no next reading, and a report kept now would be shown
-            // as the current one for as long as no row opens; a row that closed before its first
-            // reading leaves the Resources page promising one. Switching off refreshes those
-            // places itself.
+    private func tick() {
+        let moment = now()
+        apply(schedule.tick(now: moment), at: moment)
+    }
+
+    /// Does what the schedule asked, in order, once the copies of its state are current: a
+    /// callback may call back in.
+    private func apply(_ answer: ResourceMonitorSchedule.Answer?, at moment: Date, reported: ResourceReport? = nil) {
+        guard let answer else {
+            return
+        }
+        isSampling = answer.isSampling
+        isPassUnderWay = answer.isPassUnderWay
+        if !answer.hasReport {
             report = nil
-            if isEnabled, wasReading {
+        } else if answer.steps.contains(.report) {
+            // A pass that brought no report leaves the one kept before, or an empty one.
+            report = reported ?? report ?? ResourceReport(sampledAt: moment)
+        }
+        for step in answer.steps {
+            switch step {
+            case .startTimer:
+                startTimer()
+            case .stopTimer:
+                timer?.invalidate()
+                timer = nil
+            case .pass(let generation, let roots, let openSessionIDs):
+                run(generation: generation, roots: roots, openSessionIDs: openSessionIDs, at: moment)
+            case .report:
+                if let report {
+                    onReport?(report)
+                }
+            case .cleared:
                 onCleared?()
+            case .log(let line):
+                onLog?(line)
             }
-            return
         }
-        guard timer == nil else {
-            return
-        }
+    }
+
+    private func startTimer() {
+        timer?.invalidate()
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.sampleNow()
+                self?.tick()
             }
         }
         // Lets macOS fold this wake-up into others.
@@ -167,34 +187,21 @@ final class ResourceMonitor {
         // in a mode of its own, and a timer of the default mode waits until it closes.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        sampleNow()
     }
 
-    /// The shortest stretch a load is counted over. An opening menu asks for a pass at any point
-    /// of the timer's cycle, and a load over a few milliseconds is noise: the same steady agent
-    /// read 0% on one opening and 400% on the next. A report younger than this is fresh enough.
-    private var minimumInterval: TimeInterval {
-        interval / 5
-    }
-
-    private func sampleNow() {
-        guard Self.shouldSample(isEnabled: isEnabled, sessions: sessions), let sampler else {
+    private func run(generation: UInt64, roots: Set<Int32>, openSessionIDs: [String], at moment: Date) {
+        guard let sampler else {
+            // The schedule runs one pass at a time, so this is a pass it lost count of. Ending it
+            // at once keeps the next ones coming.
+            assertionFailure("The schedule asked for a pass while one was out")
+            apply(
+                schedule.finish(nil, at: moment, generation: generation, milliseconds: 0, now: now()), at: now())
             return
         }
-        let moment = now()
-        // A clock set back gives the last report a negative age. It is not fresh, and waiting
-        // for the clock to catch up would freeze the figures.
-        if let report {
-            let age = moment.timeIntervalSince(report.sampledAt)
-            if age >= 0, age < minimumInterval {
-                return
-            }
-        }
         self.sampler = nil
-        let open = sessions.filter { $0.phase != .sessionClosed }
-        let roots = ResourceAttribution.rootProcessIDs(of: open)
+        let byID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let open = openSessionIDs.compactMap { byID[$0] }
         let previous = report
-        let generation = generation
         Task.detached(priority: .utility) { [sampler] in
             var sampler = sampler
             let started = DispatchTime.now().uptimeNanoseconds
@@ -202,56 +209,33 @@ final class ResourceMonitor {
             let report = ResourceAttribution.report(table: table, sessions: open, previous: previous)
             let milliseconds = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
             await MainActor.run { [weak self, sampler] in
-                self?.finish(report, sampler: sampler, milliseconds: milliseconds, generation: generation)
+                self?.finish(report, sampler: sampler, at: moment, generation: generation, milliseconds: milliseconds)
             }
         }
     }
 
     private func finish(
-        _ report: ResourceReport, sampler: ProcessResourceSampler, milliseconds: Double, generation: Int
+        _ report: ResourceReport, sampler: ProcessResourceSampler, at moment: Date, generation: UInt64,
+        milliseconds: Double
     ) {
         self.sampler = sampler
-        // A pass that outlived the last open row is not taken in either: it would bring back the
-        // report that closing the row dropped.
-        guard isEnabled, generation == self.generation, isSampling else {
-            // The timer started again while it ran — a row opened, watching came back on — and
-            // its first pass found the sampler taken. Without this one it waits for the tick.
-            if isSampling {
-                sampleNow()
-            }
+        let finishedAt = now()
+        // Only a finish ends the core's pass. One that fails with the report is tried once
+        // more without it, so the next passes still come.
+        guard
+            let answer = schedule.finish(
+                report, at: moment, generation: generation, milliseconds: milliseconds, now: finishedAt)
+        else {
+            apply(
+                schedule.finish(nil, at: moment, generation: generation, milliseconds: milliseconds, now: finishedAt),
+                at: finishedAt)
             return
         }
-        self.report = report
-        onReport?(report)
-        if lastLoggedAt.map({ report.sampledAt.timeIntervalSince($0) >= Self.logInterval }) ?? true {
-            lastLoggedAt = report.sampledAt
-            onLog?(Self.summary(of: report, milliseconds: milliseconds))
-        }
+        apply(answer, at: finishedAt, reported: report)
     }
 
     /// One line for the debug log. Figures only: no path, no name of a project.
     static func summary(of report: ResourceReport, milliseconds: Double) -> String {
-        let sessionTotal = report.sessions.values.reduce(into: ResourceUsage.zero) { $0.add($1.total) }
-        let hostTotal = report.hosts.reduce(into: ResourceUsage.zero) { $0.add($1.total) }
-        let loads = report.sessions.values.compactMap(\.cpuLoad) + report.hosts.compactMap(\.cpuLoad)
-        var parts = [
-            "Resources · \(report.sessions.count) sessions \(ResourceFormat.memory(sessionTotal.footprint))",
-            "shared hosts \(ResourceFormat.memory(hostTotal.footprint))",
-            "helpers \(ResourceFormat.memory(report.totals.helpers.footprint))",
-            "commands \(ResourceFormat.memory(report.totals.commands.footprint))",
-            "unattributed \(ResourceFormat.memory(report.totals.unattributed.footprint))",
-        ]
-        if !loads.isEmpty {
-            parts.append(String(format: "%.2f cores", loads.reduce(0, +)))
-        }
-        if let own = report.agentWatch {
-            parts.append("Agent Watch \(ResourceFormat.memory(own.footprint))")
-        }
-        if let machine = report.machine, machine.swapTotal > 0 {
-            parts.append(
-                "swap \(ResourceFormat.memory(machine.swapUsed)) of \(ResourceFormat.memory(machine.swapTotal))")
-        }
-        parts.append(String(format: "pass %.1f ms", milliseconds))
-        return parts.joined(separator: " · ")
+        ResourceMonitorSchedule.summary(of: report, milliseconds: milliseconds)
     }
 }

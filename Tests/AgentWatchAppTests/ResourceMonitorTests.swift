@@ -235,8 +235,8 @@ final class ResourceMonitorTests: XCTestCase {
 
         var logged: [Int] = []
         for moment in [
-            now.addingTimeInterval(ResourceMonitor.logInterval - 0.001), now.addingTimeInterval(-5),
-            now.addingTimeInterval(ResourceMonitor.logInterval),
+            now.addingTimeInterval(60 - 0.001), now.addingTimeInterval(-5),
+            now.addingTimeInterval(60),
         ] {
             clock = moment
             let before = lines
@@ -244,7 +244,6 @@ final class ResourceMonitorTests: XCTestCase {
             logged.append(lines - before)
         }
         XCTAssertEqual(logged, [0, 0, 1])
-        XCTAssertEqual(ResourceMonitor.logInterval, 60)
 
         clock = now.addingTimeInterval(71)
         monitor.setEnabled(false)

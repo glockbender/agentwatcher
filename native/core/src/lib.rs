@@ -130,6 +130,7 @@ pub mod json;
 pub mod memory_files;
 pub mod menu;
 pub mod menu_icon;
+mod monitor_bridge;
 pub mod ordering;
 pub mod presence;
 pub mod process;

@@ -32,9 +32,11 @@ use crate::memory_files::{
     Dialog, DiscoveredProcess, Fault, Kind, Mode, RequestKind, SessionRecord, ThreadKind,
     file_seconds, moment_at,
 };
+use crate::monitor_bridge;
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
 use crate::resource_bridge;
+use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
 use crate::session::{ActivityKind, SessionSnapshot};
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
@@ -42,11 +44,23 @@ use crate::transcript_reader::{self, TranscriptReadError};
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
 
-/// An engine, the order of the lists it is shown in, and the commands that drive them.
-#[derive(Debug, Clone, Default)]
+/// An engine, the order of the lists it is shown in, the resource monitor's schedule, and the
+/// commands that drive them.
+#[derive(Debug, Clone)]
 pub struct EngineBridge {
     engine: SessionStateEngine,
     ordering: SessionOrdering,
+    monitor: ResourceMonitor,
+}
+
+impl Default for EngineBridge {
+    fn default() -> Self {
+        Self {
+            engine: SessionStateEngine::default(),
+            ordering: SessionOrdering::default(),
+            monitor: ResourceMonitor::new(false, DEFAULT_INTERVAL),
+        }
+    }
 }
 
 impl EngineBridge {
@@ -60,7 +74,8 @@ impl EngineBridge {
         let command: Command = serde_json::from_slice(command).ok()?;
         let mut engine = self.engine.clone();
         let mut ordering = self.ordering.clone();
-        let result = command.run(&mut engine, &mut ordering)?;
+        let mut monitor = self.monitor.clone();
+        let result = command.run(&mut engine, &mut ordering, &mut monitor)?;
         let mut answer = rows_changed(&self.engine, &engine)?;
         answer.insert("result".to_owned(), result);
         if let Some(limits) = usage_limits_changed(&self.engine, &engine).ok()? {
@@ -69,6 +84,7 @@ impl EngineBridge {
         let bytes = serde_json::to_vec(&Value::Object(answer)).ok()?;
         self.engine = engine;
         self.ordering = ordering;
+        self.monitor = monitor;
         Some(bytes)
     }
 
@@ -202,6 +218,10 @@ enum Command {
     /// the list given. Only the ordering's memory changes.
     #[serde(rename = "order")]
     Order(Order),
+    /// One method of the resource monitor's schedule (`monitor_bridge`); only the schedule
+    /// changes.
+    #[serde(rename = "monitor")]
+    Monitor(monitor_bridge::Call),
 }
 
 /// The arguments of `order`.
@@ -235,7 +255,12 @@ impl Order {
 impl Command {
     /// The method's result as Swift reads it, or `None` when an argument is not a value the
     /// engine can take.
-    fn run(self, engine: &mut SessionStateEngine, ordering: &mut SessionOrdering) -> Option<Value> {
+    fn run(
+        self,
+        engine: &mut SessionStateEngine,
+        ordering: &mut SessionOrdering,
+        monitor: &mut ResourceMonitor,
+    ) -> Option<Value> {
         let row =
             |row: Option<SessionSnapshot>| row.as_ref().map_or(Some(Value::Null), snapshot_value);
         let rows = |rows: Vec<SessionSnapshot>| {
@@ -334,6 +359,7 @@ impl Command {
                 }))
             }
             Self::Order(order) => order.run(ordering),
+            Self::Monitor(call) => call.run(monitor),
         }
     }
 }
@@ -361,6 +387,17 @@ enum Query {
     /// What the sampled processes cost each session (`resource_bridge`).
     #[serde(rename = "resourceReport")]
     ResourceReport(Box<resource_bridge::Question>),
+    /// Whether a resource monitor in this state keeps a timer.
+    #[serde(rename = "shouldSample")]
+    ShouldSample {
+        #[serde(rename = "isEnabled")]
+        is_enabled: bool,
+        sessions: Vec<SessionRecord>,
+    },
+    /// The debug log's line about a report, given as the text `resourceReport` answered as
+    /// `previous`.
+    #[serde(rename = "resourceSummary")]
+    ResourceSummary { report: String, milliseconds: f64 },
 }
 
 /// The answer to one query, as `{"result": …}`, or `None` when the query cannot be read.
@@ -378,6 +415,14 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             )?)
         }
         Query::ResourceReport(question) => question.answer()?,
+        Query::ShouldSample {
+            is_enabled,
+            sessions,
+        } => monitor_bridge::sampling(is_enabled, sessions)?,
+        Query::ResourceSummary {
+            report,
+            milliseconds,
+        } => monitor_bridge::summary_line(&report, milliseconds)?,
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
