@@ -488,6 +488,7 @@
 | 27.2 | Времени запуска процесса другой учётной записи половина macOS не знает там, где Swift его знает: полная запись о нём не отвечает. | [rust-core-sender.md](rust-core-sender.md) |
 | 27.2 | На macOS номер процесса, который уже завершился и прибран, тоже даёт выход: источник `DispatchSource` на него срабатывает за несколько секунд, так что сессия закрывается на обеих системах. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
 | 27.2 | Учебный каталог занял 152 КБ, Xcode 16.4. | [trusted-program-launch.md, «Воспроизводимая проверка»](trusted-program-launch.md#воспроизводимая-проверка) |
+| 27.2 | В настоящих оболочках `cd x &` и `cd x \| cat` папку не меняют, а `echo x \| cd x` меняет её в zsh и не меняет в bash: последнее звено конвейера zsh выполняет в самой оболочке. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | В настоящих оболочках голый `cd` и `builtin cd` меняют папку, `env cd` и `/usr/bin/cd` — нет, а `command cd` меняет её в bash и не меняет в zsh, поэтому отказ на него верен. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | Полная запись `PROC_PIDTBSDINFO` о процессе другой учётной записи не отвечает: о `launchd` её нет, а родителя и имя дала короткая запись. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
