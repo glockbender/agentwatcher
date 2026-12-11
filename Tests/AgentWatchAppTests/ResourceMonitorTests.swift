@@ -220,6 +220,266 @@ final class ResourceMonitorTests: XCTestCase {
         XCTAssertFalse(line.contains("secret-project"))
     }
 
+    // The core's cases that had no Swift pair (`native/core/tests/resource_monitor.rs`, after
+    // «Only on this side»). A tick is the timer calling what `sampleSoon` calls once it runs.
+
+    /// The log takes a report a minute after the last one it took, counted by when each was
+    /// sampled; a clock set back writes nothing until it has caught up, and turning the monitor off
+    /// starts the count again.
+    func testTheLogTakesAReportAMinuteAfterTheLast() async {
+        var clock = now
+        let monitor = ResourceMonitor(isEnabled: true, now: { clock })
+        var lines = 0
+        monitor.onLog = { _ in lines += 1 }
+        await report(from: monitor) { monitor.sessionsChanged([row("a", processID: getpid())]) }
+
+        var logged: [Int] = []
+        for moment in [
+            now.addingTimeInterval(ResourceMonitor.logInterval - 0.001), now.addingTimeInterval(-5),
+            now.addingTimeInterval(ResourceMonitor.logInterval),
+        ] {
+            clock = moment
+            let before = lines
+            await report(from: monitor) { monitor.sampleSoon() }
+            logged.append(lines - before)
+        }
+        XCTAssertEqual(logged, [0, 0, 1])
+        XCTAssertEqual(ResourceMonitor.logInterval, 60)
+
+        clock = now.addingTimeInterval(71)
+        monitor.setEnabled(false)
+        let before = lines
+        await report(from: monitor) { monitor.setEnabled(true) }
+        monitor.stop()
+        XCTAssertEqual(lines - before, 1)
+    }
+
+    /// A report younger than a fifth of the interval is fresh; one exactly that old is not.
+    func testAReportIsFreshForAFifthOfTheInterval() async {
+        var clock = now
+        let monitor = ResourceMonitor(isEnabled: true, now: { clock })
+        await report(from: monitor) { monitor.sessionsChanged([row("a", processID: getpid())]) }
+        XCTAssertEqual(ResourceMonitor.defaultInterval, 5)
+
+        clock = now.addingTimeInterval(0.999)
+        monitor.sampleSoon()
+        XCTAssertFalse(monitor.isPassUnderWay)
+
+        clock = now.addingTimeInterval(1)
+        await report(from: monitor) {
+            monitor.sampleSoon()
+            XCTAssertTrue(monitor.isPassUnderWay)
+        }
+        monitor.stop()
+    }
+
+    /// One pass at a time: asking while one is out starts no second one, and nothing is asked
+    /// once the timer is stopped.
+    func testOnePassRunsAtATime() async throws {
+        var clock = now
+        let monitor = ResourceMonitor(isEnabled: true, now: { clock })
+        var reports = 0
+        await report(from: monitor) {
+            monitor.sessionsChanged([row("a", processID: getpid())])
+            clock = now.addingTimeInterval(10)
+            monitor.sampleSoon()
+        }
+        monitor.onReport = { _ in reports += 1 }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(reports, 0, "the pass asked for while one was out never started")
+
+        monitor.stop()
+        XCTAssertFalse(monitor.isSampling)
+        clock = now.addingTimeInterval(20)
+        monitor.sampleSoon()
+        XCTAssertFalse(monitor.isPassUnderWay)
+    }
+
+    /// A pass that comes back after the monitor was stopped, or turned off, is not taken in, and
+    /// asks for no other pass.
+    func testAPassBackAfterAStopIsDropped() async throws {
+        for turnOff in [false, true] {
+            let monitor = ResourceMonitor(isEnabled: true)
+            var reports = 0
+            monitor.onReport = { _ in reports += 1 }
+            monitor.sessionsChanged([row("a", processID: getpid())])
+            XCTAssertTrue(monitor.isPassUnderWay)
+
+            if turnOff {
+                monitor.setEnabled(false)
+            } else {
+                monitor.stop()
+            }
+            try await waitUntilThePassIsBack(monitor)
+
+            XCTAssertEqual(reports, 0)
+            XCTAssertNil(monitor.report)
+            XCTAssertFalse(monitor.isPassUnderWay, "no other pass was asked for")
+        }
+    }
+
+    /// Turned off, the monitor says nothing about clearing: switching off refreshes those places
+    /// itself. Rows changing while the timer runs start nothing new.
+    func testOnlyAMonitorThatIsOnTellsOfClearing() async {
+        let monitor = ResourceMonitor(isEnabled: true)
+        var cleared = 0
+        monitor.onCleared = { cleared += 1 }
+        await report(from: monitor) { monitor.sessionsChanged([row("a", processID: getpid())]) }
+        monitor.setEnabled(false)
+        XCTAssertFalse(monitor.isSampling)
+        monitor.sessionsChanged([row("a", processID: getpid(), phase: .sessionClosed)])
+        XCTAssertEqual(cleared, 0)
+
+        let running = ResourceMonitor(isEnabled: true)
+        await report(from: running) { running.sessionsChanged([row("a", processID: getpid())]) }
+        running.sessionsChanged([row("a", processID: getpid()), row("b", processID: getpid() + 1)])
+        XCTAssertFalse(running.isPassUnderWay)
+        running.stop()
+
+        let onClosedRows = ResourceMonitor(isEnabled: true)
+        var clearedOnClosedRows = 0
+        onClosedRows.onCleared = { clearedOnClosedRows += 1 }
+        onClosedRows.sessionsChanged([row("a", processID: getpid(), phase: .sessionClosed)])
+        XCTAssertEqual(clearedOnClosedRows, 0, "nothing was being read, so nothing is cleared")
+    }
+
+    /// A pass reads every open row's process tree, a viewer's included, and counts for the open
+    /// rows alone, over the report before it.
+    func testAPassReadsTheOpenRowsOverTheReportBefore() async {
+        var clock = now
+        let monitor = ResourceMonitor(isEnabled: true, now: { clock })
+        var viewer = row("b")
+        viewer.viewerProcessID = getppid()
+        let rows = [row("a", processID: getpid()), viewer, row("c", processID: getpid(), phase: .sessionClosed)]
+        await report(from: monitor) { monitor.sessionsChanged(rows) }
+
+        clock = now.addingTimeInterval(10)
+        let second = await report(from: monitor) { monitor.sampleSoon() }
+        monitor.stop()
+
+        XCTAssertEqual(second.map { Set($0.sessions.keys) }, ["claude:a", "claude:b"])
+        XCTAssertGreaterThan(second?.sessions["claude:b"]?.total.processCount ?? 0, 0)
+        XCTAssertNotNil(second?.sessions["claude:a"]?.cpuLoad, "the load is counted from the report before")
+    }
+
+    /// The log line adds the cores the rows and the hosts used, to two places, and leaves out what
+    /// it does not know: no load, no swap, no figure for Agent Watch itself.
+    func testTheLogLineSaysCoresAndLeavesOutWhatItLacks() {
+        let first = ResourceAttribution.report(
+            table: ProcessTable(sampledAt: now, processes: [process(100, "claude", megabytes: 200, cpu: 1)]),
+            sessions: [row("a", processID: 100)], previous: nil)
+        let second = ResourceAttribution.report(
+            table: ProcessTable(
+                sampledAt: now.addingTimeInterval(2), processes: [process(100, "claude", megabytes: 200, cpu: 4)]),
+            sessions: [row("a", processID: 100)], previous: first)
+
+        XCTAssertEqual(
+            ResourceMonitor.summary(of: first, milliseconds: 0.04),
+            "Resources · 1 sessions 200 MB · shared hosts 0 MB · helpers 0 MB · commands 0 MB"
+                + " · unattributed 0 MB · pass 0.0 ms")
+        XCTAssertEqual(
+            ResourceMonitor.summary(of: second, milliseconds: 12),
+            "Resources · 1 sessions 200 MB · shared hosts 0 MB · helpers 0 MB · commands 0 MB"
+                + " · unattributed 0 MB · 1.50 cores · pass 12.0 ms")
+        let noSwap = ProcessTable(
+            sampledAt: now, processes: [],
+            machine: MachineMemory(physical: 48 << 30, swapUsed: 0, swapTotal: 0, pressure: nil))
+        XCTAssertFalse(
+            ResourceMonitor.summary(
+                of: ResourceAttribution.report(table: noSwap, sessions: [], previous: nil), milliseconds: 1
+            ).contains("swap"))
+    }
+
+    /// A report kept after the timer was stopped from outside is still a reading on screen: the
+    /// last row closing then clears it too.
+    func testAReportKeptPastAStopIsClearedWithTheLastRow() async {
+        let monitor = ResourceMonitor(isEnabled: true)
+        var cleared = 0
+        monitor.onCleared = { cleared += 1 }
+        await report(from: monitor) { monitor.sessionsChanged([row("a", processID: getpid())]) }
+        monitor.stop()
+
+        monitor.sessionsChanged([row("a", processID: getpid(), phase: .sessionClosed)])
+
+        XCTAssertEqual(cleared, 1)
+        XCTAssertNil(monitor.report)
+    }
+
+    /// A tick that comes late — after the monitor was turned off, or after the last row closed —
+    /// asks for no pass.
+    func testALateTickAsksForNothing() async {
+        var clock = now
+        let off = ResourceMonitor(isEnabled: true, now: { clock })
+        await report(from: off) { off.sessionsChanged([row("a", processID: getpid())]) }
+        off.setEnabled(false)
+        clock = now.addingTimeInterval(10)
+        off.sampleSoon()
+        XCTAssertFalse(off.isPassUnderWay)
+
+        let nothingOpen = ResourceMonitor(isEnabled: true, now: { clock })
+        clock = now
+        await report(from: nothingOpen) { nothingOpen.sessionsChanged([row("a", processID: getpid())]) }
+        nothingOpen.sessionsChanged([row("a", processID: getpid(), phase: .sessionClosed)])
+        clock = now.addingTimeInterval(10)
+        nothingOpen.sampleSoon()
+        XCTAssertFalse(nothingOpen.isPassUnderWay)
+    }
+
+    /// The cores in the log are the rows' and the shared hosts' together, and what no live row
+    /// answers to is counted on its own.
+    func testTheLogLineAddsTheHostsCoresAndCountsTheUnattributed() {
+        func table(at moment: Date, cpu: TimeInterval) -> ProcessTable {
+            ProcessTable(
+                sampledAt: moment,
+                processes: [
+                    process(100, "claude", megabytes: 200, cpu: cpu),
+                    process(500, "codex", megabytes: 1000, cpu: cpu * 2),
+                    process(900, "node", megabytes: 50, cpu: 0),
+                ],
+                hosts: [SharedAgentHost(processID: 500, source: .codex)])
+        }
+        let first = ResourceAttribution.report(
+            table: table(at: now, cpu: 1), sessions: [row("a", processID: 100)], previous: nil)
+        let second = ResourceAttribution.report(
+            table: table(at: now.addingTimeInterval(2), cpu: 2), sessions: [row("a", processID: 100)],
+            previous: first)
+
+        let line = ResourceMonitor.summary(of: second, milliseconds: 1)
+
+        XCTAssertTrue(line.contains(" · 1.50 cores · "), line)
+        XCTAssertTrue(line.contains(" · unattributed 50 MB · "), line)
+    }
+
+    /// Runs `start` and waits for the report it brings. The monitor's own `onReport` still hears it.
+    @discardableResult
+    private func report(from monitor: ResourceMonitor, _ start: () -> Void) async -> ResourceReport? {
+        let reported = expectation(description: "a report")
+        reported.assertForOverFulfill = false
+        let earlier = monitor.onReport
+        var received: ResourceReport?
+        monitor.onReport = { report in
+            earlier?(report)
+            received = received ?? report
+            reported.fulfill()
+        }
+        start()
+        await fulfillment(of: [reported], timeout: 10)
+        monitor.onReport = earlier
+        return received
+    }
+
+    /// A pass that is not taken in says nothing when it comes back, so this watches for it.
+    private func waitUntilThePassIsBack(_ monitor: ResourceMonitor) async throws {
+        let deadline = Date().addingTimeInterval(10)
+        while monitor.isPassUnderWay, Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    private func process(_ processID: Int32, _ name: String, megabytes: UInt64, cpu: TimeInterval) -> SampledProcess {
+        SampledProcess(processID: processID, parentProcessID: 1, name: name, footprint: megabytes << 20, cpuTime: cpu)
+    }
+
     private func row(
         _ label: String,
         source: AgentSource = .claude,
