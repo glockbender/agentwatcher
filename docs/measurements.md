@@ -483,7 +483,6 @@
 | 27.2 | Времени запуска процесса другой учётной записи половина macOS не знает там, где Swift его знает: полная запись о нём не отвечает. | [rust-core-sender.md](rust-core-sender.md) |
 | 27.2 | На macOS номер процесса, который уже завершился и прибран, тоже даёт выход: источник `DispatchSource` на него срабатывает за несколько секунд, так что сессия закрывается на обеих системах. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
 | 27.2 | Учебный каталог занял 152 КБ, Xcode 16.4. | [trusted-program-launch.md, «Воспроизводимая проверка»](trusted-program-launch.md#воспроизводимая-проверка) |
-| 27.2 | - Дыры, которые есть и в `main`, для решения владельца: `env cd x; git push`, `/usr/bin/cd x; git push`, `docker run --name sh …` строчными, `env '-Sgit …'`; `command cd` в zsh папку не меняет, а обработчик считает, что меняет. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | Полная запись `PROC_PIDTBSDINFO` о процессе другой учётной записи не отвечает: о `launchd` её нет, а родителя и имя дала короткая запись. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
 | 27.2 | Measured on macOS 27.2: one scan in 25 on a busy machine, more while tests start and stop processes. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
@@ -514,6 +513,7 @@
 | 27.2 | The Swift app's answers, measured on macOS 27.2 by the Mac session: four files its stores wrote, and how its decoder reads unusual input (`readings.jsonl`). | `native/core/tests/memory_files.rs` |
 | 27.2 | What a Git command leaves behind — above all the branch a `checkout` switched to — is remembered only then, and only when the commands that started it were read exactly as well (`shell::Command::exact`): `Git.exe checkout` and `EVAL git… | `native/git-protection/src/hook/commands.rs` |
 | 27.2 | `COMMAND cd x` and `TIME cd x` start `/usr/bin/command` and `/usr/bin/time` instead, and the folder stays where it was, measured on macOS 27.2 in bash and zsh. | `native/git-protection/src/hook/commands.rs` |
+| 27.2 | `command cd x` moves it in bash and not in zsh (measured on macOS 27.2). | `native/git-protection/src/hook/commands.rs` |
 | 27.2 | Git looks `head` up as a file in the repository folder, which macOS finds whatever its case: `git push origin head` in Git 2.54.0 pushes the current branch (measured on macOS 27.2). | `native/git-protection/src/hook/policy.rs` |
 | 26.6.2 | В обоих клиентах целевая ветка осталась на месте, окно закрылось, исполнитель и процесс окна завершились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |
 | 26.6.2 | Файлы профилей, решение о доверии Codex и настройки Git совпали побайтно, ссылки учебного сервера сохранились. | [git-protection.md, «Проверка обновления и закрытия чата»](git-protection.md#проверка-обновления-и-закрытия-чата) |

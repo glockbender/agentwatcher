@@ -223,6 +223,26 @@ pub(super) fn moves_folder(words: &[String]) -> bool {
         .is_some_and(|word| matches!(basename(word), "cd" | "pushd" | "popd"))
 }
 
+/// Whether a `cd` that `moves_folder` finds is this shell's own builtin: spelled bare, with only
+/// keywords, assignments or `builtin` before it. In front of anything else it starts another
+/// program, which leaves the shell's folder where it was: `env cd x`, `sudo cd x`, `/usr/bin/cd x`.
+/// `command cd x` moves it in bash and not in zsh (measured on macOS 27.2). The hook cannot follow
+/// such a `cd` either way, so it reads the input as unclear.
+pub(super) fn moves_this_shells_folder(words: &[String]) -> bool {
+    let i = index(words, exact);
+    words
+        .get(i)
+        .is_some_and(|word| matches!(word.as_str(), "cd" | "pushd" | "popd"))
+        && words[..i]
+            .iter()
+            .all(|word| KEYWORDS.contains(&word.as_str()) || assignment(word) || word == "builtin")
+}
+
+/// The words a shell reads before a command without starting a program.
+const KEYWORDS: [&str; 12] = [
+    "!", "{", "}", "if", "then", "elif", "else", "fi", "do", "done", "while", "until",
+];
+
 /// Whether the command runs `git` spelled exactly so, with the words before it read exactly too.
 ///
 /// What a Git command leaves behind — above all the branch a `checkout` switched to — is
@@ -240,22 +260,7 @@ pub(super) fn runs_git_exactly(words: &[String]) -> bool {
 fn index(words: &[String], name_of: Names) -> usize {
     let mut i = words
         .iter()
-        .take_while(|word| {
-            matches!(
-                word.as_str(),
-                "!" | "{"
-                    | "}"
-                    | "if"
-                    | "then"
-                    | "elif"
-                    | "else"
-                    | "fi"
-                    | "do"
-                    | "done"
-                    | "while"
-                    | "until"
-            )
-        })
+        .take_while(|word| KEYWORDS.contains(&word.as_str()))
         .count();
     while let Some(word) = words.get(i) {
         if assignment(word) {
