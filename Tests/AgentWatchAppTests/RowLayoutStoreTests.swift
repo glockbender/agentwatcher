@@ -107,4 +107,129 @@ final class RowLayoutStoreTests: XCTestCase {
 
         XCTAssertEqual(store.layout.parts, [.lamp, .name, .gap])
     }
+
+    // MARK: - Cases the Rust core had alone
+
+    func testWithoutAReadableOrderEveryOtherKeyIsPassedOver() throws {
+        let unreadable: [(String, (PreferenceFile) -> Void)] = [
+            ("a part nobody knows", { $0.set("usageLimits", forKey: "rowLayout.parts") }),
+            ("empty", { $0.set("", forKey: "rowLayout.parts") }),
+            ("commas and a space", { $0.set(" , ", forKey: "rowLayout.parts") }),
+            ("a number", { $0.set(1.0, forKey: "rowLayout.parts") }),
+        ]
+        for (name, write) in unreadable {
+            let preferences = try isolatedPreferences()
+            preferences.set("title", forKey: "rowLayout.nameStyle")
+            preferences.set("shell", forKey: "rowLayout.counterKinds")
+            preferences.set(true, forKey: "rowLayout.reservesDismissColumn")
+            write(preferences)
+
+            XCTAssertEqual(RowLayoutStore(preferences: preferences).layout, .standard, name)
+        }
+    }
+
+    func testCounterKindsThatSayNothingKnownCountThemAll() throws {
+        let spellings: [(String, (PreferenceFile) -> Void)] = [
+            ("a kind nobody knows", { $0.set("usageLimits", forKey: "rowLayout.counterKinds") }),
+            ("empty", { $0.set("", forKey: "rowLayout.counterKinds") }),
+            ("a comma", { $0.set(",", forKey: "rowLayout.counterKinds") }),
+            ("a flag", { $0.set(true, forKey: "rowLayout.counterKinds") }),
+        ]
+        for (name, write) in spellings {
+            let preferences = try isolatedPreferences()
+            preferences.set("counters,gap", forKey: "rowLayout.parts")
+            write(preferences)
+
+            XCTAssertEqual(
+                RowLayoutStore(preferences: preferences).layout.counterKinds, Set(ActivityKind.allCases), name)
+        }
+    }
+
+    func testOnlyThePiecesOfAListAreTrimmed() throws {
+        let preferences = try isolatedPreferences()
+        preferences.set(",,timer,, name ,branch,gap,", forKey: "rowLayout.parts")
+        preferences.set(" branch", forKey: "rowLayout.flexible")
+        preferences.set("title ", forKey: "rowLayout.nameStyle")
+        preferences.set("effort", forKey: "rowLayout.modelStyle")
+        preferences.set("Both", forKey: "rowLayout.contextStyle")
+        preferences.set("processor", forKey: "rowLayout.resourceStyle")
+
+        let layout = RowLayoutStore(preferences: preferences).layout
+
+        XCTAssertEqual(layout.parts, [.timer, .name, .branch, .gap])
+        XCTAssertEqual(layout.flexible, .name, "the choice is matched as written")
+        XCTAssertEqual(layout.nameStyle, .fallback)
+        XCTAssertEqual(layout.modelStyle, .effort)
+        XCTAssertEqual(layout.contextStyle, .percent, "spelled with case")
+        XCTAssertEqual(layout.resourceStyle, .processor)
+    }
+
+    /// `.whitespaces` takes the tab and the space separators, the zero-width space with them,
+    /// and no line break. Measured on macOS 27.2: `Fixtures/RowLayout/whitespaces.json` holds
+    /// every scalar it takes.
+    func testAPieceIsTrimmedOfSpacesAndTabsButNotOfLineBreaks() throws {
+        let preferences = try isolatedPreferences()
+        preferences.set("\ttimer\u{A0},\u{3000}lamp\u{2009},\u{200B}agent,name\n,\rgap", forKey: "rowLayout.parts")
+
+        XCTAssertEqual(RowLayoutStore(preferences: preferences).layout.parts, [.timer, .lamp, .agent, .gap])
+    }
+
+    func testOnlyABooleanHoldsTheDismissColumnOpen() throws {
+        let read = { (write: (PreferenceFile) -> Void) throws -> Bool in
+            let preferences = try self.isolatedPreferences()
+            preferences.set("lamp,gap", forKey: "rowLayout.parts")
+            write(preferences)
+            return RowLayoutStore(preferences: preferences).layout.reservesDismissColumn
+        }
+
+        XCTAssertTrue(try read { $0.set(true, forKey: "rowLayout.reservesDismissColumn") })
+        XCTAssertFalse(try read { $0.set(false, forKey: "rowLayout.reservesDismissColumn") })
+        XCTAssertFalse(try read { $0.set(1.0, forKey: "rowLayout.reservesDismissColumn") })
+        XCTAssertFalse(try read { $0.set("true", forKey: "rowLayout.reservesDismissColumn") })
+    }
+
+    func testTheStandardTemplateIsWrittenAsTheseValues() throws {
+        XCTAssertEqual(
+            RowLayoutStore(preferences: try isolatedPreferences()).defaultValues,
+            [
+                "rowLayout.parts": .string("timer,lamp,agent,fault,name,gap,counters,context"),
+                "rowLayout.flexible": .string("name"),
+                "rowLayout.nameStyle": .string("fallback"),
+                "rowLayout.modelStyle": .string("plain"),
+                "rowLayout.contextStyle": .string("percent"),
+                "rowLayout.resourceStyle": .string("memory"),
+                "rowLayout.counterKinds": .string("shell,subagent,backgroundTask,compaction,advisor,elicitation,tool"),
+                "rowLayout.reservesDismissColumn": .bool(false),
+            ])
+    }
+
+    func testAChosenTemplateIsWrittenAsTheseValues() throws {
+        let preferences = try isolatedPreferences()
+        let chosen = RowLayout(parts: [.lamp, .gap, .context]).changing(
+            counterKinds: [.tool, .shell], nameStyle: .title, modelStyle: .effort, contextStyle: .tokens,
+            resourceStyle: .both, reservesDismissColumn: true)
+
+        RowLayoutStore(preferences: preferences).setLayout(chosen)
+
+        XCTAssertEqual(preferences.string(forKey: "rowLayout.parts"), "lamp,gap,context")
+        XCTAssertEqual(preferences.string(forKey: "rowLayout.flexible"), "")
+        XCTAssertEqual(preferences.string(forKey: "rowLayout.nameStyle"), "title")
+        XCTAssertEqual(preferences.string(forKey: "rowLayout.modelStyle"), "effort")
+        XCTAssertEqual(preferences.string(forKey: "rowLayout.contextStyle"), "tokens")
+        XCTAssertEqual(preferences.string(forKey: "rowLayout.resourceStyle"), "both")
+        XCTAssertEqual(preferences.string(forKey: "rowLayout.counterKinds"), "shell,tool")
+        XCTAssertEqual(preferences.flag(forKey: "rowLayout.reservesDismissColumn"), true)
+    }
+
+    /// A value of another type, however deep, is no value: it cannot cost the row its parts.
+    func testAValueNestedDeepByHandLeavesThePartsAsWritten() throws {
+        let preferences = try isolatedPreferences()
+        let deep = (0..<200).reduce(JSONValue.string("title")) { inner, _ in .array([inner]) }
+        preferences.replace(["rowLayout.parts": .string("lamp,name,gap"), "rowLayout.nameStyle": deep])
+
+        let layout = RowLayoutStore(preferences: preferences).layout
+
+        XCTAssertEqual(layout.parts, [.lamp, .name, .gap])
+        XCTAssertEqual(layout.nameStyle, .fallback)
+    }
 }

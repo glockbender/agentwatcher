@@ -49,6 +49,12 @@ final class PreferenceFile {
         }
     }
 
+    /// The value as the file holds it, whatever its type: for a reader that judges the type
+    /// itself.
+    func value(forKey key: String) -> JSONValue? {
+        values[key]
+    }
+
     func string(forKey key: String) -> String? {
         guard case let .string(value) = values[key] else {
             return nil
