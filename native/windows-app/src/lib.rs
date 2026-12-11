@@ -4,9 +4,10 @@
 //! So far it holds the channel hooks send to (ADR-0036), the writers of the agents' hooks and of
 //! Git protection's hook, the search for the window that shows a process's console, Git run with
 //! a time limit, the disk walk and report of working copies, the working copy a folder belongs
-//! to, where a desktop chat can be opened and the global shortcut's registration. On every
-//! other system it builds to the rules of reading a message and of that search and nothing more,
-//! so the checks of every package run everywhere.
+//! to, where a desktop chat can be opened, the global shortcut's registration and the file half of
+//! the transcript watcher. On every other system it builds to the rules of reading a message, of
+//! that search and the transcript files' plain `std::fs` half, so the checks of every package run
+//! everywhere.
 
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 // A panic on the app's listening thread would end the listening without a word.
@@ -36,6 +37,7 @@ pub mod git_working_copy;
 pub mod project_sessions;
 #[cfg(windows)]
 mod system;
+pub mod transcript_files;
 #[cfg(windows)]
 pub mod worktree_report;
 

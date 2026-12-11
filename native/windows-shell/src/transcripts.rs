@@ -1,0 +1,157 @@
+//! The transcript watcher's shell: the core's `TranscriptWatcher` decides what is read and when,
+//! `agent_watch_windows::transcript_files` reads, and this owns the one-shot timer, the thread a
+//! read runs on and what comes back of it, as Swift's `TranscriptWatcher` does around the same
+//! rules.
+//!
+//! Every call answers with the watcher's steps, which the caller runs once it holds no borrow
+//! of the app: a step may start a timer whose firing, or a thread whose result, comes back
+//! through the event loop and borrows the app again. A read always comes back, cancelled or
+//! not, because the watcher keeps it in flight until `finish` hears of it.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use agent_watch_core::transcript_watcher::{
+    ReadRequest, ReadResult, TranscriptUpdate, TranscriptWatcher, WatcherStep,
+};
+use agent_watch_core::{Moment, SessionSnapshot, SessionStateEngine};
+use agent_watch_windows::transcript_files::{TranscriptRoots, perform};
+use slint::{Timer, TimerMode};
+
+pub type Steps = Vec<WatcherStep<PathBuf>>;
+
+pub struct Transcripts {
+    watcher: TranscriptWatcher<PathBuf>,
+    /// `None` when there is no home to find the agents' folders in: nothing is read then.
+    roots: Option<TranscriptRoots>,
+    timer: Timer,
+    /// Set to stop the read under way between two of its jobs.
+    cancel: Option<Arc<AtomicBool>>,
+    /// The rows the watcher was last told of, so it is told only of a change, as Swift tells it
+    /// on each publish.
+    told: Vec<SessionSnapshot>,
+}
+
+impl Transcripts {
+    pub fn new(poll: Option<Duration>, roots: Option<TranscriptRoots>) -> Self {
+        Self {
+            watcher: TranscriptWatcher::new(poll.filter(|_| roots.is_some())),
+            roots,
+            timer: Timer::default(),
+            cancel: None,
+            told: Vec::new(),
+        }
+    }
+
+    /// The rows as they are now; nothing when they are as they were.
+    pub fn update(&mut self, sessions: Vec<SessionSnapshot>, now: Moment) -> Steps {
+        if sessions == self.told {
+            return Vec::new();
+        }
+        self.told.clone_from(&sessions);
+        self.watcher.update(sessions, now)
+    }
+
+    /// A hook arrived at `at`: its record is probably in the file already.
+    pub fn note_hook(&mut self, at: Moment, now: Moment) -> Steps {
+        self.watcher.note_hook(at, now)
+    }
+
+    pub fn timer_fired(&mut self, generation: u64, now: Moment) -> Steps {
+        self.watcher.timer_fired(generation, now)
+    }
+
+    pub fn finish(
+        &mut self,
+        generation: u64,
+        results: Vec<ReadResult<PathBuf>>,
+        now: Moment,
+    ) -> Steps {
+        self.cancel = None;
+        self.watcher.finish(generation, results, now)
+    }
+
+    /// Runs the steps that need nothing but this: the timer and the read. What the reads found
+    /// is handed back for the engine, with the steps left as they were.
+    pub fn run(
+        &mut self,
+        steps: Steps,
+        now: Moment,
+        on_timer: fn(u64),
+        on_read: fn(u64, Vec<ReadResult<PathBuf>>),
+    ) -> Vec<TranscriptUpdate> {
+        let mut updates = Vec::new();
+        for step in steps {
+            match step {
+                WatcherStep::StartTimer { at, generation } => {
+                    let wait = at.elapsed_since(now).unwrap_or(Duration::ZERO);
+                    self.timer
+                        .start(TimerMode::SingleShot, wait, move || on_timer(generation));
+                }
+                WatcherStep::StopTimer => self.timer.stop(),
+                WatcherStep::Read(request) => self.start_read(request, now, on_read),
+                WatcherStep::CancelRead => {
+                    if let Some(cancel) = &self.cancel {
+                        cancel.store(true, Ordering::Relaxed);
+                    }
+                }
+                WatcherStep::Updates(found) => updates.extend(found),
+            }
+        }
+        updates
+    }
+
+    /// Reads on a thread of its own and hands the results to the event loop. A read that
+    /// panicked answers with nothing rather than not at all.
+    fn start_read(
+        &mut self,
+        request: ReadRequest<PathBuf>,
+        now: Moment,
+        on_read: fn(u64, Vec<ReadResult<PathBuf>>),
+    ) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.cancel = Some(Arc::clone(&cancel));
+        let roots = self.roots.clone().unwrap_or_default();
+        let generation = request.generation;
+        let spawned = std::thread::Builder::new()
+            .name("transcripts".into())
+            .spawn(move || {
+                let results =
+                    catch_unwind(AssertUnwindSafe(|| perform(&request, &roots, now, &cancel)))
+                        .unwrap_or_default();
+                let _ = slint::invoke_from_event_loop(move || on_read(generation, results));
+            });
+        if spawned.is_err() {
+            // No thread, no read: it comes back empty at once, so reading goes on.
+            let _ = slint::invoke_from_event_loop(move || on_read(generation, Vec::new()));
+        }
+    }
+}
+
+/// What the reads found, given to the engine in Swift's order (`applyTranscript`): the facts,
+/// then the newest record's age, the signals, the description, and last the fault, which alone
+/// may move a phase and is always set, so one that cleared is cleared. True when a row changed.
+pub fn apply(engine: &mut SessionStateEngine, updates: &[TranscriptUpdate]) -> bool {
+    let mut changed = false;
+    for update in updates {
+        let id = update.session_id.as_str();
+        // Every fact moves the age a row shows, so any fact is worth a redraw.
+        changed |= !update.facts.is_empty();
+        for fact in &update.facts {
+            engine.apply_fact(fact, id);
+        }
+        // After the facts: a fact is weighed against the age it has to be newer than.
+        if let Some(at) = update.newest_record_at {
+            changed |= engine.mark_observed(at, id).is_some();
+        }
+        changed |= engine.apply_signals(&update.signals, id).is_some();
+        if let Some(description) = &update.description {
+            changed |= engine.apply_description(description, id).is_some();
+        }
+        changed |= engine.set_monitoring_fault(update.fault, id).is_some();
+    }
+    changed
+}

@@ -77,6 +77,18 @@ public static class WidgetCheck {
     }, IntPtr.Zero);
     return found;
   }
+  // The colour at the centre of row `row`'s lamp, as `0xRRGGBB`: the lamp is 12 logical pixels
+  // wide at x 54, in a row 26 high starting 10 down (`ui/widget.slint`).
+  public static int Lamp(IntPtr h, int row) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0;
+      var c = b.GetPixel((int)Math.Round(60 * s), (int)Math.Round((10 + 26 * row + 13) * s));
+      return (c.R << 16) | (c.G << 8) | c.B;
+    }
+  }
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return WindowFromPoint(p); }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
@@ -133,6 +145,9 @@ $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
 $start = New-Object System.Diagnostics.ProcessStartInfo $App
 $start.UseShellExecute = $false
 $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+# The app reads transcripts under the agents' folders in this home: the scratch folder's, never
+# the account's own `.claude\projects`.
+$start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 1500
@@ -308,6 +323,28 @@ try {
     Test-Style $widget 'after a second copy asked for it'
     [WidgetCheck]::Shot($widget, $EmptyPicture)
     "picture with no sessions: $EmptyPicture"
+
+    # The app's own transcript watcher: an interruption ends a turn without a hook (Claude sends
+    # no Stop for it), and only the transcript says so. The file lies where Claude writes it,
+    # under the scratch home's `.claude\projects`, and the app finds it by its name alone.
+    $d = '88888888-8888-4888-8888-888888888888'
+    $projects = Join-Path $support '.claude\projects\C--work-watch'
+    New-Item -ItemType Directory -Force $projects | Out-Null
+    $td = Join-Path $projects "$d.jsonl"
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [IO.File]::WriteAllText($td, "{`"type`":`"ai-title`",`"aiTitle`":`"Watch the transcript`",`"sessionId`":`"$d`"}`n", $utf8)
+    $jd = $td.Replace('\', '\\')
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$d`",`"transcript_path`":`"$jd`",`"cwd`":`"C:\\work\\watch`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go`"}"
+    Start-Sleep -Milliseconds 2500
+    $working = [WidgetCheck]::Lamp($widget, 0)
+    "lamp while working: {0:X6}" -f $working
+    $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    [IO.File]::AppendAllText($td, "{`"type`":`"user`",`"timestamp`":`"$stamp`",`"interruptedMessageId`":`"m1`",`"message`":{`"role`":`"user`",`"content`":[{`"type`":`"text`",`"text`":`"[Request interrupted by user]`"}]}}`n", $utf8)
+    # The next read comes within the poll interval, five seconds by default.
+    Start-Sleep -Milliseconds 8000
+    $after = [WidgetCheck]::Lamp($widget, 0)
+    "lamp after the interruption: {0:X6}" -f $after
+    Test-That 'an interruption in the transcript ends the turn with no hook' ($after -ne $working)
 
     # The settings file, read at the start: with `showsWidget` off a new session brings no
     # widget, and a second copy's request still shows it, in the light look the file names.

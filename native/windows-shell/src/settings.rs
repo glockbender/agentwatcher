@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::Duration;
 
 use agent_watch_core::session::SessionAttention;
 use agent_watch_core::settings_file::read_settings;
@@ -16,6 +17,7 @@ use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
     ClosedSessionRetention, closed_session_retention, menu_bar_icon_attentions,
     menu_session_attentions, session_block_order, session_order, shows_widget,
+    transcript_poll_interval,
 };
 use agent_watch_core::{JsonValue, SessionBlock, SessionOrder};
 
@@ -27,6 +29,8 @@ pub struct Settings {
     pub blocks: Vec<SessionBlock>,
     pub retention: ClosedSessionRetention,
     pub shows_widget: bool,
+    /// How often a working session's transcript is read, or `None` when it is not read at all.
+    pub transcript_poll: Option<Duration>,
     pub icon_attentions: Vec<SessionAttention>,
     pub menu_attentions: Vec<SessionAttention>,
     pub theme: Theme,
@@ -73,6 +77,8 @@ impl Settings {
             blocks: session_block_order(&values),
             retention: closed_session_retention(&values),
             shows_widget: shows_widget(&values),
+            transcript_poll: transcript_poll_interval(&values)
+                .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok()),
             icon_attentions: menu_bar_icon_attentions(&values),
             menu_attentions: menu_session_attentions(&values),
             theme: shelf.theme(&values),
@@ -121,6 +127,7 @@ mod tests {
         assert_eq!(settings.layout, RowLayout::standard());
         assert_eq!(settings.order, SessionOrder::Arrival);
         assert!(settings.shows_widget);
+        assert_eq!(settings.transcript_poll, Some(Duration::from_secs(5)));
         assert_eq!(settings.icon_attentions, SessionAttention::COUNTED.to_vec());
         assert_eq!(settings.theme, Theme::standard());
         assert!(settings.is_dark(true));
@@ -137,7 +144,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             scratch.0.join("settings.json"),
-            br#"{"theme":"Night","themeMode":"dark","showsWidget":false,"closedSessionRetentionSeconds":0,"menuBarIconAttentions":["needsPerson","working"]}"#,
+            br#"{"theme":"Night","themeMode":"dark","showsWidget":false,"closedSessionRetentionSeconds":0,"transcriptPollIntervalSeconds":0,"menuBarIconAttentions":["needsPerson","working"]}"#,
         )
         .unwrap();
         let settings = Settings::load(&scratch.0);
@@ -145,6 +152,7 @@ mod tests {
         assert_eq!(settings.look(false).background, "#102030");
         assert!(!settings.shows_widget);
         assert_eq!(settings.retention, ClosedSessionRetention::Manual);
+        assert_eq!(settings.transcript_poll, None, "0 turns reading off");
         assert_eq!(
             settings.icon_attentions,
             vec![SessionAttention::NeedsPerson, SessionAttention::Working]

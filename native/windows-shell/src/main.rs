@@ -4,7 +4,8 @@
 //! So far: the hook channel feeds the core's session engine, the widget shows a row for each
 //! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
 //! many sessions are in which state and quits. The widget never takes focus. An agent's process
-//! is watched, and its end closes the session.
+//! is watched, and its end closes the session; a working session's transcript is read on the
+//! core's schedule, so a turn the hooks never end — an interruption — ends all the same.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -17,6 +18,7 @@ mod rows;
 mod settings;
 mod sphere;
 mod system;
+mod transcripts;
 
 #[allow(
     clippy::all,
@@ -42,6 +44,8 @@ use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
 use agent_watch_windows::channel::{
     ListenError, Received, Server, channel_endpoint, support_folder,
 };
+use agent_watch_windows::home_folder;
+use agent_watch_windows::transcript_files::TranscriptRoots;
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
@@ -83,6 +87,8 @@ struct App {
     hidden: bool,
     /// The cells the icon was last painted from, so it is painted only when they change.
     painted: Option<(Vec<IconCell>, bool)>,
+    /// Each working session's transcript, read on the core's schedule.
+    transcripts: transcripts::Transcripts,
 }
 
 /// A click on the row at `index`, as the row stood when it was drawn.
@@ -248,6 +254,11 @@ fn main() -> Result<(), slint::PlatformError> {
     tray.on_session_clicked(click_menu_line);
     tray.show()?;
 
+    // The agents' folders in the account's home, or a debug build's `AGENT_WATCH_HOME_DIR`.
+    let transcripts = transcripts::Transcripts::new(
+        settings.transcript_poll,
+        home_folder(DEBUG).map(|home| TranscriptRoots::in_home(&home)),
+    );
     APP.with(|app| {
         *app.borrow_mut() = Some(App {
             engine: SessionStateEngine::new(),
@@ -268,6 +279,7 @@ fn main() -> Result<(), slint::PlatformError> {
             ids: Vec::new(),
             menu_ids: Vec::new(),
             painted: None,
+            transcripts,
         });
     });
     refresh();
@@ -288,23 +300,21 @@ fn receive(bytes: &[u8]) {
     let Ok(event) = normalize_request(&request, now()) else {
         return;
     };
-    let changed = APP.with(|app| {
+    let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
-        let Some(app) = app.as_mut() else {
-            return false;
-        };
-        let Ok(change) = app.engine.receive(&event) else {
-            return false;
-        };
+        let app = app.as_mut()?;
+        let change = app.engine.receive(&event).ok()?;
         for departure in &change.rows_that_left {
             app.exits.unwatch(departure.row.id());
         }
         if let Some(row) = &change.row {
             app.watch_agent(row);
         }
-        true
+        // The agent writes its record before it runs the hook: the next read comes sooner.
+        Some(app.transcripts.note_hook(event.observed_at, now()))
     });
-    if changed {
+    if let Some(steps) = steps {
+        run_transcript_steps(steps);
         refresh();
     }
 }
@@ -349,10 +359,10 @@ fn agent_exited(session_id: &str) {
 /// Puts the engine's sessions on the screen: the rows, the icon's summary, whether the widget
 /// shows at all and whether the clock ticks.
 fn refresh() {
-    APP.with(|app| {
+    let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
-            return;
+            return Vec::new();
         };
         let now = now();
         // A closed session's row goes after the retention the settings name, as on macOS; kept
@@ -365,6 +375,10 @@ fn refresh() {
                 app.exits.unwatch(&gone);
             }
         }
+        // The transcript watcher hears of every change of the rows, as Swift's does on publish.
+        let steps = app
+            .transcripts
+            .update(app.engine.snapshots().values().cloned().collect(), now);
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
@@ -418,7 +432,7 @@ fn refresh() {
         app.tray.set_widget_line(widget_line_title(shows).into());
         if !shows {
             let _ = app.widget.hide();
-            return;
+            return steps;
         }
         if !app.widget.window().is_visible() {
             let _ = app.widget.show();
@@ -426,7 +440,54 @@ fn refresh() {
         if !app.styled {
             app.styled = system::never_activate(app.widget.window());
         }
+        steps
     });
+    run_transcript_steps(steps);
+}
+
+/// Runs the transcript watcher's steps with the app borrowed only while they are taken, and
+/// redraws when what the reads found changed a row.
+fn run_transcript_steps(steps: transcripts::Steps) {
+    if steps.is_empty() {
+        return;
+    }
+    let changed = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return false;
+        };
+        let updates = app.transcripts.run(
+            steps,
+            now(),
+            transcript_timer_fired,
+            transcript_read_finished,
+        );
+        transcripts::apply(&mut app.engine, &updates)
+    });
+    if changed {
+        refresh();
+    }
+}
+
+fn transcript_timer_fired(generation: u64) {
+    let steps = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.transcripts.timer_fired(generation, now()))
+    });
+    run_transcript_steps(steps.unwrap_or_default());
+}
+
+fn transcript_read_finished(
+    generation: u64,
+    results: Vec<agent_watch_core::transcript_watcher::ReadResult<std::path::PathBuf>>,
+) {
+    let steps = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.transcripts.finish(generation, results, now()))
+    });
+    run_transcript_steps(steps.unwrap_or_default());
 }
 
 /// The widget in the theme's colours: its background at the theme's opacity, and the text the
