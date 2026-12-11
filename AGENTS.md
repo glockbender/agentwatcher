@@ -126,7 +126,10 @@ the tests of all eight.
   (`global_shortcut`). Off Windows it builds to the rules of
   reading a request and of that search; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
-  `tests/console_window.rs` opens a console for a few seconds: run it by hand.
+  `tests/console_window.rs` opens a console for a few seconds: run it by hand. Slint 1.19.1 is a
+  dependency on Windows only, with the probe's features (software renderer, no femtovg): macOS
+  never builds it, while on Windows the gates build its 241 crates, and the package's `target/`
+  grows to about 4 GB. Updating Slint is a download of hundreds of crates and needs the owner's yes.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.

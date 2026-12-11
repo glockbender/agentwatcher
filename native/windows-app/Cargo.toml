@@ -13,6 +13,25 @@ agent-watch-sender = { path = "../sender" }
 [dev-dependencies]
 serde_json = "1.0.154"
 
+[target.'cfg(windows)'.dependencies.slint]
+# The shell's windows (ADR-0034). The default features minus femtovg, as in the probe: winit, the
+# software renderer, the tray icon, screen readers. Windows only, so macOS never builds it.
+version = "1.19"
+default-features = false
+features = [
+  "std",
+  "backend-winit",
+  "renderer-software",
+  "accessibility",
+  "compat-1-2",
+  "system-tray",
+  "raw-window-handle-06",
+  "unstable-winit-030",
+]
+
+[target.'cfg(windows)'.build-dependencies]
+slint-build = "1.19"
+
 [target.'cfg(windows)'.dependencies]
 agent-watch-lookup = { path = "../lookup" }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
