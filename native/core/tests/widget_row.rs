@@ -465,17 +465,16 @@ fn only_the_pieces_of_a_list_are_trimmed() {
     assert_eq!(read.resource_style(), ResourceStyle::Processor);
 }
 
-/// Foundation's `.whitespaces` as documented: the tab and the space separators, not a line
-/// break. To be measured on a Mac, together with the zero-width space, which the documentation
-/// does not settle and which is therefore not pinned here.
+/// Foundation's `.whitespaces`: the tab, the space separators and the zero-width space, and no
+/// line break. Measured on macOS 27.2; `RowLayoutStoreTests` holds the same case.
 #[test]
 fn a_piece_is_trimmed_of_spaces_and_tabs_but_not_of_line_breaks() {
     let read = row_layout_from_settings(&settings(&[(
         row_layout_key::PARTS,
-        text("\ttimer\u{A0},\u{3000}lamp\u{2009},name\n,\rgap"),
+        text("\ttimer\u{A0},\u{3000}lamp\u{2009},\u{200B}agent,name\n,\rgap"),
     )]));
 
-    assert_eq!(read.parts(), [Timer, Lamp, Gap]);
+    assert_eq!(read.parts(), [Timer, Lamp, Agent, Gap]);
 }
 
 #[test]
@@ -761,4 +760,116 @@ fn the_model_says_when_its_dismiss_button_works() {
             at: now.after(DEFAULT_DISCONNECT_AFTER)
         }
     );
+}
+
+// MARK: - Against what Swift wrote: `Fixtures/RowLayout`
+
+fn recorded(name: &str) -> Vec<u8> {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../Fixtures/RowLayout")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+fn recorded_settings(name: &str) -> BTreeMap<String, JsonValue> {
+    agent_watch_core::settings_file::read_settings(&recorded(name)).unwrap()
+}
+
+/// The settings file Swift seeds on a first launch, and the one it writes once the Rows page
+/// chose a template, are the values written here and read back as the same templates.
+#[test]
+fn the_settings_files_swift_wrote_are_the_ones_written_here() {
+    let seeded = recorded_settings("seeded.json");
+    assert_eq!(row_layout_settings(&RowLayout::standard()), seeded);
+    assert_eq!(row_layout_from_settings(&seeded), RowLayout::standard());
+
+    let chosen = RowLayout::new(&[Lamp, Name, Gap, Branch, Resources]).changing(RowLayoutChange {
+        flexible: Some(Branch),
+        counter_kinds: Some(kinds(&[ActivityKind::Shell, ActivityKind::Tool])),
+        name_style: Some(NameStyle::Title),
+        model_style: Some(ModelStyle::Effort),
+        context_style: Some(ContextStyle::Both),
+        resource_style: Some(ResourceStyle::Processor),
+        reserves_dismiss_column: Some(true),
+        ..RowLayoutChange::default()
+    });
+    let written = recorded_settings("chosen.json");
+    assert_eq!(row_layout_settings(&chosen), written);
+    assert_eq!(row_layout_from_settings(&written), chosen);
+}
+
+/// Every hand-written file Swift read gives the template it read, spelled as the file would
+/// keep it. One case is the stated difference: a comma before a combining mark separates
+/// pieces here and does not in Swift, which reads the line as graphemes.
+#[test]
+fn the_hand_written_files_swift_read_give_the_templates_it_read() {
+    let reads: Vec<serde_json::Value> = serde_json::from_slice(&recorded("reads.json")).unwrap();
+    assert_eq!(reads.len(), 20);
+    for read in reads {
+        let file: BTreeMap<String, JsonValue> =
+            serde_json::from_value(read["settings"].clone()).unwrap();
+        let swift = &read["layout"];
+        let joined = |key: &str| {
+            swift[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|piece| piece.as_str().unwrap())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let style = |key: &str| text(swift[key].as_str().unwrap());
+        let spelled = settings(&[
+            (row_layout_key::PARTS, text(&joined("parts"))),
+            (
+                row_layout_key::FLEXIBLE,
+                text(swift["flexible"].as_str().unwrap_or("")),
+            ),
+            (row_layout_key::COUNTER_KINDS, text(&joined("counterKinds"))),
+            (row_layout_key::NAME_STYLE, style("nameStyle")),
+            (row_layout_key::MODEL_STYLE, style("modelStyle")),
+            (row_layout_key::CONTEXT_STYLE, style("contextStyle")),
+            (row_layout_key::RESOURCE_STYLE, style("resourceStyle")),
+            (
+                row_layout_key::RESERVES_DISMISS_COLUMN,
+                JsonValue::Bool(swift["reservesDismissColumn"].as_bool().unwrap()),
+            ),
+        ]);
+
+        let here = row_layout_settings(&row_layout_from_settings(&file));
+
+        if agent_watch_core::settings_file::string(&file, row_layout_key::PARTS)
+            == Some("name,\u{301}project,gap")
+        {
+            assert_eq!(here[row_layout_key::PARTS], text("name,gap"));
+            assert_eq!(spelled[row_layout_key::PARTS], text("gap"));
+            continue;
+        }
+        assert_eq!(here, spelled, "{file:?}");
+    }
+}
+
+/// A piece of a list loses, at both ends, exactly the characters `CharacterSet.whitespaces`
+/// trimmed in Swift: the tab, the space separators and the zero-width space. Measured on
+/// macOS 27.2 over every Unicode scalar.
+#[test]
+fn a_piece_loses_the_characters_swift_trimmed_and_no_other() {
+    let trimmed: BTreeSet<u32> = serde_json::from_slice(&recorded("whitespaces.json")).unwrap();
+    assert_eq!(trimmed.len(), 19);
+    // The comma itself separates pieces rather than being trimmed from one.
+    for character in (0..=0x10_FFFF)
+        .filter_map(char::from_u32)
+        .filter(|&character| character != ',')
+    {
+        let read = row_layout_from_settings(&settings(&[(
+            row_layout_key::PARTS,
+            text(&format!("{character}timer{character},gap")),
+        )]));
+        assert_eq!(
+            read.parts() == [Timer, Gap],
+            trimmed.contains(&u32::from(character)),
+            "U+{:04X}",
+            u32::from(character)
+        );
+    }
 }

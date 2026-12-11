@@ -391,13 +391,15 @@ fn pieces(line: &str) -> impl Iterator<Item = &str> {
     line.split(',').map(|piece| piece.trim_matches(is_space))
 }
 
-/// Foundation's `CharacterSet.whitespaces` as its documentation states it: the tab and the
-/// space separators (Unicode category Zs), and no line break. Not measured on a Mac yet.
+/// Foundation's `CharacterSet.whitespaces`: the tab, the space separators (Unicode category
+/// Zs) and the zero-width space, and no line break. Measured on macOS 27.2 over every Unicode
+/// scalar (`Fixtures/RowLayout/whitespaces.json`); the zero-width space is not in Zs and the
+/// documentation does not name it.
 const fn is_space(character: char) -> bool {
     matches!(
         character,
         '\t' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
+            ..='\u{200B}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
     )
 }
 
