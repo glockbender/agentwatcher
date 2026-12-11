@@ -106,8 +106,8 @@ Windows](windows-plan.md) он уходит. Это шаг 3.0 того план
   с конца транскрипта в `CodexQuestionRecovery`, `SessionRecordWatcher`, расписание замеров в
   `ResourceMonitor`, когда переписывать память сессий в `SessionHistoryStore`, тексты страниц
   `ResourcesPane` и `UsageProfilesView`.
-  Ушло дальше: таймеры, потоки чтения и сами файлы — в шаг 5.2; описание сессии по хвосту файла
-  (`SessionDescriptionResolver`) и имя потока Codex (`CodexThreadIndex`) для догона, квота Codex
+  Ушло дальше: таймеры, потоки чтения и сами файлы — в шаг 5.2; вызов описания сессии по хвосту
+  файла (правило — в ядре, `session_description`) и имя потока Codex (`CodexThreadIndex`) для догона, квота Codex
   по папке (`CodexProfileUsage`) — в шаг 4; переключатели страниц — в шаг 5.5
   ([когда читать и писать](rust-core-reads.md)).
 - 3.8 Геометрия окон над готовыми прямоугольниками: края и изменение размера в

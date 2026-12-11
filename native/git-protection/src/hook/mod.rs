@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 const TIMEOUT: &str = "The repository could not be inspected before the hook deadline.";
 const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_COMMAND_CHARS: usize = 1_000_000;
-const GUIDANCE: &str = "with repository (absolute working tree path), destination (refs/heads/name or refs/tags/name), remote (configured name, default origin), and reason. For deletion set delete to true and omit source and force. For an update use source (default HEAD) and set force to true only when explicitly requested. The CLI shows the user an approval window and executes the approved operation itself. Never answer the window, retry a refusal or execute a fallback push.";
+const GUIDANCE: &str = "with repository (absolute working tree path), destination (refs/heads/name or refs/tags/name), remote (configured name, default origin), and reason. For deletion set delete to true and omit source and force. For an update use source (default HEAD) and set force to true only when explicitly requested. The CLI checks the operation at the level the user chose in Agent Watch, shows an approval window when that level asks for one, and executes the operation itself. Never answer the window, retry a refusal or execute a fallback push.";
 
 /// The languages a command is read in.
 #[derive(Debug, PartialEq, Eq)]
@@ -48,12 +48,19 @@ fn readings(shells: Shells) -> Vec<Shells> {
     }
 }
 
-fn read(command: &str, shell: &Shells, deadline: Instant) -> Result<shell::Parsed, String> {
+/// `command` in one reading. On Windows the POSIX reading is Git Bash's, which finds `/c/x` at
+/// `C:/x`.
+fn read(
+    command: &str,
+    shell: &Shells,
+    windows: bool,
+    deadline: Instant,
+) -> Result<shell::Parsed, String> {
     let mut parsed = shell::Parsed::new(command);
     if *shell == Shells::PowerShell {
-        powershell::read_into(command, &mut parsed, 0, 0, true, deadline)?;
+        powershell::read_into(command, &mut parsed, 0, 0, true, false, deadline)?;
     } else {
-        shell::read_into(command, &mut parsed, 0, 0, true, deadline)?;
+        shell::read_into(command, &mut parsed, 0, 0, true, windows, deadline)?;
     }
     Ok(parsed)
 }
@@ -100,7 +107,7 @@ fn inspect(
     let readings = readings(shells(payload, host, cfg!(windows)));
     let mut verdict = policy::Verdict::default();
     for shell in &readings {
-        let parsed = read(command, shell, deadline)?;
+        let parsed = read(command, shell, cfg!(windows), deadline)?;
         verdict.merge(policy::check(
             parsed,
             policy::literal(command),
@@ -122,7 +129,7 @@ fn inspect(
         reasons.push(format!(
             "{}. For one intended reference {}",
             verdict.risks.join("; "),
-            call(binary, &readings, cfg!(windows))
+            call(binary, &readings, cfg!(windows), host == Some("codex"))
         ));
     }
     Ok((!reasons.is_empty()).then(|| reasons.join(" ")))
@@ -135,9 +142,20 @@ fn inspect(
 /// 10.0.22621). Claude Code's Bash tool on Windows turns `\\` into `\` before Git Bash reads the
 /// command (measured on Claude Code 2.1.335), so there paths are written with `/`. Every form
 /// is one both readings of the hook let through (the tests below).
-fn call(binary: &Path, readings: &[Shells], windows: bool) -> String {
+///
+/// Codex on Windows runs the executor outside its sandbox only through the rule Agent Watch
+/// writes into its profile, and applies a rule only to a plain call: a pipe, `&` or an
+/// assignment leaves the command in the sandbox (measured on Codex 0.174.0-alpha.17, Windows
+/// 10.0.22621; ADR-0038). There the request is an argument, its `"` written as `\"` and its spaces
+/// as ` `, which Windows PowerShell 5.1 passes on whole. A path that cannot stand bare has
+/// no plain call and keeps the pipe.
+fn call(binary: &Path, readings: &[Shells], windows: bool, codex: bool) -> String {
     let path = binary.to_string_lossy();
-    if readings.contains(&Shells::PowerShell) {
+    if windows && codex && bare(&path) {
+        format!(
+            "run {path} push '<JSON object>' {GUIDANCE} Run it as a plain call, alone in the command: no pipe into it, no & before it, nothing assigned before it. Only such a call leaves the Codex sandbox through the Agent Watch rule. Inside the quotes write each \" as \\\", each space as \\u0020, a \" inside a value as \\u0022, each ' as '', Windows paths with / and any other \\ as \\u005c."
+        )
+    } else if readings.contains(&Shells::PowerShell) {
         format!(
             "run $OutputEncoding = [Text.Encoding]::UTF8; '<JSON object>' | & {} push - (inside the quotes write each ' as '') {GUIDANCE}",
             crate::domain::quote_powershell(&path)
@@ -153,6 +171,15 @@ fn call(binary: &Path, readings: &[Shells], windows: bool) -> String {
             crate::domain::quote(&path)
         )
     }
+}
+
+/// Whether `path` stands bare at the head of a PowerShell command, which a Codex rule needs.
+fn bare(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('-')
+        && path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '\\' | '/' | ':' | '.' | '_' | '-'))
 }
 
 enum Input {
@@ -265,7 +292,7 @@ mod tests {
     fn refused(command: &str, shell: &Shells) -> bool {
         let deadline = Instant::now() + Duration::from_secs(5);
         let cwd = std::env::current_dir().unwrap();
-        let verdict = read(command, shell, deadline).and_then(|parsed| {
+        let verdict = read(command, shell, cfg!(windows), deadline).and_then(|parsed| {
             policy::check(
                 parsed,
                 policy::literal(command),
@@ -279,16 +306,27 @@ mod tests {
         verdict.map_or(true, |v| !v.risks.is_empty() || !v.forbidden.is_empty())
     }
 
-    /// The command a refusal advises, with `request` in place of the JSON object.
+    /// The command a refusal advises, with `request` written into it as the advice says.
     fn advised(advice: &str, request: &str) -> String {
         let rest = advice
             .strip_prefix("run ")
             .or_else(|| advice.strip_prefix("call "))
             .unwrap();
-        let end = rest
-            .find(" (inside the quotes")
-            .or_else(|| rest.find(" with repository"))
+        let end = [" (inside the quotes", " with repository"]
+            .iter()
+            .filter_map(|marker| rest.find(marker))
+            .min()
             .unwrap();
+        let request = if advice.contains("each space as \\u0020") {
+            request
+                .replace('\'', "''")
+                .replace('"', "\\\"")
+                .replace(' ', "\\u0020")
+        } else if advice.contains("write each ' as ''") {
+            request.replace('\'', "''")
+        } else {
+            request.to_owned()
+        };
         rest[..end].replace("'<JSON object>'", &format!("'{request}'"))
     }
 
@@ -300,6 +338,7 @@ mod tests {
         let paths = [
             r"C:\Program Files\Agent Watch\agent-watch-git.exe",
             r"C:\Users\O'Neil\AppData\Local\AgentWatch\agent-watch-git.exe",
+            r"C:\Users\me\AppData\Local\AgentWatch\agent-watch-git.exe",
             "/Applications/Agent Watch.app/Contents/Helpers/agent-watch-git",
         ];
         let sets = [
@@ -309,14 +348,14 @@ mod tests {
         ];
         for path in paths {
             for readings in &sets {
-                for windows in [false, true] {
-                    let advice = call(Path::new(path), readings, windows);
-                    let powershell = readings.contains(&Shells::PowerShell);
-                    // A quote is doubled inside PowerShell's quotes, as the advice says.
-                    let reason = if powershell {
-                        "it''s $(whoami) `x`; | git push -f origin main"
-                    } else {
+                for (windows, codex) in [(false, false), (false, true), (true, false), (true, true)]
+                {
+                    let advice = call(Path::new(path), readings, windows, codex);
+                    // A POSIX shell's quotes cannot hold a quote; the other forms say how to.
+                    let reason = if advice.starts_with("call ") {
                         "it is $(whoami) `x`; | git push -f origin main"
+                    } else {
+                        "it's $(whoami) `x`; | git push -f origin main"
                     };
                     let request = format!(
                         r#"{{"repository":"C:/work/repo","destination":"refs/heads/main","reason":"{reason}"}}"#
@@ -332,6 +371,22 @@ mod tests {
         }
     }
 
+    /// A request that leaves its quotes is read as the command it then is, so the push it lets
+    /// out is refused in both readings.
+    #[test]
+    fn a_request_that_leaves_its_quotes_is_no_way_round_the_hook() {
+        let both = [Shells::Posix, Shells::PowerShell];
+        for codex in [false, true] {
+            let advice = call(Path::new(r"C:\aw\agent-watch-git.exe"), &both, true, codex);
+            // Written in as it is, unescaped, as an agent that ignores the advice would.
+            let command = advised(&advice, "REQUEST")
+                .replace("REQUEST", r#"{"reason":"x'; git push -f origin main; '"}"#);
+            for shell in &both {
+                assert!(refused(&command, shell), "{shell:?}: {command}");
+            }
+        }
+    }
+
     /// The same pipe with Git in the executor's place is refused in both readings.
     #[test]
     fn the_advised_pipe_into_git_is_refused() {
@@ -342,17 +397,39 @@ mod tests {
     }
 
     /// Off Windows a POSIX shell gets the advice it always had; on Windows its paths use `/`,
-    /// and PowerShell gets the pipe.
+    /// PowerShell gets the pipe, and Codex a plain call where its path allows one.
     #[test]
     fn the_advice_follows_the_language_the_command_runs_in() {
         assert_eq!(
-            call(Path::new("/x/agent-watch-git"), &[Shells::Posix], false),
+            call(
+                Path::new("/x/agent-watch-git"),
+                &[Shells::Posix],
+                false,
+                false
+            ),
             format!("call /x/agent-watch-git push '<JSON object>' {GUIDANCE}")
         );
+        let both = [Shells::Posix, Shells::PowerShell];
+        let plain = r"C:\Users\me\AppData\Local\AgentWatch\agent-watch-git.exe";
+        let codex = call(Path::new(plain), &both, true, true);
+        assert!(
+            codex.starts_with(&format!("run {plain} push '<JSON object>' with repository")),
+            "{codex}"
+        );
+        assert!(codex.contains(" Run it as a plain call"), "{codex}");
+        for (path, codex) in [
+            (plain, false),
+            (r"C:\Agent Watch\agent-watch-git.exe", true),
+            (r"C:\Users\O'Neil\agent-watch-git.exe", true),
+        ] {
+            let piped = call(Path::new(path), &both, true, codex);
+            assert!(piped.starts_with("run $OutputEncoding"), "{piped}");
+        }
         let windows = call(
             Path::new(r"C:\Agent Watch\agent-watch-git.exe"),
             &[Shells::Posix],
             true,
+            false,
         );
         assert!(
             windows.starts_with("call 'C:/Agent Watch/agent-watch-git.exe' push '<JSON object>' "),
@@ -366,6 +443,7 @@ mod tests {
             Path::new(r"C:\Agent Watch\agent-watch-git.exe"),
             &[Shells::Posix, Shells::PowerShell],
             true,
+            false,
         );
         assert!(
             piped.starts_with(
@@ -373,5 +451,51 @@ mod tests {
             ),
             "{piped}"
         );
+    }
+
+    /// Only the POSIX reading on Windows, and what it reads inside its own text, takes `/c/x`
+    /// for a drive; a command PowerShell or `cmd` reads or starts never does.
+    #[test]
+    fn only_git_bash_text_names_drives() {
+        let marks = |command: &str, shell: Shells, windows: bool| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let parsed = read(command, &shell, windows, deadline).unwrap();
+            assert!(!parsed.commands.is_empty(), "{command}");
+            parsed
+                .commands
+                .iter()
+                .map(|c| c.drive_paths)
+                .collect::<Vec<_>>()
+        };
+        let all = |command: &str, shell: Shells, windows: bool, expected: bool| {
+            let found = marks(command, shell, windows);
+            assert!(found.iter().all(|m| *m == expected), "{command}: {found:?}");
+        };
+        let posix = [
+            "cd /c/x && git push",
+            "pushd /c/x; git push",
+            "git -C /c/x push",
+            "bash -c 'cd /c/x && git push'",
+            "echo $(cd /c/x && git push)",
+            "(cd /c/x && git push)",
+        ];
+        for command in posix {
+            all(command, Shells::Posix, true, true);
+            all(command, Shells::Posix, false, false);
+        }
+        for command in [
+            "cd /c/x; git push",
+            "git -C /c/x push",
+            "bash -c 'cd /c/x && git push'",
+            "cmd /c 'cd /c/x && git push'",
+        ] {
+            all(command, Shells::PowerShell, true, false);
+        }
+        for command in [
+            "powershell -Command 'cd /c/x; git push'",
+            "cmd /c 'cd /c/x && git push'",
+        ] {
+            all(command, Shells::Posix, true, false);
+        }
     }
 }

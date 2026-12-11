@@ -4,7 +4,8 @@
 читает у Claude Code, как держат свои сессии десктопные приложения, Claude.app и ChatGPT.app, и как
 отправитель узнаёт запуск без окна. Чего здесь нет: как строка, найденная по процессу, переживает перезапуск —
 [session-recovery.md](session-recovery.md); куда ведёт клик по ней —
-[session-focus.md](session-focus.md).
+[session-focus.md](session-focus.md); что хук видит над собой на Windows —
+[agent-processes-windows.md](agent-processes-windows.md).
 
 ## Почему живой агент находится только у Claude
 

@@ -9,7 +9,7 @@ fn soon() -> Instant {
 
 fn parsed(text: &str) -> Parsed {
     let mut parsed = Parsed::new(text);
-    read_into(text, &mut parsed, 0, 0, true, soon()).unwrap();
+    read_into(text, &mut parsed, 0, 0, true, false, soon()).unwrap();
     parsed
 }
 
@@ -525,6 +525,72 @@ fn an_unclear_reading_is_refused_when_it_mentions_a_push() {
     });
     assert_eq!(verdict.risks, ["a", "b"]);
     assert_eq!(verdict.forbidden, ["c"]);
+}
+
+/// The push in `text`: whether a command the policy does not read ran before it, and whether
+/// a program fills in what it runs (`shell::Command`).
+fn marks(parsed: &Parsed, text: &str) -> (bool, bool) {
+    let push = parsed
+        .commands
+        .iter()
+        .find(|c| c.words.iter().any(|w| w == "push"))
+        .unwrap_or_else(|| panic!("no push in {text}"));
+    (push.after_unread, push.filled)
+}
+
+/// As in the POSIX reading, a push after a command the policy does not read, or after a write
+/// that may reach Git's own files, may go from another branch; one in a block handed to a
+/// command gets what that command gives it, or runs where it decides.
+#[test]
+fn a_push_after_unread_commands_or_in_a_handed_block_is_marked() {
+    for (text, after_unread, filled) in [
+        ("git push", false, false),
+        ("make; git push", true, false),
+        ("./switch.ps1; git push origin HEAD", true, false),
+        (
+            "Set-Content .git/HEAD 'ref: refs/heads/main'; git push",
+            true,
+            false,
+        ),
+        ("'ref: refs/heads/main' > .git/HEAD; git push", true, false),
+        ("echo x > .git\\HEAD; git push", true, false),
+        ("echo x >> $log; git push", true, false),
+        ("foreach ($b in 'x') { git push }; make", true, false),
+        ("Write-Host done; git push", false, false),
+        ("git fetch; cat x > out.txt; git push", false, false),
+        ("npm test 2>&1 > $null; git push", true, false),
+        ("echo x > $null; Start-Sleep 1; git push", false, false),
+        ("& { git push }", false, false),
+        // The command a block is handed to is one the policy does not read, and the block may
+        // run after it, so these are both.
+        ("1..2 | ForEach-Object { git push origin HEAD }", true, true),
+        ("Invoke-Command -ComputerName s { git push }", true, true),
+        ("Start-Job { git push } | Wait-Job", true, true),
+        ("Start-Job { Set-Location x; git push }", true, true),
+    ] {
+        assert_eq!(marks(&parsed(text), text), (after_unread, filled), "{text}");
+    }
+}
+
+/// The marks cross from one reader to another: a launcher in a POSIX shell fills in what the
+/// PowerShell or `cmd` it starts runs, and `cmd` counts what it does not read.
+#[test]
+fn the_marks_cross_between_the_readers() {
+    for (text, after_unread, filled) in [
+        ("xargs pwsh -c 'git push'", false, true),
+        ("xargs cmd /c \"git push\"", false, true),
+        ("pwsh -c 'git push'", false, false),
+        ("cmd /c \"make & git push\"", true, false),
+        ("cmd /c \"echo x > .git\\HEAD & git push\"", true, false),
+        ("cmd /c \"> .git\\HEAD & git push\"", true, false),
+        ("cmd /c \"echo x > nul & type x & git push\"", false, false),
+    ] {
+        let parsed = shell::parse(text, soon()).unwrap();
+        assert_eq!(marks(&parsed, text), (after_unread, filled), "{text}");
+    }
+    // PowerShell hands `cmd` the line as written.
+    let text = "cmd /c 'make & git push'";
+    assert_eq!(marks(&parsed(text), text), (true, false));
 }
 
 #[test]

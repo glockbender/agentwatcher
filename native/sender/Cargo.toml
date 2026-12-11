@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 agent-watch-core = { path = "../core" }
+agent-watch-lookup = { path = "../lookup" }
 serde_json = "1.0.154"
 
 [lints.rust]

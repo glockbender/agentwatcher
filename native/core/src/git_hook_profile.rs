@@ -298,6 +298,9 @@ pub fn edit_git_hook(
     } else {
         root.insert("hooks".to_owned(), Value::Object(events));
     }
+    if root.values().any(holds_a_number_that_would_change) {
+        return Err(GitHookRefusal::Invalid);
+    }
     Ok(GitHookEdit::Write {
         document: Value::Object(root),
         state: if action == GitHookAction::Install {
@@ -306,6 +309,29 @@ pub fn edit_git_hook(
             GitHookState::Absent
         },
     })
+}
+
+/// Whether a value holds a whole number past every integer: read as a double, it would be
+/// written in another form than the file has it (`123456789012345678901` as
+/// `1.2345678901234568e+20`), where the Swift app keeps every digit. A profile is somebody
+/// else's file and comes back with every number it had, or is not written.
+fn holds_a_number_that_would_change(value: &Value) -> bool {
+    /// 2⁶⁴: every whole number below it, down to −2⁶³, is read as an integer.
+    const PAST_EVERY_INTEGER: f64 = 18_446_744_073_709_551_616.0;
+    match value {
+        Value::Number(number) => {
+            number.is_f64()
+                && number.as_f64().is_some_and(|number| {
+                    number.fract() == 0.0
+                        // −2⁶³ itself is read as an integer, so a double equal to it was a
+                        // number below it that rounded up.
+                        && (number >= PAST_EVERY_INTEGER || number <= -PAST_EVERY_INTEGER / 2.0)
+                })
+        }
+        Value::Array(items) => items.iter().any(holds_a_number_that_would_change),
+        Value::Object(fields) => fields.values().any(holds_a_number_that_would_change),
+        _ => false,
+    }
 }
 
 fn is_our_entry(entry: &Map<String, Value>, is_ours: impl Fn(&str) -> bool) -> bool {

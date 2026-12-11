@@ -29,8 +29,9 @@ pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
 
 **On Windows** there is no `task` and no Swift. `scripts/devtool setup`, run in Git Bash, installs
 the same hooks, and both gates run the list in `native/devtool/src/gates.rs` instead: the
-formatting of all six packages, Clippy on `core` and `sender`, the tests of `core`, `sender`,
-`devtool` and `git-protection` (with its fixture invocation), and the three document checks. The
+formatting of all eight packages, Clippy on `core`, `sender`, `lookup` and `windows-app`, the tests
+of `core`, `sender`, `lookup`, `windows-app`, `devtool` and `git-protection` (with its fixture
+invocation), and the three document checks. The
 push gate adds nothing there: the plugin check needs a JetBrains IDE 2026.1 and the release probe
 is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
 C runtime on its own, commit from a Developer prompt (`vcvars64.bat`): `scripts/devtool` then
@@ -102,13 +103,30 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 
 ## Rust packages
 
-`native/` holds six packages and no workspace: each has its own `Cargo.lock` and is built with
+`native/` holds eight packages and no workspace: each has its own `Cargo.lock` and is built with
 `rustup run 1.98.1 cargo … --locked --manifest-path native/<package>/Cargo.toml`. `task test` runs
-the tests of all six.
+the tests of all eight.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
-- `sender` — the hook sender over `core`. Not in the app yet.
+- `sender` — the hook sender over `core`, asking the machine through `lookup`. Not in the app yet.
+- `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`
+  (ADR-0039). Windows and macOS are asked; `src/system/windows.rs` with its submodules and
+  `src/system/macos.rs` are the only places of the package allowed `unsafe`. The macOS half has not
+  run on a Mac yet. On Windows it also watches agent processes for their end (`exit_watcher`), and
+  everywhere it holds the resource sampler's pass over a kernel of functions (`resource_sampler`),
+  with a live kernel for Windows.
+- `windows-app` — the Windows app's own code under its shell (ADR-0034): so far the channel hooks
+  send to (ADR-0036), the writer of the agents' hooks, the writer of Git protection's hook, the
+  search for the window that shows a process's console, Git run in a job with a time limit
+  (`git_command`, the twin of Swift's `GitCommand`), the disk walk of a working copy
+  (`disk_usage`), the report of a repository's working copies (`worktree_report`), the working
+  copy a folder belongs to (`git_working_copy`), where a desktop chat can be opened
+  (`project_sessions`) and the global shortcut's registration
+  (`global_shortcut`). Off Windows it builds to the rules of
+  reading a request and of that search; `src/system.rs` with its submodules is the only place of
+  the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
+  `tests/console_window.rs` opens a console for a few seconds: run it by hand.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.
@@ -122,7 +140,7 @@ their packages one by one, and the probe is in none of them on purpose: it is no
 builds on Windows only, and its Slint package alone pulls 241 crates and a 1.4 GB build. Format
 it by hand when you change it.
 
-`core` and `sender` build and test on Windows, and so does the half of `devtool` that checks the
+`core`, `sender`, `lookup` and `windows-app` build and test on Windows, and so does the half of `devtool` that checks the
 documents, measures sentences, installs the hooks and runs the gates. The rest of `devtool` is Unix only: on Windows such a command
 answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
 system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
@@ -133,10 +151,12 @@ The confirmation window of Windows is `windows/dialog.rs`: it takes only input f
 program input (ADR-0037); the `#[ignore]`d cases `a_program_press_…` and
 `program_input_from_the_rules_file_…` in `tests/cli.rs` press it from a program. The hook reads `git.exe`, PowerShell and `cmd`;
 its refusal advises the executor call in the language the command runs in, a pipe into `push -`
-for PowerShell (ADR-0033). Its tests
+for PowerShell (ADR-0033) and a plain call for Codex on Windows (ADR-0038). Its tests
 start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
 program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
-invocation. `tests/git_guard.rs` and the cases that send a Unix signal run on Unix only. The case
+invocation. `tests/git_guard.rs` runs the hook through `git-guard.sh` on Unix and as the
+executable itself on Windows, where its decision tables name the rows Codex refuses there
+(ADR-0033); its `--check` case and the cases that send a Unix signal run on Unix only. The case
 that opens real windows on Windows is `#[ignore]`d: run it by hand with
 `cargo test --test cli -- --ignored`.
 
@@ -150,8 +170,8 @@ that opens real windows on Windows is `#[ignore]`d: run it by hand with
   listed in the plan with the reason.
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
-- **`task lint-rust` checks the formatting of all six packages and runs Clippy on `core`,
-  `sender` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
+- **`task lint-rust` checks the formatting of all eight packages and runs Clippy on `core`,
+  `sender`, `lookup`, `windows-app` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
   `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation

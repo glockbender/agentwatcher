@@ -51,6 +51,11 @@ pub(super) struct Found {
     /// Whether the command is a statement of the input itself, not inside a block, a bracket,
     /// a string or a condition. Only such a `cd` moves the folder in an order the hook follows.
     pub(super) top: bool,
+    /// Whether the command stands in a script block handed to another command, which decides
+    /// what the block gets and where it runs: `ForEach-Object` gives it `$_`, `Invoke-Command`
+    /// may run it on another machine, `Start-Job` in another process and folder. Its words are
+    /// not all it runs (`shell::Command::filled`).
+    pub(super) handed: bool,
 }
 
 /// What one reading found. The commands are in the order they run: a command inside another
@@ -62,6 +67,9 @@ pub(super) struct Reading {
     /// loop, a `trap`, or a script block handed to a command. Its commands are listed where they
     /// stand, not where they run.
     pub(super) deferred: bool,
+    /// For each redirection that may write a file of Git's own, how many commands were found
+    /// before it: it runs after them. In the order they were found.
+    pub(super) writes: Vec<usize>,
 }
 
 pub(super) fn read(text: &str, deadline: Instant) -> Check<Reading> {
@@ -74,12 +82,15 @@ pub(super) fn read(text: &str, deadline: Instant) -> Check<Reading> {
         nesting: 0,
         verbatim: false,
         deferred: false,
+        invoked: false,
+        writes: Vec::new(),
     };
     reader.statements(None, true)?;
     Ok(Reading {
         found: reader.found,
         unclear: reader.unclear,
         deferred: reader.deferred,
+        writes: reader.writes,
     })
 }
 
@@ -197,6 +208,10 @@ struct Reader {
     /// programs so called (measured on Windows 10.0.22621).
     verbatim: bool,
     deferred: bool,
+    /// Reading the block that `&` or `.` runs where it stands, not one handed to a command.
+    invoked: bool,
+    /// `Reading::writes`.
+    writes: Vec<usize>,
 }
 
 impl Reader {
@@ -598,6 +613,9 @@ impl Reader {
             self.member_access()?;
         } else if c == '`' {
             self.pos += 2.min(self.chars.len() - self.pos);
+        } else if c == '>' {
+            // PowerShell has no `>` to compare with: `'x' > .git/HEAD` writes the file.
+            self.redirection()?;
         } else {
             self.pos += 1;
         }
@@ -935,9 +953,11 @@ impl Reader {
                 Some(_) => {
                     let before = self.pos;
                     self.verbatim = elements.is_empty() && operator == Operator::Unknown;
+                    self.invoked = elements.is_empty() && operator != Operator::Unknown;
                     // The name of the command is never a parameter: `-exec x` runs `-exec`.
                     let element = self.element(positional || elements.is_empty());
                     self.verbatim = false;
+                    self.invoked = false;
                     if let Some(element) = element? {
                         positional |=
                             matches!(&element, Element::Parameter { text, .. } if text == "--");
@@ -953,6 +973,7 @@ impl Reader {
                 operator,
                 elements,
                 top,
+                handed: false,
             });
         }
         Ok(())
@@ -1068,8 +1089,15 @@ impl Reader {
         if c == '{' {
             // The command it is handed to decides when and how often it runs.
             self.deferred = true;
+            let handed = !self.invoked;
+            let first = self.found.len();
             self.pos += 1;
             self.nested('}')?;
+            if handed {
+                for found in &mut self.found[first..] {
+                    found.handed = true;
+                }
+            }
             return Ok(dynamic(self, true));
         }
         if c == ']' {
@@ -1218,7 +1246,20 @@ impl Reader {
             .peek()
             .is_some_and(|c| !ends_word(c) || matches!(c, '(' | '{'))
         {
-            self.single_element(false)?;
+            let target = self.single_element(false)?;
+            let git_files = match &target {
+                Element::Text(path)
+                | Element::Parameter {
+                    text: path,
+                    argument: _,
+                } => commands::may_name_git_files(path),
+                // `> $null` throws the output away.
+                Element::Dynamic { source, .. } => !source.eq_ignore_ascii_case("$null"),
+                Element::StopParsing(_) => true,
+            };
+            if git_files {
+                self.writes.push(self.found.len());
+            }
         }
         Ok(())
     }
@@ -1284,13 +1325,15 @@ fn folder(path: &str) -> Option<String> {
     })
 }
 
-/// Reads PowerShell text into `parsed`, its commands in `scope`.
+/// Reads PowerShell text into `parsed`, its commands in `scope`. `filled`: a program fills in
+/// what it runs (`shell::Command::filled`).
 pub(super) fn read_into(
     text: &str,
     parsed: &mut Parsed,
     scope: usize,
     depth: usize,
     exact: bool,
+    filled: bool,
     deadline: Instant,
 ) -> Check<()> {
     if depth > DEPTH_LIMIT {
@@ -1317,9 +1360,16 @@ pub(super) fn read_into(
     }
     parsed.total += reading.found.len();
     let first = parsed.commands.len();
-    for found in reading.found {
-        apply(&found, parsed, scope, depth, exact, deadline)?;
+    let unread = parsed.unread;
+    let mut writes = reading.writes.iter().peekable();
+    for (i, found) in reading.found.iter().enumerate() {
+        // A redirection that may write Git's own files runs after the commands before it.
+        while writes.next_if(|&&before| before <= i).is_some() {
+            parsed.unread += 1;
+        }
+        apply(found, parsed, scope, depth, exact, filled, deadline)?;
     }
+    parsed.unread += writes.count();
     // A push listed before a checkout in a loop or a function may run after it.
     if reading.deferred
         && parsed.commands[first..]
@@ -1327,6 +1377,12 @@ pub(super) fn read_into(
             .any(|c| switches_branch(&c.words))
     {
         parsed.unclear("a branch change in a block that runs later or more than once");
+    }
+    // So may a push listed before a command the policy does not read.
+    if reading.deferred && parsed.unread > unread {
+        for command in &mut parsed.commands[first..] {
+            command.after_unread = true;
+        }
     }
     Ok(())
 }
@@ -1340,14 +1396,39 @@ fn switches_branch(words: &[String]) -> bool {
     }
 }
 
+/// Cmdlets that read, print or wait, beside the programs `commands::harmless` names: none runs
+/// a program or a script block, or writes a file.
+const READS: [&str; 18] = [
+    "write-host",
+    "write-output",
+    "write-verbose",
+    "write-warning",
+    "write-information",
+    "get-content",
+    "gc",
+    "get-childitem",
+    "gci",
+    "dir",
+    "get-item",
+    "get-location",
+    "get-date",
+    "test-path",
+    "select-string",
+    "start-sleep",
+    "out-null",
+    "out-host",
+];
+
 fn apply(
     found: &Found,
     parsed: &mut Parsed,
     scope: usize,
     depth: usize,
     exact: bool,
+    filled: bool,
     deadline: Instant,
 ) -> Check<()> {
+    let filled = filled || found.handed;
     let name = match found.elements.first() {
         Some(Element::Text(name)) => name.clone(),
         // `& { … }`: the block's own commands are read where they stand.
@@ -1371,7 +1452,7 @@ fn apply(
     let short = name.rsplit('\\').next().unwrap_or(&name).to_lowercase();
     match short.as_str() {
         "cd" | "chdir" | "sl" | "set-location" | "pushd" | "push-location" => {
-            location(found, parsed, scope, &short);
+            location(found, parsed, scope, &short, filled);
             return Ok(());
         }
         // Functions PowerShell defines: `cd..`, `cd\` and one per drive letter, `D:`.
@@ -1400,6 +1481,7 @@ fn apply(
                         scope,
                         depth + 1,
                         exact && found.top,
+                        filled,
                         deadline,
                     )?;
                     // A folder it changes is the caller's: its statements are not the input's own.
@@ -1437,12 +1519,15 @@ fn apply(
         }
     }
     let exact = exact && found.top && found.operator != Operator::Dot;
-    if let Some(command) = shell::launched(words, parsed, scope, depth, exact, deadline)? {
-        if moved(&command) {
+    let harmless = commands::harmless(&words) || READS.contains(&short.as_str());
+    match shell::launched(words, parsed, scope, depth, exact, filled, deadline)? {
+        Some(command) if moved(&command) => {
             parsed.unclear("a folder change through another program");
-        } else {
-            parsed.commands.push(command);
         }
+        Some(command) => parsed.commands.push(command),
+        // It may have switched the branch a later push goes from.
+        None if !harmless => parsed.unread += 1,
+        None => {}
     }
     Ok(())
 }
@@ -1453,7 +1538,7 @@ fn moved(command: &Command) -> bool {
 
 /// `cd`, `Set-Location` or `Push-Location` with one folder, positional or after `-Path` or
 /// `-LiteralPath`, as a statement of its own.
-fn location(found: &Found, parsed: &mut Parsed, scope: usize, name: &str) {
+fn location(found: &Found, parsed: &mut Parsed, scope: usize, name: &str, filled: bool) {
     if !found.top {
         parsed.unclear("a folder change inside a block or an expression");
         return;
@@ -1480,6 +1565,9 @@ fn location(found: &Found, parsed: &mut Parsed, scope: usize, name: &str) {
             scope,
             words: vec![if name == "pushd" { "pushd" } else { "cd" }.into(), path],
             exact: true,
+            drive_paths: false,
+            filled,
+            after_unread: parsed.unread > 0,
         }),
         None => parsed.unclear("a folder change the hook cannot follow"),
     }

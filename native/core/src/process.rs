@@ -1,4 +1,5 @@
-//! An agent process found running, and what Claude Code's own record says one is doing.
+//! An agent process found running, what Claude Code's own record says one is doing, and which of
+//! a hook's ancestors is its agent's (`agent_rules`).
 //!
 //! Nothing here looks for a process or opens a record: the caller found the process, or read the
 //! record's bytes, and hands them over.
@@ -7,6 +8,16 @@ use crate::foreign_json;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::time::Moment;
 use crate::wire::{AgentSource, SessionClientKind};
+
+mod agent_rules;
+mod command_line;
+
+pub use command_line::command_line_arguments;
+
+pub use agent_rules::{
+    AgentProcessRules, ArgumentsOf, ClaudeProcessRules, CodexProcessRules, LiveRecordOf,
+    MAXIMUM_ANCESTOR_DEPTH, PathSpelling, ProcessSnapshot, ancestor_snapshots, process_rules,
+};
 
 /// A live agent process no session has spoken for yet.
 ///
@@ -186,4 +197,189 @@ impl ClaudeSessionStatus {
             updated_at: Moment::from_unix_milliseconds(updated_at_milliseconds)?,
         })
     }
+}
+
+/// Which process one of Claude Code's own records is about, and what kind of session it runs:
+/// `~/.claude/sessions/<pid>.json`, written for a process while it runs and kept by Claude Code
+/// on macOS and on Windows alike (`docs/agent-processes-windows.md`).
+///
+/// Two readers need exactly this: the rule that knows an agent's process by its record rather
+/// than by its path, and the link into Claude.app. A number handed out again has to be told from
+/// the original the same way for both, which is why the comparison of starts lives here too.
+///
+/// Opening the record's file and asking the system when a process started are the caller's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaudeSessionRecord {
+    pub process_id: i32,
+    /// When the process started, as the record says, or `None` when it does not.
+    pub started_at: Option<Moment>,
+    /// The session the process runs, raw. Read only on this side of the socket, to be compared
+    /// with a row's label — it names a transcript (ADR-0001).
+    pub session_id: Option<String>,
+    /// Whether Claude.app started this process for one of its sessions: `entrypoint` is
+    /// `claude-desktop`.
+    pub is_desktop_session: bool,
+    /// Whether a program runs this session with no conversation window: `entrypoint` is
+    /// `sdk-cli` (`claude -p`), `sdk-ts` or `sdk-py` (the Agent SDK). A child inherits its
+    /// parent's entrypoint, so `-p` among a process's arguments is asked first; this is what is
+    /// left for a run without it.
+    pub is_headless_run: bool,
+    /// The session's identifier inside Claude.app — `hostSessionId`, `local_…` — read only for
+    /// a session Claude.app started: the field means "the host's name for me", and another host
+    /// would name it in a scheme of its own.
+    pub desktop_session_id: Option<String>,
+}
+
+impl ClaudeSessionRecord {
+    /// How far the record's start may be from the system's and still be the same process.
+    pub const START_TOLERANCE: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// The record these bytes spell, or `None` for anything that names no process.
+    pub fn from_bytes(record: &[u8]) -> Option<Self> {
+        let document = foreign_json::object(record)?;
+        let process_id = record_process_id(document.get("pid"))?;
+        let entrypoint = foreign_json::as_str(document.get("entrypoint"));
+        let is_desktop_session = entrypoint == Some("claude-desktop");
+        Some(Self {
+            process_id,
+            started_at: record_start(
+                document.get("procStart"),
+                foreign_json::as_number(document.get("startedAt")),
+            ),
+            session_id: foreign_json::as_str(document.get("sessionId")).map(str::to_owned),
+            is_desktop_session,
+            is_headless_run: entrypoint
+                .is_some_and(|entrypoint| ["sdk-cli", "sdk-ts", "sdk-py"].contains(&entrypoint)),
+            desktop_session_id: is_desktop_session
+                .then(|| foreign_json::as_str(document.get("hostSessionId")).map(str::to_owned))
+                .flatten(),
+        })
+    }
+
+    /// The session the process runs, as the label a row and a hook know it by: the identifier
+    /// redacted the way it crosses the socket, never the identifier itself (ADR-0001).
+    pub fn session_label(&self) -> Option<String> {
+        self.session_id
+            .as_deref()
+            .map(crate::capture::label_for_raw_identifier)
+    }
+
+    /// Whether a record's start and the system's are one process's, rather than a number the
+    /// system handed to somebody else after the recorded process went.
+    pub fn starts_match(recorded: Moment, system: Moment) -> bool {
+        let apart = recorded
+            .unix_nanoseconds()
+            .abs_diff(system.unix_nanoseconds());
+        u128::from(apart) < Self::START_TOLERANCE.as_nanos()
+    }
+}
+
+/// The number as Claude Code writes it, a number, and in the quoted spelling older records used.
+fn record_process_id(value: Option<&serde_json::Value>) -> Option<i32> {
+    if let Some(text) = foreign_json::as_str(value) {
+        return text.parse().ok();
+    }
+    let number = foreign_json::as_number(value)?;
+    (number.fract() == 0.0 && number >= f64::from(i32::MIN) && number <= f64::from(i32::MAX)).then(
+        || {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a whole number already checked to lie within the range of i32"
+            )]
+            let whole = number as i32;
+            whole
+        },
+    )
+}
+
+/// The record's start of the process: the system's own reading first (`procStart`), and Claude
+/// Code's clock (`startedAt`, milliseconds since 1970) for a record without one.
+///
+/// `procStart` is spelled one way on each system. On macOS it is the text of `ps -o lstart` in
+/// UTC — `Sat Sep 12 09:53:31 2026`, a single-digit day padded with a space. On Windows it is a
+/// number in quotes: the process's creation time in hundreds of nanoseconds since 1601, which
+/// matches the system's answer to the microsecond, while `startedAt` lags it by up to 68 seconds
+/// (measured on Claude Code 2.1.335, Windows 10.0.22621).
+fn record_start(proc_start: Option<&serde_json::Value>, started_at: Option<f64>) -> Option<Moment> {
+    foreign_json::as_str(proc_start)
+        .and_then(|text| windows_file_time(text).or_else(|| ctime(text)))
+        .or_else(|| started_at.and_then(Moment::from_unix_milliseconds))
+}
+
+/// Hundreds of nanoseconds between 1601-01-01 and 1970-01-01.
+const FILE_TIME_AT_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
+
+fn windows_file_time(text: &str) -> Option<Moment> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let ticks: i64 = text.parse().ok()?;
+    let since_epoch = ticks.checked_sub(FILE_TIME_AT_UNIX_EPOCH)?;
+    Some(Moment::from_unix_nanoseconds(since_epoch.checked_mul(100)?))
+}
+
+/// `Sat Sep 12 09:53:31 2026` in UTC, the spelling of `ps -o lstart`, with any run of spaces
+/// read as one. The weekday has to be one of the seven names; whether it is the date's own is
+/// not asked.
+fn ctime(text: &str) -> Option<Moment> {
+    const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let mut words = text.split(' ').filter(|word| !word.is_empty());
+    let (weekday, month, day, clock, year) = (
+        words.next()?,
+        words.next()?,
+        words.next()?,
+        words.next()?,
+        words.next()?,
+    );
+    if words.next().is_some() || !WEEKDAYS.contains(&weekday) {
+        return None;
+    }
+    let month = i64::try_from(MONTHS.iter().position(|name| *name == month)?).ok()? + 1;
+    let day: i64 = number_of_digits(day, 1..=2)?;
+    let year: i64 = number_of_digits(year, 4..=4)?;
+    let mut parts = clock.split(':');
+    let (hour, minute, second) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    let (hour, minute, second): (i64, i64, i64) = (
+        number_of_digits(hour, 2..=2)?,
+        number_of_digits(minute, 2..=2)?,
+        number_of_digits(second, 2..=2)?,
+    );
+    if day < 1 || day > days_in_month(year, month) || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let seconds = days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
+    Some(Moment::from_unix_seconds(seconds))
+}
+
+fn number_of_digits(text: &str, length: std::ops::RangeInclusive<usize>) -> Option<i64> {
+    (length.contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
+fn days_in_month(year: i64, month: i64) -> i64 {
+    match month {
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// Days from 1970-01-01 to a date of the proleptic Gregorian calendar (Howard Hinnant's
+/// `days_from_civil`), for years of four digits.
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let month_from_march = (month + 9) % 12;
+    let day_of_year = (153 * month_from_march + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
 }

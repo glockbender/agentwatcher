@@ -7,7 +7,8 @@
     clippy::unwrap_used
 )]
 
-use agent_watch_sender::{NothingKnown, default_endpoint, run};
+use agent_watch_sender::machine::System;
+use agent_watch_sender::{default_endpoint, run};
 
 fn main() {
     // A panic prints a message and ends the process with a failure — an error in the agent's
@@ -25,7 +26,7 @@ fn main() {
     let _ = run(
         &arguments,
         std::io::stdin(),
-        &NothingKnown,
+        &System::current(),
         fallback.as_deref(),
     );
 }

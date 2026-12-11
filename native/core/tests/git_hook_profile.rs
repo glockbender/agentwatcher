@@ -470,6 +470,75 @@ fn every_digit_of_somebody_elses_number_survives() {
     }
 }
 
+/// Only in Rust: a whole number past every integer is read as a double and would come back in
+/// another form, where the Swift app keeps its digits. Such a profile is read, and not written.
+#[test]
+fn a_profile_whose_number_would_come_back_changed_is_not_written() {
+    for number in [
+        "123456789012345678901",
+        "18446744073709551616",
+        "-12345678901234567890",
+        "-9223372036854775809",
+        "1e20",
+    ] {
+        let text = format!(r#"{{"number":{number}}}"#);
+        assert_eq!(
+            edit_git_hook(
+                Some(text.as_bytes()),
+                GitHookAction::Install,
+                AgentSource::Claude,
+                HOOK,
+                ours
+            ),
+            Err(GitHookRefusal::Invalid),
+            "{number}"
+        );
+        assert_eq!(
+            edit_git_hook(
+                Some(text.as_bytes()),
+                GitHookAction::Status,
+                AgentSource::Claude,
+                HOOK,
+                ours
+            ),
+            Ok(GitHookEdit::Leave(GitHookState::Absent))
+        );
+    }
+    // Inside a group of somebody else's, removing ours would write it too.
+    let installed = written(edit_git_hook(
+        None,
+        GitHookAction::Install,
+        AgentSource::Codex,
+        HOOK,
+        ours,
+    ))
+    .0;
+    let mut text = String::from_utf8(bytes(&installed)).unwrap();
+    text.insert_str(1, r#""theirs" : [1.0, 18446744073709551616],"#);
+    assert_eq!(
+        edit_git_hook(
+            Some(text.as_bytes()),
+            GitHookAction::Remove,
+            AgentSource::Codex,
+            HOOK,
+            ours
+        ),
+        Err(GitHookRefusal::Invalid)
+    );
+    // The largest integer, a fraction and a whole number written as one are written as read.
+    let text = r#"{"big":18446744073709551615,"low":-9223372036854775808,"whole":3.0}"#;
+    assert!(
+        edit_git_hook(
+            Some(text.as_bytes()),
+            GitHookAction::Install,
+            AgentSource::Claude,
+            HOOK,
+            ours
+        )
+        .is_ok()
+    );
+}
+
 #[test]
 fn a_refusal_names_the_file_as_the_swift_app_does() {
     assert_eq!(

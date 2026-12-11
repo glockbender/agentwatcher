@@ -7,9 +7,10 @@
 //! opens no file: where a configuration lives, the lock on it, copying it before a write and
 //! replacing it are the caller's (ADR-0030). `docs/agent-install.md` says why each rule is so.
 //!
-//! A hook command names the sender as one POSIX shell word, as both agents run it on macOS.
-//! How an agent runs a hook on Windows is not measured, so the command for Windows is not
-//! here yet (step 1.4 of `docs/windows-plan.md`).
+//! How a hook command names the sender depends on the shell the agent runs it in, which the caller
+//! states as a `HookCommandForm`: one POSIX shell word for both agents on macOS, the sender and
+//! its words apart for Claude Code on Windows, a PowerShell call for Codex there. An entry of any
+//! form is recognised as ours, whatever form is being written.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -93,6 +94,53 @@ pub fn shell_unquoted(word: &str) -> String {
     }
 }
 
+/// How a hook command is written, by the shell the agent runs it in. The caller, which knows the
+/// system, chooses; `docs/agent-install.md` says which agent takes which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookCommandForm {
+    /// One string a POSIX shell reads, the sender as one word in single quotes.
+    PosixShell,
+    /// The sender alone in `command` and its words in `args`, which Claude Code runs with no
+    /// shell: in Git Bash a path through `\` loses its separators.
+    ProgramAndArguments,
+    /// One string Windows PowerShell reads: the call operator and the sender in single quotes,
+    /// then its words.
+    PowerShellCall,
+}
+
+/// The characters PowerShell reads as a single quote: the ASCII one and four typographic ones.
+const POWERSHELL_SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'];
+
+/// A value as one PowerShell word: in single quotes, every character PowerShell reads as a single
+/// quote doubled, as its own `'` is.
+pub fn powershell_quoted(value: &str) -> String {
+    let mut word = String::with_capacity(value.len() + 2);
+    word.push('\'');
+    for character in value.chars() {
+        if POWERSHELL_SINGLE_QUOTES.contains(&character) {
+            word.push(character);
+        }
+        word.push(character);
+    }
+    word.push('\'');
+    word
+}
+
+/// The value PowerShell reads from one word written by `powershell_quoted`, or `None` when the
+/// word is not one.
+pub fn powershell_unquoted(word: &str) -> Option<String> {
+    let inner = word.strip_prefix('\'')?.strip_suffix('\'')?;
+    let mut value = String::with_capacity(inner.len());
+    let mut characters = inner.chars();
+    while let Some(character) = characters.next() {
+        if POWERSHELL_SINGLE_QUOTES.contains(&character) && characters.next() != Some(character) {
+            return None;
+        }
+        value.push(character);
+    }
+    Some(value)
+}
+
 /// The plugin folder's name under Claude Code's `skills/`, and the plugin's own name.
 pub const CLAUDE_PLUGIN_NAME: &str = "agent-watch";
 
@@ -120,13 +168,23 @@ pub fn is_our_plugin_manifest(bytes: &[u8]) -> bool {
     })
 }
 
-/// The plugin's `hooks/hooks.json`.
+/// The plugin's `hooks/hooks.json`, its commands written for a POSIX shell.
 pub fn claude_hooks_document(sender_path: &str, hooks: &[&str]) -> JsonValue {
-    adding_our_hooks(
+    claude_hooks_document_written_as(sender_path, hooks, HookCommandForm::PosixShell)
+}
+
+/// The plugin's `hooks/hooks.json`, its commands written in the given form.
+pub fn claude_hooks_document_written_as(
+    sender_path: &str,
+    hooks: &[&str],
+    form: HookCommandForm,
+) -> JsonValue {
+    adding_our_hooks_written_as(
         &JsonValue::object([("hooks", JsonValue::Object(BTreeMap::new()))]),
         AgentSource::Claude,
         sender_path,
         hooks,
+        form,
     )
 }
 
@@ -143,8 +201,8 @@ pub fn sender_paths(document: &JsonValue, source: AgentSource) -> BTreeMap<Strin
             continue;
         };
         for entries in groups.iter().filter_map(group_entries) {
-            for command in entries.iter().filter_map(entry_command) {
-                if let Some(path) = sender_in_command(command, source, event) {
+            for entry in entries {
+                if let Some(path) = sender_in_entry(entry, source, event) {
                     paths.insert(event.clone(), path);
                 }
             }
@@ -153,14 +211,33 @@ pub fn sender_paths(document: &JsonValue, source: AgentSource) -> BTreeMap<Strin
     paths
 }
 
-/// The same document with Agent Watch's own entries in it, after anything already there.
-/// Running it again changes nothing: ours come out first, so a second run replaces rather than
-/// repeats, and a sender that moved is rewritten instead of joined by a second entry.
+/// The same document with Agent Watch's own entries in it, after anything already there, their
+/// commands written for a POSIX shell.
 pub fn adding_our_hooks(
     document: &JsonValue,
     source: AgentSource,
     sender_path: &str,
     hooks: &[&str],
+) -> JsonValue {
+    adding_our_hooks_written_as(
+        document,
+        source,
+        sender_path,
+        hooks,
+        HookCommandForm::PosixShell,
+    )
+}
+
+/// The same document with Agent Watch's own entries in it, after anything already there, their
+/// commands written in the given form. Running it again changes nothing: ours come out first, in
+/// any form, so a second run replaces rather than repeats, and a sender that moved is rewritten
+/// instead of joined by a second entry.
+pub fn adding_our_hooks_written_as(
+    document: &JsonValue,
+    source: AgentSource,
+    sender_path: &str,
+    hooks: &[&str],
+    form: HookCommandForm,
 ) -> JsonValue {
     let JsonValue::Object(mut root) = removing_our_hooks(document, source) else {
         return document.clone();
@@ -172,21 +249,7 @@ pub fn adding_our_hooks(
     for event in hooks {
         let entry = JsonValue::object([(
             "hooks",
-            JsonValue::Array(vec![JsonValue::object([
-                ("type", JsonValue::string("command")),
-                (
-                    "command",
-                    JsonValue::String(format!(
-                        "{} --source {} --event {event}",
-                        shell_quoted(sender_path),
-                        source.name()
-                    )),
-                ),
-                (
-                    "timeout",
-                    JsonValue::Number(f64::from(HOOK_TIMEOUT_SECONDS)),
-                ),
-            ])]),
+            JsonValue::Array(vec![hook_entry(source, sender_path, event, form)]),
         )]);
         match events.get_mut(*event) {
             Some(JsonValue::Array(groups)) => groups.push(entry),
@@ -227,10 +290,7 @@ pub fn removing_our_hooks(document: &JsonValue, source: AgentSource) -> JsonValu
             };
             let kept: Vec<JsonValue> = entries
                 .iter()
-                .filter(|entry| {
-                    entry_command(entry)
-                        .is_none_or(|command| sender_in_command(command, source, event).is_none())
-                })
+                .filter(|entry| sender_in_entry(entry, source, event).is_none())
                 .cloned()
                 .collect();
             if kept.is_empty()
@@ -270,14 +330,76 @@ fn group_entries(group: &JsonValue) -> Option<&[JsonValue]> {
     }
 }
 
-fn entry_command(entry: &JsonValue) -> Option<&str> {
-    entry.as_object()?.get("command")?.as_str()
+/// The words after the sender in every command Agent Watch writes.
+fn sender_words(source: AgentSource, event: &str) -> [String; 4] {
+    [
+        "--source".to_owned(),
+        source.name().to_owned(),
+        "--event".to_owned(),
+        event.to_owned(),
+    ]
 }
 
-/// The sender a command names, if it is a command Agent Watch writes for this event.
-fn sender_in_command(command: &str, source: AgentSource, event: &str) -> Option<String> {
-    let suffix = format!(" --source {} --event {event}", source.name());
-    command.strip_suffix(&suffix).map(shell_unquoted)
+/// One entry of ours, for one event, in the given form.
+fn hook_entry(
+    source: AgentSource,
+    sender_path: &str,
+    event: &str,
+    form: HookCommandForm,
+) -> JsonValue {
+    let words = sender_words(source, event).join(" ");
+    let command = match form {
+        HookCommandForm::PosixShell => format!("{} {words}", shell_quoted(sender_path)),
+        HookCommandForm::ProgramAndArguments => sender_path.to_owned(),
+        HookCommandForm::PowerShellCall => format!("& {} {words}", powershell_quoted(sender_path)),
+    };
+    let mut fields = BTreeMap::from([
+        ("type".to_owned(), JsonValue::string("command")),
+        ("command".to_owned(), JsonValue::String(command)),
+        (
+            "timeout".to_owned(),
+            JsonValue::Number(f64::from(HOOK_TIMEOUT_SECONDS)),
+        ),
+    ]);
+    if form == HookCommandForm::ProgramAndArguments {
+        fields.insert(
+            "args".to_owned(),
+            JsonValue::Array(
+                sender_words(source, event)
+                    .into_iter()
+                    .map(JsonValue::String)
+                    .collect(),
+            ),
+        );
+    }
+    JsonValue::Object(fields)
+}
+
+/// The sender an entry names, if it is an entry Agent Watch writes for this event, in any form.
+/// An entry with `args` is read only as the sender and its words apart: Claude Code runs it with
+/// no shell, so its command is the sender as it stands.
+fn sender_in_entry(entry: &JsonValue, source: AgentSource, event: &str) -> Option<String> {
+    let fields = entry.as_object()?;
+    let command = fields.get("command")?.as_str()?;
+    if let Some(arguments) = fields.get("args") {
+        let JsonValue::Array(arguments) = arguments else {
+            return None;
+        };
+        let ours = arguments
+            .iter()
+            .map(JsonValue::as_str)
+            .eq(sender_words(source, event)
+                .iter()
+                .map(|word| Some(word.as_str())));
+        return (ours && !command.is_empty()).then(|| command.to_owned());
+    }
+    let suffix = format!(" {}", sender_words(source, event).join(" "));
+    let sender = command.strip_suffix(&suffix)?;
+    // No POSIX word the app has written begins with the call operator.
+    match sender.strip_prefix("& ") {
+        Some(word) => powershell_unquoted(word),
+        None => Some(shell_unquoted(sender)),
+    }
 }
 
 /// What is known about whether an agent's hooks have ever run. No configuration says it.

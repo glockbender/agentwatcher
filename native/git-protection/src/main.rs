@@ -42,14 +42,26 @@ fn request_from_input() -> Result<String, String> {
     Ok(text.trim_start_matches('\u{feff}').to_owned())
 }
 
+/// The push arguments in `request`. The advice to Codex on Windows writes each `"` of the JSON as
+/// `\"` (ADR-0038): Windows PowerShell 5.1 hands the program the text without the backslashes, but
+/// PowerShell 7, which Codex prefers where it is installed, passes an argument as written. JSON
+/// never opens with `{\"`, so such a text is read once more with `\"` as `"`.
+fn arguments(request: &str) -> Result<domain::Arguments, String> {
+    serde_json::from_str(request)
+        .or_else(|error| match request.strip_prefix("{\\\"") {
+            Some(_) => serde_json::from_str(&request.replace("\\\"", "\"")),
+            None => Err(error),
+        })
+        .map_err(|_| "Expected one JSON object containing valid push arguments.".into())
+}
+
 fn push_once(request: &str) -> Result<(), String> {
     let request = if request == "-" {
         request_from_input()?
     } else {
         request.to_owned()
     };
-    let args: domain::Arguments = serde_json::from_str(&request)
-        .map_err(|_| "Expected one JSON object containing valid push arguments.")?;
+    let args = arguments(&request)?;
     let cancel = process::Cancellation::for_command()?;
     let result = push::execute(&args, &cancel, true, |form, deadline| {
         window::confirm(form, &cancel, deadline)
@@ -87,5 +99,32 @@ fn main() {
     if let Err(message) = result {
         eprintln!("{message}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arguments;
+
+    /// The request as Windows PowerShell 5.1 and as PowerShell 7 hand it over reads the same;
+    /// `\"` is undone only where the text could not be JSON as it stands.
+    #[test]
+    fn a_request_reads_the_same_with_its_quotes_escaped() {
+        let plain = r#"{"repository":"C:/work/repo","destination":"refs/heads/main","reason":"it's\u0020a\u0022trial\u0022"}"#;
+        let escaped = plain.replace('"', "\\\"");
+        for text in [plain, &escaped] {
+            let read = arguments(text).unwrap();
+            assert_eq!(read.repository, "C:/work/repo");
+            assert_eq!(read.destination, "refs/heads/main");
+            assert_eq!(read.reason.as_deref(), Some("it's a\"trial\""));
+        }
+        let quoted = r#"{"repository":"C:/r","destination":"refs/heads/x","reason":"say \"hi\""}"#;
+        assert_eq!(
+            arguments(quoted).unwrap().reason.as_deref(),
+            Some("say \"hi\"")
+        );
+        for broken in [r"{\x}", r#" {\"repository\":\"C:/r\"}"#, r#"\"{}"#] {
+            assert!(arguments(broken).is_err(), "{broken}");
+        }
     }
 }
