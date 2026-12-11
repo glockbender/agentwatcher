@@ -79,14 +79,15 @@ Codex: поиск сессий по всей таблице процессов �
 
 Чего в отправителе на Rust нет, и почему его нельзя ставить вместо `AgentWatchSend`:
 
-- Проверки вопросов к системе о процессах на macOS. Половина macOS пакета `native/lookup`
-  написана (дополнение [ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md))
-  и проходит Clippy для `aarch64-apple-darwin`, но на Mac не запускалась; её тесты —
-  `native/lookup/tests/macos.rs`. Разбор `KERN_PROCARGS2`, перенос `parseStartBuffer` Swift,
+- Проверки вопросов к системе о процессах на macOS живым отправителем. Половина macOS пакета
+  `native/lookup` написана (дополнение
+  [ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md)), и её тесты
+  `native/lookup/tests/macos.rs` на Mac прошли на `a5a23aa`; под настоящим агентом на Mac
+  отправитель на Rust не запускался. Разбор `KERN_PROCARGS2`, перенос `parseStartBuffer` Swift,
   проверен тестами на любой системе; окружение он не читает, отправитель его не спрашивает. Только
   у Rust — случай краёв буфера `a_short_or_unfinished_buffer_holds_what_ended_in_it`. Времени
-  запуска процесса другой учётной записи половина macOS может не знать там, где Swift его знает
-  (дополнение ADR-0039). Нет и отладочной записи.
+  запуска процесса другой учётной записи половина macOS не знает там, где Swift его знает: полная
+  запись о нём не отвечает (замер: macOS 27.2). Нет и отладочной записи.
 - Вида клиента Codex Desktop на Windows. Правила узнают это приложение только по его папке на
   macOS. Если хук Codex Desktop на Windows стоит под `codex.exe`, отправитель скажет `cli` и
   назовёт процессом агента общий процесс всех потоков. Что стоит над таким хуком, не замерено
