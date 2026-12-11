@@ -96,7 +96,9 @@ struct SampleRowsPreview: NSViewRepresentable {
         stack.appearance = background.controlAppearance
         panel.content.addSubview(stack)
         stack.pinToEdges(of: holder)
-        for sample in samples {
+        // One question to the core for the words of every sample row.
+        let words = layout.texts(of: samples.map(\.session))
+        for (sample, texts) in zip(samples, words) {
             let snapshot = sample.session
             let row = HUDSessionRowView(
                 snapshot: snapshot,
@@ -108,10 +110,10 @@ struct SampleRowsPreview: NSViewRepresentable {
                 resourceFigure: Self.sampleFigure,
                 onFocus: {},
                 dismissal: sample.dismissal,
-                onRemove: {}
+                onRemove: {},
+                texts: texts
             )
-            row.setFlexibleText(
-                layout.flexible.flatMap { rowPartText($0, for: snapshot, layout: layout) }, display: .fullName)
+            row.setFlexibleText(layout.flexible.flatMap { texts.parts[$0.rawValue] }, display: .fullName)
             stack.addArrangedSubview(row)
         }
     }
