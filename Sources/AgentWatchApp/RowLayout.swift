@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// One thing a row can draw.
@@ -34,12 +35,14 @@ enum RowPart: String, CaseIterable {
     /// the timer holds three characters on purpose so the columns line up down the list —
     /// shortening any of them turns a fact into a riddle. `host` is text but never longer
     /// than `Background`, so it has nothing to give either.
+    ///
+    /// The Rust core's rule, asked once. A core that does not answer leaves no part to give way:
+    /// every row still draws, at its full width.
     var canGiveWay: Bool {
-        switch self {
-        case .name, .project, .branch, .model, .thread: true
-        case .timer, .lamp, .agent, .fault, .host, .counters, .context, .resources, .gap: false
-        }
+        Self.givingWay.contains(self)
     }
+
+    private static let givingWay = Set((RowTemplateCore.partsGivingWay() ?? []).compactMap(RowPart.init(rawValue:)))
 }
 
 /// The template one row is drawn from.
@@ -47,7 +50,9 @@ enum RowPart: String, CaseIterable {
 /// Sound by construction, the way `LampScheme` is complete by construction: the initialiser
 /// repairs what it is given rather than refusing it, so nothing downstream has to ask whether
 /// a template makes sense. The inputs it repairs are real — a settings file edited by hand,
-/// and a file written by a version that knew parts this one does not. See ADR-0011.
+/// and a file written by a version that knew parts this one does not. See ADR-0011. The
+/// repairs are the Rust core's (`RowTemplateCore`); a core that does not answer gives the
+/// standard template, which is sound.
 struct RowLayout: Equatable {
     /// What the name part puts in a row.
     enum NameStyle: String {
@@ -108,36 +113,89 @@ struct RowLayout: Equatable {
         resourceStyle: ResourceStyle = .memory,
         reservesDismissColumn: Bool = false
     ) {
+        let asked = RowTemplateCore.Spelling(
+            parts: parts.map(\.rawValue),
+            flexible: flexible?.rawValue,
+            counterKinds: ActivityKind.allCases.filter(counterKinds.contains).map(\.rawValue),
+            nameStyle: nameStyle.rawValue,
+            modelStyle: modelStyle.rawValue,
+            contextStyle: contextStyle.rawValue,
+            resourceStyle: resourceStyle.rawValue,
+            reservesDismissColumn: reservesDismissColumn
+        )
+        self = RowTemplateCore.repaired(asked).flatMap(RowLayout.init(spelling:)) ?? .standard
+    }
+
+    /// A template the core spelled, taken as it is: the core has already repaired it. `nil`
+    /// when it names something this app does not know.
+    init?(spelling: RowTemplateCore.Spelling) {
+        let parts = spelling.parts.compactMap(RowPart.init(rawValue:))
+        let kinds = spelling.counterKinds.compactMap(ActivityKind.init(rawValue:))
+        guard parts.count == spelling.parts.count, kinds.count == spelling.counterKinds.count,
+            let nameStyle = NameStyle(rawValue: spelling.nameStyle),
+            let modelStyle = ModelStyle(rawValue: spelling.modelStyle),
+            let contextStyle = ContextStyle(rawValue: spelling.contextStyle),
+            let resourceStyle = ResourceStyle(rawValue: spelling.resourceStyle)
+        else {
+            assertionFailure("The core spelled a template this app does not know: \(spelling)")
+            return nil
+        }
+        let flexible = spelling.flexible.flatMap(RowPart.init(rawValue:))
+        guard flexible != nil || spelling.flexible == nil else {
+            assertionFailure("The core named a part to give way this app does not know: \(spelling)")
+            return nil
+        }
+        self.init(
+            trusted: parts, flexible: flexible, counterKinds: Set(kinds), nameStyle: nameStyle,
+            modelStyle: modelStyle, contextStyle: contextStyle, resourceStyle: resourceStyle,
+            reservesDismissColumn: spelling.reservesDismissColumn)
+    }
+
+    /// The fields as they are, for a template already sound: the core's answer, and the
+    /// standard one below.
+    private init(
+        trusted parts: [RowPart], flexible: RowPart?, counterKinds: Set<ActivityKind>, nameStyle: NameStyle,
+        modelStyle: ModelStyle, contextStyle: ContextStyle, resourceStyle: ResourceStyle,
+        reservesDismissColumn: Bool
+    ) {
+        self.parts = parts
+        self.flexible = flexible
+        self.counterKinds = counterKinds
         self.nameStyle = nameStyle
         self.modelStyle = modelStyle
         self.contextStyle = contextStyle
         self.resourceStyle = resourceStyle
         self.reservesDismissColumn = reservesDismissColumn
-        // Nothing chosen is not "count nothing": a block drawing nothing looks exactly like a
-        // session with no work, and cannot say which of the two it is. Fail open, the way
-        // monitoring does — somebody who wants none takes the part out of the template.
-        self.counterKinds = counterKinds.isEmpty ? Set(ActivityKind.allCases) : counterKinds
-        var seen: Set<RowPart> = []
-        // First occurrence wins: it is where the person put the part, and a later copy only
-        // pushes everything after it along. This is also what leaves one gap out of several.
-        let unique = parts.filter { seen.insert($0).inserted }
-        let drawn = unique.contains(.gap) ? unique : unique + [.gap]
-        self.parts = drawn
-        // A choice that no longer names a part of this template — or names one with nothing
-        // to give up — is answered rather than refused: the first part that can give way
-        // takes the job, and a template made only of fixed widths ends up with nobody in it.
-        if let flexible, drawn.contains(flexible), flexible.canGiveWay {
-            self.flexible = flexible
-        } else {
-            self.flexible = drawn.first(where: \.canGiveWay)
-        }
+    }
+
+    /// The template as the settings file and the core spell it.
+    var spelling: RowTemplateCore.Spelling {
+        RowTemplateCore.Spelling(
+            parts: parts.map(\.rawValue),
+            flexible: flexible?.rawValue,
+            counterKinds: ActivityKind.allCases.filter(counterKinds.contains).map(\.rawValue),
+            nameStyle: nameStyle.rawValue,
+            modelStyle: modelStyle.rawValue,
+            contextStyle: contextStyle.rawValue,
+            resourceStyle: resourceStyle.rawValue,
+            reservesDismissColumn: reservesDismissColumn
+        )
     }
 
     /// The row as this app drew it before the row became configurable, and what a fresh
     /// install gets. Anyone updating finds their widget unchanged until they change it.
+    ///
+    /// Written out rather than asked of the core, so that it stays the answer when the core
+    /// gives none. `Fixtures/RowLayout/seeded.json` holds the same template as the core writes it.
     static let standard = RowLayout(
-        parts: [.timer, .lamp, .agent, .fault, .name, .gap, .counters, .context],
-        flexible: .name
+        trusted: [.timer, .lamp, .agent, .fault, .name, .gap, .counters, .context],
+        flexible: .name,
+        counterKinds: Set(ActivityKind.allCases),
+        nameStyle: .fallback,
+        modelStyle: .plain,
+        contextStyle: .percent,
+        resourceStyle: .memory,
+        reservesDismissColumn: false
     )
 
     func shows(_ part: RowPart) -> Bool {

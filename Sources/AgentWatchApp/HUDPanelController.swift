@@ -341,9 +341,10 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             container.isPointerInside ? SessionOrdering.holdingPlaces(of: shownOrder, in: ordered) : ordered
         shownOrder = shown.map(\.id)
         let watchesResources = resources().isWatching
+        // Read once a render rather than once a row: the core reads it from the file's values.
+        let layout = rowLayouts.layout
         let models = shown.map { snapshot in
-            HUDRowModel(
-                snapshot: snapshot, now: moment, layout: rowLayouts.layout, watchesResources: watchesResources)
+            HUDRowModel(snapshot: snapshot, now: moment, layout: layout, watchesResources: watchesResources)
         }
 
         if let listView = container.body as? HUDSessionListView,

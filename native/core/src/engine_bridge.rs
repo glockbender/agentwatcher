@@ -28,6 +28,7 @@ use crate::engine::{
 };
 use crate::event::{EventEnvelope, EventKind};
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
+use crate::json::JsonValue;
 use crate::memory_files::{
     Dialog, DiscoveredProcess, Fault, Kind, Mode, RequestKind, SessionRecord, ThreadKind,
     file_seconds, moment_at,
@@ -37,6 +38,7 @@ use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
 use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
+use crate::row_bridge;
 use crate::session::{ActivityKind, SessionSnapshot};
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
@@ -398,6 +400,20 @@ enum Query {
     /// `previous`.
     #[serde(rename = "resourceSummary")]
     ResourceSummary { report: String, milliseconds: f64 },
+    /// The row's template as the repairs leave it.
+    #[serde(rename = "rowLayout")]
+    RowLayout { template: row_bridge::Template },
+    /// The row's template the settings file's values hold.
+    #[serde(rename = "rowLayoutRead")]
+    RowLayoutRead {
+        settings: BTreeMap<String, JsonValue>,
+    },
+    /// Every key of the row's template as the settings file keeps it.
+    #[serde(rename = "rowLayoutValues")]
+    RowLayoutValues { template: row_bridge::Template },
+    /// The parts of a row that narrow when the widget does.
+    #[serde(rename = "rowPartsGivingWay")]
+    RowPartsGivingWay,
 }
 
 /// The answer to one query, as `{"result": …}`, or `None` when the query cannot be read.
@@ -423,6 +439,10 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             report,
             milliseconds,
         } => monitor_bridge::summary_line(&report, milliseconds)?,
+        Query::RowLayout { template } => row_bridge::repaired(&template)?,
+        Query::RowLayoutRead { settings } => row_bridge::read(&settings)?,
+        Query::RowLayoutValues { template } => row_bridge::values(&template)?,
+        Query::RowPartsGivingWay => row_bridge::giving_way(),
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }

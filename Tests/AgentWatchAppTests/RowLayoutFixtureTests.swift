@@ -9,8 +9,10 @@ import XCTest
 /// trims from a piece of a list. The Rust core's `widget_row` reads and writes the same keys and
 /// checks itself against these files.
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter RowLayoutFixtureTests` writes the fixtures
-/// again; without it the test compares. Recorded on macOS 27.2.
+/// Recorded on macOS 27.2 by the Swift reader and writer, before they moved to the core (step
+/// 3.1 of the Windows plan): since then the app reads and writes through the core, and the
+/// fixtures say what it did on its own. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
+/// RowLayoutFixtureTests` writes them again — from the core now, which is no longer a check.
 final class RowLayoutFixtureTests: XCTestCase {
     private static let fixtures = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -38,7 +40,9 @@ final class RowLayoutFixtureTests: XCTestCase {
         try compare(try Data(contentsOf: file), with: "chosen.json")
     }
 
-    /// Settings files written by hand, and the template this app reads from each.
+    /// Settings files written by hand, and the template this app reads from each. One case is the
+    /// stated difference: a comma before a combining mark separated nothing in Swift, which read
+    /// the line as graphemes, and separates the pieces in the core.
     func testTheTemplatesReadFromHandWrittenFilesAreTheRecordedOnes() throws {
         var reads: [Read] = []
         for settings in Self.handWritten {
@@ -46,7 +50,21 @@ final class RowLayoutFixtureTests: XCTestCase {
             preferences.replace(settings)
             reads.append(Read(settings: settings, layout: Spelled(RowLayoutStore(preferences: preferences).layout)))
         }
-        try compare(try Self.encoder.encode(reads), with: "reads.json")
+        if record {
+            try compare(try Self.encoder.encode(reads), with: "reads.json")
+            return
+        }
+        let recorded = try JSONDecoder().decode(
+            [Read].self, from: Data(contentsOf: Self.fixtures.appendingPathComponent("reads.json")))
+        XCTAssertEqual(recorded.map(\.settings), reads.map(\.settings))
+        for (swift, core) in zip(recorded, reads) {
+            if swift.settings["rowLayout.parts"] == .string("name,\u{301}project,gap") {
+                XCTAssertEqual(swift.layout.parts, ["gap"])
+                XCTAssertEqual(core.layout.parts, ["name", "gap"])
+                continue
+            }
+            XCTAssertEqual(core, swift, "\(swift.settings)")
+        }
     }
 
     /// Every Unicode scalar `CharacterSet.whitespaces` holds, each checked to be trimmed from
