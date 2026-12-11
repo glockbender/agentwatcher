@@ -88,7 +88,7 @@
   номером: такой ребёнок — сирота, номер родителя в таблице — 0, и потомком хоста он не считается.
 - Пути сравниваются без учёта регистра. Имя процесса — имя файла без `.exe`, как его читает ядро.
 - Окружение и рабочая папка чужого процесса не читаются
-  ([ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md), предложено). Обе метки
+  ([ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md)). Обе метки
   на Windows есть: Claude Code передаёт потомкам `CLAUDE_CODE_SESSION_ID`, Codex —
   `CODEX_THREAD_ID`.
 
