@@ -295,11 +295,12 @@ class HUDSessionListView: NSView {
         }
 
         var constraints: [NSLayoutConstraint] = []
+        let elapsed = timers(of: newModels.filter { rebuilt.contains($0.id) || rowsByID[$0.id] == nil })
         let rows = newModels.map { model -> HUDSessionRowView in
             if !rebuilt.contains(model.id), let existing = rowsByID[model.id] {
                 return existing
             }
-            let row = makeRow(for: model)
+            let row = makeRow(for: model, elapsed: elapsed[model.id])
             constraints.append(widthConstraint(for: row))
             return row
         }
@@ -363,11 +364,14 @@ class HUDSessionListView: NSView {
         guard let rowStack = scrollView?.documentView as? NSStackView else {
             return 0
         }
-        return rowStack.arrangedSubviews
-            .compactMap { $0 as? HUDSessionRowView }
-            .reduce(into: 0) { total, row in
-                total += row.refreshTimer(now: now) ? 1 : 0
-            }
+        let rows = rowStack.arrangedSubviews.compactMap { $0 as? HUDSessionRowView }
+        // One question to the core for every timer of the tick, not one a row.
+        let elapsed = RowTextCore.elapsed(rows.map { $0.secondsSilent(at: now) })
+        return zip(rows.indices, rows).reduce(into: 0) { total, entry in
+            let (index, row) = entry
+            let text = elapsed.flatMap { $0.count == rows.count ? $0[index] : nil }
+            total += row.refreshTimer(now: now, elapsed: text) ? 1 : 0
+        }
     }
 
     /// Restates every row's memory and CPU from the latest reading, rebuilding nothing, and
@@ -461,7 +465,19 @@ class HUDSessionListView: NSView {
     }
 
     private func makeRows() -> [HUDSessionRowView] {
-        models.map(makeRow(for:))
+        let elapsed = timers(of: models)
+        return models.map { makeRow(for: $0, elapsed: elapsed[$0.id]) }
+    }
+
+    /// What the timer of each of these rows reads now, in one question to the core: built rows
+    /// are born with it rather than asking one by one. Empty when the core does not answer.
+    private func timers(of models: [HUDRowModel]) -> [String: String] {
+        guard let texts = RowTextCore.elapsed(models.map { now.timeIntervalSince($0.snapshot.lastObservedAt) }),
+            texts.count == models.count
+        else {
+            return [:]
+        }
+        return Dictionary(zip(models.map(\.id), texts), uniquingKeysWith: { first, _ in first })
     }
 
     /// One row, built to show exactly what its model says.
@@ -469,7 +485,7 @@ class HUDSessionListView: NSView {
     /// Every question the row used to answer from the clock — whether it offers a `×`, what
     /// name it carries — is already settled in the model, so two rows built from equal models
     /// are the same row and the diff is allowed to keep the one already on screen.
-    private func makeRow(for model: HUDRowModel) -> HUDSessionRowView {
+    private func makeRow(for model: HUDRowModel, elapsed: String?) -> HUDSessionRowView {
         let snapshot = model.snapshot
         let row = HUDSessionRowView(
             snapshot: snapshot,
@@ -483,7 +499,9 @@ class HUDSessionListView: NSView {
             onFocus: { [focus] in focus(snapshot) },
             dismissal: model.dismissal,
             onRemove: { [remove] in remove(snapshot) },
-            onHoverChanged: onHoverChanged
+            onHoverChanged: onHoverChanged,
+            texts: model.texts,
+            elapsed: elapsed
         )
         row.setFlexibleText(
             model.flexibleText, display: titleDisplay(model.flexibleText, in: row))

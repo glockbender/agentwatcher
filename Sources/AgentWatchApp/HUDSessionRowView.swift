@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// How much room the session's own name gets in a row.
@@ -154,9 +155,16 @@ final class HUDSessionRowView: NSStackView {
         onFocus: @escaping () -> Void,
         dismissal: RowDismissal,
         onRemove: @escaping () -> Void,
-        onHoverChanged: @escaping (HUDSessionRowView, Bool) -> Void = { _, _ in }
+        onHoverChanged: @escaping (HUDSessionRowView, Bool) -> Void = { _, _ in },
+        /// What the row says in words — `HUDRowModel.texts`, asked of the core for a whole
+        /// list at once. Without it the row asks for its own: a preview or a test has one row.
+        texts: RowTextCore.Row? = nil,
+        /// What its timer reads at `now`, asked for every row being built at once. Without it
+        /// the row asks for its own.
+        elapsed: String? = nil
     ) {
         let lamp = SessionLamp.appearance(for: snapshot, scheme: lampScheme)
+        let texts = texts ?? layout.texts(of: [snapshot])[0]
         self.snapshot = snapshot
         self.background = background
         self.lampScheme = lampScheme
@@ -164,14 +172,14 @@ final class HUDSessionRowView: NSStackView {
         self.onFocus = onFocus
         self.onHoverChanged = onHoverChanged
         timerLabel = Self.makeTimer(
-            for: snapshot, now: now, background: background, lampScheme: lampScheme, style: style)
+            for: snapshot, now: now, elapsed: elapsed, background: background, lampScheme: lampScheme, style: style)
         shownElapsed = timerLabel.stringValue
         shownColor = timerLabel.textColor
         // The session's own name, whatever the template does with it and whatever the width
         // leaves room for. It used to be taken from the part that gives way, which is the
         // same string until somebody moves that job elsewhere — and then the row announced
         // itself as `feature/probe` with the name drawn right beside it.
-        accessibleName = rowName(for: snapshot, layout: layout, marked: false)?.nonEmpty
+        accessibleName = texts.unmarkedName?.nonEmpty
         super.init(frame: .zero)
 
         var views: [NSView] = []
@@ -190,6 +198,7 @@ final class HUDSessionRowView: NSStackView {
                 let view = makePart(
                     part,
                     snapshot: snapshot,
+                    texts: texts,
                     lamp: lamp,
                     layout: layout,
                     background: background,
@@ -272,6 +281,7 @@ final class HUDSessionRowView: NSStackView {
     private func makePart(
         _ part: RowPart,
         snapshot: SessionSnapshot,
+        texts: RowTextCore.Row,
         lamp: SessionLampAppearance,
         layout: RowLayout,
         background: WidgetBackground,
@@ -291,10 +301,13 @@ final class HUDSessionRowView: NSStackView {
         case .gap:
             return spacer
         case .name, .project, .branch, .model, .host, .thread:
-            return rowPartText(part, for: snapshot, layout: layout)
+            return texts.parts[part.rawValue]
                 .map { Self.makeWord($0, part: part, background: background, style: style) }
         case .counters:
-            let counted = activityCounts(for: snapshot).filter { layout.counterKinds.contains($0.kind) }
+            // The core has already kept only the kinds the template counts.
+            let counted = texts.counters.compactMap { counter in
+                ActivityKind(rawValue: counter.kind).map { (kind: $0, text: counter.text) }
+            }
             guard !counted.isEmpty else {
                 return nil
             }
@@ -302,7 +315,7 @@ final class HUDSessionRowView: NSStackView {
                 views: counted.map { counter in
                     Self.makeCounter(
                         image: ActivityIcon.image(for: counter.kind),
-                        text: counterText(for: counter.kind, count: counter.count),
+                        text: counter.text,
                         background: background,
                         style: style
                     )
@@ -312,7 +325,7 @@ final class HUDSessionRowView: NSStackView {
             block.spacing = style.elementSpacing
             return block
         case .context:
-            return widgetContextText(for: snapshot, style: layout.contextStyle).map {
+            return texts.context.map {
                 Self.makeCounter(image: Self.contextImage, text: $0, background: background, style: style)
             }
         case .resources:
@@ -659,6 +672,11 @@ final class HUDSessionRowView: NSStackView {
         window?.convertToScreen(convert(bounds, to: nil))
     }
 
+    /// What the timer counts: the seconds since the session last spoke.
+    func secondsSilent(at now: Date) -> TimeInterval {
+        now.timeIntervalSince(snapshot.lastObservedAt)
+    }
+
     /// Restates the elapsed time on the existing label, and only when it reads differently.
     /// Answers whether it wrote anything. Everything else in a row changes only when an event
     /// arrives, and an event rebuilds the list anyway.
@@ -671,11 +689,14 @@ final class HUDSessionRowView: NSStackView {
     /// Measured over five simulated minutes of eight rows: 96 of 2400 ticks read
     /// differently. The other 2304 would have redrawn the same three characters.
     @discardableResult
-    func refreshTimer(now: Date) -> Bool {
+    ///
+    /// The list asks the core for every row's timer in one question and hands each its own.
+    /// `nil` — the core did not answer — keeps the text already shown: a timer a second stale
+    /// says more than an empty one.
+    func refreshTimer(now: Date, elapsed: String?) -> Bool {
         var wrote = false
 
-        let elapsed = compactElapsed(now.timeIntervalSince(snapshot.lastObservedAt))
-        if elapsed != shownElapsed {
+        if let elapsed, elapsed != shownElapsed {
             shownElapsed = elapsed
             timerLabel.stringValue = elapsed
             wrote = true
@@ -703,11 +724,12 @@ final class HUDSessionRowView: NSStackView {
     private static func makeTimer(
         for snapshot: SessionSnapshot,
         now: Date,
+        elapsed: String?,
         background: WidgetBackground,
         lampScheme: LampScheme,
         style: WidgetStyle
     ) -> NSTextField {
-        let elapsed = compactElapsed(now.timeIntervalSince(snapshot.lastObservedAt))
+        let elapsed = elapsed ?? compactElapsed(now.timeIntervalSince(snapshot.lastObservedAt))
         let label = NSTextField(labelWithString: elapsed)
         label.font = style.timerFont
         label.alignment = .right

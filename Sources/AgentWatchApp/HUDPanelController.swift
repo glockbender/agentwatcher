@@ -34,6 +34,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     private let frameStore: HUDFrameStore
     private let settings: WidgetSettingsStore
     private let rowLayouts: RowLayoutStore
+    /// The words of the rows last rendered, asked of the core again only when they can differ.
+    private var rowWords = RowWordsCache()
     /// Survives the wholesale rebuild of the content view controller on every refresh,
     /// so a scrolled list does not jump back to the top twice a second.
     private var savedScrollOffset: NSPoint?
@@ -343,9 +345,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         let watchesResources = resources().isWatching
         // Read once a render rather than once a row: the core reads it from the file's values.
         let layout = rowLayouts.layout
-        let models = shown.map { snapshot in
-            HUDRowModel(snapshot: snapshot, now: moment, layout: layout, watchesResources: watchesResources)
-        }
+        let models = HUDRowModel.models(
+            of: shown, now: moment, layout: layout, watchesResources: watchesResources, words: &rowWords)
 
         if let listView = container.body as? HUDSessionListView,
             listView.canShow(

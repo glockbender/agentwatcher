@@ -230,3 +230,35 @@ struct RowLayout: Equatable {
         )
     }
 }
+
+extension RowLayout {
+    /// What each session's row says under this template, in the order given: one question to
+    /// the core for the whole list (`RowTextCore`).
+    ///
+    /// Fails open. A row whose session the core could not read, or every row when the core does
+    /// not answer at all, is drawn without words — the lamp and the icons still draw — rather
+    /// than the widget losing the row.
+    func texts(of sessions: [SessionSnapshot]) -> [RowTextCore.Row] {
+        let silent = RowTextCore.Row(parts: [:], unmarkedName: nil, counters: [], context: nil)
+        guard let texts = RowTextCore.rows(of: sessions, template: spelling), texts.count == sessions.count else {
+            return sessions.map { _ in silent }
+        }
+        return texts.map { $0 ?? silent }
+    }
+}
+
+/// The last list of rows' words, kept so that a render that changes neither the sessions nor the
+/// template asks the core nothing. The widget renders every second while a session is tracked
+/// for freshness, and between two events the words cannot change.
+struct RowWordsCache {
+    private var asked: (layout: RowLayout, sessions: [SessionSnapshot], texts: [RowTextCore.Row])?
+
+    mutating func texts(of sessions: [SessionSnapshot], layout: RowLayout) -> [RowTextCore.Row] {
+        if let asked, asked.layout == layout, asked.sessions == sessions {
+            return asked.texts
+        }
+        let texts = layout.texts(of: sessions)
+        asked = (layout, sessions, texts)
+        return texts
+    }
+}

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// What one row draws, decided before any view exists.
@@ -38,16 +39,41 @@ struct HUDRowModel: Equatable {
     /// change every five seconds and are restated in place, while this changes when watching is
     /// switched, and then the row is rebuilt once.
     let showsResources: Bool
+    /// What the row says in words: each part's text, the counters and the context. Asked of the
+    /// core for every row of a render at once (`models(of:)`), and a function of the snapshot and
+    /// the template alone, so it adds nothing to the equality those two do not already decide.
+    let texts: RowTextCore.Row
 
     var id: String {
         snapshot.id
     }
 
     init(snapshot: SessionSnapshot, now: Date, layout: RowLayout, watchesResources: Bool = false) {
+        self.init(
+            snapshot: snapshot, now: now, layout: layout, watchesResources: watchesResources,
+            texts: layout.texts(of: [snapshot])[0])
+    }
+
+    private init(
+        snapshot: SessionSnapshot, now: Date, layout: RowLayout, watchesResources: Bool, texts: RowTextCore.Row
+    ) {
         self.snapshot = snapshot
         self.layout = layout
-        flexibleText = layout.flexible.flatMap { rowPartText($0, for: snapshot, layout: layout) }
+        self.texts = texts
+        flexibleText = layout.flexible.flatMap { texts.parts[$0.rawValue] }
         dismissal = SessionPresence.dismissal(of: snapshot, now: now)
         showsResources = watchesResources && layout.shows(.resources) && WidgetResources.canMeasure(snapshot)
+    }
+
+    /// The models of a whole list, with one question to the core for all their words — or none,
+    /// when `words` already holds the answer for these sessions and this template.
+    static func models(
+        of snapshots: [SessionSnapshot], now: Date, layout: RowLayout, watchesResources: Bool,
+        words: inout RowWordsCache
+    ) -> [HUDRowModel] {
+        zip(snapshots, words.texts(of: snapshots, layout: layout)).map { snapshot, texts in
+            HUDRowModel(
+                snapshot: snapshot, now: now, layout: layout, watchesResources: watchesResources, texts: texts)
+        }
     }
 }
