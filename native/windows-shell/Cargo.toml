@@ -1,0 +1,38 @@
+[package]
+name = "agent-watch-windows-shell"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+description = "The Windows app's shell on Slint (ADR-0034): its windows, icon and event loop"
+publish = false
+
+# Windows only. Its own package so that its lock, with Slint's hundreds of crates, never has to
+# be resolved on macOS: Cargo resolves a whole lock, Windows-only entries included, before it
+# builds anything. macOS only checks its formatting, which resolves nothing.
+[dependencies.slint]
+# The default features minus femtovg, as in the probe: winit, the software renderer, the tray
+# icon, screen readers.
+version = "1.19"
+default-features = false
+features = [
+  "std",
+  "backend-winit",
+  "renderer-software",
+  "accessibility",
+  "compat-1-2",
+  "system-tray",
+  "raw-window-handle-06",
+  "unstable-winit-030",
+]
+
+[build-dependencies]
+slint-build = "1.19"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
