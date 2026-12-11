@@ -8,9 +8,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use agent_watch_core::AgentSource;
-use agent_watch_core::git_hook_profile::{GitHookAction, GitHookRefusal, GitHookState};
+use agent_watch_core::git_hook_profile::{
+    GitHookAction, GitHookCommand, GitHookRefusal, GitHookState, codex_windows_executor,
+};
 use agent_watch_windows::agent_install::Installer;
-use agent_watch_windows::git_hook::{GitHookError, apply_git_hook};
+use agent_watch_windows::git_hook::{GitHookError, apply_git_hook, apply_git_hook_written_as};
 use serde_json::Value;
 
 const COMMAND: &str = r"& 'C:\Program Files\Agent Watch\agent-watch-git.exe' hook";
@@ -222,4 +224,64 @@ fn a_profile_whose_number_would_come_back_changed_is_left_as_it_is() {
         Err(GitHookError::Refused(GitHookRefusal::Invalid, _))
     ));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+}
+
+/// Rust only (ADR-0038): Codex with the Windows command gets the app's rule beside the hook. An
+/// install writes it, the hook without it needs repair and the install puts it back, and a
+/// removal takes both away. Claude Code gets no rule.
+#[test]
+fn the_codex_rule_comes_and_goes_with_the_windows_hook() {
+    const EXECUTOR: &str = r"C:\Tools\AgentWatch\agent-watch-git.exe";
+    let root = make_root();
+    let apply = |action, source| {
+        apply_git_hook_written_as(
+            action,
+            source,
+            &root,
+            GitHookCommand::WindowsExecutor(EXECUTOR),
+            |command| command == EXECUTOR || codex_windows_executor(command).is_some(),
+        )
+    };
+    let rule = root.join("rules").join("agent-watch-git.rules");
+
+    assert_eq!(
+        apply(GitHookAction::Install, AgentSource::Claude),
+        Ok(GitHookState::Registered)
+    );
+    assert!(!rule.exists());
+
+    assert_eq!(
+        apply(GitHookAction::Install, AgentSource::Codex),
+        Ok(GitHookState::Registered)
+    );
+    let written = std::fs::read_to_string(&rule).unwrap();
+    assert!(
+        written.contains(r#"prefix_rule(pattern = ["C:\\Tools\\AgentWatch\\agent-watch-git.exe", "push"], decision = "allow")"#),
+        "{written}"
+    );
+    assert_eq!(
+        apply(GitHookAction::Status, AgentSource::Codex),
+        Ok(GitHookState::Registered)
+    );
+
+    std::fs::remove_file(&rule).unwrap();
+    assert_eq!(
+        apply(GitHookAction::Status, AgentSource::Codex),
+        Ok(GitHookState::NeedsRepair)
+    );
+    assert_eq!(
+        apply(GitHookAction::Install, AgentSource::Codex),
+        Ok(GitHookState::Registered)
+    );
+    assert_eq!(std::fs::read_to_string(&rule).unwrap(), written);
+
+    assert_eq!(
+        apply(GitHookAction::Remove, AgentSource::Codex),
+        Ok(GitHookState::Absent)
+    );
+    assert!(!rule.exists());
+    assert_eq!(
+        apply(GitHookAction::Status, AgentSource::Claude),
+        Ok(GitHookState::Registered)
+    );
 }
