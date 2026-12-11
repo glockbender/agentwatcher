@@ -4,13 +4,43 @@
 //! there is one, a named pipe on Windows. The rest of the sender names neither.
 //!
 //! There is no retry when the app is not there: hooks are fail-open and never wait behind an
-//! app that is closed or updating.
+//! app that is closed or updating. The one exception is not a hook: a second copy of the app
+//! asking the first to show itself (`request_reveal_existing_instance`).
 
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use agent_watch_core::RedactedRequest;
+use agent_watch_core::wire::control;
+
+/// How long a second copy of the app keeps trying to reach the first, which may still be
+/// opening its channel: Swift's `LocalControlSender.startupRetryMilliseconds`.
+pub const REVEAL_RETRY: Duration = Duration::from_millis(500);
+const REVEAL_RETRY_INTERVAL: Duration = Duration::from_millis(25);
+
+/// Asks the copy of the app listening at `endpoint` to show its widget, and answers whether
+/// the request got there: the twin of Swift's `LocalControlSender.requestRevealExistingInstance`.
+/// The request is the core's control message, which carries nothing an agent wrote. Unlike a
+/// hook's delivery it is tried again for `REVEAL_RETRY` (ADR-0047).
+pub fn request_reveal_existing_instance(endpoint: &str) -> bool {
+    let Ok(message) = control::reveal_existing_instance_request().to_message() else {
+        return false;
+    };
+    let Some(deadline) = Instant::now().checked_add(REVEAL_RETRY) else {
+        return false;
+    };
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return false;
+        }
+        if send(message.clone(), endpoint.to_owned(), left).is_ok() {
+            return true;
+        }
+        thread::sleep(REVEAL_RETRY_INTERVAL.min(left));
+    }
+}
 
 /// How long a delivery may take unless the command line says otherwise.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(100);

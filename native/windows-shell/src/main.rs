@@ -26,11 +26,12 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::event::normalize_request;
+use agent_watch_core::menu::NO_ACTIVE_SESSIONS;
 use agent_watch_core::widget_row::RowLayout;
 use agent_watch_core::widget_settings::DEFAULT_CLOSED_SESSION_RETENTION;
-use agent_watch_core::wire::HookIngressRequest;
+use agent_watch_core::wire::{HookIngressRequest, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionStateEngine};
-use agent_watch_windows::channel::{Received, Server, channel_endpoint};
+use agent_watch_windows::channel::{ListenError, Received, Server, channel_endpoint};
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
@@ -56,6 +57,19 @@ struct App {
     /// Ticks once a second while a row shows a time; stopped when there is none.
     clock: Timer,
     styled: bool,
+    /// Asked for by the icon's menu or a second copy: the widget then stays when it has no
+    /// rows, saying so, as the widget on macOS does once it is shown.
+    revealed: bool,
+}
+
+/// Shows the widget, with no rows too: Swift's `revealExistingInstance`.
+fn reveal() {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            app.revealed = true;
+        }
+    });
+    refresh();
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -73,10 +87,32 @@ fn main() -> Result<(), slint::PlatformError> {
         })
         .select()?;
 
+    // The channel first, so a second copy leaves before it has made a window or an icon: it asks
+    // the copy holding the channel to show its widget (ADR-0047). The channel's thread hands each
+    // request to the event loop, which runs them once the app below exists; the engine lives
+    // there alone.
+    let Some(name) = channel_endpoint(DEBUG) else {
+        return Ok(());
+    };
+    let server = Server::start(&name, |received| {
+        if let Received::Message(bytes) = received {
+            let _ = slint::invoke_from_event_loop(move || receive(&bytes));
+        }
+    });
+    let _server = match server {
+        Ok(server) => server,
+        Err(ListenError::NameTaken) => {
+            agent_watch_sender::request_reveal_existing_instance(&name);
+            return Ok(());
+        }
+        Err(_) => return Ok(()),
+    };
+
     CREATING_WIDGET.with(|creating| creating.set(true));
     let widget = Widget::new();
     CREATING_WIDGET.with(|creating| creating.set(false));
     let widget = widget?;
+    widget.set_empty_text(NO_ACTIVE_SESSIONS.into());
     let moved = widget.as_weak();
     widget.on_drag_by(move |dx, dy| {
         let Some(widget) = moved.upgrade() else {
@@ -101,6 +137,7 @@ fn main() -> Result<(), slint::PlatformError> {
     tray.on_quit(|| {
         let _ = slint::quit_event_loop();
     });
+    tray.on_show_widget(reveal);
     tray.show()?;
 
     APP.with(|app| {
@@ -112,32 +149,24 @@ fn main() -> Result<(), slint::PlatformError> {
             tray,
             clock: Timer::default(),
             styled: false,
+            revealed: false,
         });
     });
     refresh();
-
-    // The channel's thread hands each request to the event loop; the engine lives there alone.
-    let Some(name) = channel_endpoint(DEBUG) else {
-        return Ok(());
-    };
-    let server = Server::start(&name, |received| {
-        if let Received::Message(bytes) = received {
-            let _ = slint::invoke_from_event_loop(move || receive(&bytes));
-        }
-    });
-    // Another copy holds the channel. Waking it is ADR-0047's, not built yet: this one leaves.
-    let Ok(_server) = server else {
-        return Ok(());
-    };
     slint::run_event_loop_until_quit()
 }
 
-/// One request off the channel: read, made an event by the core and given to the engine. A
-/// request the core does not take changes nothing.
+/// One request off the channel: a second copy asking for the widget, or a hook's request, read,
+/// made an event by the core and given to the engine. A request the core does not take changes
+/// nothing.
 fn receive(bytes: &[u8]) {
     let Ok(request) = HookIngressRequest::from_message(bytes) else {
         return;
     };
+    if control::is_reveal_existing_instance(&request) {
+        reveal();
+        return;
+    }
     let Ok(event) = normalize_request(&request, now()) else {
         return;
     };
@@ -181,9 +210,11 @@ fn refresh() {
             .collect();
         app.widget.set_rows(ModelRc::new(VecModel::from(model)));
         if views.is_empty() {
-            let _ = app.widget.hide();
             app.clock.stop();
-            return;
+            if !app.revealed {
+                let _ = app.widget.hide();
+                return;
+            }
         }
         if !app.widget.window().is_visible() {
             let _ = app.widget.show();
@@ -191,7 +222,7 @@ fn refresh() {
         if !app.styled {
             app.styled = system::never_activate(app.widget.window());
         }
-        if !app.clock.running() {
+        if !views.is_empty() && !app.clock.running() {
             app.clock
                 .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
         }

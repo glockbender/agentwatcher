@@ -698,3 +698,27 @@ fn writes_to_nothing_that_is_not_a_local_pipe() {
     assert_eq!(std::fs::read(&file).unwrap(), b"untouched");
     let _ = std::fs::remove_file(&file);
 }
+
+/// A second copy of the app asks the first to show itself with the core's control message,
+/// nothing an agent wrote in it (ADR-0047).
+#[test]
+fn a_second_copy_asks_the_first_to_show_itself() {
+    let listener = Listener::start(1);
+    assert!(agent_watch_sender::request_reveal_existing_instance(
+        &listener.endpoint
+    ));
+    let request = listener.next_request();
+    assert!(agent_watch_core::wire::control::is_reveal_existing_instance(&request));
+}
+
+/// With no first copy listening, the request gives up after the retry window, as Swift's does.
+#[test]
+fn a_second_copy_stops_asking_when_nothing_listens() {
+    let started = Instant::now();
+    assert!(!agent_watch_sender::request_reveal_existing_instance(
+        &nowhere()
+    ));
+    let waited = started.elapsed();
+    assert!(waited >= agent_watch_sender::REVEAL_RETRY, "{waited:?}");
+    assert!(waited < agent_watch_sender::REVEAL_RETRY * 4, "{waited:?}");
+}

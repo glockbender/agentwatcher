@@ -31,7 +31,10 @@ use std::io::Read;
 use agent_watch_core::capture::MAXIMUM_INPUT_BYTE_COUNT;
 use agent_watch_core::{AgentSource, JsonValue, RedactedRequest, SessionFacts};
 
-pub use channel::{DEFAULT_TIMEOUT, DeliveryError, default_endpoint, deliver};
+pub use channel::{
+    DEFAULT_TIMEOUT, DeliveryError, REVEAL_RETRY, default_endpoint, deliver,
+    request_reveal_existing_instance,
+};
 pub use options::Options;
 
 /// What this machine knows about the session a hook is about.

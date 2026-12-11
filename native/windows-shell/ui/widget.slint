@@ -11,6 +11,8 @@ export struct Row {
 
 export component Widget inherits Window {
     in property <[Row]> rows;
+    // What the widget says when it is shown with no rows.
+    in property <string> empty-text;
     property <int> hover: -1;
     property <bool> dragging: false;
     // The widget moves by a delta in logical pixels; Rust moves the window.
@@ -21,12 +23,23 @@ export component Widget inherits Window {
     always-on-top: true;
     background: transparent;
     width: 380px;
-    height: 20px + 26px * rows.length;
+    height: 20px + 26px * max(rows.length, 1);
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
         background: #1F3549e6;
         border-radius: 12px;
+    }
+
+    if rows.length == 0: Text {
+        x: 20px;
+        y: 10px;
+        width: parent.width - 40px;
+        height: 26px;
+        text: empty-text;
+        vertical-alignment: center;
+        font-size: 14px;
+        color: #B8C4CF;
     }
 
     for row[i] in rows: Rectangle {
@@ -103,6 +116,7 @@ export component Tray inherits SystemTrayIcon {
     in property <image> sphere;
     in property <string> summary;
     callback quit();
+    callback show-widget();
 
     icon: sphere;
     tooltip: "Agent Watch — " + summary;
@@ -113,6 +127,10 @@ export component Tray inherits SystemTrayIcon {
             enabled: false;
         }
         MenuSeparator { }
+        MenuItem {
+            title: "Show Widget";
+            activated => { show-widget(); }
+        }
         MenuItem {
             title: "Quit Agent Watch";
             activated => { quit(); }

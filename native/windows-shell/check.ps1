@@ -12,6 +12,7 @@
 # half minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
+    [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -160,6 +161,27 @@ try {
     Test-That 'the widget comes back with a new session' ($widget -ne [IntPtr]::Zero)
     Test-That 'showing it again left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     Test-Style $widget 'after it was hidden and shown again'
+
+    # A second copy of the same app asks the first to show its widget and leaves (ADR-0047). A
+    # fresh first copy with no sessions then shows it empty, saying so.
+    $process.Kill(); $process.WaitForExit()
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    Test-That 'a fresh copy with no sessions shows no widget' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
+    $second = [System.Diagnostics.Process]::Start($start)
+    Test-That 'a second copy leaves within five seconds' ($second.WaitForExit(5000))
+    Start-Sleep -Milliseconds 1000
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    Test-That 'the first copy shows its widget when a second one starts' ($widget -ne [IntPtr]::Zero)
+    if ($widget -eq [IntPtr]::Zero) { exit 1 }
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $high = [int][Math]::Round(46 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
+    Test-That "with no rows it is one line high: $high pixels, 46 logical" ($r.B - $r.T -eq $high)
+    Test-That 'showing it for the second copy left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    Test-Style $widget 'after a second copy asked for it'
+    [WidgetCheck]::Shot($widget, $EmptyPicture)
+    "picture with no sessions: $EmptyPicture"
 }
 finally {
     $process.Kill(); $process.WaitForExit()

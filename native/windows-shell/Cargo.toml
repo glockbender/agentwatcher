@@ -27,6 +27,7 @@ features = [
 
 [dependencies]
 agent-watch-core = { path = "../core" }
+agent-watch-sender = { path = "../sender" }
 agent-watch-windows = { path = "../windows-app" }
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
