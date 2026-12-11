@@ -94,6 +94,21 @@ public static class WidgetCheck {
       return (c.R << 16) | (c.G << 8) | c.B;
     }
   }
+  // How many colours row `row`'s agent logo shows on a grid of its box: the box is 15 logical
+  // pixels at x 72, after the lamp and a gap of 8. A square of one colour shows a few, at its
+  // edges; a drawn logo shows many.
+  public static int LogoColours(IntPtr h, int row) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0;
+      var seen = new System.Collections.Generic.HashSet<int>();
+      for (int i = 0; i < 15; i++) for (int j = 0; j < 15; j++)
+        seen.Add(b.GetPixel((int)Math.Round((72 + i + 0.5) * s), (int)Math.Round((10 + 26 * row + 5.5 + j) * s)).ToArgb());
+      return seen.Count;
+    }
+  }
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return WindowFromPoint(p); }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
@@ -139,10 +154,12 @@ function Test-Style($window, $when) {
 # rightly refuses that as no JSON object; so the hook's input goes through a file and `cmd <`.
 # The scratch folder is the sender's home too (`AGENT_WATCH_HOME_DIR`): it reads no record of the
 # Claude Code this check may run under, so these rows name no agent process a click could raise.
-function Send-Hook($event, $json) {
+function Send-Hook($event, $json, $source = 'claude') {
     $file = Join-Path $support "hook.json"
     [IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding $false))
-    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& `"$Sender`" --source claude --event $event < `"$file`""
+    # `CODEX_HOME` too, or a value in the account's environment would lead the sender to the
+    # account's own Codex index.
+    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& set CODEX_HOME=$support\.codex&& `"$Sender`" --source $source --event $event < `"$file`""
     Remove-Item $file
 }
 
@@ -300,6 +317,13 @@ try {
     # them show the fault by now, beside the first row's counters.
     [WidgetCheck]::Shot([WidgetCheck]::Widest($process.Id, 300), $PartsPicture)
     "picture of the row parts: $PartsPicture"
+    # Every row here is Claude's: with Claude's app installed its logo is drawn, read from the
+    # package, and without it the square of Claude's colour.
+    $logo = [WidgetCheck]::LogoColours([WidgetCheck]::Widest($process.Id, 300), 0)
+    "colours in Claude's logo: $logo"
+    if (Get-AppxPackage -Name Claude) {
+        Test-That "Claude's app is installed, and the row draws its logo" ($logo -gt 12)
+    }
     Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))
 
     # Every other session ends; closed rows go after the default retention of 120 seconds, and
@@ -400,7 +424,11 @@ try {
     [IO.File]::WriteAllText((Join-Path $appFolder 'settings.json'), '{"showsWidget": false, "themeMode": "light"}', (New-Object System.Text.UTF8Encoding $false))
     $process = [System.Diagnostics.Process]::Start($start)
     Start-Sleep -Milliseconds 1500
-    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"77777777-7777-4777-8777-777777777777`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Hidden`"}"
+    # A Codex session, which the sender admits once Codex's index of threads names it.
+    $codexHome = Join-Path $support '.codex'
+    New-Item -ItemType Directory -Force $codexHome | Out-Null
+    [IO.File]::WriteAllText((Join-Path $codexHome 'session_index.jsonl'), "{`"id`":`"77777777-7777-4777-8777-777777777777`",`"thread_name`":`"Show the light look`",`"updated_at`":`"2026-12-12T00:00:00Z`"}`n", (New-Object System.Text.UTF8Encoding $false))
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"77777777-7777-4777-8777-777777777777`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Hidden`"}" 'codex'
     Start-Sleep -Milliseconds 2000
     Test-That 'with showsWidget off a new session brings no widget' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
     $second = [System.Diagnostics.Process]::Start($start)
@@ -411,6 +439,13 @@ try {
     if ($widget -ne [IntPtr]::Zero) {
         [WidgetCheck]::Shot($widget, $ThemePicture)
         "picture in the light look: $ThemePicture"
+        # This session is Codex's: its logo for a light background, when its app is installed.
+        $logo = [WidgetCheck]::LogoColours($widget, 0)
+        "colours in Codex's logo: $logo"
+        Test-That 'the Codex session has its row' (@(Get-RowNames $process.Id) -match 'Show the light look').Count -eq 1
+        if (Get-AppxPackage -Name OpenAI.Codex) {
+            Test-That "Codex's app is installed, and the light row draws its logo" ($logo -gt 12)
+        }
     }
 }
 finally {

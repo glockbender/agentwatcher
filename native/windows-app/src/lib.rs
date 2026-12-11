@@ -21,6 +21,7 @@
     )
 )]
 
+pub mod agent_icon;
 #[cfg(windows)]
 pub mod agent_install;
 pub mod channel;

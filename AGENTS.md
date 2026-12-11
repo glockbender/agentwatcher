@@ -123,8 +123,9 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   (`git_command`, the twin of Swift's `GitCommand`), the disk walk of a working copy
   (`disk_usage`), the report of a repository's working copies (`worktree_report`), the working
   copy a folder belongs to (`git_working_copy`), where a desktop chat can be opened
-  (`project_sessions`), the global shortcut's registration (`global_shortcut`) and the file half
-  of the transcript watcher (`transcript_files`). Off Windows it builds to the rules of reading a
+  (`project_sessions`), the global shortcut's registration (`global_shortcut`), the file half
+  of the transcript watcher (`transcript_files`) and the agents' logos read from their packages
+  (`agent_icon`). Off Windows it builds to the rules of reading a
   request, of that search and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
   `tests/console_window.rs` opens a console for a few seconds: run it by hand.

@@ -20,6 +20,8 @@ export struct Cell {
     cycle: float,
     shape: int,
     dimmest: float,
+    // The agent's own logo, for an agent: empty when its app is not installed.
+    icon: image,
 }
 
 export struct Row {
@@ -152,13 +154,25 @@ export component Widget inherits Window {
                 }
                 // A rounded square, not a disc: beside the lamp a disc in Claude's orange read
                 // as a second lamp.
+                // The agent's logo, fifteen pixels as in Swift, or without its app a square of the
+                // agent's colour.
                 if cell.kind == 3: VerticalLayout {
                     alignment: center;
-                    Rectangle {
-                        width: 12px;
-                        height: 12px;
-                        border-radius: 3px;
-                        background: cell.color;
+                    width: 15px;
+                    if cell.icon.width > 0: Image {
+                        source: cell.icon;
+                        width: 15px;
+                        height: 15px;
+                        image-rendering: smooth;
+                    }
+                    if cell.icon.width == 0: HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 3px;
+                            background: cell.color;
+                        }
                     }
                 }
                 if cell.kind == 4: HorizontalLayout {

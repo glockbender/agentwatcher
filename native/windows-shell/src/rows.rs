@@ -60,6 +60,8 @@ pub struct Cell {
     pub strong: bool,
     /// How the lamp moves and what outline it has, for `Lamp`.
     pub lamp: Option<Lamp>,
+    /// Whose logo it is, for `Agent`.
+    pub agent: Option<AgentSource>,
 }
 
 /// A lamp as Swift's `SessionLampView` draws it: the theme's motion and cycle, the phase's
@@ -88,6 +90,7 @@ impl Cell {
             flexible: false,
             strong: false,
             lamp: None,
+            agent: None,
         }
     }
 
@@ -186,11 +189,10 @@ pub fn cells(
                 cells.push(Cell::new(CellKind::Timer, elapsed, tone));
             }
             RowPart::Lamp => cells.push(lamp(snapshot.phase, settings, look)),
-            RowPart::Agent => cells.push(Cell::new(
-                CellKind::Agent,
-                "",
-                agent_colour(snapshot.source()),
-            )),
+            RowPart::Agent => cells.push(Cell {
+                agent: Some(snapshot.source()),
+                ..Cell::new(CellKind::Agent, "", agent_colour(snapshot.source()))
+            }),
             RowPart::Fault => {
                 cells.push(Cell::symbol(glyph::FAULT, None, rgb(&colours.warning)));
             }

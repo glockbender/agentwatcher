@@ -5,13 +5,14 @@
 //! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
 //! many sessions are in which state and quits. The widget never takes focus. An agent's process
 //! is watched, and its end closes the session; a working session's transcript is read on the
-//! core's schedule, so a turn the hooks never end вЂ” an interruption вЂ” ends all the same.
+//! core's schedule, so a turn the hooks never end — an interruption — ends all the same.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
+mod agent_icons;
 mod click;
 mod login;
 mod rows;
@@ -90,6 +91,8 @@ struct App {
     painted: Option<(Vec<IconCell>, bool)>,
     /// Each working session's transcript, read on the core's schedule.
     transcripts: transcripts::Transcripts,
+    /// The agents' logos, read once per background and size.
+    agent_icons: agent_icons::AgentIcons,
 }
 
 /// A click on the row at `index`, as the row stood when it was drawn.
@@ -258,6 +261,7 @@ fn main() -> Result<(), slint::PlatformError> {
             menu_ids: Vec::new(),
             painted: None,
             transcripts,
+            agent_icons: agent_icons::AgentIcons::default(),
         });
     });
     refresh();
@@ -333,7 +337,7 @@ fn receive(bytes: &[u8]) {
 
 impl App {
     /// Watches the agent's process for its end, as Swift's `SessionHostRegistry.associate`: a
-    /// Claude row, or a Codex one whose process is its own вЂ” a headless run or the program in a
+    /// Claude row, or a Codex one whose process is its own — a headless run or the program in a
     /// terminal, never the desktop application, whose one process holds every thread. The watch
     /// changes only when the process does.
     fn watch_agent(&mut self, row: &SessionSnapshot) {
@@ -395,6 +399,14 @@ fn refresh() {
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
         let colours = paint_widget(&app.widget, &look, &app.settings);
+        let dark = app.settings.is_dark(taskbar_dark);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a logo of fifteen logical pixels at a screen's scale"
+        )]
+        let pixels =
+            (agent_icons::LOGICAL_SIZE * app.widget.window().scale_factor()).round() as u32;
         let sessions = app.engine.snapshots().values();
         let views = rows::rows(
             sessions,
@@ -406,16 +418,8 @@ fn refresh() {
         );
         app.tray
             .set_summary(rows::summary(app.engine.snapshots().values()).into());
-        let model: Vec<Row> = views
-            .iter()
-            .map(|view| Row {
-                cells: ModelRc::new(VecModel::from(
-                    view.cells.iter().map(cell).collect::<Vec<UiCell>>(),
-                )),
-                spoken: view.spoken.as_str().into(),
-            })
-            .collect();
-        app.widget.set_rows(ModelRc::new(VecModel::from(model)));
+        app.widget
+            .set_rows(row_model(&views, &mut app.agent_icons, dark, pixels));
         app.ids = views.iter().map(|view| view.id.clone()).collect();
         // The menu lists the sessions where the widget has their rows.
         let ordered: Vec<SessionSnapshot> = app
@@ -522,8 +526,36 @@ fn paint_widget(widget: &Widget, look: &Look, settings: &Settings) -> TextColour
     colours
 }
 
+/// The rows for the window, each agent's logo read for the background in use and `pixels` wide.
+fn row_model(
+    views: &[rows::RowView],
+    icons: &mut agent_icons::AgentIcons,
+    dark: bool,
+    pixels: u32,
+) -> ModelRc<Row> {
+    let model: Vec<Row> = views
+        .iter()
+        .map(|view| Row {
+            cells: ModelRc::new(VecModel::from(
+                view.cells
+                    .iter()
+                    .map(|part| {
+                        let icon = part
+                            .agent
+                            .map(|source| icons.image(source, dark, pixels))
+                            .unwrap_or_default();
+                        cell(part, icon)
+                    })
+                    .collect::<Vec<UiCell>>(),
+            )),
+            spoken: view.spoken.as_str().into(),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(model))
+}
+
 /// One part of a row for the window, as `ui/widget.slint` numbers the kinds.
-fn cell(cell: &rows::Cell) -> UiCell {
+fn cell(cell: &rows::Cell, icon: slint::Image) -> UiCell {
     let kind = match cell.kind {
         rows::CellKind::Text => 0,
         rows::CellKind::Timer => 1,
@@ -562,6 +594,7 @@ fn cell(cell: &rows::Cell) -> UiCell {
             reason = "an opacity between zero and one"
         )]
         dimmest: cell.lamp.map_or(1.0, |lamp| lamp.dimmest as f32),
+        icon,
     }
 }
 
