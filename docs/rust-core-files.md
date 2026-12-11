@@ -227,7 +227,13 @@ Windows»), а чтение состояния обходится без зам�
 отказ: без текста файла его не отличить. Случай только у Rust —
 `a_profile_whose_number_would_come_back_changed_is_not_written`.
 
-Команда хука защиты Git на Windows выбрана на шаге 1.7 плана переноса на Windows; приносит её, как
-и на macOS, вызывающий. Файл правил веток на
+Команда хука защиты Git на Windows выбрана на шаге 1.7 плана переноса на Windows. На macOS команду
+приносит вызывающий, на Windows — только путь исполнителя: запись для каждого агента и правило
+Codex в его `rules/` пишет ядро (`GitHookCommand::WindowsExecutor`, `codex_rules_bytes`), как
+сказано в [защите Git](git-protection.md), «Профиль на Windows». Swift пишет только форму macOS,
+поэтому семь случаев `native/core/tests/git_hook_windows.rs` и случай
+`the_codex_rule_comes_and_goes_with_the_windows_hook` в `native/windows-app/tests/git_hook.rs`
+есть только у Rust. Форма macOS от этого не изменилась: группа с другим ключом или другим
+`matcher` по-прежнему считается изменённой человеком. Файл правил веток на
 Windows лежит в `AppData\Roaming\AgentWatch` учётной записи ([защита Git](git-protection.md)); туда
 же его пишет приложение этапа 5.
