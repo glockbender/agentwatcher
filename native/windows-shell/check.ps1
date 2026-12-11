@@ -176,14 +176,35 @@ try {
         ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
     Test-That 'the drag left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
 
-    # Every session ends; closed rows go after the default retention of 120 seconds, and with
-    # them the widget. One new session brings it back, still without the focus.
+    # An agent that dies without a SessionEnd: a copy of cmd.exe where Claude Code installs its
+    # versions, which is how the core knows the process above a hook for Claude's. It sends one
+    # hook and lives three seconds more. Its row is closed by the app watching its process, and
+    # only so: no hook ends it, and the widget below hides only once every row has gone.
+    $agentFolder = Join-Path $support 'claude\versions'
+    New-Item -ItemType Directory -Force $agentFolder | Out-Null
+    $agentProgram = Join-Path $agentFolder '9.9.9.exe'
+    Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') $agentProgram
+    $agentHook = Join-Path $support 'agent-hook.json'
+    [IO.File]::WriteAllText($agentHook, "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Die`"}", (New-Object System.Text.UTF8Encoding $false))
+    $agentStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
+    $agentStart.Arguments = "/d /c `"`"$Sender`" --source claude --event UserPromptSubmit < `"$agentHook`" & ping -n 4 127.0.0.1 >nul`""
+    $agentStart.UseShellExecute = $false
+    $agentStart.CreateNoWindow = $true
+    $agentStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $agent = [System.Diagnostics.Process]::Start($agentStart)
+    Start-Sleep -Milliseconds 1500
+    $names = Get-RowNames $process.Id
+    Test-That 'a row for the agent that is about to die' ($names.Count -eq 4)
+    Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))
+
+    # Every other session ends; closed rows go after the default retention of 120 seconds, and
+    # with them the widget. One new session brings it back, still without the focus.
     foreach ($id in $a, $b, $c) {
         Send-Hook 'SessionEnd' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
     }
     "waiting 125 seconds for the closed rows to go"
     Start-Sleep -Seconds 125
-    Test-That 'the widget hides once the closed rows are gone' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    Test-That 'the widget hides once the closed rows are gone, the dead agent''s too' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
     $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"44444444-4444-4444-8444-444444444444`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Again`"}"
     Start-Sleep -Milliseconds 2000

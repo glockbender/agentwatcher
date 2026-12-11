@@ -175,6 +175,7 @@ name = "agent-watch-windows-shell"
 version = "0.1.0"
 dependencies = [
  "agent-watch-core",
+ "agent-watch-lookup",
  "agent-watch-sender",
  "agent-watch-windows",
  "raw-window-handle",

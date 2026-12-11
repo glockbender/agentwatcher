@@ -3,7 +3,8 @@
 //!
 //! So far: the hook channel feeds the core's session engine, the widget shows a row for each
 //! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
-//! many sessions are in which state and quits. The widget never takes focus.
+//! many sessions are in which state and quits. The widget never takes focus. An agent's process
+//! is watched, and its end closes the session.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -29,8 +30,9 @@ use agent_watch_core::event::normalize_request;
 use agent_watch_core::menu::NO_ACTIVE_SESSIONS;
 use agent_watch_core::widget_row::RowLayout;
 use agent_watch_core::widget_settings::DEFAULT_CLOSED_SESSION_RETENTION;
-use agent_watch_core::wire::{HookIngressRequest, control};
-use agent_watch_core::{Moment, SessionOrdering, SessionStateEngine};
+use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
+use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
+use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
 use agent_watch_windows::channel::{ListenError, Received, Server, channel_endpoint};
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
@@ -60,6 +62,8 @@ struct App {
     /// Asked for by the icon's menu or a second copy: the widget then stays when it has no
     /// rows, saying so, as the widget on macOS does once it is shown.
     revealed: bool,
+    /// The agents' processes, watched for their end by session.
+    exits: ExitWatcher,
 }
 
 /// Shows the widget, with no rows too: Swift's `revealExistingInstance`.
@@ -150,6 +154,12 @@ fn main() -> Result<(), slint::PlatformError> {
             clock: Timer::default(),
             styled: false,
             revealed: false,
+            // Each end is told on a thread of the system's pool and handed to the event loop,
+            // where the engine lives.
+            exits: ExitWatcher::new(|session_id| {
+                let session_id = session_id.to_owned();
+                let _ = slint::invoke_from_event_loop(move || agent_exited(&session_id));
+            }),
         });
     });
     refresh();
@@ -171,9 +181,57 @@ fn receive(bytes: &[u8]) {
         return;
     };
     let changed = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return false;
+        };
+        let Ok(change) = app.engine.receive(&event) else {
+            return false;
+        };
+        for departure in &change.rows_that_left {
+            app.exits.unwatch(departure.row.id());
+        }
+        if let Some(row) = &change.row {
+            app.watch_agent(row);
+        }
+        true
+    });
+    if changed {
+        refresh();
+    }
+}
+
+impl App {
+    /// Watches the agent's process for its end, as Swift's `SessionHostRegistry.associate`: a
+    /// Claude row, or a Codex one whose process is its own — a headless run or the program in a
+    /// terminal, never the desktop application, whose one process holds every thread. The watch
+    /// changes only when the process does.
+    fn watch_agent(&mut self, row: &SessionSnapshot) {
+        let owns_its_process = row.source() == AgentSource::Claude
+            || matches!(
+                row.client_kind,
+                Some(SessionClientKind::Headless | SessionClientKind::Cli)
+            );
+        let Some(process_id) = row.agent_process_id.filter(|_| owns_its_process) else {
+            return;
+        };
+        if self.exits.watched_process(row.id()) == Some(process_id) {
+            return;
+        }
+        // A process already gone ended between its hook and this line: that is its end.
+        if self.exits.watch(row.id(), process_id) == Watch::Gone {
+            self.engine.mark_session_closed(row.id(), now());
+        }
+    }
+}
+
+/// The agent's process ended: its session is closed, and its row leaves after the retention.
+/// A refusal to watch is no end, so only a real one comes here (`ExitWatcher`).
+fn agent_exited(session_id: &str) {
+    let changed = APP.with(|app| {
         app.borrow_mut()
             .as_mut()
-            .is_some_and(|app| app.engine.receive(&event).is_ok())
+            .is_some_and(|app| app.engine.mark_session_closed(session_id, now()).is_some())
     });
     if changed {
         refresh();
@@ -191,10 +249,12 @@ fn refresh() {
         let now = now();
         // A closed session's row goes after the retention, as on macOS; the settings' choice
         // comes with the settings, until then the default.
-        app.engine.remove_expired_closed_sessions(
+        for gone in app.engine.remove_expired_closed_sessions(
             now,
             Duration::from_secs_f64(DEFAULT_CLOSED_SESSION_RETENTION),
-        );
+        ) {
+            app.exits.unwatch(&gone);
+        }
         let sessions = app.engine.snapshots().values();
         let views = rows::rows(sessions, &mut app.ordering, &app.layout, now);
         app.tray

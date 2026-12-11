@@ -27,6 +27,7 @@ features = [
 
 [dependencies]
 agent-watch-core = { path = "../core" }
+agent-watch-lookup = { path = "../lookup" }
 agent-watch-sender = { path = "../sender" }
 agent-watch-windows = { path = "../windows-app" }
 raw-window-handle = "0.6"
