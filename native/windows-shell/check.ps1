@@ -71,6 +71,23 @@ function Test-That($name, $passed) {
     if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
 }
 
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# The names of the widget's rows as UI Automation gives them to a screen reader.
+function Get-RowNames($id) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $mine = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
+    $names = @()
+    foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+        $items = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem)))
+        foreach ($item in $items) { $names += $item.Current.Name }
+    }
+    , $names
+}
+
 function Test-Style($window, $when) {
     $style = [WidgetCheck]::GetWindowLong($window, -20)
     Test-That "WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW and WS_EX_TOPMOST are set and WS_EX_APPWINDOW is not, $when" (
@@ -98,11 +115,24 @@ try {
     $a = '11111111-1111-4111-8111-111111111111'
     $b = '22222222-2222-4222-8222-222222222222'
     $c = '33333333-3333-4333-8333-333333333333'
-    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$a`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Fix the flaky login test`"}"
-    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$b`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Migrate billing`"}"
-    Send-Hook 'PermissionRequest' "{`"session_id`":`"$b`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    # Claude names a session in its transcript (`ai-title`), and the sender reads that name off
+    # the tail of the file the hook names; the third session has no transcript and keeps the
+    # core's stand-in.
+    $ta = Join-Path $support "$a.jsonl"
+    $tb = Join-Path $support "$b.jsonl"
+    [IO.File]::WriteAllText($ta, "{`"type`":`"ai-title`",`"aiTitle`":`"Fix the flaky login test`",`"sessionId`":`"$a`"}`n", (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($tb, "{`"type`":`"ai-title`",`"aiTitle`":`"Migrate billing to v2`",`"sessionId`":`"$b`"}`n", (New-Object System.Text.UTF8Encoding $false))
+    $ja = $ta.Replace('\', '\\'); $jb = $tb.Replace('\', '\\')
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Fix it`"}"
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Migrate`"}"
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
     Send-Hook 'Stop' "{`"session_id`":`"$c`",`"cwd`":`"C:\\work\\docs`",`"hook_event_name`":`"Stop`"}"
     Start-Sleep -Milliseconds 2500
+
+    $names = Get-RowNames $process.Id
+    "rows as a screen reader hears them: $($names -join ' | ')"
+    Test-That 'the rows carry the names from the transcripts' (
+        ($names -match 'Fix the flaky login test').Count -eq 1 -and ($names -match 'Migrate billing to v2').Count -eq 1)
 
     $widget = [WidgetCheck]::Widest($process.Id, 300)
     Test-That 'the widget appears with the first session' ($widget -ne [IntPtr]::Zero)
