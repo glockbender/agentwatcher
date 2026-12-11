@@ -174,7 +174,7 @@
 - Ждёт сессии на Mac (она отключилась 2026-12-11): тесты `native/sender` после `bc4c5b1`, где
   появилась просьба второй копии (`request_reveal_existing_instance`) и два её теста, и тесты
   `native/git-protection` после `15a3c54` (оболочки и Git в контейнерах), и тесты
-  `native/windows-app` после коммита, где появилось `transcript_files`: этот модуль собирается и
+  `native/windows-app` после `910d5b2`, где появилось `transcript_files`: этот модуль собирается и
   на macOS.
 - Слежение за выходом процесса (`lookup::exit_watcher`) вызывает приложение Windows
   ([виджет на Windows](widget-windows.md)). Сессия не хранит времени запуска агента, поэтому номер,

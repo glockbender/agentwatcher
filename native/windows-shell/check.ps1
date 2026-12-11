@@ -21,7 +21,10 @@ $ErrorActionPreference = 'Stop'
 # `cargo clippy` and `cargo test` do not rebuild the app's executable: a check of an older build
 # would pass for code it never ran.
 $built = (Get-Item $App).LastWriteTimeUtc
-$newer = Get-ChildItem (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui') -Recurse -File |
+# The app is built from the core and `windows-app` too: an edit there is as stale as one here.
+$sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
+    (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
+$newer = Get-ChildItem $sources -Recurse -File |
     Where-Object { $_.LastWriteTimeUtc -gt $built }
 if ($newer) {
     "the app is older than its sources ($($newer[0].Name)): build it first"
