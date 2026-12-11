@@ -29,8 +29,9 @@ pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
 
 **On Windows** there is no `task` and no Swift. `scripts/devtool setup`, run in Git Bash, installs
 the same hooks, and both gates run the list in `native/devtool/src/gates.rs` instead: the
-formatting of all eight packages, Clippy on `core`, `sender`, `lookup` and `windows-app`, the tests
-of `core`, `sender`, `lookup`, `windows-app`, `devtool` and `git-protection` (with its fixture
+formatting of all nine packages, Clippy on `core`, `sender`, `lookup`, `windows-app` and
+`windows-shell`, the tests of `core`, `sender`, `lookup`, `windows-app`, `windows-shell`, `devtool`
+and `git-protection` (with its fixture
 invocation), and the three document checks. The
 push gate adds nothing there: the plugin check needs a JetBrains IDE 2026.1 and the release probe
 is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
@@ -103,9 +104,9 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 
 ## Rust packages
 
-`native/` holds eight packages and no workspace: each has its own `Cargo.lock` and is built with
+`native/` holds nine packages and no workspace: each has its own `Cargo.lock` and is built with
 `rustup run 1.98.1 cargo … --locked --manifest-path native/<package>/Cargo.toml`. `task test` runs
-the tests of all eight.
+the tests of all of them but `windows-shell`, which builds on Windows only.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
@@ -127,6 +128,12 @@ the tests of all eight.
   reading a request and of that search; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
   `tests/console_window.rs` opens a console for a few seconds: run it by hand.
+- `windows-shell` — the Windows app itself on Slint 1.19.1 (ADR-0034), with the probe's features:
+  the software renderer, no femtovg. A package of its own because Cargo resolves a whole lock,
+  Windows-only entries included, before it builds anything: in `windows-app` Slint's 549 crates
+  would have to be in every Mac's cargo cache. macOS only checks its formatting, which resolves no
+  lock; on Windows the gates build, lint and test it, and its `target/` grows to about 4 GB.
+  Updating Slint is a download of hundreds of crates and needs the owner's yes.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.
@@ -170,7 +177,7 @@ that opens real windows on Windows is `#[ignore]`d: run it by hand with
   listed in the plan with the reason.
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
-- **`task lint-rust` checks the formatting of all eight packages and runs Clippy on `core`,
+- **`task lint-rust` checks the formatting of all nine packages and runs Clippy on `core`,
   `sender`, `lookup`, `windows-app` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
   `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 

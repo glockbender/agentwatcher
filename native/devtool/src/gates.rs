@@ -97,11 +97,12 @@ const TOOLCHAIN: &str = "1.98.1";
 
 /// Every Rust package of the repository. `native/shell-probe` holds none of them (AGENTS.md).
 #[cfg(any(windows, test))]
-const PACKAGES: [&str; 8] = [
+const PACKAGES: [&str; 9] = [
     "core",
     "sender",
     "lookup",
     "windows-app",
+    "windows-shell",
     "core-ffi",
     "devtool",
     "git-protection",
@@ -140,7 +141,8 @@ fn windows_checks() -> Vec<Vec<String>> {
         .iter()
         .map(|package| cargo("fmt", package, &["--check"]))
         .collect();
-    for package in ["core", "sender", "lookup", "windows-app"] {
+    // `windows-shell` only here: it builds on Windows alone, and macOS only formats it.
+    for package in ["core", "sender", "lookup", "windows-app", "windows-shell"] {
         checks.push(cargo(
             "clippy",
             package,
@@ -164,6 +166,7 @@ fn windows_checks() -> Vec<Vec<String>> {
         "sender",
         "lookup",
         "windows-app",
+        "windows-shell",
         "devtool",
         "git-protection",
     ] {

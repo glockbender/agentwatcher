@@ -78,6 +78,8 @@ tasks:
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/sender/Cargo.toml
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/lookup/Cargo.toml
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/windows-app/Cargo.toml
+      # Formatting only: the Windows shell builds on Windows alone, and fmt resolves no lock.
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/windows-shell/Cargo.toml
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/core-ffi/Cargo.toml
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/devtool/Cargo.toml
       - rustup run 1.98.1 cargo fmt --check --manifest-path native/git-protection/Cargo.toml

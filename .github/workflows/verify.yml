@@ -49,18 +49,18 @@ jobs:
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy
 
-      - name: Lint the core, the sender, the lookup and the Windows app
+      - name: Lint the core, the sender, the lookup, the Windows app and its shell
         run: |
-          for package in core sender lookup windows-app; do
+          for package in core sender lookup windows-app windows-shell; do
             rustup run 1.98.1 cargo clippy --locked --all-targets \
               --manifest-path "native/$package/Cargo.toml" -- -D warnings
           done
 
       # Git protection runs its rules, its Windows half and the transaction matrix here. The
       # helper program the cases start in place of Git and hooks needs the fixture feature.
-      - name: Test the core, the sender, the lookup, the Windows app, the development tool and Git protection
+      - name: Test the core, the sender, the lookup, the Windows app and its shell, the development tool and Git protection
         run: |
-          for package in core sender lookup windows-app devtool git-protection; do
+          for package in core sender lookup windows-app windows-shell devtool git-protection; do
             rustup run 1.98.1 cargo test --locked --manifest-path "native/$package/Cargo.toml"
           done
           rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml \
