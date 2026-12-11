@@ -11,6 +11,7 @@
 #[cfg(not(windows))]
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
+mod click;
 mod rows;
 mod system;
 
@@ -64,6 +65,33 @@ struct App {
     revealed: bool,
     /// The agents' processes, watched for their end by session.
     exits: ExitWatcher,
+    /// The sessions of the rows on the screen, in their order: what a click's index names.
+    ids: Vec<String>,
+}
+
+/// A click on the row at `index`, as the row stood when it was drawn. No borrow of the app is
+/// held while the window is raised: Windows may send this thread's windows messages meanwhile.
+fn click_row(index: i32) {
+    let session = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        let id = app.ids.get(usize::try_from(index).ok()?)?;
+        app.engine.snapshot(id).cloned()
+    });
+    let Some(session) = session else {
+        return;
+    };
+    let mut clicker = click::Clicker::new(|session_id: &str| {
+        APP.with(|app| {
+            app.borrow_mut()
+                .as_mut()?
+                .engine
+                .mark_terminal_closed(session_id)
+        })
+    });
+    // The core's question about ending an agent has no dialog to go to yet: nothing is done.
+    let _ = clicker.click(&session);
+    refresh();
 }
 
 /// Shows the widget, with no rows too: Swift's `revealExistingInstance`.
@@ -134,6 +162,7 @@ fn main() -> Result<(), slint::PlatformError> {
             at.y + (dy * scale).round() as i32,
         ));
     });
+    widget.on_row_clicked(click_row);
     place_top_right(&widget);
 
     let tray = Tray::new()?;
@@ -160,6 +189,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let session_id = session_id.to_owned();
                 let _ = slint::invoke_from_event_loop(move || agent_exited(&session_id));
             }),
+            ids: Vec::new(),
         });
     });
     refresh();
@@ -269,6 +299,7 @@ fn refresh() {
             })
             .collect();
         app.widget.set_rows(ModelRc::new(VecModel::from(model)));
+        app.ids = views.iter().map(|view| view.id.clone()).collect();
         if views.is_empty() {
             app.clock.stop();
             if !app.revealed {

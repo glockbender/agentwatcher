@@ -53,6 +53,20 @@ public static class WidgetCheck {
     }, IntPtr.Zero);
     return found;
   }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  // The classic console window the system names for process `pid`. Its title is never read.
+  public static IntPtr ConsoleOf(uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64);
+      if (p == pid && s.ToString() == "ConsoleWindowClass") { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return WindowFromPoint(p); }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
@@ -96,10 +110,12 @@ function Test-Style($window, $when) {
 
 # .NET Framework writes a byte order mark into a redirected standard input, and the sender
 # rightly refuses that as no JSON object; so the hook's input goes through a file and `cmd <`.
+# The scratch folder is the sender's home too (`AGENT_WATCH_HOME_DIR`): it reads no record of the
+# Claude Code this check may run under, so these rows name no agent process a click could raise.
 function Send-Hook($event, $json) {
     $file = Join-Path $support "hook.json"
     [IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding $false))
-    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& `"$Sender`" --source claude --event $event < `"$file`""
+    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& `"$Sender`" --source claude --event $event < `"$file`""
     Remove-Item $file
 }
 
@@ -176,14 +192,62 @@ try {
         ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
     Test-That 'the drag left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
 
-    # An agent that dies without a SessionEnd: a copy of cmd.exe where Claude Code installs its
-    # versions, which is how the core knows the process above a hook for Claude's. It sends one
-    # hook and lives three seconds more. Its row is closed by the app watching its process, and
-    # only so: no hook ends it, and the widget below hides only once every row has gone.
+    # The agents below are a copy of cmd.exe where Claude Code installs its versions, which is how
+    # the core knows the process above a hook for Claude's.
     $agentFolder = Join-Path $support 'claude\versions'
     New-Item -ItemType Directory -Force $agentFolder | Out-Null
     $agentProgram = Join-Path $agentFolder '9.9.9.exe'
     Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') $agentProgram
+
+    # An agent in a console of its own, which conhost.exe draws as a classic console: the check
+    # touches no terminal of anyone's. Its row is the fourth. A drag that starts on the row raises
+    # nothing; a click on it brings the console forward, restored from the taskbar. The click is
+    # injected input (`mouse_event`), not a device's.
+    $raiseHook = Join-Path $support 'raise-hook.json'
+    [IO.File]::WriteAllText($raiseHook, "{`"session_id`":`"66666666-6666-4666-8666-666666666666`",`"cwd`":`"C:\\work\\console`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Raise`"}", (New-Object System.Text.UTF8Encoding $false))
+    $consoleStart = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $env:SystemRoot 'System32\conhost.exe')
+    $consoleStart.Arguments = "`"$agentProgram`" /d /c `"`"$Sender`" --source claude --event UserPromptSubmit < `"$raiseHook`" & ping -n 120 127.0.0.1 >nul`""
+    $consoleStart.UseShellExecute = $false
+    $consoleStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $consoleStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $console = [System.Diagnostics.Process]::Start($consoleStart)
+    Start-Sleep -Milliseconds 2500
+    $consoleAgent = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($console.Id) AND Name='9.9.9.exe'"
+    $consoleWindow = if ($consoleAgent) { [WidgetCheck]::ConsoleOf([uint32]$consoleAgent.ProcessId) } else { [IntPtr]::Zero }
+    Test-That 'the console agent has a classic console window of its own' ($consoleWindow -ne [IntPtr]::Zero)
+    Test-That 'a row for the console agent' ((Get-RowNames $process.Id).Count -eq 4)
+    if ($consoleWindow -ne [IntPtr]::Zero) {
+        [WidgetCheck]::ShowWindow($consoleWindow, 6) | Out-Null
+        Start-Sleep -Milliseconds 500
+        $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        Test-That 'the console agent''s row is under the pointer' ([WidgetCheck]::At($x, $y) -eq $widget)
+        [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($step in 1..6) {
+            [WidgetCheck]::SetCursorPos($x + 5 * $step, $y) | Out-Null
+            Start-Sleep -Milliseconds 30
+        }
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+        Test-That 'a drag that starts on the row raises nothing' ([WidgetCheck]::IsIconic($consoleWindow))
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+        Test-That 'a click on the row brings the agent''s console forward, restored' (
+            ([WidgetCheck]::GetForegroundWindow() -eq $consoleWindow) -and -not [WidgetCheck]::IsIconic($consoleWindow))
+        Test-Style $widget 'after a click raised another window'
+    }
+    if ($consoleAgent) { Stop-Process -Id $consoleAgent.ProcessId -ErrorAction SilentlyContinue }
+    if (-not $console.HasExited) { $console.Kill() }
+
+    # An agent that dies without a SessionEnd. It sends one hook and lives three seconds more.
+    # Its row is closed by the app watching its process, and only so: no hook ends it, and the
+    # widget below hides only once every row has gone.
     $agentHook = Join-Path $support 'agent-hook.json'
     [IO.File]::WriteAllText($agentHook, "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Die`"}", (New-Object System.Text.UTF8Encoding $false))
     $agentStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
@@ -191,10 +255,11 @@ try {
     $agentStart.UseShellExecute = $false
     $agentStart.CreateNoWindow = $true
     $agentStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $agentStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
     $agent = [System.Diagnostics.Process]::Start($agentStart)
     Start-Sleep -Milliseconds 1500
     $names = Get-RowNames $process.Id
-    Test-That 'a row for the agent that is about to die' ($names.Count -eq 4)
+    Test-That 'a row for the agent that is about to die' ($names.Count -eq 5)
     Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))
 
     # Every other session ends; closed rows go after the default retention of 120 seconds, and
@@ -235,7 +300,11 @@ try {
     "picture with no sessions: $EmptyPicture"
 }
 finally {
-    $process.Kill(); $process.WaitForExit()
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    # The check's own agents, if a failure left any.
+    Get-CimInstance Win32_Process -Filter "Name='9.9.9.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+    if ($console -and -not $console.HasExited) { $console.Kill() }
+    Start-Sleep -Milliseconds 500
     Remove-Item -Recurse -Force $support
 }
 exit $failed

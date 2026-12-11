@@ -17,6 +17,8 @@ export component Widget inherits Window {
     property <bool> dragging: false;
     // The widget moves by a delta in logical pixels; Rust moves the window.
     callback drag-by(length, length);
+    // A press and release on a row that did not drag; Rust asks the core what it does.
+    callback row-clicked(int);
 
     title: "Agent Watch widget";
     no-frame: true;
@@ -87,6 +89,13 @@ export component Widget inherits Window {
 
     TouchArea {
         mouse-cursor: move;
+        // The window follows the pointer while dragging, so a drag's release always lands on
+        // the widget: only a press that never dragged is a click.
+        clicked => {
+            if (!dragging && self.mouse-y >= 10px && floor((self.mouse-y - 10px) / 26px) < rows.length) {
+                root.row-clicked(floor((self.mouse-y - 10px) / 26px));
+            }
+        }
         moved => {
             if (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
                 dragging = true;

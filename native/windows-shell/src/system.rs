@@ -16,8 +16,9 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, MA_NOACTIVATE, SPI_GETWORKAREA, STYLESTRUCT, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
+    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindow, MA_NOACTIVATE,
+    SPI_GETWORKAREA, STYLESTRUCT, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     SystemParametersInfoW, WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
 };
@@ -91,6 +92,29 @@ unsafe extern "system" fn subclass(
     }
     // SAFETY: the arguments are the ones the system gave this procedure.
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+/// Brings `window` to the front, restored if it was minimized, when it is still the window of
+/// `process_id`: a handle is a fact of the moment, and another window may have it now. False when
+/// it is not, or when Windows keeps the foreground from this process. Windows gives the
+/// foreground only to the process that received the last input, which a click on the widget is;
+/// nothing here works around a refusal.
+pub fn raise_window(window: isize, process_id: u32) -> bool {
+    let hwnd = window as HWND;
+    let mut owner = 0_u32;
+    // SAFETY: the calls take a handle by value and check it themselves; a stale one answers zero.
+    unsafe {
+        if IsWindow(hwnd) == 0
+            || GetWindowThreadProcessId(hwnd, &raw mut owner) == 0
+            || owner != process_id
+        {
+            return false;
+        }
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd) != 0
+    }
 }
 
 /// The right and top edges of the primary screen's work area, in physical pixels.
