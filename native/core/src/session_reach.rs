@@ -259,6 +259,12 @@ pub enum TabRoute {
     /// A desktop client shows the session itself, by the link it answers with one of its
     /// sessions.
     DesktopClient(String),
+    /// The host's window that holds the session is known and its tab is not: Windows Terminal,
+    /// whose window is found through the owner of the console's pseudo window and whose tabs
+    /// have no address from outside (ADR-0041). Only that window comes forward, and nothing is
+    /// asked of it after. The number is the caller's own name for the window. macOS never knows
+    /// a window without its tab, so Swift has no such route.
+    Window { window_id: u64 },
     /// Nothing here addresses a tab, and the reason belongs in the log.
     NoTab(TabFocusAttempt),
 }
@@ -288,10 +294,12 @@ pub fn open_desktop_chat(
             raised: false,
             tab: reason.clone(),
         },
-        TabRoute::Ghostty { .. } | TabRoute::JetBrains(_) => FocusOutcome {
-            raised: false,
-            tab: TabFocusAttempt::Unaddressable,
-        },
+        TabRoute::Ghostty { .. } | TabRoute::JetBrains(_) | TabRoute::Window { .. } => {
+            FocusOutcome {
+                raised: false,
+                tab: TabFocusAttempt::Unaddressable,
+            }
+        }
     }
 }
 
@@ -332,10 +340,13 @@ pub fn focus_by_route(
         };
     }
     let raised = raise(raises_every_window(&route));
-    FocusOutcome {
-        raised,
-        tab: follow(&route),
-    }
+    // The window that came forward is the whole route: there is no tab to ask for.
+    let tab = if matches!(route, TabRoute::Window { .. }) {
+        TabFocusAttempt::Unaddressable
+    } else {
+        follow(&route)
+    };
+    FocusOutcome { raised, tab }
 }
 
 /// What a click and its answer ask of the app around them, beside the facts about processes.

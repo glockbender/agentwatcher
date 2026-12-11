@@ -57,6 +57,46 @@ fn a_desktop_clients_session_brings_only_the_window_it_shows_it_in() {
     }
 }
 
+/// Windows Terminal's window is known and its tab is not (ADR-0041): that window alone comes
+/// forward, and no tab is asked for. Rust only: macOS never knows a window without its tab.
+#[test]
+fn a_known_terminal_window_comes_forward_alone_and_no_tab_is_asked() {
+    let route = TabRoute::Window {
+        window_id: 0x0003_04a2,
+    };
+    assert!(!raises_every_window(&route));
+
+    let mut raised_with = Vec::new();
+    let outcome = focus_by_route(
+        &session(SessionClientKind::Cli),
+        Some(route.clone()),
+        false,
+        false,
+        |every| {
+            raised_with.push(every);
+            true
+        },
+        |_| panic!("a window route has no tab to follow"),
+    );
+    assert_eq!(raised_with, [false]);
+    assert_eq!(
+        outcome,
+        FocusOutcome {
+            raised: true,
+            tab: TabFocusAttempt::Unaddressable,
+        }
+    );
+
+    let chat = open_desktop_chat(&route, |_| panic!("not a chat link"));
+    assert_eq!(
+        chat,
+        FocusOutcome {
+            raised: false,
+            tab: TabFocusAttempt::Unaddressable,
+        }
+    );
+}
+
 /// With no route, the wide net is the whole point: the session is in one of those windows and
 /// nothing can say which.
 #[test]
