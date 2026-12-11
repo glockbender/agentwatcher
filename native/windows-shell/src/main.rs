@@ -27,6 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::event::normalize_request;
 use agent_watch_core::widget_row::RowLayout;
+use agent_watch_core::widget_settings::DEFAULT_CLOSED_SESSION_RETENTION;
 use agent_watch_core::wire::HookIngressRequest;
 use agent_watch_core::{Moment, SessionOrdering, SessionStateEngine};
 use agent_watch_windows::channel::{Received, Server, channel_endpoint};
@@ -159,6 +160,12 @@ fn refresh() {
             return;
         };
         let now = now();
+        // A closed session's row goes after the retention, as on macOS; the settings' choice
+        // comes with the settings, until then the default.
+        app.engine.remove_expired_closed_sessions(
+            now,
+            Duration::from_secs_f64(DEFAULT_CLOSED_SESSION_RETENTION),
+        );
         let sessions = app.engine.snapshots().values();
         let views = rows::rows(sessions, &mut app.ordering, &app.layout, now);
         app.tray

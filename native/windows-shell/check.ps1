@@ -1,13 +1,15 @@
-# Checks the widget end to end, by hand: the real hook sender sends four hooks into a scratch
-# support folder, the debug shell shows a row for each, and the script asks Windows whether the
-# widget took focus — when it appeared and after a real mouse click on its first row. Then it
-# saves a picture of the widget's own window (PrintWindow on its handle), never of the screen.
+# Checks the widget end to end, by hand: the real hook sender sends hooks into a scratch support
+# folder, the debug shell shows a row for each session, and the script asks Windows whether the
+# widget took focus — when it appeared, after a real click and a real drag, and after it hid and
+# came back — and whether its window style keeps it off focus. It saves a picture of the
+# widget's own window (PrintWindow on its handle), never of the screen.
 #
 # Build both first:
 #   rustup run 1.98.1 cargo build --manifest-path native/windows-shell/Cargo.toml
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
-# The pointer moves to the widget for the click. Exit code 0 when every check passed.
+# The pointer moves to the widget for a click and a drag; leave the mouse alone for the two and a
+# half minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
@@ -33,6 +35,7 @@ public static class WidgetCheck {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
@@ -65,6 +68,12 @@ public static class WidgetCheck {
 $failed = 0
 function Test-That($name, $passed) {
     if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
+}
+
+function Test-Style($window, $when) {
+    $style = [WidgetCheck]::GetWindowLong($window, -20)
+    Test-That "WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW and WS_EX_TOPMOST are set and WS_EX_APPWINDOW is not, $when" (
+        ($style -band 0x08000000) -and ($style -band 0x80) -and ($style -band 0x8) -and -not ($style -band 0x40000))
 }
 
 # .NET Framework writes a byte order mark into a redirected standard input, and the sender
@@ -102,9 +111,15 @@ try {
     $high = [int][Math]::Round(98 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
     Test-That "three rows: the widget is $high pixels high, 98 logical" ($r.B - $r.T -eq $high)
     Test-That 'showing the widget left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
-    $style = [WidgetCheck]::GetWindowLong($widget, -20)
-    Test-That 'WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW and WS_EX_TOPMOST are set, WS_EX_APPWINDOW is not' (
-        ($style -band 0x08000000) -and ($style -band 0x80) -and ($style -band 0x8) -and -not ($style -band 0x40000))
+    Test-Style $widget 'after the first show'
+    [WidgetCheck]::Shot($widget, $Picture)
+    "picture: $Picture"
+
+    # The bits come back after anyone changes the style: this reaches the subclass's
+    # WM_STYLECHANGING, which the style set once at the start does not test.
+    $bare = [WidgetCheck]::GetWindowLong($widget, -20) -band (-bnot (0x08000000 -bor 0x80)) -bor 0x40000
+    [WidgetCheck]::SetWindowLong($widget, -20, $bare) | Out-Null
+    Test-Style $widget 'after another program stripped the bits'
 
     $x = [int](($r.L + $r.R) / 2); $y = $r.T + [int](($r.B - $r.T) / 5)
     Test-That 'the click point is on the widget' ([WidgetCheck]::At($x, $y) -eq $widget)
@@ -113,9 +128,38 @@ try {
     [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 500
     Test-That 'a click on the widget left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    $after = New-Object WidgetCheck+RECT
+    [WidgetCheck]::GetWindowRect($widget, [ref]$after) | Out-Null
+    Test-That 'a click did not move the widget' (($after.L -eq $r.L) -and ($after.T -eq $r.T))
 
-    [WidgetCheck]::Shot($widget, $Picture)
-    "picture: $Picture"
+    # A real drag: press, move in steps, release.
+    [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    foreach ($step in 1..8) {
+        [WidgetCheck]::SetCursorPos($x - 10 * $step, $y + 5 * $step) | Out-Null
+        Start-Sleep -Milliseconds 30
+    }
+    [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    [WidgetCheck]::GetWindowRect($widget, [ref]$after) | Out-Null
+    Test-That "a drag of -80, +40 moved the widget by $($after.L - $r.L), $($after.T - $r.T)" (
+        ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
+    Test-That 'the drag left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+
+    # Every session ends; closed rows go after the default retention of 120 seconds, and with
+    # them the widget. One new session brings it back, still without the focus.
+    foreach ($id in $a, $b, $c) {
+        Send-Hook 'SessionEnd' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
+    }
+    "waiting 125 seconds for the closed rows to go"
+    Start-Sleep -Seconds 125
+    Test-That 'the widget hides once the closed rows are gone' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"44444444-4444-4444-8444-444444444444`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Again`"}"
+    Start-Sleep -Milliseconds 2000
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    Test-That 'the widget comes back with a new session' ($widget -ne [IntPtr]::Zero)
+    Test-That 'showing it again left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    Test-Style $widget 'after it was hidden and shown again'
 }
 finally {
     $process.Kill(); $process.WaitForExit()

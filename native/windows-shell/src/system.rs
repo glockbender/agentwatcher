@@ -62,6 +62,13 @@ fn never_active_style(style: isize) -> isize {
     (style | add) & !remove
 }
 
+/// The `int` index of `WM_STYLECHANGING`, from the low 32 bits of its `WPARAM`.
+fn style_index(wparam: WPARAM) -> i32 {
+    u32::try_from(wparam & 0xFFFF_FFFF)
+        .unwrap_or(0)
+        .cast_signed()
+}
+
 unsafe extern "system" fn subclass(
     hwnd: HWND,
     message: u32,
@@ -72,8 +79,9 @@ unsafe extern "system" fn subclass(
 ) -> LRESULT {
     match message {
         WM_MOUSEACTIVATE => return LRESULT::try_from(MA_NOACTIVATE).unwrap_or(3),
-        // `GWL_EXSTYLE` is negative: it arrives sign-extended, so it is compared signed.
-        WM_STYLECHANGING if wparam.cast_signed() == GWL_EXSTYLE as isize && lparam != 0 => {
+        // `GWL_EXSTYLE` is negative (-20), and a `WPARAM` is wider than the `int` it was: only
+        // the low 32 bits are compared, whichever way the rest was filled.
+        WM_STYLECHANGING if style_index(wparam) == GWL_EXSTYLE && lparam != 0 => {
             // SAFETY: for `GWL_EXSTYLE` the system passes a valid `STYLESTRUCT` to change.
             let style = unsafe { &mut *(lparam as *mut STYLESTRUCT) };
             style.styleNew =
