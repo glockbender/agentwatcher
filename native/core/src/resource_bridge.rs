@@ -42,7 +42,7 @@ impl Question {
         let table = self.table.table()?;
         let sessions = snapshots(self.sessions)?;
         let previous = match self.previous {
-            Some(text) => Some(serde_json::from_str::<Report>(&text).ok()?.report()?),
+            Some(text) => Some(kept_report(&text)?),
             None => None,
         };
         let report = resource_attribution::report(&table, &sessions, previous.as_ref());
@@ -50,6 +50,11 @@ impl Question {
         let kept = serde_json::to_string(&Report::of(&report, true)?).ok()?;
         Some(json!({ "report": shown, "previous": kept }))
     }
+}
+
+/// The report a `previous` text holds, every figure of it, or `None` when the text is not one.
+pub(crate) fn kept_report(text: &str) -> Option<ResourceReport> {
+    serde_json::from_str::<Report>(text).ok()?.report()
 }
 
 // MARK: - The table
