@@ -70,6 +70,12 @@ impl Settings {
         Self::from_values(BTreeMap::new(), &ThemeShelf::default())
     }
 
+    /// The settings these values name, with only the built-in theme.
+    #[cfg(test)]
+    pub fn from_values_for_test(values: BTreeMap<String, JsonValue>) -> Self {
+        Self::from_values(values, &ThemeShelf::default())
+    }
+
     fn from_values(values: BTreeMap<String, JsonValue>, shelf: &ThemeShelf) -> Self {
         Self {
             layout: row_layout_from_settings(&values),

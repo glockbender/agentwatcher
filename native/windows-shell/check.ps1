@@ -14,6 +14,7 @@ param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
     [string]$ThemePicture = (Join-Path $env:TEMP 'agent-watch-widget-light.png'),
+    [string]$PartsPicture = (Join-Path $env:TEMP 'agent-watch-widget-parts.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -80,15 +81,16 @@ public static class WidgetCheck {
     }, IntPtr.Zero);
     return found;
   }
-  // The colour at the centre of row `row`'s lamp, as `0xRRGGBB`: the lamp is 12 logical pixels
-  // wide at x 54, in a row 26 high starting 10 down (`ui/widget.slint`).
+  // The colour at the centre of row `row`'s lamp, as `0xRRGGBB`, in the standard template: the
+  // row starts 4 in and 10 down, 26 high, and its parts follow a padding of 8 and a gap of 8 —
+  // the timer 32 wide, then the lamp, 12 wide (`ui/widget.slint`).
   public static int Lamp(IntPtr h, int row) {
     RECT r; GetWindowRect(h, out r);
     using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
     using (var g = Graphics.FromImage(b)) {
       IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
       double s = GetDpiForWindow(h) / 96.0;
-      var c = b.GetPixel((int)Math.Round(60 * s), (int)Math.Round((10 + 26 * row + 13) * s));
+      var c = b.GetPixel((int)Math.Round(58 * s), (int)Math.Round((10 + 26 * row + 13) * s));
       return (c.R << 16) | (c.G << 8) | c.B;
     }
   }
@@ -171,6 +173,10 @@ try {
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Migrate`"}"
     Send-Hook 'PermissionRequest' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
     Send-Hook 'Stop' "{`"session_id`":`"$c`",`"cwd`":`"C:\\work\\docs`",`"hook_event_name`":`"Stop`"}"
+    # Two shell calls under way give the first row its counter block, drawn in the icon font.
+    foreach ($call in 'toolu_01', 'toolu_02') {
+        Send-Hook 'PreToolUse' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"PreToolUse`",`"tool_name`":`"Bash`",`"tool_use_id`":`"$call`",`"tool_input`":{`"command`":`"cargo test`"}}"
+    }
     Start-Sleep -Milliseconds 2500
 
     $names = Get-RowNames $process.Id
@@ -288,6 +294,10 @@ try {
     Start-Sleep -Milliseconds 1500
     $names = Get-RowNames $process.Id
     Test-That 'a row for the agent that is about to die' ($names.Count -eq 5)
+    # Five rows, a minute or more in: the sessions whose transcripts are not where Claude keeps
+    # them show the fault by now, beside the first row's counters.
+    [WidgetCheck]::Shot([WidgetCheck]::Widest($process.Id, 300), $PartsPicture)
+    "picture of the row parts: $PartsPicture"
     Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))
 
     # Every other session ends; closed rows go after the default retention of 120 seconds, and

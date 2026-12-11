@@ -832,3 +832,4 @@
 | 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
 | версия не записана | document and which works with `PROCESS_QUERY_LIMITED_INFORMATION` (measured on Windows ! | `native/lookup/src/system/windows.rs` |
+| версия не записана | Memory and processor are not measured on Windows yet, so the resources part draws nothing. | `native/windows-shell/src/rows.rs` |

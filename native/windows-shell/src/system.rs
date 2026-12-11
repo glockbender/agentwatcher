@@ -123,6 +123,17 @@ pub fn raise_window(window: isize, process_id: u32) -> bool {
 
 /// Whether the taskbar is dark: `SystemUsesLightTheme` under the account's personalization is
 /// zero, or missing, as it is on a system that never offered the choice.
+/// Whether Segoe Fluent Icons is installed: Windows 11 ships it, Windows 10 only its
+/// predecessor, Segoe MDL2 Assets, which keeps the same code points for the symbols a row draws.
+pub fn has_fluent_icons() -> bool {
+    std::env::var_os("WINDIR").is_some_and(|windows| {
+        std::path::Path::new(&windows)
+            .join("Fonts")
+            .join("SegoeIcons.ttf")
+            .exists()
+    })
+}
+
 pub fn taskbar_is_dark() -> bool {
     let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
         .encode_utf16()

@@ -5,7 +5,7 @@
 //! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
 //! many sessions are in which state and quits. The widget never takes focus. An agent's process
 //! is watched, and its end closes the session; a working session's transcript is read on the
-//! core's schedule, so a turn the hooks never end — an interruption — ends all the same.
+//! core's schedule, so a turn the hooks never end вЂ” an interruption вЂ” ends all the same.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -36,7 +36,7 @@ use agent_watch_core::event::normalize_request;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::theme::Look;
-use agent_watch_core::theme_look::IconCell;
+use agent_watch_core::theme_look::{IconCell, TextColours};
 use agent_watch_core::widget_settings::ClosedSessionRetention;
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
@@ -50,7 +50,7 @@ use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{MenuLine, Row, Tray, Widget};
+use ui::{Cell as UiCell, MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -204,30 +204,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Err(_) => return Ok(()),
     };
 
-    CREATING_WIDGET.with(|creating| creating.set(true));
-    let widget = Widget::new();
-    CREATING_WIDGET.with(|creating| creating.set(false));
-    let widget = widget?;
-    widget.set_empty_text(NO_ACTIVE_SESSIONS.into());
-    let moved = widget.as_weak();
-    widget.on_drag_by(move |dx, dy| {
-        let Some(widget) = moved.upgrade() else {
-            return;
-        };
-        let window = widget.window();
-        let scale = window.scale_factor();
-        let at = window.position();
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a drag of a few pixels, rounded to whole pixels"
-        )]
-        window.set_position(slint::PhysicalPosition::new(
-            at.x + (dx * scale).round() as i32,
-            at.y + (dy * scale).round() as i32,
-        ));
-    });
-    widget.on_row_clicked(click_row);
-    place_top_right(&widget);
+    let widget = make_widget()?;
 
     // Read once: until the settings window comes, a change to the file takes a new start.
     let settings =
@@ -286,6 +263,39 @@ fn main() -> Result<(), slint::PlatformError> {
     slint::run_event_loop_until_quit()
 }
 
+/// The widget's window, never activated, with its drag and its click wired and placed in the
+/// top right corner.
+fn make_widget() -> Result<Widget, slint::PlatformError> {
+    CREATING_WIDGET.with(|creating| creating.set(true));
+    let widget = Widget::new();
+    CREATING_WIDGET.with(|creating| creating.set(false));
+    let widget = widget?;
+    widget.set_empty_text(NO_ACTIVE_SESSIONS.into());
+    if !system::has_fluent_icons() {
+        widget.set_icon_font("Segoe MDL2 Assets".into());
+    }
+    let moved = widget.as_weak();
+    widget.on_drag_by(move |dx, dy| {
+        let Some(widget) = moved.upgrade() else {
+            return;
+        };
+        let window = widget.window();
+        let scale = window.scale_factor();
+        let at = window.position();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a drag of a few pixels, rounded to whole pixels"
+        )]
+        window.set_position(slint::PhysicalPosition::new(
+            at.x + (dx * scale).round() as i32,
+            at.y + (dy * scale).round() as i32,
+        ));
+    });
+    widget.on_row_clicked(click_row);
+    place_top_right(&widget);
+    Ok(widget)
+}
+
 /// One request off the channel: a second copy asking for the widget, or a hook's request, read,
 /// made an event by the core and given to the engine. A request the core does not take changes
 /// nothing.
@@ -321,7 +331,7 @@ fn receive(bytes: &[u8]) {
 
 impl App {
     /// Watches the agent's process for its end, as Swift's `SessionHostRegistry.associate`: a
-    /// Claude row, or a Codex one whose process is its own — a headless run or the program in a
+    /// Claude row, or a Codex one whose process is its own вЂ” a headless run or the program in a
     /// terminal, never the desktop application, whose one process holds every thread. The watch
     /// changes only when the process does.
     fn watch_agent(&mut self, row: &SessionSnapshot) {
@@ -382,17 +392,24 @@ fn refresh() {
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
-        paint_widget(&app.widget, &look, &app.settings);
+        let colours = paint_widget(&app.widget, &look, &app.settings);
         let sessions = app.engine.snapshots().values();
-        let views = rows::rows(sessions, &mut app.ordering, &app.settings, &look, now);
+        let views = rows::rows(
+            sessions,
+            &mut app.ordering,
+            &app.settings,
+            &look,
+            &colours,
+            now,
+        );
         app.tray
             .set_summary(rows::summary(app.engine.snapshots().values()).into());
         let model: Vec<Row> = views
             .iter()
             .map(|view| Row {
-                elapsed: view.elapsed.as_str().into(),
-                lamp: slint::Color::from_argb_encoded(0xFF00_0000 | view.lamp),
-                title: view.title.as_str().into(),
+                cells: ModelRc::new(VecModel::from(
+                    view.cells.iter().map(cell).collect::<Vec<UiCell>>(),
+                )),
                 spoken: view.spoken.as_str().into(),
             })
             .collect();
@@ -493,13 +510,34 @@ fn transcript_read_finished(
 /// The widget in the theme's colours: its background at the theme's opacity, and the text the
 /// core picks for that background. There is no glass on Windows, so the text follows the
 /// background itself.
-fn paint_widget(widget: &Widget, look: &Look, settings: &Settings) {
+fn paint_widget(widget: &Widget, look: &Look, settings: &Settings) -> TextColours {
     let background = look.text_background(true, false);
     let colours = look.text_colours(&background, &settings.theme.timing.widget);
     widget.set_surface(colour(&look.widget_background(), look.widget_opacity()));
     widget.set_text(colour(&colours.text, 1.0));
     widget.set_secondary(colour(&colours.secondary, 1.0));
     widget.set_hover_wash(colour(&colours.text, colours.hover_wash));
+    colours
+}
+
+/// One part of a row for the window, as `ui/widget.slint` numbers the kinds.
+fn cell(cell: &rows::Cell) -> UiCell {
+    let kind = match cell.kind {
+        rows::CellKind::Text => 0,
+        rows::CellKind::Timer => 1,
+        rows::CellKind::Lamp => 2,
+        rows::CellKind::Agent => 3,
+        rows::CellKind::Symbol => 4,
+        rows::CellKind::Gap => 5,
+    };
+    UiCell {
+        kind,
+        text: cell.text.as_str().into(),
+        glyph: cell.glyph.as_str().into(),
+        color: slint::Color::from_argb_encoded(0xFF00_0000 | cell.colour),
+        flexible: cell.flexible,
+        strong: cell.strong,
+    }
 }
 
 /// `#RRGGBB` at `alpha`.
