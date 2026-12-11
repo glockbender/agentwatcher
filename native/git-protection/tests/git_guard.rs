@@ -1402,3 +1402,52 @@ fn a_push_that_forfiles_or_runas_runs_is_referred() {
         assert!(reason.contains(handed), "{tool}: {command}: {reason}");
     }
 }
+
+/// A `cd` that another program runs leaves the shell where it was, so the push after it still goes
+/// from `main`: the hook does not take the folder it names, and refers the push. The shell's own
+/// `cd`, bare or after `builtin`, moves it as before.
+#[test]
+fn a_cd_through_another_program_does_not_move_the_push() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    bundle.git(&repo, &["checkout", "-q", "-B", "main"]);
+    let feat = repo.parent().unwrap().join("feat");
+    bundle.git(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feature/z",
+            feat.to_str().unwrap(),
+        ],
+    );
+    let feat = spelled(&feat);
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    for command in [
+        format!("cd {feat} && git push"),
+        format!("builtin cd {feat} && git push"),
+        format!("X=1 cd {feat} && git push"),
+    ] {
+        assert_eq!(check(&command), "", "{command}");
+    }
+    for command in [
+        format!("env cd {feat}; git push"),
+        format!("env cd {feat} && git push origin HEAD"),
+        format!("/usr/bin/cd {feat}; git push"),
+        format!("command cd {feat}; git push"),
+        format!("sudo cd {feat}; git push"),
+        format!("nohup cd {feat}; git push"),
+        format!("sh -c 'env cd {feat}; git push'"),
+    ] {
+        let output = check(&command);
+        assert!(!output.is_empty(), "{command}");
+        denial(&output);
+    }
+}

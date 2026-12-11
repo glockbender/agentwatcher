@@ -319,6 +319,13 @@ impl<'a, 'p> Parser<'a, 'p> {
                 }
             }
         }
+        // `env cd x` and `/usr/bin/cd x` leave the folder where it was, and taking them to move it
+        // would have the hook judge the next push in another repository.
+        if commands::moves_folder(&words) && !commands::moves_this_shells_folder(&words) {
+            self.parsed
+                .unclear("a folder change through another program");
+            return Ok(None);
+        }
         if commands::moves_folder(&words)
             || words
                 .get(commands::command_index(&words))
