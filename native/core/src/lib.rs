@@ -146,6 +146,7 @@ pub mod resource_history;
 pub mod resource_monitor;
 pub mod resources;
 pub mod resources_page;
+mod row_bridge;
 pub mod session;
 pub mod session_description;
 pub mod session_reach;
