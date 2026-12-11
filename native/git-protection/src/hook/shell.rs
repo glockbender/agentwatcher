@@ -291,8 +291,10 @@ impl<'a, 'p> Parser<'a, 'p> {
                     self.parsed.unclear(reason);
                     self.parsed.push_words = true;
                 }
+                // `forfiles` undoes character codes, so the line may spell a push the input hid.
                 Embedded::Cmd(Ok(text)) => {
                     let scope = self.child_scope();
+                    self.parsed.push_words |= push_words(&text);
                     cmd::read_into(
                         &text,
                         self.parsed,
