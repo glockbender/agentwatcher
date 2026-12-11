@@ -349,15 +349,28 @@ try {
     $jd = $td.Replace('\', '\\')
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$d`",`"transcript_path`":`"$jd`",`"cwd`":`"C:\\work\\watch`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go`"}"
     Start-Sleep -Milliseconds 2500
-    $working = [WidgetCheck]::Lamp($widget, 0)
-    "lamp while working: {0:X6}" -f $working
+    # The working lamp dims and brightens (`LampMotion::Dim`), read off the shared clock: its
+    # centre reads differently across a second. What that costs the app is printed, beside what
+    # a steady lamp costs below.
+    $shades = 1..6 | ForEach-Object { [WidgetCheck]::Lamp($widget, 0); Start-Sleep -Milliseconds 200 }
+    "lamp while working: $(($shades | ForEach-Object { '{0:X6}' -f $_ }) -join ' ')"
+    Test-That 'the working lamp dims and brightens' (($shades | Sort-Object -Unique).Count -gt 1)
+    $process.Refresh(); $busyFrom = $process.TotalProcessorTime
+    Start-Sleep -Seconds 5
+    $process.Refresh(); $busy = ($process.TotalProcessorTime - $busyFrom).TotalMilliseconds / 50
+    "processor while a lamp moves: {0:N1}% of one core" -f $busy
     $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     [IO.File]::AppendAllText($td, "{`"type`":`"user`",`"timestamp`":`"$stamp`",`"interruptedMessageId`":`"m1`",`"message`":{`"role`":`"user`",`"content`":[{`"type`":`"text`",`"text`":`"[Request interrupted by user]`"}]}}`n", $utf8)
     # The next read comes within the poll interval, five seconds by default.
     Start-Sleep -Milliseconds 8000
     $after = [WidgetCheck]::Lamp($widget, 0)
     "lamp after the interruption: {0:X6}" -f $after
-    Test-That 'an interruption in the transcript ends the turn with no hook' ($after -ne $working)
+    # Idle's lamp, which holds its colour: the built-in theme's #98989D.
+    Test-That 'an interruption in the transcript ends the turn with no hook' ($after -eq 0x98989D)
+    $process.Refresh(); $stillFrom = $process.TotalProcessorTime
+    Start-Sleep -Seconds 5
+    $process.Refresh(); $still = ($process.TotalProcessorTime - $stillFrom).TotalMilliseconds / 50
+    "processor with a steady lamp: {0:N1}% of one core" -f $still
 
     # The settings file, read at the start: with `showsWidget` off a new session brings no
     # widget, and a second copy's request still shows it, in the light look the file names.

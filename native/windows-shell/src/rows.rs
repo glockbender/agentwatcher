@@ -5,8 +5,9 @@
 
 use agent_watch_core::menu::{MenuSessionLine, menu_session_lines, summary_line};
 use agent_watch_core::session::{ActivityKind, SessionAttentionCounts, SessionPhase};
-use agent_watch_core::theme::{Look, ThemeRole, srgb_bytes};
+use agent_watch_core::theme::{LampMotion, Look, ThemeRole, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
+use agent_watch_core::widget_card::{LampShape, lamp_shape};
 use agent_watch_core::widget_row::RowPart;
 use agent_watch_core::widget_row_parts::{
     TimerTone, accessible_row_name, drawn_parts, row_counters, timer_tone,
@@ -57,7 +58,25 @@ pub struct Cell {
     pub flexible: bool,
     /// The name, drawn larger and heavier than the other words.
     pub strong: bool,
+    /// How the lamp moves and what outline it has, for `Lamp`.
+    pub lamp: Option<Lamp>,
 }
+
+/// A lamp as Swift's `SessionLampView` draws it: the theme's motion and cycle, the phase's
+/// outline, and how far a dimming lamp fades.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lamp {
+    pub motion: LampMotion,
+    /// The colour a gradient goes to and back from, `0xRRGGBB`.
+    pub fade_to: u32,
+    /// One full trip, in seconds.
+    pub cycle: f64,
+    pub shape: LampShape,
+    /// The opacity a dimming lamp fades down to: deeper for a ring, which has less to fade.
+    pub dimmest: f64,
+}
+
+impl Eq for Lamp {}
 
 impl Cell {
     fn new(kind: CellKind, text: impl Into<String>, colour: u32) -> Self {
@@ -68,6 +87,7 @@ impl Cell {
             colour,
             flexible: false,
             strong: false,
+            lamp: None,
         }
     }
 
@@ -165,10 +185,7 @@ pub fn cells(
                 let elapsed = compact_elapsed_between(now, snapshot.last_observed_at);
                 cells.push(Cell::new(CellKind::Timer, elapsed, tone));
             }
-            RowPart::Lamp => {
-                let lamp = rgb(&look.lamp_style(snapshot.phase).color);
-                cells.push(Cell::new(CellKind::Lamp, "", lamp));
-            }
+            RowPart::Lamp => cells.push(lamp(snapshot.phase, settings, look)),
             RowPart::Agent => cells.push(Cell::new(
                 CellKind::Agent,
                 "",
@@ -210,6 +227,34 @@ pub fn cells(
         }
     }
     cells
+}
+
+/// The lamp of `phase`. A gradient between a colour and itself is no motion: it would only ask
+/// for frames that change nothing.
+fn lamp(phase: SessionPhase, settings: &Settings, look: &Look) -> Cell {
+    let style = look.lamp_style(phase);
+    let colour = rgb(&style.color);
+    let fade_to = rgb(&style.fade_to);
+    let motion = match style.motion {
+        LampMotion::Gradient if fade_to == colour => LampMotion::Steady,
+        motion => motion,
+    };
+    let shape = lamp_shape(phase);
+    let timing = &settings.theme.timing.widget;
+    Cell {
+        lamp: Some(Lamp {
+            motion,
+            fade_to,
+            cycle: style.cycle,
+            shape,
+            dimmest: if shape == LampShape::Ring {
+                timing.lamp_dim_ring
+            } else {
+                timing.lamp_dim_disc
+            },
+        }),
+        ..Cell::new(CellKind::Lamp, "", colour)
+    }
 }
 
 fn counter(kind: ActivityKind, count: usize, colour: u32) -> Cell {
@@ -335,6 +380,28 @@ mod tests {
             rows[1].spoken,
             accessible_row_name(&sessions[0], &RowLayout::standard())
         );
+    }
+
+    #[test]
+    fn a_lamp_moves_as_the_theme_says_in_the_phases_outline() {
+        let (settings, look, _) = standard();
+        let lamp_of = |phase| lamp(phase, &settings, &look).lamp.expect("a lamp");
+        let working = lamp_of(SessionPhase::Executing);
+        assert_eq!(
+            (working.motion, working.shape, working.cycle),
+            (LampMotion::Dim, LampShape::Disc, 2.5)
+        );
+        assert!((working.dimmest - settings.theme.timing.widget.lamp_dim_disc).abs() < 1e-9);
+        let waiting = lamp_of(SessionPhase::WaitingForUser);
+        assert_eq!(
+            (waiting.motion, waiting.fade_to),
+            (LampMotion::Gradient, 0x00FF_FB00)
+        );
+        let no_signal = lamp_of(SessionPhase::Disconnected);
+        assert_eq!(no_signal.shape, LampShape::Ring);
+        assert!((no_signal.dimmest - settings.theme.timing.widget.lamp_dim_ring).abs() < 1e-9);
+        assert_eq!(lamp_of(SessionPhase::RateLimited).shape, LampShape::Pause);
+        assert_eq!(lamp_of(SessionPhase::Idle).motion, LampMotion::Steady);
     }
 
     #[test]

@@ -12,6 +12,14 @@ export struct Cell {
     flexible: bool,
     // The name: larger and heavier than the other words.
     strong: bool,
+    // The lamp's motion: 0 steady, 1 dimming, 2 a trip to `fade-to` and back; one full trip
+    // takes `cycle` seconds. `shape`: 0 a disc, 1 a ring, 2 a pause. A dimming lamp fades down
+    // to `dimmest`.
+    motion: int,
+    fade-to: color,
+    cycle: float,
+    shape: int,
+    dimmest: float,
 }
 
 export struct Row {
@@ -105,10 +113,38 @@ export component Widget inherits Window {
                 if cell.kind == 2: VerticalLayout {
                     alignment: center;
                     Rectangle {
+                        // Where the lamp is in its trip, 0 at its own colour and 1 at the far end,
+                        // eased in and out as Core Animation eases Swift's. Read off the one clock
+                        // every lamp shares, so a row drawn anew picks the motion up where it was
+                        // and lamps of a phase move together. A steady lamp never reads the clock,
+                        // and so asks for no frames.
+                        property <float> trip: cell.motion == 0 || cell.cycle <= 0 ? 0
+                            : (1 - cos(360deg * mod(animation-tick() / 1ms, cell.cycle * 1000) / (cell.cycle * 1000))) / 2;
+                        property <color> shown: cell.motion == 2 ? cell.color.mix(cell.fade-to, 1 - trip) : cell.color;
                         width: 12px;
                         height: 12px;
-                        border-radius: 6px;
-                        background: cell.color;
+                        opacity: cell.motion == 1 ? 1 - (1 - cell.dimmest) * trip : 1;
+                        border-radius: cell.shape == 2 ? 0px : 6px;
+                        background: cell.shape == 0 ? shown : transparent;
+                        // Two pixels: a hairline ring vanishes against the widget.
+                        border-width: cell.shape == 1 ? 2px : 0px;
+                        border-color: shown;
+                        if cell.shape == 2: Rectangle {
+                            x: 1.8px;
+                            y: 0.6px;
+                            width: 3px;
+                            height: 10.8px;
+                            border-radius: 0.7px;
+                            background: shown;
+                        }
+                        if cell.shape == 2: Rectangle {
+                            x: 7.2px;
+                            y: 0.6px;
+                            width: 3px;
+                            height: 10.8px;
+                            border-radius: 0.7px;
+                            background: shown;
+                        }
                     }
                 }
                 // A rounded square, not a disc: beside the lamp a disc in Claude's orange read

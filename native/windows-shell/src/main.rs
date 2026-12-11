@@ -35,8 +35,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use agent_watch_core::event::normalize_request;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::session_reach::{self, SessionClick};
-use agent_watch_core::theme::Look;
+use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours};
+use agent_watch_core::widget_card::LampShape;
 use agent_watch_core::widget_settings::ClosedSessionRetention;
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
@@ -537,6 +538,29 @@ fn cell(cell: &rows::Cell) -> UiCell {
         color: slint::Color::from_argb_encoded(0xFF00_0000 | cell.colour),
         flexible: cell.flexible,
         strong: cell.strong,
+        motion: cell.lamp.map_or(0, |lamp| match lamp.motion {
+            LampMotion::Steady => 0,
+            LampMotion::Dim => 1,
+            LampMotion::Gradient => 2,
+        }),
+        fade_to: slint::Color::from_argb_encoded(
+            0xFF00_0000 | cell.lamp.map_or(cell.colour, |lamp| lamp.fade_to),
+        ),
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a cycle the theme holds to between half a second and ten"
+        )]
+        cycle: cell.lamp.map_or(0.0, |lamp| lamp.cycle as f32),
+        shape: cell.lamp.map_or(0, |lamp| match lamp.shape {
+            LampShape::Disc => 0,
+            LampShape::Ring => 1,
+            LampShape::Pause => 2,
+        }),
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an opacity between zero and one"
+        )]
+        dimmest: cell.lamp.map_or(1.0, |lamp| lamp.dimmest as f32),
     }
 }
 
