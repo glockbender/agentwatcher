@@ -173,6 +173,8 @@ try {
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Migrate`"}"
     Send-Hook 'PermissionRequest' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
     Send-Hook 'Stop' "{`"session_id`":`"$c`",`"cwd`":`"C:\\work\\docs`",`"hook_event_name`":`"Stop`"}"
+    # A usage limit gives the third row its pause.
+    Send-Hook 'StopFailure' "{`"session_id`":`"$c`",`"cwd`":`"C:\\work\\docs`",`"hook_event_name`":`"StopFailure`",`"error`":`"rate_limit`"}"
     # Two shell calls under way give the first row its counter block, drawn in the icon font.
     foreach ($call in 'toolu_01', 'toolu_02') {
         Send-Hook 'PreToolUse' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"PreToolUse`",`"tool_name`":`"Bash`",`"tool_use_id`":`"$call`",`"tool_input`":{`"command`":`"cargo test`"}}"
@@ -352,13 +354,29 @@ try {
     # The working lamp dims and brightens (`LampMotion::Dim`), read off the shared clock: its
     # centre reads differently across a second. What that costs the app is printed, beside what
     # a steady lamp costs below.
-    $shades = 1..6 | ForEach-Object { [WidgetCheck]::Lamp($widget, 0); Start-Sleep -Milliseconds 200 }
+    # A second row waits for an approval: its lamp goes from #FF9F0A to #FFFB00 and back every
+    # half second (`LampMotion::Gradient`), so its green moves.
+    $e = '99999999-9999-4999-8999-999999999999'
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$e`",`"cwd`":`"C:\\work\\wait`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    Start-Sleep -Milliseconds 800
+    $shades = @(); $waits = @()
+    foreach ($i in 1..6) {
+        $shades += [WidgetCheck]::Lamp($widget, 0); $waits += [WidgetCheck]::Lamp($widget, 1)
+        Start-Sleep -Milliseconds 170
+    }
     "lamp while working: $(($shades | ForEach-Object { '{0:X6}' -f $_ }) -join ' ')"
+    "lamp while waiting: $(($waits | ForEach-Object { '{0:X6}' -f $_ }) -join ' ')"
     Test-That 'the working lamp dims and brightens' (($shades | Sort-Object -Unique).Count -gt 1)
+    $greens = $waits | ForEach-Object { ($_ -shr 8) -band 0xFF }
+    Test-That 'the waiting lamp goes between its two colours' (
+        (($greens | Measure-Object -Maximum).Maximum - ($greens | Measure-Object -Minimum).Minimum) -gt 0x30)
     $process.Refresh(); $busyFrom = $process.TotalProcessorTime
     Start-Sleep -Seconds 5
     $process.Refresh(); $busy = ($process.TotalProcessorTime - $busyFrom).TotalMilliseconds / 50
-    "processor while a lamp moves: {0:N1}% of one core" -f $busy
+    "processor while two lamps move: {0:N1}% of one core" -f $busy
+    # The waiting session ends: its ring holds still, and the steady measure below is the idle
+    # lamp's and the ring's alone.
+    Send-Hook 'SessionEnd' "{`"session_id`":`"$e`",`"cwd`":`"C:\\work\\wait`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
     $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     [IO.File]::AppendAllText($td, "{`"type`":`"user`",`"timestamp`":`"$stamp`",`"interruptedMessageId`":`"m1`",`"message`":{`"role`":`"user`",`"content`":[{`"type`":`"text`",`"text`":`"[Request interrupted by user]`"}]}}`n", $utf8)
     # The next read comes within the poll interval, five seconds by default.

@@ -293,6 +293,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         ));
     });
     widget.on_row_clicked(click_row);
+    widget.on_lamp_trip(rows::lamp_trip);
     place_top_right(&widget);
     Ok(widget)
 }

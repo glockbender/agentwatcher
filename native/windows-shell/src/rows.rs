@@ -257,6 +257,34 @@ fn lamp(phase: SessionPhase, settings: &Settings, look: &Look) -> Cell {
     }
 }
 
+/// Where a lamp with a trip of `cycle` seconds is at `tick` milliseconds of the shared clock: 0 at
+/// its own colour, 1 at the far end, eased in and out as Core Animation eases Swift's lamp.
+///
+/// Worked out from the whole milliseconds, not in Slint's `f32`: the clock runs for as long as
+/// the app does, and an `f32` loses whole milliseconds after four and a half hours — after a week
+/// a half-second trip would move in steps of 64.
+pub fn lamp_trip(tick: i64, cycle: f32) -> f32 {
+    let period = (f64::from(cycle) * 1000.0).round();
+    if period < 1.0 {
+        return 0.0;
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a remainder below ten seconds in milliseconds, exact in an f64"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a period the theme holds to between half a second and ten"
+    )]
+    let at = tick.rem_euclid(period as i64) as f64 / period;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "an opacity's or a mix's share, between zero and one"
+    )]
+    let trip = ((1.0 - (std::f64::consts::TAU * at).cos()) / 2.0) as f32;
+    trip
+}
+
 fn counter(kind: ActivityKind, count: usize, colour: u32) -> Cell {
     Cell::symbol(glyph::activity(kind), counter_text(kind, count), colour)
 }
@@ -402,6 +430,20 @@ mod tests {
         assert!((no_signal.dimmest - settings.theme.timing.widget.lamp_dim_ring).abs() < 1e-9);
         assert_eq!(lamp_of(SessionPhase::RateLimited).shape, LampShape::Pause);
         assert_eq!(lamp_of(SessionPhase::Idle).motion, LampMotion::Steady);
+    }
+
+    #[test]
+    fn a_lamps_trip_keeps_whole_milliseconds_after_weeks() {
+        assert!(lamp_trip(0, 0.5).abs() < 1e-6);
+        assert!((lamp_trip(250, 0.5) - 1.0).abs() < 1e-6);
+        // Thirty days in, one frame still moves the lamp, and by the same amount as at the start.
+        let month = 30 * 24 * 3600 * 1000;
+        let start = lamp_trip(16, 0.5) - lamp_trip(0, 0.5);
+        let later = lamp_trip(month + 16, 0.5) - lamp_trip(month, 0.5);
+        assert!(start > 0.0);
+        assert!((later - start).abs() < 1e-6);
+        assert!((lamp_trip(month + 125, 0.5) - 0.5).abs() < 1e-6);
+        assert!(lamp_trip(month, 0.0).abs() < 1e-6);
     }
 
     #[test]

@@ -38,6 +38,8 @@ export component Widget inherits Window {
     in property <color> secondary: #B8C4CF;
     in property <color> hover-wash: #FFFFFF1A;
     // Segoe Fluent Icons on Windows 11; Windows 10 has the same symbols in Segoe MDL2 Assets.
+    // Where a lamp with a trip of `cycle` seconds is at `tick`, from 0 to 1 and back.
+    pure callback lamp-trip(duration, float) -> float;
     in property <string> icon-font: "Segoe Fluent Icons";
     property <int> hover: -1;
     property <bool> dragging: false;
@@ -113,13 +115,14 @@ export component Widget inherits Window {
                 if cell.kind == 2: VerticalLayout {
                     alignment: center;
                     Rectangle {
-                        // Where the lamp is in its trip, 0 at its own colour and 1 at the far end,
-                        // eased in and out as Core Animation eases Swift's. Read off the one clock
-                        // every lamp shares, so a row drawn anew picks the motion up where it was
-                        // and lamps of a phase move together. A steady lamp never reads the clock,
-                        // and so asks for no frames.
+                        // Where the lamp is in its trip, 0 at its own colour and 1 at the far end.
+                        // Read off the one clock every lamp shares, so a row drawn anew picks the
+                        // motion up where it was and lamps of a phase move together; worked out in
+                        // Rust (`lamp-trip`), because Slint's own arithmetic is `f32` and the clock
+                        // counts milliseconds for as long as the app runs. A steady lamp never
+                        // reads the clock, and so asks for no frames.
                         property <float> trip: cell.motion == 0 || cell.cycle <= 0 ? 0
-                            : (1 - cos(360deg * mod(animation-tick() / 1ms, cell.cycle * 1000) / (cell.cycle * 1000))) / 2;
+                            : root.lamp-trip(animation-tick(), cell.cycle);
                         property <color> shown: cell.motion == 2 ? cell.color.mix(cell.fade-to, 1 - trip) : cell.color;
                         width: 12px;
                         height: 12px;
