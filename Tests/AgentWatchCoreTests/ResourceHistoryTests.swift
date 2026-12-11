@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 /// What a closed session keeps: its peak memory and the CPU time the readings saw.
@@ -45,6 +46,22 @@ final class ResourceHistoryTests: XCTestCase {
         }
 
         XCTAssertEqual(Set(history.records.keys), [row("b", processID: 100).id, row("c", processID: 100).id])
+    }
+
+    /// What a launch kept is where the next one goes on from: a session still open keeps its
+    /// peak and its time, and a closed one keeps its record.
+    func testAHistoryGoesOnFromTheRecordsItIsHanded() throws {
+        let kept = SessionResourceRecord(peakFootprint: 900 * megabyte, cpuTime: 4, lastSeenAt: start)
+        var history = ResourceHistory(
+            records: ["claude:a": kept, "claude:b": kept], limit: ResourceHistory.defaultLimit)
+
+        history.add(reading(of: [row("a", processID: 100)], footprint: 300 * megabyte, cpuTime: 10, at: 5, after: nil))
+
+        let open = try XCTUnwrap(history.records["claude:a"])
+        XCTAssertEqual(open.peakFootprint, 900 * megabyte)
+        XCTAssertEqual(open.cpuTime, 4)
+        XCTAssertEqual(open.lastSeenAt, start.addingTimeInterval(5))
+        XCTAssertEqual(history.records["claude:b"], kept)
     }
 
     func testARecordSurvivesTheTripThroughAFile() throws {
