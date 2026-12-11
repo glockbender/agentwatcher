@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchGit
 import AppKit
 import SwiftUI

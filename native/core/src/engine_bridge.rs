@@ -34,6 +34,7 @@ use crate::memory_files::{
 };
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
+use crate::resource_bridge;
 use crate::session::{ActivityKind, SessionSnapshot};
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
@@ -357,6 +358,9 @@ enum Query {
         shown_ids: Vec<String>,
         ordered: Vec<SessionRecord>,
     },
+    /// What the sampled processes cost each session (`resource_bridge`).
+    #[serde(rename = "resourceReport")]
+    ResourceReport(Box<resource_bridge::Question>),
 }
 
 /// The answer to one query, as `{"result": …}`, or `None` when the query cannot be read.
@@ -373,6 +377,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
                 &SessionOrdering::holding_places(&shown_ids, &references)
             )?)
         }
+        Query::ResourceReport(question) => question.answer()?,
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
@@ -425,7 +430,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
 
-fn snapshots(records: Vec<SessionRecord>) -> Option<Vec<SessionSnapshot>> {
+pub(crate) fn snapshots(records: Vec<SessionRecord>) -> Option<Vec<SessionSnapshot>> {
     records.into_iter().map(SessionRecord::snapshot).collect()
 }
 
@@ -884,7 +889,7 @@ impl Evidence {
 /// The moment a number of seconds since 2001 names. A moment past either end of what `Moment`
 /// holds — about the years 1678 and 2262 — is taken as that end, as `Moment::from_unix_seconds`
 /// takes one: a reset time a transcript puts in the year 9999 must not refuse the whole command.
-fn moment(seconds: f64) -> Option<Moment> {
+pub(crate) fn moment(seconds: f64) -> Option<Moment> {
     /// The ends in whole seconds, so that the moment crosses back to Swift as a number too.
     const LAST: i64 = i64::MAX / 1_000_000_000;
     const FIRST: i64 = i64::MIN / 1_000_000_000;
@@ -1122,6 +1127,91 @@ mod tests {
         let order = json!({ "op": "order", "sessions": [first], "mode": "sideways",
             "blocks": [], "now": 800_000_200.0 });
         assert!(bridge.call(order.to_string().as_bytes()).is_none());
+    }
+
+    /// A table in Swift's form: the agent of `s1` and a shell it runs, sampled at `at`.
+    fn sampled(at: f64, agent_time: f64, footprint: u64) -> Value {
+        let process = |id: i32, parent: i32, name: &str, time: f64| {
+            json!({ "processID": id, "parentProcessID": parent, "startedAt": null, "name": name,
+                "footprint": footprint, "resident": 0, "cpuTime": time,
+                "finishedChildrenCPUTime": 0.0, "markers": [], "workingDirectory": null })
+        };
+        json!({ "sampledAt": at, "hosts": [], "applications": [], "agentWatch": null,
+            "machine": null, "processor": null, "processes": [
+                process(4242, 1, "claude", agent_time),
+                process(4300, 4242, "zsh", 0.0),
+            ] })
+    }
+
+    fn resource_report(table: &Value, sessions: &[Value], previous: &Value) -> Value {
+        ask(
+            &json!({ "op": "resourceReport", "table": table, "sessions": sessions,
+            "previous": previous }),
+        )
+    }
+
+    /// The parts of a session come as a list, and the load of the next report is counted
+    /// from what the first one handed back as `previous`.
+    #[test]
+    fn a_resource_report_counts_its_load_from_the_one_handed_back() {
+        let (first, _) = two_rows();
+        let before = resource_report(
+            &sampled(800_000_200.0, 1.0, 10),
+            std::slice::from_ref(&first),
+            &Value::Null,
+        );
+        let session = &before["report"]["sessions"][0];
+        assert_eq!(session["sessionID"], "claude:s1");
+        assert_eq!(
+            session["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|share| share["part"]["kind"].clone())
+                .collect::<Vec<_>>(),
+            [json!("agent"), json!("commands")]
+        );
+        assert_eq!(session["total"]["footprint"], 20);
+        assert_eq!(session["cpuLoad"], Value::Null, "no report before it");
+        assert!(
+            before["report"].get("basis").is_none(),
+            "the basis is not shown"
+        );
+
+        let after = resource_report(
+            &sampled(800_000_205.0, 3.0, 10),
+            &[first],
+            &before["previous"],
+        );
+        let load = after["report"]["sessions"][0]["cpuLoad"].as_f64().unwrap();
+        assert!((load - 0.4).abs() < 1e-9, "{load}");
+    }
+
+    /// A count at its end crosses as it is: `UInt64.max` is a number JSON holds exactly.
+    #[test]
+    fn a_footprint_at_the_end_of_its_count_crosses_whole() {
+        let (first, _) = two_rows();
+        let report = resource_report(
+            &sampled(800_000_200.0, 1.0, u64::MAX),
+            &[first],
+            &Value::Null,
+        );
+        assert_eq!(
+            report["report"]["sessions"][0]["parts"][0]["usage"]["footprint"],
+            u64::MAX
+        );
+        assert_eq!(
+            report["report"]["sessions"][0]["total"]["footprint"],
+            u64::MAX
+        );
+    }
+
+    #[test]
+    fn a_previous_report_that_does_not_read_is_no_answer() {
+        let (first, _) = two_rows();
+        let question = json!({ "op": "resourceReport", "table": sampled(800_000_200.0, 1.0, 10),
+            "sessions": [first], "previous": "{" });
+        assert!(super::query(question.to_string().as_bytes()).is_none());
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 /// What a closed session keeps: its peak memory and the CPU time the readings saw.

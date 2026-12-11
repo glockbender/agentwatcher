@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 /// The figure the menu shows beside its summary, and how every figure is written.

@@ -139,6 +139,7 @@ pub mod record_watch;
 pub mod reducer;
 pub mod request;
 pub mod resource_attribution;
+mod resource_bridge;
 pub mod resource_figures;
 pub mod resource_history;
 pub mod resource_monitor;

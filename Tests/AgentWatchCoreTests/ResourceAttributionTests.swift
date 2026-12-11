@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -1036,6 +1037,37 @@ final class ResourceAttributionTests: XCTestCase {
     // MARK: - Fixtures
 
     /// The parts a session holds, or `nil` when the report has no such session.
+    /// The core keeps two helpers apart by the bytes of their names; Swift calls `café` written
+    /// precomposed and with a separate accent one name. The app shows them as one part, and the
+    /// session's parts still add up to its total.
+    func testHelpersWhoseNamesSwiftCallsEqualAreAddedTogether() {
+        let table = ProcessTable(
+            sampledAt: start,
+            processes: [
+                process(100, parent: 1, "claude", megabytes: 100, cpu: 10),
+                process(101, parent: 100, "caf\u{E9}", megabytes: 10, cpu: 1),
+                process(102, parent: 100, "cafe\u{301}", megabytes: 20, cpu: 2),
+            ]
+        )
+
+        let report = ResourceAttribution.report(table: table, sessions: [row("a", processID: 100)], previous: nil)
+        let session = report.sessions["claude:a"]
+
+        XCTAssertEqual(session?.parts[.helper("caf\u{E9}")], usage(megabytes: 30, cpu: 3, processes: 2))
+        var sum = ResourceUsage.zero
+        session?.parts.values.forEach { sum.add($0) }
+        XCTAssertEqual(sum, session?.total)
+    }
+
+    /// The core stops a sum at the end of its count and hands it over; adding such figures again
+    /// in the app stops there too instead of stopping the app.
+    func testASumPastTheEndOfACountStopsAtItsEnd() {
+        var usage = ResourceUsage(footprint: .max - 1, resident: .max, cpuTime: 1, processCount: .max)
+        usage.add(ResourceUsage(footprint: 2, resident: 1, cpuTime: 1, processCount: 1))
+
+        XCTAssertEqual(usage, ResourceUsage(footprint: .max, resident: .max, cpuTime: 2, processCount: .max))
+    }
+
     private func parts(of session: String, in report: ResourceReport) -> Set<ResourcePart>? {
         report.sessions[session].map { Set($0.parts.keys) }
     }

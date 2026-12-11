@@ -107,7 +107,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AgentWatchLookupTests",
-            dependencies: ["AgentWatchLookup"]
+            dependencies: ["AgentWatchLookup", "AgentWatchCoreBridge"]
         ),
         // The app's own flag, so a test sees the menu a debug build shows — the recording lines
         // included — and a stand-in for the app can supply what those lines ask of it.

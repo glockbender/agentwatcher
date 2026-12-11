@@ -181,11 +181,18 @@ public struct ResourceUsage: Equatable, Sendable {
         self.processCount = processCount
     }
 
+    /// Counts `other` in. A sum no count can hold stops at the count's end, as in the core
+    /// (`ResourceUsage::add`): the core hands such sums over, and adding them must not stop the app.
     public mutating func add(_ other: ResourceUsage) {
-        footprint += other.footprint
-        resident += other.resident
+        footprint = Self.sum(footprint, other.footprint)
+        resident = Self.sum(resident, other.resident)
         cpuTime += other.cpuTime
-        processCount += other.processCount
+        processCount = Self.sum(processCount, other.processCount)
+    }
+
+    private static func sum<Count: FixedWidthInteger>(_ first: Count, _ second: Count) -> Count {
+        let (sum, overflow) = first.addingReportingOverflow(second)
+        return overflow ? (second > 0 ? .max : .min) : sum
     }
 }
 
@@ -313,33 +320,40 @@ public struct ResourceReport: Equatable, Sendable {
     public let processor: ProcessorTicks?
     /// Cores busy on the whole machine since the previous report.
     public let machineLoad: Double?
-    /// What the next report needs to turn processor time into load. Not shown.
-    let rateBasis: RateBasis
+    /// The core's own record of this report, handed back with the next sample so that report
+    /// can turn processor time into load. Not shown, and read by nothing but the core.
+    package let basis: String?
 
-    struct RateBasis: Equatable, Sendable {
-        /// Processor time of every bucket — a session id or `host:<pid>` — at `sampledAt`.
-        var cpuTime: [String: TimeInterval] = [:]
-        /// Tops of subtrees that hang under another bucket, with that bucket and the subtree's
-        /// time: when such a subtree ends, its time lands in the other bucket's counter.
-        var boundaries: [Int32: Boundary] = [:]
-        /// Which bucket each process counted in, and how much time it brought: a live process
-        /// that changes bucket must not bring its whole life to the new one.
-        var members: [Int32: Member] = [:]
+    package init(
+        sampledAt: Date,
+        sessions: [String: SessionResources],
+        hosts: [HostResources],
+        applications: [ApplicationResources],
+        totals: ResourceTotals,
+        agentWatch: ResourceUsage?,
+        agentWatchLoad: Double?,
+        machine: MachineMemory?,
+        processor: ProcessorTicks?,
+        machineLoad: Double?,
+        basis: String?
+    ) {
+        self.sampledAt = sampledAt
+        self.sessions = sessions
+        self.hosts = hosts
+        self.applications = applications
+        self.totals = totals
+        self.agentWatch = agentWatch
+        self.agentWatchLoad = agentWatchLoad
+        self.machine = machine
+        self.processor = processor
+        self.machineLoad = machineLoad
+        self.basis = basis
     }
 
-    struct Member: Equatable, Sendable {
-        let bucket: String
-        let name: String
-        let startedAt: UInt64?
-        let cpuTime: TimeInterval
-        /// The part of `cpuTime` that came from children it reaped. What it reaps in the interval
-        /// it changes bucket was done in the old one.
-        let finishedChildrenCPUTime: TimeInterval
-    }
-
-    struct Boundary: Equatable, Sendable {
-        let enclosingBucket: String
-        let startedAt: UInt64?
-        let cpuTime: TimeInterval
+    /// A report of nothing, with no load to count from.
+    package init(sampledAt: Date) {
+        self.init(
+            sampledAt: sampledAt, sessions: [:], hosts: [], applications: [], totals: ResourceTotals(),
+            agentWatch: nil, agentWatchLoad: nil, machine: nil, processor: nil, machineLoad: nil, basis: nil)
     }
 }
