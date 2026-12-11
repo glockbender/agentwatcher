@@ -1404,8 +1404,8 @@ fn a_push_that_forfiles_or_runas_runs_is_referred() {
 }
 
 /// A `cd` that another program runs leaves the shell where it was, so the push after it still goes
-/// from `main`: the hook does not take the folder it names, and refers the push. The shell's own
-/// `cd`, bare or after `builtin`, moves it as before.
+/// from `main`: the hook does not take the folder it names, and refers the push. So does a `cd` in
+/// a background job or a pipe. The shell's own `cd`, bare or after `builtin`, moves it as before.
 #[test]
 fn a_cd_through_another_program_does_not_move_the_push() {
     let bundle = Bundle::new();
@@ -1445,6 +1445,11 @@ fn a_cd_through_another_program_does_not_move_the_push() {
         format!("sudo cd {feat}; git push"),
         format!("nohup cd {feat}; git push"),
         format!("sh -c 'env cd {feat}; git push'"),
+        // In a background job or a pipe, bash runs the `cd` in a subshell.
+        format!("cd {feat} & git push"),
+        format!("cd {feat} | cat; git push"),
+        format!("cd {feat} | cat && git push origin HEAD"),
+        format!("(cd {feat}); git push"),
     ] {
         let output = check(&command);
         assert!(!output.is_empty(), "{command}");

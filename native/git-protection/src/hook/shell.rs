@@ -365,8 +365,25 @@ impl<'a, 'p> Parser<'a, 'p> {
     }
 
     fn end_pipeline(&mut self) -> Check<()> {
+        self.finish_pipeline(false)
+    }
+
+    /// `background`: the pipeline ends with `&`, so it runs in a subshell of its own.
+    fn finish_pipeline(&mut self, background: bool) -> Check<()> {
         self.end_command()?;
         let mut pipe = mem::take(&mut self.pipe);
+        // A `cd` in a background job or in a pipe of several stages runs in a subshell in bash,
+        // and the folder stays where it was; zsh runs a pipe's last stage in the shell itself.
+        // Either way the hook cannot say where the next push runs.
+        if background || pipe.interpreters.len() > 1 {
+            let before = pipe.commands.len();
+            pipe.commands
+                .retain(|command| !commands::moves_folder(&command.words));
+            if pipe.commands.len() < before {
+                self.parsed
+                    .unclear("a folder change in a pipe or a background job");
+            }
+        }
         self.parsed.commands.append(&mut pipe.commands);
         // A heredoc on one command also supplies a shell downstream of that command.
         let mut feeds_shell = false;
@@ -462,7 +479,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 }
                 b'&' if !rest.starts_with("&>") => {
                     self.pos += 1;
-                    self.end_pipeline()?;
+                    self.finish_pipeline(true)?;
                 }
                 b'(' if rest.starts_with("((")
                     && (self.words.is_empty() || self.words == ["for"]) =>
