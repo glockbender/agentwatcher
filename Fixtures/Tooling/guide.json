@@ -109,6 +109,31 @@
     "answer" : {
       "journey" : null
     },
+    "name" : "guide: closed, nothing connected, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "absent"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
     "name" : "guide: closed, nothing connected, choose Codex",
     "rule" : {
       "action" : {
@@ -359,6 +384,31 @@
     "answer" : {
       "journey" : null
     },
+    "name" : "guide: closed, Claude heard, Codex silent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "unheard"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
     "name" : "guide: closed, Claude heard, Codex silent, choose Codex",
     "rule" : {
       "action" : {
@@ -506,7 +556,7 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, page opened",
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
@@ -514,6 +564,281 @@
       "hookStates" : {
         "claude" : {
           "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, read again",
+    "rule" : {
+      "action" : {
+        "kind" : "reread"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null,
+      "wantsReading" : false
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, events from Claude",
+    "rule" : {
+      "action" : {
+        "kind" : "wantsReadingAfterEvents",
+        "sources" : [
+          "claude"
+        ]
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, start",
+    "rule" : {
+      "action" : {
+        "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, choose Codex",
+    "rule" : {
+      "action" : {
+        "agent" : "codex",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, back",
+    "rule" : {
+      "action" : {
+        "kind" : "back"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, finish",
+    "rule" : {
+      "action" : {
+        "kind" : "finishSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null,
+      "press" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, connect",
+    "rule" : {
+      "action" : {
+        "kind" : "connect"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "canContinue" : false,
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, can continue",
+    "rule" : {
+      "action" : {
+        "kind" : "canContinue"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude heard but silent here, Codex absent, continue",
+    "rule" : {
+      "action" : {
+        "kind" : "continueToVerification"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, page opened",
+    "rule" : {
+      "action" : {
+        "kind" : "pageOpened"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -530,14 +855,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, read again",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -555,7 +880,7 @@
       "journey" : null,
       "wantsReading" : true
     },
-    "name" : "guide: closed, Claude silent, Codex heard, events from Claude",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -565,7 +890,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -585,14 +910,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: closed, Claude silent, Codex heard, start",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -609,7 +934,32 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, choose Codex",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "installed"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+        "codex"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -617,7 +967,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -634,14 +984,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, back",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -658,14 +1008,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, finish",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -683,14 +1033,14 @@
       "journey" : null,
       "press" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, connect",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -708,14 +1058,14 @@
       "canContinue" : false,
       "journey" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, can continue",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -732,14 +1082,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude silent, Codex heard, continue",
+    "name" : "guide: closed, Claude installed and not heard, Codex heard, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -756,16 +1106,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, page opened",
+    "name" : "guide: closed, Claude stale, Codex unreadable, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -783,16 +1133,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, read again",
+    "name" : "guide: closed, Claude stale, Codex unreadable, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -811,7 +1161,7 @@
       "journey" : null,
       "wantsReading" : true
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, events from Claude",
+    "name" : "guide: closed, Claude stale, Codex unreadable, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -821,9 +1171,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -844,16 +1194,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, start",
+    "name" : "guide: closed, Claude stale, Codex unreadable, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -871,7 +1221,35 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, choose Codex",
+    "name" : "guide: closed, Claude stale, Codex unreadable, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
+          ]
+        },
+        "codex" : {
+          "kind" : "unreadable"
+        }
+      },
+      "journey" : null,
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: closed, Claude stale, Codex unreadable, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -879,9 +1257,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -899,16 +1277,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, back",
+    "name" : "guide: closed, Claude stale, Codex unreadable, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -926,16 +1304,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, finish",
+    "name" : "guide: closed, Claude stale, Codex unreadable, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -954,16 +1332,16 @@
       "journey" : null,
       "press" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, connect",
+    "name" : "guide: closed, Claude stale, Codex unreadable, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -982,16 +1360,16 @@
       "canContinue" : false,
       "journey" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, can continue",
+    "name" : "guide: closed, Claude stale, Codex unreadable, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -1009,16 +1387,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: closed, Claude broken, Codex unreadable, continue",
+    "name" : "guide: closed, Claude stale, Codex unreadable, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -1137,6 +1515,37 @@
     "rule" : {
       "action" : {
         "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "absent"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing, nothing connected, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
       },
       "hookStates" : {
         "claude" : {
@@ -1463,6 +1872,37 @@
   {
     "answer" : {
       "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing, Claude heard, Codex silent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "unheard"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
         "agent" : "codex",
         "step" : "connect"
       }
@@ -1647,7 +2087,7 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, page opened",
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
@@ -1655,6 +2095,341 @@
       "hookStates" : {
         "claude" : {
           "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, read again",
+    "rule" : {
+      "action" : {
+        "kind" : "reread"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "wantsReading" : false
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, events from Claude",
+    "rule" : {
+      "action" : {
+        "kind" : "wantsReadingAfterEvents",
+        "sources" : [
+          "claude"
+        ]
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, start",
+    "rule" : {
+      "action" : {
+        "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, choose Codex",
+    "rule" : {
+      "action" : {
+        "agent" : "codex",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, back",
+    "rule" : {
+      "action" : {
+        "kind" : "back"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, finish",
+    "rule" : {
+      "action" : {
+        "kind" : "finishSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "press" : null
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, connect",
+    "rule" : {
+      "action" : {
+        "kind" : "connect"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "canContinue" : false,
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, can continue",
+    "rule" : {
+      "action" : {
+        "kind" : "canContinue"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing, Claude heard but silent here, Codex absent, continue",
+    "rule" : {
+      "action" : {
+        "kind" : "continueToVerification"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, page opened",
+    "rule" : {
+      "action" : {
+        "kind" : "pageOpened"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1677,14 +2452,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, read again",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1708,7 +2483,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, events from Claude",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -1718,7 +2493,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1741,14 +2516,45 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, start",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "installed"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "codex"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1771,7 +2577,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, choose Codex",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -1779,7 +2585,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1802,14 +2608,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, back",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1829,14 +2635,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, finish",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1860,14 +2666,14 @@
       },
       "press" : null
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, connect",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1891,14 +2697,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, can continue",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1921,14 +2727,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude silent, Codex heard, continue",
+    "name" : "guide: choosing, Claude installed and not heard, Codex heard, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -1951,16 +2757,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, page opened",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -1984,16 +2790,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, read again",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2018,7 +2824,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, events from Claude",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -2028,9 +2834,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2054,16 +2860,50 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, start",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
+          ]
+        },
+        "codex" : {
+          "kind" : "unreadable"
+        }
+      },
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing, Claude stale, Codex unreadable, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2087,7 +2927,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, choose Codex",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -2095,9 +2935,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2121,16 +2961,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, back",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2151,16 +2991,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, finish",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2185,16 +3025,16 @@
       },
       "press" : null
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, connect",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2219,16 +3059,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, can continue",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2252,16 +3092,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing, Claude broken, Codex unreadable, continue",
+    "name" : "guide: choosing, Claude stale, Codex unreadable, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -2383,6 +3223,37 @@
     "rule" : {
       "action" : {
         "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "absent"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing again after Claude, nothing connected, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
       },
       "hookStates" : {
         "claude" : {
@@ -2712,6 +3583,37 @@
   {
     "answer" : {
       "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard, Codex silent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "unheard"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
         "agent" : "codex",
         "step" : "connect"
       }
@@ -2899,7 +3801,7 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, page opened",
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
@@ -2907,6 +3809,344 @@
       "hookStates" : {
         "claude" : {
           "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, read again",
+    "rule" : {
+      "action" : {
+        "kind" : "reread"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "wantsReading" : false
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, events from Claude",
+    "rule" : {
+      "action" : {
+        "kind" : "wantsReadingAfterEvents",
+        "sources" : [
+          "claude"
+        ]
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, start",
+    "rule" : {
+      "action" : {
+        "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, choose Codex",
+    "rule" : {
+      "action" : {
+        "agent" : "codex",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, back",
+    "rule" : {
+      "action" : {
+        "kind" : "back"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, finish",
+    "rule" : {
+      "action" : {
+        "kind" : "finishSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "press" : {
+        "agent" : "claude",
+        "kind" : "installHooks"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, connect",
+    "rule" : {
+      "action" : {
+        "kind" : "connect"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "canContinue" : true,
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, can continue",
+    "rule" : {
+      "action" : {
+        "kind" : "canContinue"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude heard but silent here, Codex absent, continue",
+    "rule" : {
+      "action" : {
+        "kind" : "continueToVerification"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, page opened",
+    "rule" : {
+      "action" : {
+        "kind" : "pageOpened"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -2929,14 +4169,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, read again",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -2960,7 +4200,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, events from Claude",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -2970,7 +4210,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -2993,14 +4233,45 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, start",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "installed"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+        "codex"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -3023,7 +4294,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, choose Codex",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -3031,7 +4302,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -3054,14 +4325,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, back",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -3081,14 +4352,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, finish",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -3115,14 +4386,14 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, connect",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -3146,14 +4417,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, can continue",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -3176,14 +4447,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude silent, Codex heard, continue",
+    "name" : "guide: choosing again after Claude, Claude installed and not heard, Codex heard, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -3206,16 +4477,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, page opened",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3239,16 +4510,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, read again",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3273,7 +4544,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, events from Claude",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -3283,9 +4554,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3309,16 +4580,50 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, start",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
+          ]
+        },
+        "codex" : {
+          "kind" : "unreadable"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3342,7 +4647,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, choose Codex",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -3350,9 +4655,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3376,16 +4681,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, back",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3406,16 +4711,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, finish",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3443,16 +4748,16 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, connect",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3477,16 +4782,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, can continue",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3510,16 +4815,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: choosing again after Claude, Claude broken, Codex unreadable, continue",
+    "name" : "guide: choosing again after Claude, Claude stale, Codex unreadable, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -3641,6 +4946,37 @@
     "rule" : {
       "action" : {
         "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "absent"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, nothing connected, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
       },
       "hookStates" : {
         "claude" : {
@@ -3970,6 +5306,37 @@
   {
     "answer" : {
       "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard, Codex silent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "unheard"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
         "agent" : "codex",
         "step" : "connect"
       }
@@ -4157,7 +5524,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, page opened",
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
@@ -4165,6 +5532,344 @@
       "hookStates" : {
         "claude" : {
           "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, read again",
+    "rule" : {
+      "action" : {
+        "kind" : "reread"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "wantsReading" : false
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, events from Claude",
+    "rule" : {
+      "action" : {
+        "kind" : "wantsReadingAfterEvents",
+        "sources" : [
+          "claude"
+        ]
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, start",
+    "rule" : {
+      "action" : {
+        "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, choose Codex",
+    "rule" : {
+      "action" : {
+        "agent" : "codex",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, back",
+    "rule" : {
+      "action" : {
+        "kind" : "back"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, finish",
+    "rule" : {
+      "action" : {
+        "kind" : "finishSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "press" : {
+        "agent" : "claude",
+        "kind" : "installHooks"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, connect",
+    "rule" : {
+      "action" : {
+        "kind" : "connect"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "canContinue" : true,
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, can continue",
+    "rule" : {
+      "action" : {
+        "kind" : "canContinue"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude heard but silent here, Codex absent, continue",
+    "rule" : {
+      "action" : {
+        "kind" : "continueToVerification"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, page opened",
+    "rule" : {
+      "action" : {
+        "kind" : "pageOpened"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4187,14 +5892,14 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, read again",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4218,7 +5923,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, events from Claude",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -4228,7 +5933,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4251,14 +5956,45 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, start",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "installed"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "codex"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4281,7 +6017,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, choose Codex",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -4289,7 +6025,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4312,14 +6048,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, back",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4339,14 +6075,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, finish",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4373,14 +6109,14 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, connect",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4404,14 +6140,14 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, can continue",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4434,14 +6170,14 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: connecting Claude, Claude silent, Codex heard, continue",
+    "name" : "guide: connecting Claude, Claude installed and not heard, Codex heard, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -4464,16 +6200,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, page opened",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4497,16 +6233,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, read again",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4531,7 +6267,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, events from Claude",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -4541,9 +6277,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4567,16 +6303,50 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, start",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
+          ]
+        },
+        "codex" : {
+          "kind" : "unreadable"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4600,7 +6370,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, choose Codex",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -4608,9 +6378,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4634,16 +6404,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, back",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4664,16 +6434,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, finish",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4701,16 +6471,16 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, connect",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4735,16 +6505,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, can continue",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4768,16 +6538,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Claude, Claude broken, Codex unreadable, continue",
+    "name" : "guide: connecting Claude, Claude stale, Codex unreadable, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -4899,6 +6669,37 @@
     "rule" : {
       "action" : {
         "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "absent"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, nothing connected, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
       },
       "hookStates" : {
         "claude" : {
@@ -5228,6 +7029,37 @@
   {
     "answer" : {
       "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard, Codex silent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "unheard"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
         "agent" : "codex",
         "step" : "connect"
       }
@@ -5415,7 +7247,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, page opened",
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
@@ -5423,6 +7255,344 @@
       "hookStates" : {
         "claude" : {
           "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, read again",
+    "rule" : {
+      "action" : {
+        "kind" : "reread"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "wantsReading" : false
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, events from Claude",
+    "rule" : {
+      "action" : {
+        "kind" : "wantsReadingAfterEvents",
+        "sources" : [
+          "claude"
+        ]
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, start",
+    "rule" : {
+      "action" : {
+        "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, choose Codex",
+    "rule" : {
+      "action" : {
+        "agent" : "codex",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, back",
+    "rule" : {
+      "action" : {
+        "kind" : "back"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, finish",
+    "rule" : {
+      "action" : {
+        "kind" : "finishSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "press" : {
+        "agent" : "codex",
+        "kind" : "installHooks"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, connect",
+    "rule" : {
+      "action" : {
+        "kind" : "connect"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "canContinue" : false,
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, can continue",
+    "rule" : {
+      "action" : {
+        "kind" : "canContinue"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude heard but silent here, Codex absent, continue",
+    "rule" : {
+      "action" : {
+        "kind" : "continueToVerification"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, page opened",
+    "rule" : {
+      "action" : {
+        "kind" : "pageOpened"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5445,14 +7615,14 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, read again",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5476,7 +7646,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, events from Claude",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -5486,7 +7656,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5509,14 +7679,45 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, start",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "installed"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+        "codex"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5539,7 +7740,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, choose Codex",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -5547,7 +7748,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5570,14 +7771,14 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, back",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5597,14 +7798,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, finish",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5631,14 +7832,14 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, connect",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5662,14 +7863,14 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, can continue",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5692,14 +7893,14 @@
         "step" : "ready"
       }
     },
-    "name" : "guide: connecting Codex, Claude silent, Codex heard, continue",
+    "name" : "guide: connecting Codex, Claude installed and not heard, Codex heard, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -5722,16 +7923,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, page opened",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5755,16 +7956,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, read again",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5789,7 +7990,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, events from Claude",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -5799,9 +8000,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5825,16 +8026,50 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, start",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
+          ]
+        },
+        "codex" : {
+          "kind" : "unreadable"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5858,7 +8093,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, choose Codex",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -5866,9 +8101,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5892,16 +8127,16 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, back",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5922,16 +8157,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, finish",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5959,16 +8194,16 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, connect",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -5993,16 +8228,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, can continue",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -6026,16 +8261,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: connecting Codex, Claude broken, Codex unreadable, continue",
+    "name" : "guide: connecting Codex, Claude stale, Codex unreadable, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -6157,6 +8392,37 @@
     "rule" : {
       "action" : {
         "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "absent"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: verifying Claude, nothing connected, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
       },
       "hookStates" : {
         "claude" : {
@@ -6486,6 +8752,37 @@
   {
     "answer" : {
       "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard, Codex silent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "unheard"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
         "agent" : "codex",
         "step" : "connect"
       }
@@ -6673,7 +8970,7 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, page opened",
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
@@ -6681,6 +8978,344 @@
       "hookStates" : {
         "claude" : {
           "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, read again",
+    "rule" : {
+      "action" : {
+        "kind" : "reread"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "wantsReading" : false
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, events from Claude",
+    "rule" : {
+      "action" : {
+        "kind" : "wantsReadingAfterEvents",
+        "sources" : [
+          "claude"
+        ]
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, start",
+    "rule" : {
+      "action" : {
+        "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, choose Codex",
+    "rule" : {
+      "action" : {
+        "agent" : "codex",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, back",
+    "rule" : {
+      "action" : {
+        "kind" : "back"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, finish",
+    "rule" : {
+      "action" : {
+        "kind" : "finishSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "press" : {
+        "agent" : "claude",
+        "kind" : "installHooks"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, connect",
+    "rule" : {
+      "action" : {
+        "kind" : "connect"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "canContinue" : true,
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, can continue",
+    "rule" : {
+      "action" : {
+        "kind" : "canContinue"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude heard but silent here, Codex absent, continue",
+    "rule" : {
+      "action" : {
+        "kind" : "continueToVerification"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, page opened",
+    "rule" : {
+      "action" : {
+        "kind" : "pageOpened"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6703,14 +9338,14 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, read again",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6734,7 +9369,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, events from Claude",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -6744,7 +9379,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6767,14 +9402,45 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, start",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "installed"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+        "codex"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6797,7 +9463,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, choose Codex",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -6805,7 +9471,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6828,14 +9494,14 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, back",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6855,14 +9521,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, finish",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6889,14 +9555,14 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, connect",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6920,14 +9586,14 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, can continue",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6950,14 +9616,14 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude silent, Codex heard, continue",
+    "name" : "guide: verifying Claude, Claude installed and not heard, Codex heard, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -6980,16 +9646,16 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, page opened",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7013,16 +9679,16 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, read again",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7047,7 +9713,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, events from Claude",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -7057,9 +9723,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7083,16 +9749,50 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, start",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
+          ]
+        },
+        "codex" : {
+          "kind" : "unreadable"
+        }
+      },
+      "journey" : {
+        "agent" : "claude",
+        "step" : "verify"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7116,7 +9816,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, choose Codex",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -7124,9 +9824,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7150,16 +9850,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, back",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7180,16 +9880,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, finish",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7217,16 +9917,16 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, connect",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7251,16 +9951,16 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, can continue",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7284,16 +9984,16 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: verifying Claude, Claude broken, Codex unreadable, continue",
+    "name" : "guide: verifying Claude, Claude stale, Codex unreadable, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -7415,6 +10115,37 @@
     "rule" : {
       "action" : {
         "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "absent"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: ready with Codex, nothing connected, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
       },
       "hookStates" : {
         "claude" : {
@@ -7744,6 +10475,37 @@
   {
     "answer" : {
       "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard, Codex silent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "unheard"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
         "agent" : "codex",
         "step" : "connect"
       }
@@ -7928,10 +10690,10 @@
     "answer" : {
       "journey" : {
         "agent" : "codex",
-        "step" : "ready"
+        "step" : "verify"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, page opened",
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
@@ -7939,6 +10701,344 @@
       "hookStates" : {
         "claude" : {
           "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "verify"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, read again",
+    "rule" : {
+      "action" : {
+        "kind" : "reread"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "wantsReading" : false
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, events from Claude",
+    "rule" : {
+      "action" : {
+        "kind" : "wantsReadingAfterEvents",
+        "sources" : [
+          "claude"
+        ]
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : null,
+        "step" : "choose"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, start",
+    "rule" : {
+      "action" : {
+        "kind" : "startSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, choose Codex",
+    "rule" : {
+      "action" : {
+        "agent" : "codex",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, back",
+    "rule" : {
+      "action" : {
+        "kind" : "back"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : null
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, finish",
+    "rule" : {
+      "action" : {
+        "kind" : "finishSetup"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "press" : {
+        "agent" : "codex",
+        "kind" : "installHooks"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, connect",
+    "rule" : {
+      "action" : {
+        "kind" : "connect"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "canContinue" : false,
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, can continue",
+    "rule" : {
+      "action" : {
+        "kind" : "canContinue"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "verify"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude heard but silent here, Codex absent, continue",
+    "rule" : {
+      "action" : {
+        "kind" : "continueToVerification"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "unheard"
+        },
+        "codex" : {
+          "kind" : "absent"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "claude"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, page opened",
+    "rule" : {
+      "action" : {
+        "kind" : "pageOpened"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -7961,14 +11061,14 @@
         "step" : "ready"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, read again",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -7992,7 +11092,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, events from Claude",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -8002,7 +11102,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8025,14 +11125,45 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, start",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
+        },
+        "codex" : {
+          "kind" : "installed"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+        "codex"
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8055,7 +11186,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, choose Codex",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -8063,7 +11194,7 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8086,14 +11217,14 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, back",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8113,14 +11244,14 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, finish",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8147,14 +11278,14 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, connect",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8178,14 +11309,14 @@
         "step" : "ready"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, can continue",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8208,14 +11339,14 @@
         "step" : "ready"
       }
     },
-    "name" : "guide: ready with Codex, Claude silent, Codex heard, continue",
+    "name" : "guide: ready with Codex, Claude installed and not heard, Codex heard, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "unheard"
+          "kind" : "installed"
         },
         "codex" : {
           "kind" : "installed"
@@ -8238,16 +11369,16 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, page opened",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, page opened",
     "rule" : {
       "action" : {
         "kind" : "pageOpened"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8271,16 +11402,16 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, read again",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, read again",
     "rule" : {
       "action" : {
         "kind" : "reread"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8305,7 +11436,7 @@
       },
       "wantsReading" : true
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, events from Claude",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, events from Claude",
     "rule" : {
       "action" : {
         "kind" : "wantsReadingAfterEvents",
@@ -8315,9 +11446,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8341,16 +11472,50 @@
         "step" : "choose"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, start",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, start",
     "rule" : {
       "action" : {
         "kind" : "startSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
+          ]
+        },
+        "codex" : {
+          "kind" : "unreadable"
+        }
+      },
+      "journey" : {
+        "agent" : "codex",
+        "step" : "ready"
+      },
+      "receivedSources" : [
+
+      ],
+      "rule" : "guide"
+    }
+  },
+  {
+    "answer" : {
+      "journey" : {
+        "agent" : "claude",
+        "step" : "connect"
+      }
+    },
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, choose Claude",
+    "rule" : {
+      "action" : {
+        "agent" : "claude",
+        "kind" : "choose"
+      },
+      "hookStates" : {
+        "claude" : {
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8374,7 +11539,7 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, choose Codex",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, choose Codex",
     "rule" : {
       "action" : {
         "agent" : "codex",
@@ -8382,9 +11547,9 @@
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8408,16 +11573,16 @@
         "step" : "connect"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, back",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, back",
     "rule" : {
       "action" : {
         "kind" : "back"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8438,16 +11603,16 @@
     "answer" : {
       "journey" : null
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, finish",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, finish",
     "rule" : {
       "action" : {
         "kind" : "finishSetup"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8475,16 +11640,16 @@
         "kind" : "installHooks"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, connect",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, connect",
     "rule" : {
       "action" : {
         "kind" : "connect"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8509,16 +11674,16 @@
         "step" : "ready"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, can continue",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, can continue",
     "rule" : {
       "action" : {
         "kind" : "canContinue"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {
@@ -8542,16 +11707,16 @@
         "step" : "verify"
       }
     },
-    "name" : "guide: ready with Codex, Claude broken, Codex unreadable, continue",
+    "name" : "guide: ready with Codex, Claude stale, Codex unreadable, continue",
     "rule" : {
       "action" : {
         "kind" : "continueToVerification"
       },
       "hookStates" : {
         "claude" : {
-          "kind" : "incomplete",
-          "missing" : [
-            "Stop"
+          "kind" : "stale",
+          "senderPaths" : [
+            "/gone"
           ]
         },
         "codex" : {

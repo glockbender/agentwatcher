@@ -358,13 +358,16 @@ final class ToolingRulesFixtureTests: XCTestCase {
         let readings: [(String, [AgentSource: ToolingInstallationState], Set<AgentSource>)] = [
             ("nothing connected", [.claude: .absent, .codex: .absent], []),
             ("Claude heard, Codex silent", [.claude: .installed, .codex: .unheard], [.claude]),
-            ("Claude silent, Codex heard", [.claude: .unheard, .codex: .installed], [.codex]),
-            ("Claude broken, Codex unreadable", [.claude: .incomplete(missing: ["Stop"]), .codex: .unreadable], []),
+            // Heard from a listed folder while the default one is silent, beside an agent not connected.
+            ("Claude heard but silent here, Codex absent", [.claude: .unheard, .codex: .absent], [.claude]),
+            ("Claude installed and not heard, Codex heard", [.claude: .installed, .codex: .installed], [.codex]),
+            ("Claude stale, Codex unreadable", [.claude: .stale(senderPaths: ["/gone"]), .codex: .unreadable], []),
         ]
         let actions: [(String, ToolingCore.GuideAction)] = [
             ("page opened", .pageOpened), ("read again", .reread),
             ("events from Claude", .wantsReadingAfterEvents([.claude])), ("start", .startSetup),
-            ("choose Codex", .choose(.codex)), ("back", .back), ("finish", .finishSetup), ("connect", .connect),
+            ("choose Claude", .choose(.claude)), ("choose Codex", .choose(.codex)), ("back", .back),
+            ("finish", .finishSetup), ("connect", .connect),
             ("can continue", .canContinue), ("continue", .continueToVerification),
         ]
         var cases: [Case] = []
