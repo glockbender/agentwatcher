@@ -133,6 +133,291 @@
                   "agent" : "claude",
                   "kind" : "defaultHooks"
                 },
+                "title" : "Repair"
+              }
+            ],
+            "details" : [
+              "Writes /var/empty/.claude/hooks/hooks.json"
+            ],
+            "nextStep" : null,
+            "state" : "! Hooks missing: ",
+            "status" : null,
+            "title" : "Hooks"
+          },
+          {
+            "actions" : [
+              {
+                "hint" : null,
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "claude",
+                  "folder" : "/Volumes/Work \"A\"/.claude",
+                  "kind" : "folderHooks"
+                },
+                "title" : "Remove"
+              },
+              {
+                "hint" : "Takes Agent Watch's hooks out of this folder too, then takes it off the list.",
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "claude",
+                  "folder" : "/Volumes/Work \"A\"/.claude",
+                  "kind" : "forgetFolder"
+                },
+                "title" : "Forget Folder"
+              }
+            ],
+            "details" : [
+              "Writes /Volumes/Work \"A\"/.claude/hooks.json"
+            ],
+            "nextStep" : "Claude Code loads a plugin once per session. Start a new session with CLAUDE_CONFIG_DIR=/Volumes/Work \"A\"/.claude, or run /reload-plugins in one.",
+            "state" : "◑ Installed · nothing has arrived yet",
+            "status" : null,
+            "title" : "Hooks in /Volumes/Work \"A\"/.claude"
+          },
+          {
+            "actions" : [
+              {
+                "hint" : "The folder is not there. Check the path, or forget the folder.",
+                "isEnabled" : false,
+                "press" : {
+                  "agent" : "claude",
+                  "folder" : "/Volumes/Gone/.claude",
+                  "kind" : "folderHooks"
+                },
+                "title" : "Install"
+              },
+              {
+                "hint" : "Takes Agent Watch's hooks out of this folder too, then takes it off the list.",
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "claude",
+                  "folder" : "/Volumes/Gone/.claude",
+                  "kind" : "forgetFolder"
+                },
+                "title" : "Forget Folder"
+              }
+            ],
+            "details" : [
+              "Writes /Volumes/Gone/.claude/hooks.json"
+            ],
+            "nextStep" : null,
+            "state" : "! The folder is not there. Check the path, or forget the folder.",
+            "status" : null,
+            "title" : "Hooks in /Volumes/Gone/.claude"
+          },
+          {
+            "actions" : [
+              {
+                "hint" : null,
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "claude",
+                  "folder" : "/srv/Проекты\\ü/.claude",
+                  "kind" : "folderHooks"
+                },
+                "title" : "Repair"
+              },
+              {
+                "hint" : "Takes Agent Watch's hooks out of this folder too, then takes it off the list.",
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "claude",
+                  "folder" : "/srv/Проекты\\ü/.claude",
+                  "kind" : "forgetFolder"
+                },
+                "title" : "Forget Folder"
+              }
+            ],
+            "details" : [
+              "Writes /srv/Проекты\\ü/.claude/hooks.json"
+            ],
+            "nextStep" : null,
+            "state" : "! Hooks missing: ",
+            "status" : null,
+            "title" : "Hooks in /srv/Проекты\\ü/.claude"
+          },
+          {
+            "actions" : [
+              {
+                "hint" : null,
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "claude",
+                  "kind" : "addFolder"
+                },
+                "title" : "Add Folder…"
+              }
+            ],
+            "details" : [
+
+            ],
+            "nextStep" : null,
+            "state" : "Claude Code started with CLAUDE_CONFIG_DIR=<folder> reads hooks from that folder only. Add the folder to install them there too.",
+            "status" : null,
+            "title" : "Other folders"
+          }
+        ],
+        "title" : "Claude Code"
+      },
+      {
+        "rows" : [
+          {
+            "actions" : [
+              {
+                "hint" : null,
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "codex",
+                  "kind" : "defaultHooks"
+                },
+                "title" : "Remove"
+              }
+            ],
+            "details" : [
+              "Writes /var/empty/.codex/hooks/hooks.json"
+            ],
+            "nextStep" : null,
+            "state" : "Installed · events are arriving",
+            "status" : null,
+            "title" : "Hooks"
+          },
+          {
+            "actions" : [
+              {
+                "hint" : null,
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "codex",
+                  "folder" : "/srv/codex",
+                  "kind" : "folderHooks"
+                },
+                "title" : "Remove"
+              },
+              {
+                "hint" : "Takes Agent Watch's hooks out of this folder too, then takes it off the list.",
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "codex",
+                  "folder" : "/srv/codex",
+                  "kind" : "forgetFolder"
+                },
+                "title" : "Forget Folder"
+              }
+            ],
+            "details" : [
+              "Writes /srv/codex/hooks.json"
+            ],
+            "nextStep" : null,
+            "state" : "Installed · events are arriving",
+            "status" : null,
+            "title" : "Hooks in /srv/codex"
+          },
+          {
+            "actions" : [
+              {
+                "hint" : null,
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "codex",
+                  "kind" : "addFolder"
+                },
+                "title" : "Add Folder…"
+              }
+            ],
+            "details" : [
+
+            ],
+            "nextStep" : null,
+            "state" : "Codex started with CODEX_HOME=<folder> reads hooks from that folder only. Add the folder to install them there too.",
+            "status" : null,
+            "title" : "Other folders"
+          }
+        ],
+        "title" : "Codex"
+      }
+    ],
+    "name" : "sections: two Claude folders, one gone, and names that need escaping",
+    "rule" : {
+      "defaultFolders" : {
+        "claude" : {
+          "hooksPath" : "/var/empty/.claude/hooks/hooks.json",
+          "state" : {
+            "kind" : "incomplete",
+            "missing" : [
+
+            ]
+          }
+        },
+        "codex" : {
+          "hooksPath" : "/var/empty/.codex/hooks/hooks.json",
+          "state" : {
+            "kind" : "installed"
+          }
+        }
+      },
+      "folders" : {
+        "claude" : [
+          {
+            "exists" : true,
+            "folder" : "/Volumes/Work \"A\"/.claude",
+            "hooksPath" : "/Volumes/Work \"A\"/.claude/hooks.json",
+            "isDefault" : false,
+            "state" : {
+              "kind" : "unheard"
+            }
+          },
+          {
+            "exists" : false,
+            "folder" : "/Volumes/Gone/.claude",
+            "hooksPath" : "/Volumes/Gone/.claude/hooks.json",
+            "isDefault" : false,
+            "state" : {
+              "kind" : "absent"
+            }
+          },
+          {
+            "exists" : true,
+            "folder" : "/srv/Проекты\\ü/.claude",
+            "hooksPath" : "/srv/Проекты\\ü/.claude/hooks.json",
+            "isDefault" : false,
+            "state" : {
+              "kind" : "incomplete",
+              "missing" : [
+
+              ]
+            }
+          }
+        ],
+        "codex" : [
+          {
+            "exists" : true,
+            "folder" : "/srv/codex",
+            "hooksPath" : "/srv/codex/hooks.json",
+            "isDefault" : false,
+            "state" : {
+              "kind" : "installed"
+            }
+          }
+        ]
+      },
+      "home" : "/var/empty/home",
+      "rule" : "agentSections"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "rows" : [
+          {
+            "actions" : [
+              {
+                "hint" : null,
+                "isEnabled" : true,
+                "press" : {
+                  "agent" : "claude",
+                  "kind" : "defaultHooks"
+                },
                 "title" : "Remove"
               }
             ],

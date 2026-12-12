@@ -98,6 +98,12 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             folders,
             home,
         } => {
+            if default_folders
+                .keys()
+                .any(|name| AgentSource::named(name).is_none())
+            {
+                return None;
+            }
             let mut defaults = BTreeMap::new();
             for source in AgentSource::ALL {
                 let folder = default_folders.get(source.name())?;

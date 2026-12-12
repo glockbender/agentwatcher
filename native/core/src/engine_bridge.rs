@@ -1898,9 +1898,13 @@ mod tests {
             .remove("codex");
         let mut unknown_agent = sections["rule"].clone();
         unknown_agent["folders"]["gemini"] = json!([]);
+        let mut unknown_default = sections["rule"].clone();
+        unknown_default["defaultFolders"]["gemini"] =
+            sections["rule"]["defaultFolders"]["codex"].clone();
         for refused in [
             no_codex,
             unknown_agent,
+            unknown_default,
             json!({ "rule": "hookStateText", "state": { "kind": "broken" } }),
             json!({ "rule": "complaint", "states": [{ "kind": "stale" }] }),
             json!({ "rule": "hooksInstalledMessage", "agent": "gemini", "folder": null }),

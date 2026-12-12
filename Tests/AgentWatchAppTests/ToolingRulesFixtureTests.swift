@@ -133,6 +133,17 @@ final class ToolingRulesFixtureTests: XCTestCase {
         var pages = [
             Page(name: "nothing installed", defaults: [.claude: .absent, .codex: .absent], folders: [:]),
             Page(
+                name: "two Claude folders, one gone, and names that need escaping",
+                defaults: [.claude: .incomplete(missing: []), .codex: .installed],
+                folders: [
+                    .claude: [
+                        listed("/Volumes/Work \"A\"/.claude", .unheard),
+                        listed("/Volumes/Gone/.claude", .absent, exists: false),
+                        listed("/srv/Проекты\\ü/.claude", .incomplete(missing: [])),
+                    ],
+                    .codex: [listed("/srv/codex", .installed)],
+                ]),
+            Page(
                 name: "both installed, the default folder listed too",
                 defaults: [.claude: .installed, .codex: .unheard],
                 folders: [
@@ -278,12 +289,28 @@ final class ToolingRulesFixtureTests: XCTestCase {
         return cases
     }
 
-    private func recording(swiftRules: Bool) throws -> Data {
+    /// The questions the core was sent, in order.
+    private final class Heard: @unchecked Sendable {
+        var questions: [Data] = []
+    }
+
+    private func recording(swiftRules: Bool, heard: Heard = Heard()) throws -> Data {
         let cases = ToolingRules.$usesSwiftRules.withValue(swiftRules) {
-            ToolingRules.$home.withValue(Self.home) { Self.cases() }
+            ToolingRules.$home.withValue(Self.home) {
+                ToolingCore.$hears.withValue({ heard.questions.append($0) }) { Self.cases() }
+            }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        if !swiftRules {
+            // Each case is one question, and the fixture holds it as the core got it.
+            XCTAssertEqual(heard.questions.count, cases.count)
+            for (sent, recorded) in zip(heard.questions, cases) {
+                let asSent = try JSONSerialization.jsonObject(with: sent) as? NSDictionary
+                let asRecorded = try JSONSerialization.jsonObject(with: encoder.encode(recorded.rule)) as? NSDictionary
+                XCTAssertEqual(asSent, asRecorded, recorded.name)
+            }
+        }
         return try encoder.encode(cases)
     }
 
@@ -319,10 +346,60 @@ final class ToolingRulesFixtureTests: XCTestCase {
         XCTAssertTrue(swift[0].rows.contains { $0.title == "Hooks in ~/.codex-work" }, "\(swift[0].rows.map(\.title))")
     }
 
+    /// A folder the app lists reaches the rule as `URL.path` gives it. Foundation drops a slash at
+    /// the end and the core gets the folder without it; a double slash survives `URL.path`
+    /// (measured on macOS 27.2), and there the titles part: Foundation writes it once, the core
+    /// keeps it. Only a folder typed into the settings by hand has one.
+    func testAListedFolderReachesTheRuleAsURLPathGivesIt() {
+        let home = NSHomeDirectory()
+        let title = { (folder: String, swiftRules: Bool) in
+            ToolingRules.$usesSwiftRules.withValue(swiftRules) {
+                ToolingRules.agentSections(
+                    hookState: { _ in .installed }, hooksPath: Self.hooksPath,
+                    folders: {
+                        $0 == .claude
+                            ? [Self.listed(URL(fileURLWithPath: folder, isDirectory: true).path, .installed)] : []
+                    })[0].rows[1].title
+            }
+        }
+        for folder in ["\(home)/work/", "\(home)/./work", "/opt/x/"] {
+            XCTAssertEqual(title(folder, false), title(folder, true), folder)
+        }
+        XCTAssertEqual(title("\(home)//work", true), "Hooks in ~/work")
+        XCTAssertEqual(title("\(home)//work", false), "Hooks in ~//work")
+    }
+
+    /// The page the app shows: the core's sections for the agents, then the app's own IDE section.
+    func testThePageIsTheCoresAgentSectionsThenTheIDESection() {
+        let model = ToolingModel(
+            facts: {
+                var facts = ToolingFacts(
+                    hookState: { _ in .unheard }, hooksPath: Self.hooksPath, senderPath: "",
+                    senderIsTiedToThisBuild: false,
+                    idePlugins: [], stagedPlugin: nil, idePluginDirectoryPath: "/var/empty/plugins")
+                facts.folders = [.codex: [Self.listed("/srv/codex", .absent)]]
+                return facts
+            }, act: { _ in })
+        model.reread()
+        let agents = ToolingRules.agentSections(
+            hookState: { _ in .unheard }, hooksPath: Self.hooksPath,
+            folders: { $0 == .codex ? [Self.listed("/srv/codex", .absent)] : [] })
+        XCTAssertEqual(Array(model.sections.dropLast()), agents)
+        XCTAssertEqual(agents[1].rows.map(\.title), ["Hooks", "Hooks in /srv/codex", "Other folders"])
+        XCTAssertEqual(model.sections.last?.title, "IDE integrations")
+    }
+
     /// The core answers itself, not through the fallback.
     func testTheCoreAnswersEachRule() {
         XCTAssertEqual(ToolingCore.hookStateText(.absent), "Not installed")
         XCTAssertEqual(ToolingCore.complaint(states: [.installed]), .some(nil))
+        XCTAssertEqual(ToolingCore.hookActionTitle(.unreadable), .some(nil))
+        XCTAssertEqual(ToolingCore.hookNextStep(.installed, source: .codex, path: "/x", folder: nil), .some(nil))
+        XCTAssertEqual(ToolingCore.senderNote(senderPath: "/x", isTiedToThisBuild: false), .some(nil))
+        XCTAssertNotNil(ToolingCore.hooksInstalledMessage(for: .claude, folder: nil))
+        XCTAssertNotNil(ToolingCore.agentInstallationText(nil))
+        XCTAssertNotNil(ToolingCore.setupWidgetToggleText(shortcut: nil))
+        XCTAssertNotNil(ToolingCore.setupConnectionText(.absent))
         XCTAssertNotNil(
             ToolingCore.agentSections(
                 defaultFolders: Dictionary(

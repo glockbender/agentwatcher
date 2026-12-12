@@ -159,8 +159,14 @@ public enum ToolingCore {
         ask(.setupConnectionText(state: state), String.self)
     }
 
+    /// Hears each question as it is sent, for the fixture to check what the core gets.
+    @TaskLocal static var hears: (@Sendable (Data) -> Void)?
+
     private static func ask<Result: Decodable>(_ rule: Rule, _ answer: Result.Type) -> Result? {
-        RustCore.ask(Envelope(rule: rule), answering: answer)
+        if let hears, let question = try? JSONEncoder().encode(rule) {
+            hears(question)
+        }
+        return RustCore.ask(Envelope(rule: rule), answering: answer)
     }
 
     private struct Envelope: Encodable {
