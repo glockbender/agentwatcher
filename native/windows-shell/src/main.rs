@@ -611,10 +611,6 @@ fn refresh() {
         }
         if !app.styled {
             app.styled = system::never_activate(app.widget.window());
-            // Not yet made: asked again shortly rather than at the next tick, a second later.
-            if !app.styled {
-                Timer::single_shot(Duration::from_millis(20), refresh);
-            }
         }
         steps
     });
