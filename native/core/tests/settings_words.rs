@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::{ActivityKind, SessionAttention};
+use agent_watch_core::settings_pages::{SettingsPage, general};
 use agent_watch_core::settings_window::{
     block_explanation, block_title, counter_kinds_title, listed_parts, order_explanation,
     order_title, part_appears_when, part_note, part_settings_name, part_variant_titles,
@@ -91,6 +92,55 @@ fn says(words: &[Word], value: &str) -> bool {
     words
         .iter()
         .any(|word| word.value.as_deref() == Some(value))
+}
+
+/// Whether the page says `text` anywhere: as a word, a label or what the pointer reads.
+fn appears(words: &[Word], text: &str) -> bool {
+    words.iter().any(|word| {
+        [&word.label, &word.value, &word.help]
+            .into_iter()
+            .any(|said| said.as_deref() == Some(text))
+    })
+}
+
+#[test]
+fn each_page_has_the_title_the_core_gives_it() {
+    let fixture = fixture();
+    for shown in fixture["pages"].as_array().expect("pages") {
+        let page = match shown["page"].as_str().expect("a page") {
+            "general" => SettingsPage::General,
+            "menuBar" => SettingsPage::MenuBar,
+            "waitingBeacon" => SettingsPage::WaitingBeacon,
+            "widget" => SettingsPage::Widget,
+            "rows" => SettingsPage::Rows,
+            "order" => SettingsPage::Order,
+            "appearance" => SettingsPage::Appearance,
+            other => panic!("{other} has no page here"),
+        };
+        assert_eq!(shown["title"], page.title(), "{page:?}");
+    }
+}
+
+#[test]
+fn the_general_page_says_the_cores_words() {
+    let words = words("general", "a fresh file");
+    for text in [
+        general::SHOW_WIDGET,
+        general::LOCK_POSITION,
+        general::LOCK_POSITION_HELP,
+        general::LOCK_SIZE,
+        general::LOCK_SIZE_HELP,
+        general::RESET_POSITION,
+        general::RESET_SIZE,
+        general::HEADLESS_RUNS,
+        general::SHOW_HEADLESS_RUNS,
+        general::HEADLESS_RUNS_FOOTNOTE,
+        general::CLOSED_SESSIONS,
+        general::TRANSCRIPTS,
+        general::READ_TRANSCRIPTS,
+    ] {
+        assert!(appears(&words, text), "{text}");
+    }
 }
 
 #[test]

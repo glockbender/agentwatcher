@@ -193,8 +193,10 @@ Rows, с каждым порядком и с переставленными бл
 
 Слова, которые держит ядро, `tests/settings_words.rs` сверяет там, где их напечатал Swift:
 
-- на General — сроки хранения закрытых сессий, частоты чтения транскриптов и строка о том, что
-  читается (`widget_settings`, `widget_card`);
+- названия страниц (`settings_pages`);
+- на General — подписи, подсказки, кнопки, заголовки и сноска о фоновых запусках
+  (`settings_pages::general`), сроки хранения закрытых сессий, частоты чтения транскриптов и
+  строка о том, что читается (`widget_settings`, `widget_card`);
 - на Menu Bar — стили значка (`widget_settings`);
 - на Waiting Beacon — имена полей и их числа в единицах (`theme::DotTiming`, `theme_editor`);
 - на Appearance — виды темы (`theme`);
@@ -213,7 +215,7 @@ Rows, с каждым порядком и с переставленными бл
 
 | Страница | Слова | Модуль ядра |
 |---|---|---|
-| General | заголовки групп, подписи и подсказки переключателей, кнопки, версия и «Development build» | `settings_pages::general` |
+| General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
 | General | сочетание клавиш и сноска о нём | шаг 5.7 |
 | Menu Bar | заголовки, сноски, «Sessions before scrolling: N», подписи ссылок на Resources и Waiting Beacon | `settings_pages` |
 | Waiting Beacon | подписи переключателя и списков, сноски | `settings_pages` |
