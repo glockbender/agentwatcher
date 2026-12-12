@@ -1,0 +1,164 @@
+{
+  "claude" : [
+    {
+      "desktopSessionID" : "local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8",
+      "link" : "claude://code/continue?session=local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8"
+    },
+    {
+      "desktopSessionID" : "local_",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_a",
+      "link" : "claude://code/continue?session=local_a"
+    },
+    {
+      "desktopSessionID" : "local_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "link" : "claude://code/continue?session=local_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "desktopSessionID" : "local_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_a_b",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_a%20b",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_a b",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_é",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_٣",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_ＡＢ",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_abc\n",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "LOCAL_abc",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "xlocal_abc",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "",
+      "link" : null
+    },
+    {
+      "desktopSessionID" : "local_-",
+      "link" : "claude://code/continue?session=local_-"
+    },
+    {
+      "desktopSessionID" : "local_é",
+      "link" : null
+    }
+  ],
+  "codex" : [
+    {
+      "fileName" : "rollout-2026-10-07T20-59-15-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
+      "link" : "codex://threads/019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "rollout-2026-10-07T20-59-15-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "fileName" : "rollout-2026-10-07T20-59-15-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_313e545c8a5ccd6f",
+      "stem" : "rollout-2026-10-07T20-59-15-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "fileName" : "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
+      "link" : "codex://threads/019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "fileName" : "notes.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "notes"
+    },
+    {
+      "fileName" : "abc.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "abc"
+    },
+    {
+      "fileName" : "rollout-019A2B3C-4D5E-7F60-8A9B-0C1D2E3F4A5B.jsonl",
+      "link" : "codex://threads/019A2B3C-4D5E-7F60-8A9B-0C1D2E3F4A5B",
+      "sessionLabel" : "id_d7fbbd1e597695bc",
+      "stem" : "rollout-019A2B3C-4D5E-7F60-8A9B-0C1D2E3F4A5B"
+    },
+    {
+      "fileName" : "rollout-０１９a２b３c-４d５e-７f６０-８a９b-０c１d２e３f４a５b.jsonl",
+      "link" : "codex://threads/%EF%BC%90%EF%BC%91%EF%BC%99a%EF%BC%92b%EF%BC%93c-%EF%BC%94d%EF%BC%95e-%EF%BC%97f%EF%BC%96%EF%BC%90-%EF%BC%98a%EF%BC%99b-%EF%BC%90c%EF%BC%91d%EF%BC%92e%EF%BC%93f%EF%BC%94a%EF%BC%95b",
+      "sessionLabel" : "id_e9f6b93c461f59d6",
+      "stem" : "rollout-０１９a２b３c-４d５e-７f６０-８a９b-０c１d２e３f４a５b"
+    },
+    {
+      "fileName" : "rollout-é019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
+      "link" : "codex://threads/019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "rollout-é019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "fileName" : "rollout-019g2b3c-4d5e-7f60-8g9b-0c1d2e3f4g5b.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_fa3b31325038c29d",
+      "stem" : "rollout-019g2b3c-4d5e-7f60-8g9b-0c1d2e3f4g5b"
+    },
+    {
+      "fileName" : "rollout-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.tar.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "rollout-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.tar"
+    },
+    {
+      "fileName" : "rollout-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b .jsonl",
+      "link" : null,
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "rollout-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b "
+    },
+    {
+      "fileName" : "rollout-019a2b3c4d5e7f608a9b0c1d2e3f4a5b.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_258af72830ff1ce1",
+      "stem" : "rollout-019a2b3c4d5e7f608a9b0c1d2e3f4a5b"
+    },
+    {
+      "fileName" : "rollout-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+      "link" : "codex://threads/019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "rollout-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "fileName" : "rollout-019ａ2b3c-4d5e-7f60-8ａ9b-0c1d2e3f4ａ5b.jsonl",
+      "link" : "codex://threads/019%EF%BD%812b3c-4d5e-7f60-8%EF%BD%819b-0c1d2e3f4%EF%BD%815b",
+      "sessionLabel" : "id_592c99f062546e58",
+      "stem" : "rollout-019ａ2b3c-4d5e-7f60-8ａ9b-0c1d2e3f4ａ5b"
+    },
+    {
+      "fileName" : "rollout-؀019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "rollout-؀019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
+    }
+  ]
+}

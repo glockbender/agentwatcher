@@ -463,6 +463,11 @@ enum Query {
     /// Entries bounded as the event log keeps them (`event_log::bounded_entry`).
     #[serde(rename = "boundedEntries")]
     BoundedEntries { entries: Vec<String> },
+    /// A desktop client's link to one of its own sessions (`desktop_session_link`), answered as
+    /// `{"link": …}`, `null` when the client would refuse the identifier or the transcript is
+    /// another session's.
+    #[serde(rename = "desktopLink")]
+    DesktopLink { link: DesktopLinkQuestion },
     /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
     #[serde(rename = "sessionLabel")]
     SessionLabel { id: String },
@@ -576,6 +581,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::EventLine { event } => event_log_bridge::event_line(&event.envelope()?),
         Query::LogEntry { time, message } => event_log_bridge::log_entry(&time, &message),
         Query::BoundedEntries { entries } => event_log_bridge::bounded_entries(&entries),
+        Query::DesktopLink { link } => json!({ "link": link.answer() }),
         Query::SessionLabel { id } => supervisor_log_bridge::label(&id),
         Query::SessionNote { note } => supervisor_log_bridge::note(*note)?,
         Query::MenuSummary { counts } => menu_bridge::summary(counts),
@@ -880,6 +886,39 @@ impl Status {
             state,
             updated_at: moment(self.updated_at)?,
         })
+    }
+}
+
+/// Which desktop client's link, and from what: Claude.app's from its own name for the session,
+/// ChatGPT.app's from the name of the transcript found for the row.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "client")]
+pub(crate) enum DesktopLinkQuestion {
+    #[serde(rename = "claude")]
+    Claude {
+        #[serde(rename = "desktopSessionID")]
+        desktop_session_id: String,
+    },
+    #[serde(rename = "codex")]
+    Codex {
+        /// The transcript's file name without its extension.
+        stem: String,
+        #[serde(rename = "sessionLabel")]
+        session_label: String,
+    },
+}
+
+impl DesktopLinkQuestion {
+    fn answer(&self) -> Option<String> {
+        match self {
+            Self::Claude { desktop_session_id } => {
+                crate::desktop_session_link::claude(desktop_session_id)
+            }
+            Self::Codex {
+                stem,
+                session_label,
+            } => crate::desktop_session_link::codex(stem, session_label),
+        }
     }
 }
 
@@ -1659,6 +1698,34 @@ mod tests {
 
     fn note(note: &Value) -> Value {
         ask(&json!({ "op": "sessionNote", "note": note }))
+    }
+
+    #[test]
+    fn a_desktop_link_answers_with_the_link_or_null() {
+        assert_eq!(
+            ask(
+                &json!({ "op": "desktopLink", "link": { "client": "claude", "desktopSessionID": "local_a1" } })
+            ),
+            json!({ "link": "claude://code/continue?session=local_a1" })
+        );
+        assert_eq!(
+            ask(
+                &json!({ "op": "desktopLink", "link": { "client": "claude", "desktopSessionID": "local_a b" } })
+            ),
+            json!({ "link": null })
+        );
+        let thread = "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b";
+        let label = crate::capture::label_for_raw_identifier(thread);
+        assert_eq!(
+            ask(&json!({ "op": "desktopLink",
+                "link": { "client": "codex", "stem": format!("rollout-{thread}"), "sessionLabel": label } })),
+            json!({ "link": format!("codex://threads/{thread}") })
+        );
+        assert_eq!(
+            ask(&json!({ "op": "desktopLink",
+                "link": { "client": "codex", "stem": format!("rollout-{thread}"), "sessionLabel": "id_other" } })),
+            json!({ "link": null })
+        );
     }
 
     #[test]
