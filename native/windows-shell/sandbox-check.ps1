@@ -9,8 +9,11 @@
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository:
 #   powershell -ExecutionPolicy Bypass -File native/windows-shell/sandbox-check.ps1
-# The sandbox's window opens on this screen and takes the foreground once; after that the
-# machine is free. The logs and pictures land in the run's `out` folder, which is printed.
+# The sandbox's window opens on this screen for a moment and is minimized as soon as it has a
+# window (-Show keeps it in sight); the checks run on the sandbox's own desktop all the same.
+# When they are done this script ends the sandbox from here: a shutdown inside it leaves a
+# "shutting down" message on the host that waits for OK. The logs and pictures land in the
+# run's `out` folder, which is printed.
 # Exit code 0 when both checks passed.
 param(
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
@@ -18,7 +21,8 @@ param(
     # Outside the account's AppData: the sandbox reads its mapped folders as the system, not
     # through whatever view of AppData the calling program has.
     [string]$Root = 'C:\aw-sandbox',
-    [int]$Minutes = 25
+    [int]$Minutes = 25,
+    [switch]$Show
 )
 $ErrorActionPreference = 'Stop'
 $sandbox = Join-Path $env:windir 'System32\WindowsSandbox.exe'
@@ -54,7 +58,7 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll') {
 $appName = Split-Path $App -Leaf
 $senderName = Split-Path $Sender -Leaf
 # What the sandbox runs at logon: both checks, from the read-only folder, writing only to `out`,
-# then the marker the host waits for, and the sandbox shuts itself down.
+# then the marker the host waits for. The host ends the sandbox.
 @"
 `$in = 'C:\aw\in'; `$out = 'C:\aw\out'
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" *> "`$out\settings-check.log"
@@ -62,7 +66,6 @@ $senderName = Split-Path $Sender -Leaf
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\widget-names.png" -EmptyPicture "`$out\widget-empty.png" -ThemePicture "`$out\widget-light.png" -PartsPicture "`$out\widget-parts.png" -CardPicture "`$out\widget-card.png" -EdgePicture "`$out\widget-edge.png" -BeaconPicture "`$out\beacon.png" -QuestionPicture "`$out\question.png" -FullQuestionPicture "`$out\question-full.png" *> "`$out\check.log"
 `$check = `$LASTEXITCODE
 "settings `$settings check `$check" | Out-File -Encoding ascii "`$out\done.txt"
-shutdown /s /t 0
 "@ | Out-File -Encoding ascii (Join-Path $in 'run.ps1')
 $wsb = Join-Path $run 'check.wsb'
 @"
@@ -80,10 +83,29 @@ $wsb = Join-Path $run 'check.wsb'
 "@ | Out-File -Encoding utf8 $wsb
 
 "run folder: $run"
+Add-Type -Namespace SandboxCheck -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show);'
+$launched = Get-Date
 Start-Process $sandbox -ArgumentList "`"$wsb`""
-$done = Join-Path $out 'done.txt'
+# The sandbox's processes this run started, and only those: they are what it ends.
+function Get-OwnSandbox {
+    Get-Process WindowsSandboxClient, WindowsSandbox -ErrorAction SilentlyContinue |
+        Where-Object { $_.StartTime -ge $launched.AddSeconds(-2) }
+}
 $clock = [Diagnostics.Stopwatch]::StartNew()
+if (-not $Show) {
+    # SW_MINIMIZE hands the foreground to the window below, where the person was working.
+    $window = [IntPtr]::Zero
+    while ($window -eq [IntPtr]::Zero -and $clock.Elapsed.TotalSeconds -lt 120) {
+        Start-Sleep -Milliseconds 500
+        $client = Get-OwnSandbox | Where-Object { $_.ProcessName -eq 'WindowsSandboxClient' -and $_.MainWindowHandle -ne [IntPtr]::Zero }
+        if ($client) { $window = @($client)[0].MainWindowHandle }
+    }
+    if ($window -ne [IntPtr]::Zero) { [SandboxCheck.Win]::ShowWindow($window, 6) | Out-Null }
+}
+$done = Join-Path $out 'done.txt'
 while (-not (Test-Path $done) -and $clock.Elapsed.TotalMinutes -lt $Minutes) { Start-Sleep -Seconds 5 }
+# Ended from here, the sandbox closes without the message a shutdown inside it leaves.
+Get-OwnSandbox | Stop-Process -Force -ErrorAction SilentlyContinue
 if (-not (Test-Path $done)) {
     "no result after $Minutes minutes; whatever was written is in $out"
     exit 3
