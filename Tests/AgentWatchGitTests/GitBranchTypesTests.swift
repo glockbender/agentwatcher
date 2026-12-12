@@ -18,7 +18,7 @@ final class GitBranchTypesTests: XCTestCase {
             ?? FileManager.default.temporaryDirectory
         let url = parent.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-        addTeardownBlock { try? FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
     }
 

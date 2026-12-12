@@ -146,7 +146,7 @@ final class SettingsRenderProbe: XCTestCase {
         try XCTSkipIf(requested == nil, "a drawing probe, not a check: set SETTINGS_RENDER_DIR")
         let directory = try XCTUnwrap(requested)
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("AgentWatchGit.\(UUID())")
-        addTeardownBlock { try? FileManager.default.trashItem(at: scratch, resultingItemURL: nil) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: scratch) }
         let url = scratch.appendingPathComponent(GitProtectionRules.fileName)
         let folders = AgentFolders(home: scratch)
         var rules = GitProtectionRules()
