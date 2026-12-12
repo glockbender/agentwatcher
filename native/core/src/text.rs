@@ -48,9 +48,12 @@ pub(crate) fn trimmed(text: &str) -> &str {
 
 /// Whether `needle` appears in `haystack` with case ignored: both lowercased, letter by letter.
 ///
-/// Swift's `localizedCaseInsensitiveContains` goes further — it follows the locale and treats
-/// a composed letter and its decomposed spelling as one — and how far is not measured yet. For
-/// the plain text a search is usually made of, the two agree.
+/// Swift's `localizedCaseInsensitiveContains` goes further. Measured on macOS 27.2: it folds case
+/// fully (`ß` finds `ss`, `ﬁ` finds `fi`), treats a composed letter and its decomposed spelling
+/// as one, never matches part of a folded expansion (`stras` is not in `Straße`) and never ends
+/// a match inside a letter (`e` is not in a decomposed `é`, nor `i` in `İ`). For the plain text a
+/// search is usually made of, the two agree; matching it all needs Unicode normalization, a new
+/// dependency (`docs/rust-core-decisions.md`).
 pub(crate) fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
     haystack.to_lowercase().contains(&needle.to_lowercase())
 }
