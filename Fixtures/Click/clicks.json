@@ -1,0 +1,1084 @@
+[
+  {
+    "click" : {
+      "kind" : "raised"
+    },
+    "name" : "a terminal row comes forward with its tab",
+    "notes" : [
+
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : true,
+        "tab" : {
+          "kind" : "asked"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "nothing comes forward",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · nothing to bring forward"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : false,
+        "tab" : {
+          "kind" : "unaddressable"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "raised"
+    },
+    "name" : "only the window comes forward",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · no tab found; window only"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : true,
+        "tab" : {
+          "kind" : "missing",
+          "words" : "no tab found"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "nothing comes forward, with a reason",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · no job; nothing to bring forward"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : false,
+        "tab" : {
+          "kind" : "missing",
+          "words" : "no job"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "raised"
+    },
+    "name" : "the terminal could not be asked",
+    "notes" : [
+
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : null
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : true,
+        "tab" : {
+          "kind" : "asked"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "ending" : {
+        "devicePath" : "/dev/ttys012",
+        "kind" : "discardOutput"
+      },
+      "kind" : "asksToEndAgent"
+    },
+    "name" : "a row that lost its terminal at the click is marked and asks",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed; its agent hangs without it"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "markTerminalClosed",
+        "session" : {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 52484,
+          "arrivalIndex" : 0,
+          "awaitedDialogs" : [
+
+          ],
+          "clientKind" : "cli",
+          "id" : "claude:id_9b6d51f3f9a6ff3c",
+          "lastObservedAt" : 721692800,
+          "mode" : "unknown",
+          "phase" : "terminalClosed",
+          "source" : "claude"
+        }
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "terminalDevicePath",
+        "path" : "/dev/ttys012",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a row marked at the click whose process started again asks nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed; its agent hangs without it",
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed, and nothing here can end its agent"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "markTerminalClosed",
+        "session" : {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 52484,
+          "arrivalIndex" : 0,
+          "awaitedDialogs" : [
+
+          ],
+          "clientKind" : "cli",
+          "id" : "claude:id_9b6d51f3f9a6ff3c",
+          "lastObservedAt" : 721692800,
+          "mode" : "unknown",
+          "phase" : "terminalClosed",
+          "source" : "claude"
+        }
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "terminalDevicePath",
+        "path" : "/dev/ttys012",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692900,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a lost terminal with no device left asks nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed; its agent hangs without it",
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed, and nothing here can end its agent"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "markTerminalClosed",
+        "session" : {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 52484,
+          "arrivalIndex" : 0,
+          "awaitedDialogs" : [
+
+          ],
+          "clientKind" : "cli",
+          "id" : "claude:id_9b6d51f3f9a6ff3c",
+          "lastObservedAt" : 721692800,
+          "mode" : "unknown",
+          "phase" : "terminalClosed",
+          "source" : "claude"
+        }
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "terminalDevicePath",
+        "path" : null,
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "ending" : {
+        "kind" : "hangUp",
+        "processIDs" : [
+          52484,
+          52482,
+          52480
+        ]
+      },
+      "kind" : "asksToEndAgent"
+    },
+    "name" : "a tab gone with the terminal kept marks the row and asks to hang up",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · its tab is gone and the terminal kept: Ghostty holds 5 terminals and shows 4"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : false,
+        "tab" : {
+          "kind" : "gone",
+          "words" : "Ghostty holds 5 terminals and shows 4"
+        }
+      },
+      {
+        "kind" : "markTerminalClosed",
+        "session" : {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 52484,
+          "arrivalIndex" : 0,
+          "awaitedDialogs" : [
+
+          ],
+          "clientKind" : "cli",
+          "id" : "claude:id_9b6d51f3f9a6ff3c",
+          "lastObservedAt" : 721692800,
+          "mode" : "unknown",
+          "phase" : "terminalClosed",
+          "source" : "claude"
+        }
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "chain" : [
+          52484,
+          52482,
+          52480
+        ],
+        "kind" : "terminalProcessChain",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a tab gone whose chain starts elsewhere asks nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · its tab is gone and the terminal kept: Ghostty holds 5 terminals and shows 4",
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed, and nothing here can end its agent"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : false,
+        "tab" : {
+          "kind" : "gone",
+          "words" : "Ghostty holds 5 terminals and shows 4"
+        }
+      },
+      {
+        "kind" : "markTerminalClosed",
+        "session" : {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 52484,
+          "arrivalIndex" : 0,
+          "awaitedDialogs" : [
+
+          ],
+          "clientKind" : "cli",
+          "id" : "claude:id_9b6d51f3f9a6ff3c",
+          "lastObservedAt" : 721692800,
+          "mode" : "unknown",
+          "phase" : "terminalClosed",
+          "source" : "claude"
+        }
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "chain" : [
+          52482,
+          52480
+        ],
+        "kind" : "terminalProcessChain",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "ending" : {
+        "devicePath" : "/dev/ttys012",
+        "kind" : "discardOutput"
+      },
+      "kind" : "asksToEndAgent"
+    },
+    "name" : "a marked row asks to discard the output",
+    "notes" : [
+
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "terminalDevicePath",
+        "path" : "/dev/ttys012",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a marked row whose terminal never was asks nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed, and nothing here can end its agent"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "neverHad"
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a marked row whose process is gone asks nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed, and nothing here can end its agent"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "at" : null,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a marked row whose process started later asks nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed, and nothing here can end its agent"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "at" : 721692900,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "ending" : {
+        "kind" : "terminate",
+        "processID" : 52484
+      },
+      "kind" : "asksToEndAgent"
+    },
+    "name" : "a headless run asks to stop",
+    "notes" : [
+
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "headless",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a headless run whose process started later has nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · a headless run, and nothing here can end it"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "headless",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "at" : 721692900,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a headless run with no process has nothing",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · a headless run, and nothing here can end it"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "headless",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "raised"
+    },
+    "name" : "a desktop chat comes forward",
+    "notes" : [
+
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "desktop",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "focusHost",
+        "raised" : true,
+        "tab" : {
+          "kind" : "asked"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "raised"
+    },
+    "name" : "a row with no process comes forward",
+    "notes" : [
+
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "focusHost",
+        "raised" : true,
+        "tab" : {
+          "kind" : "asked"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "raised"
+    },
+    "name" : "a menu line comes forward",
+    "notes" : [
+
+    ],
+    "place" : "menu",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "kind" : "focusHost",
+        "raised" : true,
+        "tab" : {
+          "kind" : "asked"
+        }
+      }
+    ]
+  },
+  {
+    "click" : {
+      "ending" : {
+        "devicePath" : "/dev/ttys012",
+        "kind" : "discardOutput"
+      },
+      "kind" : "asksToEndAgent"
+    },
+    "name" : "a menu line whose session lost its terminal asks",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · terminal closed; its agent hangs without it"
+    ],
+    "place" : "menu",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "markTerminalClosed",
+        "session" : {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 52484,
+          "arrivalIndex" : 0,
+          "awaitedDialogs" : [
+
+          ],
+          "clientKind" : "cli",
+          "id" : "claude:id_9b6d51f3f9a6ff3c",
+          "lastObservedAt" : 721692800,
+          "mode" : "unknown",
+          "phase" : "terminalClosed",
+          "source" : "claude"
+        }
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "lost"
+      },
+      {
+        "kind" : "terminalDevicePath",
+        "path" : "/dev/ttys012",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a menu line whose session has gone",
+    "notes" : [
+      "Menu · the session was gone before the click; nothing to bring forward"
+    ],
+    "place" : "menuGone",
+    "session" : null,
+    "steps" : [
+
+    ]
+  },
+  {
+    "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a menu line whose session has ended",
+    "notes" : [
+      "Menu · the session ended while the menu was open; nothing was done"
+    ],
+    "place" : "menuClosed",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "sessionClosed",
+      "source" : "claude"
+    },
+    "steps" : [
+
+    ]
+  }
+]
