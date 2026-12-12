@@ -347,10 +347,14 @@ pub fn icon_cells(sessions: &[SessionSnapshot], settings: &Settings, look: &Look
 }
 
 /// The menu's lines for `sessions`, handed in the widget's order so a line sits where its row
-/// does, for the states the settings list. Nothing here can end an agent yet, so a headless
-/// run's line says so and is disabled.
-pub fn menu_lines(sessions: &[SessionSnapshot], settings: &Settings) -> Vec<MenuSessionLine> {
-    menu_session_lines(sessions, &settings.menu_attentions, |_| false)
+/// does, for the states the settings list. `can_end` says whether something here can end a
+/// session's agent: a headless run's line leads to the question, or says nothing can end it.
+pub fn menu_lines(
+    sessions: &[SessionSnapshot],
+    settings: &Settings,
+    can_end: impl FnMut(&SessionSnapshot) -> bool,
+) -> Vec<MenuSessionLine> {
+    menu_session_lines(sessions, &settings.menu_attentions, can_end)
 }
 
 /// A colour as `0xRRGGBB`; what is not one is the grey of a lamp with nothing to say.

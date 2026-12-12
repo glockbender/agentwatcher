@@ -118,6 +118,7 @@ pub mod claude_usage;
 mod click_bridge;
 pub mod codex_recovery;
 pub mod desktop_session_link;
+pub mod end_agent_question;
 pub mod engine;
 pub mod engine_bridge;
 pub mod event;

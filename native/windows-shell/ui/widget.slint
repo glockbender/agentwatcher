@@ -49,6 +49,35 @@ export struct Band {
     height: length,
 }
 
+// A button of the question that ends an agent, as Swift's `EndAgentDialogButton`.
+component QuestionButton inherits Rectangle {
+    in property <string> label;
+    in property <color> fill;
+    callback pressed();
+    width: words.preferred-width + 24px;
+    height: 22px;
+    border-radius: 5px;
+    background: touch.pressed ? fill.darker(0.25) : fill;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => {
+        root.pressed();
+    }
+    words := Text {
+        text: label;
+        color: #FFFFFF;
+        font-size: 11px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
 export component Widget inherits Window {
     in property <[Row]> rows;
     // What the widget says when it is shown with no rows.
@@ -128,6 +157,12 @@ export component Widget inherits Window {
     // A press on an edge strip, at this point of the window, began a resize; each move and the
     // release follow. Rust sizes and moves the window from where the pointer is on the screen, as
     // it does for a drag.
+    // The question a click puts before it ends an agent (`end_agent_question`), over the rows.
+    in property <bool> asking;
+    in property <string> question-heading;
+    in property <string> question-text;
+    in property <string> question-short;
+    callback answered(bool);
     callback resize-started(int, length, length);
     callback resized();
     callback resize-ended();
@@ -339,7 +374,9 @@ export component Widget inherits Window {
             accessible-role: list-item;
             accessible-label: row.spoken;
             accessible-action-default => {
-                scroll = 26px * i - offset < 0px ? 26px * i : 26px * (i + 1) - view-height;
+                if (!asking) {
+                    scroll = 26px * i - offset < 0px ? 26px * i : 26px * (i + 1) - view-height;
+                }
             }
         }
     }
@@ -412,7 +449,7 @@ export component Widget inherits Window {
         // The window follows the pointer while dragging, so a drag's release always lands on
         // the widget: only a press that never dragged is a click. A press on an edge is no click.
         clicked => {
-            if (!pressed-on-edge && !dragging) {
+            if (!asking && !pressed-on-edge && !dragging) {
                 if (on-dismiss(self.mouse-x, self.mouse-y)) {
                     if (rows[row-at(self.mouse-y)].dismiss == 3) {
                         root.row-dismissed(row-at(self.mouse-y));
@@ -425,7 +462,7 @@ export component Widget inherits Window {
         moved => {
             if (resizing) {
                 root.resized();
-            } else if (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
+            } else if (!asking && (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px)) {
                 // With the place locked a drag moves nothing, and is still no click.
                 if (!dragging && !locks-position) {
                     root.drag-started(self.pressed-x, self.pressed-y);
@@ -459,7 +496,7 @@ export component Widget inherits Window {
             if (!resizing && ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || event.kind == PointerEventKind.up)) {
                 edge = locks-size || !self.has-hover ? 0 : root.edge-at(self.mouse-x, self.mouse-y, root.width, root.height);
                 hover = self.has-hover ? row-at(self.mouse-y) : -1;
-                if (edge > 0 || hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
+                if (asking || edge > 0 || hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
                     hover = -1;
                 }
             }
@@ -468,7 +505,7 @@ export component Widget inherits Window {
         // under the pointer, focus or not, unless "scroll inactive windows" is off. The row under
         // a still pointer changes with the list, so the hover is asked again.
         scroll-event(event) => {
-            if (26px * rows.length <= view-height || resizing || dragging) {
+            if (asking || 26px * rows.length <= view-height || resizing || dragging) {
                 return reject;
             }
             scroll = max(0px, min(offset - event.delta-y, 26px * rows.length - view-height));
@@ -485,6 +522,115 @@ export component Widget inherits Window {
                 hover = -1;
                 if (!resizing) {
                     edge = 0;
+                }
+            }
+        }
+    }
+
+    // The question over the rows and under the edges, as Swift's `EndAgentDialog`: the widget
+    // dims, and a press beside the buttons goes nowhere and moves nothing. A widget lower than
+    // the heading, the sentence and the buttons need shows one line over the buttons instead.
+    if asking: Rectangle {
+        property <bool> compact: root.height < 150px;
+        background: #0000008C;
+        border-radius: 12px;
+        // A press beside the buttons reaches the window's touch area, which neither clicks nor
+        // drags while the question is open, and an edge still resizes.
+        if compact: Rectangle {
+            x: 3px;
+            y: 3px;
+            width: parent.width - 6px;
+            height: parent.height - 6px;
+            background: #1F1F1F;
+            border-color: #FFFFFF1F;
+            border-width: 1px;
+            border-radius: 9px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                padding-left: 6px;
+                padding-right: 6px;
+                Text {
+                    text: question-short;
+                    color: #FFFFFF;
+                    font-size: 11px;
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: question-short;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    QuestionButton {
+                        label: "Cancel";
+                        fill: #FFFFFF2E;
+                        pressed => {
+                            root.answered(false);
+                        }
+                    }
+                    QuestionButton {
+                        label: "End";
+                        fill: #FF453A;
+                        pressed => {
+                            root.answered(true);
+                        }
+                    }
+                }
+            }
+        }
+        if !compact: Rectangle {
+            width: min(parent.width - 20px, 300px);
+            height: full.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #1F1F1F;
+            border-color: #FFFFFF1F;
+            border-width: 1px;
+            border-radius: 10px;
+            full := VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                Text {
+                    text: question-heading;
+                    color: #FFFFFF;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: question-heading;
+                }
+                Text {
+                    text: question-text;
+                    color: #FFFFFFCC;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: question-text;
+                }
+                Rectangle {
+                    height: 6px;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    QuestionButton {
+                        label: "Cancel";
+                        fill: #FFFFFF2E;
+                        pressed => {
+                            root.answered(false);
+                        }
+                    }
+                    QuestionButton {
+                        label: "End";
+                        fill: #FF453A;
+                        pressed => {
+                            root.answered(true);
+                        }
+                    }
                 }
             }
         }
