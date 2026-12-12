@@ -44,11 +44,17 @@ export component Widget inherits Window {
     pure callback lamp-trip(duration, float) -> float;
     in property <string> icon-font: "Segoe Fluent Icons";
     property <int> hover: -1;
+    changed hover => {
+        root.hover-changed(hover);
+    }
     property <bool> dragging: false;
     // The widget moves by a delta in logical pixels; Rust moves the window.
     callback drag-by(length, length);
     // A press and release on a row that did not drag; Rust asks the core what it does.
     callback row-clicked(int);
+    // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
+    // asks the core whether a card opens (`HoverCardState`).
+    callback hover-changed(int);
 
     title: "Agent Watch widget";
     no-frame: true;
@@ -230,6 +236,49 @@ export component Widget inherits Window {
                 hover = -1;
             }
         }
+    }
+}
+
+// The card under a hovered row: what the core says of the session (`hover_card_text`), in a
+// window of its own that takes neither focus nor the pointer, as Swift's `SessionHoverCard`. As
+// wide as its longest line, up to Swift's 340, with Swift's padding of 8.
+export component Card inherits Window {
+    in property <string> text;
+    in property <color> surface: #006996d1;
+    in property <color> ink: #FFFFFF;
+    // The size the card wants for its text, read by Rust before it places the window: the
+    // window's own size follows a frame later.
+    out property <length> want-width: min(measure.preferred-width, 340px - 16px) + 16px;
+    out property <length> want-height: label.preferred-height + 16px;
+
+    title: "Agent Watch card";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: want-width;
+    height: want-height;
+    default-font-family: "Segoe UI Variable Text";
+
+    measure := Text {
+        visible: false;
+        text: root.text;
+        font-size: 12px;
+        wrap: no-wrap;
+    }
+
+    Rectangle {
+        background: surface;
+        border-radius: 8px;
+    }
+
+    label := Text {
+        x: 8px;
+        y: 8px;
+        width: root.width - 16px;
+        text: root.text;
+        font-size: 12px;
+        wrap: word-wrap;
+        color: ink;
     }
 }
 

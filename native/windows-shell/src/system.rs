@@ -291,6 +291,39 @@ pub fn work_area_top_right() -> (i32, i32) {
     (work.right, work.top)
 }
 
+/// The work area of the screen nearest the point `(x, y)`, in physical pixels, as left, top,
+/// right and bottom: the screen without the taskbar.
+pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    };
+    // SAFETY: the point is passed by value; the call only reads.
+    let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) };
+    if monitor.is_null() {
+        return None;
+    }
+    // SAFETY: the structure is plain data, for which all zeroes is a valid value.
+    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+    info.cbSize = u32::try_from(std::mem::size_of::<MONITORINFO>()).unwrap_or(0);
+    // SAFETY: `monitor` is the live handle just returned, and `info` says its own size.
+    if unsafe { GetMonitorInfoW(monitor, &raw mut info) } == 0 {
+        return None;
+    }
+    let work = info.rcWork;
+    Some((work.left, work.top, work.right, work.bottom))
+}
+
+/// Lets the pointer through the window to whatever lies under it: winit marks it
+/// `WS_EX_TRANSPARENT | WS_EX_LAYERED` and keeps the marks whenever it restyles the window. False
+/// while the window does not exist yet.
+pub fn ignore_pointer(window: &slint::Window) -> bool {
+    use slint::winit_030::WinitWindowAccessor;
+    window
+        .with_winit_window(|window| window.set_cursor_hittest(false).is_ok())
+        .unwrap_or(false)
+}
+
 /// The system's scale, 1.0 at 96 dots per inch.
 pub fn system_scale() -> f32 {
     // SAFETY: no arguments; the call only reads.

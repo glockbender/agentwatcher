@@ -13,6 +13,7 @@
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
 mod agent_icons;
+mod card;
 mod click;
 mod login;
 mod rows;
@@ -38,7 +39,7 @@ use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours};
-use agent_watch_core::widget_card::LampShape;
+use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
 use agent_watch_core::widget_settings::ClosedSessionRetention;
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
@@ -52,7 +53,7 @@ use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{Cell as UiCell, MenuLine, Row, Tray, Widget};
+use ui::{Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -93,6 +94,9 @@ struct App {
     transcripts: transcripts::Transcripts,
     /// The agents' logos, read once per background and size.
     agent_icons: agent_icons::AgentIcons,
+    /// The card under a hovered row, and the row the pointer is on: -1 for none.
+    card: card::HoverCard,
+    hover: i32,
 }
 
 /// A click on the row at `index`, as the row stood when it was drawn.
@@ -209,6 +213,10 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     let widget = make_widget()?;
+    CREATING_WIDGET.with(|creating| creating.set(true));
+    let card_window = Card::new();
+    CREATING_WIDGET.with(|creating| creating.set(false));
+    let card_window = card_window?;
 
     // Read once: until the settings window comes, a change to the file takes a new start.
     let settings =
@@ -262,6 +270,8 @@ fn main() -> Result<(), slint::PlatformError> {
             painted: None,
             transcripts,
             agent_icons: agent_icons::AgentIcons::default(),
+            card: card::HoverCard::new(card_window),
+            hover: -1,
         });
     });
     refresh();
@@ -284,6 +294,8 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         let Some(widget) = moved.upgrade() else {
             return;
         };
+        // The row the card was placed against is moving.
+        hover_changed(-1);
         let window = widget.window();
         let scale = window.scale_factor();
         let at = window.position();
@@ -297,6 +309,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         ));
     });
     widget.on_row_clicked(click_row);
+    widget.on_hover_changed(hover_changed);
     widget.on_lamp_trip(rows::lamp_trip);
     place_top_right(&widget);
     Ok(widget)
@@ -382,7 +395,8 @@ fn refresh() {
         };
         let now = now();
         // A closed session's row goes after the retention the settings name, as on macOS; kept
-        // by hand, it stays until the dismiss button comes with the card.
+        // by hand, it stays: the widget has no dismiss button yet, though the card's line about
+        // one is the core's and already names it.
         if let ClosedSessionRetention::After(seconds) = app.settings.retention {
             for gone in app
                 .engine
@@ -452,6 +466,7 @@ fn refresh() {
                 .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
         }
         let shows = !app.hidden && (!views.is_empty() || app.revealed);
+        sync_card(app, now, shows);
         app.tray.set_widget_line(widget_line_title(shows).into());
         if !shows {
             let _ = app.widget.hide();
@@ -466,6 +481,106 @@ fn refresh() {
         steps
     });
     run_transcript_steps(steps);
+}
+
+/// The row under the pointer changed: its index, or -1 for none.
+fn hover_changed(index: i32) {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        app.hover = index;
+        let action = match hovered_session(app) {
+            Some(session_id) => app.card.pointer_entered(&session_id),
+            None => app.card.pointer_left_widget(),
+        };
+        act_on_card(app, action, now());
+    });
+}
+
+/// The session of the row under the pointer, as the rows stand now.
+fn hovered_session(app: &App) -> Option<String> {
+    app.ids.get(usize::try_from(app.hover).ok()?).cloned()
+}
+
+fn card_countdown_finished(session_id: &str) {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        let action = app.card.countdown_finished(session_id);
+        act_on_card(app, action, now());
+    });
+}
+
+/// The rows were drawn again. The pointer has not moved, but the row under it may now be another
+/// session's, and the card's own session may have left the list.
+fn sync_card(app: &mut App, now: Moment, shows: bool) {
+    if !shows {
+        let action = app.card.pointer_left_widget();
+        act_on_card(app, action, now);
+        app.card.hide();
+        return;
+    }
+    if let Some(session_id) = hovered_session(app)
+        && app.card.hovered() != Some(session_id.as_str())
+    {
+        let action = app.card.pointer_entered(&session_id);
+        act_on_card(app, action, now);
+    }
+    let ids = app.ids.clone();
+    let action = app.card.sessions_changed(ids.iter().map(String::as_str));
+    act_on_card(app, action, now);
+}
+
+/// Carries out what the core's `HoverCardState` decided, as Swift's `HUDPanelController` does:
+/// a card already open stays while the countdown for another row runs, and a rebuilt list only
+/// restates the card that is open.
+fn act_on_card(app: &mut App, action: HoverCardAction, now: Moment) {
+    match action {
+        HoverCardAction::None => {}
+        HoverCardAction::Arm { session_id } => {
+            let delay = app.settings.theme.timing.widget.hover_card_delay;
+            app.card
+                .arm(Duration::from_secs_f64(delay.max(0.0)), move || {
+                    card_countdown_finished(&session_id);
+                });
+        }
+        HoverCardAction::Present { session_id } => present_card(app, &session_id, now),
+        HoverCardAction::Reattach { session_id } => {
+            if app.card.shown() == Some(session_id.as_str()) {
+                present_card(app, &session_id, now);
+            }
+        }
+        HoverCardAction::Dismiss => app.card.hide(),
+    }
+}
+
+/// The card for `session_id` under its row, in the widget's colours. The line about where a click
+/// leads and the lines about memory and processor are not said yet.
+fn present_card(app: &mut App, session_id: &str, now: Moment) {
+    let Some(index) = app.ids.iter().position(|id| id == session_id) else {
+        return;
+    };
+    let Some(snapshot) = app.engine.snapshot(session_id) else {
+        return;
+    };
+    let text = hover_card_text(snapshot, now, &app.settings.layout, None, None);
+    let window = app.widget.window();
+    let scale = f64::from(window.scale_factor());
+    let at = window.position();
+    let row = card::ScreenRect {
+        left: f64::from(at.x) + 4.0 * scale,
+        top: f64::from(at.y) + (10.0 + 26.0 * f64::from(u32::try_from(index).unwrap_or(0))) * scale,
+        width: (f64::from(window.size().width) - 8.0 * scale).max(0.0),
+        height: 26.0 * scale,
+    };
+    let card = app.card.window();
+    card.set_surface(app.widget.get_surface());
+    card.set_ink(app.widget.get_text());
+    app.card.show(session_id, &text, index, row, scale);
 }
 
 /// Runs the transcript watcher's steps with the app borrowed only while they are taken, and

@@ -15,6 +15,7 @@ param(
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
     [string]$ThemePicture = (Join-Path $env:TEMP 'agent-watch-widget-light.png'),
     [string]$PartsPicture = (Join-Path $env:TEMP 'agent-watch-widget-parts.png'),
+    [string]$CardPicture = (Join-Path $env:TEMP 'agent-watch-card.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -58,11 +59,37 @@ public static class WidgetCheck {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   // The process's visible window at least `width` pixels wide: the widget, not the hidden
   // windows winit and the notification icon keep.
+  // The widest visible window of `pid` at least `width` wide: the widget, never its card, which
+  // is narrower and may lie above it.
   public static IntPtr Widest(uint pid, int width) {
-    IntPtr found = IntPtr.Zero;
+    IntPtr found = IntPtr.Zero; int widest = width - 1;
     EnumWindows((h, l) => {
       uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
-      if (p == pid && IsWindowVisible(h) && r.R - r.L >= width) { found = h; return false; }
+      if (p == pid && IsWindowVisible(h) && r.R - r.L > widest) { found = h; widest = r.R - r.L; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  // The app's own visible windows, by the titles its markup gives them, with their sizes: what
+  // a failed check about the widget's windows prints.
+  public static string Visible(uint pid) {
+    var list = new System.Collections.Generic.List<string>();
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
+      var s = new System.Text.StringBuilder(64); GetWindowText(h, s, 64);
+      if (p == pid && IsWindowVisible(h)) list.Add(s + " " + (r.R - r.L) + "x" + (r.B - r.T));
+      return true;
+    }, IntPtr.Zero);
+    return string.Join("; ", list);
+  }
+  // The app's own hover card when it is on screen: the window of `pid` its markup titles so.
+  public static IntPtr CardOf(uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var s = new System.Text.StringBuilder(64); GetWindowText(h, s, 64);
+      if (p == pid && IsWindowVisible(h) && s.ToString() == "Agent Watch card") { found = h; return false; }
       return true;
     }, IntPtr.Zero);
     return found;
@@ -324,6 +351,49 @@ try {
     if (Get-AppxPackage -Name Claude) {
         Test-That "Claude's app is installed, and the row draws its logo" ($logo -gt 12)
     }
+
+    # The card under a hovered row. The pointer leaves the widget first and rests on the first
+    # row; two hooks of that session arrive during the countdown, and each redraws the rows, which
+    # must not start the countdown again. The card takes neither the foreground nor the pointer.
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+    [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 800
+    $foregroundCard = [WidgetCheck]::GetForegroundWindow()
+    $rowTop = $r.T + [int](10 * $scale); $rowBottom = $r.T + [int](36 * $scale)
+    [WidgetCheck]::SetCursorPos($r.L + [int](200 * $scale), $r.T + [int](23 * $scale)) | Out-Null
+    # Hooks keep coming for longer than the countdown, and the card is looked for right after the
+    # last: had any of them started the countdown again, the card would not be up yet.
+    $hovered = [Diagnostics.Stopwatch]::StartNew(); $call = 3
+    while ($hovered.ElapsedMilliseconds -lt 1200) {
+        Send-Hook 'PreToolUse' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"PreToolUse`",`"tool_name`":`"Bash`",`"tool_use_id`":`"toolu_0$call`",`"tool_input`":{`"command`":`"cargo build`"}}"
+        $call++
+        Start-Sleep -Milliseconds 150
+    }
+    "hooks during the countdown: $($call - 3)"
+    $card = [WidgetCheck]::CardOf($process.Id)
+    Test-That 'a card opens under the hovered row while its session sends hooks' ($card -ne [IntPtr]::Zero)
+    if ($card -ne [IntPtr]::Zero) {
+        $cardRect = New-Object WidgetCheck+RECT
+        [WidgetCheck]::GetWindowRect($card, [ref]$cardRect) | Out-Null
+        Test-That "the card stands under its row: $($cardRect.T - $rowBottom) pixels below it" ($cardRect.T -ge $rowBottom -and $cardRect.T - $rowBottom -le [int](8 * $scale))
+        Test-That 'the card left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundCard)
+        $inside = [WidgetCheck]::At([int](($cardRect.L + $cardRect.R) / 2), [int](($cardRect.T + $cardRect.B) / 2))
+        Test-That 'the pointer goes through the card' ($inside -ne $card)
+        [WidgetCheck]::Shot($card, $CardPicture)
+        "picture of the card: $CardPicture"
+    }
+    [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 600
+    Test-That 'the card goes when the pointer leaves the widget' ([WidgetCheck]::CardOf($process.Id) -eq [IntPtr]::Zero)
+    # Back on the row, at another point: winit reports no move when the pointer comes back to the
+    # pixel it last moved to (Measured on Windows 10.0.22621), and a jump sends only one.
+    [WidgetCheck]::SetCursorPos($r.L + [int](150 * $scale), $r.T + [int](22 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 1500
+    Test-That 'the card opens again on the next hover' ([WidgetCheck]::CardOf($process.Id) -ne [IntPtr]::Zero)
+    [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 600
     Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))
 
     # Every other session ends; closed rows go after the default retention of 120 seconds, and
@@ -333,6 +403,7 @@ try {
     }
     "waiting 125 seconds for the closed rows to go"
     Start-Sleep -Seconds 125
+    "visible windows: $([WidgetCheck]::Visible($process.Id)); rows: $((Get-RowNames $process.Id) -join ' | ')"
     Test-That 'the widget hides once the closed rows are gone, the dead agent''s too' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
     $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"44444444-4444-4444-8444-444444444444`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Again`"}"
