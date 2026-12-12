@@ -79,7 +79,7 @@
     {
       "fileName" : "rollout-2026-10-07T20-59-15-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
       "link" : null,
-      "sessionLabel" : "id_bbfd03a8fed87cab",
+      "sessionLabel" : "id_313e545c8a5ccd6f",
       "stem" : "rollout-2026-10-07T20-59-15-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
     },
     {
@@ -147,6 +147,18 @@
       "link" : "codex://threads/019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b",
       "sessionLabel" : "id_3c4cb7cdc3eccebb",
       "stem" : "rollout-019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "fileName" : "rollout-019ａ2b3c-4d5e-7f60-8ａ9b-0c1d2e3f4ａ5b.jsonl",
+      "link" : "codex://threads/019%EF%BD%812b3c-4d5e-7f60-8%EF%BD%819b-0c1d2e3f4%EF%BD%815b",
+      "sessionLabel" : "id_592c99f062546e58",
+      "stem" : "rollout-019ａ2b3c-4d5e-7f60-8ａ9b-0c1d2e3f4ａ5b"
+    },
+    {
+      "fileName" : "rollout-؀019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
+      "link" : null,
+      "sessionLabel" : "id_3c4cb7cdc3eccebb",
+      "stem" : "rollout-؀019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
     }
   ]
 }

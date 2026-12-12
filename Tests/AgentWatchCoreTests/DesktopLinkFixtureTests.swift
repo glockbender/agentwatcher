@@ -7,7 +7,7 @@ import XCTest
 /// a Claude.app session identifier and for a Codex transcript, as text, or none. The Rust core's
 /// `desktop_session_link` checks itself against it (`native/core/tests/desktop_link_fixture.rs`).
 ///
-/// Identifiers here are invented. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
+/// The threads here are invented. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
 /// DesktopLinkFixtureTests` writes the file again.
 final class DesktopLinkFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -71,9 +71,10 @@ final class DesktopLinkFixtureTests: XCTestCase {
                 }
                 return Character(UnicodeScalar(0xFF10 + UInt32(digit))!)
             })
+        let fullwidthLetters = thread.replacingOccurrences(of: "a", with: "\u{FF41}")
         return [
             ("rollout-2026-10-07T20-59-15-\(thread).jsonl", thread),
-            ("rollout-2026-10-07T20-59-15-\(thread).jsonl", "01a11136-a671-7840-bade-ed65b91cb0a9"),
+            ("rollout-2026-10-07T20-59-15-\(thread).jsonl", "0a0b0c0d-0000-7000-8000-000000000001"),
             ("\(thread).jsonl", thread),
             ("notes.jsonl", thread),
             ("abc.jsonl", thread),
@@ -91,13 +92,20 @@ final class DesktopLinkFixtureTests: XCTestCase {
                 thread.replacingOccurrences(of: "-", with: "")
             ),
             ("rollout-\(thread)", thread),
+            ("rollout-\(fullwidthLetters).jsonl", fullwidthLetters),
+            ("rollout-\u{0600}\(thread).jsonl", thread),
         ]
     }
 
-    /// The one name the core answers otherwise: Swift's `Character.isHexDigit` takes fullwidth
-    /// digits, and the address then carries them percent-encoded; the core takes ASCII alone.
+    /// The names the core answers otherwise, none of which Codex writes. Swift's
+    /// `Character.isHexDigit` takes fullwidth digits and letters, and the address then carries
+    /// them percent-encoded; the core takes ASCII alone. Swift counts the last 36 characters,
+    /// the core the last 36 bytes, so a prepended character that joins the thread's first digit
+    /// into one character hides the thread from Swift alone.
     private static let knownDifferences: Set<String> = [
-        "rollout-０１９a２b３c-４d５e-７f６０-８a９b-０c１d２e３f４a５b.jsonl"
+        "rollout-０１９a２b３c-４d５e-７f６０-８a９b-０c１d２e３f４a５b.jsonl",
+        "rollout-019\u{FF41}2b3c-4d5e-7f60-8\u{FF41}9b-0c1d2e3f4\u{FF41}5b.jsonl",
+        "rollout-\u{0600}019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b.jsonl",
     ]
 
     /// The bridge answers each case itself — a link or an explicit none, never a refusal — and
