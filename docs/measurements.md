@@ -782,9 +782,9 @@
 | 10.0.22621 | Здесь конфликт с чужим приложением бывает: пока сочетание держит другой процесс, регистрация получает отказ `ERROR_HOTKEY_ALREADY_REGISTERED`, а после его выхода проходит. | [settings.md, «Сочетание клавиш»](settings.md#сочетание-клавиш) |
 | 10.0.22621 | Атрибутов слоёного окна winit не даёт, а без них Windows такое окно на экран не выводит, хотя снимок `PrintWindow` рисует его текст: у карточки были флаги 0. | [widget-windows.md, «Карточка»](widget-windows.md#карточка) |
 | 10.0.22621 | - какой у окна стиль — в том числе после того, как его биты снял сам сценарий: это проверяет ветку `WM_STYLECHANGING`, и без неё проверка падает; | [widget-windows.md, «Проверка»](widget-windows.md#проверка) |
-| 10.0.22621 | Прошли все проверки, 103 из 103. | [widget-windows.md, «Проверка»](widget-windows.md#проверка) |
+| 10.0.22621 | Прошли все проверки, 104 из 104. | [widget-windows.md, «Проверка»](widget-windows.md#проверка) |
 | 10.0.22621 | Третье нужно, потому что winit пересчитывает расширенный стиль при смене своих флагов и теряет чужие биты, а сам ставит `WS_EX_APPWINDOW`: окно виджета без подкласса имело стиль `0x40118`. | [widget-windows.md, «Фокус»](widget-windows.md#фокус) |
-| 10.0.22621 | Вращение стоит около 1% ядра. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
+| 10.0.22621 | Вращение стоит от 0 до 1% ядра. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Иконка, которую оболочка отдаёт для приложения пакета, лежит на плашке цвета акцента, и у Claude она проступает в углах скруглённого квадрата; иконка в программе Codex — тёмный узел, пропадающий на тёмном виджете. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Когда ничего не было во весь экран, монитор целиком закрывали три чужих окна: рабочий стол оболочки, спрятанный хозяин ввода текста и прозрачное окно-инструмент оверлея видеокарты; фильтр не пропустил ни одно. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Курсор отстаёт от света на одно движение: указатель, прыгнувший на край, ещё показывает курсор перемещения, а со следующего пикселя — курсор края. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
@@ -792,6 +792,7 @@
 | 10.0.22621 | Окно идёт за указателем по его месту на экране (`GetCursorPos`), а не по сумме шагов: сумма теряла шаг примерно в половине прогонов проверки. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Размер для расчёта — выбранный рукой, а без него ширина 380 и высота одной строки: до первого показа размера у окна нет, 0 на 0. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Размер окна маяка заперт: winit делает окна изменяемыми, и Windows держала маяк шириной 136 пикселей, 64 из них за экраном, а Slint рисовал только 44 — щелчок по середине рамки маяка не доходил, пока размер не запросили заново. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
+| 10.0.22621 | Стиль и размер маяк получает через 25–50 мс после первого показа, на повторе, о котором просит сам, а не на следующем тике. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Точка нажатия берётся от окна: пока нажатие дойдёт до обработки, указатель успевал уйти, и рамка от курсора недобирала три пикселя из тридцати. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Как клиенты доставляют совет. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
@@ -863,7 +864,8 @@
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
 | 10.0.22621 | Unlike macOS, Windows refuses a combination another process holds (measured on Windows 10.0.22621). | `native/windows-app/src/system/global_shortcut.rs` |
 | 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
-| 10.0.22621 | winit makes every window resizable, and Windows holds a resizable window to its least tracking width: the beacon came out 136 pixels wide, 64 of them off the screen, and stayed so once made fixed until its size was asked for again… | `native/windows-shell/src/beacon.rs` |
+| 10.0.22621 | Equal least and most sizes in the markup did not change that; it stayed so once made fixed until its size was asked for again (Measured on Windows 10.0.22621). | `native/windows-shell/src/beacon.rs` |
+| 10.0.22621 | Built without the flag, it took the foreground from a full-screen window at its first show (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
 | 10.0.22621 | Not the window's size: before its first show it has none, 0 by 0 (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
 | 10.0.22621 | The pointer is worked out from the window, as a drag's is: by the time the press is handled the pointer may have moved on, and a resize read from the cursor then fell three pixels short of a drag of thirty (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
 | 10.0.22621 | Worked out from the start each time rather than added up step by step, which lost steps: a drag of -80, +40 in eight jumps of the pointer moved it by -70, 35 in about half the runs (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |

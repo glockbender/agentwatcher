@@ -221,16 +221,7 @@ fn toggle_widget() {
 fn main() -> Result<(), slint::PlatformError> {
     slint::BackendSelector::new()
         .backend_name("winit".into())
-        .with_winit_window_attributes_hook(|attributes| {
-            if CREATING_WIDGET.with(Cell::get) {
-                use winit::platform::windows::WindowAttributesExtWindows;
-                // `with_active(false)` covers only the first show; `system::never_activate`
-                // covers every later one and every click.
-                attributes.with_active(false).with_skip_taskbar(true)
-            } else {
-                attributes
-            }
-        })
+        .with_winit_window_attributes_hook(window_attributes)
         .select()?;
 
     // The channel first, so a second copy leaves before it has made a window or an icon: it asks
@@ -424,8 +415,23 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
     Ok(tray)
 }
 
+/// How a window of this app is made: the widget's, the card's and a beacon's never activated and
+/// off the taskbar. Slint asks it when a component is built, not when its window is first shown.
+fn window_attributes(
+    attributes: winit::window::WindowAttributes,
+) -> winit::window::WindowAttributes {
+    use winit::platform::windows::WindowAttributesExtWindows;
+    if !CREATING_WIDGET.with(Cell::get) {
+        return attributes;
+    }
+    // `with_active(false)` covers only the first show; `system::never_activate` covers every
+    // later one and every click.
+    attributes.with_active(false).with_skip_taskbar(true)
+}
+
 /// A beacon's window, never activated: a click shows the widget, whose rows reach the waiting
-/// chats, until the window of waiting chats comes.
+/// chats, until the window of waiting chats comes. Built without the flag, it took the foreground
+/// from a full-screen window at its first show (Measured on Windows 10.0.22621).
 fn make_beacon() -> Option<Beacon> {
     CREATING_WIDGET.with(|creating| creating.set(true));
     let beacon = Beacon::new();
@@ -591,7 +597,8 @@ fn refresh() {
         // The beacon of the chats waiting for a reply, on the clock's tick too: a window going
         // full screen tells nothing, and the clock runs while anyone waits.
         let sessions: Vec<SessionSnapshot> = app.engine.snapshots().values().cloned().collect();
-        app.beacons.show(&sessions, &app.settings, make_beacon);
+        app.beacons
+            .show(&sessions, &app.settings, make_beacon, refresh);
         let shows = !app.hidden && (!views.is_empty() || app.revealed);
         sync_card(app, now, shows);
         app.tray.set_widget_line(widget_line_title(shows).into());
@@ -604,6 +611,10 @@ fn refresh() {
         }
         if !app.styled {
             app.styled = system::never_activate(app.widget.window());
+            // Not yet made: asked again shortly rather than at the next tick, a second later.
+            if !app.styled {
+                Timer::single_shot(Duration::from_millis(20), refresh);
+            }
         }
         steps
     });

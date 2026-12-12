@@ -32,12 +32,14 @@ pub struct Beacons {
 
 impl Beacons {
     /// Puts the beacon where the core says for `sessions`: on no screen, every screen, or the
-    /// screens an application covers, asked of Windows only then. `make` builds a new window.
+    /// screens an application covers, asked of Windows only then. `make` builds a new window and
+    /// `again` is asked once more shortly while a window is not restyled yet.
     pub fn show(
         &mut self,
         sessions: &[SessionSnapshot],
         settings: &Settings,
         make: impl Fn() -> Option<Beacon>,
+        again: fn(),
     ) {
         self.waiting.update(sessions);
         let count = self.waiting.rows().len();
@@ -85,6 +87,9 @@ impl Beacons {
             if !*styled {
                 *styled =
                     system::never_activate(window.window()) && fixed_size(window.window(), side);
+                if !*styled {
+                    slint::Timer::single_shot(std::time::Duration::from_millis(20), again);
+                }
             }
         }
     }
@@ -92,8 +97,9 @@ impl Beacons {
 
 /// Makes the window one whose size no hand changes, `side` pixels square. winit makes every
 /// window resizable, and Windows holds a resizable window to its least tracking width: the beacon
-/// came out 136 pixels wide, 64 of them off the screen, and stayed so once made fixed until its
-/// size was asked for again (Measured on Windows 10.0.22621).
+/// came out 136 pixels wide, 64 of them off the screen and the middle of its frame out of reach of
+/// a click. Equal least and most sizes in the markup did not change that; it stayed so once made
+/// fixed until its size was asked for again (Measured on Windows 10.0.22621).
 fn fixed_size(window: &slint::Window, side: u32) -> bool {
     use slint::winit_030::{WinitWindowAccessor, winit};
     window
