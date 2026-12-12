@@ -5,9 +5,9 @@ import XCTest
 /// finds a needle in a text, the match the waiting chats and the chat catalog filter by. The Rust
 /// core's `contains_ignoring_case` checks itself against it (`native/core/tests/search_fixture.rs`).
 ///
-/// Recorded on macOS 27.2 in the `en_US` locale; the answer follows the locale, so the file names
-/// the one it was recorded in. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter SearchFixtureTests`
-/// writes it again.
+/// Recorded on macOS 27.2 with English as the system language. The answer follows the language
+/// (Turkish folds `I` otherwise), so the file names it, and the test checks nothing under another.
+/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter SearchFixtureTests` writes it again.
 final class SearchFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -20,7 +20,7 @@ final class SearchFixtureTests: XCTestCase {
     }
 
     private struct Recording: Encodable {
-        let locale: String
+        let language: String
         let cases: [Case]
     }
 
@@ -45,11 +45,24 @@ final class SearchFixtureTests: XCTestCase {
         ("K", "k"), ("Å", "å"), ("Ω", "ω"), ("Ꮳ", "ꮳ"),
         ("👍🏽", "👍"), ("👍🏽", "👍🏽"), ("x👍🏽", "x"), ("🇩🇪", "🇩"), ("👨‍👩‍👧", "👩"), ("a\r\nb", "\n"), ("a\r\nb", "\r\n"),
         ("tab\there", "\t"), ("ＡＢＣ", "abc"), ("ａｂｃ", "ＡＢＣ"), ("Ⅻ", "ⅻ"), ("①", "1"),
+        ("한국", "하"), ("한", "ᄒ"), ("하", "한"), ("한국", "한"), ("café", "\u{301}"), ("ﬁle", "le"),
+        ("ſ", "s"), ("S", "ſ"), ("µs", "μ"), ("µ", "Μ"), ("ϐ", "β"), ("ϑ", "θ"), ("ϕ", "φ"), ("ϖ", "π"),
+        ("ϰ", "κ"), ("ϱ", "ρ"), ("ϵ", "ε"), ("ẛ", "ṡ"), ("ᲃ", "с"), ("ᾳ", "αι"), ("ᾳ", "α"), ("ﬅ", "st"),
+        ("ſt", "st"), ("ﬅ", "ſt"),
+        ("x🏽", "x"), ("⚠️", "⚠"), ("1️⃣", "1"), ("e\u{301}\u{302}", "\u{301}"), ("e\u{301}\u{302}", "\u{302}"),
+        ("\u{1C80}", "в"), ("\u{1C81}", "д"), ("\u{1C82}", "о"), ("\u{1C83}", "с"), ("\u{1C84}", "т"),
+        ("\u{1C86}", "ъ"), ("\u{1C87}", "ѣ"), ("\u{1C88}", "ꙋ"), ("\u{345}", "ι"), ("ι", "\u{345}"), ("ᾼ", "αι"),
+        ("ᾳ", "ᾼ"), ("ǰ", "J\u{30C}"), ("ﬆ", "ſt"), ("ı", "ı"), ("I", "i"), ("2️⃣", "2"), ("#️⃣", "#"), ("©️", "©"),
+        ("a\u{302}\u{323}", "a\u{323}\u{302}"), ("ậ", "a\u{302}\u{323}"),
     ]
+
+    /// The system language, which decides how the search folds (Turkish folds `I` otherwise); the
+    /// region, and a region override such as `@rg=`, do not.
+    private static var language: String { Locale.current.language.languageCode?.identifier ?? "?" }
 
     func testTheMatchIsWhatWasRecorded() throws {
         let recording = Recording(
-            locale: Locale.current.identifier,
+            language: Self.language,
             cases: Self.pairs.map { Case(text: $0, needle: $1, contains: $0.localizedCaseInsensitiveContains($1)) })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -61,8 +74,8 @@ final class SearchFixtureTests: XCTestCase {
             return
         }
         let recorded = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.fixture)) as? [String: Any]
-        guard (recorded?["locale"] as? String) == Locale.current.identifier else {
-            throw XCTSkip("recorded in \(recorded?["locale"] ?? "?"), running in \(Locale.current.identifier)")
+        guard (recorded?["language"] as? String) == Self.language else {
+            throw XCTSkip("recorded in \(recorded?["language"] ?? "?"), running in \(Self.language)")
         }
         XCTAssertEqual(
             String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self))

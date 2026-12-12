@@ -48,64 +48,129 @@ pub(crate) fn trimmed(text: &str) -> &str {
 }
 
 /// Whether `needle` appears in `haystack` with case ignored, as Swift's
-/// `localizedCaseInsensitiveContains` finds it. Measured on macOS 27.2 in the `en_US` locale
-/// (`Fixtures/Search/contains.json`):
+/// `localizedCaseInsensitiveContains` finds it with English as the system language. Measured on
+/// macOS 27.2 (`Fixtures/Search/contains.json`):
 ///
-/// - case folds fully: `ß` finds `ss`, `ﬁ` finds `fi`, final `ς` is `σ`, but the dotless `ı` is
-///   not `i`;
-/// - a composed letter and its decomposed spelling are one (`й`, `ё`, `é`);
-/// - a match starts and ends between the text's own characters, never inside what one of them
-///   folds to (`stras` is not in `Straße`, nor `ile` in `ﬁle`);
-/// - a match never ends just before a combining mark or a skin tone (`e` is not in a decomposed
-///   `é`, nor `i` in `İ`, nor `👍` in `👍🏽`), though it may end inside a flag, a family joined by
-///   zero-width joiners or a CRLF pair;
+/// - case folds through the capital: `ß` and `ẞ` find `ss`, `ﬁ` finds `fi`, `ſ` finds `s`, `µ`
+///   finds `μ`, final `ς` is `σ`; the dotless `ı`, the narrow Cyrillic letters `ᲀ`–`ᲈ` and the
+///   iota subscript keep their own form;
+/// - canonically equal spellings are one: a composed letter and its decomposed spelling (`й`,
+///   `ё`, `é`), and accents written in either order;
+/// - a match starts and ends where a character of the text as written does, never inside what
+///   one folds or decomposes to (`stras` is not in `Straße`, `하` not in `한`, an accent alone not
+///   in a composed `é`);
+/// - a match never ends just before a combining mark, a variation selector or a skin tone (`e`
+///   is not in a decomposed `é`, nor `i` in `İ`, nor `⚠` in `⚠️`, nor `👍` in `👍🏽`), though it
+///   may end inside a flag, a family joined by zero-width joiners or a CRLF pair;
 /// - an empty needle is in nothing.
 ///
-/// So both are decomposed (NFD) and folded a character at a time. One case stays apart: Swift
-/// finds `1` in `①` (`docs/rust-core-decisions.md`).
+/// Swift answers otherwise in a few odd cases the fixture lists: it finds `1` in `①` and in the
+/// keycap `1️⃣` (though not `#` in `#️⃣`), and folds a lone iota subscript to `ι`.
 pub fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
-    let needle: String = needle.nfd().map(folded).collect();
     if needle.is_empty() {
         return false;
     }
-    let characters: Vec<char> = haystack.nfd().collect();
-    let mut text = String::with_capacity(haystack.len());
-    let mut starts = Vec::with_capacity(characters.len());
-    let mut ends = Vec::with_capacity(characters.len());
-    for (index, &character) in characters.iter().enumerate() {
-        starts.push(text.len());
-        text.push_str(&folded(character));
-        if !characters.get(index + 1).is_some_and(|&next| extends(next)) {
-            ends.push(text.len());
-        }
+    if haystack.is_ascii() && needle.is_ascii() {
+        return haystack
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()));
     }
+    let mut folded_needle = String::with_capacity(needle.len());
+    for character in needle.nfd() {
+        fold_into(&mut folded_needle, character);
+    }
+    if folded_needle.is_empty() {
+        return false;
+    }
+    let (text, starts, ends) = folded_with_boundaries(haystack);
     starts.iter().any(|&start| {
         text.get(start..)
-            .is_some_and(|rest| rest.starts_with(&needle))
-            && ends.binary_search(&(start + needle.len())).is_ok()
+            .is_some_and(|rest| rest.starts_with(&folded_needle))
+            && ends.binary_search(&(start + folded_needle.len())).is_ok()
     })
 }
 
-/// A character folded as Foundation folds case: lowercased, and spelled out in full where its
-/// capital is more than one letter (`ß`, `ẞ`, the ligatures), with final sigma as any other. A
-/// letter whose capital is one letter keeps its own lowercase, so `ı` is not made `i`.
-fn folded(character: char) -> String {
-    let mut out = String::new();
-    for lower in character.to_lowercase() {
-        let capital: String = lower.to_uppercase().collect();
-        if capital.chars().count() > 1 {
-            out.extend(capital.to_lowercase().nfd());
-        } else if lower == 'ς' {
-            out.push('σ');
-        } else {
-            out.push(lower);
+/// The text decomposed and folded, with the offsets in it where a match may start and where it
+/// may end.
+///
+/// The text goes a canonical segment at a time — a character that combines with nothing before
+/// it, and the combining marks after it. Each character of a segment is decomposed on its own,
+/// so a match can start or end between the characters as written; a segment whose marks
+/// decomposition puts in another order is one unit, so accents written in either order compare
+/// alike.
+fn folded_with_boundaries(haystack: &str) -> (String, Vec<usize>, Vec<usize>) {
+    use unicode_normalization::char::{canonical_combining_class, decompose_canonical};
+
+    let mut segments: Vec<Vec<char>> = Vec::new();
+    for character in haystack.chars() {
+        match segments.last_mut() {
+            Some(segment) if canonical_combining_class(character) != 0 => segment.push(character),
+            _ => segments.push(vec![character]),
         }
     }
-    out
+    let mut text = String::with_capacity(haystack.len());
+    let mut starts = Vec::with_capacity(haystack.len());
+    let mut ends = Vec::with_capacity(haystack.len());
+    for (position, segment) in segments.iter().enumerate() {
+        let mut pieces = Vec::with_capacity(segment.len());
+        for &character in segment {
+            let mut piece = Vec::new();
+            decompose_canonical(character, |part| piece.push(part));
+            pieces.push(piece);
+        }
+        let in_order = segment.len() == 1 || {
+            let decomposed: Vec<char> = segment.iter().collect::<String>().nfd().collect();
+            let same = decomposed.iter().eq(pieces.iter().flatten());
+            if !same {
+                pieces = vec![decomposed];
+            }
+            same
+        };
+        let after_segment = segments.get(position + 1).and_then(|next| next.first());
+        let count = pieces.len();
+        for (index, unit) in pieces.into_iter().enumerate() {
+            starts.push(text.len());
+            for character in unit {
+                fold_into(&mut text, character);
+            }
+            let next = if in_order && index + 1 < count {
+                segment.get(index + 1)
+            } else {
+                after_segment
+            };
+            if !next.is_some_and(|&character| extends(character)) {
+                ends.push(text.len());
+            }
+        }
+    }
+    (text, starts, ends)
+}
+
+/// A decomposed character with its case folded as Foundation folds it: lowercased, then
+/// capitalized and lowercased again, which spells `ß`, `ẞ` and the ligatures out (`ss`, `fi`)
+/// and brings `ſ`, `µ`, final `ς` and the Greek letter variants to their plain letter. Measured
+/// on macOS 27.2: the dotless `ı`, the narrow Cyrillic letters U+1C80–U+1C88 and the iota
+/// subscript are left as they are.
+fn fold_into(out: &mut String, character: char) {
+    use unicode_normalization::char::decompose_canonical;
+
+    if character == 'ı' || character == '\u{345}' || ('\u{1C80}'..='\u{1C88}').contains(&character)
+    {
+        out.push(character);
+        return;
+    }
+    for lower in character.to_lowercase() {
+        for capital in lower.to_uppercase() {
+            for folded in capital.to_lowercase() {
+                decompose_canonical(folded, |part| out.push(part));
+            }
+        }
+    }
 }
 
 /// A character that belongs to the one before it, so that a match cannot end in front of it: a
-/// combining mark, or a skin tone after an emoji.
+/// combining mark (a variation selector among them), or a skin tone.
 fn extends(character: char) -> bool {
     unicode_normalization::char::is_combining_mark(character)
         || ('\u{1F3FB}'..='\u{1F3FF}').contains(&character)

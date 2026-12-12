@@ -457,7 +457,7 @@
 | 27.2 | **Сам Agent Watch** 0.4.0: 83 МБ footprint, 1,4 % ядра за 10 секунд и 112 с процессорного времени за 89 минут работы, то есть около 2 % ядра в среднем. | [resource-usage.md, «Что видно на машине»](proposals/resource-usage.md#что-видно-на-машине) |
 | 27.2 | В остальном чтение совпадает: `replacingOccurrences` заменяет возврат каретки и внутри такой пары, `"a\r\nb"` даёт `a`, два пробела и `b`, как и здесь, а `String(decoding:)` на одиннадцати видах неверных байтов — среди них обрыв, лишний… | [rust-core-decisions.md, «Журнал событий»](rust-core-decisions.md#журнал-событий) |
 | 27.2 | С тем, что пишет Swift, сверено по `Fixtures/SupervisorLog/notes.json`: 143 строки — подписи у одиннадцати идентификаторов, в том числе пустого, без двоеточия, с чужим и заглавным агентом и со вторым двоеточием; все виды строки без строки… | [rust-core-decisions.md, «Журнал супервизора»](rust-core-decisions.md#журнал-супервизора) |
-| 27.2 | Поиск сравнивает так, как `localizedCaseInsensitiveContains` в языке системы `en_US`. | [rust-core-decisions.md, «Каталог чатов»](rust-core-decisions.md#каталог-чатов) |
+| 27.2 | Поиск сравнивает так, как `localizedCaseInsensitiveContains`, когда язык системы английский; от региона ответ не зависит. | [rust-core-decisions.md, «Каталог чатов»](rust-core-decisions.md#каталог-чатов) |
 | 27.2 | С тем, что Swift пишет сам, журнал сверен по `Fixtures/EventLog/`: их записал `EventLogFixtureTests` на настоящем файле, а `event_log_fixture` в ядре проигрывает те же шаги на `Disk`. | [rust-core-decisions.md, «Чем проверено»](rust-core-decisions.md#чем-проверено) |
 | 27.2 | - Имя копии — момент, округлённый до миллисекунды (половина — вверх), и секунда, в которую он попадает: так пишет `ISO8601DateFormatter`, и `…29,9995` у него уже `…30` — тринадцать моментов по обе стороны границ. | [rust-core-files.md, «Установка в агентов»](rust-core-files.md#установка-в-агентов) |
 | 27.2 | `.sortedKeys` ставит их по кодовым единицам: заглавные перед строчными, `item10` перед `item2`, `é` после всех ASCII — так же, как здесь. | [rust-core-files.md, «Установка в агентов»](rust-core-files.md#установка-в-агентов) |
@@ -530,8 +530,9 @@
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/json.rs` |
 | 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/json.rs` |
 | 27.2 | (measured on macOS 27.2 for the request, see `json`); ! | `native/core/src/memory_files.rs` |
-| 27.2 | Measured on macOS 27.2 in the `en_US` locale (`Fixtures/Search/contains.json`): | `native/core/src/text.rs` |
+| 27.2 | Measured on macOS 27.2 (`Fixtures/Search/contains.json`): | `native/core/src/text.rs` |
 | 27.2 | Measured on macOS 27.2 over every code point; the byte order mark, U+FEFF, is not in it. | `native/core/src/text.rs` |
+| 27.2 | Measured on macOS 27.2: the dotless `ı`, the narrow Cyrillic letters U+1C80–U+1C88 and the iota subscript are left as they are. | `native/core/src/text.rs` |
 | 27.2 | Swift reads the digits with `Int(_:radix:)`, which takes a sign as well: it draws `#-FFFFF` as `#F00001`, the bits of a negative number (measured on macOS 27.2). | `native/core/src/theme.rs` |
 | 27.2 | A fraction of eleven digits or more is cut here like any other, and comes out of that formatter as another number altogether, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Nor is a moment outside what a `Moment` holds — the years 1678 to 2261 whole — where the Swift app still has a date, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
