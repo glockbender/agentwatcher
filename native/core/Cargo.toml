@@ -12,6 +12,8 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 sha2 = "0.10.9"
 # What a person sees as one character, counted as the Swift app's `String` counts it.
 unicode-segmentation = "1.13.3"
+# Composed and decomposed spellings of one letter matched as one, as Foundation's search does.
+unicode-normalization = "0.1.25"
 
 [lints.rust]
 unsafe_code = "forbid"

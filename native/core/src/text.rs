@@ -5,6 +5,7 @@
 //! transcript, which is a file on disk. One rule for every way in: hostile or malformed text
 //! reaches the widget neither as layout nor as an unbounded string.
 
+use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::wire::SessionDescription;
@@ -46,18 +47,68 @@ pub(crate) fn trimmed(text: &str) -> &str {
     text.trim_matches(is_space_or_line_break)
 }
 
-/// Whether `needle` appears in `haystack` with case ignored: both lowercased by `str::to_lowercase`,
-/// which looks at the neighbours of `Σ` — `ΟΔΟΣ` is `οδος`, a lone `Σ` is `σ` — so `Σ` is not
-/// found in `ΟΔΟΣ`.
+/// Whether `needle` appears in `haystack` with case ignored, as Swift's
+/// `localizedCaseInsensitiveContains` finds it. Measured on macOS 27.2 in the `en_US` locale
+/// (`Fixtures/Search/contains.json`):
 ///
-/// Swift's `localizedCaseInsensitiveContains` goes further. Measured on macOS 27.2 in the
-/// `en_US` locale: it folds case fully (`ß` finds `ss`, `ﬁ` finds `fi`), treats a composed letter
-/// and its decomposed spelling as one, never matches part of a folded expansion (`stras` is not
-/// in `Straße`) and never ends a match inside a letter (`e` is not in a decomposed `é`, nor `i` in
-/// `İ`). For plain text the two agree; matching it all needs Unicode normalization, a new
-/// dependency (`docs/rust-core-decisions.md`).
-pub(crate) fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
-    haystack.to_lowercase().contains(&needle.to_lowercase())
+/// - case folds fully: `ß` finds `ss`, `ﬁ` finds `fi`, final `ς` is `σ`, but the dotless `ı` is
+///   not `i`;
+/// - a composed letter and its decomposed spelling are one (`й`, `ё`, `é`);
+/// - a match starts and ends between the text's own characters, never inside what one of them
+///   folds to (`stras` is not in `Straße`, nor `ile` in `ﬁle`);
+/// - a match never ends just before a combining mark or a skin tone (`e` is not in a decomposed
+///   `é`, nor `i` in `İ`, nor `👍` in `👍🏽`), though it may end inside a flag, a family joined by
+///   zero-width joiners or a CRLF pair;
+/// - an empty needle is in nothing.
+///
+/// So both are decomposed (NFD) and folded a character at a time. One case stays apart: Swift
+/// finds `1` in `①` (`docs/rust-core-decisions.md`).
+pub fn contains_ignoring_case(haystack: &str, needle: &str) -> bool {
+    let needle: String = needle.nfd().map(folded).collect();
+    if needle.is_empty() {
+        return false;
+    }
+    let characters: Vec<char> = haystack.nfd().collect();
+    let mut text = String::with_capacity(haystack.len());
+    let mut starts = Vec::with_capacity(characters.len());
+    let mut ends = Vec::with_capacity(characters.len());
+    for (index, &character) in characters.iter().enumerate() {
+        starts.push(text.len());
+        text.push_str(&folded(character));
+        if !characters.get(index + 1).is_some_and(|&next| extends(next)) {
+            ends.push(text.len());
+        }
+    }
+    starts.iter().any(|&start| {
+        text.get(start..)
+            .is_some_and(|rest| rest.starts_with(&needle))
+            && ends.binary_search(&(start + needle.len())).is_ok()
+    })
+}
+
+/// A character folded as Foundation folds case: lowercased, and spelled out in full where its
+/// capital is more than one letter (`ß`, `ẞ`, the ligatures), with final sigma as any other. A
+/// letter whose capital is one letter keeps its own lowercase, so `ı` is not made `i`.
+fn folded(character: char) -> String {
+    let mut out = String::new();
+    for lower in character.to_lowercase() {
+        let capital: String = lower.to_uppercase().collect();
+        if capital.chars().count() > 1 {
+            out.extend(capital.to_lowercase().nfd());
+        } else if lower == 'ς' {
+            out.push('σ');
+        } else {
+            out.push(lower);
+        }
+    }
+    out
+}
+
+/// A character that belongs to the one before it, so that a match cannot end in front of it: a
+/// combining mark, or a skin tone after an emoji.
+fn extends(character: char) -> bool {
+    unicode_normalization::char::is_combining_mark(character)
+        || ('\u{1F3FB}'..='\u{1F3FF}').contains(&character)
 }
 
 /// U+202A–202E and U+2066–2069: the embeddings, overrides and isolates.
