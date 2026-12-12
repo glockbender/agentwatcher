@@ -1,0 +1,245 @@
+[
+  {
+    "fileOf" : {
+      "-.json" : "Dash",
+      "0.json" : "Zero",
+      "_.json" : "Underscore",
+      "a.json" : "A",
+      "a10.json" : "A10",
+      "a2.json" : "A2",
+      "b.json" : "B"
+    },
+    "files" : [
+      {
+        "file" : "b.json",
+        "text" : "{\"name\":\"B\"}"
+      },
+      {
+        "file" : "a.json",
+        "text" : "{\"name\":\"A\"}"
+      },
+      {
+        "file" : "a2.json",
+        "text" : "{\"name\":\"A2\"}"
+      },
+      {
+        "file" : "a10.json",
+        "text" : "{\"name\":\"A10\"}"
+      },
+      {
+        "file" : "notes.txt",
+        "text" : "{\"name\":\"Notes\"}"
+      },
+      {
+        "file" : ".json",
+        "text" : "{\"name\":\"Bare\"}"
+      },
+      {
+        "file" : "x.JSON",
+        "text" : "{\"name\":\"Upper extension\"}"
+      },
+      {
+        "file" : "y.json.bak",
+        "text" : "{\"name\":\"Backup\"}"
+      },
+      {
+        "file" : "_.json",
+        "text" : "{\"name\":\"Underscore\"}"
+      },
+      {
+        "file" : "-.json",
+        "text" : "{\"name\":\"Dash\"}"
+      },
+      {
+        "file" : "0.json",
+        "text" : "{\"name\":\"Zero\"}"
+      }
+    ],
+    "name" : "file-order",
+    "problems" : [
+
+    ],
+    "themes" : [
+      "Default",
+      "Dash",
+      "Zero",
+      "Underscore",
+      "A",
+      "A10",
+      "A2",
+      "B"
+    ]
+  },
+  {
+    "fileOf" : {
+      "01.json" : "Default (file)",
+      "02.json" : "Untitled Theme",
+      "03.json" : "Spaced",
+      "04.json" : "Newline",
+      "05.json" : "No-break",
+      "06.json" : "Line separator",
+      "07.json" : "Ideographic",
+      "08.json" : "Zero width",
+      "09.json" : "﻿Byte order mark",
+      "10.json" : "Next line",
+      "11.json" : "Dup",
+      "12.json" : "Dup 2",
+      "13.json" : "Dup 3",
+      "14.json" : "Dup 2 2",
+      "15.json" : "Untitled Theme 2",
+      "16.json" : "Untitled Theme 3",
+      "17.json" : "Default (file) 2",
+      "18.json" : "été",
+      "19.json" : "été 2",
+      "20.json" : "Untitled Theme 4"
+    },
+    "files" : [
+      {
+        "file" : "01.json",
+        "text" : "{\"name\":\"Default\"}"
+      },
+      {
+        "file" : "02.json",
+        "text" : "{\"name\":\"\"}"
+      },
+      {
+        "file" : "03.json",
+        "text" : "{\"name\":\"  Spaced  \"}"
+      },
+      {
+        "file" : "04.json",
+        "text" : "{\"name\":\"\\nNewline\\n\"}"
+      },
+      {
+        "file" : "05.json",
+        "text" : "{\"name\":\" No-break \"}"
+      },
+      {
+        "file" : "06.json",
+        "text" : "{\"name\":\" Line separator \"}"
+      },
+      {
+        "file" : "07.json",
+        "text" : "{\"name\":\"　Ideographic\"}"
+      },
+      {
+        "file" : "08.json",
+        "text" : "{\"name\":\"​Zero width\"}"
+      },
+      {
+        "file" : "09.json",
+        "text" : "{\"name\":\"﻿Byte order mark\"}"
+      },
+      {
+        "file" : "10.json",
+        "text" : "{\"name\":\"Next line\"}"
+      },
+      {
+        "file" : "11.json",
+        "text" : "{\"name\":\"Dup\"}"
+      },
+      {
+        "file" : "12.json",
+        "text" : "{\"name\":\"Dup\"}"
+      },
+      {
+        "file" : "13.json",
+        "text" : "{\"name\":\"Dup\"}"
+      },
+      {
+        "file" : "14.json",
+        "text" : "{\"name\":\"Dup 2\"}"
+      },
+      {
+        "file" : "15.json",
+        "text" : "{}"
+      },
+      {
+        "file" : "16.json",
+        "text" : "{\"name\":\"Untitled Theme\"}"
+      },
+      {
+        "file" : "17.json",
+        "text" : "{\"name\":\"Default (file)\"}"
+      },
+      {
+        "file" : "18.json",
+        "text" : "{\"name\":\"été\"}"
+      },
+      {
+        "file" : "19.json",
+        "text" : "{\"name\":\"été\"}"
+      },
+      {
+        "file" : "20.json",
+        "text" : "{\"name\":\" \\t\"}"
+      }
+    ],
+    "name" : "names",
+    "problems" : [
+
+    ],
+    "themes" : [
+      "Default",
+      "Default (file)",
+      "Untitled Theme",
+      "Spaced",
+      "Newline",
+      "No-break",
+      "Line separator",
+      "Ideographic",
+      "Zero width",
+      "﻿Byte order mark",
+      "Next line",
+      "Dup",
+      "Dup 2",
+      "Dup 3",
+      "Dup 2 2",
+      "Untitled Theme 2",
+      "Untitled Theme 3",
+      "Default (file) 2",
+      "été",
+      "été 2",
+      "Untitled Theme 4"
+    ]
+  },
+  {
+    "fileOf" : {
+      "a.json" : "Good",
+      "e.json" : "Also good"
+    },
+    "files" : [
+      {
+        "file" : "a.json",
+        "text" : "{\"name\":\"Good\"}"
+      },
+      {
+        "file" : "b.json",
+        "text" : "{"
+      },
+      {
+        "file" : "c.json",
+        "text" : "{\"dark\": null}"
+      },
+      {
+        "file" : "d.json",
+        "text" : "{\"light\": {\"opacity\": \"high\"}}"
+      },
+      {
+        "file" : "e.json",
+        "text" : "{\"name\":\"Also good\"}"
+      }
+    ],
+    "name" : "problems",
+    "problems" : [
+      "b.json",
+      "c.json",
+      "d.json"
+    ],
+    "themes" : [
+      "Default",
+      "Good",
+      "Also good"
+    ]
+  }
+]

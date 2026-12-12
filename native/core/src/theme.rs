@@ -25,9 +25,9 @@ use crate::spelling::spelled;
 /// `#RRGGBB` or `#RRGGBBAA`, the `#` optional, digits of either case. Anything else is not a
 /// colour, and the rule that reads it falls back to another.
 ///
-/// Swift reads the digits with `Int(_:radix:)`, which takes a sign as well, so by its code
-/// `#-FFFFF` is six digits and a colour. Until a probe on a Mac says what it reads that as,
-/// only hexadecimal digits are a colour here.
+/// Swift reads the digits with `Int(_:radix:)`, which takes a sign as well: it draws `#-FFFFF`
+/// as `#F00001`, the bits of a negative number (measured on macOS 27.2). Only hexadecimal digits
+/// are a colour here; nobody means that colour.
 pub fn srgb_bytes(spelling: &str) -> Option<[u8; 4]> {
     let digits = spelling.strip_prefix('#').unwrap_or(spelling);
     if !matches!(digits.len(), 6 | 8) || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -955,7 +955,7 @@ fn text(value: &JsonValue, at: String) -> Read<String> {
 /// A theme from a file's bytes.
 ///
 /// A key written twice keeps its first value, as every JSON Swift decodes does. Nothing is
-/// written back: how Swift orders the keys of the file it writes waits for a probe.
+/// written back yet: what Swift writes is in `Fixtures/Themes/written-*.json`.
 ///
 /// # Errors
 ///
