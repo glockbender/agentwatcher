@@ -101,7 +101,7 @@ private struct HostForm: Codable {
     var host: SharedAgentHost { SharedAgentHost(processID: processID, source: source) }
 }
 
-private struct UsageForm: Codable {
+struct UsageForm: Codable {
     let footprint: UInt64
     let resident: UInt64
     let cpuTime: TimeInterval
@@ -207,7 +207,7 @@ private struct ReportForm: Decodable {
     }
 }
 
-private struct SessionForm: Decodable {
+struct SessionForm: Decodable {
     let sessionID: String
     let parts: [Share<PartForm>]
     let total: UsageForm
@@ -258,12 +258,12 @@ private func merged<Part: Hashable>(_ parts: [(Part, ResourceUsage)]) -> [Part: 
         })
 }
 
-private struct Share<Part: Decodable>: Decodable {
+struct Share<Part: Decodable>: Decodable {
     let part: Part
     let usage: UsageForm
 }
 
-private struct PartForm: Decodable {
+struct PartForm: Decodable {
     let kind: String
     let name: String?
 

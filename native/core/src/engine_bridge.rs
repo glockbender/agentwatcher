@@ -23,6 +23,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::card_bridge;
 use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
 };
@@ -431,6 +432,21 @@ enum Query {
         old: Vec<row_bridge::ListedRow>,
         new: Vec<row_bridge::ListedRow>,
     },
+    /// What the hover card over one session's row says.
+    #[serde(rename = "hoverCard")]
+    HoverCard(Box<card_bridge::CardQuestion>),
+    /// What the hover card says of memory and processor, from what the app holds of them.
+    #[serde(rename = "cardResources")]
+    CardResources(Box<card_bridge::Reading>),
+    /// The line under the divider for each account's limits, its clocks left for the app to
+    /// write in the person's own way.
+    #[serde(rename = "usageLines")]
+    UsageLines {
+        limits: Vec<Value>,
+        /// Seconds since 2001: the menu's short form for that moment, or the widget's full one.
+        #[serde(rename = "compactAt", default)]
+        compact_at: Option<f64>,
+    },
     /// Whether each session's row can be dismissed at one moment, and from when.
     #[serde(rename = "dismissals")]
     Dismissals {
@@ -484,6 +500,11 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         } => row_bridge::rows(sessions, &template, moment(now)?, watches_resources)?,
         Query::RowListUpdate { old, new } => row_bridge::list_update(&old, &new),
         Query::Dismissals { sessions, now } => row_bridge::dismissals(sessions, moment(now)?),
+        Query::HoverCard(question) => card_bridge::hover_card(*question)?,
+        Query::CardResources(reading) => card_bridge::card_resources_of(*reading)?,
+        Query::UsageLines { limits, compact_at } => {
+            card_bridge::usage_lines(limits, optional(compact_at, moment).ok()?)
+        }
         Query::SessionTexts { session } => row_bridge::session_texts(*session)?,
         Query::CounterTexts { counts } => row_bridge::counter_texts(&counts)?,
         Query::ElapsedTexts { seconds } => row_bridge::elapsed_texts(&seconds),
@@ -689,7 +710,7 @@ struct Window {
 
 /// `AgentUsageLimits`.
 #[derive(Serialize, Deserialize)]
-struct Limits {
+pub(crate) struct Limits {
     source: AgentSource,
     #[serde(rename = "fiveHour", default, skip_serializing_if = "Option::is_none")]
     five_hour: Option<Window>,
@@ -725,7 +746,7 @@ impl Limits {
         })
     }
 
-    fn limits(self) -> Option<AgentUsageLimits> {
+    pub(crate) fn limits(self) -> Option<AgentUsageLimits> {
         Some(AgentUsageLimits {
             source: self.source,
             five_hour: optional(self.five_hour, Window::window).ok()?,

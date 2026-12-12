@@ -527,22 +527,41 @@ impl WidgetResources {
     /// What the session's hover card says, or `None` for nothing: watching or the card's switch
     /// is off, or the session has no process to measure.
     pub fn card(&self, snapshot: &SessionSnapshot) -> Option<CardResources> {
-        if !(self.is_watching && self.shows_in_card && can_measure_resources(snapshot)) {
-            return None;
-        }
-        let Some(report) = &self.report else {
-            return Some(CardResources::NotRead);
-        };
-        let session = match report.sessions.get(snapshot.id()) {
-            Some(session) => session.clone(),
-            None if is_app_thread(snapshot) => SessionResources::new(snapshot.id()),
-            None => return Some(CardResources::NotRead),
-        };
-        Some(CardResources::Measured {
-            session,
-            source: snapshot.source(),
-        })
+        card_resources(
+            snapshot,
+            self.is_watching,
+            self.shows_in_card,
+            self.report
+                .as_ref()
+                .map(|report| report.sessions.get(snapshot.id())),
+        )
     }
+}
+
+/// `WidgetResources::card` for a shell that holds the reading itself: `reading` is `None` when
+/// no reading has been taken since watching began, and `Some(None)` when the latest one does not
+/// hold the session.
+pub fn card_resources(
+    snapshot: &SessionSnapshot,
+    is_watching: bool,
+    shows_in_card: bool,
+    reading: Option<Option<&SessionResources>>,
+) -> Option<CardResources> {
+    if !(is_watching && shows_in_card && can_measure_resources(snapshot)) {
+        return None;
+    }
+    let Some(held) = reading else {
+        return Some(CardResources::NotRead);
+    };
+    let session = match held {
+        Some(session) => session.clone(),
+        None if is_app_thread(snapshot) => SessionResources::new(snapshot.id()),
+        None => return Some(CardResources::NotRead),
+    };
+    Some(CardResources::Measured {
+        session,
+        source: snapshot.source(),
+    })
 }
 
 /// What the hover card says about memory and processor, decided before the text is written.

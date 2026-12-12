@@ -112,6 +112,7 @@ pub mod agent_folders;
 pub mod agent_install;
 pub mod agents_heard;
 pub mod capture;
+mod card_bridge;
 pub mod claude_usage;
 pub mod codex_recovery;
 pub mod desktop_session_link;

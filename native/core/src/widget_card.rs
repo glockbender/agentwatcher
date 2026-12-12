@@ -10,8 +10,9 @@
 //! cards belong to decides without points — the order of its rows, which usage lines it shows
 //! and what its counters of hidden rows say.
 //!
-//! Every text here is the Swift app's `WidgetText.swift`, `SessionLamp.swift`,
-//! `SessionAttentionAppearance.swift` and `HUDSessionListView.swift`, word for word.
+//! Every text here was written word for word from the Swift app's `WidgetText.swift`,
+//! `SessionLamp.swift`, `SessionAttentionAppearance.swift` and `HUDSessionListView.swift`, and is
+//! checked against what they printed (`Fixtures/WidgetText`).
 
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::presence::{self, RowDismissal};

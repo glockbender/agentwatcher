@@ -66,7 +66,7 @@ impl Template {
     /// The template these fields make, repaired as any template is. `None` when a field names
     /// something this core does not know: the app spells only what it has, so that is a
     /// mismatch between the two, not a file to forgive.
-    fn layout(&self) -> Option<RowLayout> {
+    pub(crate) fn layout(&self) -> Option<RowLayout> {
         let parts = self
             .parts
             .iter()

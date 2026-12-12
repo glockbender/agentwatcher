@@ -183,9 +183,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             let limits = host.usageLimits.sorted { $0.source.rawValue < $1.source.rawValue }
             if !limits.isEmpty {
                 let moment = now()
-                let title = limits.map { widgetUsageText(for: $0, compactAt: moment) }.joined(separator: "  |  ")
+                let title = widgetUsageTexts(for: limits, compactAt: moment).joined(separator: "  |  ")
                 let item = NSMenuItem.sectionHeader(title: title)
-                item.toolTip = limits.map { widgetUsageText(for: $0) }.joined(separator: "\n")
+                item.toolTip = widgetUsageTexts(for: limits).joined(separator: "\n")
                 menu.insertItem(item, at: menu.index(of: summaryItem) + 1)
                 usageItem = item
             }

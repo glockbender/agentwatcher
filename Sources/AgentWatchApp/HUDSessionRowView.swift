@@ -774,8 +774,12 @@ final class HUDSessionRowView: NSStackView {
     }
 
     /// Which agent, and nothing else. Where the session runs used to stand beside this as a
-    /// second symbol and is the hover card's alone now — `SessionClientKind.displayName`
-    /// records what was tried before that and why it was turned down.
+    /// second symbol. Folding the two into one glyph — the agent's icon inside a terminal or a
+    /// window frame — was drawn into real rows at 18, 20 and 22 points: it reads only from 20,
+    /// which costs every row three points of height. Shown that, the owner turned down both the
+    /// taller row and the combined glyph, and chose to drop the client from the row altogether.
+    /// So no row carries it unless somebody asks for it: it is `RowPart.host`, off by default,
+    /// and the hover card names it either way.
     private static func makeSourceIcon(for snapshot: SessionSnapshot, style: WidgetStyle) -> NSView {
         let icon = NSImageView()
         icon.image = AgentIcon.image(for: snapshot.source, size: style.agentIconSize)
