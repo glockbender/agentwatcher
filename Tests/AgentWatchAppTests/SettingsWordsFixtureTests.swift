@@ -45,9 +45,23 @@ final class SettingsWordsFixtureTests: XCTestCase {
         let shown: [String]
     }
 
+    /// One made-up row at the top of a page: what a screen reader calls it, and every word and
+    /// mark it shows, left to right.
+    private struct SampleRow: Codable {
+        let label: String?
+        let words: [Word]
+    }
+
+    private struct Samples: Codable {
+        let page: String
+        let state: String
+        let rows: [SampleRow]
+    }
+
     private struct Pages: Codable {
         let pages: [Shown]
         let choices: [Choice]
+        let samples: [Samples]
     }
 
     private struct Window {
@@ -106,6 +120,11 @@ final class SettingsWordsFixtureTests: XCTestCase {
 
     /// Every word on the page, in the order a screen reader walks it.
     private static func words(of page: SettingsPage, in window: Window) -> [Word] {
+        read(page, in: window).words
+    }
+
+    /// The page's words, and its made-up rows read apart from them.
+    private static func read(_ page: SettingsPage, in window: Window) -> (words: [Word], rows: [SampleRow]) {
         let hosting = NSHostingView(rootView: view(of: page, in: window).formStyle(.grouped))
         hosting.frame = NSRect(x: 0, y: 0, width: 570, height: 2400)
         let panel = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -119,12 +138,12 @@ final class SettingsWordsFixtureTests: XCTestCase {
         _ = hosting.accessibilityChildren()
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
         var words: [Word] = []
-        walk(hosting, parent: nil, into: &words)
-        return words
+        var rows: [SampleRow] = []
+        walk(hosting, parent: nil, into: &words, rows: &rows)
+        return (words, rows)
     }
 
-    private static func walk(_ element: Any, parent: Word?, into words: inout [Word]) {
-        guard let object = element as? NSObject, !(object is HUDSessionRowView) else { return }
+    private static func said(by object: NSObject) -> Word {
         func text(_ name: String) -> String? {
             guard object.responds(to: NSSelectorFromString(name)) else { return nil }
             switch object.value(forKey: name) {
@@ -135,10 +154,50 @@ final class SettingsWordsFixtureTests: XCTestCase {
             }
         }
         let role = text("accessibilityRole").map { $0.hasPrefix("AX") ? String($0.dropFirst(2)) : $0 } ?? ""
-        let word = Word(
+        return Word(
             role: role.prefix(1).lowercased() + role.dropFirst(),
             label: text("accessibilityLabel") ?? text("accessibilityTitle"), value: text("accessibilityValue"),
             help: text("accessibilityHelp"))
+    }
+
+    /// Everything a made-up row shows: each view on screen inside it, in the order it is laid
+    /// out, and what its cell says when the view says nothing itself.
+    private static func sample(_ row: HUDSessionRowView) -> SampleRow {
+        var words: [(x: CGFloat, word: Word)] = []
+        func visit(_ view: NSView) {
+            for subview in view.subviews where !subview.isHidden && subview.alphaValue > 0 {
+                // A control's cell is what a screen reader reads: its role, and its words when
+                // the view has none of its own.
+                var word = said(by: subview)
+                if let cell = (subview as? NSControl)?.cell {
+                    let read = said(by: cell)
+                    word = Word(
+                        role: read.role, label: word.label ?? read.label, value: word.value ?? read.value,
+                        help: word.help ?? read.help)
+                }
+                let says = word.label != nil || word.value != nil || word.help != nil
+                // A button inside a button that says the same is one mark on the screen.
+                if says && words.last?.word != word {
+                    words.append((subview.convert(subview.bounds, to: row).minX, word))
+                }
+                visit(subview)
+            }
+        }
+        visit(row)
+        row.layoutSubtreeIfNeeded()
+        // Left to right as drawn, whatever order the views were added in; a mark and its number
+        // sit side by side, so the sort keeps the order of two at one edge.
+        let drawn = words.enumerated().sorted { ($0.element.x, $0.offset) < ($1.element.x, $1.offset) }
+        return SampleRow(label: row.accessibilityLabel(), words: drawn.map(\.element.word))
+    }
+
+    private static func walk(_ element: Any, parent: Word?, into words: inout [Word], rows: inout [SampleRow]) {
+        guard let object = element as? NSObject else { return }
+        if let row = object as? HUDSessionRowView {
+            rows.append(sample(row))
+            return
+        }
+        let word = said(by: object)
         let says = word.label != nil || word.value != nil || word.help != nil
         // A text inside a text that says the same is one word on the screen.
         let repeats = parent.map { $0.label == word.label && $0.value == word.value } ?? false
@@ -146,7 +205,7 @@ final class SettingsWordsFixtureTests: XCTestCase {
         if let outline = object as? NSOutlineView {
             for row in 0..<outline.numberOfRows {
                 if let view = outline.rowView(atRow: row, makeIfNecessary: true) {
-                    walk(view, parent: nil, into: &words)
+                    walk(view, parent: nil, into: &words, rows: &rows)
                 }
             }
             return
@@ -154,9 +213,9 @@ final class SettingsWordsFixtureTests: XCTestCase {
         let children =
             object.responds(to: NSSelectorFromString("accessibilityChildren"))
             ? (object.value(forKey: "accessibilityChildren") as? [Any]) ?? [] : []
-        for child in children { walk(child, parent: says ? word : parent, into: &words) }
+        for child in children { walk(child, parent: says ? word : parent, into: &words, rows: &rows) }
         if children.isEmpty, let view = object as? NSView {
-            for subview in view.subviews { walk(subview, parent: says ? word : parent, into: &words) }
+            for subview in view.subviews { walk(subview, parent: says ? word : parent, into: &words, rows: &rows) }
         }
     }
 
@@ -209,7 +268,16 @@ final class SettingsWordsFixtureTests: XCTestCase {
             ]
         ),
         (.waitingBeacon, [unchanged]),
-        (.widget, [unchanged]),
+        (
+            .widget,
+            [
+                unchanged,
+                State(name: "one part") { $0.model.setLayout(RowLayout(parts: [.name])) },
+            ]
+                + SessionOrder.allCases.filter { $0 != .arrival }.map { order in
+                    State(name: "ordered by \(order.rawValue)") { $0.settings.setSessionOrder(order) }
+                }
+        ),
         (
             .rows,
             [
@@ -298,19 +366,22 @@ final class SettingsWordsFixtureTests: XCTestCase {
 
     func testThePagesSayTheRecordedWords() throws {
         var shown: [Shown] = []
+        var samples: [Samples] = []
         for (page, states) in Self.pages {
             for state in states {
                 let window = try window(version: state.version)
                 state.change(window)
-                shown.append(
-                    Shown(
-                        page: page.rawValue, title: page.title, state: state.name,
-                        words: Self.words(of: page, in: window)))
+                let read = Self.read(page, in: window)
+                shown.append(Shown(page: page.rawValue, title: page.title, state: state.name, words: read.words))
+                // The made-up rows of the pages that show the pair, on a fresh file.
+                if state.name == Self.unchanged.name && [.widget, .rows].contains(page) {
+                    samples.append(Samples(page: page.rawValue, state: state.name, rows: read.rows))
+                }
             }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(Pages(pages: shown, choices: try choices()))
+        let data = try encoder.encode(Pages(pages: shown, choices: try choices(), samples: samples))
         if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
             try data.write(to: Self.fixture)
             return
