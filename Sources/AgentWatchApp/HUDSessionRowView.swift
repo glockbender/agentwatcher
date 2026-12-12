@@ -158,13 +158,13 @@ final class HUDSessionRowView: NSStackView {
         onHoverChanged: @escaping (HUDSessionRowView, Bool) -> Void = { _, _ in },
         /// What the row says in words — `HUDRowModel.texts`, asked of the core for a whole
         /// list at once. Without it the row asks for its own: a preview or a test has one row.
-        texts: RowTextCore.Row? = nil,
+        texts: RowCore.Row? = nil,
         /// What its timer reads at `now`, asked for every row being built at once. Without it
         /// the row asks for its own.
         elapsed: String? = nil
     ) {
         let lamp = SessionLamp.appearance(for: snapshot, scheme: lampScheme)
-        let texts = texts ?? layout.texts(of: [snapshot])[0]
+        let texts = texts ?? layout.rows(of: [snapshot], now: now, watchesResources: false)[0]
         self.snapshot = snapshot
         self.background = background
         self.lampScheme = lampScheme
@@ -281,7 +281,7 @@ final class HUDSessionRowView: NSStackView {
     private func makePart(
         _ part: RowPart,
         snapshot: SessionSnapshot,
-        texts: RowTextCore.Row,
+        texts: RowCore.Row,
         lamp: SessionLampAppearance,
         layout: RowLayout,
         background: WidgetBackground,

@@ -98,7 +98,7 @@ struct RowLayout: Equatable {
     let resourceStyle: ResourceStyle
     /// Whether a row whose session is still at work holds the dismiss button's column open.
     ///
-    /// The button belongs to a session that has stopped (`SessionPresence.dismissal`), so
+    /// The button belongs to a session that has stopped (the core's rule, `RowCore`), so
     /// without this the right edge of a working row sits a button-width further out than a
     /// finished one's, and the counters of the two do not line up down the list.
     let reservesDismissColumn: Bool
@@ -232,33 +232,77 @@ struct RowLayout: Equatable {
 }
 
 extension RowLayout {
-    /// What each session's row says under this template, in the order given: one question to
-    /// the core for the whole list (`RowTextCore`).
+    /// What each session's row says under this template and decides at `now`, in the order
+    /// given: one question to the core for the whole list (`RowCore`).
     ///
     /// Fails open. A row whose session the core could not read, or every row when the core does
     /// not answer at all, is drawn without words — the lamp and the icons still draw — rather
-    /// than the widget losing the row.
-    func texts(of sessions: [SessionSnapshot]) -> [RowTextCore.Row] {
-        let silent = RowTextCore.Row(parts: [:], unmarkedName: nil, counters: [], context: nil)
-        guard let texts = RowTextCore.rows(of: sessions, template: spelling), texts.count == sessions.count else {
-            return sessions.map { _ in silent }
+    /// than the widget losing the row, and its `×` works: a row the app cannot read is one a
+    /// person must be able to clear.
+    func rows(of sessions: [SessionSnapshot], now: Date, watchesResources: Bool) -> [RowCore.Row] {
+        guard
+            let rows = RowCore.rows(of: sessions, template: spelling, now: now, watchesResources: watchesResources),
+            rows.count == sessions.count
+        else {
+            return sessions.map { _ in .unanswered }
         }
-        return texts.map { $0 ?? silent }
+        return rows.map { $0 ?? .unanswered }
     }
 }
 
-/// The last list of rows' words, kept so that a render that changes neither the sessions nor the
-/// template asks the core nothing. The widget renders every second while a session is tracked
-/// for freshness, and between two events the words cannot change.
-struct RowWordsCache {
-    private var asked: (layout: RowLayout, sessions: [SessionSnapshot], texts: [RowTextCore.Row])?
+extension RowCore.Row {
+    /// A row the core did not answer for: no words, no memory column, a `×` that works, and no
+    /// fingerprint, so that the list rebuilds it until the core answers.
+    static let unanswered = RowCore.Row(
+        parts: [:], unmarkedName: nil, counters: [], context: nil, dismissal: .now, showsResources: false,
+        isRead: false)
+}
 
-    mutating func texts(of sessions: [SessionSnapshot], layout: RowLayout) -> [RowTextCore.Row] {
-        if let asked, asked.layout == layout, asked.sessions == sessions {
-            return asked.texts
+/// The last answer the core gave about a list of rows, kept so that a render that changes
+/// neither the question nor any row's threshold asks the core nothing. The widget renders every
+/// second while a session is tracked for freshness; between two events the words cannot change,
+/// and a row's `×` changes only when the clock reaches the moment the answer named.
+struct RowAnswers {
+    private struct Question: Equatable {
+        let layout: RowLayout
+        let sessions: [SessionSnapshot]
+        let watchesResources: Bool
+    }
+
+    private var kept: ClockedAnswer<Question, [RowCore.Row]> = ClockedAnswer()
+
+    mutating func rows(
+        of sessions: [SessionSnapshot], layout: RowLayout, now: Date, watchesResources: Bool
+    ) -> [RowCore.Row] {
+        kept.answer(
+            to: Question(layout: layout, sessions: sessions, watchesResources: watchesResources), now: now
+        ) {
+            let rows = layout.rows(of: sessions, now: now, watchesResources: watchesResources)
+            // A row the core did not answer for is asked about again at the next render rather
+            // than kept: its working `×` is a guess, and the core may answer next time.
+            if rows.contains(where: { !$0.isRead }) {
+                return (rows, now)
+            }
+            return (rows, rows.compactMap(\.dismissal.becomesDismissibleAt).min())
         }
-        let texts = layout.texts(of: sessions)
-        asked = (layout, sessions, texts)
-        return texts
+    }
+}
+
+/// An answer that stays true for one question from the moment it was asked until a moment the
+/// answer itself names — the earliest threshold one of its rows crosses — and no longer.
+///
+/// Asked again when the question changes, when the clock reaches that moment, and when the
+/// clock reads earlier than the moment it was asked at: a test's clock may go back, and an
+/// answer given later holds nothing about earlier.
+struct ClockedAnswer<Question: Equatable, Answer> {
+    private var kept: (question: Question, askedAt: Date, until: Date?, answer: Answer)?
+
+    mutating func answer(to question: Question, now: Date, ask: () -> (Answer, until: Date?)) -> Answer {
+        if let kept, kept.question == question, kept.askedAt <= now, kept.until.map({ now < $0 }) ?? true {
+            return kept.answer
+        }
+        let (answer, until) = ask()
+        kept = (question, now, until, answer)
+        return answer
     }
 }

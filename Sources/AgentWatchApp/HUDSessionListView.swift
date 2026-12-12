@@ -366,7 +366,7 @@ class HUDSessionListView: NSView {
         }
         let rows = rowStack.arrangedSubviews.compactMap { $0 as? HUDSessionRowView }
         // One question to the core for every timer of the tick, not one a row.
-        let elapsed = RowTextCore.elapsed(rows.map { $0.secondsSilent(at: now) })
+        let elapsed = RowCore.elapsed(rows.map { $0.secondsSilent(at: now) })
         return zip(rows.indices, rows).reduce(into: 0) { total, entry in
             let (index, row) = entry
             let text = elapsed.flatMap { $0.count == rows.count ? $0[index] : nil }
@@ -472,7 +472,7 @@ class HUDSessionListView: NSView {
     /// What the timer of each of these rows reads now, in one question to the core: built rows
     /// are born with it rather than asking one by one. Empty when the core does not answer.
     private func timers(of models: [HUDRowModel]) -> [String: String] {
-        guard let texts = RowTextCore.elapsed(models.map { now.timeIntervalSince($0.snapshot.lastObservedAt) }),
+        guard let texts = RowCore.elapsed(models.map { now.timeIntervalSince($0.snapshot.lastObservedAt) }),
             texts.count == models.count
         else {
             return [:]
@@ -483,8 +483,9 @@ class HUDSessionListView: NSView {
     /// One row, built to show exactly what its model says.
     ///
     /// Every question the row used to answer from the clock — whether it offers a `×`, what
-    /// name it carries — is already settled in the model, so two rows built from equal models
-    /// are the same row and the diff is allowed to keep the one already on screen.
+    /// name it carries — is already settled in the model, so two rows built from models with
+    /// the same fingerprint are the same row and the diff is allowed to keep the one already on
+    /// screen.
     private func makeRow(for model: HUDRowModel, elapsed: String?) -> HUDSessionRowView {
         let snapshot = model.snapshot
         let row = HUDSessionRowView(

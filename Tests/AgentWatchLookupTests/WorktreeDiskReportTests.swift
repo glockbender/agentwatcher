@@ -161,7 +161,7 @@ final class WorktreeDiskReportTests: XCTestCase {
         let repository = root.appendingPathComponent("repository")
         try FileManager.default.createDirectory(at: repository, withIntermediateDirectories: true)
         if scratch == nil {
-            addTeardownBlock { try FileManager.default.trashItem(at: root, resultingItemURL: nil) }
+            addTeardownBlock { try FileManager.default.removeItem(at: root) }
         }
         try git(["init", "--quiet", "-b", "main"], in: repository)
         try git(

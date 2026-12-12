@@ -1,22 +1,26 @@
-//! The row's template (`widget_row`) and its words (`widget_text`) for the Swift app, over JSON
-//! (ADR-0032).
+//! The row's template (`widget_row`), its words (`widget_text`) and what it decides
+//! (`presence`, `widget_row`) for the Swift app, over JSON (ADR-0032).
 //!
 //! A template crosses as its spelling, the words the settings file uses, so the app keeps its
 //! own typed value and the core keeps the rules: how a template is repaired, how it is read
 //! from the settings file and written back, and which parts give way when the widget narrows.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::json::JsonValue;
-use crate::memory_files::SessionRecord;
+use crate::memory_files::{SessionRecord, file_seconds};
+use crate::presence::{RowDismissal, dismissal};
 use crate::session::{ActivityKind, SessionSnapshot};
+use crate::time::Moment;
 use crate::widget_card::no_name_text;
 use crate::widget_row::{
     ContextStyle, ModelStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
-    row_layout_from_settings, row_layout_settings,
+    can_measure_resources, row_layout_from_settings, row_layout_settings, row_list_update,
 };
 use crate::widget_text::{
     activities_text, activity_counts, background_work_text, compact_elapsed, counter_text,
@@ -140,7 +144,7 @@ fn json_of(value: &JsonValue) -> Option<Value> {
 /// Every word part but the name is answered whether or not the template draws it, so that the
 /// app can ask for one part of any session (`rowPartText`) with the same question. The name is
 /// `row_name`'s answer, which is none where the template has no name part.
-fn row_texts(snapshot: &SessionSnapshot, layout: &RowLayout) -> Value {
+fn row_texts(snapshot: &SessionSnapshot, layout: &RowLayout) -> serde_json::Map<String, Value> {
     let parts: serde_json::Map<String, Value> = RowPart::ALL
         .into_iter()
         .filter_map(|part| {
@@ -152,37 +156,148 @@ fn row_texts(snapshot: &SessionSnapshot, layout: &RowLayout) -> Value {
         .filter(|(kind, _)| layout.counter_kinds().contains(kind))
         .map(|(kind, count)| counted(kind, count))
         .collect();
-    json!({
-        "parts": parts,
-        "unmarkedName": row_name(snapshot, layout, false),
-        "counters": counters,
-        "context": widget_context_text(snapshot, layout.context_style()),
-    })
+    serde_json::Map::from_iter([
+        ("parts".to_owned(), Value::Object(parts)),
+        (
+            "unmarkedName".to_owned(),
+            json!(row_name(snapshot, layout, false)),
+        ),
+        ("counters".to_owned(), json!(counters)),
+        (
+            "context".to_owned(),
+            json!(widget_context_text(snapshot, layout.context_style())),
+        ),
+    ])
 }
 
 fn counted(kind: ActivityKind, count: usize) -> Value {
     json!({ "kind": kind.name(), "count": count, "text": counter_text(kind, count) })
 }
 
-/// `rowTexts`: what each session's row says, in the order given. One question for a whole
-/// list: the widget asks it once a render, not once a row.
+/// `rows`: what each session's row says and decides at `now`, in the order given. One question
+/// for a whole list: the widget asks it once a render, not once a row. Beside the words, the
+/// row's `×` (`dismissal`), whether it draws its memory and processor part (`showsResources`,
+/// `RowModel`'s rule) and its `fingerprint`.
+///
+/// The fingerprint stands for everything the row is drawn from: the session as the app sent
+/// it, the template, the `×` and the memory column. Two rows with the same fingerprint draw the
+/// same, so `rowListUpdate` leaves the row on screen. It is taken over the session as sent,
+/// every field of it, rather than over what this core reads of it: a field the app draws and
+/// this core does not know must still rebuild the row when it changes.
 ///
 /// A session this core cannot read — a moment outside the span it holds, a field it does not
-/// know — answers `null` in its own place, and the other rows keep their words. A template it
-/// cannot read refuses the whole question: no row could be answered.
-pub(crate) fn texts(sessions: Vec<Value>, template: &Template) -> Option<Value> {
+/// know — answers in its own place with `unread` and its fingerprint alone, and the other rows
+/// keep their answers. A template it cannot read refuses the whole question: no row could be
+/// answered.
+pub(crate) fn rows(
+    sessions: Vec<Value>,
+    template: &Template,
+    now: Moment,
+    watches_resources: bool,
+) -> Option<Value> {
     let layout = template.layout()?;
+    let draws_resources = watches_resources && layout.shows(RowPart::Resources);
     Some(Value::Array(
+        sessions
+            .into_iter()
+            .map(|session| {
+                let answered = SessionRecord::deserialize(&session)
+                    .ok()
+                    .and_then(SessionRecord::snapshot)
+                    .and_then(|snapshot| {
+                        let mut row = row_texts(&snapshot, &layout);
+                        let dismissal = dismissal_json(dismissal(&snapshot, now))?;
+                        let shows = draws_resources && can_measure_resources(&snapshot);
+                        row.insert(
+                            "fingerprint".to_owned(),
+                            json!(fingerprint(&json!([session, template, dismissal, shows]))),
+                        );
+                        row.insert("dismissal".to_owned(), dismissal);
+                        row.insert("showsResources".to_owned(), json!(shows));
+                        Some(Value::Object(row))
+                    });
+                answered.unwrap_or_else(|| {
+                    json!({ "unread": true, "fingerprint": fingerprint(&json!([session, template])) })
+                })
+            })
+            .collect(),
+    ))
+}
+
+/// A short name for a value: the same value, the same name. The value's text is canonical —
+/// the keys of every object in order — so the order the app wrote them in does not count.
+fn fingerprint(value: &Value) -> String {
+    let mut name = String::with_capacity(64);
+    for byte in Sha256::digest(value.to_string().as_bytes()) {
+        // Writing to a `String` cannot fail.
+        let _ = write!(name, "{byte:02x}");
+    }
+    name
+}
+
+/// One row as `rowListUpdate` compares it: its session and its fingerprint. A row without a
+/// fingerprint — one the app drew without an answer from this core — differs from every row,
+/// itself included, so it is rebuilt until the core answers for it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct ListedRow {
+    id: String,
+    fingerprint: Option<String>,
+}
+
+impl PartialEq for ListedRow {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.fingerprint.is_some() && self.fingerprint == other.fingerprint
+    }
+}
+
+/// `rowListUpdate`: what has to happen to the rows on screen so that they show `new` —
+/// `row_list_update` over the rows' fingerprints.
+pub(crate) fn list_update(old: &[ListedRow], new: &[ListedRow]) -> Value {
+    let update = row_list_update(old, new, |row| row.id.as_str());
+    json!({
+        "removed": update.removed,
+        "rebuilt": update.rebuilt,
+        "inserted": update.inserted,
+        "order": update.order,
+        "changesNothing": update.changes_nothing,
+    })
+}
+
+/// `dismissals`: whether each session's row can be dismissed at `now`, and from when — for the
+/// callers that wake up at that moment or stop watching at it, without the words.
+pub(crate) fn dismissals(sessions: Vec<Value>, now: Moment) -> Value {
+    each_session(sessions, |snapshot| {
+        dismissal_json(dismissal(snapshot, now))
+    })
+}
+
+/// `answer` for each session in its own place, `null` where the session cannot be read or
+/// answered.
+fn each_session(sessions: Vec<Value>, answer: impl Fn(&SessionSnapshot) -> Option<Value>) -> Value {
+    Value::Array(
         sessions
             .into_iter()
             .map(|session| {
                 serde_json::from_value::<SessionRecord>(session)
                     .ok()
                     .and_then(SessionRecord::snapshot)
-                    .map_or(Value::Null, |snapshot| row_texts(&snapshot, &layout))
+                    .and_then(|snapshot| answer(&snapshot))
+                    .unwrap_or(Value::Null)
             })
             .collect(),
-    ))
+    )
+}
+
+/// A dismissal as the app spells it: `now`, or `notYet` and `notOffered` with their moment in
+/// seconds since 2001.
+fn dismissal_json(dismissal: RowDismissal) -> Option<Value> {
+    Some(match dismissal {
+        RowDismissal::Now => json!({ "kind": "now" }),
+        RowDismissal::NotYet { at } => json!({ "kind": "notYet", "at": file_seconds(at)? }),
+        RowDismissal::NotOffered { until } => {
+            json!({ "kind": "notOffered", "at": file_seconds(until)? })
+        }
+    })
 }
 
 /// `sessionTexts`: what the hover card says of one session's work and name, beside the row's
@@ -343,17 +458,27 @@ mod tests {
         let unnamed = json!({ "id": "codex:quiet", "source": "codex", "arrivalIndex": 1,
             "mode": "unknown", "phase": "idle", "lastObservedAt": 800_000_000, "activities": [],
             "projectName": "plata" });
-        let answer = ask(&json!({ "op": "rowTexts", "sessions": [busy(), unnamed],
+        let answer = ask(&json!({ "op": "rows", "sessions": [busy(), unnamed], "now": 800_000_400, "watchesResources": false,
             "template": template(&["name", "counters", "context"], Some("name"), &["shell"]) }))
         .unwrap();
 
+        let mut first = answer[0].clone();
+        assert!(
+            first
+                .as_object_mut()
+                .unwrap()
+                .remove("fingerprint")
+                .is_some()
+        );
         assert_eq!(
-            answer[0],
+            first,
             json!({ "parts": { "name": "Port the widget", "project": "agent-watch",
                     "model": "claude-opus-5-5 · high", "host": "CLI" },
                 "unmarkedName": "Port the widget",
                 "counters": [{ "kind": "shell", "count": 2, "text": "2" }],
-                "context": "123k" })
+                "context": "123k",
+                "dismissal": { "kind": "notOffered", "at": 800_001_800.0 },
+                "showsResources": false })
         );
         assert_eq!(
             answer[1]["parts"],
@@ -363,29 +488,183 @@ mod tests {
         assert_eq!(answer[1]["unmarkedName"], Value::Null);
         assert_eq!(answer[1]["counters"], json!([]));
         assert_eq!(
-            ask(&json!({ "op": "rowTexts", "sessions": [],
-                "template": template(&["gap"], None, &[]) })),
+            ask(
+                &json!({ "op": "rows", "sessions": [], "now": 0, "watchesResources": true,
+                "template": template(&["gap"], None, &[]) })
+            ),
             Some(json!([]))
         );
     }
 
-    /// A session the core cannot read answers `null` in its own place and leaves the other
-    /// rows their words; a template it cannot read refuses the whole list.
+    /// A session the core cannot read answers `unread` and its fingerprint in its own place and
+    /// leaves the other rows their words; a template it cannot read refuses the whole list.
     #[test]
-    fn an_unreadable_session_is_null_in_its_place_and_an_unreadable_template_refuses() {
+    fn an_unreadable_session_is_unread_in_its_place_and_an_unreadable_template_refuses() {
         let mut far = busy();
         far["lastObservedAt"] = json!(-63_114_076_800.0);
-        let answer = ask(&json!({ "op": "rowTexts",
+        let answer = ask(
+            &json!({ "op": "rows", "now": 800_000_400, "watchesResources": false,
             "sessions": [{ "id": "claude:x" }, busy(), far],
-            "template": template(&["gap"], None, &[]) }))
+            "template": template(&["gap"], None, &[]) }),
+        )
         .unwrap();
-        assert_eq!(answer[0], Value::Null, "a record missing its fields");
+        assert_eq!(answer[0]["unread"], true, "a record missing its fields");
+        assert!(answer[0]["fingerprint"].is_string());
+        assert_eq!(answer[0].get("parts"), None);
         assert_eq!(answer[1]["parts"]["project"], "agent-watch");
-        assert_eq!(answer[2], Value::Null, "a moment before 1677");
+        assert_eq!(answer[2]["unread"], true, "a moment before 1677");
+        assert_ne!(answer[0]["fingerprint"], answer[2]["fingerprint"]);
         assert_eq!(
-            ask(&json!({ "op": "rowTexts", "sessions": [busy()],
-                "template": template(&["usageLimits"], None, &[]) })),
+            ask(
+                &json!({ "op": "rows", "sessions": [busy()], "now": 0, "watchesResources": false,
+                "template": template(&["usageLimits"], None, &[]) })
+            ),
             None
+        );
+    }
+
+    /// The row's `×` follows the clock — no button while it works, a working one once it has
+    /// been silent half an hour — and the memory column only a session with a process of its
+    /// own, under a template that draws it, while watching is on.
+    #[test]
+    fn a_row_answers_its_dismissal_and_whether_it_measures() {
+        let mut measured = busy();
+        measured["agentProcessID"] = json!(4242);
+        let ask_rows = |now: i64, watches: bool, parts: &[&str]| {
+            ask(
+                &json!({ "op": "rows", "sessions": [busy(), measured.clone()], "now": now,
+                "watchesResources": watches, "template": template(parts, None, &[]) }),
+            )
+            .unwrap()
+        };
+        let early = ask_rows(800_000_400, true, &["resources"]);
+        assert_eq!(
+            early[1]["dismissal"],
+            json!({ "kind": "notOffered", "at": 800_001_800.0 })
+        );
+        assert_eq!(early[0]["showsResources"], false, "no process of its own");
+        assert_eq!(early[1]["showsResources"], true);
+        assert_eq!(
+            ask_rows(800_001_800, true, &["resources"])[1]["dismissal"],
+            json!({ "kind": "now" })
+        );
+        assert_eq!(
+            ask_rows(800_000_400, false, &["resources"])[1]["showsResources"],
+            false,
+            "not watching"
+        );
+        assert_eq!(
+            ask_rows(800_000_400, true, &["gap"])[1]["showsResources"],
+            false,
+            "not drawn"
+        );
+
+        let mut done = busy();
+        done["phase"] = json!("completed");
+        assert_eq!(
+            ask(&json!({ "op": "dismissals", "now": 800_000_400,
+                "sessions": [done, { "id": "claude:x" }, busy()] })),
+            Some(json!([{ "kind": "notYet", "at": 800_001_800.0 }, null,
+                { "kind": "notOffered", "at": 800_001_800.0 }]))
+        );
+    }
+
+    /// A row's fingerprint names what it is drawn from: the same session, template and moment
+    /// give the same one whatever order the app wrote the keys in, and any field of the session
+    /// changes it — one this core does not read included — as do the template, the `×` and
+    /// the memory column.
+    #[test]
+    fn a_rows_fingerprint_changes_with_anything_it_is_drawn_from() {
+        let print = |session: Value, parts: &[&str], now: i64, watches: bool| {
+            ask(&json!({ "op": "rows", "sessions": [session], "now": now, "watchesResources": watches,
+                "template": template(parts, None, &[]) }))
+            .unwrap()[0]["fingerprint"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let base = print(busy(), &["name", "resources"], 800_000_400, true);
+        let reordered: Value = serde_json::from_str(&format!(
+            "{{\"title\":\"Port the widget\",{}",
+            &busy().to_string()[1..]
+        ))
+        .unwrap();
+        assert_eq!(
+            print(reordered, &["name", "resources"], 800_000_400, true),
+            base
+        );
+        assert_eq!(
+            print(busy(), &["name", "resources"], 800_001_000, true),
+            base,
+            "the same `×`"
+        );
+
+        let mut retitled = busy();
+        retitled["title"] = json!("Port the core");
+        let mut unknown = busy();
+        unknown["fieldOnlyTheAppKnows"] = json!(1);
+        let mut measured = busy();
+        measured["agentProcessID"] = json!(4242);
+        for (changed, why) in [
+            (
+                print(retitled, &["name", "resources"], 800_000_400, true),
+                "a field",
+            ),
+            (
+                print(unknown, &["name", "resources"], 800_000_400, true),
+                "a field the core skips",
+            ),
+            (
+                print(busy(), &["name", "gap"], 800_000_400, true),
+                "the template",
+            ),
+            (
+                print(busy(), &["name", "resources"], 800_001_800, true),
+                "the `×`",
+            ),
+            (
+                print(measured.clone(), &["name", "resources"], 800_000_400, false),
+                "watching off",
+            ),
+        ] {
+            assert_ne!(changed, base, "{why}");
+        }
+        assert_ne!(
+            print(measured.clone(), &["name", "resources"], 800_000_400, true),
+            print(measured, &["name", "resources"], 800_000_400, false),
+            "the memory column"
+        );
+    }
+
+    /// The rows on screen against a new list, by session and fingerprint: one changed row is
+    /// rebuilt, a reorder only reorders, and a row without a fingerprint is always rebuilt.
+    #[test]
+    fn a_new_list_rebuilds_only_the_rows_whose_fingerprint_changed() {
+        let row = |id: &str, print: Option<&str>| json!({ "id": id, "fingerprint": print });
+        let update = |old: Value, new: Value| {
+            ask(&json!({ "op": "rowListUpdate", "old": old, "new": new })).unwrap()
+        };
+        assert_eq!(
+            update(
+                json!([
+                    row("a", Some("1")),
+                    row("b", Some("2")),
+                    row("gone", Some("3"))
+                ]),
+                json!([
+                    row("b", Some("2*")),
+                    row("a", Some("1")),
+                    row("new", Some("4"))
+                ])
+            ),
+            json!({ "removed": ["gone"], "rebuilt": ["b"], "inserted": ["new"],
+                "order": ["b", "a", "new"], "changesNothing": false })
+        );
+        let same = json!([row("a", Some("1")), row("b", Some("2"))]);
+        assert_eq!(update(same.clone(), same)["changesNothing"], true);
+        assert_eq!(
+            update(json!([row("a", None)]), json!([row("a", None)]))["rebuilt"],
+            json!(["a"])
         );
     }
 

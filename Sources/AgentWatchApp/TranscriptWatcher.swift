@@ -236,14 +236,24 @@ final class TranscriptWatcher {
     /// `×`, reading stops. A dialog left open overnight would otherwise be a file read every
     /// ten seconds all night for a row the person can already clear. A working session gets
     /// no such bound, because its quiet is the fault being watched for.
+    ///
+    /// Whether that silence has run out is the row's own rule, asked of the core once for every
+    /// waiting session. A session the core cannot answer for stays watched: a read too many costs
+    /// a file read, a read too few could leave a finished session showing a question.
     static func watchableSessions(_ sessions: some Collection<SessionSnapshot>, now: Date) -> [SessionSnapshot] {
-        sessions.filter { isWatchable($0, now: now) }
+        let waiting = sessions.filter { $0.phase == .waitingForUser && SessionSilence.mayEndWithoutAHook($0) }
+        let dismissals = RowCore.dismissals(of: waiting, now: now) ?? []
+        let outwaited = Set(
+            zip(waiting, dismissals).compactMap { snapshot, dismissal in dismissal == .now ? snapshot.id : nil })
+        return sessions.filter { snapshot in
+            snapshot.pendingCodexQuestions?.isEmpty == false
+                || (SessionSilence.mayEndWithoutAHook(snapshot) && !outwaited.contains(snapshot.id))
+        }
     }
 
+    /// `watchableSessions` for one session; asks the core only about a session left waiting.
     private static func isWatchable(_ snapshot: SessionSnapshot, now: Date) -> Bool {
-        snapshot.pendingCodexQuestions?.isEmpty == false
-            || (SessionSilence.mayEndWithoutAHook(snapshot)
-                && !(snapshot.phase == .waitingForUser && SessionPresence.dismissal(of: snapshot, now: now) == .now))
+        !watchableSessions([snapshot], now: now).isEmpty
     }
 
     private func needsFinalRead(_ snapshot: SessionSnapshot) -> Bool {
@@ -261,8 +271,9 @@ final class TranscriptWatcher {
         let live = Set(sessions.map(\.id))
         watches = watches.filter { live.contains($0.key) }
         let moment = now()
+        let watchable = Set(Self.watchableSessions(sessions, now: moment).map(\.id))
         for snapshot in sessions {
-            let watching = Self.isWatchable(snapshot, now: moment)
+            let watching = watchable.contains(snapshot.id)
             if watching && watches[snapshot.id]?.sessionLabel != snapshot.transcriptLabel {
                 // A continued row can switch to a copy with its own transcript.
                 watches[snapshot.id] = Watch(
@@ -329,10 +340,10 @@ final class TranscriptWatcher {
         }
         update(sessions: sessions)
         if defaultCodexUsage == nil {
-            let moment = now()
+            let watchable = Set(Self.watchableSessions(sessions, now: now()).map(\.id))
             catchUp(
                 sessions: sessions.filter {
-                    $0.source == .codex && $0.phase != .sessionClosed && !Self.isWatchable($0, now: moment)
+                    $0.source == .codex && $0.phase != .sessionClosed && !watchable.contains($0.id)
                 })
         }
     }

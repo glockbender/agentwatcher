@@ -87,7 +87,7 @@ final class SessionOrderingTests: XCTestCase {
     /// has been silent as long as it takes for its `×` to start working.
     func testASessionThatNeverWorkedDropsDownWhenItsDismissButtonWakesUp() throws {
         let session = testSession(phase: .idle, lastObservedAt: start)
-        let wakes = try XCTUnwrap(SessionPresence.dismissal(of: session, now: start).becomesDismissibleAt)
+        let wakes = try XCTUnwrap(RowCore.dismissals(of: [session], now: start)?.first??.becomesDismissibleAt)
 
         XCTAssertEqual(SessionBlock.of(session, now: wakes - 1), .active)
         XCTAssertEqual(SessionBlock.of(session, now: wakes), .inactive)
@@ -194,7 +194,7 @@ final class SessionOrderingTests: XCTestCase {
         var ordering = SessionOrdering()
         let quiet = session(0, .idle)
         let busy = worked(session(1, .completed, at: start + 60))
-        let wakes = try XCTUnwrap(SessionPresence.dismissal(of: quiet, now: start).becomesDismissibleAt)
+        let wakes = try XCTUnwrap(RowCore.dismissals(of: [quiet], now: start)?.first??.becomesDismissibleAt)
 
         XCTAssertEqual(order(&ordering, [quiet, busy], .blocks, now: wakes - 1), [1, 0])
         XCTAssertEqual(
@@ -317,14 +317,17 @@ final class SessionOrderingTests: XCTestCase {
     /// worked got there when its silence ran out, which is later than the last thing it said.
     /// A session stopped by a limit got there at the limit, and its silence has nothing to do
     /// with it.
-    func testASilentSessionJoinedTheInactiveWhenItsSilenceRanOutAndALimitedOneAtItsLimit() {
+    func testASilentSessionJoinedTheInactiveWhenItsSilenceRanOutAndALimitedOneAtItsLimit() throws {
         var ordering = SessionOrdering()
         let silent = session(0, .idle, at: start)
         let limited = worked(session(1, .rateLimited, at: start + 60))
-        let silenceEnds = SessionPresence.silenceEnds(for: silent)
+        // Where each one's silence runs out is where its `×` starts working.
+        let ends = RowCore.dismissals(of: [silent, limited], now: start)?.map { $0?.becomesDismissibleAt }
+        let silenceEnds = try XCTUnwrap(ends?[0] ?? nil)
+        let limitedSilenceEnds = try XCTUnwrap(ends?[1] ?? nil)
         XCTAssertLessThan(limited.lastObservedAt, silenceEnds)
-        XCTAssertGreaterThan(SessionPresence.silenceEnds(for: limited), silenceEnds)
-        let now = SessionPresence.silenceEnds(for: limited) + 60
+        XCTAssertGreaterThan(limitedSilenceEnds, silenceEnds)
+        let now = limitedSilenceEnds + 60
         XCTAssertEqual(SessionBlock.of(silent, now: now), .inactive)
         XCTAssertEqual(SessionBlock.of(limited, now: now), .inactive)
 

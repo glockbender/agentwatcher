@@ -83,7 +83,7 @@ final class ClosedTerminalTests: XCTestCase {
     func testTheRowCanBeDismissedAtOnce() {
         let row = testSession(phase: .terminalClosed, lastObservedAt: started)
 
-        XCTAssertEqual(SessionPresence.dismissal(of: row, now: started), .now)
+        XCTAssertEqual(RowCore.dismissals(of: [row], now: started), [.now])
     }
 
     // MARK: - Rows a person took away

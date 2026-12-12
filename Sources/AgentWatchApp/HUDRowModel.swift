@@ -4,9 +4,10 @@ import Foundation
 
 /// What one row draws, decided before any view exists.
 ///
-/// It is what tells a rebuild from a redraw: two models that compare equal mean the row on
+/// It is what tells a rebuild from a redraw: two models that draw the same mean the row on
 /// screen is already right and must not be touched, so an event about one session leaves
-/// every other row — and whatever the pointer was resting on — alone.
+/// every other row — and whatever the pointer was resting on — alone. The core decides that by
+/// the row's fingerprint (`rowListUpdate`), which stands for every field below.
 ///
 /// Everything that depends on the clock is reduced here to the thresholds that are actually
 /// visible. A row does not change because a second passed; it changes when the session
@@ -39,10 +40,12 @@ struct HUDRowModel: Equatable {
     /// change every five seconds and are restated in place, while this changes when watching is
     /// switched, and then the row is rebuilt once.
     let showsResources: Bool
-    /// What the row says in words: each part's text, the counters and the context. Asked of the
-    /// core for every row of a render at once (`models(of:)`), and a function of the snapshot and
-    /// the template alone, so it adds nothing to the equality those two do not already decide.
-    let texts: RowTextCore.Row
+    /// What the row says in words — each part's text, the counters and the context — and the two
+    /// decisions above, as the core answered them for every row of a render at once
+    /// (`models(of:)`), with the row's fingerprint. The words are a function of the snapshot and
+    /// the template alone, the decisions are fields of their own, and the fingerprint names all
+    /// of them — so this adds nothing to what those already decide.
+    let texts: RowCore.Row
 
     var id: String {
         snapshot.id
@@ -50,30 +53,26 @@ struct HUDRowModel: Equatable {
 
     init(snapshot: SessionSnapshot, now: Date, layout: RowLayout, watchesResources: Bool = false) {
         self.init(
-            snapshot: snapshot, now: now, layout: layout, watchesResources: watchesResources,
-            texts: layout.texts(of: [snapshot])[0])
+            snapshot: snapshot, layout: layout,
+            texts: layout.rows(of: [snapshot], now: now, watchesResources: watchesResources)[0])
     }
 
-    private init(
-        snapshot: SessionSnapshot, now: Date, layout: RowLayout, watchesResources: Bool, texts: RowTextCore.Row
-    ) {
+    init(snapshot: SessionSnapshot, layout: RowLayout, texts: RowCore.Row) {
         self.snapshot = snapshot
         self.layout = layout
         self.texts = texts
         flexibleText = layout.flexible.flatMap { texts.parts[$0.rawValue] }
-        dismissal = SessionPresence.dismissal(of: snapshot, now: now)
-        showsResources = watchesResources && layout.shows(.resources) && WidgetResources.canMeasure(snapshot)
+        dismissal = texts.dismissal
+        showsResources = texts.showsResources
     }
 
-    /// The models of a whole list, with one question to the core for all their words — or none,
-    /// when `words` already holds the answer for these sessions and this template.
+    /// The models of a whole list, with one question to the core for all of them — or none,
+    /// when `answers` already holds the answer for these sessions, this template and this moment.
     static func models(
         of snapshots: [SessionSnapshot], now: Date, layout: RowLayout, watchesResources: Bool,
-        words: inout RowWordsCache
+        answers: inout RowAnswers
     ) -> [HUDRowModel] {
-        zip(snapshots, words.texts(of: snapshots, layout: layout)).map { snapshot, texts in
-            HUDRowModel(
-                snapshot: snapshot, now: now, layout: layout, watchesResources: watchesResources, texts: texts)
-        }
+        zip(snapshots, answers.rows(of: snapshots, layout: layout, now: now, watchesResources: watchesResources))
+            .map { snapshot, texts in HUDRowModel(snapshot: snapshot, layout: layout, texts: texts) }
     }
 }

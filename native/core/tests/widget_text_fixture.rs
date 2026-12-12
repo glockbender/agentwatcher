@@ -9,13 +9,14 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use agent_watch_core::memory_files::read_session_memory;
-use agent_watch_core::presence::dismissal;
+use agent_watch_core::presence::{RowDismissal, dismissal};
 use agent_watch_core::widget_card::{
     dismiss_hint, hover_card_text, lamp_word, monitoring_fault_summary, monitoring_fault_text,
     no_name_text, resource_card_lines, transcript_interval_title, transcript_reading_summary,
 };
 use agent_watch_core::widget_row::{
     CardResources, ContextStyle, ModelStyle, NameStyle, RowLayout, RowLayoutChange, RowPart,
+    can_measure_resources, is_app_thread,
 };
 use agent_watch_core::widget_text::{
     ClockText, activities_text, activity_counts, background_work_text, compact_elapsed,
@@ -510,6 +511,73 @@ fn the_shared_texts_are_the_ones_swift_wrote() {
             text(field(entry, "text")),
             Some(transcript_reading_summary(interval, reading, faulted)),
         );
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Whether and from when each row's `×` works, around each threshold, and whether its memory
+/// and processor can be measured: what Swift decided (`decisions.json`).
+#[test]
+fn the_decisions_of_each_row_are_the_ones_swift_made() {
+    let sessions = sessions();
+    let decisions = recorded_json("decisions.json");
+    let offsets = [
+        -60.0, 0.0, 400.0, 1_799.0, 1_800.0, 1_801.0, 7_200.0, 100_000.0,
+    ];
+    let since_2001 = |moment: Moment| {
+        #[expect(clippy::cast_precision_loss, reason = "whole seconds in the fixture")]
+        let seconds = moment.unix_nanoseconds() as f64 / 1e9 - 978_307_200.0;
+        seconds
+    };
+    let mut differences = Vec::new();
+    assert_eq!(sessions.len(), items(&decisions).len());
+    for (snapshot, entry) in sessions.iter().zip(items(&decisions)) {
+        assert_eq!(text(field(entry, "id")).as_deref(), Some(snapshot.id()));
+        let mut compare =
+            |session: &SessionSnapshot, now: Moment, recorded: &JsonValue, label: String| {
+                let (kind, at) = match dismissal(session, now) {
+                    RowDismissal::Now => ("now", None),
+                    RowDismissal::NotYet { at } => ("notYet", Some(since_2001(at))),
+                    RowDismissal::NotOffered { until } => ("notOffered", Some(since_2001(until))),
+                };
+                let (swift_kind, swift_at) =
+                    (text(field(recorded, "kind")), number(field(recorded, "at")));
+                // A double holds a moment today to about a tenth of a microsecond, and the core
+                // holds nanoseconds: the moment may differ by that step, never by a microsecond.
+                let same_at = match (swift_at, at) {
+                    (Some(swift), Some(core)) => (swift - core).abs() < 1e-6,
+                    (None, None) => true,
+                    _ => false,
+                };
+                if swift_kind.as_deref() != Some(kind) || !same_at {
+                    differences.push(format!(
+                    "{} dismissal {label}: swift {swift_kind:?} {swift_at:?}, core {kind} {at:?}",
+                    session.id()
+                ));
+                }
+            };
+        for (offset, recorded) in offsets.iter().zip(items(field(entry, "dismissals"))) {
+            compare(snapshot, at(*offset), recorded, format!("at +{offset}"));
+        }
+        // Heard a fraction of a second later, and asked a tenth of a millisecond either side
+        // of the half hour.
+        let mut later = snapshot.clone();
+        later.last_observed_at = Moment::from_unix_nanoseconds(
+            snapshot.last_observed_at.unix_nanoseconds() + 123_456_789,
+        );
+        let shifted_offsets: [i64; 2] = [1_799_999_900_000, 1_800_000_100_000];
+        for (offset, recorded) in shifted_offsets.iter().zip(items(field(entry, "shifted"))) {
+            let now =
+                Moment::from_unix_nanoseconds(later.last_observed_at.unix_nanoseconds() + offset);
+            compare(&later, now, recorded, format!("shifted, at +{offset} ns"));
+        }
+        let flag = |key: &str| matches!(field(entry, key), JsonValue::Bool(true));
+        if flag("canMeasure") != can_measure_resources(snapshot) {
+            differences.push(format!("{} canMeasure", snapshot.id()));
+        }
+        if flag("isAppThread") != is_app_thread(snapshot) {
+            differences.push(format!("{} isAppThread", snapshot.id()));
+        }
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

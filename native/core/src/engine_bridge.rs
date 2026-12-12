@@ -414,12 +414,29 @@ enum Query {
     /// The parts of a row that narrow when the widget does.
     #[serde(rename = "rowPartsGivingWay")]
     RowPartsGivingWay,
-    /// What each session's row says under one template.
-    #[serde(rename = "rowTexts")]
-    RowTexts {
+    /// What each session's row says and decides under one template at one moment.
+    #[serde(rename = "rows")]
+    Rows {
         /// Read one by one, so that a session this core cannot read costs only its own row.
         sessions: Vec<Value>,
         template: row_bridge::Template,
+        /// Seconds since 2001.
+        now: f64,
+        #[serde(rename = "watchesResources")]
+        watches_resources: bool,
+    },
+    /// What has to happen to the rows on screen so that they show a new list.
+    #[serde(rename = "rowListUpdate")]
+    RowListUpdate {
+        old: Vec<row_bridge::ListedRow>,
+        new: Vec<row_bridge::ListedRow>,
+    },
+    /// Whether each session's row can be dismissed at one moment, and from when.
+    #[serde(rename = "dismissals")]
+    Dismissals {
+        sessions: Vec<Value>,
+        /// Seconds since 2001.
+        now: f64,
     },
     /// What the hover card says of one session's work and name.
     #[serde(rename = "sessionTexts")]
@@ -459,7 +476,14 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::RowLayoutRead { settings } => row_bridge::read(&settings)?,
         Query::RowLayoutValues { template } => row_bridge::values(&template)?,
         Query::RowPartsGivingWay => row_bridge::giving_way(),
-        Query::RowTexts { sessions, template } => row_bridge::texts(sessions, &template)?,
+        Query::Rows {
+            sessions,
+            template,
+            now,
+            watches_resources,
+        } => row_bridge::rows(sessions, &template, moment(now)?, watches_resources)?,
+        Query::RowListUpdate { old, new } => row_bridge::list_update(&old, &new),
+        Query::Dismissals { sessions, now } => row_bridge::dismissals(sessions, moment(now)?),
         Query::SessionTexts { session } => row_bridge::session_texts(*session)?,
         Query::CounterTexts { counts } => row_bridge::counter_texts(&counts)?,
         Query::ElapsedTexts { seconds } => row_bridge::elapsed_texts(&seconds),

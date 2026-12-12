@@ -140,17 +140,18 @@ final class OrderPreviewPlayer: NSObject {
 
     private func makeRow(_ snapshot: SessionSnapshot, now: Date) -> HUDSessionRowView {
         let layout = rowLayouts.layout
-        let texts = layout.texts(of: [snapshot])[0]
+        let watching = watchesResources()
+        let texts = layout.rows(of: [snapshot], now: now, watchesResources: watching)[0]
         let row = HUDSessionRowView(
             snapshot: snapshot,
             now: now,
             background: background(),
             lampScheme: look().lampScheme,
             layout: layout,
-            showsResources: watchesResources() && layout.shows(.resources),
+            showsResources: watching && layout.shows(.resources),
             resourceFigure: SampleRowsPreview.sampleFigure,
             onFocus: {},
-            dismissal: SessionPresence.dismissal(of: snapshot, now: now),
+            dismissal: texts.dismissal,
             onRemove: {},
             texts: texts
         )
