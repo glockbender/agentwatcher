@@ -1,7 +1,8 @@
 //! The event log against what the Swift app wrote: `Fixtures/EventLog`, recorded by
-//! `EventLogFixtureTests` on macOS 27.2 with a real file before the log moves to the core (step
-//! 3.6 of the Windows plan). The line about each event, each bounded entry, and the window and the
-//! file after every step of each scenario are compared as Swift left them.
+//! `EventLogFixtureTests` on macOS 27.2 with a real file, by the app's own rules — those it had
+//! before the log's texts moved to the core in step 3.6 of the Windows plan. The line about each
+//! event, each bounded and stamped entry, and the window and the file after every step of each
+//! scenario are compared as Swift left them.
 //!
 //! `Disk` plays the file as the Swift app's file handle does: an append is refused when the file
 //! is gone or would pass its size, a rewrite when the folder refuses new files.

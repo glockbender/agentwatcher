@@ -34,6 +34,28 @@ final class EventLogFixtureTests: XCTestCase {
         try check("stamped.json") { try Self.encoder.encode(Self.stamped) }
     }
 
+    /// The fixtures' comparison of the core passes on the app's rules too, should the core
+    /// refuse in a build without the debug stop; this asks the core alone.
+    func testTheCoreAnswersEachQuestionItself() throws {
+        let event = EventEnvelope(
+            source: .claude, sessionID: "id_one", activityID: "", observedAt: .now, kind: .activityStarted,
+            activityKind: .shell, agentID: "agent_a")
+        XCTAssertEqual(EventLogRules.Core.line(for: event), "Claude · id_one · activityStarted shell ·  · from agent_a")
+        XCTAssertEqual(EventLogRules.Core.entry(time: "09:41:05", message: "a\nb"), "09:41:05  a b")
+        XCTAssertEqual(EventLogRules.Core.bounded(["x\ry", ""]), ["x y", ""])
+        for (tail, cut, entries, rewrite) in [
+            ("", true, [String](), true), ("no line feed", true, [], true), ("", false, [], false),
+            ("half\none\n", true, ["one"], true), ("one\ntwo", false, ["one", "two"], false),
+        ] {
+            let stored = try XCTUnwrap(EventLogRules.Core.stored(tail: Data(tail.utf8), cut: cut))
+            XCTAssertEqual(stored.entries, entries, tail)
+            XCTAssertEqual(stored.needsRewrite, rewrite, tail)
+            let swift = EventLogRules.Swift.stored(tail: Data(tail.utf8), cut: cut)
+            XCTAssertEqual(swift.entries, entries, tail)
+            XCTAssertEqual(swift.needsRewrite, rewrite, tail)
+        }
+    }
+
     func testTheFileIsKeptAsRecorded() throws {
         try check("file.json") { try Self.encoder.encode(try Self.scenarios.map(self.run)) }
     }

@@ -25,7 +25,11 @@ enum EventLogRules {
     }
 
     static func bounded(_ entries: [String]) -> [String] {
-        usesSwiftRules ? entries.map(Swift.bounded) : EventLogCore.bounded(entries) ?? entries.map(Swift.bounded)
+        // An answer of another length would silently drop or invent lines in the window.
+        guard !usesSwiftRules, let bounded = EventLogCore.bounded(entries), bounded.count == entries.count else {
+            return entries.map(Swift.bounded)
+        }
+        return bounded
     }
 
     /// The lines in the bytes read from the file's tail, and whether the file should be
@@ -33,6 +37,19 @@ enum EventLogRules {
     static func stored(tail: Data, cut: Bool) -> (entries: [String], needsRewrite: Bool) {
         if usesSwiftRules { return Swift.stored(tail: tail, cut: cut) }
         return EventLogCore.stored(tail: tail, cut: cut) ?? Swift.stored(tail: tail, cut: cut)
+    }
+
+    /// The core's answers alone, `nil` where it refused: for a test that proves the core
+    /// answered rather than the app's rules standing in for it.
+    enum Core {
+        static func line(for event: EventEnvelope) -> String? { EventLogCore.line(for: event) }
+        static func entry(time: String, message: String) -> String? {
+            EventLogCore.entry(time: time, message: message)
+        }
+        static func bounded(_ entries: [String]) -> [String]? { EventLogCore.bounded(entries) }
+        static func stored(tail: Data, cut: Bool) -> (entries: [String], needsRewrite: Bool)? {
+            EventLogCore.stored(tail: tail, cut: cut)
+        }
     }
 
     /// The rules as the app had them before they moved to the core.

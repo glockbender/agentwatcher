@@ -1629,6 +1629,16 @@ mod tests {
             read(&question, b"tail of a line\none\ntwo\n"),
             json!({ "entries": ["one", "two"], "needsRewrite": true })
         );
+        assert_eq!(
+            read(&question, b""),
+            json!({ "entries": [], "needsRewrite": true }),
+            "a cut tail with nothing in it"
+        );
+        assert_eq!(
+            read(&question, b"no line feed"),
+            json!({ "entries": [], "needsRewrite": true }),
+            "a cut tail that never reaches the end of its first line"
+        );
         let question = json!({ "op": "storedEntries", "cut": false });
         assert_eq!(
             read(&question, b"one\n\xff\n"),
