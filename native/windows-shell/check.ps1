@@ -810,7 +810,8 @@ $form.Add_Shown({
         if ($card -eq [IntPtr]::Zero) { "no card; the app's windows: $([WidgetCheck]::Visible($process.Id))" }
         # The pointer goes through the card, so where it stands is asked of its style: a window
         # always on top lies over every one that is not.
-        Test-That 'over it a resting pointer opens the card, always on top too' (
+        Test-That 'over it a resting pointer opens the card' ($card -ne [IntPtr]::Zero)
+        Test-That 'the card over it is always on top too' (
             $card -ne [IntPtr]::Zero -and ([WidgetCheck]::GetWindowLong($card, -20) -band 0x8))
         [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
         [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
