@@ -912,8 +912,9 @@ fn size_widget(
     place_widget(widget, settings.saved_place(), size, follows)
 }
 
-/// Where the window and the pointer were on the screen when a resize began, and on which edge.
-type ResizeStart = (Edge, card::ScreenRect, (i32, i32));
+/// Where the window and the pointer were on the screen when a resize began, on which edge, and
+/// whether the height followed the rows before it.
+type ResizeStart = (Edge, card::ScreenRect, (i32, i32), bool);
 
 thread_local! {
     /// The resize under way.
@@ -946,7 +947,7 @@ fn resize_started(widget: &Widget, edge: i32, pressed: (f32, f32)) {
         width: f64::from(size.width),
         height: f64::from(size.height),
     };
-    RESIZE.with(|resize| resize.set(Some((edge, frame, pointer))));
+    RESIZE.with(|resize| resize.set(Some((edge, frame, pointer, widget.get_follows()))));
     let logical = size.to_logical(scale);
     widget.set_fixed_width(logical.width);
     widget.set_fixed_height(logical.height);
@@ -957,7 +958,7 @@ fn resize_started(widget: &Widget, edge: i32, pressed: (f32, f32)) {
 /// where it began and where the pointer is now, as a drag is worked out — and answers that frame
 /// in physical pixels.
 fn resize_step(widget: &Widget) -> Option<card::ScreenRect> {
-    let (edge, initial, (from_x, from_y)) = RESIZE.with(Cell::get)?;
+    let (edge, initial, (from_x, from_y), _) = RESIZE.with(Cell::get)?;
     let (x, y) = system::cursor()?;
     let window = widget.window();
     let scale = f64::from(window.scale_factor());
@@ -985,11 +986,26 @@ fn resize_step(widget: &Widget) -> Option<card::ScreenRect> {
 
 /// The resize let go: the widget takes its last step, and the file keeps its size, in logical
 /// pixels, and its place, which a drag on the left or the top edge moves. The core's `save_size`
-/// ends the following, so a new session does not resize what a hand has just sized.
+/// ends the following, so a new session does not resize what a hand has just sized. A press that
+/// changed nothing writes nothing and gives the following back: Swift saves even then, but it has
+/// Reset Size to undo it, and Windows has no way back yet but editing the file.
 fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
     let frame = resize_step(widget);
-    RESIZE.with(|resize| resize.set(None));
-    let (Some(frame), Some(file)) = (frame, file) else {
+    let start = RESIZE.with(Cell::take);
+    let (Some(frame), Some((_, initial, _, followed))) = (frame, start) else {
+        return;
+    };
+    let moved = [
+        frame.left - initial.left,
+        frame.top - initial.top,
+        frame.width - initial.width,
+        frame.height - initial.height,
+    ];
+    if moved.iter().all(|step| step.abs() < 0.5) {
+        widget.set_follows(followed);
+        return;
+    }
+    let Some(file) = file else {
         return;
     };
     let scale = f64::from(widget.window().scale_factor());

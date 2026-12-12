@@ -186,6 +186,14 @@ public static class WidgetCheck {
       return s.ToString();
     }
   }
+  [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int Size, Flags; public IntPtr Cursor; public POINT At; }
+  [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO info);
+  [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr instance, IntPtr id);
+  // Whether the pointer shows the system's cursor `id`, as `IDC_SIZEWE` (32644).
+  public static bool CursorIs(int id) {
+    var info = new CURSORINFO(); info.Size = Marshal.SizeOf(typeof(CURSORINFO));
+    return GetCursorInfo(ref info) && info.Cursor == LoadCursor(IntPtr.Zero, (IntPtr)id);
+  }
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return WindowFromPoint(p); }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
@@ -902,6 +910,29 @@ $form.Add_Shown({
             $litBottom -ne $plainBottom -and $litTop -eq $plainTop)
         Move-Pointer $middle ($f0[1] + [int]($f0[3] / 2))
         Test-That 'off the edge the light goes out' ([WidgetCheck]::Strip($widget, $false) -eq $plainBottom)
+        # The left edge beside the first row: the edge's cursor, and no card for the row. The
+        # cursor follows a move later than the light: a pointer that jumps onto the edge still
+        # shows the move cursor, and the edge's one from the next pixel on.
+        Move-Pointer ($f0[0] + 2) ($f0[1] + [int](23 * $scale))
+        [WidgetCheck]::SetCursorPos($f0[0] + 3, $f0[1] + [int](23 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        Test-That 'on the left edge the pointer shows the cursor that resizes sideways' ([WidgetCheck]::CursorIs(32644))
+        Start-Sleep -Milliseconds 1000
+        Test-That 'a pointer resting on the edge beside a row opens no card' ([WidgetCheck]::CardOf($process.Id) -eq [IntPtr]::Zero)
+        # A press and release on an edge with no move changes nothing: no size in the file, and the
+        # height still follows the sessions.
+        Move-Pointer $middle ($f0[1] + $f0[3] - 2)
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 500
+        $values = Get-Content -Raw (Join-Path $appFolder 'settings.json') | ConvertFrom-Json
+        Test-That 'a click on an edge leaves the widget and the file as they were' (
+            "$(Get-Frame)" -eq "$f0" -and $null -eq $values.widgetWidth)
+        Send-Hook 'Stop' "{`"session_id`":`"abababab-abab-4bab-8bab-abababababab`",`"cwd`":`"C:\\work\\edges`",`"hook_event_name`":`"Stop`"}"
+        Start-Sleep -Milliseconds 1500
+        Test-Frame 'after a click on an edge a new session still grows the widget' (Get-Frame) @($f0[0], $f0[1], $f0[2], ($f0[3] + [int][Math]::Round(26 * $scale)))
+        $f0 = Get-Frame
+        $middle = [int]($f0[0] + $f0[2] / 2)
 
         Send-Drag $middle ($f0[1] + $f0[3] - 2) 0 40
         $f1 = Get-Frame
