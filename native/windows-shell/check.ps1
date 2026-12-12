@@ -9,7 +9,7 @@
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
 # The pointer moves to the widget for a click, a drag and the card; leave the mouse alone for the
-# four and a half minutes the check takes. Exit code 0 when every check passed.
+# three and a half minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
@@ -755,12 +755,85 @@ try {
         Test-That 'one hook brings the silent session back to work, its × gone' ($quiet.Count -eq 0)
     }
     if (-not $living.HasExited) { $living.Kill() }
+
+    # A full-screen application: a borderless window of the check's own over the whole primary
+    # screen, in a process of its own, holding the foreground for a few seconds — the shape a
+    # browser's or a player's full screen takes. An ordinary one stays under the widget, which is
+    # always on top; one that is itself always on top and comes forward later covers it, as a
+    # window of a higher level covers the widget on macOS (`docs/widget-windows.md`). Exclusive
+    # full screen, which games take through Direct3D, is not drawn here.
+    $standIn = Join-Path $support 'full-screen.ps1'
+    [IO.File]::WriteAllText($standIn, @'
+param([switch]$TopMost, [int]$Milliseconds, [string]$Out)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type 'using System; using System.Runtime.InteropServices; public static class Fg { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'
+$form = New-Object System.Windows.Forms.Form
+$form.FormBorderStyle = 'None'; $form.StartPosition = 'Manual'; $form.ShowInTaskbar = $false
+$form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$form.BackColor = [System.Drawing.Color]::FromArgb(20, 20, 20); $form.TopMost = [bool]$TopMost
+$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = $Milliseconds; $timer.Add_Tick({ $form.Close() })
+$form.Add_Shown({
+    [Fg]::SetForegroundWindow($form.Handle) | Out-Null; $form.Activate(); $timer.Start()
+    Start-Sleep -Milliseconds 300
+    "$([Int64]$form.Handle) $([Int64][Fg]::GetForegroundWindow())" | Set-Content -Encoding ascii $Out
+})
+[System.Windows.Forms.Application]::Run($form)
+'@, (New-Object System.Text.UTF8Encoding $false))
+    # Starts the stand-in and answers its window once it holds the foreground, or zero.
+    function Start-FullScreen($topMost, $milliseconds) {
+        $out = Join-Path $support "full-screen-$topMost.txt"
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $standIn, '-Milliseconds', "$milliseconds", '-Out', $out)
+        if ($topMost) { $arguments += '-TopMost' }
+        $script:fullScreen = Start-Process powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+        $waited = [Diagnostics.Stopwatch]::StartNew()
+        while (-not (Test-Path $out) -and $waited.ElapsedMilliseconds -lt 8000) { Start-Sleep -Milliseconds 100 }
+        Start-Sleep -Milliseconds 200
+        if (-not (Test-Path $out)) { return [IntPtr]::Zero }
+        $said = (Get-Content $out).Split(' ')
+        if ($said[0] -ne $said[1]) { return [IntPtr]::Zero }
+        [IntPtr][Int64]$said[0]
+    }
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+    $x = $r.L + [int](200 * $scale); $y = $r.T + [int](23 * $scale)
+    $full = Start-FullScreen $false 4000
+    Test-That 'a full-screen window of the check''s own holds the foreground' ($full -ne [IntPtr]::Zero)
+    if ($full -ne [IntPtr]::Zero) {
+        Test-That 'the widget stays over an ordinary full-screen window' ([WidgetCheck]::At($x, $y) -eq $widget)
+        # Off the widget first and then onto the row, as the card's own case does.
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 400
+        [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
+        Start-Sleep -Milliseconds 1200
+        $card = [WidgetCheck]::CardOf($process.Id)
+        if ($card -eq [IntPtr]::Zero) { "no card; the app's windows: $([WidgetCheck]::Visible($process.Id))" }
+        # The pointer goes through the card, so where it stands is asked of its style: a window
+        # always on top lies over every one that is not.
+        Test-That 'over it a resting pointer opens the card, always on top too' (
+            $card -ne [IntPtr]::Zero -and ([WidgetCheck]::GetWindowLong($card, -20) -band 0x8))
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 300
+        Test-That 'a click on a row leaves the foreground with the full-screen window' ([WidgetCheck]::GetForegroundWindow() -eq $full)
+        Test-Style $widget 'over a full-screen window'
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    }
+    $script:fullScreen.WaitForExit(10000) | Out-Null
+    Start-Sleep -Milliseconds 500
+    $full = Start-FullScreen $true 2500
+    Test-That 'a full-screen window always on top that comes forward later covers the widget' (
+        $full -ne [IntPtr]::Zero -and [WidgetCheck]::At($x, $y) -eq $full)
+    $script:fullScreen.WaitForExit(10000) | Out-Null
+    Start-Sleep -Milliseconds 500
+    Test-That 'once it closes the widget is there again' ([WidgetCheck]::At($x, $y) -eq $widget)
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     # The check's own agents, if a failure left any.
     Get-CimInstance Win32_Process -Filter "Name='9.9.9.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
     if ($console -and -not $console.HasExited) { $console.Kill() }
+    if ($fullScreen -and -not $fullScreen.HasExited) { $fullScreen.Kill() }
     Start-Sleep -Milliseconds 500
     Remove-Item -Recurse -Force $support
 }
