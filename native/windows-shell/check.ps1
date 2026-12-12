@@ -1242,11 +1242,57 @@ $form.Add_Shown({
     } else {
         Test-That 'the hand-sized copy shows its widget' $false
     }
+
+    # Headless runs (ADR-0021): a `codex exec` run, as its transcript's first record says, from a
+    # stand-in that is a copy of cmd.exe named as Codex's program, wherever it lies.
+    $codexBin = Join-Path $support 'codex-bin'
+    New-Item -ItemType Directory -Force $codexBin | Out-Null
+    $codexProgram = Join-Path $codexBin 'codex.exe'
+    Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') $codexProgram
+    $runSessions = Join-Path $support '.codex\sessions'
+    New-Item -ItemType Directory -Force $runSessions | Out-Null
+    function Start-Run($n) {
+        $id = '7a7a7a{0:D2}-7a7a-4a7a-8a7a-7a7a7a7a7a{0:D2}' -f $n
+        $transcript = Join-Path $runSessions "run$n.jsonl"
+        [IO.File]::WriteAllText($transcript, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$id`",`"thread_source`":`"user`",`"source`":`"exec`"}}`n", (New-Object System.Text.UTF8Encoding $false))
+        $hook = Join-Path $support "run$n-hook.json"
+        $json = @{ session_id = $id; cwd = "C:\work\run$n"; hook_event_name = 'UserPromptSubmit'; prompt = 'Run'; transcript_path = $transcript } | ConvertTo-Json -Compress
+        [IO.File]::WriteAllText($hook, $json, (New-Object System.Text.UTF8Encoding $false))
+        $runStart = New-Object System.Diagnostics.ProcessStartInfo $codexProgram
+        $runStart.Arguments = "/d /c `"`"$Sender`" --source codex --event UserPromptSubmit < `"$hook`" & ping -n 120 127.0.0.1 >nul`""
+        $runStart.UseShellExecute = $false
+        $runStart.CreateNoWindow = $true
+        $runStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+        $runStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+        $runStart.EnvironmentVariables['CODEX_HOME'] = Join-Path $support '.codex'
+        [System.Diagnostics.Process]::Start($runStart)
+    }
+    $process.Kill(); $process.WaitForExit()
+    Remove-Item $file
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b`",`"cwd`":`"C:\\work\\person`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task`"}"
+    $run1 = Start-Run 1
+    Start-Sleep -Milliseconds 2500
+    $names = Get-RowNames $process.Id
+    Test-That "a headless run has no row until asked for: $($names.Count) row, $($names -join ' | ')" (
+        $names.Count -eq 1 -and ($names -join '') -match 'person')
+    $process.Kill(); $process.WaitForExit()
+    [IO.File]::WriteAllText($file, '{"showsHeadlessRuns": true}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    $run2 = Start-Run 2
+    Start-Sleep -Milliseconds 2500
+    $names = Get-RowNames $process.Id
+    Test-That "with showsHeadlessRuns on the run has its row: $($names -join ' | ')" (
+        $names.Count -eq 1 -and ($names -join '') -match 'run2')
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     # The check's own agents, if a failure left any.
     Get-CimInstance Win32_Process -Filter "Name='9.9.9.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+    # The headless runs' stand-ins, by the folder they lie in: never a real Codex.
+    Get-CimInstance Win32_Process -Filter "Name='codex.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($support) } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
     if ($console -and -not $console.HasExited) { $console.Kill() }
     if ($fullScreen -and -not $fullScreen.HasExited) { $fullScreen.Kill() }
     Start-Sleep -Milliseconds 500
