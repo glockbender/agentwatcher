@@ -119,6 +119,10 @@
 | `testBeaconIsAnActionWithAnAccessibleExactCountEvenWhenTheNumberIsAbbreviated` | счёт и подпись — здесь, `waiting_beacon`; нажатие — кнопка маяка, на Windows — `check.ps1` |
 | `testBeaconSizeKeepsTheClickTargetAndItsContextMenuOpensSettings` | сторона 44 точки и пункт меню — `the_beacon_stands_exactly_under_the_menu_bar` и `the_beacon_says_what_a_click_and_a_right_click_do`; диаметр кружка — маяк на Windows; меню — ждёт окна настроек |
 | `testReduceMotionStopsTheOrbitAndKeepsTheCount` | вращение — маяк на Windows, `check.ps1`; остановка при выключенной анимации не проверена |
+| `HUDOverflowTests`: `testNothingIsReportedHiddenWhenEveryRowFits`, `testRowsPastTheBottomAreReported`, `testEachCounterReadsAsAPlainCount`, `testAtTheBottomOfTheListOnlyTheCounterAboveIsLeft`, `testACounterNamesTheHiddenRowsThatNeedYou`, `testScrollingDownMovesARowFromOneCounterToTheOther`, `testAWidgetShortByAFewPointsDoesNotAnnounceTheRowItClips`, `testARowWiderThanTheWidgetIsNotCountedAsHidden` | правило и слова — здесь (`hidden_rows`) и в [строке виджета](rust-core-widget.md); на Windows — `src/overflow.rs` и `check.ps1` |
+| `HUDOverflowTests`: `testAPlaceTheListCanNoLongerReachStillLeavesItWorking`, `testTheCounterFollowsRowsTheDiffAddsAndRemoves`, `testGrowingTheWidgetBackClearsTheCount`, `testTheAllowanceFollowsTheSizeThePersonChose`, `testTheSelfSizedHeightMatchesWhatTheListActuallyLaysOut` | окно; на Windows — `check.ps1`: короткий список, новый рост, размер рукой, ровно восемь строк |
+| `HUDOverflowTests`: восемь случаев о месте счётчиков (`testTheCounterTakesNoHeightFromTheList` и следующие до `testTheCounterStaysClearOfTheUsageBlock`, `testTheTwoCountersNeverMeetAtAnySize`, `testRowsAtAnEdgeAreNotFaded`) и `testNeitherCounterTakesClicks` | окно; на Windows не проверены: счётчики стоят в углах, щелчок под ними не пробовался |
+| `HUDOverflowTests`: четыре случая о возвращённой прокрутке, три о тике, четыре о полосе прокрутки, пять о высоте с полосой навигации, блоком расхода и размерами | окно AppKit; на Windows список не пересобирается, тик меняет модель целиком, полосы прокрутки, полосы навигации и блока расхода нет |
 
 Только здесь проверены (47 случаев). Прямоугольники (7): отрицательный размер, середина, точка на
 краях, прямоугольник вплотную к краям, уменьшение. Края (9): где лежит каждая полоса, каждый угол,
@@ -158,10 +162,9 @@
 ## Что осталось
 
 - Окно оболочки, шаг 5.3. На Windows сделаны светящийся край, перетаскивание края, замок
-  размера, маяк со счётом и вращением и списки экранов и окон ([виджет на
-  Windows](widget-windows.md)). Осталось: высота, до которой виджет растёт сам (`selfSizedHeight`,
-  до восьми строк), — она меряется по разложенному тексту; меню маяка; остановка вращения при
-  выключенной анимации, проверенная на деле.
+  размера, маяк со счётом и вращением, списки экранов и окон, высота по сессиям до восьми строк и
+  прокрутка со счётчиками скрытых строк ([виджет на Windows](widget-windows.md)). Осталось: меню
+  маяка; остановка вращения при выключенной анимации, проверенная на деле; полоса прокрутки.
 - На Mac: пробой проверить, что `NSRect.contains` не держит точку на правом и верхнем краях и
   держит у прямоугольника с отрицательным размером точку между его концами, а
   `contains(_: NSRect)` держит прямоугольник вплотную к краям; файл настроек, записанный Swift

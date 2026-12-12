@@ -5,7 +5,9 @@
 
 use agent_watch_core::menu::{MenuSessionLine, menu_session_lines, summary_line};
 use agent_watch_core::presence::{self, RowDismissal};
-use agent_watch_core::session::{ActivityKind, SessionAttentionCounts, SessionPhase};
+use agent_watch_core::session::{
+    ActivityKind, SessionAttention, SessionAttentionCounts, SessionPhase,
+};
 use agent_watch_core::theme::{LampMotion, Look, ThemeRole, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{LampShape, lamp_shape};
@@ -29,6 +31,8 @@ pub struct RowView {
     pub spoken: String,
     /// What stands at the row's far end.
     pub dismiss: Dismiss,
+    /// The session waits for a person, as Swift's counters of hidden rows ask (`needsPerson`).
+    pub urgent: bool,
 }
 
 /// The row's far end, as the core's `presence::dismissal` and the template say: Swift's
@@ -192,6 +196,7 @@ pub fn rows<'a>(
             cells: cells(snapshot, settings, look, colours, now),
             spoken: accessible_row_name(snapshot, &settings.layout),
             dismiss: Dismiss::of(snapshot, settings, now),
+            urgent: snapshot.attention() == SessionAttention::NeedsPerson,
         })
         .collect()
 }
