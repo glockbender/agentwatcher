@@ -27,15 +27,72 @@ final class ThemeFixtureTests: XCTestCase {
         // The core is compared as on a Mac with glass: built with an older SDK, glass is drawn
         // frosted and the text decides for another background.
         XCTAssertTrue(WidgetMaterial.systemHasLiquidGlass, "record on a system and build that draw glass")
-        try compare(try Self.encoder.encode(Self.files.map(fileCase)), with: "files.json")
+        try swiftRules {
+            try compare(try Self.encoder.encode(Self.files.map(fileCase)), with: "files.json")
+        }
     }
 
     func testTextOnABackgroundIsWhatWasRecorded() throws {
-        try compare(try Self.encoder.encode(Self.backgrounds), with: "text.json")
+        try swiftRules { try compare(try Self.encoder.encode(Self.backgrounds), with: "text.json") }
     }
 
     func testAFolderOffersWhatWasRecorded() throws {
-        try compare(try Self.encoder.encode(try Self.folders.map(folderCase)), with: "folders.json")
+        try swiftRules { try compare(try Self.encoder.encode(try Self.folders.map(folderCase)), with: "folders.json") }
+    }
+
+    /// The app asks the core what a look decides (`LookDecisions`): it answers every look Swift
+    /// read as the Swift rules do, but where the two differ on purpose — a closed state, which
+    /// Swift answers grey and the core the built-in quiet colour, and the signed digits of one
+    /// dark look
+    /// (`native/core/tests/theme_fixture.rs`, `KNOWN`).
+    func testTheCoreDecidesEveryLookAsTheSwiftRules() throws {
+        var compared = 0
+        var known = (closed: 0, signed: 0)
+        for file in Self.files {
+            guard let theme = try? ThemeStore.decode(Data(file.text.utf8)) else { continue }
+            for (mode, look) in [("light", theme.light), ("dark", theme.dark)] {
+                compared += 1
+                // Without this, a look the core refused would be compared Swift with Swift.
+                XCTAssertNotNil(AgentWatchApp.LookDecisions.core(look, phases: [:]), "\(file.name) \(mode)")
+                for (place, swift) in try differencesFromTheSwiftRules(look, dark: mode == "dark", timing: theme.timing)
+                {
+                    if file.name == "signed-digits", mode == "dark" {
+                        known.signed += 1
+                    } else if Self.isClosedGrey(place, swift) {
+                        known.closed += 1
+                    } else {
+                        XCTFail("\(file.name) \(mode).\(place): Swift \(swift), the core another")
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(compared, 2 * Self.readFiles)
+        XCTAssertGreaterThan(known.closed, 0, "the closed state no longer differs: take it off the list")
+        XCTAssertGreaterThan(known.signed, 0, "signed digits no longer differ: take them off the list")
+    }
+
+    /// What the theme editor writes into a look the core reads as Swift does: every setter's
+    /// spelling is one the core knows.
+    func testTheCoreReadsALookTheEditorChanged() throws {
+        var look = WidgetTheme.standard.dark
+        look.setFollowsLamps(true)
+        look.setColourSource(.lamp(.planning), for: .working)
+        look.setMarkMotion(.gradient, fadeTo: NSColor(sRGB: "#123456"), cycle: 3.5, for: .done)
+        look.setLampStyle(
+            LampStyle(color: NSColor(sRGB: "#ABCDEF"), motion: .dim, gradientColor: .white, animationCycle: 20),
+            for: .idle)
+        look.setOwnAccent(NSColor(sRGB: "#FF0000"), for: .needsPerson)
+        look.setColor(NSColor(srgbRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.5), for: .ink)
+        look.setBackground(NSColor(sRGB: "#E3EAF2"))
+        look.widgetMaterial = .solid
+        look.widgetOpacity = 0.3
+        look.menuMotion = .lamp
+        look.sphere.swayDegrees = 500
+        XCTAssertNotNil(AgentWatchApp.LookDecisions.core(look, phases: [:]))
+        for (place, swift) in try differencesFromTheSwiftRules(look, dark: true, timing: WidgetTheme.standard.timing)
+        where !Self.isClosedGrey(place, swift) {
+            XCTFail("\(place): Swift \(swift), the core another")
+        }
     }
 
     /// The `.sortedKeys` order and the numbers as `JSONEncoder` writes them: what a core that
@@ -45,6 +102,51 @@ final class ThemeFixtureTests: XCTestCase {
         let custom = try ThemeStore.decode(Data(Self.customForWriting.utf8))
         try compare(try ThemeStore.encode(custom), with: "written-custom.json")
     }
+
+    private func swiftRules<Result>(_ body: () throws -> Result) rethrows -> Result {
+        try AgentWatchApp.LookDecisions.$usesSwiftRules.withValue(true, operation: body)
+    }
+
+    /// Every place what `look` decides through the core differs from the Swift rules, with what
+    /// Swift said there.
+    private func differencesFromTheSwiftRules(
+        _ look: WidgetTheme.Look, dark: Bool, timing: WidgetTheme.Timing
+    ) throws -> [(String, Any)] {
+        let swift = try swiftRules { try Self.encoder.encode(decisions(look, dark: dark, timing: timing.clamped)) }
+        let core = try Self.encoder.encode(decisions(look, dark: dark, timing: timing.clamped))
+        var found: [(String, Any)] = []
+        Self.differences(
+            at: "", try JSONSerialization.jsonObject(with: swift), try JSONSerialization.jsonObject(with: core),
+            into: &found)
+        return found
+    }
+
+    private static func differences(at place: String, _ swift: Any, _ core: Any, into found: inout [(String, Any)]) {
+        func step(_ key: String) -> String { place.isEmpty ? key : "\(place).\(key)" }
+        switch (swift, core) {
+        case let (swift as [String: Any], core as [String: Any]):
+            for key in Set(swift.keys).union(core.keys) {
+                differences(at: step(key), swift[key] ?? NSNull(), core[key] ?? NSNull(), into: &found)
+            }
+        case let (swift as [Any], core as [Any]) where swift.count == core.count:
+            for (index, pair) in zip(swift, core).enumerated() {
+                differences(at: step(String(index)), pair.0, pair.1, into: &found)
+            }
+        case let (swift as NSObject, core as NSObject) where swift.isEqual(core):
+            break
+        default:
+            found.append((place, swift))
+        }
+    }
+
+    /// The closed state, which the Swift rules answer grey for and the core the built-in quiet
+    /// colour.
+    private static func isClosedGrey(_ place: String, _ swift: Any) -> Bool {
+        swift as? String == "#808080" && (place.hasSuffix(".closed") || place.hasSuffix(".sessionClosed.color"))
+    }
+
+    /// How many of `files` Swift reads rather than refuses.
+    private static let readFiles = 19
 
     // MARK: - Theme files
 
@@ -191,8 +293,8 @@ final class ThemeFixtureTests: XCTestCase {
         /// What Swift read, as `JSONEncoder` writes it back.
         let read: WidgetTheme?
         let refused: Refusal?
-        let light: LookDecisions?
-        let dark: LookDecisions?
+        let light: RecordedLook?
+        let dark: RecordedLook?
         /// The timing in use: the theme's, held to its ranges.
         let timing: WidgetTheme.Timing?
     }
@@ -243,7 +345,7 @@ final class ThemeFixtureTests: XCTestCase {
 
     // MARK: - What a look decides
 
-    private struct LookDecisions: Encodable {
+    private struct RecordedLook: Encodable {
         let lamps: [String: Style]
         let roles: [String: String]
         let ownAccents: [String: String]
@@ -297,7 +399,7 @@ final class ThemeFixtureTests: XCTestCase {
         let fadeTo: String?
     }
 
-    private func decisions(_ look: WidgetTheme.Look, dark: Bool, timing: WidgetTheme.Timing) -> LookDecisions {
+    private func decisions(_ look: WidgetTheme.Look, dark: Bool, timing: WidgetTheme.Timing) -> RecordedLook {
         let saved = (ThemeInUse.look, ThemeInUse.timing)
         ThemeInUse.look = look
         ThemeInUse.timing = timing
@@ -308,7 +410,7 @@ final class ThemeFixtureTests: XCTestCase {
         let textBackground = look.widgetMaterial.drawn.textBackground(for: look, dark: dark)
         let phaseSamples: [[SessionPhase: Int]] =
             look.dependsOnSessionPhases ? Self.phaseSamples : [[:]]
-        return LookDecisions(
+        return RecordedLook(
             lamps: Dictionary(
                 uniqueKeysWithValues: SessionPhase.allCases.map { ($0.rawValue, style(look.lampScheme.style(for: $0))) }
             ),

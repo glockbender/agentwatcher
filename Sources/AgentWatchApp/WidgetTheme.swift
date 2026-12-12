@@ -352,10 +352,17 @@ extension SessionAttention {
     }
 }
 
+/// What a look decides is the core's (`LookDecisions`); what it stores, and how the editor
+/// changes that, is still the app's.
 extension WidgetTheme.Look {
     func color(_ role: WidgetTheme.Role) -> NSColor {
-        colors[role.rawValue].flatMap(NSColor.init(hex:))
-            ?? WidgetTheme.colors[role.rawValue].flatMap(NSColor.init(hex:)) ?? .gray
+        decisions().color(role)
+    }
+
+    /// What this look decides for `phases`; only the colours a state takes from a lamp depend
+    /// on them.
+    private func decisions(_ phases: [SessionPhase: Int] = [:]) -> LookDecisions {
+        LookDecisions.of(self, phases: phases)
     }
 
     mutating func setColor(_ colour: NSColor, for role: WidgetTheme.Role) {
@@ -364,17 +371,13 @@ extension WidgetTheme.Look {
 
     /// The state's colour as it is drawn: its lamp's when it follows one, its own otherwise.
     func accent(for attention: SessionAttention, phases: [SessionPhase: Int]) -> NSColor {
-        if let phase = lamp(for: attention, phases: phases) {
-            return lampScheme.style(for: phase).color
-        }
-        return ownAccent(for: attention)
+        decisions(phases).accent(attention)
     }
 
     /// The state's own colour, whether or not it follows a lamp at the moment — what the
     /// editor shows under the switch, and what the state goes back to.
     func ownAccent(for attention: SessionAttention) -> NSColor {
-        self.attention[attention.rawValue].flatMap(NSColor.init(hex:))
-            ?? WidgetTheme.attention[attention.rawValue].flatMap(NSColor.init(hex:)) ?? .gray
+        decisions().ownAccent(attention)
     }
 
     mutating func setOwnAccent(_ colour: NSColor, for attention: SessionAttention) {
@@ -382,14 +385,7 @@ extension WidgetTheme.Look {
     }
 
     func colourSource(for attention: SessionAttention) -> WidgetTheme.ColourSource {
-        let stored = attentionLamps[attention.rawValue]
-        if stored == WidgetTheme.ColourSource.mostSessionsName, !attention.phases.isEmpty {
-            return .mostSessions
-        }
-        guard let phase = stored.flatMap(SessionPhase.init(rawValue:)), phase.attention == attention else {
-            return .own
-        }
-        return .lamp(phase)
+        decisions().source(attention)
     }
 
     mutating func setColourSource(_ source: WidgetTheme.ColourSource, for attention: SessionAttention) {
@@ -409,21 +405,7 @@ extension WidgetTheme.Look {
     /// state's lead phase, then to the phases in their order, and a state with no sessions
     /// takes its lead phase — it shows nowhere then, but its colour in the editor has to be one.
     func lamp(for attention: SessionAttention, phases: [SessionPhase: Int]) -> SessionPhase? {
-        switch colourSource(for: attention) {
-        case .own:
-            return nil
-        case let .lamp(phase):
-            return phase
-        case .mostSessions:
-            let lead = attention.leadPhase
-            let ranked = attention.phases.sorted { phases[$0, default: 0] > phases[$1, default: 0] }
-            guard let top = ranked.first else { return lead }
-            let topCount = phases[top, default: 0]
-            if let lead, phases[lead, default: 0] == topCount {
-                return lead
-            }
-            return top
-        }
+        decisions(phases).lampFor[attention]
     }
 
     mutating func setLamp(_ phase: SessionPhase?, for attention: SessionAttention) {
@@ -433,16 +415,18 @@ extension WidgetTheme.Look {
     /// Whether every state shown in the menu bar takes a lamp's colour, and the menu's lines
     /// their own session's lamp: the one switch for a person who wants everything to match.
     var followsLamps: Bool {
-        SessionAttention.counted.allSatisfy { colourSource(for: $0) != .own } && menuColors == .lamp
+        decisions().followsLamps
     }
 
     /// Turned on, every state that has its own colour takes the lamp most of its sessions are
     /// in; a lamp chosen by hand stays.
     mutating func setFollowsLamps(_ follows: Bool) {
+        // Read once: each change below is a new look, and a new question to the core.
+        let sources = Dictionary(uniqueKeysWithValues: SessionAttention.counted.map { ($0, colourSource(for: $0)) })
         for attention in SessionAttention.counted {
             if !follows {
                 setColourSource(.own, for: attention)
-            } else if colourSource(for: attention) == .own {
+            } else if sources[attention] == .own {
                 setColourSource(.mostSessions, for: attention)
             }
         }
@@ -451,7 +435,7 @@ extension WidgetTheme.Look {
 
     /// Whether any state's colour depends on which phases its sessions are in.
     var dependsOnSessionPhases: Bool {
-        SessionAttention.counted.contains { colourSource(for: $0) == .mostSessions }
+        decisions().dependsOnSessionPhases
     }
 
     /// Whether sessions moving from one set of phases to another change a colour this look
@@ -462,14 +446,7 @@ extension WidgetTheme.Look {
 
     /// The state's mark as the grid and the menu draw it: its colour and how it moves.
     func markStyle(for attention: SessionAttention, phases: [SessionPhase: Int]) -> LampStyle {
-        let stored = attentionMotion[attention.rawValue] ?? WidgetTheme.attentionMotion[attention.rawValue]
-        return LampStyle(
-            color: accent(for: attention, phases: phases),
-            motion: stored.flatMap { SessionLampAppearance.Motion(rawValue: $0.motion) } ?? .steady,
-            gradientColor: stored.flatMap { NSColor(hex: $0.fadeTo) } ?? NSColor(sRGB: "#FFFFFF"),
-            animationCycle: (stored?.cycle ?? WidgetTheme.markCycle).clamped(
-                to: LampStyle.animationCycleRange, or: WidgetTheme.markCycle)
-        )
+        decisions(phases).mark(attention)
     }
 
     mutating func setMarkMotion(
@@ -490,33 +467,19 @@ extension WidgetTheme.Look {
     }
 
     var menuColors: WidgetTheme.MenuColors {
-        get { WidgetTheme.MenuColors(rawValue: menu.colors) ?? .state }
+        get { decisions().menuColors }
         set { menu.colors = newValue.rawValue }
     }
 
     var menuMotion: WidgetTheme.MenuMotion {
-        get { WidgetTheme.MenuMotion(rawValue: menu.motion) ?? .none }
+        get { decisions().menuMotion }
         set { menu.motion = newValue.rawValue }
     }
 
     /// A menu line's mark, for a session in this phase: the colour and the movement the
     /// theme's `menu` block chooses between the state's and the session's own lamp.
     func menuMarkStyle(for phase: SessionPhase, phases: [SessionPhase: Int]) -> LampStyle {
-        let lamp = lampScheme.style(for: phase)
-        let state = markStyle(for: phase.attention, phases: phases)
-        var style = state
-        style.color = menuColors == .lamp ? lamp.color : state.color
-        switch menuMotion {
-        case .none:
-            style.motion = .steady
-        case .state:
-            break
-        case .lamp:
-            style.motion = lamp.motion
-            style.gradientColor = lamp.gradientColor
-            style.animationCycle = lamp.animationCycle
-        }
-        return style
+        decisions(phases).menuMark(phase)
     }
 
     var widgetBackground: WidgetBackground {
@@ -528,34 +491,21 @@ extension WidgetTheme.Look {
     }
 
     var widgetMaterial: WidgetMaterial {
-        get { WidgetMaterial(rawValue: material) ?? .glass }
+        get { decisions().material }
         set { material = newValue.rawValue }
     }
 
     var widgetOpacity: CGFloat {
-        get { CGFloat(opacity.clamped(to: WidgetTheme.opacityRange, or: WidgetTheme.defaultOpacity)) }
+        get { decisions().opacity }
         set { opacity = Double(newValue).clamped(to: WidgetTheme.opacityRange, or: WidgetTheme.defaultOpacity) }
     }
 
     var sphereMotion: WidgetTheme.Sphere {
-        sphere.clamped
+        decisions().sphere
     }
 
     var lampScheme: LampScheme {
-        var styles: [SessionPhase: LampStyle] = [:]
-        for phase in SessionPhase.allCases {
-            let fallback = phase.defaultLampStyle
-            guard let lamp = lamps[phase.rawValue] else {
-                continue
-            }
-            styles[phase] = LampStyle(
-                color: NSColor(hex: lamp.color) ?? fallback.color,
-                motion: SessionLampAppearance.Motion(rawValue: lamp.motion) ?? fallback.motion,
-                gradientColor: NSColor(hex: lamp.fadeTo) ?? fallback.gradientColor,
-                animationCycle: lamp.cycle.clamped(to: LampStyle.animationCycleRange, or: fallback.animationCycle)
-            )
-        }
-        return LampScheme(styles: styles)
+        decisions().lampScheme
     }
 
     mutating func restoreDefaultLamps() {
