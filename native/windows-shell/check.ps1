@@ -56,6 +56,7 @@ public static class WidgetCheck {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   // The process's visible window at least `width` pixels wide: the widget, not the hidden
   // windows winit and the notification icon keep.
@@ -222,7 +223,7 @@ function Get-DismissButtons($id) {
                 $box = $button.Current.BoundingRectangle
                 $buttons += [pscustomobject]@{
                     X = [int]($box.X + $box.Width / 2); Y = [int]($box.Y + $box.Height / 2)
-                    Enabled = $button.Current.IsEnabled
+                    Enabled = $button.Current.IsEnabled; Element = $button
                 }
             }
         }
@@ -316,6 +317,10 @@ try {
     }
     [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 500
+    # Where the pointer ended, beside where the script put it: a difference is a hand on the mouse.
+    $pointer = New-Object WidgetCheck+POINT
+    [WidgetCheck]::GetCursorPos([ref]$pointer) | Out-Null
+    "the drag's pointer ended at $($pointer.X - $x), $($pointer.Y - $y) from the press; the script put it at -80, 40"
     [WidgetCheck]::GetWindowRect($widget, [ref]$after) | Out-Null
     Test-That "a drag of -80, +40 moved the widget by $($after.L - $r.L), $($after.T - $r.T)" (
         ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
@@ -513,13 +518,26 @@ try {
             $left.Count -eq 4 -and (@($left) -join '|') -eq (@($before[0..3]) -join '|'))
         Test-That "the widget is a row shorter: $highBefore, then $($r.B - $r.T) pixels" (
             $highBefore - ($r.B - $r.T) -eq [int](26 * $scale))
+        # A screen reader presses the console row's `×`, now the last working one, without the mouse.
+        # Assigned first: the function hands its list back as one object, which a pipe would not open.
+        $all = Get-DismissButtons $process.Id
+        $last = @($all | Where-Object Enabled)
+        $pressed = $false
+        if ($last.Count -gt 0) {
+            $invoke = $null
+            if ($last[-1].Element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+                $invoke.Invoke(); $pressed = $true
+            }
+        }
+        Start-Sleep -Milliseconds 700
+        Test-That 'a screen reader presses a working × and its row goes' ($pressed -and (Get-RowNames $process.Id).Count -eq 3)
         # Its session's end arriving now is not a closed row again; its next prompt is a row.
         Send-Hook 'SessionEnd' "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
         Start-Sleep -Milliseconds 700
-        Test-That 'a late SessionEnd brings no dismissed row back' ((Get-RowNames $process.Id).Count -eq 4)
+        Test-That 'a late SessionEnd brings no dismissed row back' ((Get-RowNames $process.Id).Count -eq 3)
         Send-Hook 'UserPromptSubmit' "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Back`"}"
         Start-Sleep -Milliseconds 700
-        Test-That 'a dismissed session that speaks again has a row again' ((Get-RowNames $process.Id).Count -eq 5)
+        Test-That 'a dismissed session that speaks again has a row again' ((Get-RowNames $process.Id).Count -eq 4)
         Send-Hook 'SessionEnd' "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
     }
     [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
