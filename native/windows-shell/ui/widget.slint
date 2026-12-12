@@ -28,6 +28,8 @@ export struct Row {
     cells: [Cell],
     // What a screen reader says for the row.
     spoken: string,
+    // The far end: 0 nothing, 1 the column held open, 2 a `×` greyed until it works, 3 a `×`.
+    dismiss: int,
 }
 
 export component Widget inherits Window {
@@ -57,6 +59,14 @@ export component Widget inherits Window {
     callback drag-ended();
     // A press and release on a row that did not drag; Rust asks the core what it does.
     callback row-clicked(int);
+    // The working `×` of the row at this index was clicked.
+    callback row-dismissed(int);
+    // Whether a point of the window is on a row's `×`, greyed or not: the last 32 pixels of the
+    // row, which end 4 pixels in from the window's edge. Neither a click on the row nor a card
+    // starts there, as in Swift, where the button is not the row.
+    pure function on-dismiss(x: length, y: length) -> bool {
+        y >= 10px && floor((y - 10px) / 26px) < rows.length && rows[floor((y - 10px) / 26px)].dismiss >= 2 && x >= root.width - 36px && x < root.width - 4px
+    }
     // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
     // asks the core whether a card opens (`HoverCardState`).
     callback hover-changed(int);
@@ -207,6 +217,30 @@ export component Widget inherits Window {
                     horizontal-stretch: 1;
                 }
             }
+            if row.dismiss > 0: Rectangle {
+                width: 18px;
+                if row.dismiss >= 2: Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "\u{E8BB}";
+                    font-family: root.icon-font;
+                    font-size: 10px;
+                    color: secondary;
+                    // Greyed, never gone: the question at a stopped row is why it cannot be
+                    // closed yet, and the card answers it.
+                    opacity: row.dismiss == 3 ? 1 : 0.4;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: button;
+                    accessible-label: "Dismiss";
+                    accessible-enabled: row.dismiss == 3;
+                    accessible-action-default => {
+                        if (row.dismiss == 3) {
+                            root.row-dismissed(i);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -215,7 +249,11 @@ export component Widget inherits Window {
         // The window follows the pointer while dragging, so a drag's release always lands on
         // the widget: only a press that never dragged is a click.
         clicked => {
-            if (!dragging && self.mouse-y >= 10px && floor((self.mouse-y - 10px) / 26px) < rows.length) {
+            if (!dragging && on-dismiss(self.mouse-x, self.mouse-y)) {
+                if (rows[floor((self.mouse-y - 10px) / 26px)].dismiss == 3) {
+                    root.row-dismissed(floor((self.mouse-y - 10px) / 26px));
+                }
+            } else if (!dragging && self.mouse-y >= 10px && floor((self.mouse-y - 10px) / 26px) < rows.length) {
                 root.row-clicked(floor((self.mouse-y - 10px) / 26px));
             }
         }
@@ -240,7 +278,7 @@ export component Widget inherits Window {
             }
             if ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || (event.kind == PointerEventKind.up && dragging)) {
                 hover = self.has-hover ? floor((self.mouse-y - 10px) / 26px) : -1;
-                if (hover >= rows.length) {
+                if (hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
                     hover = -1;
                 }
             }
