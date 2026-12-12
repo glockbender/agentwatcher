@@ -1,0 +1,96 @@
+//! The settings window's sidebar and its walk back and forward: the cases of Swift's
+//! `SettingsWindowTests` and `SettingsModelHistoryTests` that pin them, under their names.
+
+use agent_watch_core::settings_pages::{SIDEBAR, SettingsHistory, SettingsPage};
+
+#[test]
+fn the_sidebar_lists_the_pages_in_the_chosen_order() {
+    let titles: Vec<&str> = SIDEBAR.iter().map(|page| page.title()).collect();
+    assert_eq!(
+        titles,
+        [
+            "General",
+            "Tooling",
+            "Git Protection",
+            "Working Copies",
+            "Appearance",
+            "Menu Bar",
+            "Waiting Beacon",
+            "Widget",
+            "Resources",
+            "Diagnostics",
+        ]
+    );
+}
+
+#[test]
+fn a_sub_page_highlights_the_entry_it_sits_under() {
+    assert_eq!(SettingsPage::Rows.parent(), SettingsPage::Widget);
+    assert_eq!(SettingsPage::Order.parent(), SettingsPage::Widget);
+    for page in [
+        SettingsPage::Theme,
+        SettingsPage::Timing,
+        SettingsPage::Themes,
+    ] {
+        assert_eq!(page.parent(), SettingsPage::Appearance);
+    }
+    for page in SIDEBAR {
+        assert_eq!(page.parent(), page);
+    }
+}
+
+#[test]
+fn a_fresh_window_opens_on_general_with_no_history() {
+    let history = SettingsHistory::new();
+    assert_eq!(history.page(), SettingsPage::General);
+    assert_eq!(history.page(), SIDEBAR[0]);
+    assert!(!history.can_go_back());
+    assert!(!history.can_go_forward());
+}
+
+#[test]
+fn back_and_forward_walk_the_pages_in_the_order_they_were_opened() {
+    let mut history = SettingsHistory::new();
+    history.go(SettingsPage::Appearance);
+    history.go(SettingsPage::MenuBar);
+    history.go_back();
+    assert_eq!(history.page(), SettingsPage::Appearance);
+    history.go_back();
+    assert_eq!(history.page(), SettingsPage::General);
+    assert!(!history.can_go_back());
+
+    history.go_forward();
+    assert_eq!(history.page(), SettingsPage::Appearance);
+    history.go_forward();
+    assert_eq!(history.page(), SettingsPage::MenuBar);
+    assert!(!history.can_go_forward());
+}
+
+#[test]
+fn opening_a_page_after_going_back_drops_what_was_ahead() {
+    let mut history = SettingsHistory::new();
+    history.go(SettingsPage::Appearance);
+    history.go(SettingsPage::MenuBar);
+    history.go_back();
+    history.go(SettingsPage::General);
+
+    assert_eq!(history.page(), SettingsPage::General);
+    assert!(!history.can_go_forward());
+    history.go_back();
+    assert_eq!(history.page(), SettingsPage::Appearance);
+}
+
+#[test]
+fn going_to_the_page_already_shown_is_not_remembered() {
+    let mut history = SettingsHistory::new();
+    history.go(SettingsPage::General);
+    assert!(!history.can_go_back());
+}
+
+#[test]
+fn back_and_forward_with_nothing_there_change_nothing() {
+    let mut history = SettingsHistory::new();
+    history.go_back();
+    history.go_forward();
+    assert_eq!(history.page(), SettingsPage::General);
+}

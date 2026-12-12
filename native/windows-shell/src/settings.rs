@@ -1,9 +1,9 @@
-//! The settings file and the themes, read once when the app starts: `settings.json` and the
-//! `Themes` folder in the support folder, as Swift's `PreferenceFile` and `ThemeStore` keep them.
-//! Every reading is the core's (`widget_settings`, `widget_row`, `theme_store`); this module only
-//! reads the bytes. Nothing is written: until the settings window comes, a person changes the
-//! file by hand and starts the app again. A file that does not read as settings is read as no
-//! settings and left as it is.
+//! The settings file and the themes, read when the app starts and again after each write of the
+//! settings window: `settings.json` and the `Themes` folder in the support folder, as Swift's
+//! `PreferenceFile` and `ThemeStore` keep them. Every reading is the core's (`widget_settings`,
+//! `widget_row`, `theme_store`); this module only reads the bytes, and `settings_file` of
+//! `windows-app` writes them. A file that does not read as settings is read as no settings and
+//! left as it is.
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -23,6 +23,7 @@ mod overflow;
 mod place;
 mod rows;
 mod settings;
+mod settings_window;
 mod silence;
 mod sphere;
 mod system;
@@ -42,16 +43,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::end_agent_question;
 use agent_watch_core::event::normalize_request;
+use agent_watch_core::geometry::Rect;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{self, SessionAttention};
 use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason, SessionClick};
+use agent_watch_core::settings_pages::{SettingsHistory, SettingsPage};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
-use agent_watch_core::widget_frame::{Edge, save_size};
-use agent_watch_core::widget_settings::ClosedSessionRetention;
+use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
+use agent_watch_core::widget_settings::{ClosedSessionRetention, SettingWrite, set_flag};
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
 use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
@@ -61,11 +64,11 @@ use agent_watch_windows::channel::{
 use agent_watch_windows::home_folder;
 use agent_watch_windows::run_ending::{RunEnding, end_run};
 use agent_watch_windows::transcript_files::TranscriptRoots;
-use slint::winit_030::winit;
+use slint::winit_030::{WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{Badge, Band, Beacon, Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
+use ui::{Badge, Band, Beacon, Card, Cell as UiCell, MenuLine, Row, SettingsWindow, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -81,8 +84,15 @@ thread_local! {
 struct App {
     engine: SessionStateEngine,
     ordering: SessionOrdering,
-    /// The settings file and the theme in use, read once at the start.
+    /// The settings file and the theme in use, read at the start and again after each write of
+    /// the settings window.
     settings: Settings,
+    /// The support folder, which holds the settings file; `None` when there is no home.
+    support: Option<std::path::PathBuf>,
+    /// The settings window, made when it is first asked for, and its page and history, which
+    /// outlive its closing.
+    settings_window: Option<SettingsWindow>,
+    history: SettingsHistory,
     widget: Widget,
     tray: Tray,
     /// Ticks once a second while a row shows a time; stopped when there is none.
@@ -99,8 +109,8 @@ struct App {
     ids: Vec<String>,
     /// The sessions of the menu's lines, in their order; a closed session has none.
     menu_ids: Vec<String>,
-    /// Hidden from the icon's menu: the widget stays away, rows or not, until it is shown again,
-    /// as `showsWidget` off on macOS. Not kept between launches until the settings come.
+    /// Hidden from the icon's menu or the settings window: the widget stays away, rows or not,
+    /// until it is shown again, as `showsWidget` off on macOS, which it writes.
     hidden: bool,
     /// The cells the icon was last painted from, so it is painted only when they change.
     painted: Option<(Vec<IconCell>, bool)>,
@@ -295,7 +305,10 @@ fn reveal() {
             app.revealed = true;
         }
     });
-    refresh();
+    write_settings(&[set_flag(
+        agent_watch_core::widget_settings::key::SHOWS_WIDGET,
+        true,
+    )]);
 }
 
 /// The menu's widget line: hides a widget on the screen, and shows one that is not.
@@ -305,16 +318,175 @@ fn toggle_widget() {
             .as_ref()
             .is_some_and(|app| app.widget.window().is_visible())
     });
-    if shown {
+    if shown { hide_widget() } else { reveal() }
+}
+
+/// Hides the widget until it is shown again, and writes `showsWidget` off.
+fn hide_widget() {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            app.hidden = true;
+            app.revealed = false;
+        }
+    });
+    write_settings(&[set_flag(
+        agent_watch_core::widget_settings::key::SHOWS_WIDGET,
+        false,
+    )]);
+}
+
+/// Puts `writes` into the settings file, reads it again and lets the app follow: the locks, the
+/// transcript reading, and through `refresh` the rows, the retention and the settings window. A
+/// write the disk refused changes nothing, and the window shows the file as it is.
+fn write_settings(writes: &[SettingWrite]) {
+    let steps = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        let folder = app.support.clone()?;
+        let _ = agent_watch_windows::settings_file::save(&folder.join("settings.json"), writes);
+        let settings = Settings::load(&folder);
+        app.widget.set_locks_size(settings.locks_size);
+        app.widget.set_locks_position(settings.locks_position);
+        let poll = settings.transcript_poll;
+        let poll_changed = poll != app.settings.transcript_poll;
+        app.settings = settings;
+        poll_changed.then(|| app.transcripts.set_poll(poll, now()))
+    });
+    refresh();
+    if let Some(steps) = steps {
+        run_transcript_steps(steps);
+    }
+}
+
+/// The settings window, when it has been made, as the app now is.
+fn fill_settings_window(app: &App) {
+    let Some(window) = &app.settings_window else {
+        return;
+    };
+    let faulted_sessions = app
+        .engine
+        .snapshots()
+        .values()
+        .filter(|snapshot| snapshot.monitoring_fault.is_some())
+        .count();
+    settings_window::fill(
+        window,
+        &settings_window::Shown {
+            history: &app.history,
+            settings: &app.settings,
+            widget_on: !app.hidden,
+            is_reading: app.transcripts.is_polling(),
+            faulted_sessions,
+        },
+    );
+}
+
+/// The icon's `Settings…`: opens the settings window, or brings it forward.
+fn open_settings() {
+    let made = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        if app.settings_window.is_none() {
+            let window = SettingsWindow::new().ok()?;
+            settings_window::label(&window);
+            wire_settings(&window);
+            app.settings_window = Some(window);
+        }
+        app.settings_window.as_ref().map(ComponentHandle::as_weak)
+    });
+    refresh();
+    if let Some(window) = made.and_then(|weak| weak.upgrade()) {
+        let _ = window.show();
+        let _ = window.window().with_winit_window(|window| {
+            window.set_minimized(false);
+            window.focus_window();
+        });
+    }
+}
+
+fn wire_settings(window: &SettingsWindow) {
+    window.on_switched(
+        |index, is_on| match settings_window::Switch::from_index(index) {
+            // The widget's own switch: on shows it at once, rows or not, as the icon's menu
+            // does; off hides it until it is shown again.
+            Some(settings_window::Switch::ShowsWidget) => {
+                if is_on {
+                    reveal();
+                } else {
+                    hide_widget();
+                }
+            }
+            Some(switch) => write_settings(&[switch.write(is_on)]),
+            None => {}
+        },
+    );
+    window.on_retention_chosen(|index| {
+        if let Some(write) = settings_window::retention_write(index) {
+            write_settings(&[write]);
+        }
+    });
+    window.on_transcript_chosen(|index| {
+        if let Some(write) = settings_window::transcript_write(index) {
+            write_settings(&[write]);
+        }
+    });
+    window.on_reset_position(reset_position);
+    window.on_reset_size(|| {
+        write_settings(&settings_window::reset_size_writes());
         APP.with(|app| {
-            if let Some(app) = app.borrow_mut().as_mut() {
-                app.hidden = true;
-                app.revealed = false;
+            if let Some(app) = app.borrow().as_ref() {
+                fit_size(&app.widget, &app.settings);
             }
         });
         refresh();
-    } else {
-        reveal();
+    });
+    window.on_page_chosen(|index| {
+        if let Some(page) = settings_window::page_at(index) {
+            walk(|history| history.go(page));
+        }
+    });
+    window.on_go_back(|| walk(SettingsHistory::go_back));
+    window.on_go_forward(|| walk(SettingsHistory::go_forward));
+}
+
+/// A step through the settings window's pages; one Windows does not draw yet is not stepped to.
+fn walk(step: impl FnOnce(&mut SettingsHistory)) {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            let mut history = app.history.clone();
+            step(&mut history);
+            if history.page() == SettingsPage::General {
+                app.history = history;
+            }
+        }
+    });
+    refresh();
+}
+
+/// `Reset Position`: the widget to the middle of the main screen's work area, where a lost
+/// widget is easiest to find, as on macOS, and the place written down.
+fn reset_position() {
+    let at = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        let window = app.widget.window();
+        let size = window.size();
+        let area = primary_area();
+        let origin = centered_origin(
+            Size::new(f64::from(size.width), f64::from(size.height)),
+            Rect::new(area.left, area.top, area.width, area.height),
+        );
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a place on screen in whole pixels"
+        )]
+        let at = (origin.x.round() as i32, origin.y.round() as i32);
+        window.set_position(slint::PhysicalPosition::new(at.0, at.1));
+        Some((at, app.support.clone()))
+    });
+    if let Some((at, Some(folder))) = at {
+        save_place(Some(&folder.join("settings.json")), at);
+        write_settings(&[]);
     }
 }
 
@@ -351,7 +523,7 @@ fn main() -> Result<(), slint::PlatformError> {
     CREATING_WIDGET.with(|creating| creating.set(false));
     let card_window = card_window?;
 
-    // Read once: until the settings window comes, a change to the file takes a new start.
+    // Read at the start, and again after each write of the settings window.
     let settings =
         support_folder(DEBUG).map_or_else(Settings::standard, |folder| Settings::load(&folder));
     let settings_file = support_folder(DEBUG).map(|folder| folder.join("settings.json"));
@@ -387,6 +559,9 @@ fn main() -> Result<(), slint::PlatformError> {
             ordering: SessionOrdering::new(),
             hidden: !settings.shows_widget,
             settings,
+            support: support_folder(DEBUG),
+            settings_window: None,
+            history: SettingsHistory::new(),
             widget,
             tray,
             clock: Timer::default(),
@@ -411,6 +586,11 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     });
     refresh();
+    // A debug build started with `--settings` opens the window at once: how `settings-check.ps1`
+    // reaches it, since no script presses the icon's menu.
+    if DEBUG && std::env::args().any(|argument| argument == "--settings") {
+        open_settings();
+    }
     slint::run_event_loop_until_quit()
 }
 
@@ -500,6 +680,7 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
         let _ = slint::quit_event_loop();
     });
     tray.on_toggle_widget(toggle_widget);
+    tray.on_open_settings(open_settings);
     // Starting at login is the registry's, read when the menu is built and after each change.
     if let Ok(executable) = std::env::current_exe() {
         let keys = login::Keys::for_build(DEBUG);
@@ -728,6 +909,7 @@ fn refresh() {
         let shows = !app.hidden && (!views.is_empty() || app.revealed);
         sync_card(app, now, shows);
         app.tray.set_widget_line(widget_line_title(shows).into());
+        fill_settings_window(app);
         if !shows {
             let _ = app.widget.hide();
             return steps;
@@ -1077,19 +1259,7 @@ fn size_widget(
     settings: &Settings,
     settings_file: Option<std::path::PathBuf>,
 ) -> (i32, i32) {
-    // The size a hand chose, or the standard width with the height following the rows.
-    let (size, follows) = settings.widget_size(edges::STANDARD_WIDTH, edges::MINIMUM);
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a size on screen in logical pixels"
-    )]
-    {
-        widget.set_fixed_width(size.width as f32);
-        widget.set_fixed_height(size.height as f32);
-    }
-    widget.set_follows(follows);
-    widget.set_locks_size(settings.locks_size);
-    widget.set_locks_position(settings.locks_position);
+    let (size, follows) = fit_size(widget, settings);
     widget.on_resize_started({
         let resized = widget.as_weak();
         move |edge, x, y| {
@@ -1116,6 +1286,24 @@ fn size_widget(
         }
     });
     place_widget(widget, settings.saved_place(), size, follows)
+}
+
+/// The size a hand chose, or the standard width with the height following the rows; and the
+/// locks. Answers the size and whether the height follows.
+fn fit_size(widget: &Widget, settings: &Settings) -> (Size, bool) {
+    let (size, follows) = settings.widget_size(edges::STANDARD_WIDTH, edges::MINIMUM);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a size on screen in logical pixels"
+    )]
+    {
+        widget.set_fixed_width(size.width as f32);
+        widget.set_fixed_height(size.height as f32);
+    }
+    widget.set_follows(follows);
+    widget.set_locks_size(settings.locks_size);
+    widget.set_locks_position(settings.locks_position);
+    (size, follows)
 }
 
 /// Where the window and the pointer were on the screen when a resize began, on which edge, and
@@ -1238,27 +1426,8 @@ fn place_widget(
     follows: bool,
 ) -> (i32, i32) {
     let scale = f64::from(system::system_scale().max(1.0));
-    let area = |((left, top, right, bottom), _): ((i32, i32, i32, i32), bool)| card::ScreenRect {
-        left: f64::from(left),
-        top: f64::from(top),
-        width: f64::from(right - left),
-        height: f64::from(bottom - top),
-    };
-    let screens = system::work_areas();
-    let areas: Vec<_> = screens.iter().copied().map(area).collect();
-    let primary = screens
-        .iter()
-        .copied()
-        .find(|(_, primary)| *primary)
-        .map_or(
-            card::ScreenRect {
-                left: 0.0,
-                top: 0.0,
-                width: 1920.0,
-                height: 1040.0,
-            },
-            area,
-        );
+    let areas: Vec<_> = system::work_areas().into_iter().map(screen_area).collect();
+    let primary = primary_area();
     // Not the window's size: before its first show it has none, 0 by 0 (Measured on Windows
     // 10.0.22621). The widget's width, and the height a hand chose or, while the height follows
     // the rows, the least it is.
@@ -1278,6 +1447,31 @@ fn place_widget(
         .window()
         .set_position(slint::PhysicalPosition::new(at.0, at.1));
     at
+}
+
+fn screen_area(((left, top, right, bottom), _): ((i32, i32, i32, i32), bool)) -> card::ScreenRect {
+    card::ScreenRect {
+        left: f64::from(left),
+        top: f64::from(top),
+        width: f64::from(right - left),
+        height: f64::from(bottom - top),
+    }
+}
+
+/// The main screen's work area in physical pixels; a common screen's when none answers.
+fn primary_area() -> card::ScreenRect {
+    system::work_areas()
+        .into_iter()
+        .find(|(_, primary)| *primary)
+        .map_or(
+            card::ScreenRect {
+                left: 0.0,
+                top: 0.0,
+                width: 1920.0,
+                height: 1040.0,
+            },
+            screen_area,
+        )
 }
 
 /// Writes where the widget now is into the settings file. A failed write leaves the widget as it

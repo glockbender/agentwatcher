@@ -138,10 +138,13 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
   widget fed by the hook channel, whose rows close when their agent's process ends, whose working
   sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
-  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), whose headless runs hide until asked for and ask before they are ended, and whose click raises the agent's console window (`docs/widget-windows.md`); `src/system.rs` is the only place
+  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), whose headless runs hide until asked for and ask before they are ended, and whose click raises the agent's console window (`docs/widget-windows.md`); and the settings window with its General page, opened from the icon's menu (`docs/settings-windows.md`); `src/system.rs` is the only place
   of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
   `check.ps1`, a real click included, which also takes the widget's picture. It starts copies of
-  `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal.
+  `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The
+  settings window is checked by `settings-check.ps1`, which starts the debug build with `--settings`.
+  `sandbox-check.ps1` runs both in Windows Sandbox, where neither a hand on the mouse nor another
+  program's window reaches them: run them there, not on the desktop.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.

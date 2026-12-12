@@ -59,8 +59,8 @@ Windows](windows-plan.md) он уходит. Это шаг 3.0 того план
 - Ушло дальше: `HUDPlacement` — в шаг 3.8, и вместе с точками туда же его переход по файлу
   настроек (`sizeFollowsSessions`); `WidgetShortcut`, что значит каждое нажатие в
   `ShortcutRecorderButton` и `ShortcutText` — в шаг 5.7; правка темы в `SettingsModel` и подписи
-  фаз для ламп — в шаг 3.4; история страниц окна настроек и образец строки `SampleSession` — в
-  шаг 5.5; кого будить при каждой настройке (`settingChanged` в `AppDelegate`) — в шаг 5.2.
+  фаз для ламп — в шаг 3.4; страницы окна настроек и их история перенесены вместе с шагом 5.5
+  ([настройки](rust-core-settings.md), `settings_pages`), образец строки `SampleSession` — в шаг 5.5; кого будить при каждой настройке (`settingChanged` в `AppDelegate`) — в шаг 5.2.
 
 ### 3.4 Темы
 

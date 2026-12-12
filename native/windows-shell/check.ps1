@@ -30,7 +30,10 @@ $built = (Get-Item $App).LastWriteTimeUtc
 # The app is built from the core and `windows-app` too: an edit there is as stale as one here.
 $sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
     (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
-$newer = Get-ChildItem $sources -Recurse -File |
+# Copied without its sources, as sandbox-check.ps1 copies it, it has none to compare: the copier
+# compared them.
+$sources = @($sources | Where-Object { Test-Path $_ })
+$newer = $sources | Where-Object { $_ } | ForEach-Object { Get-ChildItem $_ -Recurse -File } |
     Where-Object { $_.LastWriteTimeUtc -gt $built }
 if ($newer) {
     "the app is older than its sources ($($newer[0].Name)): build it first"
@@ -51,9 +54,13 @@ public static class WidgetCheck {
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  // The process that owns window `h`: which program holds the foreground, never its title.
+  public static uint ProcessOf(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  // SPI_GETCLIENTAREAANIMATION, 0x1042: "Animation effects", which the beacon's light follows.
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint param, out int value, uint ini);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
@@ -783,7 +790,16 @@ try {
     if ($widget -ne [IntPtr]::Zero) {
         [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        # The silence is marked on the clock's next tick after eight seconds, and the screen
+        # reader's tree follows the rows a moment later: asked at exactly ten seconds it once came
+        # back empty while the lamp beside it already showed the ring. So the x is waited for, up
+        # to fourteen seconds after the hook.
         $quiet = Get-DismissButtons $process.Id
+        while ($quiet.Count -eq 0 -and $heard.ElapsedMilliseconds -lt 14000) {
+            Start-Sleep -Milliseconds 250
+            $quiet = Get-DismissButtons $process.Id
+        }
+        "x after the silence came at $([int]($heard.ElapsedMilliseconds / 100) / 10) s"
         "× after the silence: $(($quiet | ForEach-Object { "$($_.Y - $r.T) px down, enabled $($_.Enabled)" }) -join '; ')"
         Test-That 'after the silence the unwatched row says no signal and offers a working ×, the watched one does not' (
             $quiet.Count -eq 1 -and $quiet[0].Enabled -and $quiet[0].Y -lt $r.T + [int](36 * $scale))
@@ -966,7 +982,12 @@ $form.Add_Shown({
         Send-Drag ($f2[0] + 2) ($f2[1] + 2) 20 10
         $f3 = Get-Frame
         Test-Frame 'a drag of the top-left corner by +20, +10 moves both its sides' $f3 @(($f2[0] + 20), ($f2[1] + 10), ($f2[2] - 20), ($f2[3] - 10))
-        Test-That 'the resize left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+        $foregroundNow = [WidgetCheck]::GetForegroundWindow()
+        $names = @($foregroundBefore, $foregroundNow) | ForEach-Object {
+            $owner = Get-Process -Id ([WidgetCheck]::ProcessOf($_)) -ErrorAction SilentlyContinue
+            if ($owner) { $owner.ProcessName } else { 'none' }
+        }
+        Test-That "the resize left the foreground where it was: $($names -join ' -> ')" ($foregroundNow -eq $foregroundBefore)
         Test-Style $widget 'after a resize'
         Send-Drag ($f3[0] + [int]($f3[2] / 2)) ($f3[1] + 2) 0 300
         $f4 = Get-Frame
@@ -1052,7 +1073,14 @@ $form.Add_Shown({
         "picture of the beacon: $BeaconPicture"
         $before = [WidgetCheck]::Digest($beacon)
         Start-Sleep -Milliseconds 400
-        Test-That 'the light goes round: two pictures 0.4 s apart differ' ([WidgetCheck]::Digest($beacon) -ne $before)
+        # With "Animation effects" off, as Windows Sandbox starts, the light stands at the top.
+        $animates = 1
+        [WidgetCheck]::SystemParametersInfo(0x1042, 0, [ref]$animates, 0) | Out-Null
+        if ($animates -ne 0) {
+            Test-That 'the light goes round: two pictures 0.4 s apart differ' ([WidgetCheck]::Digest($beacon) -ne $before)
+        } else {
+            Test-That 'with animation effects off the light stands still: two pictures 0.4 s apart are the same' ([WidgetCheck]::Digest($beacon) -eq $before)
+        }
         $process.Refresh(); $orbitFrom = $process.TotalProcessorTime
         Start-Sleep -Seconds 3
         $process.Refresh()
