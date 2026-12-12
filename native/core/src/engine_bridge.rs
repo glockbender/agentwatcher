@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 use crate::card_bridge;
 use crate::catalog_bridge;
+use crate::click_bridge;
 use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
 };
@@ -495,6 +496,21 @@ enum Query {
     /// `{"destination": …}`, `null` when it names none.
     #[serde(rename = "watchDestination")]
     WatchDestination { link: String, development: bool },
+    /// A click on a session's row after the steps the app has taken (`session_reach::click`),
+    /// answered as `{"ask": step}` while it needs another, then `{"click": …, "notes": […]}`
+    /// (ADR-0050).
+    #[serde(rename = "click")]
+    Click {
+        session: Value,
+        steps: Vec<click_bridge::Step>,
+    },
+    /// The same for a menu line, whose session is `null` when it has gone
+    /// (`session_reach::menu_click`).
+    #[serde(rename = "menuClick")]
+    MenuClick {
+        session: Value,
+        steps: Vec<click_bridge::Step>,
+    },
     /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
     #[serde(rename = "sessionLabel")]
     SessionLabel { id: String },
@@ -622,6 +638,8 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             search,
             now,
         } => catalog_bridge::visible(entries, scope, &filter, &search, moment(now)?)?,
+        Query::Click { session, steps } => click_bridge::click(&session, steps)?,
+        Query::MenuClick { session, steps } => click_bridge::menu_click(&session, steps)?,
         Query::WatchDestination { link, development } => {
             catalog_bridge::destination(&link, development)
         }
@@ -1783,6 +1801,74 @@ mod tests {
         // A session the core cannot read refuses the whole list rather than leave a chat out.
         let unreadable = json!({ "op": "waitingRows", "sessions": [{ "id": 1 }] });
         assert!(super::query(unreadable.to_string().as_bytes()).is_none());
+    }
+
+    #[test]
+    fn every_click_asks_for_the_steps_swift_took_in_order() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../Fixtures/Click/clicks.json");
+        let recording: Value =
+            serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON");
+        for scenario in recording.as_array().expect("scenarios") {
+            let op = if scenario["place"] == "row" {
+                "click"
+            } else {
+                "menuClick"
+            };
+            let taken = scenario["steps"].as_array().expect("steps");
+            let mut steps: Vec<Value> = Vec::new();
+            loop {
+                let answer =
+                    ask(&json!({ "op": op, "session": scenario["session"], "steps": steps }));
+                let Some(question) = answer.get("ask") else {
+                    assert_eq!(steps.len(), taken.len(), "{}", scenario["name"]);
+                    assert_eq!(answer["click"], scenario["click"], "{}", scenario["name"]);
+                    assert_eq!(answer["notes"], scenario["notes"], "{}", scenario["name"]);
+                    break;
+                };
+                let step = taken.get(steps.len()).unwrap_or_else(|| {
+                    panic!("{}: asked past the steps: {question}", scenario["name"])
+                });
+                assert_eq!(question["kind"], step["kind"], "{}", scenario["name"]);
+                assert_eq!(
+                    question.get("processID"),
+                    step.get("processID"),
+                    "{}",
+                    scenario["name"]
+                );
+                steps.push(step.clone());
+            }
+        }
+        // A step that answers another question, and a step never asked for, refuse.
+        let session = &recording[0]["session"];
+        let process_id = &recording[0]["steps"][0]["processID"];
+        let refused = [
+            json!({ "op": "click", "session": session,
+                "steps": [{ "kind": "focusHost", "raised": true, "tab": { "kind": "asked" } }] }),
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": process_id, "state": "attached" },
+                { "kind": "focusHost", "raised": true, "tab": { "kind": "asked" } },
+                { "kind": "tabIsGoneWithTerminalKept", "gone": true }] }),
+            // Another process's answer.
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": 1, "state": "attached" }] }),
+            // A state this version does not know, and missing words with no words.
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": process_id, "state": "borrowed" }] }),
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": process_id, "state": "attached" },
+                { "kind": "focusHost", "raised": false, "tab": { "kind": "missing" } }] }),
+            // A marked row it cannot read.
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": process_id, "state": "lost" },
+                { "kind": "markTerminalClosed", "session": { "id": 1 } }] }),
+        ];
+        for question in refused {
+            assert!(
+                super::query(question.to_string().as_bytes()).is_none(),
+                "{question}"
+            );
+        }
     }
 
     #[test]
