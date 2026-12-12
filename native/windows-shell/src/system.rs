@@ -322,6 +322,23 @@ pub fn cursor() -> Option<(i32, i32)> {
 /// The work area of every screen, in physical pixels as left, top, right and bottom, and which
 /// of them is the primary screen's.
 pub fn work_areas() -> Vec<((i32, i32, i32, i32), bool)> {
+    screens()
+        .into_iter()
+        .map(|screen| (screen.work, screen.primary))
+        .collect()
+}
+
+/// A screen, in physical pixels as left, top, right and bottom: the whole of it, and its work
+/// area, without the taskbar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen {
+    pub bounds: (i32, i32, i32, i32),
+    pub work: (i32, i32, i32, i32),
+    pub primary: bool,
+}
+
+/// Every screen.
+pub fn screens() -> Vec<Screen> {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
@@ -331,21 +348,22 @@ pub fn work_areas() -> Vec<((i32, i32, i32, i32), bool)> {
     unsafe extern "system" fn each(monitor: HMONITOR, _: HDC, _: *mut RECT, found: LPARAM) -> BOOL {
         // SAFETY: `found` is the address of the vector below, alive for the whole enumeration
         // and touched by nothing else meanwhile.
-        let found = unsafe { &mut *(found as *mut Vec<((i32, i32, i32, i32), bool)>) };
+        let found = unsafe { &mut *(found as *mut Vec<Screen>) };
         // SAFETY: the structure is plain data, for which all zeroes is a valid value.
         let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
         info.cbSize = u32::try_from(std::mem::size_of::<MONITORINFO>()).unwrap_or(0);
         // SAFETY: `monitor` is the handle Windows is enumerating, and `info` says its own size.
         if unsafe { GetMonitorInfoW(monitor, &raw mut info) } != 0 {
-            let work = info.rcWork;
-            found.push((
-                (work.left, work.top, work.right, work.bottom),
-                info.dwFlags & MONITORINFOF_PRIMARY != 0,
-            ));
+            let (whole, work) = (info.rcMonitor, info.rcWork);
+            found.push(Screen {
+                bounds: (whole.left, whole.top, whole.right, whole.bottom),
+                work: (work.left, work.top, work.right, work.bottom),
+                primary: info.dwFlags & MONITORINFOF_PRIMARY != 0,
+            });
         }
         1
     }
-    let mut found: Vec<((i32, i32, i32, i32), bool)> = Vec::new();
+    let mut found: Vec<Screen> = Vec::new();
     // SAFETY: no device context and no clip: every screen; the callback writes only `found`,
     // whose address it is given and which outlives the call.
     unsafe {
@@ -383,6 +401,100 @@ pub fn ignore_pointer(window: &slint::Window) -> bool {
     let hwnd = win32.hwnd.get() as HWND;
     // SAFETY: `hwnd` is the live window Slint handed out, on the thread that owns it.
     through && unsafe { SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA) } != 0
+}
+
+/// The ordinary windows of other processes on the screen, uppermost first, each with its process
+/// and its bounds in physical pixels as left, top, right and bottom: what `CGWindowListCopyWindowInfo`
+/// at layer 0 gives Swift. Left out, as a window nobody sees or works in: hidden, minimized and
+/// cloaked windows (a desktop's or a store app's held off the screen by the compositor), tool
+/// windows and windows that never take focus (overlays, this app's own kind), fully transparent
+/// layered ones, and the shell's desktop. Measured on Windows 10.0.22621: with nothing in full
+/// screen three windows of other processes spanned the screen — the shell's desktop, a cloaked
+/// text-input host and a transparent tool window of a graphics overlay — and none passed.
+pub fn ordinary_windows() -> Vec<(u32, (i32, i32, i32, i32))> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetLayeredWindowAttributes, GetShellWindow, GetWindowRect, IsWindowVisible,
+        LWA_ALPHA,
+    };
+    use windows_sys::core::BOOL;
+    struct Found {
+        own: u32,
+        shell: HWND,
+        windows: Vec<(u32, (i32, i32, i32, i32))>,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: `found` is the address of the structure below, alive for the whole enumeration
+        // and touched by nothing else meanwhile.
+        let found = unsafe { &mut *(found as *mut Found) };
+        let mut owner = 0_u32;
+        let mut cloaked = 0_u32;
+        let mut bounds = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        let (mut key, mut alpha, mut flags) = (0_u32, 0_u8, 0_u32);
+        // SAFETY: `hwnd` is the window Windows is enumerating; each call writes only the local it
+        // is given, of the size it expects.
+        let ordinary = unsafe {
+            let style =
+                u32::try_from(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & 0xFFFF_FFFF).unwrap_or(0);
+            hwnd != found.shell
+                && IsWindowVisible(hwnd) != 0
+                && IsIconic(hwnd) == 0
+                && style & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) == 0
+                && GetWindowThreadProcessId(hwnd, &raw mut owner) != 0
+                && owner != found.own
+                && DwmGetWindowAttribute(
+                    hwnd,
+                    u32::try_from(DWMWA_CLOAKED).unwrap_or(14),
+                    (&raw mut cloaked).cast(),
+                    4,
+                ) >= 0
+                && cloaked == 0
+                && !(GetLayeredWindowAttributes(hwnd, &raw mut key, &raw mut alpha, &raw mut flags)
+                    != 0
+                    && flags & LWA_ALPHA != 0
+                    && alpha == 0)
+                && GetWindowRect(hwnd, &raw mut bounds) != 0
+        };
+        if ordinary && bounds.right > bounds.left && bounds.bottom > bounds.top {
+            found.windows.push((
+                owner,
+                (bounds.left, bounds.top, bounds.right, bounds.bottom),
+            ));
+        }
+        1
+    }
+    let mut found = Found {
+        own: std::process::id(),
+        // SAFETY: no arguments; the call only reads.
+        shell: unsafe { GetShellWindow() },
+        windows: Vec::new(),
+    };
+    // SAFETY: the callback writes only `found`, whose address it is given and which outlives the
+    // call; Windows enumerates top-level windows from the top down.
+    unsafe {
+        EnumWindows(Some(each), (&raw mut found) as LPARAM);
+    }
+    found.windows
+}
+
+/// Whether the account turned animations off: "Animation effects" in the accessibility settings,
+/// `SPI_GETCLIENTAREAANIMATION`, Windows' Reduce Motion.
+pub fn reduces_motion() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
+    };
+    let mut animates: windows_sys::core::BOOL = 1;
+    // SAFETY: the call writes one `BOOL` into the local it is given.
+    let read = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut animates).cast(), 0)
+    };
+    read != 0 && animates == 0
 }
 
 /// The system's scale, 1.0 at 96 dots per inch.

@@ -14,6 +14,7 @@
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
 mod agent_icons;
+mod beacon;
 mod card;
 mod click;
 mod edges;
@@ -60,7 +61,7 @@ use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{Band, Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
+use ui::{Band, Beacon, Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -105,6 +106,8 @@ struct App {
     agent_icons: agent_icons::AgentIcons,
     /// The card under a hovered row, and the row the pointer is on: -1 for none.
     card: card::HoverCard,
+    /// The waiting beacon's windows.
+    beacons: beacon::Beacons,
     hover: i32,
 }
 
@@ -280,26 +283,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    let tray = Tray::new()?;
-    tray.on_quit(|| {
-        let _ = slint::quit_event_loop();
-    });
-    tray.on_toggle_widget(toggle_widget);
-    // Starting at login is the registry's, read when the menu is built and after each change.
-    if let Ok(executable) = std::env::current_exe() {
-        let keys = login::Keys::for_build(DEBUG);
-        tray.set_starts_at_login(login::starts_at_login(keys, &executable));
-        let switched = tray.as_weak();
-        tray.on_toggle_login(move || {
-            let Some(tray) = switched.upgrade() else {
-                return;
-            };
-            let wanted = tray.get_starts_at_login();
-            tray.set_starts_at_login(login::set_starts_at_login(keys, &executable, wanted));
-        });
-    }
-    tray.on_session_clicked(click_menu_line);
-    tray.show()?;
+    let tray = make_tray()?;
 
     // The agents' folders in the account's home, or a debug build's `AGENT_WATCH_HOME_DIR`.
     let transcripts = transcripts::Transcripts::new(
@@ -330,6 +314,7 @@ fn main() -> Result<(), slint::PlatformError> {
             transcripts,
             agent_icons: agent_icons::AgentIcons::default(),
             card: card::HoverCard::new(card_window),
+            beacons: beacon::Beacons::default(),
             hover: -1,
         });
     });
@@ -411,6 +396,44 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     widget.on_hover_changed(hover_changed);
     widget.on_lamp_trip(rows::lamp_trip);
     Ok(widget)
+}
+
+/// The notification-area icon with its menu wired: quit, the widget's line, starting at login and
+/// the sessions.
+fn make_tray() -> Result<Tray, slint::PlatformError> {
+    let tray = Tray::new()?;
+    tray.on_quit(|| {
+        let _ = slint::quit_event_loop();
+    });
+    tray.on_toggle_widget(toggle_widget);
+    // Starting at login is the registry's, read when the menu is built and after each change.
+    if let Ok(executable) = std::env::current_exe() {
+        let keys = login::Keys::for_build(DEBUG);
+        tray.set_starts_at_login(login::starts_at_login(keys, &executable));
+        let switched = tray.as_weak();
+        tray.on_toggle_login(move || {
+            let Some(tray) = switched.upgrade() else {
+                return;
+            };
+            let wanted = tray.get_starts_at_login();
+            tray.set_starts_at_login(login::set_starts_at_login(keys, &executable, wanted));
+        });
+    }
+    tray.on_session_clicked(click_menu_line);
+    tray.show()?;
+    Ok(tray)
+}
+
+/// A beacon's window, never activated: a click shows the widget, whose rows reach the waiting
+/// chats, until the window of waiting chats comes.
+fn make_beacon() -> Option<Beacon> {
+    CREATING_WIDGET.with(|creating| creating.set(true));
+    let beacon = Beacon::new();
+    CREATING_WIDGET.with(|creating| creating.set(false));
+    let beacon = beacon.ok()?;
+    beacon.on_orbit(beacon::orbit);
+    beacon.on_clicked(reveal);
+    Some(beacon)
 }
 
 /// One request off the channel: a second copy asking for the widget, or a hook's request, read,
@@ -565,6 +588,10 @@ fn refresh() {
             app.clock
                 .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
         }
+        // The beacon of the chats waiting for a reply, on the clock's tick too: a window going
+        // full screen tells nothing, and the clock runs while anyone waits.
+        let sessions: Vec<SessionSnapshot> = app.engine.snapshots().values().cloned().collect();
+        app.beacons.show(&sessions, &app.settings, make_beacon);
         let shows = !app.hidden && (!views.is_empty() || app.revealed);
         sync_card(app, now, shows);
         app.tray.set_widget_line(widget_line_title(shows).into());
