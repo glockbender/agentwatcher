@@ -42,8 +42,17 @@ public enum SupervisorLogCore {
                 try container.encode(id, forKey: .id)
                 try container.encode(copyCount, forKey: .copyCount)
                 try container.encode(rowWasClosed, forKey: .rowWasClosed)
-            case let .unnamedCopy(id), let .terminalClosed(id), let .viewerGone(id), let .viewerFound(id):
-                try container.encode(kind, forKey: .kind)
+            case let .unnamedCopy(id):
+                try container.encode("unnamedCopy", forKey: .kind)
+                try container.encode(id, forKey: .id)
+            case let .terminalClosed(id):
+                try container.encode("terminalClosed", forKey: .kind)
+                try container.encode(id, forKey: .id)
+            case let .viewerGone(id):
+                try container.encode("viewerGone", forKey: .kind)
+                try container.encode(id, forKey: .id)
+            case let .viewerFound(id):
+                try container.encode("viewerFound", forKey: .kind)
                 try container.encode(id, forKey: .id)
             case let .refused(source, error):
                 try container.encode("refused", forKey: .kind)
@@ -62,15 +71,6 @@ public enum SupervisorLogCore {
                 try container.encode(id, forKey: .id)
                 try container.encodeIfPresent(fault, forKey: .fault)
                 try container.encodeIfPresent(detail, forKey: .detail)
-            }
-        }
-
-        private var kind: String {
-            switch self {
-            case .unnamedCopy: "unnamedCopy"
-            case .terminalClosed: "terminalClosed"
-            case .viewerGone: "viewerGone"
-            default: "viewerFound"
             }
         }
 
