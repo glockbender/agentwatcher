@@ -385,10 +385,17 @@ fn the_waiting_beacon_page_names_its_fields_in_their_units() {
 
 #[test]
 fn the_widget_page_names_the_chosen_order() {
-    let words = words("widget", "a fresh file");
-    let order = format!("Order, {}", order_title(SessionOrder::Arrival));
-    assert!(
-        with_role(&words, "button").any(|word| word.label.as_deref() == Some(order.as_str())),
-        "{order}"
-    );
+    for order in SessionOrder::ALL {
+        let state = if order == SessionOrder::Arrival {
+            "a fresh file".to_owned()
+        } else {
+            format!("ordered by {}", order.name())
+        };
+        let words = words("widget", &state);
+        let link = format!("Order, {}", order_title(order));
+        assert!(
+            with_role(&words, "button").any(|word| word.label.as_deref() == Some(link.as_str())),
+            "{state}: {link}"
+        );
+    }
 }

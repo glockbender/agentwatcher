@@ -924,6 +924,82 @@
       ]
     },
     {
+      "page" : "widget",
+      "state" : "one part",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 1 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, Arrival",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "ordered by attention",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 7 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, By state",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "ordered by recentActivity",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 7 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, Recent activity",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "ordered by blocks",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 7 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, By blocks",
+          "role" : "button"
+        }
+      ]
+    },
+    {
       "page" : "rows",
       "state" : "a fresh file",
       "title" : "Rows",
@@ -2030,6 +2106,770 @@
           "value" : "100%"
         }
       ]
+    }
+  ],
+  "samples" : [
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "a fresh file"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "one part"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "ordered by attention"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "ordered by recentActivity"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "ordered by blocks"
+    },
+    {
+      "page" : "rows",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "a fresh file"
+    },
+    {
+      "page" : "rows",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "one part"
+    },
+    {
+      "page" : "rows",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context",
+            "resources"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "Memory",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "612 MB"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context",
+            "resources"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "Memory",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "612 MB"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "resource monitoring on, its part shown"
     }
   ]
 }

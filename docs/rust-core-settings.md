@@ -186,10 +186,16 @@ Swift проверяет страницу Rows через `SettingsModel`, ко�
 экранный диктор: General, Menu Bar, Waiting Beacon, Widget, Rows, Order и Appearance. Каждая
 записана на свежем файле и в состояниях, которые меняют слова: без версии и с выключенным чтением
 транскриптов на General, со слежением за ресурсами на Menu Bar и Rows, с одной частью строки на
-Rows, с каждым порядком и с переставленными блоками на Order. Для всплывающих списков записано,
-что каждый показывает при каждом выборе: меню SwiftUI строит только при открытии, поэтому пункты
-выбираются по очереди. Пишет `SettingsWordsFixtureTests` через Accessibility, включив атрибут
-`AXEnhancedUserInterface`; образцы строк виджета наверху страниц пропущены (замер: macOS 27.2).
+Widget и Rows, с каждым порядком на Widget и Order и с переставленными блоками на Order. Для
+всплывающих списков записано, что каждый показывает при каждом выборе: меню SwiftUI строит только
+при открытии, поэтому пункты выбираются по очереди. Образцовые строки наверху Widget и Rows
+записаны отдельно (`samples`), в каждом состоянии этих страниц: что диктор называет строкой,
+какие части она рисует по порядку — с лампой, значком агента и зазором, у которых слов нет, — и
+каждый вид со словами слева направо, как нарисовано. Таймер образца показывает `4s`: строку
+рисуют через 4 секунды после момента образца. У значка счётчика подпись одна на любое число —
+«1 shell command», «1 tool call»; с числом образца она совпадает потому, что у него по одному
+действию каждого вида. Пишет `SettingsWordsFixtureTests` через Accessibility, включив атрибут
+`AXEnhancedUserInterface` (замер: macOS 27.2).
 
 Слова, которые держит ядро, `tests/settings_words.rs` сверяет там, где их напечатал Swift:
 
@@ -221,7 +227,7 @@ Rows, с каждым порядком и с переставленными бл
 | Waiting Beacon | подписи переключателя и списков, сноски | `settings_pages` |
 | Waiting Beacon | «Full screen only», «All modes» | `widget_settings`, как `MenuBarIconStyle::title` |
 | Waiting Beacon | «Top left», «Top right» | `theme_editor`, к `corner_written` |
-| Widget | сноска об образце, «Rows, N parts» | `settings_pages` |
+| Widget | сноска об образце, «Rows, N parts» — Swift пишет и «1 parts» | `settings_pages` |
 | Rows | «Parts» и сноски, строка зазора, «When the widget is narrow, shorten», «Keep the × column on every row» | `settings_window`, к словам частей |
 | Order | сноска о выдуманном списке для каждого порядка, «Used by “By blocks”…», «Every block is always there…» | `settings_window`, к `OrderDemo`; длину шага в сноске даёт вызывающий, как и сам шаг |
 | Appearance | заголовки, сноска о теме, кнопки, подписи ссылок | `settings_pages` |
