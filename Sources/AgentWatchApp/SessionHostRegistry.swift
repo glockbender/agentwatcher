@@ -363,7 +363,7 @@ final class SessionHostRegistry {
         guard let transcript = transcriptOfSession(snapshot) else {
             return .noTab(.missing("the thread's transcript has not been found yet"))
         }
-        guard let link = DesktopSessionLink.codex(transcript: transcript, sessionLabel: snapshot.transcriptLabel) else {
+        guard let link = DesktopLinkRules.codex(transcript: transcript, sessionLabel: snapshot.transcriptLabel) else {
             return .noTab(.missing("the transcript found for this row is named after another thread"))
         }
         return .desktopClient(link)
