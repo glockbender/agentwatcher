@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::card_bridge;
+use crate::catalog_bridge;
 use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
 };
@@ -480,6 +481,20 @@ enum Query {
         search: String,
         entries: Vec<waiting_bridge::Entry>,
     },
+    /// The chats of the Projects & Recent window that a scope, a filter and a search leave at
+    /// `now`, by identifier, in order (`project_catalog::visible`).
+    #[serde(rename = "catalogVisible")]
+    CatalogVisible {
+        entries: Vec<waiting_bridge::Entry>,
+        scope: catalog_bridge::Scope,
+        filter: String,
+        search: String,
+        now: f64,
+    },
+    /// The page an `agentwatch://` link names (`project_catalog::WatchDestination`), answered as
+    /// `{"destination": …}`, `null` when it names none.
+    #[serde(rename = "watchDestination")]
+    WatchDestination { link: String, development: bool },
     /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
     #[serde(rename = "sessionLabel")]
     SessionLabel { id: String },
@@ -600,6 +615,16 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             search,
             entries,
         } => waiting_bridge::search(&sessions, &search, entries)?,
+        Query::CatalogVisible {
+            entries,
+            scope,
+            filter,
+            search,
+            now,
+        } => catalog_bridge::visible(entries, scope, &filter, &search, moment(now)?)?,
+        Query::WatchDestination { link, development } => {
+            catalog_bridge::destination(&link, development)
+        }
         Query::SessionLabel { id } => supervisor_log_bridge::label(&id),
         Query::SessionNote { note } => supervisor_log_bridge::note(*note)?,
         Query::MenuSummary { counts } => menu_bridge::summary(counts),
@@ -1758,6 +1783,57 @@ mod tests {
         // A session the core cannot read refuses the whole list rather than leave a chat out.
         let unreadable = json!({ "op": "waitingRows", "sessions": [{ "id": 1 }] });
         assert!(super::query(unreadable.to_string().as_bytes()).is_none());
+    }
+
+    #[test]
+    fn the_catalog_answers_as_the_fixture_recorded() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../Fixtures/Catalog/catalog.json");
+        let recording: Value =
+            serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON");
+        let sessions = recording["sessions"].as_array().expect("sessions");
+        let entries: Vec<Value> = recording["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|entry| {
+                let session = sessions
+                    .iter()
+                    .find(|session| session["id"] == entry["id"])
+                    .expect("the entry's session");
+                json!({ "session": session, "copy": entry["copy"] })
+            })
+            .collect();
+        for case in recording["visible"].as_array().expect("visible") {
+            assert_eq!(
+                ask(
+                    &json!({ "op": "catalogVisible", "entries": entries, "scope": case["scope"],
+                    "filter": case["filter"], "search": case["search"], "now": recording["now"] })
+                ),
+                case["ids"],
+                "{case}"
+            );
+        }
+        for case in recording["destinations"].as_array().expect("destinations") {
+            assert_eq!(
+                ask(&json!({ "op": "watchDestination", "link": case["link"],
+                    "development": case["development"] })),
+                json!({ "destination": case["destination"] }),
+                "{case}"
+            );
+        }
+        // A filter this version does not name, and an entry it cannot read, refuse.
+        for refused in [
+            json!({ "op": "catalogVisible", "entries": [], "scope": { "kind": "recent" },
+                "filter": "Everything", "search": "", "now": 0.0 }),
+            json!({ "op": "catalogVisible", "entries": [{ "session": { "id": 1 } }],
+                "scope": { "kind": "recent" }, "filter": "All", "search": "", "now": 0.0 }),
+        ] {
+            assert!(
+                super::query(refused.to_string().as_bytes()).is_none(),
+                "{refused}"
+            );
+        }
     }
 
     #[test]
