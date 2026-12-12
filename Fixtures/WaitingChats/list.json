@@ -1,22 +1,32 @@
 {
   "entries" : [
     {
-      "commonDirectory" : "/workspace/app/.git",
-      "id" : "claude:session-1",
-      "project" : "/workspace/app",
-      "root" : "/workspace/app"
+      "copy" : {
+        "commonDirectory" : "/workspace/app/.git",
+        "project" : "/workspace/app",
+        "root" : "/workspace/app"
+      },
+      "id" : "claude:session-1"
     },
     {
-      "commonDirectory" : "/w/api/.git",
-      "id" : "codex:session-6",
-      "project" : "/w/api",
-      "root" : "/w/api-wt"
+      "copy" : {
+        "commonDirectory" : "/w/api/.git",
+        "project" : "/w/api",
+        "root" : "/w/api-wt"
+      },
+      "id" : "codex:session-6"
     },
     {
-      "commonDirectory" : "/srv/ёлка.git",
-      "id" : "claude:session-8",
-      "project" : "/srv/ёлка.git",
-      "root" : "/srv/ёлка-копия"
+      "copy" : {
+        "commonDirectory" : "/srv/ёлка.git",
+        "project" : "/srv/ёлка.git",
+        "root" : "/srv/ёлка-копия"
+      },
+      "id" : "claude:session-8"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-5"
     }
   ],
   "rows" : [
@@ -67,6 +77,12 @@
       "detail" : "Claude · app",
       "id" : "claude:session-10",
       "title" : "In the background"
+    },
+    {
+      "canResetBeacon" : false,
+      "detail" : "Claude",
+      "id" : "claude:session-12",
+      "title" : "Ёлка"
     }
   ],
   "searches" : [
@@ -79,7 +95,8 @@
         "claude:session-4",
         "claude:session-7",
         "claude:session-8",
-        "claude:session-10"
+        "claude:session-10",
+        "claude:session-12"
       ],
       "search" : ""
     },
@@ -92,7 +109,8 @@
         "claude:session-4",
         "claude:session-7",
         "claude:session-8",
-        "claude:session-10"
+        "claude:session-10",
+        "claude:session-12"
       ],
       "search" : "   "
     },
@@ -128,7 +146,8 @@
         "claude:session-4",
         "claude:session-7",
         "claude:session-8",
-        "claude:session-10"
+        "claude:session-10",
+        "claude:session-12"
       ],
       "search" : "claude"
     },
@@ -173,13 +192,15 @@
     },
     {
       "ids" : [
-        "claude:session-8"
+        "claude:session-8",
+        "claude:session-12"
       ],
       "search" : "ёлка"
     },
     {
       "ids" : [
-        "claude:session-8"
+        "claude:session-8",
+        "claude:session-12"
       ],
       "search" : "ЁЛКА"
     },
@@ -264,6 +285,31 @@
 
       ],
       "search" : "session-4"
+    },
+    {
+      "ids" : [
+        "claude:session-11"
+      ],
+      "search" : "　docs　"
+    },
+    {
+      "ids" : [
+        "claude:session-7"
+      ],
+      "search" : " web "
+    },
+    {
+      "ids" : [
+        "claude:session-7"
+      ],
+      "search" : "​web"
+    },
+    {
+      "ids" : [
+        "claude:session-8",
+        "claude:session-12"
+      ],
+      "search" : "ёлка"
     }
   ],
   "sessions" : [
@@ -414,6 +460,19 @@
       "phase" : "waitingForUser",
       "projectName" : "docs",
       "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 12,
+      "id" : "claude:session-12",
+      "lastObservedAt" : 800000096,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "Ёлка",
+      "source" : "claude",
+      "title" : "Ёлка"
     }
   ]
 }

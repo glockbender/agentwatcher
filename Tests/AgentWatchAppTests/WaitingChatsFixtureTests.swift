@@ -25,11 +25,23 @@ final class WaitingChatsFixtureTests: XCTestCase {
         let canResetBeacon: Bool
     }
 
-    private struct Entry: Encodable {
-        let id: String
+    private struct Copy: Encodable {
         let commonDirectory: String
         let root: String
         let project: String
+    }
+
+    private struct Entry: Encodable {
+        let id: String
+        let copy: Copy?
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(id, forKey: .id)
+            try container.encode(copy, forKey: .copy)
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, copy }
     }
 
     private struct Search: Encodable {
@@ -75,8 +87,12 @@ final class WaitingChatsFixtureTests: XCTestCase {
             clientKind: .background, lastObservedAt: at(97))
         let projectOnly = testSession(
             index: 11, title: nil, projectName: "docs", phase: .waitingForUser, lastObservedAt: at(100))
+        // The name and the project are one name, spelled composed and decomposed.
+        let spelledTwice = testSession(
+            index: 12, title: "Ёлка", projectName: "Е\u{308}лка", phase: .waitingForUser, lastObservedAt: at(96))
         return [
             login, question, headless, unnamed, idle, ownProject, empty, cyrillic, answered, background, projectOnly,
+            spelledTwice,
         ]
     }
 
@@ -98,7 +114,7 @@ final class WaitingChatsFixtureTests: XCTestCase {
     static let searches = [
         "", "   ", "fix", "FIX LOGIN", " login ", "codex", "claude", "Codex", "api", "/w/api", "api-wt", "app", "main",
         "ёлка", "ЁЛКА", "йога", "и\u{306}", "chat", "feature/x", "web", "docs", "zzz", "·", "Claude · web", "quiet",
-        "background", "копия", "session-4",
+        "background", "копия", "session-4", "\u{3000}docs\u{3000}", "\u{00A0}web\u{00A0}", "\u{200B}web", "е\u{308}лка",
     ]
 
     private func recording(swiftRules: Bool) throws -> Data {
@@ -113,12 +129,12 @@ final class WaitingChatsFixtureTests: XCTestCase {
         }
         let recording = Recording(
             sessions: sessions,
-            entries: entries.compactMap { entry in
-                entry.copy.map {
-                    Entry(
-                        id: entry.id, commonDirectory: $0.commonDirectory.path, root: $0.root.path,
-                        project: $0.projectURL.path)
-                }
+            entries: entries.map { entry in
+                Entry(
+                    id: entry.id,
+                    copy: entry.copy.map {
+                        Copy(commonDirectory: $0.commonDirectory.path, root: $0.root.path, project: $0.projectURL.path)
+                    })
             },
             rows: model.rows.map {
                 Row(id: $0.id, title: $0.title, detail: $0.detail, canResetBeacon: $0.canResetBeacon)
@@ -144,7 +160,7 @@ final class WaitingChatsFixtureTests: XCTestCase {
     /// The core answers itself, not through the fallback.
     func testTheCoreAnswersTheListAndASearch() throws {
         let sessions = Self.sessions()
-        XCTAssertEqual(try XCTUnwrap(WaitingChatsCore.rows(of: sessions)).count, 8)
+        XCTAssertEqual(try XCTUnwrap(WaitingChatsCore.rows(of: sessions)).count, 9)
         XCTAssertEqual(
             WaitingChatsCore.visibleIDs(
                 of: sessions, search: "api-wt",

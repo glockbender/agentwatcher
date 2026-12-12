@@ -21,7 +21,7 @@ fn the_list_and_every_search_are_as_in_swift() {
     let bytes = std::fs::read(path).expect("the fixture");
     let recording: Value = serde_json::from_slice(&bytes).expect("JSON");
     let sessions = read_session_memory(&bytes).sessions;
-    assert_eq!(sessions.len(), 11, "every session the fixture holds reads");
+    assert_eq!(sessions.len(), 12, "every session the fixture holds reads");
 
     let mut chats = WaitingChats::default();
     chats.update(&sessions);
@@ -47,10 +47,10 @@ fn the_list_and_every_search_are_as_in_swift() {
                 .find(|session| session.id() == text(entry, "id"))
                 .expect("the entry's session")
                 .clone(),
-            copy: Some(GitWorkingCopy {
-                common_directory: text(entry, "commonDirectory").to_owned(),
-                root: text(entry, "root").to_owned(),
-                project: text(entry, "project").to_owned(),
+            copy: (!entry["copy"].is_null()).then(|| GitWorkingCopy {
+                common_directory: text(&entry["copy"], "commonDirectory").to_owned(),
+                root: text(&entry["copy"], "root").to_owned(),
+                project: text(&entry["copy"], "project").to_owned(),
             }),
         })
         .collect();

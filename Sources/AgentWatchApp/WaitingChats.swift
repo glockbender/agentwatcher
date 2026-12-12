@@ -28,7 +28,8 @@ final class WaitingChatsModel: ObservableObject {
     }
 
     @Published private(set) var rows: [Row] = []
-    /// The sessions the list was last made from: a search asks the core about them again.
+    /// The sessions behind the rows: a search asks the core about these again, and only these,
+    /// since a chat that is not waiting is never in what a search leaves.
     private var sessions: [SessionSnapshot] = []
     @Published private(set) var unavailableID: String?
     private let focus: (String) -> SessionClick
@@ -40,8 +41,9 @@ final class WaitingChatsModel: ObservableObject {
     }
 
     func update(_ sessions: [SessionSnapshot]) {
-        self.sessions = sessions
         let waiting = WaitingChatsRules.rows(of: sessions)
+        let ids = Set(waiting.map(\.id))
+        self.sessions = sessions.filter { ids.contains($0.id) }
         guard waiting != rows else { return }
         rows = waiting
         if let unavailableID, !waiting.contains(where: { $0.id == unavailableID }) { self.unavailableID = nil }

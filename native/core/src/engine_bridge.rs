@@ -1744,7 +1744,7 @@ mod tests {
             .as_array()
             .expect("entries")
             .iter()
-            .map(|entry| json!({ "session": by_id(&entry["id"]), "copy": entry }))
+            .map(|entry| json!({ "session": by_id(&entry["id"]), "copy": entry["copy"] }))
             .collect();
         for search in recording["searches"].as_array().expect("searches") {
             assert_eq!(

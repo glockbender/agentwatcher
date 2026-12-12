@@ -9,6 +9,13 @@ use crate::session::SessionSnapshot;
 use crate::text::{contains_ignoring_case, trimmed};
 use crate::wire::AgentSource;
 
+use unicode_normalization::UnicodeNormalization;
+
+/// Whether two texts are one text once both are decomposed, as Swift's `String ==` holds them.
+fn canonically_equal(left: &str, right: &str) -> bool {
+    left == right || left.nfd().eq(right.nfd())
+}
+
 /// What the list says when no chat waits.
 pub const NOTHING_WAITING: &str = "All caught up. No chats are waiting for a reply.";
 
@@ -49,10 +56,12 @@ impl WaitingChat {
             AgentSource::Claude => "Claude",
             AgentSource::Codex => "Codex",
         };
+        // Swift compares the two as `String`s, which holds canonically equal spellings equal: a
+        // folder name and a title a model wrote may spell one name composed and decomposed.
         let project = session
             .project_name
             .as_deref()
-            .filter(|project| *project != title);
+            .filter(|project| !canonically_equal(project, &title));
         let detail = [Some(agent), project, session.git_branch.as_deref()]
             .into_iter()
             .flatten()

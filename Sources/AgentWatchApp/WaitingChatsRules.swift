@@ -18,18 +18,24 @@ enum WaitingChatsRules {
 
     /// The rows `search` leaves. `rows` is the list made from `sessions`, which the core lists
     /// again to search it.
+    ///
+    /// Only the sessions behind the rows go over, and only the catalog entries of those chats:
+    /// a search leaves waiting chats alone, and an entry counts only for a chat in the list. The
+    /// window asks on every redraw, so the question stays the size of the list, not the catalog.
     static func visibleRows(
         _ rows: [WaitingChatsModel.Row], of sessions: [SessionSnapshot], search: String,
         projectEntries: [ProjectBrowserEntry]
     ) -> [WaitingChatsModel.Row] {
+        let listed = Set(rows.map(\.id))
         guard !usesSwiftRules,
             let ids = WaitingChatsCore.visibleIDs(
-                of: sessions, search: search, entries: projectEntries.map(entry))
+                of: sessions, search: search,
+                entries: projectEntries.filter { listed.contains($0.id) }.map(entry))
         else {
             return Swift.visibleRows(rows, search: search, projectEntries: projectEntries)
         }
-        let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return ids.compactMap { byID[$0] }
+        let found = Set(ids)
+        return rows.filter { found.contains($0.id) }
     }
 
     private static func entry(_ entry: ProjectBrowserEntry) -> WaitingChatsCore.Entry {
