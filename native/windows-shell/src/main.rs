@@ -44,7 +44,7 @@ use agent_watch_core::event::normalize_request;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::presence::{self, RowDismissal};
-use agent_watch_core::session::SessionAttention;
+use agent_watch_core::session::{self, SessionAttention};
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
@@ -544,7 +544,15 @@ fn refresh() {
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
-        let snapshots: Vec<SessionSnapshot> = app.engine.snapshots().values().cloned().collect();
+        // What a person is shown: headless runs only when asked for (ADR-0021). The transcript
+        // watcher above, the watch on processes and the clock below still have every row.
+        let snapshots: Vec<SessionSnapshot> = session::shown(
+            app.engine.snapshots().values(),
+            app.settings.shows_headless_runs(),
+        )
+        .into_iter()
+        .cloned()
+        .collect();
         let colours = paint_widget(&app.widget, &look, &app.settings, &snapshots);
         let dark = app.settings.is_dark(taskbar_dark);
         #[expect(
@@ -554,17 +562,15 @@ fn refresh() {
         )]
         let pixels =
             (agent_icons::LOGICAL_SIZE * app.widget.window().scale_factor()).round() as u32;
-        let sessions = app.engine.snapshots().values();
         let views = rows::rows(
-            sessions,
+            &snapshots,
             &mut app.ordering,
             &app.settings,
             &look,
             &colours,
             now,
         );
-        app.tray
-            .set_summary(rows::summary(app.engine.snapshots().values()).into());
+        app.tray.set_summary(rows::summary(&snapshots).into());
         app.widget
             .set_rows(row_model(&views, &mut app.agent_icons, dark, pixels));
         app.ids = views.iter().map(|view| view.id.clone()).collect();
@@ -591,8 +597,9 @@ fn refresh() {
             app.painted = Some((cells, taskbar_dark));
         }
 
-        // The clock runs while a row shows a time, shown or not: it also retires closed rows.
-        if views.is_empty() {
+        // The clock runs while a row shows a time, shown or not, and while a hidden run has a row:
+        // it also retires closed rows.
+        if app.engine.snapshots().is_empty() {
             app.clock.stop();
         } else if !app.clock.running() {
             app.clock

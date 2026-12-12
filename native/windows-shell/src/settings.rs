@@ -19,8 +19,8 @@ use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
     ClosedSessionRetention, WaitingBeaconScope, closed_session_retention, locks_position,
     locks_size, menu_bar_icon_attentions, menu_session_attentions, session_block_order,
-    session_order, shows_full_screen_dot, shows_widget, transcript_poll_interval,
-    waiting_beacon_scope,
+    session_order, shows_full_screen_dot, shows_headless_runs, shows_widget,
+    transcript_poll_interval, waiting_beacon_scope,
 };
 use agent_watch_core::{JsonValue, SessionBlock, SessionOrder};
 
@@ -103,6 +103,11 @@ impl Settings {
             beacon: shows_full_screen_dot(&values).then(|| waiting_beacon_scope(&values)),
             values,
         }
+    }
+
+    /// `showsHeadlessRuns`: headless runs have rows, lines and counts (ADR-0021).
+    pub fn shows_headless_runs(&self) -> bool {
+        shows_headless_runs(&self.values)
     }
 
     /// Where the widget was left, as the file keeps it: the window's top-left corner in physical
@@ -210,12 +215,14 @@ mod tests {
         );
         assert!(!fresh.locks_size && !fresh.locks_position);
         assert_eq!(fresh.beacon, None);
+        assert!(!fresh.shows_headless_runs(), "hidden until asked for");
         let values: BTreeMap<String, JsonValue> = values_of(&[
             ("widgetWidth", JsonValue::Number(520.0)),
             ("widgetHeight", JsonValue::Number(30.0)),
             ("lockWidgetSize", JsonValue::Bool(true)),
             ("showsFullScreenDot", JsonValue::Bool(true)),
             ("waitingBeaconScope", JsonValue::string("allModes")),
+            ("showsHeadlessRuns", JsonValue::Bool(true)),
         ]);
         let chosen = Settings::from_values_for_test(values);
         // No key for following, and a size: the file of a version where a size meant for good.
@@ -225,6 +232,7 @@ mod tests {
         );
         assert!(chosen.locks_size && !chosen.locks_position);
         assert_eq!(chosen.beacon, Some(WaitingBeaconScope::AllModes));
+        assert!(chosen.shows_headless_runs());
     }
 
     fn values_of(pairs: &[(&str, JsonValue)]) -> BTreeMap<String, JsonValue> {
