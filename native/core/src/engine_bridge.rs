@@ -512,6 +512,28 @@ enum Query {
         session: Value,
         steps: Vec<click_bridge::Step>,
     },
+    /// What a click on the row would do (`session_reach::reach`), by the same steps as a click:
+    /// `{"ask": step}`, then `{"reach": …, "notes": []}` (ADR-0050).
+    #[serde(rename = "reach")]
+    Reach {
+        session: Value,
+        steps: Vec<click_bridge::Step>,
+    },
+    /// Whether the question to end the agent still holds (`end_agent_question_holds`); the
+    /// session is `null` when it has gone. `{"holds": …}` at the end.
+    #[serde(rename = "endAgentQuestionHolds")]
+    EndAgentQuestionHolds {
+        session: Value,
+        steps: Vec<click_bridge::Step>,
+    },
+    /// The yes to that question (`session_reach::end_agent`): `{"ending": …, "notes": […]}` at the
+    /// end, the ending `null` when nothing is to be done.
+    #[serde(rename = "endAgent")]
+    EndAgent {
+        id: String,
+        session: Value,
+        steps: Vec<click_bridge::Step>,
+    },
     /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
     #[serde(rename = "supervisorRule")]
     SupervisorRule { rule: supervisor_bridge::Rule },
@@ -645,6 +667,11 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::Click { session, steps } => click_bridge::click(&session, steps)?,
         Query::MenuClick { session, steps } => click_bridge::menu_click(&session, steps)?,
         Query::SupervisorRule { rule } => supervisor_bridge::answer(rule)?,
+        Query::Reach { session, steps } => click_bridge::reach(&session, steps)?,
+        Query::EndAgentQuestionHolds { session, steps } => {
+            click_bridge::end_agent_question_holds(&session, steps)?
+        }
+        Query::EndAgent { id, session, steps } => click_bridge::end_agent(&id, &session, steps)?,
         Query::WatchDestination { link, development } => {
             catalog_bridge::destination(&link, development)
         }
@@ -1838,6 +1865,57 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    /// `Fixtures/Click/reach.json`, recorded through the Swift rules: what a click would do, whether
+    /// the question to end an agent holds, and the yes — each question in order, the lines the rule
+    /// writes and its answer. What the app then did about a yes is the shell's, not checked here.
+    #[test]
+    fn every_reach_and_end_asks_for_the_steps_swift_took_in_order() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../Fixtures/Click/reach.json");
+        let recording: Value =
+            serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON");
+        let scenarios = recording.as_array().expect("scenarios");
+        assert!(!scenarios.is_empty());
+        for scenario in scenarios {
+            let name = &scenario["name"];
+            let (op, key) = match scenario["rule"].as_str() {
+                Some("reach") => ("reach", "reach"),
+                Some("holds") => ("endAgentQuestionHolds", "holds"),
+                Some("endAgent") => ("endAgent", "ending"),
+                other => panic!("{name}: no rule {other:?}"),
+            };
+            let taken = scenario["steps"].as_array().expect("steps");
+            let mut steps: Vec<Value> = Vec::new();
+            loop {
+                let answer = ask(&json!({ "op": op, "id": scenario["id"],
+                    "session": scenario["session"], "steps": steps }));
+                let Some(question) = answer.get("ask") else {
+                    assert_eq!(steps.len(), taken.len(), "{name}");
+                    assert_eq!(answer[key], scenario["answer"], "{name}");
+                    assert_eq!(answer["notes"], scenario["notes"], "{name}");
+                    break;
+                };
+                let step = taken
+                    .get(steps.len())
+                    .unwrap_or_else(|| panic!("{name}: asked past the steps: {question}"));
+                assert_eq!(question["kind"], step["kind"], "{name}");
+                assert_eq!(question.get("processID"), step.get("processID"), "{name}");
+                steps.push(step.clone());
+            }
+        }
+        // A step that answers another question refuses, as for a click.
+        let row = &scenarios[0];
+        assert!(
+            super::query(
+                json!({ "op": "reach", "session": row["session"],
+                    "steps": [{ "kind": "startedAt", "processID": 1, "at": null }] })
+                .to_string()
+                .as_bytes()
+            )
+            .is_none()
+        );
     }
 
     #[test]

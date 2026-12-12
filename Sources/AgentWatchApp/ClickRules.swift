@@ -43,3 +43,14 @@ extension AgentEnding {
         }
     }
 }
+
+extension SessionReach {
+    init(_ reach: ClickCore.Reach) {
+        switch reach {
+        case .anApplication: self = .anApplication
+        case .nowhere: self = .nowhere
+        case .closedTerminal(let ending): self = .closedTerminal(ending.map(AgentEnding.init))
+        case .headlessRun(let ending): self = .headlessRun(ending.map(AgentEnding.init))
+        }
+    }
+}
