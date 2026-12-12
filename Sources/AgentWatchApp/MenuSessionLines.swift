@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 
 /// One session as the status menu lists it.
 struct MenuSessionLine: Equatable {
@@ -30,65 +31,26 @@ func menuSessionLines(
     listing attentions: Set<SessionAttention>,
     reach: (SessionSnapshot) -> SessionReach
 ) -> [MenuSessionLine] {
-    sessions.compactMap { snapshot in
-        let attention = snapshot.attention
-        guard SessionAttention.counted.contains(attention), attentions.contains(attention) else {
-            return nil
+    // The core writes every line (`menu_session_lines`) and asks only about the sessions whose
+    // line reads whether the agent can be ended. A headless run is ended as a run, a closed
+    // terminal by its terminal: the reach has to be the one its line names.
+    let lines = MenuCore.sessionLines(of: sessions, listing: attentions) { snapshot in
+        switch (snapshot.hostKind == .headless, reach(snapshot)) {
+        case (true, .headlessRun(.some)), (false, .closedTerminal(.some)): true
+        default: false
         }
-        let name = menuSessionName(for: snapshot)
-        if snapshot.hostKind == .headless {
-            guard case .headlessRun(.some) = reach(snapshot) else {
-                return MenuSessionLine(
-                    sessionID: snapshot.id,
-                    attention: attention,
-                    phase: snapshot.phase,
-                    title: "\(name) — headless run, nothing here can end it",
-                    isEnabled: false
-                )
-            }
-            return MenuSessionLine(
-                sessionID: snapshot.id,
-                attention: attention,
-                phase: snapshot.phase,
-                title: "\(name) — headless run; end it…",
-                isEnabled: true,
-                leadsToQuestion: true
-            )
-        }
-        guard snapshot.phase == .terminalClosed else {
-            return MenuSessionLine(
-                sessionID: snapshot.id, attention: attention, phase: snapshot.phase, title: name, isEnabled: true)
-        }
-        // The one click in the app that can end something, and it asks first. The ellipsis is
-        // the menu's own way of saying a question follows.
-        guard case .closedTerminal(.some) = reach(snapshot) else {
-            return MenuSessionLine(
-                sessionID: snapshot.id,
-                attention: attention,
-                phase: snapshot.phase,
-                title: "\(name) — terminal closed, nothing here can end it",
-                isEnabled: false
-            )
-        }
-        return MenuSessionLine(
-            sessionID: snapshot.id,
-            attention: attention,
-            phase: snapshot.phase,
-            title: "\(name) — terminal closed; end its agent…",
-            isEnabled: true,
-            leadsToQuestion: true
-        )
     }
-}
-
-/// The name a row shows with the app's own row layout, and never nothing: a line in a menu
-/// with no words in it cannot be told from a gap.
-private func menuSessionName(for snapshot: SessionSnapshot) -> String {
-    if let title = snapshot.title?.nonEmpty {
-        return title
+    guard let lines else {
+        // Every listed session still gets a line a click can use, by its title.
+        return sessions.filter { attentions.contains($0.attention) && $0.attention != .closed }.map {
+            MenuSessionLine(
+                sessionID: $0.id, attention: $0.attention, phase: $0.phase, title: $0.title?.nonEmpty ?? $0.id,
+                isEnabled: true)
+        }
     }
-    if let project = snapshot.projectName?.nonEmpty {
-        return "\(noNameYet) in \(project)"
+    return lines.map {
+        MenuSessionLine(
+            sessionID: $0.sessionID, attention: $0.attention, phase: $0.phase, title: $0.title,
+            isEnabled: $0.isEnabled, leadsToQuestion: $0.leadsToQuestion)
     }
-    return noNameYet
 }

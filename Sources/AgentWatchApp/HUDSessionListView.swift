@@ -755,14 +755,13 @@ final class HUDOverflowBadge: NSView {
             label.stringValue = ""
             return
         }
+        // The words are the core's (`overflow_badge`); without its answer the count alone.
+        let badge = MenuCore.overflowBadge(hidden: count, needingYou: needingYou) ?? nil
         let text = NSMutableAttributedString(
-            string: "+\(count)", attributes: [.font: font, .foregroundColor: countColor])
+            string: badge?.count ?? "+\(count)", attributes: [.font: font, .foregroundColor: countColor])
         let urgent = SessionAttention.needsPerson.accent
-        if needingYou > 0 {
-            text.append(
-                NSAttributedString(
-                    string: " · " + SessionAttention.needsPerson.summaryPhrase(count: needingYou),
-                    attributes: [.font: font, .foregroundColor: urgent]))
+        if let needing = badge?.needingYou {
+            text.append(NSAttributedString(string: needing, attributes: [.font: font, .foregroundColor: urgent]))
         }
         label.attributedStringValue = text
         let border =

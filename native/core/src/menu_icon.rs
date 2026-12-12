@@ -35,6 +35,10 @@ pub fn breath_fraction(depth: f64, phase: f64) -> f64 {
 }
 
 /// The least of the sphere needs you holds, whatever else is on it.
+///
+/// Half, because a share true to the numbers is the wrong answer to the one question the icon
+/// is for: one session waiting among eleven idle is a twelfth of the sphere, and next to them it
+/// looked like nothing. The owner asked for no less than half.
 pub const NEEDS_PERSON_FLOOR: f64 = 0.5;
 
 /// The least of the sphere any other state holding anything holds.

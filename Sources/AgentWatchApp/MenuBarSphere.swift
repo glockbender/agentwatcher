@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// Every number the sphere is drawn from, each chosen from drawings of it at actual size and
@@ -7,14 +8,6 @@ enum MenuBarSphereMetrics {
     /// Two points short of the bar at each end. Sixteen, the size of the plain glyph, was drawn
     /// beside it and read as the smaller icon for no gain.
     static let diameter: CGFloat = 18
-    /// The least share of the sphere a state holding anything is given: half for the sessions
-    /// that need a person, a twelfth for the rest.
-    ///
-    /// Half, because a share true to the numbers is the wrong answer to the one question the
-    /// icon is for: one session waiting among eleven idle is a twelfth of the sphere, and next
-    /// to them it looked like nothing. The owner asked for no less than half.
-    static let needsPersonFloor: CGFloat = 0.5
-    static let otherFloor: CGFloat = 1.0 / 12
     /// How far from the middle each state's colour is centred, as a share of the radius.
     static let anchorDistance: CGFloat = 0.52
     /// How widely a colour spreads from its centre, as a share of the radius, for a state
@@ -74,6 +67,13 @@ enum MenuBarSphereRenderer {
         let needsPerson = first.attention == .needsPerson
         let alive = held.contains { $0.attention == .needsPerson || $0.attention == .working }
         let shares = MenuBarSphereShare.layout(counts: held.map(\.count), needsPersonFirst: needsPerson)
+        // Painting without a share for every colour divides by a total of zero and traps.
+        guard shares.count == held.count else {
+            return MenuBarIconDrawing(
+                size: size,
+                parts: [MenuBarIconPart(image: emptyRing(size: size, dark: dark), frame: frame)]
+            )
+        }
         let (colours, light) = paint(shares: shares, colours: held.map(\.accent), size: size, scale: scale)
         return MenuBarIconDrawing(
             size: size,
@@ -261,20 +261,15 @@ extension MenuBarSphereShare {
     /// three others — so something is always left to share.
     ///
     /// Needs you is centred on twelve o'clock and the rest follow it clockwise.
+    ///
+    /// The core's (`sphere_layout`). Without its answer the sphere holds nothing, and the caller
+    /// draws the empty ring.
     static func layout(counts: [Int], needsPersonFirst: Bool) -> [MenuBarSphereShare] {
         guard !counts.isEmpty else {
             return []
         }
-        let floors = counts.indices.map { index in
-            needsPersonFirst && index == 0 ? MenuBarSphereMetrics.needsPersonFloor : MenuBarSphereMetrics.otherFloor
-        }
-        let left = 1 - floors.reduce(0, +)
-        let total = CGFloat(counts.reduce(0, +))
-        let shares = counts.indices.map { floors[$0] + left * CGFloat(counts[$0]) / total }
-        var start = -shares[0] * 180
-        return shares.map { share in
-            defer { start += share * 360 }
-            return MenuBarSphereShare(share: share, angle: start + share * 180)
+        return (MenuCore.sphereLayout(counts: counts, needsPersonFirst: needsPersonFirst) ?? []).map {
+            MenuBarSphereShare(share: CGFloat($0.share), angle: CGFloat($0.angle))
         }
     }
 }

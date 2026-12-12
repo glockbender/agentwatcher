@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 
 /// The same state the icon shows, in words.
 ///
@@ -13,15 +14,9 @@ enum MenuBarSummaryText {
     /// have to find it again. In a sentence it earns nothing — "0 done" is a word about
     /// something that did not happen.
     static func line(for counts: SessionAttentionCounts) -> String {
-        let parts = SessionAttention.counted.compactMap { attention -> String? in
-            let count = counts.count(of: attention)
-            return count > 0 ? attention.summaryPhrase(count: count) : nil
-        }
-        guard !parts.isEmpty else {
-            // The words the widget uses when it has nothing to show. One application, one
-            // way of saying that nothing is running.
-            return "No active sessions"
-        }
-        return parts.joined(separator: " · ")
+        // The core writes it (`summary_line`). Without its answer the counts still read, in the
+        // icon's own order.
+        MenuCore.summary(counts)
+            ?? [counts.needsPerson, counts.working, counts.done, counts.quiet].map(String.init).joined(separator: " · ")
     }
 }

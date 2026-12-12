@@ -1,0 +1,249 @@
+{
+  "sessions" : [
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 0,
+      "id" : "claude:phase-idle",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Phase idle"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 1,
+      "id" : "claude:phase-planning",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "planning",
+      "source" : "claude",
+      "title" : "Phase planning"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 2,
+      "id" : "claude:phase-executing",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "executing",
+      "source" : "claude",
+      "title" : "Phase executing"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 3,
+      "id" : "claude:phase-waitingForUser",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "source" : "claude",
+      "title" : "Phase waitingForUser"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 4,
+      "id" : "claude:phase-waitingForChildren",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForChildren",
+      "source" : "claude",
+      "title" : "Phase waitingForChildren"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 5,
+      "id" : "claude:phase-completed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "completed",
+      "source" : "claude",
+      "title" : "Phase completed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 6,
+      "id" : "claude:phase-failed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "failed",
+      "source" : "claude",
+      "title" : "Phase failed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 7,
+      "id" : "claude:phase-rateLimited",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "rateLimited",
+      "source" : "claude",
+      "title" : "Phase rateLimited"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 8,
+      "id" : "claude:phase-terminalClosed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude",
+      "title" : "Phase terminalClosed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 9,
+      "id" : "claude:phase-disconnected",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "disconnected",
+      "source" : "claude",
+      "title" : "Phase disconnected"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 10,
+      "id" : "claude:phase-sessionClosed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "sessionClosed",
+      "source" : "claude",
+      "title" : "Phase sessionClosed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 11,
+      "id" : "claude:untitled-in-project",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "agent-watch",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 12,
+      "id" : "claude:untitled-empty-project",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 13,
+      "id" : "claude:untitled-nowhere",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 14,
+      "id" : "claude:empty-title",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : ""
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 15,
+      "clientKind" : "headless",
+      "id" : "claude:headless-working",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "executing",
+      "source" : "claude",
+      "title" : "Nightly run"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 16,
+      "clientKind" : "headless",
+      "id" : "claude:headless-untitled",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "agent-watch",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 17,
+      "clientKind" : "headless",
+      "id" : "claude:headless-terminal-closed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 18,
+      "clientKind" : "background",
+      "id" : "claude:background-terminal-closed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude",
+      "title" : "Watched",
+      "viewerProcessID" : 77
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 19,
+      "clientKind" : "background",
+      "id" : "claude:background-headless-like",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "source" : "claude",
+      "title" : "Asks"
+    }
+  ]
+}

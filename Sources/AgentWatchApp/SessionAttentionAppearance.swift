@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// How each attention state is shown, written once.
@@ -8,7 +9,8 @@ import AppKit
 /// they agreed. Everything now walks `SessionAttention.counted` and asks here.
 ///
 /// No `default` in any switch: a state added to `SessionAttention` does not compile until it
-/// has a mark and words, and then every surface shows it.
+/// has a mark, and then every surface shows it. Its words are the core's: one the core does not
+/// name stops the debug build and shows its name in the code.
 extension SessionAttention {
     var symbolName: String {
         switch self {
@@ -28,26 +30,10 @@ extension SessionAttention {
     }
 
     /// The state's name where a person chooses it, and what a screen reader says for its mark.
+    /// The core's (`attention_name`), asked once: the names never change while the app runs.
     var name: String {
-        switch self {
-        case .needsPerson: "Needs You"
-        case .working: "Working"
-        case .done: "Done"
-        case .quiet: "Idle"
-        case .closed: "Closed"
-        }
+        Self.names[self] ?? rawValue
     }
 
-    /// How many sessions are in this state, as the summary line says it.
-    func summaryPhrase(count: Int) -> String {
-        switch self {
-        case .needsPerson: count == 1 ? "1 needs you" : "\(count) need you"
-        case .working: "\(count) working"
-        case .done: "\(count) done"
-        // `quiet` in the code, "idle" to a person: the lamp's name for the phase most of
-        // these sessions are in.
-        case .quiet: "\(count) idle"
-        case .closed: "\(count) closed"
-        }
-    }
+    private static let names = MenuCore.attentionNames() ?? [:]
 }
