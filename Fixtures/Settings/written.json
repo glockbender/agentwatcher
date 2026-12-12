@@ -1,5 +1,6 @@
 [
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -61,6 +62,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -122,6 +124,69 @@
     "wrote" : true
   },
   {
+    "changed" : true,
+    "file" : {
+      "checkForUpdatesOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "lockWidgetPosition" : false,
+      "lockWidgetSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resources.enabled" : false,
+      "resources.showsInCard" : true,
+      "resources.showsInMenu" : true,
+      "rowLayout.contextStyle" : "percent",
+      "rowLayout.counterKinds" : "shell,subagent,backgroundTask,compaction,advisor,elicitation,tool",
+      "rowLayout.flexible" : "name",
+      "rowLayout.modelStyle" : "plain",
+      "rowLayout.nameStyle" : "fallback",
+      "rowLayout.parts" : "timer,lamp,agent,fault,name,gap,counters,context",
+      "rowLayout.reservesDismissColumn" : false,
+      "rowLayout.resourceStyle" : "memory",
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "theme" : "Default",
+      "themeMode" : "auto",
+      "toggleWidgetShortcut" : "opt+cmd+13",
+      "transcriptPollIntervalSeconds" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetHeight" : 480,
+      "widgetScale" : 1,
+      "widgetSizeFollowsSessions" : false,
+      "widgetWidth" : 640
+    },
+    "id" : "saveSize 640x480",
+    "wrote" : true
+  },
+  {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -183,6 +248,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -246,6 +312,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -309,6 +376,7 @@
     "wrote" : true
   },
   {
+    "changed" : false,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -372,6 +440,7 @@
     "wrote" : false
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -435,6 +504,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -498,6 +568,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -560,6 +631,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -621,6 +693,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -681,6 +754,7 @@
     "wrote" : true
   },
   {
+    "changed" : false,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -741,6 +815,7 @@
     "wrote" : false
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -802,6 +877,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -864,6 +940,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -925,6 +1002,7 @@
     "wrote" : true
   },
   {
+    "changed" : false,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -983,9 +1061,10 @@
       "widgetWidth" : 340
     },
     "id" : "menuLists closed on",
-    "wrote" : false
+    "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1047,6 +1126,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1108,6 +1188,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1169,6 +1250,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1230,6 +1312,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1291,6 +1374,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1352,6 +1436,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1413,6 +1498,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1474,6 +1560,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1535,6 +1622,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1596,6 +1684,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1657,6 +1746,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1718,6 +1808,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1779,6 +1870,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1840,6 +1932,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1901,6 +1994,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -1962,6 +2056,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -2023,6 +2118,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -2084,6 +2180,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -2145,6 +2242,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -2207,6 +2305,7 @@
     "wrote" : true
   },
   {
+    "changed" : false,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -2266,9 +2365,10 @@
       "widgetWidth" : 340
     },
     "id" : "extraFolders codex none",
-    "wrote" : false
+    "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -2331,6 +2431,7 @@
     "wrote" : true
   },
   {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : true,
       "claudeFolders" : [
@@ -2393,6 +2494,70 @@
     "wrote" : true
   },
   {
+    "changed" : true,
+    "file" : {
+      "checkForUpdatesOnLaunch" : true,
+      "claudeFolders" : [
+        "/work/a",
+        "~/b"
+      ],
+      "closedSessionRetentionSeconds" : 600,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : false,
+      "lockWidgetPosition" : true,
+      "lockWidgetSize" : true,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "counts",
+      "menuSessionAttentions" : [
+        "working",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 3,
+      "resources.enabled" : true,
+      "resources.showsInCard" : false,
+      "resources.showsInMenu" : false,
+      "rowLayout.contextStyle" : "percent",
+      "rowLayout.counterKinds" : "shell,subagent,backgroundTask,compaction,advisor,elicitation,tool",
+      "rowLayout.flexible" : "name",
+      "rowLayout.modelStyle" : "plain",
+      "rowLayout.nameStyle" : "fallback",
+      "rowLayout.parts" : "timer,lamp,agent,fault,name,gap,counters,context",
+      "rowLayout.reservesDismissColumn" : false,
+      "rowLayout.resourceStyle" : "memory",
+      "sessionBlockOrder" : [
+        "broken",
+        "active",
+        "inactive",
+        "closed"
+      ],
+      "sessionOrder" : "attention",
+      "showsFullScreenDot" : true,
+      "showsHeadlessRuns" : true,
+      "showsMachineResourcesInMenu" : true,
+      "showsUsageLimitsInMenu" : true,
+      "showsWidget" : false,
+      "theme" : "Default",
+      "themeMode" : "auto",
+      "toggleWidgetShortcut" : "",
+      "transcriptPollIntervalSeconds" : 10,
+      "waitingBeaconScope" : "allModes",
+      "widgetHeight" : 84,
+      "widgetOriginX" : 12.5,
+      "widgetOriginY" : -40,
+      "widgetScale" : 0.5,
+      "widgetSizeFollowsSessions" : true,
+      "widgetWidth" : 340
+    },
+    "id" : "resources showsInCard off",
+    "wrote" : true
+  },
+  {
+    "changed" : true,
     "file" : {
       "checkForUpdatesOnLaunch" : false,
       "claudeFolders" : [
@@ -2417,7 +2582,7 @@
       ],
       "menuSessionsBeforeScrolling" : 3,
       "resources.enabled" : true,
-      "resources.showsInCard" : true,
+      "resources.showsInCard" : false,
       "resources.showsInMenu" : false,
       "rowLayout.contextStyle" : "percent",
       "rowLayout.counterKinds" : "shell,subagent,backgroundTask,compaction,advisor,elicitation,tool",

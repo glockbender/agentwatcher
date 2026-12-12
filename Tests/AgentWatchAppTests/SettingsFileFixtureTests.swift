@@ -93,14 +93,18 @@ final class SettingsFileFixtureTests: XCTestCase {
 
     private struct Step: Codable {
         let id: String
-        /// Whether the file was written at all.
+        /// Whether the control wrote the file at all: every write replaces it with a new file,
+        /// so a write of the same bytes still shows as a new inode.
         let wrote: Bool
+        /// Whether the file's contents changed. A control that stores what is already there
+        /// rewrites the same bytes.
+        let changed: Bool
         /// The file after the step.
         let file: [String: JSONValue]
     }
 
-    /// Each control in turn on a seeded file, with the file after it — and whether it was
-    /// written, because some controls write nothing when nothing moves.
+    /// Each control in turn on a seeded file, with the file after it, whether it wrote and
+    /// whether the file changed.
     func testEachControlWritesTheRecordedKeys() throws {
         let stores = try stores()
         stores.seed()
@@ -108,6 +112,7 @@ final class SettingsFileFixtureTests: XCTestCase {
         let steps: [(String, () -> Void)] = [
             ("saveSize 500x300", { stores.frame.save(NSSize(width: 500, height: 300)) }),
             ("saveSize 100x50", { stores.frame.save(NSSize(width: 100, height: 50)) }),
+            ("saveSize 640x480", { stores.frame.save(NSSize(width: 640, height: 480)) }),
             ("resetSize", { stores.frame.resetSize() }),
             ("saveOrigin 12.5,-40", { stores.frame.save(NSPoint(x: 12.5, y: -40)) }),
             ("scale 1.37", { settings.setScale(1.37) }),
@@ -145,16 +150,22 @@ final class SettingsFileFixtureTests: XCTestCase {
             ("extraFolders codex none", { settings.setExtraFolders([], for: .codex) }),
             ("resources enabled", { stores.resources.setEnabled(true) }),
             ("resources showsInMenu off", { stores.resources.setShowsInMenu(false) }),
+            ("resources showsInCard off", { stores.resources.setShowsInCard(false) }),
             ("checksOnLaunch off", { stores.updater.checksOnLaunch = false }),
         ]
+        func inode() throws -> Int {
+            try XCTUnwrap(
+                FileManager.default.attributesOfItem(atPath: stores.file.path)[.systemFileNumber] as? Int)
+        }
         var recorded: [Step] = []
         for (id, act) in steps {
             let before = try Data(contentsOf: stores.file)
+            let file = try inode()
             act()
             let after = try Data(contentsOf: stores.file)
             recorded.append(
                 Step(
-                    id: id, wrote: after != before,
+                    id: id, wrote: try inode() != file, changed: after != before,
                     file: try JSONDecoder().decode([String: JSONValue].self, from: after)))
         }
         try compare(try Self.encoder.encode(recorded), with: "written.json")
@@ -177,6 +188,9 @@ final class SettingsFileFixtureTests: XCTestCase {
     private struct Reading: Codable, Equatable {
         let locksPosition: Bool
         let locksSize: Bool
+        /// The text stored for the shortcut, as the core passes it on; what it means is a macOS
+        /// key code, which the shell reads.
+        let toggleShortcutText: String?
         let closedSessionRetentionSeconds: Double
         let transcriptPollInterval: Double?
         let scale: Double
@@ -210,6 +224,9 @@ final class SettingsFileFixtureTests: XCTestCase {
         let text: String
         /// `nil` when the file did not read as a settings file at all.
         let read: Reading?
+        /// What the app reads once a launch has seeded the file, which it does before anything
+        /// reads it: a file that did not read is kept aside and the seeded one is fresh.
+        let seeded: Reading
     }
 
     private static func reading(_ stores: Stores) -> Reading {
@@ -220,6 +237,7 @@ final class SettingsFileFixtureTests: XCTestCase {
         let folders = settings.extraAgentFolders
         return Reading(
             locksPosition: settings.locksPosition, locksSize: settings.locksSize,
+            toggleShortcutText: stores.preferences.string(forKey: "toggleWidgetShortcut"),
             closedSessionRetentionSeconds: settings.closedSessionRetention.seconds,
             transcriptPollInterval: settings.transcriptPollInterval, scale: Double(settings.scale),
             menuBarIconStyle: settings.menuBarIconStyle.rawValue, showsWidget: settings.showsWidget,
@@ -242,14 +260,23 @@ final class SettingsFileFixtureTests: XCTestCase {
     /// Files a person could have written, each on one of the rules a reader turns on.
     private static let handWritten: [(String, String)] = [
         ("an empty object", "{}"),
-        ("not a settings file", "[1, 2]"),
+        ("an empty file", ""),
+        ("not JSON", "settings"),
+        ("JSON that is not one object", "[1, 2]"),
+        (
+            "every choice off its default",
+            #"{"menuBarIconStyle": "counts", "sessionOrder": "attention", "waitingBeaconScope": "allModes"}"#
+        ),
+        ("the other order", #"{"sessionOrder": "recentActivity"}"#),
+        ("a shortcut written as a number", #"{"toggleWidgetShortcut": 13}"#),
+        ("no shortcut", #"{"toggleWidgetShortcut": ""}"#),
         ("half a file", #"{"widgetScale": 1.5"#),
         ("a scale between stops", #"{"widgetScale": 1.07}"#),
         ("a scale halfway between stops", #"{"widgetScale": 1.075}"#),
         ("a scale below the smallest", #"{"widgetScale": 0.49}"#),
         ("a scale above the largest", #"{"widgetScale": 2.6}"#),
         ("a scale written as text", #"{"widgetScale": "1.5"}"#),
-        ("a scale written as a flag", #"{"widgetScale": true}"#),
+        ("a scale written as a flag", #"{"widgetScale": false}"#),
         ("menu rows below the range", #"{"menuSessionsBeforeScrolling": 2}"#),
         ("menu rows above the range", #"{"menuSessionsBeforeScrolling": 21}"#),
         ("menu rows halfway", #"{"menuSessionsBeforeScrolling": 8.5}"#),
@@ -286,6 +313,18 @@ final class SettingsFileFixtureTests: XCTestCase {
         ("a size written as text", #"{"widgetWidth": "500", "widgetHeight": 300}"#),
         ("one coordinate of the place", #"{"widgetOriginX": 10}"#),
         ("a place off every screen", #"{"widgetOriginX": -99999.5, "widgetOriginY": 1e6}"#),
+        ("only lockWidgetPosition off its default", #"{"lockWidgetPosition": true}"#),
+        ("only lockWidgetSize off its default", #"{"lockWidgetSize": true}"#),
+        ("only showsWidget off its default", #"{"showsWidget": false}"#),
+        ("only showsFullScreenDot off its default", #"{"showsFullScreenDot": true}"#),
+        ("only showsHeadlessRuns off its default", #"{"showsHeadlessRuns": true}"#),
+        ("only listsSessionsInMenu off its default", #"{"listsSessionsInMenu": false}"#),
+        ("only showsUsageLimitsInMenu off its default", #"{"showsUsageLimitsInMenu": true}"#),
+        ("only showsMachineResourcesInMenu off its default", #"{"showsMachineResourcesInMenu": true}"#),
+        ("only resources.enabled off its default", #"{"resources.enabled": true}"#),
+        ("only resources.showsInMenu off its default", #"{"resources.showsInMenu": false}"#),
+        ("only resources.showsInCard off its default", #"{"resources.showsInCard": false}"#),
+        ("only widgetSizeFollowsSessions off its default", #"{"widgetSizeFollowsSessions": false}"#),
         (
             "a seeded file of an older version",
             #"{"widgetScale": 1, "showsWidget": true, "widgetWidth": 340, "widgetHeight": 84}"#
@@ -297,23 +336,28 @@ final class SettingsFileFixtureTests: XCTestCase {
         for (name, text) in Self.handWritten {
             let stores = try stores(holding: text)
             let readable = (try? JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))) != nil
-            reads.append(Read(name: name, text: text, read: readable ? Self.reading(stores) : nil))
+            let read = readable ? Self.reading(stores) : nil
+            stores.seed()
+            reads.append(Read(name: name, text: text, read: read, seeded: Self.reading(stores)))
         }
         try compare(try Self.encoder.encode(reads), with: "reads.json")
     }
 
     // MARK: - Key order
 
-    /// The order `.sortedKeys` writes keys in, for keys that differ by case, by a number inside,
-    /// by an accent and by punctuation, written through `PreferenceFile` as the app writes the
-    /// file. Measured on macOS 27.2.
+    /// Measured on macOS 27.2: `JSONEncoder`'s `.sortedKeys` writes keys by Unicode scalar, which is byte order in
+    /// UTF-8 — not UTF-16, not ignoring case, not by the numbers inside, not composed first. The
+    /// keys differ by case, by a number inside, by an accent composed and decomposed, by
+    /// punctuation and by plane, and are written through `PreferenceFile` as the app writes them.
     func testKeysAreWrittenInTheRecordedOrder() throws {
         let keys = [
             "b", "B", "a", "A", "key10", "key2", "key1", "Key1", "key01", "é", "e", "f", "z", "Z", "_x", "-x", ".x",
             "1", "10", "9", "a.b", "a-b", "a_b", "ab", "aB", "Ab", "ä", "ß", "ss", "日本", "😀", "~", "～", "\u{E000}",
+            "o\u{308}", "p", "o",
         ]
         let stores = try stores()
         stores.preferences.replace(Dictionary(uniqueKeysWithValues: keys.map { ($0, JSONValue.bool(true)) }))
+        // `"o\u{308}"` is `ö` decomposed: by bytes it goes before `p`, composed after it.
         let text = String(decoding: try Data(contentsOf: stores.file), as: UTF8.self)
         let written = text.split(separator: "\n").compactMap { line -> String? in
             guard let open = line.firstIndex(of: "\""),

@@ -10,7 +10,8 @@ use agent_watch_core::geometry::{Point, Size};
 use agent_watch_core::json::JsonValue;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::SessionAttention;
-use agent_watch_core::settings_file::{read_settings, replace};
+use agent_watch_core::settings_file::{read_settings, replace, seed};
+use agent_watch_core::theme_store;
 use agent_watch_core::widget_frame;
 use agent_watch_core::widget_settings::{
     ClosedSessionRetention, MenuBarIconStyle, SettingWrite, WaitingBeaconScope,
@@ -24,7 +25,8 @@ use agent_watch_core::widget_settings::{
     set_toggle_shortcut, set_transcript_poll_interval, set_waiting_beacon_scope,
     shows_full_screen_dot, shows_headless_runs, shows_machine_resources_in_menu,
     shows_resources_in_card, shows_resources_in_menu, shows_usage_limits_in_menu, shows_widget,
-    transcript_poll_interval, update_default_values, waiting_beacon_scope, watches_resources,
+    toggle_shortcut_text, transcript_poll_interval, update_default_values, waiting_beacon_scope,
+    watches_resources,
 };
 use agent_watch_core::wire::AgentSource;
 
@@ -50,23 +52,28 @@ fn written_keys(text: &str) -> Vec<String> {
 /// This process, like the one that recorded the files, is not a development build.
 const SHORTCUT: &str = "opt+cmd+13";
 
+/// Every default a launch seeds into `file`, from every owner the core has; the row's template
+/// has no table of defaults here. Whether the size follows the sessions is read from the file
+/// before it is seeded.
+fn every_default(file: &BTreeMap<String, JsonValue>) -> BTreeMap<String, JsonValue> {
+    let mut defaults = default_values(SHORTCUT);
+    defaults.extend(resource_default_values());
+    defaults.extend(update_default_values(false));
+    defaults.extend(widget_frame::default_values(file));
+    defaults.extend(theme_store::default_values());
+    defaults
+}
+
 #[test]
 fn a_first_launch_writes_what_swift_wrote() {
     let text = fixture("seeded.json");
     let file = read_settings(text.as_bytes()).expect("a settings file");
-    let mut seeded = default_values(SHORTCUT);
-    seeded.extend(resource_default_values());
-    seeded.extend(update_default_values(false));
-    seeded.extend(widget_frame::default_values(&file));
-    for (key, value) in &seeded {
+    let defaults = every_default(&BTreeMap::new());
+    for (key, value) in &defaults {
         assert_eq!(file.get(key), Some(value), "{key}");
     }
-    // Every key Swift wrote and this module does not seed is the row's template or a theme's.
-    for key in file.keys().filter(|key| !seeded.contains_key(*key)) {
-        assert!(
-            key.starts_with("rowLayout.") || key.starts_with("theme") || key.starts_with("lamp"),
-            "{key} is nobody's here"
-        );
+    for key in file.keys().filter(|key| !defaults.contains_key(*key)) {
+        assert!(key.starts_with("rowLayout."), "{key} is nobody's here");
     }
     assert_eq!(
         written_keys(&text),
@@ -105,6 +112,7 @@ fn writes(id: &str, settings: &BTreeMap<String, JsonValue>) -> Vec<SettingWrite>
     match id {
         "saveSize 500x300" => widget_frame::save_size(Size::new(500.0, 300.0), minimum).into(),
         "saveSize 100x50" => widget_frame::save_size(Size::new(100.0, 50.0), minimum).into(),
+        "saveSize 640x480" => widget_frame::save_size(Size::new(640.0, 480.0), minimum).into(),
         "resetSize" => widget_frame::reset_size().into(),
         "saveOrigin 12.5,-40" => widget_frame::save_origin(Point::new(12.5, -40.0)).into(),
         "scale 1.37" => set_scale(settings, 1.37).into_iter().collect(),
@@ -158,6 +166,7 @@ fn writes(id: &str, settings: &BTreeMap<String, JsonValue>) -> Vec<SettingWrite>
         "extraFolders codex none" => one(set_extra_folders(AgentSource::Codex, &[])),
         "resources enabled" => one(set_flag(key::RESOURCES_ENABLED, true)),
         "resources showsInMenu off" => one(set_flag(key::RESOURCES_IN_MENU, false)),
+        "resources showsInCard off" => one(set_flag(key::RESOURCES_IN_CARD, false)),
         "checksOnLaunch off" => set_checks_for_updates_on_launch(false, false)
             .into_iter()
             .collect(),
@@ -181,11 +190,17 @@ fn each_control_writes_what_swift_wrote() {
     let JsonValue::Array(steps) = json(&fixture("written.json")) else {
         panic!("a list of steps")
     };
-    assert_eq!(steps.len(), 40);
+    assert_eq!(steps.len(), 42);
     for step in &steps {
         let step = step.as_object().expect("a step");
         let id = step["id"].as_str().expect("an id");
-        let values: BTreeMap<String, JsonValue> = writes(id, &settings)
+        let writes = writes(id, &settings);
+        assert_eq!(
+            JsonValue::Bool(!writes.is_empty()),
+            step["wrote"],
+            "{id}: whether it wrote"
+        );
+        let values: BTreeMap<String, JsonValue> = writes
             .into_iter()
             .map(|write| (write.key.to_owned(), write.value))
             .collect();
@@ -193,7 +208,7 @@ fn each_control_writes_what_swift_wrote() {
         replace(&mut settings, &values);
         assert_eq!(
             JsonValue::Bool(settings != before),
-            step["wrote"],
+            step["changed"],
             "{id}: whether the file changed"
         );
         assert_eq!(
@@ -327,6 +342,9 @@ fn reading(settings: &BTreeMap<String, JsonValue>) -> JsonValue {
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     // Swift's encoder leaves out what is not there.
+    if let Some(text) = toggle_shortcut_text(settings) {
+        fields.insert("toggleShortcutText".to_owned(), JsonValue::string(text));
+    }
     if let Some(interval) = transcript_poll_interval(settings) {
         fields.insert(
             "transcriptPollInterval".to_owned(),
@@ -345,12 +363,14 @@ fn reading(settings: &BTreeMap<String, JsonValue>) -> JsonValue {
     JsonValue::Object(fields)
 }
 
+/// Each file as Swift read it, and as it read it once a launch had seeded it: a file that did
+/// not read is kept aside, and the launch seeds a fresh one.
 #[test]
 fn files_written_by_hand_read_as_swift_read_them() {
     let JsonValue::Array(reads) = json(&fixture("reads.json")) else {
         panic!("a list of files")
     };
-    assert!(reads.len() > 40);
+    assert_eq!(reads.len(), 61);
     for read in &reads {
         let read = read.as_object().expect("a file");
         let name = read["name"].as_str().expect("a name");
@@ -359,10 +379,18 @@ fn files_written_by_hand_read_as_swift_read_them() {
         match read.get("read") {
             None => assert!(settings.is_none(), "{name}: Swift did not read it"),
             Some(swift) => assert_eq!(
-                &reading(&settings.unwrap_or_else(|| panic!("{name}: Swift read it"))),
+                &reading(
+                    settings
+                        .as_ref()
+                        .unwrap_or_else(|| panic!("{name}: Swift read it"))
+                ),
                 swift,
                 "{name}"
             ),
         }
+        let mut seeded = settings.unwrap_or_default();
+        let defaults = every_default(&seeded);
+        seed(&mut seeded, &defaults);
+        assert_eq!(&reading(&seeded), &read["seeded"], "{name}, seeded");
     }
 }
