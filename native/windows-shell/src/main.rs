@@ -113,8 +113,17 @@ struct App {
     /// The waiting beacon's windows.
     beacons: beacon::Beacons,
     hover: i32,
-    /// The session whose agent the question over the rows asks to end, while it is open.
-    question: Option<String>,
+    /// The question over the rows, while it is open.
+    question: Option<Question>,
+}
+
+/// The question about ending an agent, while it is open over the rows.
+struct Question {
+    /// The session whose agent it asks to end.
+    session_id: String,
+    /// Whether the widget was hidden from the icon's menu when the question showed it: it hides
+    /// again when the question closes.
+    was_hidden: bool,
 }
 
 /// A click on the row at `index`, as the row stood when it was drawn.
@@ -218,16 +227,26 @@ fn ask(app: &mut App, session_id: &str) {
     app.widget
         .set_question_short(end_agent_question::short_question(reason).into());
     app.widget.set_asking(true);
-    app.question = Some(session_id.to_owned());
+    let was_hidden = app
+        .question
+        .as_ref()
+        .map_or(app.hidden, |question| question.was_hidden);
+    app.question = Some(Question {
+        session_id: session_id.to_owned(),
+        was_hidden,
+    });
     app.hidden = false;
-    app.revealed = true;
     app.card.hide();
 }
 
-/// Closes the question, if one is open.
-fn close_question(app: &mut App) {
-    app.question = None;
+/// Closes the question, if one is open, and answers which session it asked about.
+fn close_question(app: &mut App) -> Option<String> {
+    let question = app.question.take()?;
     app.widget.set_asking(false);
+    if question.was_hidden {
+        app.hidden = true;
+    }
+    Some(question.session_id)
 }
 
 /// The answer to the question: only the first counts. A yes asks everything again (`end_agent`)
@@ -237,8 +256,7 @@ fn answered(yes: bool) {
     let asked = APP.with(|app| {
         let mut app = app.borrow_mut();
         let app = app.as_mut()?;
-        let session_id = app.question.take()?;
-        app.widget.set_asking(false);
+        let session_id = close_question(app)?;
         let session = app.engine.snapshot(&session_id).cloned();
         Some((session_id, session))
     });
@@ -597,6 +615,21 @@ fn agent_exited(session_id: &str) {
     }
 }
 
+/// A row whose agent a person asked to end goes once its session has closed, before the
+/// transcript watcher and the clock hear of the rows; the question closes when it no longer holds:
+/// its session gone, or its run ended.
+fn settle_the_question(app: &mut App) {
+    app.engine.take_rows_ended_as_asked();
+    if let Some(question) = &app.question
+        && !app
+            .engine
+            .snapshot(&question.session_id)
+            .is_some_and(click::can_end)
+    {
+        let _ = close_question(app);
+    }
+}
+
 /// Puts the engine's sessions on the screen: the rows, the icon's summary, whether the widget
 /// shows at all and whether the clock ticks.
 fn refresh() {
@@ -619,6 +652,7 @@ fn refresh() {
         // A working session silent for half an hour whose process nobody watches says "no
         // signal", as on macOS; the clock below ticks while it has a row, so nothing else waits.
         silence::mark_silent(&mut app.engine, &app.exits, now, app.disconnect_after);
+        settle_the_question(app);
         // The transcript watcher hears of every change of the rows, as Swift's does on publish.
         let steps = app
             .transcripts
@@ -626,14 +660,6 @@ fn refresh() {
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
-        // A row whose agent a person asked to end goes once its session has closed.
-        app.engine.take_rows_ended_as_asked();
-        // The question closes when it no longer holds: its session gone, or its run ended.
-        if let Some(session_id) = &app.question
-            && !app.engine.snapshot(session_id).is_some_and(click::can_end)
-        {
-            close_question(app);
-        }
         // What a person is shown: headless runs only when asked for (ADR-0021). The transcript
         // watcher above, the watch on processes and the clock below still have every row.
         let snapshots: Vec<SessionSnapshot> = session::shown(
