@@ -1,4 +1,6 @@
-//! A click over the bridge (`click`, `menuClick`).
+//! A click over the bridge (`click`, `menuClick`), and the rules that ask the same questions:
+//! what a click would do, for the card and the menu (`reach`), whether the question to end an
+//! agent still holds (`endAgentQuestionHolds`), and the yes to it (`endAgent`).
 //!
 //! `session_reach::click` asks the app about processes and asks it to act — mark the row, bring
 //! the host forward — as it goes, and a question over the bridge is answered once. So the app
@@ -6,6 +8,11 @@
 //! them, until it needs a step the app has not taken: that step goes back as the answer, and
 //! the pass is thrown away. Once every step it needs is there, the click and the lines for the
 //! log go back (ADR-0050). The rule itself is the one the Windows shell runs, unchanged.
+//!
+//! `reach` and the question's check only ask; the yes asks too and answers with the way to end
+//! the agent, which the app then takes: sending a signal is the shell's.
+
+use std::cell::RefCell;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,8 +21,8 @@ use crate::engine_bridge::moment;
 use crate::memory_files::SessionRecord;
 use crate::session::SessionSnapshot;
 use crate::session_reach::{
-    self, AgentEnding, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, TabFocusAttempt,
-    TerminalState,
+    self, AgentEnding, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, SessionReach,
+    TabFocusAttempt, TerminalState,
 };
 use crate::time::Moment;
 
@@ -56,6 +63,10 @@ pub(crate) enum Step {
     },
     TabIsGoneWithTerminalKept {
         gone: bool,
+    },
+    /// Whether an application holds the session, as the app finds it (`reach`).
+    HasApplication {
+        has: bool,
     },
 }
 
@@ -133,14 +144,52 @@ impl Replay {
 
     /// The click, the step owed, or `None` when the steps did not fit the questions.
     fn answer(self, click: &SessionClick) -> Option<Value> {
+        self.answer_with("click", &click_form(click))
+    }
+
+    /// The rule's answer under `key`, the step owed, or `None` when the steps did not fit.
+    fn answer_with(self, key: &str, value: &Value) -> Option<Value> {
         // A step the rule never asked for is a step that does not fit either.
         if self.spoiled || !self.steps.as_slice().is_empty() {
             return None;
         }
         Some(match self.owed {
             Some(question) => json!({ "ask": question }),
-            None => json!({ "click": click_form(click), "notes": self.notes }),
+            None => json!({ key: value, "notes": self.notes }),
         })
+    }
+
+    fn has_application(&mut self) -> bool {
+        match self.next(json!({ "kind": "hasApplication" })) {
+            Some(Step::HasApplication { has }) => has,
+            Some(_) => {
+                self.spoiled = true;
+                false
+            }
+            None => false,
+        }
+    }
+}
+
+/// The replay lent to a rule that asks about processes through one value and about the
+/// application through a closure: the two take turns, never both at once.
+struct Shared<'a>(&'a RefCell<Replay>);
+
+impl AgentProcessFacts for Shared<'_> {
+    fn started_at(&mut self, process_id: i32) -> Option<Moment> {
+        self.0.borrow_mut().started_at(process_id)
+    }
+
+    fn terminal_state(&mut self, process_id: i32) -> Option<TerminalState> {
+        self.0.borrow_mut().terminal_state(process_id)
+    }
+
+    fn terminal_device_path(&mut self, process_id: i32) -> Option<String> {
+        self.0.borrow_mut().terminal_device_path(process_id)
+    }
+
+    fn terminal_process_chain(&mut self, process_id: i32) -> Vec<i32> {
+        self.0.borrow_mut().terminal_process_chain(process_id)
     }
 }
 
@@ -280,12 +329,70 @@ pub(crate) fn click(record: &Value, steps: Vec<Step>) -> Option<Value> {
 
 /// A click on a menu line, from its session as it is now — `null` when it has gone.
 pub(crate) fn menu_click(record: &Value, steps: Vec<Step>) -> Option<Value> {
-    let session = if record.is_null() {
-        None
-    } else {
-        Some(session(record)?)
-    };
+    let session = optional_session(record).ok()?;
     let mut host = Replay::new(steps);
     let click = session_reach::menu_click(session.as_ref(), &mut host);
     host.answer(&click)
+}
+
+fn reach_form(reach: &SessionReach) -> Value {
+    match reach {
+        SessionReach::AnApplication => json!({ "kind": "anApplication" }),
+        SessionReach::Nowhere => json!({ "kind": "nowhere" }),
+        SessionReach::ClosedTerminal(ending) => {
+            json!({ "kind": "closedTerminal", "ending": ending.as_ref().map(ending_form) })
+        }
+        SessionReach::HeadlessRun(ending) => {
+            json!({ "kind": "headlessRun", "ending": ending.as_ref().map(ending_form) })
+        }
+    }
+}
+
+fn reach_of(session: &SessionSnapshot, replay: &RefCell<Replay>) -> SessionReach {
+    session_reach::reach(session, &mut Shared(replay), |_| {
+        replay.borrow_mut().has_application()
+    })
+}
+
+/// What a click on the row would do: the step owed, or `{"reach": …}`.
+pub(crate) fn reach(record: &Value, steps: Vec<Step>) -> Option<Value> {
+    let session = session(record)?;
+    let replay = RefCell::new(Replay::new(steps));
+    let reach = reach_of(&session, &replay);
+    replay
+        .into_inner()
+        .answer_with("reach", &reach_form(&reach))
+}
+
+/// Whether the question to end the agent still holds for the session — `null` when it has gone:
+/// the step owed, or `{"holds": …}`.
+pub(crate) fn end_agent_question_holds(record: &Value, steps: Vec<Step>) -> Option<Value> {
+    let session = optional_session(record).ok()?;
+    let replay = RefCell::new(Replay::new(steps));
+    let holds = session_reach::end_agent_question_holds(session.as_ref(), |session| {
+        reach_of(session, &replay)
+    });
+    replay.into_inner().answer_with("holds", &json!(holds))
+}
+
+/// The yes to the question about the session `id`, from the session as it is now — `null` when it
+/// has gone: the step owed, or `{"ending": …}` with the lines for the log, `null` when nothing is
+/// to be done.
+pub(crate) fn end_agent(id: &str, record: &Value, steps: Vec<Step>) -> Option<Value> {
+    let session = optional_session(record).ok()?;
+    let mut host = Replay::new(steps);
+    let ending = session_reach::end_agent(id, session.as_ref(), &mut host);
+    host.answer_with("ending", &json!(ending.as_ref().map(ending_form)))
+}
+
+/// A record that cannot be read, where `null` would be a session that has gone.
+struct Unreadable;
+
+/// The session, `None` for `null` — it has gone.
+fn optional_session(record: &Value) -> Result<Option<SessionSnapshot>, Unreadable> {
+    if record.is_null() {
+        Ok(None)
+    } else {
+        session(record).map(Some).ok_or(Unreadable)
+    }
 }

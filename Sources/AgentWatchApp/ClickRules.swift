@@ -9,8 +9,8 @@ import Foundation
 enum ClickRules {
     /// The rules the fixture is recorded with (`ClickFixtureTests`).
     @TaskLocal static var usesSwiftRules = false
-    /// More steps than any click takes — the longest asks seven — so a core that keeps asking
-    /// cannot keep a click going.
+    /// More steps than any rule takes over the bridge — the longest, the yes to hang up a closed
+    /// tab, takes nine — so a core that keeps asking cannot keep the app going.
     static let mostSteps = 32
 }
 
@@ -40,6 +40,17 @@ extension AgentEnding {
         case .discardOutput(let devicePath): self = .discardOutput(devicePath: devicePath)
         case .hangUp(let processIDs): self = .hangUp(processIDs: processIDs)
         case .terminate(let processID): self = .terminate(processID: processID)
+        }
+    }
+}
+
+extension SessionReach {
+    init(_ reach: ClickCore.Reach) {
+        switch reach {
+        case .anApplication: self = .anApplication
+        case .nowhere: self = .nowhere
+        case .closedTerminal(let ending): self = .closedTerminal(ending.map(AgentEnding.init))
+        case .headlessRun(let ending): self = .headlessRun(ending.map(AgentEnding.init))
         }
     }
 }

@@ -66,6 +66,9 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     /// Asked when a card opens, so its figures are a fresh reading rather than up to five
     /// seconds old.
     var wantsFreshResources: () -> Void = {}
+    /// Whether the question to end an agent still holds, as the supervisor asks the core; `nil`
+    /// asks the Swift rule with `reach`.
+    var questionHolds: ((SessionSnapshot?) -> Bool)?
 
     init(
         reach: @escaping (SessionSnapshot) -> SessionReach,
@@ -450,7 +453,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             return
         }
         let session = state.sessions.first { $0.id == dialog.sessionID }
-        if !EndAgentQuestion.holds(for: session, reach: reach) {
+        if !(questionHolds?(session) ?? EndAgentQuestion.holds(for: session, reach: reach)) {
             container.hideDialog()
         }
     }

@@ -19,6 +19,8 @@ protocol StatusMenuHost: AnyObject {
     /// Every session the widget has, in the widget's order.
     var sessions: [SessionSnapshot] { get }
     func reach(for snapshot: SessionSnapshot) -> SessionReach
+    /// Whether the question to end the session's agent still holds.
+    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool
     /// A click on a session's line, which is a click on its row in the widget. A broken
     /// session's answers with the question, which the menu then puts in place of its lines.
     @discardableResult
@@ -33,6 +35,13 @@ protocol StatusMenuHost: AnyObject {
     func showProjects()
     func showWidgetSettings()
     func quit()
+}
+
+extension StatusMenuHost {
+    /// The Swift rule over `reach`, for a host with no supervisor to ask.
+    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool {
+        EndAgentQuestion.holds(for: session, reach: reach(for:))
+    }
 }
 
 /// The status item's menu: its lines, and keeping them true each time it opens. What it asks
@@ -239,7 +248,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let first = (usageItem ?? summaryItem).map { menu.index(of: $0) + 1 } ?? 0
         // Asked again on every rebuild, as the widget does.
         if let askingAbout, let session = host.sessions.first(where: { $0.id == askingAbout }),
-            EndAgentQuestion.holds(for: session, reach: host.reach(for:))
+            host.endAgentQuestionHolds(for: session)
         {
             let item = questionItem(for: session)
             menu.insertItem(item, at: first)

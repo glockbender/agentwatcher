@@ -134,6 +134,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings: settings,
             rowLayouts: rowLayouts
         )
+        controller.questionHolds = { [weak self] session in
+            self?.supervisor.endAgentQuestionHolds(for: session) ?? false
+        }
         controller.openProjects = { [weak self] in self?.showProjects() }
         controller.openSettings = { [weak self] in self?.showWidgetSettings() }
         controller.openSetup = { [weak self] in
@@ -739,6 +742,10 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     func reach(for snapshot: SessionSnapshot) -> SessionReach {
         supervisor.reach(for: snapshot)
+    }
+
+    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool {
+        supervisor.endAgentQuestionHolds(for: session)
     }
 
     /// Looked up at the click, not taken from when the menu opened: the session may have moved
