@@ -415,6 +415,80 @@ export component Card inherits Window {
     }
 }
 
+// The waiting beacon: the number of chats waiting for a reply in a dark disc with an orange ring,
+// and an orange light going round it, as Swift's `WaitingBeaconButton` draws it. A window of its
+// own on each screen where it stands (`src/beacon.rs`).
+export component Beacon inherits Window {
+    // The core's count, "99+" past 99, and what a screen reader says: the exact number.
+    in property <string> count;
+    in property <string> spoken;
+    // The theme's ring diameter.
+    in property <length> diameter: 24px;
+    // Off under the system's Reduce Motion: the light then stays at the top.
+    in property <bool> rotating: true;
+    // The share of a turn the light has gone at the shared clock, worked out in Rust.
+    pure callback orbit(duration) -> float;
+    callback clicked();
+    property <float> turn: rotating ? root.orbit(animation-tick()) : 0;
+    property <length> light: diameter * 7 / 30;
+
+    title: "Agent Watch beacon";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: 44px;
+    height: 44px;
+
+    // Nearly clear, never clear: the whole square takes the click, as in Swift.
+    Rectangle {
+        background: #00000005;
+    }
+
+    Rectangle {
+        x: (root.width - diameter) / 2;
+        y: (root.height - diameter) / 2;
+        width: diameter;
+        height: diameter;
+        border-radius: diameter / 2;
+        background: touch.pressed ? #383838 : #1F1F1F;
+        border-width: diameter / 15;
+        border-color: #FF9500D9;
+    }
+
+    Text {
+        width: root.width;
+        height: root.height;
+        text: count;
+        color: #FFFFFF;
+        font-size: min(count.character-count > 2 ? 10px : 13px, diameter * (count.character-count > 2 ? 0.34 : 0.5));
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    // Clockwise from the top, round the ring.
+    Rectangle {
+        x: root.width / 2 + diameter / 2 * sin(turn * 360deg) - light / 2;
+        y: root.height / 2 - diameter / 2 * cos(turn * 360deg) - light / 2;
+        width: light;
+        height: light;
+        border-radius: light / 2;
+        background: #FF9500;
+    }
+
+    // What a screen reader finds is the target, not the window: it is the button.
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: spoken;
+        accessible-action-default => {
+            root.clicked();
+        }
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
 // One session's line in the icon's menu, as the core words it.
 export struct MenuLine {
     title: string,

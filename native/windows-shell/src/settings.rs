@@ -17,9 +17,10 @@ use agent_watch_core::theme_store::{self, ThemeShelf};
 use agent_watch_core::widget_frame::{key as frame_key, saved_origin, size, size_follows_sessions};
 use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
-    ClosedSessionRetention, closed_session_retention, locks_position, locks_size,
-    menu_bar_icon_attentions, menu_session_attentions, session_block_order, session_order,
-    shows_widget, transcript_poll_interval,
+    ClosedSessionRetention, WaitingBeaconScope, closed_session_retention, locks_position,
+    locks_size, menu_bar_icon_attentions, menu_session_attentions, session_block_order,
+    session_order, shows_full_screen_dot, shows_widget, transcript_poll_interval,
+    waiting_beacon_scope,
 };
 use agent_watch_core::{JsonValue, SessionBlock, SessionOrder};
 
@@ -40,6 +41,9 @@ pub struct Settings {
     pub locks_size: bool,
     /// `lockWidgetPosition`: a drag does not move the widget.
     pub locks_position: bool,
+    /// Where the waiting beacon shows (`waitingBeaconScope`), or `None` while
+    /// `showsFullScreenDot` is off.
+    pub beacon: Option<WaitingBeaconScope>,
     values: BTreeMap<String, JsonValue>,
 }
 
@@ -96,6 +100,7 @@ impl Settings {
             theme: shelf.theme(&values),
             locks_size: locks_size(&values),
             locks_position: locks_position(&values),
+            beacon: shows_full_screen_dot(&values).then(|| waiting_beacon_scope(&values)),
             values,
         }
     }
@@ -204,10 +209,13 @@ mod tests {
             (Size::new(380.0, 46.0), true)
         );
         assert!(!fresh.locks_size && !fresh.locks_position);
+        assert_eq!(fresh.beacon, None);
         let values: BTreeMap<String, JsonValue> = values_of(&[
             ("widgetWidth", JsonValue::Number(520.0)),
             ("widgetHeight", JsonValue::Number(30.0)),
             ("lockWidgetSize", JsonValue::Bool(true)),
+            ("showsFullScreenDot", JsonValue::Bool(true)),
+            ("waitingBeaconScope", JsonValue::string("allModes")),
         ]);
         let chosen = Settings::from_values_for_test(values);
         // No key for following, and a size: the file of a version where a size meant for good.
@@ -216,6 +224,7 @@ mod tests {
             (Size::new(520.0, 46.0), false)
         );
         assert!(chosen.locks_size && !chosen.locks_position);
+        assert_eq!(chosen.beacon, Some(WaitingBeaconScope::AllModes));
     }
 
     fn values_of(pairs: &[(&str, JsonValue)]) -> BTreeMap<String, JsonValue> {

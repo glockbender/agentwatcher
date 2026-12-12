@@ -9,7 +9,7 @@
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
 # The pointer moves to the widget for a click, a drag and the card; leave the mouse alone for the
-# four minutes the check takes. Exit code 0 when every check passed.
+# four and a half minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
@@ -17,6 +17,7 @@ param(
     [string]$PartsPicture = (Join-Path $env:TEMP 'agent-watch-widget-parts.png'),
     [string]$CardPicture = (Join-Path $env:TEMP 'agent-watch-card.png'),
     [string]$EdgePicture = (Join-Path $env:TEMP 'agent-watch-widget-edge.png'),
+    [string]$BeaconPicture = (Join-Path $env:TEMP 'agent-watch-beacon.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -167,6 +168,23 @@ public static class WidgetCheck {
   [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
   [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
   [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO info);
+  // A fingerprint of everything the window draws: two differ when anything in it moved.
+  public static long Digest(IntPtr h) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      long sum = 17;
+      for (int x = 0; x < b.Width; x++) for (int y = 0; y < b.Height; y++) sum = sum * 31 + b.GetPixel(x, y).ToArgb();
+      return sum;
+    }
+  }
+  // The primary screen's whole bounds, the taskbar's part included.
+  public static RECT PrimaryBounds() {
+    var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
+    GetMonitorInfo(MonitorFromPoint(new POINT(), 1), ref info);
+    return info.Monitor;
+  }
   // The primary screen's work area: the screen without the taskbar.
   public static RECT PrimaryWork() {
     var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
@@ -807,6 +825,8 @@ $form.Add_Shown({
     # Starts the stand-in and answers its window once it holds the foreground, or zero.
     function Start-FullScreen($topMost, $milliseconds) {
         $out = Join-Path $support "full-screen-$topMost.txt"
+        # A later start must not read an earlier one's answer.
+        Remove-Item $out -ErrorAction SilentlyContinue
         $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $standIn, '-Milliseconds', "$milliseconds", '-Out', $out)
         if ($topMost) { $arguments += '-TopMost' }
         $script:fullScreen = Start-Process powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
@@ -990,6 +1010,73 @@ $form.Add_Shown({
         Test-Frame 'with the size locked a drag of the bottom edge moves the widget instead' (Get-Frame) @($f6[0], ($f6[1] + 40), $f6[2], $f6[3])
         [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
     }
+
+    # The waiting beacon (`src/beacon.rs`): a copy with `showsFullScreenDot` on and the widget off,
+    # and a session waiting for a person. No beacon while nothing is in full screen — the case a
+    # window of the desktop or an overlay counted as full screen would fail; one over the
+    # check's own full-screen window, in the top right corner, whose click shows the widget and
+    # leaves the foreground where it was; none once that window closes. With `allModes` it stands
+    # without full screen, and goes when nobody waits.
+    $process.Kill(); $process.WaitForExit()
+    $file = Join-Path $appFolder 'settings.json'
+    [IO.File]::WriteAllText($file, '{"showsFullScreenDot": true, "showsWidget": false}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    $waiter = '12121212-1212-4212-8212-121212121212'
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    Start-Sleep -Milliseconds 2500
+    Test-That 'with nothing in full screen the beacon stands on no screen' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
+    $full = Start-FullScreen $false 9000
+    Start-Sleep -Milliseconds 1500
+    $beacon = [WidgetCheck]::Titled($process.Id, 'Agent Watch beacon')
+    Test-That 'over a full-screen window the beacon stands' ($beacon -ne [IntPtr]::Zero)
+    if ($full -ne [IntPtr]::Zero -and $beacon -ne [IntPtr]::Zero) {
+        [WidgetCheck]::GetWindowRect($beacon, [ref]$r) | Out-Null
+        $screen = [WidgetCheck]::PrimaryBounds()
+        $scale = [WidgetCheck]::GetDpiForWindow($beacon) / 96
+        $side = [int][Math]::Round(44 * $scale)
+        Test-That "it stands 28 in from the screen's right and 4 down, $side square: $($screen.R - $r.R) in, $($r.T - $screen.T) down, $($r.R - $r.L) by $($r.B - $r.T)" (
+            [Math]::Abs($screen.R - $r.R - 28 * $scale) -le 1 -and [Math]::Abs($r.T - $screen.T - 4 * $scale) -le 1 -and
+            $r.R - $r.L -eq $side -and $r.B - $r.T -eq $side)
+        $bx = [int](($r.L + $r.R) / 2); $by = [int](($r.T + $r.B) / 2)
+        Test-That 'the beacon lies over the full-screen window' ([WidgetCheck]::At($bx, $by) -eq $beacon)
+        Test-Style $beacon 'on the beacon'
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($beacon)
+        $spoken = @($root) + @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) |
+            ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'waiting' }
+        Test-That "a screen reader hears the exact count: $spoken" ($spoken -contains '1 chat waiting for a reply')
+        [WidgetCheck]::Shot($beacon, $BeaconPicture)
+        "picture of the beacon: $BeaconPicture"
+        $before = [WidgetCheck]::Digest($beacon)
+        Start-Sleep -Milliseconds 400
+        Test-That 'the light goes round: two pictures 0.4 s apart differ' ([WidgetCheck]::Digest($beacon) -ne $before)
+        $process.Refresh(); $orbitFrom = $process.TotalProcessorTime
+        Start-Sleep -Seconds 3
+        $process.Refresh()
+        "processor with the beacon's light going round: {0:N1}% of one core" -f (($process.TotalProcessorTime - $orbitFrom).TotalMilliseconds / 30)
+        Test-That 'the widget is off before the click' ([WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -eq [IntPtr]::Zero)
+        [WidgetCheck]::SetCursorPos($bx, $by) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+        Test-That 'a click on the beacon shows the widget' ([WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -ne [IntPtr]::Zero)
+        Test-That 'a click on the beacon leaves the foreground with the full-screen window' ([WidgetCheck]::GetForegroundWindow() -eq $full)
+        [WidgetCheck]::SetCursorPos($bx - [int](300 * $scale), $by + [int](300 * $scale)) | Out-Null
+    }
+    $script:fullScreen.WaitForExit(15000) | Out-Null
+    Start-Sleep -Milliseconds 1800
+    Test-That 'once the full-screen window closes the beacon goes' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
+    $process.Kill(); $process.WaitForExit()
+    [IO.File]::WriteAllText($file, '{"showsFullScreenDot": true, "waitingBeaconScope": "allModes"}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    Start-Sleep -Milliseconds 2500
+    Test-That 'with allModes the beacon stands without full screen' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -ne [IntPtr]::Zero)
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go on`"}"
+    Start-Sleep -Milliseconds 1500
+    Test-That 'once nobody waits the beacon goes' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
