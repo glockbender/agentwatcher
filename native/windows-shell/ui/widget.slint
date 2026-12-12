@@ -30,6 +30,15 @@ export struct Row {
     spoken: string,
     // The far end: 0 nothing, 1 the column held open, 2 a `×` greyed until it works, 3 a `×`.
     dismiss: int,
+    // The session waits for a person: the counters of hidden rows name such rows.
+    urgent: bool,
+}
+
+// A counter of rows out of sight past one end of the list, in the core's words: `+5` and, when
+// some of them wait for a person, ` · 2 need you`. An empty count shows no counter.
+export struct Badge {
+    count: string,
+    needing: string,
 }
 
 // A window onto the widget's outline that lights up, in the window's own pixels.
@@ -52,6 +61,24 @@ export component Widget inherits Window {
     // Segoe Fluent Icons on Windows 11; Windows 10 has the same symbols in Segoe MDL2 Assets.
     // Where a lamp with a trip of `cycle` seconds is at `tick`, from 0 to 1 and back.
     pure callback lamp-trip(duration, float) -> float;
+    // The colour of a session that needs a person, and how strongly a counter's border takes it
+    // or, with nobody waiting past that end, the secondary colour: the theme's.
+    in property <color> urgent-ink: #FF9500;
+    in property <float> counter-border: 0.6;
+    in property <float> counter-border-quiet: 0.25;
+    // The list's scroll, as the wheel left it; `offset` is that held to what the rows can reach,
+    // so a list that has grown shorter lands as far down as it now goes rather than on nothing.
+    property <length> scroll: 0px;
+    property <length> view-height: root.height - 20px;
+    out property <length> offset: max(0px, min(scroll, 26px * rows.length - view-height));
+    // The counters above and below the list, worked out in Rust by the core's rule.
+    pure callback badges-of([Row], length, length) -> [Badge];
+    property <[Badge]> badges: root.badges-of(rows, offset, view-height);
+    // The row at a point `y` of the window, scrolled rows counted, or -1 off the list. Past the
+    // last row it answers an index no row has.
+    pure function row-at(y: length) -> int {
+        y >= 10px && y < root.height - 10px ? floor((y - 10px + offset) / 26px) : -1
+    }
     in property <string> icon-font: "Segoe Fluent Icons";
     property <int> hover: -1;
     changed hover => {
@@ -73,7 +100,7 @@ export component Widget inherits Window {
     // row, which end 4 pixels in from the window's edge. Neither a click on the row nor a card
     // starts there, as in Swift, where the button is not the row.
     pure function on-dismiss(x: length, y: length) -> bool {
-        y >= 10px && floor((y - 10px) / 26px) < rows.length && rows[floor((y - 10px) / 26px)].dismiss >= 2 && x >= root.width - 36px && x < root.width - 4px
+        row-at(y) >= 0 && row-at(y) < rows.length && rows[row-at(y)].dismiss >= 2 && x >= root.width - 36px && x < root.width - 4px
     }
     // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
     // asks the core whether a card opens (`HoverCardState`).
@@ -109,7 +136,8 @@ export component Widget inherits Window {
     always-on-top: true;
     background: transparent;
     width: fixed-width;
-    height: follows ? 20px + 26px * max(rows.length, 1) : fixed-height;
+    // Up to eight rows, as Swift's `maximumAutoSizedRowCount`: past them the list scrolls.
+    height: follows ? 20px + 26px * min(max(rows.length, 1), 8) : fixed-height;
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
@@ -128,15 +156,27 @@ export component Widget inherits Window {
         color: secondary;
     }
 
+    // The rows, cut at the list's ends: a row scrolled half away shows its half.
+    Rectangle {
+        y: 10px;
+        height: view-height;
+        clip: true;
     for row[i] in rows: Rectangle {
         x: 4px;
-        y: 10px + 26px * i;
+        y: 26px * i - offset;
         width: parent.width - 8px;
         height: 26px;
         border-radius: 6px;
         background: i == hover ? hover-wash : transparent;
-        accessible-role: list-item;
-        accessible-label: row.spoken;
+
+        // What a screen reader finds for the row while any of it is in sight. Slint leaves out
+        // of the accessibility tree a row wholly past the cut, so a row out of sight is found
+        // through its stand-in below instead (Measured on Windows 10.0.22621). Both ask the same
+        // question, so a row is never found twice or not at all.
+        if self.y < view-height && self.y + 26px > 0px: Rectangle {
+            accessible-role: list-item;
+            accessible-label: row.spoken;
+        }
 
         // The parts in the template's order. Each cell is a layout of its own, so the size of
         // whatever it holds reaches the row's: the words that give way may shrink to nothing,
@@ -276,6 +316,64 @@ export component Widget inherits Window {
             }
         }
     }
+    }
+
+    // The rows out of sight, for a screen reader: a stand-in a pixel high at the end of the list
+    // the row lies past, in the list's order there. AppKit gives a screen reader every row of a
+    // scrolled list; here the stand-in does, and pressing it scrolls its row into view.
+    for row[i] in rows: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        if 26px * i - offset >= view-height || 26px * i - offset + 26px <= 0px: Rectangle {
+            x: 4px;
+            y: 26px * i - offset < 0px ? 10px : root.height - 11px;
+            width: root.width - 8px;
+            height: 1px;
+            accessible-role: list-item;
+            accessible-label: row.spoken;
+            accessible-action-default => {
+                scroll = 26px * i - offset < 0px ? 26px * i : 26px * (i + 1) - view-height;
+            }
+        }
+    }
+
+    // Over the end rows, into the widget's border, as Swift's: it covers most of an end row's
+    // `×` rather than all of it. Takes no clicks: the window's touch area lies over it.
+    for badge[k] in badges: Rectangle {
+        visible: badge.count != "";
+        x: root.width - self.width - 2px;
+        y: k == 0 ? 2px : root.height - self.height - 2px;
+        width: line.preferred-width;
+        height: line.preferred-height;
+        // The widget's own colour, opaque, because what it covers is text.
+        background: surface.with-alpha(1);
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: badge.needing != "" ? urgent-ink.with-alpha(counter-border) : secondary.with-alpha(counter-border-quiet);
+        accessible-role: AccessibleRole.text;
+        accessible-label: badge.count + badge.needing;
+        line := HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            padding-top: 1px;
+            padding-bottom: 1px;
+            // Swift's 9 points beside its 11 for secondary text.
+            Text {
+                text: badge.count;
+                color: secondary;
+                font-size: 11px;
+                font-weight: 500;
+            }
+            if badge.needing != "": Text {
+                text: badge.needing;
+                color: urgent-ink;
+                font-size: 11px;
+                font-weight: 500;
+            }
+        }
+    }
 
     // The lit edge: a stroke of 3 along the widget's rounded outline, seen through the windows
     // the core cuts for the edge, as Swift's `WidgetEdgeHighlightView` draws it.
@@ -311,11 +409,11 @@ export component Widget inherits Window {
         clicked => {
             if (!pressed-on-edge && !dragging) {
                 if (on-dismiss(self.mouse-x, self.mouse-y)) {
-                    if (rows[floor((self.mouse-y - 10px) / 26px)].dismiss == 3) {
-                        root.row-dismissed(floor((self.mouse-y - 10px) / 26px));
+                    if (rows[row-at(self.mouse-y)].dismiss == 3) {
+                        root.row-dismissed(row-at(self.mouse-y));
                     }
-                } else if (self.mouse-y >= 10px && floor((self.mouse-y - 10px) / 26px) < rows.length) {
-                    root.row-clicked(floor((self.mouse-y - 10px) / 26px));
+                } else if (row-at(self.mouse-y) >= 0 && row-at(self.mouse-y) < rows.length) {
+                    root.row-clicked(row-at(self.mouse-y));
                 }
             }
         }
@@ -355,11 +453,27 @@ export component Widget inherits Window {
             }
             if (!resizing && ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || event.kind == PointerEventKind.up)) {
                 edge = locks-size || !self.has-hover ? 0 : root.edge-at(self.mouse-x, self.mouse-y, root.width, root.height);
-                hover = self.has-hover ? floor((self.mouse-y - 10px) / 26px) : -1;
+                hover = self.has-hover ? row-at(self.mouse-y) : -1;
                 if (edge > 0 || hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
                     hover = -1;
                 }
             }
+        }
+        // The wheel scrolls the list when it does not fit. Windows sends the wheel to the window
+        // under the pointer, focus or not, unless "scroll inactive windows" is off. The row under
+        // a still pointer changes with the list, so the hover is asked again.
+        scroll-event(event) => {
+            if (26px * rows.length <= view-height || resizing || dragging) {
+                return reject;
+            }
+            scroll = max(0px, min(offset - event.delta-y, 26px * rows.length - view-height));
+            if (self.has-hover && edge == 0) {
+                hover = row-at(self.mouse-y);
+                if (hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
+                    hover = -1;
+                }
+            }
+            accept
         }
         changed has-hover => {
             if (!self.has-hover) {

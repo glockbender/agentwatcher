@@ -9,7 +9,7 @@
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
 # The pointer moves to the widget for a click, a drag and the card; leave the mouse alone for the
-# four and a half minutes the check takes. Exit code 0 when every check passed.
+# five minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
@@ -1078,6 +1078,151 @@ $form.Add_Shown({
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go on`"}"
     Start-Sleep -Milliseconds 1500
     Test-That 'once nobody waits the beacon goes' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
+    # The list past eight rows (`src/overflow.rs`): a copy with ten sessions, the ninth waiting for
+    # a person. The widget stops at eight rows, a counter below names the two out of sight and the
+    # one that needs you, and a wheel notch over the widget scrolls the list without taking the
+    # foreground. After the scroll the card and a click on a `×` go to the row shown under the
+    # pointer, not to the one that stood there before; a list a row shorter lands as far down as it
+    # now goes. A size chosen by hand keeps its height and scrolls too.
+    function Get-Counters($window) {
+        $box = New-Object WidgetCheck+RECT
+        [WidgetCheck]::GetWindowRect($window, [ref]$box) | Out-Null
+        $middle = ($box.T + $box.B) / 2
+        $found = @{ above = ''; below = '' }
+        $all = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($element in $all) {
+            $name = $element.Current.Name
+            if ($name -notlike '+*') { continue }
+            $side = if ($element.Current.BoundingRectangle.Y -lt $middle) { 'above' } else { 'below' }
+            if ($name.Length -gt $found[$side].Length) { $found[$side] = $name }
+        }
+        $found
+    }
+    # The rows a screen reader finds over a point of the screen, and the stand-ins a pixel high of
+    # the rows out of sight.
+    function Get-ListItems($window) {
+        [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem)))
+    }
+    function Get-RowAt($window, $y) {
+        foreach ($item in (Get-ListItems $window)) {
+            $box = $item.Current.BoundingRectangle
+            if ($box.Height -gt 2 -and $box.Top -le $y -and $box.Bottom -gt $y) { return $item.Current.Name }
+        }
+        ''
+    }
+    # A middle dot, which this file cannot hold as itself: Windows PowerShell 5.1 reads a file
+    # without a byte-order mark in the system's code page.
+    $dot = [char]0x00B7
+    $process.Kill(); $process.WaitForExit()
+    [IO.File]::WriteAllText($file, '{}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    $long = @()
+    foreach ($n in 1..10) {
+        $id = '565656{0:D2}-5656-4656-8656-5656565656{0:D2}' -f $n
+        $long += $id
+        if ($n -eq 9) {
+            Send-Hook 'PermissionRequest' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\project$n`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+        } else {
+            Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\project$n`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task $n`"}"
+        }
+    }
+    Start-Sleep -Milliseconds 1500
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    Test-That 'the long list''s copy shows its widget' ($widget -ne [IntPtr]::Zero)
+    if ($widget -ne [IntPtr]::Zero) {
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        $eight = [int][Math]::Round(228 * $scale)
+        Test-That "ten rows make the widget eight rows high: $($r.B - $r.T), expected $eight" ([Math]::Abs($r.B - $r.T - $eight) -le 1)
+        $counters = Get-Counters $widget
+        Test-That "below the list a counter names the two rows out of sight and the one that needs you: '$($counters.below)', above '$($counters.above)'" (
+            $counters.below -eq "+2 $dot 1 needs you" -and $counters.above -eq '')
+        $names = Get-RowNames $process.Id
+        Test-That "a screen reader still finds every row, once each, the two out of sight as well: $($names.Count)" (
+            $names.Count -eq 10 -and @($names | Select-Object -Unique).Count -eq 10)
+        $foregroundLong = [WidgetCheck]::GetForegroundWindow()
+        $thirdY = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::SetCursorPos($r.L + [int](150 * $scale), $thirdY) | Out-Null
+        Start-Sleep -Milliseconds 400
+        # One notch down, as a wheel sends it: 120 below zero.
+        [WidgetCheck]::mouse_event(0x800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]-120), 0), [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 1500
+        $counters = Get-Counters $widget
+        Test-That "a wheel notch down scrolls the list to its end: above '$($counters.above)', below '$($counters.below)'" (
+            $counters.above -eq '+2' -and $counters.below -eq '')
+        Test-That 'the wheel left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundLong)
+        $card = [WidgetCheck]::CardOf($process.Id)
+        Test-That 'on the scrolled list a resting pointer opens a card' ($card -ne [IntPtr]::Zero)
+        if ($card -ne [IntPtr]::Zero) {
+            $cardRect = New-Object WidgetCheck+RECT
+            [WidgetCheck]::GetWindowRect($card, [ref]$cardRect) | Out-Null
+            $rowBottom = $r.T + [int]((10 + 26 * 4) * $scale)
+            Test-That "the card stands under the row shown there: $($cardRect.T - $rowBottom) pixels below it" (
+                $cardRect.T -ge $rowBottom -and $cardRect.T - $rowBottom -le [int](8 * $scale))
+            $folder = [regex]::Match((Get-RowAt $widget $thirdY), 'project\d+').Value
+            $said = ([System.Windows.Automation.AutomationElement]::FromHandle($card).FindAll(
+                [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+                ForEach-Object { $_.Current.Name }) -join ' '
+            Test-That "the card is the session of the row shown there, $folder" ($folder -ne '' -and $said -match "\b$folder\b")
+        }
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 600
+        foreach ($n in 1..10) {
+            Send-Hook 'SessionEnd' "{`"session_id`":`"$($long[$n - 1])`",`"cwd`":`"C:\\work\\project$n`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
+        }
+        Start-Sleep -Milliseconds 1500
+        $shown = Get-RowAt $widget $thirdY
+        [WidgetCheck]::SetCursorPos($r.R - [int](20 * $scale), $thirdY) | Out-Null
+        Start-Sleep -Milliseconds 400
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 400
+        $after = Get-RowNames $process.Id
+        Test-That "after the scroll a click on the fourth row's × takes the row shown there, '$shown', and no other: $($after.Count) left" (
+            $after.Count -eq 9 -and $after -notcontains $shown)
+        $counters = Get-Counters $widget
+        Test-That "a row fewer, the list lands as far down as it now goes: above '$($counters.above)', below '$($counters.below)'" (
+            $counters.above -eq '+1' -and $counters.below -eq '')
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        Test-That "nine rows keep the widget eight rows high: $($r.B - $r.T)" ([Math]::Abs($r.B - $r.T - $eight) -le 1)
+        $standIn = @(Get-ListItems $widget | Where-Object { $_.Current.BoundingRectangle.Height -le 2 })
+        if ($standIn.Count -gt 0) {
+            $standIn[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep -Milliseconds 800
+        }
+        $counters = Get-Counters $widget
+        Test-That "a screen reader that presses the row out of sight above brings it into view: $($standIn.Count) stand-in, above '$($counters.above)', below '$($counters.below)'" (
+            $standIn.Count -eq 1 -and $counters.above -eq '' -and $counters.below -eq '+1')
+    }
+    $process.Kill(); $process.WaitForExit()
+    [IO.File]::WriteAllText($file, '{"widgetWidth": 380, "widgetHeight": 100, "widgetSizeFollowsSessions": false}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    foreach ($n in 1..10) {
+        $id = '787878{0:D2}-7878-4878-8878-7878787878{0:D2}' -f $n
+        Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\hand$n`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task $n`"}"
+    }
+    Start-Sleep -Milliseconds 1500
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    if ($widget -ne [IntPtr]::Zero) {
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        $counters = Get-Counters $widget
+        Test-That "a height chosen by hand stays with ten rows and scrolls: $($r.B - $r.T), below '$($counters.below)'" (
+            [Math]::Abs($r.B - $r.T - [int][Math]::Round(100 * $scale)) -le 1 -and $counters.below -eq '+7')
+    } else {
+        Test-That 'the hand-sized copy shows its widget' $false
+    }
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

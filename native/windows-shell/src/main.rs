@@ -19,6 +19,7 @@ mod card;
 mod click;
 mod edges;
 mod login;
+mod overflow;
 mod place;
 mod rows;
 mod settings;
@@ -43,9 +44,10 @@ use agent_watch_core::event::normalize_request;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::presence::{self, RowDismissal};
+use agent_watch_core::session::SessionAttention;
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::theme::{LampMotion, Look};
-use agent_watch_core::theme_look::{IconCell, TextColours};
+use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
 use agent_watch_core::widget_frame::{Edge, save_size};
 use agent_watch_core::widget_settings::ClosedSessionRetention;
@@ -61,7 +63,7 @@ use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{Band, Beacon, Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
+use ui::{Badge, Band, Beacon, Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -386,6 +388,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     widget.on_row_dismissed(dismiss_row);
     widget.on_hover_changed(hover_changed);
     widget.on_lamp_trip(rows::lamp_trip);
+    widget.on_badges_of(|rows, offset, view| badges_of(&rows, offset, view));
     Ok(widget)
 }
 
@@ -541,7 +544,8 @@ fn refresh() {
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
-        let colours = paint_widget(&app.widget, &look, &app.settings);
+        let snapshots: Vec<SessionSnapshot> = app.engine.snapshots().values().cloned().collect();
+        let colours = paint_widget(&app.widget, &look, &app.settings, &snapshots);
         let dark = app.settings.is_dark(taskbar_dark);
         #[expect(
             clippy::cast_possible_truncation,
@@ -596,9 +600,8 @@ fn refresh() {
         }
         // The beacon of the chats waiting for a reply, on the clock's tick too: a window going
         // full screen tells nothing, and the clock runs while anyone waits.
-        let sessions: Vec<SessionSnapshot> = app.engine.snapshots().values().cloned().collect();
         app.beacons
-            .show(&sessions, &app.settings, make_beacon, refresh);
+            .show(&snapshots, &app.settings, make_beacon, refresh);
         let shows = !app.hidden && (!views.is_empty() || app.revealed);
         sync_card(app, now, shows);
         app.tray.set_widget_line(widget_line_title(shows).into());
@@ -705,11 +708,18 @@ fn present_card(app: &mut App, session_id: &str, now: Moment) {
     let window = app.widget.window();
     let scale = f64::from(window.scale_factor());
     let at = window.position();
+    // The row where the scroll has put it, cut to the part of the list in sight: a row scrolled
+    // half away has its card against the half that shows.
+    let list_bottom = f64::from(window.size().height) / scale - 10.0;
+    let row_top = 10.0 + overflow::ROW * f64::from(u32::try_from(index).unwrap_or(0))
+        - f64::from(app.widget.get_offset());
+    let top = row_top.max(10.0);
+    let bottom = (row_top + overflow::ROW).min(list_bottom).max(top);
     let row = card::ScreenRect {
         left: f64::from(at.x) + 4.0 * scale,
-        top: f64::from(at.y) + (10.0 + 26.0 * f64::from(u32::try_from(index).unwrap_or(0))) * scale,
+        top: f64::from(at.y) + top * scale,
         width: (f64::from(window.size().width) - 8.0 * scale).max(0.0),
-        height: 26.0 * scale,
+        height: (bottom - top) * scale,
     };
     let card = app.card.window();
     card.set_surface(app.widget.get_surface());
@@ -765,14 +775,50 @@ fn transcript_read_finished(
 /// The widget in the theme's colours: its background at the theme's opacity, and the text the
 /// core picks for that background. There is no glass on Windows, so the text follows the
 /// background itself.
-fn paint_widget(widget: &Widget, look: &Look, settings: &Settings) -> TextColours {
+fn paint_widget(
+    widget: &Widget,
+    look: &Look,
+    settings: &Settings,
+    sessions: &[SessionSnapshot],
+) -> TextColours {
     let background = look.text_background(true, false);
     let colours = look.text_colours(&background, &settings.theme.timing.widget);
     widget.set_surface(colour(&look.widget_background(), look.widget_opacity()));
     widget.set_text(colour(&colours.text, 1.0));
     widget.set_secondary(colour(&colours.secondary, 1.0));
     widget.set_hover_wash(colour(&colours.text, colours.hover_wash));
+    // The counters of hidden rows: the colour of needs you, as its state's mark is drawn.
+    widget.set_urgent_ink(colour(
+        &look.attention_accent(SessionAttention::NeedsPerson, &phase_counts(sessions)),
+        1.0,
+    ));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a fraction of the theme's, between 0 and 1"
+    )]
+    {
+        let widget_timing = &settings.theme.timing.widget;
+        widget.set_counter_border(widget_timing.counter_border as f32);
+        widget.set_counter_border_quiet(widget_timing.counter_border_quiet as f32);
+    }
     colours
+}
+
+/// The counters above and below the list for these rows, scrolled by `offset` with `view` of
+/// them in sight: the core's rule and words (`overflow::badges`).
+fn badges_of(rows: &ModelRc<Row>, offset: f32, view: f32) -> ModelRc<Badge> {
+    use slint::Model as _;
+    let urgent: Vec<bool> = rows.iter().map(|row| row.urgent).collect();
+    let badges: Vec<Badge> = overflow::badges(&urgent, f64::from(offset), f64::from(view))
+        .into_iter()
+        .map(|badge| {
+            badge.map_or_else(Badge::default, |badge| Badge {
+                count: badge.count.into(),
+                needing: badge.needing_you.unwrap_or_default().into(),
+            })
+        })
+        .collect();
+    ModelRc::new(VecModel::from(badges))
 }
 
 /// The rows for the window, each agent's logo read for the background in use and `pixels` wide.
@@ -804,6 +850,7 @@ fn row_model(
                 rows::Dismiss::NotYet => 2,
                 rows::Dismiss::Now => 3,
             },
+            urgent: view.urgent,
         })
         .collect();
     ModelRc::new(VecModel::from(model))
