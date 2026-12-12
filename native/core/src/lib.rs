@@ -176,6 +176,7 @@ pub mod transcript_watcher;
 pub mod usage;
 pub mod usage_profiles;
 pub mod waiting_beacon;
+mod waiting_bridge;
 pub mod waiting_chats;
 pub mod widget_card;
 pub mod widget_frame;
