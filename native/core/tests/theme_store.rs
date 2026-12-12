@@ -149,7 +149,10 @@ fn a_name_is_trimmed_and_numbered_until_it_is_free() {
     assert_eq!(unique_name("\u{3000}Ours\t", &taken), "Ours");
     assert_eq!(unique_name("\r\n", &taken), "Untitled Theme 2");
     assert_eq!(unique_name("Default", &taken), "Default (file)");
-    assert_eq!(unique_name("\u{200B}Zero", &taken), "\u{200B}Zero");
+    // Foundation trims the zero width space too, and keeps the byte order mark (measured on
+    // macOS 27.2).
+    assert_eq!(unique_name("\u{200B}Zero", &taken), "Zero");
+    assert_eq!(unique_name("\u{FEFF}Mark", &taken), "\u{FEFF}Mark");
 }
 
 /// The folder read again tells the widget only when the theme on screen reads differently.

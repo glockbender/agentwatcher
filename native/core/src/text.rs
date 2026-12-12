@@ -19,9 +19,10 @@ pub const MAXIMUM_SHORT_FIELD_LENGTH: usize = 60;
 /// session reporting itself.
 pub const MAXIMUM_BACKGROUND_TASK_COUNT: usize = 32;
 
-/// Foundation's `CharacterSet.whitespacesAndNewlines` as its documentation states it: the tab,
-/// the line breaks from U+000A to U+000D, U+0085 and the Unicode separators (categories Zs, Zl and
-/// Zp). Not measured on a Mac yet.
+/// Foundation's `CharacterSet.whitespacesAndNewlines`: the tab, the line breaks from U+000A to
+/// U+000D, U+0085, the Unicode separators (categories Zs, Zl and Zp) — and the zero width space,
+/// U+200B, which the documentation leaves out. Measured on macOS 27.2 over every code point; the
+/// byte order mark, U+FEFF, is not in it.
 const fn is_space_or_line_break(character: char) -> bool {
     matches!(
         character,
@@ -30,7 +31,7 @@ const fn is_space_or_line_break(character: char) -> bool {
             | '\u{85}'
             | '\u{A0}'
             | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
+            | '\u{2000}'..='\u{200B}'
             | '\u{2028}'
             | '\u{2029}'
             | '\u{202F}'
@@ -127,4 +128,27 @@ pub fn sanitized_folder_label(raw: Option<&str>) -> Option<&str> {
             .bytes()
             .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit));
     has_the_shape.then_some(raw)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_space_or_line_break;
+
+    /// The whole of `CharacterSet.whitespacesAndNewlines`, every code point it contains on macOS
+    /// 27.2, and nothing else.
+    #[test]
+    fn the_spaces_trimmed_are_foundations() {
+        let foundation: Vec<u32> = [
+            0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003,
+            0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x200B, 0x2028, 0x2029, 0x202F,
+            0x205F, 0x3000,
+        ]
+        .into();
+        let here: Vec<u32> = (0..=0x0010_FFFF_u32)
+            .filter_map(char::from_u32)
+            .filter(|character| is_space_or_line_break(*character))
+            .map(u32::from)
+            .collect();
+        assert_eq!(here, foundation);
+    }
 }

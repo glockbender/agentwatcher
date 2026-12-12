@@ -490,6 +490,12 @@
 | 27.2 | Вызов `sessionsChanged` через мост стоит 11 мкс на одной строке, 81 мкс на двадцати и 229 мкс на шестидесяти, Swift в сборке debug. | [rust-core-reads.md, «Расписание замеров»](rust-core-reads.md#расписание-замеров) |
 | 27.2 | Округляют обе стороны одинаково: `String(format:)` в Swift 6.4.2 и формат Rust 1.98.1 с `.2`, `.1` и `.0` знаками ведут точную половину к чётному — `0.125` даёт `0.12`, `0.375` — `0.38`, `0.25` — `0.2`, `2.5` при нуле знаков — `2`. | [rust-core-reads.md, «Расписание замеров»](rust-core-reads.md#расписание-замеров) |
 | 27.2 | Времени запуска процесса другой учётной записи половина macOS не знает там, где Swift его знает: полная запись о нём не отвечает. | [rust-core-sender.md](rust-core-sender.md) |
+| 27.2 | Что пишет Swift, лежит в `Fixtures/Themes/written-*.json`: ключи по байтам UTF-8, как в файле настроек (файлы), а числа — кратчайшей записью, которая читается обратно в то же число: `1`, `0.1`, `5e-324`, `1.0000000000000002`. | [rust-core-themes.md, «Тема как данные»](rust-core-themes.md#тема-как-данные) |
+| 27.2 | - Swift сравнивает и сортирует имена с учётом канонической эквивалентности Unicode, ядро — по байтам: одно имя в NFC и в NFD для Swift занято, здесь свободно, и порядок файлов может разойтись. | [rust-core-themes.md, «Хранилище тем»](rust-core-themes.md#хранилище-тем) |
+| 27.2 | - Файл `.json` без имени не тема ни здесь, ни в Swift: для него это скрытый файл без расширения, и в списке проблем его тоже нет. | [rust-core-themes.md, «Хранилище тем»](rust-core-themes.md#хранилище-тем) |
+| 27.2 | Имя обрезается по `whitespacesAndNewlines`: это пробелы и переводы строк, которые называет документация Foundation, и ещё пробел нулевой ширины U+200B, а знак порядка байтов U+FEFF — нет; проверены все кодовые точки. | [rust-core-themes.md, «Хранилище тем»](rust-core-themes.md#хранилище-тем) |
+| 27.2 | Swift читает цифры через `Int(_:radix:)`, а он принимает и знак: `#-FFFFF` он рисует как `#F00001` — биты отрицательного числа. | [rust-core-themes.md, «Цвет — это текст файла»](rust-core-themes.md#цвет--это-текст-файла) |
+| 27.2 | С тем, что Swift читал и решал сам, ядро сверено по `Fixtures/Themes/`: их записал `ThemeFixtureTests`, а `theme_fixture` в ядре сравнивает с ними. | [rust-core-themes.md, «Чем проверено»](rust-core-themes.md#чем-проверено) |
 | 27.2 | Ответ о 20 строках со словами, решениями и отпечатками стоит 355 мкс, о 60 строках — 970 мкс; сравнение списков на каждой перерисовке — 70 и 195 мкс; таймеры за тик — 16 и 38 мкс; Swift в сборке debug. | [rust-core-widget.md, «Тексты строки»](rust-core-widget.md#тексты-строки) |
 | 27.2 | Подсказка стоит 23 мкс за вопрос, строка лимитов двух аккаунтов вместе с часами — 225 мкс; Swift в сборке debug. | [rust-core-widget.md, «Тексты строки»](rust-core-widget.md#тексты-строки) |
 | 27.2 | - Swift резал строку по запятой как по графеме: запятая, за которой идёт комбинирующий знак, у него не разделяла куски, у Rust разделяет — `name,\u{301}project,gap` Swift читал как одну `gap`, Rust читает как `name,gap`. | [rust-core-widget.md, «Чем отличается от Swift»](rust-core-widget.md#чем-отличается-от-swift) |
@@ -519,6 +525,8 @@
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/json.rs` |
 | 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/json.rs` |
 | 27.2 | (measured on macOS 27.2 for the request, see `json`); ! | `native/core/src/memory_files.rs` |
+| 27.2 | Measured on macOS 27.2 over every code point; the byte order mark, U+FEFF, is not in it. | `native/core/src/text.rs` |
+| 27.2 | Swift reads the digits with `Int(_:radix:)`, which takes a sign as well: it draws `#-FFFFF` as `#F00001`, the bits of a negative number (measured on macOS 27.2). | `native/core/src/theme.rs` |
 | 27.2 | A fraction of eleven digits or more is cut here like any other, and comes out of that formatter as another number altogether, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Nor is a moment outside what a `Moment` holds — the years 1678 to 2261 whole — where the Swift app still has a date, measured on macOS 27.2. | `native/core/src/transcript_reader.rs` |
 | 27.2 | That formatter forgives more still, measured on macOS 27.2, and none of it is read here: space inside the date or after the `T`, `/` and `.` between the numbers, a zone by name (`GMT`, `UTC`), digits that are not ASCII's. | `native/core/src/transcript_reader.rs` |
@@ -529,6 +537,7 @@
 | 27.2 | Where this parser and the Swift app's formatter part: the formatter has a date for each of these, measured on macOS 27.2, and a `Moment` cannot hold it. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Measured on macOS 27.2 over every Unicode scalar (`Fixtures/RowLayout/whitespaces.json`); the zero-width space is not in Zs and the documentation does not name it. | `native/core/src/widget_row.rs` |
 | 27.2 | The Swift app's answers, measured on macOS 27.2 by the Mac session: four files its stores wrote, and how its decoder reads unusual input (`readings.jsonl`). | `native/core/tests/memory_files.rs` |
+| 27.2 | Foundation trims the zero width space too, and keeps the byte order mark (measured on macOS 27.2). | `native/core/tests/theme_store.rs` |
 | 27.2 | Measured on macOS 27.2 over every Unicode scalar. | `native/core/tests/widget_row.rs` |
 | 27.2 | Measured on macOS 27.2; `RowLayoutStoreTests` holds the same case. | `native/core/tests/widget_row.rs` |
 | 27.2 | What a Git command leaves behind — above all the branch a `checkout` switched to — is remembered only then, and only when the commands that started it were read exactly as well (`shell::Command::exact`): `Git.exe checkout` and `EVAL git… | `native/git-protection/src/hook/commands.rs` |

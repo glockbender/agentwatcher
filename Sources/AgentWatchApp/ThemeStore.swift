@@ -67,6 +67,11 @@ final class ThemeStore: PreferenceDefaults {
         themes.filter { !isBuiltIn($0) }
     }
 
+    /// The file a custom theme was read from or written to.
+    func file(of name: String) -> URL? {
+        files[name]
+    }
+
     /// By name alone: a file that calls its theme `Default` is read under another name.
     func isBuiltIn(_ theme: WidgetTheme) -> Bool {
         theme.name == WidgetTheme.standard.name
