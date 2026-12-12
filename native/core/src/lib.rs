@@ -130,6 +130,7 @@ pub mod hook_event;
 pub mod json;
 pub mod memory_files;
 pub mod menu;
+mod menu_bridge;
 pub mod menu_icon;
 mod monitor_bridge;
 pub mod ordering;

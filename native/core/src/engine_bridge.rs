@@ -34,6 +34,7 @@ use crate::memory_files::{
     Dialog, DiscoveredProcess, Fault, Kind, Mode, RequestKind, SessionRecord, ThreadKind,
     file_seconds, moment_at,
 };
+use crate::menu_bridge;
 use crate::monitor_bridge;
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
@@ -447,6 +448,53 @@ enum Query {
         #[serde(rename = "compactAt", default)]
         compact_at: Option<f64>,
     },
+    /// The status menu's summary line for counts of needs you, working, done and idle.
+    #[serde(rename = "menuSummary")]
+    MenuSummary { counts: [usize; 4] },
+    /// Each state's name where a person picks it.
+    #[serde(rename = "attentionNames")]
+    AttentionNames,
+    /// The title of the menu's widget line.
+    #[serde(rename = "widgetLineTitle")]
+    WidgetLineTitle {
+        #[serde(rename = "isWidgetVisible")]
+        is_widget_visible: bool,
+    },
+    /// The menu's session lines, or the sessions it has to know about first.
+    #[serde(rename = "menuSessionLines")]
+    MenuSessionLines {
+        sessions: Vec<Value>,
+        listing: Vec<String>,
+        /// Whether each session's agent can be ended, for the sessions already asked about.
+        #[serde(default)]
+        endable: BTreeMap<String, bool>,
+    },
+    /// The menu's machine line and its tooltip.
+    #[serde(rename = "machineLine")]
+    MachineLine {
+        machine: String,
+        figure: menu_bridge::Machine,
+    },
+    /// Where each cell of the icon's grid stands.
+    #[serde(rename = "iconGrid")]
+    IconGrid { count: usize },
+    /// Each state's share of the sphere icon.
+    #[serde(rename = "sphereLayout")]
+    SphereLayout {
+        counts: Vec<usize>,
+        #[serde(rename = "needsPersonFirst")]
+        needs_person_first: bool,
+    },
+    /// How opaque each mark is at one point of its breath.
+    #[serde(rename = "breaths")]
+    Breaths { depths: Vec<f64>, phase: f64 },
+    /// The widget's counter of rows hidden past an edge.
+    #[serde(rename = "overflowBadge")]
+    OverflowBadge {
+        hidden: usize,
+        #[serde(rename = "needingYou")]
+        needing_you: usize,
+    },
     /// Whether each session's row can be dismissed at one moment, and from when.
     #[serde(rename = "dismissals")]
     Dismissals {
@@ -501,6 +549,27 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::RowListUpdate { old, new } => row_bridge::list_update(&old, &new),
         Query::Dismissals { sessions, now } => row_bridge::dismissals(sessions, moment(now)?),
         Query::HoverCard(question) => card_bridge::hover_card(*question)?,
+        Query::MenuSummary { counts } => menu_bridge::summary(counts),
+        Query::AttentionNames => menu_bridge::attention_names(),
+        Query::WidgetLineTitle { is_widget_visible } => {
+            menu_bridge::widget_title(is_widget_visible)
+        }
+        Query::MenuSessionLines {
+            sessions,
+            listing,
+            endable,
+        } => menu_bridge::session_lines(&sessions, &listing, &endable)?,
+        Query::MachineLine { machine, figure } => menu_bridge::machine(&machine, &figure)?,
+        Query::IconGrid { count } => menu_bridge::grid(count),
+        Query::SphereLayout {
+            counts,
+            needs_person_first,
+        } => menu_bridge::sphere(&counts, needs_person_first),
+        Query::Breaths { depths, phase } => menu_bridge::breaths(&depths, phase),
+        Query::OverflowBadge {
+            hidden,
+            needing_you,
+        } => menu_bridge::overflow(hidden, needing_you),
         Query::CardResources(reading) => card_bridge::card_resources_of(*reading)?,
         Query::UsageLines { limits, compact_at } => {
             card_bridge::usage_lines(limits, optional(compact_at, moment).ok()?)

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// What the status item's menu reads and asks for, and nothing about how it is drawn.
@@ -137,7 +138,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         refreshSummary()
         refreshSessions()
-        widgetItem?.title = host.isWidgetVisible ? "Hide Widget" : "Show Widget"
+        widgetItem?.title = Self.widgetTitle(isWidgetVisible: host.isWidgetVisible)
         if let widgetItem {
             host.showShortcut(on: widgetItem)
         }
@@ -191,15 +192,24 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             }
         }
         if settings.showsMachineResourcesInMenu, let widgetItem, let machine = host.resourceReport?.machineFigure {
-            var parts = ["Mac", "\(ResourceFormat.memory(machine.used)) RAM"]
-            if let load = machine.load, let cores = machine.cores, cores > 0 {
-                parts.append("\(ResourceFormat.percent(load / Double(cores))) CPU")
-            }
-            let item = NSMenuItem.sectionHeader(title: parts.joined(separator: " · "))
-            item.toolTip = ResourceFormat.memoryInUse(machine)
+            let line = Self.machineLine(machine)
+            let item = NSMenuItem.sectionHeader(title: line.title)
+            item.toolTip = line.tooltip
             menu.insertItem(item, at: menu.index(of: widgetItem))
             machineItem = item
         }
+    }
+
+    /// The widget line's title for whether the widget is on screen.
+    nonisolated static func widgetTitle(isWidgetVisible: Bool) -> String {
+        MenuCore.widgetLineTitle(isWidgetVisible: isWidgetVisible) ?? "Widget"
+    }
+
+    /// The machine line: memory in use and the load of one core, and memory with swap and
+    /// pressure in its tooltip. No load until the number of cores is known.
+    nonisolated static func machineLine(_ machine: MachineFigure) -> (title: String, tooltip: String) {
+        // The core writes it (`machine_line`); the name of the system is this app's to give.
+        MenuCore.machineLine(machine: "Mac", figure: machine) ?? ("Mac", "")
     }
 
     /// The listed sessions, read again from the setting and the sessions. Called on opening,

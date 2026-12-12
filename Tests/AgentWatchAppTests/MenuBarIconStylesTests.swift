@@ -118,7 +118,7 @@ final class MenuBarIconStylesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(mixed[0], 0.5)
         XCTAssertGreaterThan(mixed[3], mixed[1], "a larger count is not a larger share")
         XCTAssertGreaterThan(mixed[1], mixed[2])
-        XCTAssertGreaterThanOrEqual(mixed[2], MenuBarSphereMetrics.otherFloor)
+        XCTAssertGreaterThanOrEqual(mixed[2], 1.0 / 12)
     }
 
     /// Without needs you nobody is given half: the floor is only for the state that wants a
@@ -126,7 +126,7 @@ final class MenuBarIconStylesTests: XCTestCase {
     func testWithoutNeedsYouTheSharesFollowTheCounts() {
         let shares = MenuBarSphereShare.layout(counts: [1, 15], needsPersonFirst: false).map(\.share)
 
-        XCTAssertGreaterThanOrEqual(shares[0], MenuBarSphereMetrics.otherFloor)
+        XCTAssertGreaterThanOrEqual(shares[0], 1.0 / 12)
         XCTAssertLessThan(shares[0], 0.25)
         XCTAssertEqual(shares.reduce(0, +), 1, accuracy: 0.0001)
     }
