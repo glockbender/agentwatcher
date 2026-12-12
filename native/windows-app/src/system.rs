@@ -53,10 +53,12 @@ mod file_facts;
 pub mod global_shortcut;
 mod packages;
 mod process_group;
+mod terminate;
 mod top_windows;
 pub use file_facts::{FileFacts, file_facts};
 pub use packages::package_folder;
 pub use process_group::ProcessGroup;
+pub(crate) use terminate::terminate;
 pub(crate) use top_windows::top_windows;
 
 /// What a request's sender may put in the pipe before the server reads: a whole request, so

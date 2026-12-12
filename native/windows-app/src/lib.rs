@@ -37,6 +37,8 @@ pub mod git_working_copy;
 #[cfg(windows)]
 pub mod project_sessions;
 #[cfg(windows)]
+pub mod run_ending;
+#[cfg(windows)]
 pub mod settings_file;
 #[cfg(windows)]
 mod system;

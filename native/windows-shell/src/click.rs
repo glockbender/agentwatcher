@@ -3,15 +3,15 @@
 //!
 //! What a click reaches so far: the console window of the agent's process, found by
 //! `console_window` of `native/windows-app` — a classic console's own window, or the Windows
-//! Terminal window that draws it, whose tab stays as it was (ADR-0041). A desktop client's chat,
-//! a closed terminal and the question that ends an agent are not reached yet: Windows does not
-//! say when a console is lost, and there is no dialog to put the question in, so a click that
-//! the core answers with that question does nothing.
+//! Terminal window that draws it, whose tab stays as it was (ADR-0041) — and, for a headless
+//! run, the question that ends it, which the widget puts (ADR-0051). A desktop client's chat and
+//! a closed terminal are not reached yet: Windows does not say when a console is lost.
 
 use agent_watch_core::session_reach::{
-    self, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, TabFocusAttempt, TabRoute,
-    TerminalState,
+    self, AgentEnding, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, TabFocusAttempt,
+    TabRoute, TerminalState,
 };
+use agent_watch_core::widget_card;
 use agent_watch_core::{Moment, SessionSnapshot};
 use agent_watch_windows::console_window::console_window;
 
@@ -33,7 +33,11 @@ impl<M: FnMut(&str) -> Option<SessionSnapshot>> Clicker<M> {
     }
 }
 
-impl<M> AgentProcessFacts for Clicker<M> {
+/// What the core's rules ask about a process, answered by Windows: for the question's checks, the
+/// card and the menu, which raise nothing.
+pub struct Facts;
+
+impl AgentProcessFacts for Facts {
     fn started_at(&mut self, process_id: i32) -> Option<Moment> {
         agent_watch_lookup::start_time(process_id)
     }
@@ -51,6 +55,44 @@ impl<M> AgentProcessFacts for Clicker<M> {
     fn terminal_process_chain(&mut self, _process_id: i32) -> Vec<i32> {
         Vec::new()
     }
+}
+
+impl<M> AgentProcessFacts for Clicker<M> {
+    fn started_at(&mut self, process_id: i32) -> Option<Moment> {
+        Facts.started_at(process_id)
+    }
+
+    fn terminal_state(&mut self, process_id: i32) -> Option<TerminalState> {
+        Facts.terminal_state(process_id)
+    }
+
+    fn terminal_device_path(&mut self, process_id: i32) -> Option<String> {
+        Facts.terminal_device_path(process_id)
+    }
+
+    fn terminal_process_chain(&mut self, process_id: i32) -> Vec<i32> {
+        Facts.terminal_process_chain(process_id)
+    }
+}
+
+/// Whether something here can end `session`'s agent: the question a click would put still holds.
+pub fn can_end(session: &SessionSnapshot) -> bool {
+    session_reach::end_agent_question_holds(Some(session), |session| {
+        session_reach::reach(session, &mut Facts, |_| false)
+    })
+}
+
+/// The card's line about a click on a headless run: that it asks, and the command that does the
+/// same by hand. Other rows say nothing yet: where a click leads is not said on Windows.
+pub fn card_hint(session: &SessionSnapshot) -> Option<String> {
+    if !session.is_headless_run() {
+        return None;
+    }
+    let reach = session_reach::reach(session, &mut Facts, |_| false);
+    widget_card::focus_hint(Some(&reach), false, |ending| match ending {
+        AgentEnding::Terminate { process_id } => format!("taskkill /F /PID {process_id}"),
+        AgentEnding::DiscardOutput { .. } | AgentEnding::HangUp { .. } => String::new(),
+    })
 }
 
 impl<M: FnMut(&str) -> Option<SessionSnapshot>> ClickHost for Clicker<M> {

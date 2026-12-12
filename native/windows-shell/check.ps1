@@ -18,6 +18,8 @@ param(
     [string]$CardPicture = (Join-Path $env:TEMP 'agent-watch-card.png'),
     [string]$EdgePicture = (Join-Path $env:TEMP 'agent-watch-widget-edge.png'),
     [string]$BeaconPicture = (Join-Path $env:TEMP 'agent-watch-beacon.png'),
+    [string]$QuestionPicture = (Join-Path $env:TEMP 'agent-watch-question.png'),
+    [string]$FullQuestionPicture = (Join-Path $env:TEMP 'agent-watch-question-full.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -1259,7 +1261,7 @@ $form.Add_Shown({
         $json = @{ session_id = $id; cwd = "C:\work\run$n"; hook_event_name = 'UserPromptSubmit'; prompt = 'Run'; transcript_path = $transcript } | ConvertTo-Json -Compress
         [IO.File]::WriteAllText($hook, $json, (New-Object System.Text.UTF8Encoding $false))
         $runStart = New-Object System.Diagnostics.ProcessStartInfo $codexProgram
-        $runStart.Arguments = "/d /c `"`"$Sender`" --source codex --event UserPromptSubmit < `"$hook`" & ping -n 120 127.0.0.1 >nul`""
+        $runStart.Arguments = "/d /c `"`"$Sender`" --source codex --event UserPromptSubmit < `"$hook`" & ping -n 121 127.0.0.1 >nul`""
         $runStart.UseShellExecute = $false
         $runStart.CreateNoWindow = $true
         $runStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
@@ -1286,12 +1288,98 @@ $form.Add_Shown({
     $names = Get-RowNames $process.Id
     Test-That "with showsHeadlessRuns on the run has its row: $($names -join ' | ')" (
         $names.Count -eq 1 -and ($names -join '') -match 'run2')
+
+    # The question a click on a run puts, and its answers (ADR-0051), with real clicks.
+    function Get-Question($id) {
+        $root = [System.Windows.Automation.AutomationElement]::RootElement
+        $mine = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
+        $question = @{ Texts = @() }
+        foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+            foreach ($item in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                $name = $item.Current.Name
+                $type = $item.Current.ControlType
+                if ($type -eq [System.Windows.Automation.ControlType]::Button -and ($name -eq 'Cancel' -or $name -eq 'End')) {
+                    $box = $item.Current.BoundingRectangle
+                    $question[$name] = @([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+                } elseif ($type -eq [System.Windows.Automation.ControlType]::Text -and $name) {
+                    $question.Texts += $name
+                }
+            }
+        }
+        $question
+    }
+    function Send-Click($x, $y) {
+        Move-Pointer $x $y
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 1000
+    }
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+    $rowY = $r.T + [int](23 * $scale)
+    Send-Click ($r.L + [int](150 * $scale)) $rowY
+    $question = Get-Question $process.Id
+    Test-That "a click on a run asks to end it in one line, its height being one row's: $($question.Texts -join ' | ')" (
+        $question.Cancel -and $question.End -and $question.Texts -contains 'Headless run. End it?')
+    [WidgetCheck]::Shot($widget, $QuestionPicture)
+    "picture of the question: $QuestionPicture"
+    $before = Get-Frame
+    Send-Drag ($r.L + [int](30 * $scale)) $rowY ([int](40 * $scale)) ([int](30 * $scale))
+    $after = Get-Frame
+    $question = Get-Question $process.Id
+    Test-That "a drag beside the question's buttons moves nothing and ends nothing: $($before -join ',') then $($after -join ',')" (
+        ($before -join ',') -eq ($after -join ',') -and $question.End -and -not $run2.HasExited)
+    Send-Click $question.Cancel[0] $question.Cancel[1]
+    $question = Get-Question $process.Id
+    Test-That "Cancel closes the question and ends nothing" (-not $question.End -and -not $run2.HasExited -and (Get-RowNames $process.Id).Count -eq 1)
+    Send-Click ($r.L + [int](150 * $scale)) $rowY
+    $question = Get-Question $process.Id
+    Test-That 'a second click asks again' ([bool]$question.End)
+    $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($run2.Id) AND Name='PING.EXE'"
+    Send-Click $question.End[0] $question.End[1]
+    Start-Sleep -Milliseconds 1500
+    $run2.Refresh()
+    Test-That "End terminates the run's process: ended $($run2.HasExited), exit code $(if ($run2.HasExited) { $run2.ExitCode })" (
+        $run2.HasExited -and $run2.ExitCode -eq 1)
+    $names = Get-RowNames $process.Id
+    Test-That "its row goes with its end, not after the retention: $($names.Count) rows" ($names.Count -eq 0)
+    $orphan = if ($child) { Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue }
+    Test-That "the run's own child is left running: $(if ($orphan) { 'running' } else { 'gone' })" ([bool]$orphan)
+    if ($orphan) { $orphan.Kill() }
+
+    # A widget tall enough for the heading and the sentence, and a run that ends by itself while
+    # it is asked about.
+    $process.Kill(); $process.WaitForExit()
+    [IO.File]::WriteAllText($file, '{"showsHeadlessRuns": true, "widgetWidth": 380, "widgetHeight": 200, "widgetSizeFollowsSessions": false}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    $run3 = Start-Run 3
+    Start-Sleep -Milliseconds 2500
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+    Send-Click ($r.L + [int](150 * $scale)) ($r.T + [int](23 * $scale))
+    $question = Get-Question $process.Id
+    Test-That "a taller widget asks with the heading and the sentence that names the run: $($question.Texts -join ' | ')" (
+        $question.End -and $question.Texts -contains 'Headless run' -and ($question.Texts -join '|') -match "^.*\u201Crun3\u201D: a program started it")
+    [WidgetCheck]::Shot($widget, $FullQuestionPicture)
+    "picture of the full question: $FullQuestionPicture"
+    $grandchild = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($run3.Id) AND Name='PING.EXE'"
+    $run3.Kill()
+    if ($grandchild) { Stop-Process -Id $grandchild.ProcessId -ErrorAction SilentlyContinue }
+    Start-Sleep -Milliseconds 2000
+    $question = Get-Question $process.Id
+    Test-That 'the question closes when its run ends by itself' (-not $question.End)
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     # The check's own agents, if a failure left any.
     Get-CimInstance Win32_Process -Filter "Name='9.9.9.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
-    # The headless runs' stand-ins, by the folder they lie in: never a real Codex.
+    # The headless runs' stand-ins, by the folder they lie in: never a real Codex; and their
+    # waits, by their own count.
+    Get-CimInstance Win32_Process -Filter "Name='PING.EXE'" | Where-Object { $_.CommandLine -like '*-n 121 127.0.0.1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
     Get-CimInstance Win32_Process -Filter "Name='codex.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($support) } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
     if ($console -and -not $console.HasExited) { $console.Kill() }
     if ($fullScreen -and -not $fullScreen.HasExited) { $fullScreen.Kill() }

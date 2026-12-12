@@ -40,12 +40,13 @@ mod ui {
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use agent_watch_core::end_agent_question;
 use agent_watch_core::event::normalize_request;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{self, SessionAttention};
-use agent_watch_core::session_reach::{self, SessionClick};
+use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason, SessionClick};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
@@ -58,6 +59,7 @@ use agent_watch_windows::channel::{
     ListenError, Received, Server, channel_endpoint, support_folder,
 };
 use agent_watch_windows::home_folder;
+use agent_watch_windows::run_ending::{RunEnding, end_run};
 use agent_watch_windows::transcript_files::TranscriptRoots;
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
@@ -111,6 +113,8 @@ struct App {
     /// The waiting beacon's windows.
     beacons: beacon::Beacons,
     hover: i32,
+    /// The session whose agent the question over the rows asks to end, while it is open.
+    question: Option<String>,
 }
 
 /// A click on the row at `index`, as the row stood when it was drawn.
@@ -122,7 +126,8 @@ fn click_row(index: i32) {
         app.engine.snapshot(id).cloned()
     });
     if let Some(session) = session {
-        click_session(|clicker| clicker.click(&session));
+        let id = session.id().to_owned();
+        click_session(&id, |clicker| clicker.click(&session));
     }
 }
 
@@ -163,17 +168,21 @@ fn click_menu_line(index: i32) {
         let app = app.borrow();
         let app = app.as_ref()?;
         let id = app.menu_ids.get(usize::try_from(index).ok()?)?;
-        Some(app.engine.snapshot(id).cloned())
+        Some((id.clone(), app.engine.snapshot(id).cloned()))
     });
-    if let Some(session) = session {
-        click_session(|clicker| session_reach::menu_click(session.as_ref(), clicker));
+    if let Some((id, session)) = session {
+        click_session(&id, |clicker| {
+            session_reach::menu_click(session.as_ref(), clicker)
+        });
     }
 }
 
 /// Runs a click through the core with no borrow of the app held while a window is raised:
-/// Windows may send this thread's windows messages meanwhile. The core's question about ending
-/// an agent has no dialog to go to yet, so such an answer does nothing.
+/// Windows may send this thread's windows messages meanwhile. When the core answers with its
+/// question about ending an agent, the widget puts it over the rows, shown even if it was hidden:
+/// a line of the icon's menu asks there too.
 fn click_session(
+    session_id: &str,
     click: impl FnOnce(&mut click::Clicker<fn(&str) -> Option<SessionSnapshot>>) -> SessionClick,
 ) {
     fn mark(session_id: &str) -> Option<SessionSnapshot> {
@@ -185,7 +194,78 @@ fn click_session(
         })
     }
     let mut clicker = click::Clicker::new(mark as fn(&str) -> Option<SessionSnapshot>);
-    let _ = click(&mut clicker);
+    if let SessionClick::AsksToEndAgent(_) = click(&mut clicker) {
+        APP.with(|app| {
+            if let Some(app) = app.borrow_mut().as_mut() {
+                ask(app, session_id);
+            }
+        });
+    }
+    refresh();
+}
+
+/// Puts the question about ending `session_id`'s agent over the rows, in the core's words.
+fn ask(app: &mut App, session_id: &str) {
+    let Some(session) = app.engine.snapshot(session_id) else {
+        return;
+    };
+    let reason = EndAgentReason::of(session);
+    let name = session_reach::end_agent_name(session);
+    app.widget
+        .set_question_heading(end_agent_question::heading(reason).into());
+    app.widget
+        .set_question_text(end_agent_question::explanation(name, reason).into());
+    app.widget
+        .set_question_short(end_agent_question::short_question(reason).into());
+    app.widget.set_asking(true);
+    app.question = Some(session_id.to_owned());
+    app.hidden = false;
+    app.revealed = true;
+    app.card.hide();
+}
+
+/// Closes the question, if one is open.
+fn close_question(app: &mut App) {
+    app.question = None;
+    app.widget.set_asking(false);
+}
+
+/// The answer to the question: only the first counts. A yes asks everything again (`end_agent`)
+/// and ends the run's process if that still holds (ADR-0051); the row then goes when its session
+/// closes, and not before.
+fn answered(yes: bool) {
+    let asked = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        let session_id = app.question.take()?;
+        app.widget.set_asking(false);
+        let session = app.engine.snapshot(&session_id).cloned();
+        Some((session_id, session))
+    });
+    let Some((session_id, session)) = asked else {
+        return;
+    };
+    if yes {
+        fn mark(_session_id: &str) -> Option<SessionSnapshot> {
+            None
+        }
+        let mut clicker = click::Clicker::new(mark as fn(&str) -> Option<SessionSnapshot>);
+        let ending = session_reach::end_agent(&session_id, session.as_ref(), &mut clicker);
+        let sent = match (ending, &session) {
+            (Some(AgentEnding::Terminate { process_id }), Some(session)) => {
+                end_run(process_id, session.last_observed_at) == RunEnding::Ended
+            }
+            // A lost terminal's device and a tab's hang-up have no form on Windows.
+            _ => false,
+        };
+        if sent {
+            APP.with(|app| {
+                if let Some(app) = app.borrow_mut().as_mut() {
+                    app.engine.remove_when_closed(&session_id);
+                }
+            });
+        }
+    }
     refresh();
 }
 
@@ -309,6 +389,7 @@ fn main() -> Result<(), slint::PlatformError> {
             card: card::HoverCard::new(card_window),
             beacons: beacon::Beacons::default(),
             hover: -1,
+            question: None,
         });
     });
     refresh();
@@ -386,6 +467,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     });
     widget.on_row_clicked(click_row);
     widget.on_row_dismissed(dismiss_row);
+    widget.on_answered(answered);
     widget.on_hover_changed(hover_changed);
     widget.on_lamp_trip(rows::lamp_trip);
     widget.on_badges_of(|rows, offset, view| badges_of(&rows, offset, view));
@@ -544,6 +626,14 @@ fn refresh() {
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
+        // A row whose agent a person asked to end goes once its session has closed.
+        app.engine.take_rows_ended_as_asked();
+        // The question closes when it no longer holds: its session gone, or its run ended.
+        if let Some(session_id) = &app.question
+            && !app.engine.snapshot(session_id).is_some_and(click::can_end)
+        {
+            close_question(app);
+        }
         // What a person is shown: headless runs only when asked for (ADR-0021). The transcript
         // watcher above, the watch on processes and the clock below still have every row.
         let snapshots: Vec<SessionSnapshot> = session::shown(
@@ -580,7 +670,7 @@ fn refresh() {
             .iter()
             .filter_map(|id| app.engine.snapshot(id).cloned())
             .collect();
-        let lines = rows::menu_lines(&ordered, &app.settings);
+        let lines = rows::menu_lines(&ordered, &app.settings, click::can_end);
         app.menu_ids = lines.iter().map(|line| line.session_id.clone()).collect();
         let menu: Vec<MenuLine> = lines
             .iter()
@@ -662,7 +752,8 @@ fn card_countdown_finished(session_id: &str) {
 /// The rows were drawn again. The pointer has not moved, but the row under it may now be another
 /// session's, and the card's own session may have left the list.
 fn sync_card(app: &mut App, now: Moment, shows: bool) {
-    if !shows {
+    // No card opens over the question.
+    if !shows || app.question.is_some() {
         let action = app.card.pointer_left_widget();
         act_on_card(app, action, now);
         app.card.hide();
@@ -711,7 +802,8 @@ fn present_card(app: &mut App, session_id: &str, now: Moment) {
     let Some(snapshot) = app.engine.snapshot(session_id) else {
         return;
     };
-    let text = hover_card_text(snapshot, now, &app.settings.layout, None, None);
+    let hint = click::card_hint(snapshot);
+    let text = hover_card_text(snapshot, now, &app.settings.layout, hint.as_deref(), None);
     let window = app.widget.window();
     let scale = f64::from(window.scale_factor());
     let at = window.position();
