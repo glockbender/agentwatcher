@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// What the Tooling page shows and where its guide stands.
@@ -36,23 +37,19 @@ final class ToolingModel: ObservableObject {
     /// installation is a list of `Install` buttons with nothing to say which comes first.
     func pageOpened() {
         forgetLastError()
-        let fresh = facts()
-        if journey == nil && AgentSource.allCases.allSatisfy({ fresh.hookState($0) == .absent }) {
-            journey = SetupJourney()
-        }
-        show(fresh)
+        show(facts(), .pageOpened)
     }
 
     /// Reads the disk again. Whoever performs a press says when the facts changed, and the page
     /// is redrawn from that one reading: every row can change when any one is pressed —
     /// installing points the sender link at this build, which is a line in every other row.
     func reread() {
-        show(facts())
+        show(facts(), .reread)
     }
 
     /// Called on delivery, never by an idle timer. Only an agent's first event changes this page.
     func receivedEvents(_ sources: Set<AgentSource>) {
-        guard sources != reading.receivedSources else { return }
+        guard guide(.wantsReadingAfterEvents(sources)).wantsReading == true else { return }
         reread()
     }
 
@@ -80,53 +77,50 @@ final class ToolingModel: ObservableObject {
     /// Starts the guide over. Nothing is read: the page in front of the person was drawn from
     /// a reading that every press and every first event keeps current.
     func startSetup() {
-        journey = SetupJourney()
+        journey = guide(.startSetup).journey
     }
 
     func choose(_ source: AgentSource) {
-        journey?.choose(source)
+        journey = guide(.choose(source)).journey
     }
 
     func back() {
-        journey?.back()
+        journey = guide(.back).journey
     }
 
     /// Leaves the guide for the overview. Nothing is written: the guide's own presses are the
     /// only ones that write, and each was a press of its own.
     func finishSetup() {
-        journey = nil
+        journey = guide(.finishSetup).journey
     }
 
     /// Installs the chosen agent's hooks. Install only: a guide drawn before somebody changed
     /// the configuration elsewhere must never be able to take a connection away.
     func connect() {
-        guard let source = journey?.source else { return }
-        act(.installHooks(source))
+        guard let press = guide(.connect).press else { return }
+        act(press)
     }
 
     /// The hooks are written, so trying the agent can tell something.
     var canContinue: Bool {
-        guard let source = journey?.source else { return false }
-        let state = reading.hookState(source)
-        return state == .installed || state == .unheard
+        guide(.canContinue).canContinue ?? false
     }
 
     /// On to trying the agent — and straight past it when the agent has already been heard
     /// from, which the reading in hand can say without another look at the disk.
     func continueToVerification() {
-        guard let source = journey?.source else { return }
-        journey?.continueToVerification(hooks: reading.hookState(source))
-        observeJourney()
+        journey = guide(.continueToVerification).journey
     }
 
-    private func show(_ fresh: ToolingFacts) {
+    /// Where the guide goes is the core's rule (`ToolingRules.guide`); this holds it.
+    private func guide(_ action: ToolingCore.GuideAction) -> ToolingRules.Guide {
+        ToolingRules.guide(journey, reading: reading, action: action)
+    }
+
+    private func show(_ fresh: ToolingFacts, _ action: ToolingCore.GuideAction) {
+        let moved = ToolingRules.guide(journey, reading: fresh, action: action).journey
         reading = fresh
-        observeJourney()
-    }
-
-    private func observeJourney() {
-        guard let source = journey?.source else { return }
-        journey?.observe(hooks: reading.hookState(source), receivedEvent: reading.receivedSources.contains(source))
+        if moved != journey { journey = moved }
     }
 }
 

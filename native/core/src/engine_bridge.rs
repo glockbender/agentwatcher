@@ -31,6 +31,7 @@ use crate::engine::{
 };
 use crate::event::{EventEnvelope, EventKind};
 use crate::event_log_bridge;
+use crate::heard_bridge;
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
 use crate::memory_files::{
@@ -541,6 +542,13 @@ enum Query {
     /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
     #[serde(rename = "toolingRule")]
     ToolingRule { rule: tooling_bridge::Rule },
+    /// A change to, or question about, `agents-heard.json` as the shell holds it
+    /// (`heard_bridge`).
+    #[serde(rename = "agentsHeard")]
+    AgentsHeard {
+        document: Value,
+        change: heard_bridge::Change,
+    },
     /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
     #[serde(rename = "sessionLabel")]
     SessionLabel { id: String },
@@ -672,6 +680,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::MenuClick { session, steps } => click_bridge::menu_click(&session, steps)?,
         Query::SupervisorRule { rule } => supervisor_bridge::answer(rule)?,
         Query::ToolingRule { rule } => tooling_bridge::answer(rule)?,
+        Query::AgentsHeard { document, change } => heard_bridge::answer(&document, change)?,
         Query::Reach { session, steps } => click_bridge::reach(&session, steps)?,
         Query::EndAgentQuestionHolds { session, steps } => {
             click_bridge::end_agent_question_holds(&session, steps)?
@@ -736,6 +745,9 @@ enum Reading {
     /// (`event_log::stored_entries`).
     #[serde(rename = "storedEntries")]
     StoredEntries { cut: bool },
+    /// What `agents-heard.json` says, in the form the shell holds (`heard_bridge::read`).
+    #[serde(rename = "readAgentsHeard")]
+    ReadAgentsHeard,
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -763,6 +775,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
             json!(Signals::of(&transcript_reader::read_opening(bytes, source)))
         }
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
+        Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
@@ -1910,6 +1923,109 @@ mod tests {
             json!({ "rule": "hooksInstalledMessage", "agent": "gemini", "folder": null }),
         ] {
             let question = json!({ "op": "toolingRule", "rule": refused });
+            assert!(
+                super::query(question.to_string().as_bytes()).is_none(),
+                "{question}"
+            );
+        }
+    }
+
+    /// `Fixtures/Tooling/guide.json`, recorded through the Swift rules: every place the setup guide
+    /// can stand, beside readings that move it and ones that do not, with every move.
+    #[test]
+    fn every_move_of_the_guide_answers_as_swift_did() {
+        let fixture = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../Fixtures/Tooling/guide.json"
+        ))
+        .expect("the fixture");
+        let cases: Vec<Value> = serde_json::from_str(&fixture).expect("JSON");
+        assert!(!cases.is_empty());
+        for case in &cases {
+            let answer = ask(&json!({ "op": "toolingRule", "rule": case["rule"] }));
+            assert_eq!(answer, case["answer"], "{}", case["name"]);
+        }
+        let rule = &cases[0]["rule"];
+        let mut no_agent = rule.clone();
+        no_agent["journey"] = json!({ "step": "verify", "agent": null });
+        let mut no_step = rule.clone();
+        no_step["journey"] = json!({ "step": "done", "agent": "claude" });
+        let mut no_move = rule.clone();
+        no_move["action"] = json!({ "kind": "choose", "agent": "gemini" });
+        for refused in [no_agent, no_step, no_move] {
+            let question = json!({ "op": "toolingRule", "rule": refused });
+            assert!(
+                super::query(question.to_string().as_bytes()).is_none(),
+                "{question}"
+            );
+        }
+    }
+
+    /// `Fixtures/Tooling/heard.json`, recorded through the Swift rules: a file read, then each
+    /// change with what the store held after it and whether it wrote, and each question's answer.
+    #[test]
+    fn every_heard_step_answers_as_swift_did() {
+        fn seconds(document: &Value) -> BTreeMap<String, f64> {
+            serde_json::from_value(document["heard"].clone()).expect("seconds by key")
+        }
+        let fixture = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../Fixtures/Tooling/heard.json"
+        ))
+        .expect("the fixture");
+        let scenarios: Vec<Value> = serde_json::from_str(&fixture).expect("JSON");
+        assert!(!scenarios.is_empty());
+        for scenario in &scenarios {
+            let name = &scenario["name"];
+            let bytes = scenario["file"].as_str().unwrap_or_default().as_bytes();
+            let read =
+                super::query_about(br#"{"op":"readAgentsHeard"}"#, bytes).expect("a reading");
+            let mut held = serde_json::from_slice::<Value>(&read).expect("JSON")["result"].clone();
+            assert_eq!(seconds(&held), seconds(&scenario["read"]), "{name}");
+            assert_eq!(held["installed"], scenario["read"]["installed"], "{name}");
+            for step in scenario["steps"].as_array().expect("steps") {
+                let answer = ask(&json!({ "op": "agentsHeard", "document": held,
+                    "change": step["change"] }));
+                let recorded = &step["answer"];
+                if recorded.is_object() {
+                    assert_eq!(answer["write"], recorded["write"], "{name}: {step}");
+                    let document = &recorded["document"];
+                    assert_eq!(
+                        seconds(&answer["document"]),
+                        seconds(document),
+                        "{name}: {step}"
+                    );
+                    assert_eq!(
+                        answer["document"]["installed"], document["installed"],
+                        "{name}"
+                    );
+                    assert!(answer["file"].is_string(), "{name}: the bytes to write");
+                    held = answer["document"].clone();
+                } else {
+                    assert_eq!(&answer, recorded, "{name}: {step}");
+                }
+            }
+        }
+        let held = json!({ "heard": {}, "installed": [] });
+        for (document, change) in [
+            (
+                json!({ "heard": {} }),
+                json!({ "kind": "hasHeard", "agent": "claude" }),
+            ),
+            (
+                held.clone(),
+                json!({ "kind": "hasHeard", "agent": "gemini" }),
+            ),
+            (
+                held.clone(),
+                json!({ "kind": "recordInstall", "agent": "codex", "label": "work" }),
+            ),
+            (
+                held,
+                json!({ "kind": "record", "agent": "codex", "label": null, "at": "soon" }),
+            ),
+        ] {
+            let question = json!({ "op": "agentsHeard", "document": document, "change": change });
             assert!(
                 super::query(question.to_string().as_bytes()).is_none(),
                 "{question}"

@@ -799,6 +799,15 @@ impl SetupJourney {
         }
     }
 
+    /// A guide where a shell that asks through the bridge left it, or `None` for a step past
+    /// choosing with no agent chosen, which no guide reaches.
+    pub const fn at(step: SetupStep, source: Option<AgentSource>) -> Option<Self> {
+        if source.is_none() && !matches!(step, SetupStep::Choose) {
+            return None;
+        }
+        Some(Self { step, source })
+    }
+
     pub const fn step(&self) -> SetupStep {
         self.step
     }

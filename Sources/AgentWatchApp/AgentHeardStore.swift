@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// Which of an agent's folders a fact about its hooks is about.
@@ -17,6 +18,14 @@ enum HeardFolder: Hashable {
         switch self {
         case .default: source.rawValue
         case let .listed(label): "\(source.rawValue)@\(label)"
+        }
+    }
+
+    /// The label the core is told, `nil` for the default folder.
+    var label: String? {
+        switch self {
+        case .default: nil
+        case let .listed(label): label
         }
     }
 
@@ -47,8 +56,15 @@ enum HeardFolder: Hashable {
 /// app was launched: one name inside the bundle, another under `swift run`. A memory kept
 /// there would reset on every switch between an installed copy and a development build, and
 /// the app would report a broken installation that works.
+///
+/// What the file says and when it is worth a write are the core's rules (`agents_heard`), asked
+/// through the bridge with the form held here; the bytes written are the core's too. When the
+/// core refuses, a release build answers with the rules below.
 @MainActor
 final class AgentHeardStore {
+    /// The rules the fixture is recorded with (`AgentHeardFixtureTests`).
+    @TaskLocal static var usesSwiftRules = false
+
     /// How long a recorded moment stands before a newer one replaces it on disk.
     ///
     /// The fact this exists for — heard at all, ever — is settled by the first write. The rest
@@ -57,8 +73,16 @@ final class AgentHeardStore {
     private static let resolution: TimeInterval = 60
 
     private let fileURL: URL?
-    private var heard: [String: Date]
+    /// Seconds since 1970, as the file holds them.
+    private var heard: [String: Double]
     private var installed: Set<String>
+    /// Hears every write, for the fixture.
+    var onWrite: ((Data) -> Void)?
+
+    /// The form held, as the core reads it.
+    var document: ToolingCore.HeardDocument {
+        ToolingCore.HeardDocument(heard: heard, installed: installed.sorted())
+    }
 
     /// - Parameter directoryURL: where the file lives. Given only by tests, which must not
     ///   write into the running user's Application Support.
@@ -67,13 +91,22 @@ final class AgentHeardStore {
             directoryURL
             ?? AgentWatchPaths.supportDirectory()
         fileURL = directory?.appendingPathComponent("agents-heard.json")
-        let document = Self.read(fileURL, fileManager: fileManager)
+        let bytes = fileURL.flatMap { fileManager.contents(atPath: $0.path) }
+        if !Self.usesSwiftRules, let document = ToolingCore.readAgentsHeard(bytes ?? Data()) {
+            heard = document.heard
+            installed = Set(document.installed)
+            return
+        }
+        let document = Self.read(bytes)
         heard = document.heard
         installed = document.installed
     }
 
     /// What is known about the records in one of this agent's folders ever having run.
     func delivery(for source: AgentSource, folder: HeardFolder = .default) -> HookDelivery {
+        if !Self.usesSwiftRules, let delivery = ToolingCore.delivery(document, source: source, label: folder.label) {
+            return delivery
+        }
         let key = folder.key(for: source)
         if heard[key] != nil {
             return .arrived
@@ -85,12 +118,16 @@ final class AgentHeardStore {
 
     /// Whether anything at all has arrived from this agent, from any of its folders.
     func hasHeard(from source: AgentSource) -> Bool {
-        heard.keys.contains { HeardFolder.parse($0)?.0 == source }
+        if !Self.usesSwiftRules, let heard = ToolingCore.hasHeard(document, from: source) {
+            return heard
+        }
+        return heard.keys.contains { HeardFolder.parse($0)?.0 == source }
     }
 
     /// Records that Agent Watch installed hooks into this folder itself, which is what makes a
     /// later silence worth reporting.
     func recordInstall(_ source: AgentSource, folder: HeardFolder = .default) {
+        if change(.recordInstall(source, label: folder.label)) { return }
         guard installed.insert(folder.key(for: source)).inserted else {
             return
         }
@@ -100,6 +137,7 @@ final class AgentHeardStore {
     /// Gives the claim up again, because records a person restores by hand are not ours to
     /// report on.
     func forgetInstall(_ source: AgentSource, folder: HeardFolder = .default) {
+        if change(.forgetInstall(source, label: folder.label)) { return }
         guard installed.remove(folder.key(for: source)) != nil else {
             return
         }
@@ -111,31 +149,47 @@ final class AgentHeardStore {
     /// Called for every event, including one the app could not understand: an event it refused
     /// still crossed the socket, which is exactly the thing being remembered here.
     func record(_ source: AgentSource, folder: HeardFolder = .default, at moment: Date) {
+        if change(.record(source, label: folder.label, at: moment)) { return }
         let key = folder.key(for: source)
+        let seconds = moment.timeIntervalSince1970
         let previous = heard[key]
-        heard[key] = moment
+        heard[key] = seconds
         guard let previous else {
             write()
             return
         }
         // A clock that went backwards writes too, because the stored date would otherwise
         // stay ahead of everything and never be replaced.
-        if moment < previous || moment.timeIntervalSince(previous) >= Self.resolution {
+        if seconds < previous || seconds - previous >= Self.resolution {
             write()
         }
     }
 
-    private func write() {
-        guard let fileURL else {
-            return
+    /// Asks the core for a change and holds its answer; `false` when the rules here must answer.
+    private func change(_ edit: ToolingCore.HeardEdit) -> Bool {
+        guard !Self.usesSwiftRules, let answer = ToolingCore.changeAgentsHeard(document, edit) else {
+            return false
         }
-        let contents = Document(
-            heard: heard.mapValues(\.timeIntervalSince1970),
-            installed: installed.sorted()
-        )
+        heard = answer.document.heard
+        installed = Set(answer.document.installed)
+        if answer.write {
+            write(Data(answer.file.utf8))
+        }
+        return true
+    }
+
+    private func write() {
         // Fail open like every other write here. Losing this costs one wrong sentence in a
         // menu, and it must never cost an event.
-        guard let data = try? JSONEncoder().encode(contents) else {
+        guard let data = try? JSONEncoder().encode(Document(heard: heard, installed: installed.sorted())) else {
+            return
+        }
+        write(data)
+    }
+
+    private func write(_ data: Data) {
+        onWrite?(data)
+        guard let fileURL else {
             return
         }
         try? data.write(to: fileURL, options: .atomic)
@@ -147,22 +201,18 @@ final class AgentHeardStore {
         var installed: [String]
     }
 
-    private static func read(
-        _ fileURL: URL?,
-        fileManager: FileManager
-    ) -> (heard: [String: Date], installed: Set<String>) {
+    private static func read(_ data: Data?) -> (heard: [String: Double], installed: Set<String>) {
         guard
-            let fileURL,
-            let data = fileManager.contents(atPath: fileURL.path),
+            let data,
             let document = try? JSONDecoder().decode(Document.self, from: data)
         else {
             return ([:], [])
         }
-        let heard = document.heard.reduce(into: [String: Date]()) { heard, entry in
+        let heard = document.heard.reduce(into: [String: Double]()) { heard, entry in
             guard HeardFolder.parse(entry.key) != nil else {
                 return
             }
-            heard[entry.key] = Date(timeIntervalSince1970: entry.value)
+            heard[entry.key] = entry.value
         }
         return (heard, Set(document.installed.filter { HeardFolder.parse($0) != nil }))
     }

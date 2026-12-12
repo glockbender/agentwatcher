@@ -128,6 +128,7 @@ mod foreign_json;
 pub mod freshness;
 pub mod geometry;
 pub mod git_hook_profile;
+mod heard_bridge;
 pub mod history;
 pub mod history_store;
 pub mod hook_event;
