@@ -483,8 +483,9 @@ class HUDSessionListView: NSView {
     /// One row, built to show exactly what its model says.
     ///
     /// Every question the row used to answer from the clock — whether it offers a `×`, what
-    /// name it carries — is already settled in the model, so two rows built from equal models
-    /// are the same row and the diff is allowed to keep the one already on screen.
+    /// name it carries — is already settled in the model, so two rows built from models with
+    /// the same fingerprint are the same row and the diff is allowed to keep the one already on
+    /// screen.
     private func makeRow(for model: HUDRowModel, elapsed: String?) -> HUDSessionRowView {
         let snapshot = model.snapshot
         let row = HUDSessionRowView(

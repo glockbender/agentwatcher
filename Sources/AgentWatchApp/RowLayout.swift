@@ -251,9 +251,11 @@ extension RowLayout {
 }
 
 extension RowCore.Row {
-    /// A row the core did not answer for: no words, no memory column, and a `×` that works.
+    /// A row the core did not answer for: no words, no memory column, a `×` that works, and no
+    /// fingerprint, so that the list rebuilds it until the core answers.
     static let unanswered = RowCore.Row(
-        parts: [:], unmarkedName: nil, counters: [], context: nil, dismissal: .now, showsResources: false)
+        parts: [:], unmarkedName: nil, counters: [], context: nil, dismissal: .now, showsResources: false,
+        isRead: false)
 }
 
 /// The last answer the core gave about a list of rows, kept so that a render that changes
@@ -278,7 +280,7 @@ struct RowAnswers {
             let rows = layout.rows(of: sessions, now: now, watchesResources: watchesResources)
             // A row the core did not answer for is asked about again at the next render rather
             // than kept: its working `×` is a guess, and the core may answer next time.
-            if rows.contains(.unanswered) {
+            if rows.contains(where: { !$0.isRead }) {
                 return (rows, now)
             }
             return (rows, rows.compactMap(\.dismissal.becomesDismissibleAt).min())

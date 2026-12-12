@@ -4,9 +4,10 @@ import Foundation
 
 /// What one row draws, decided before any view exists.
 ///
-/// It is what tells a rebuild from a redraw: two models that compare equal mean the row on
+/// It is what tells a rebuild from a redraw: two models that draw the same mean the row on
 /// screen is already right and must not be touched, so an event about one session leaves
-/// every other row — and whatever the pointer was resting on — alone.
+/// every other row — and whatever the pointer was resting on — alone. The core decides that by
+/// the row's fingerprint (`rowListUpdate`), which stands for every field below.
 ///
 /// Everything that depends on the clock is reduced here to the thresholds that are actually
 /// visible. A row does not change because a second passed; it changes when the session
@@ -41,9 +42,9 @@ struct HUDRowModel: Equatable {
     let showsResources: Bool
     /// What the row says in words — each part's text, the counters and the context — and the two
     /// decisions above, as the core answered them for every row of a render at once
-    /// (`models(of:)`). The words are a function of the snapshot and the template alone, and the
-    /// decisions are fields of their own, so this adds nothing to the equality those do not
-    /// already decide.
+    /// (`models(of:)`), with the row's fingerprint. The words are a function of the snapshot and
+    /// the template alone, the decisions are fields of their own, and the fingerprint names all
+    /// of them — so this adds nothing to what those already decide.
     let texts: RowCore.Row
 
     var id: String {
@@ -56,7 +57,7 @@ struct HUDRowModel: Equatable {
             texts: layout.rows(of: [snapshot], now: now, watchesResources: watchesResources)[0])
     }
 
-    private init(snapshot: SessionSnapshot, layout: RowLayout, texts: RowCore.Row) {
+    init(snapshot: SessionSnapshot, layout: RowLayout, texts: RowCore.Row) {
         self.snapshot = snapshot
         self.layout = layout
         self.texts = texts

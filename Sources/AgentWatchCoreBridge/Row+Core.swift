@@ -27,10 +27,16 @@ public enum RowCore {
         /// Whether the row draws its memory and processor part: watching is on, the template
         /// draws it, and a reading can hold the session.
         public let showsResources: Bool
+        /// A name for everything the row is drawn from — the session as sent, the template, the
+        /// `×` and the memory column — for `listUpdate`. `nil` when the core gave none.
+        public let fingerprint: String?
+        /// Whether the core read the session. A row it could not read carries its fingerprint
+        /// and the answers of `init`'s defaults: no words, no memory column, a working `×`.
+        public let isRead: Bool
 
         public init(
             parts: [String: String], unmarkedName: String?, counters: [Counter], context: String?,
-            dismissal: RowDismissal, showsResources: Bool
+            dismissal: RowDismissal, showsResources: Bool, fingerprint: String? = nil, isRead: Bool = true
         ) {
             self.parts = parts
             self.unmarkedName = unmarkedName
@@ -38,10 +44,19 @@ public enum RowCore {
             self.context = context
             self.dismissal = dismissal
             self.showsResources = showsResources
+            self.fingerprint = fingerprint
+            self.isRead = isRead
         }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
+            fingerprint = try container.decodeIfPresent(String.self, forKey: .fingerprint)
+            if try container.decodeIfPresent(Bool.self, forKey: .unread) == true {
+                (parts, unmarkedName, counters, context) = ([:], nil, [], nil)
+                (dismissal, showsResources, isRead) = (.now, false, false)
+                return
+            }
+            isRead = true
             parts = try container.decode([String: String].self, forKey: .parts)
             unmarkedName = try container.decodeIfPresent(String.self, forKey: .unmarkedName)
             counters = try container.decode([Counter].self, forKey: .counters)
@@ -51,7 +66,7 @@ public enum RowCore {
         }
 
         private enum Keys: String, CodingKey {
-            case parts, unmarkedName, counters, context, dismissal, showsResources
+            case parts, unmarkedName, counters, context, dismissal, showsResources, fingerprint, unread
         }
     }
 
@@ -105,8 +120,9 @@ public enum RowCore {
     }
 
     /// What each session's row says and decides at `now`, in the order given: one question for
-    /// the whole list. A session the core could not read is `nil` in its own place; the others
-    /// keep their answers.
+    /// the whole list. A session the core could not read answers in its own place with its
+    /// fingerprint alone (`isRead` false); the others keep their answers. `nil` in a place is an
+    /// answer this bridge could not read.
     public static func rows(
         of sessions: [SessionSnapshot], template: RowTemplateCore.Spelling, now: Date, watchesResources: Bool
     ) -> [Row?]? {
@@ -118,6 +134,32 @@ public enum RowCore {
                 sessions: sessions, template: template, now: now.timeIntervalSinceReferenceDate,
                 watchesResources: watchesResources),
             answering: [Row?].self)
+    }
+
+    /// What has to happen to the rows on screen so that they show a new list.
+    public struct ListUpdate: Decodable, Equatable, Sendable {
+        /// Sessions that left the list.
+        public let removed: [String]
+        /// Sessions still here whose row now draws something different.
+        public let rebuilt: [String]
+        /// Sessions that were not here before.
+        public let inserted: [String]
+        /// Every session, in the order the rows must end up in.
+        public let order: [String]
+        /// Whether the list on screen is already right.
+        public let changesNothing: Bool
+    }
+
+    /// What has to happen to rows listed as `old` so that they show `new`, compared by session
+    /// and fingerprint. A row without a fingerprint differs from every row, itself included.
+    public static func listUpdate(
+        from old: [(id: String, fingerprint: String?)], to new: [(id: String, fingerprint: String?)]
+    ) -> ListUpdate? {
+        RustCore.ask(
+            Listed(
+                old: old.map { Listed.Row(id: $0.id, fingerprint: $0.fingerprint) },
+                new: new.map { Listed.Row(id: $0.id, fingerprint: $0.fingerprint) }),
+            answering: ListUpdate.self)
     }
 
     /// Whether each session's row can be dismissed at `now`, and from when, in the order given;
@@ -160,6 +202,17 @@ public enum RowCore {
         let template: RowTemplateCore.Spelling
         let now: TimeInterval
         let watchesResources: Bool
+    }
+
+    private struct Listed: Encodable {
+        let op = "rowListUpdate"
+        let old: [Row]
+        let new: [Row]
+
+        struct Row: Encodable {
+            let id: String
+            let fingerprint: String?
+        }
     }
 
     private struct Dismissals: Encodable {
