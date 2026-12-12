@@ -1,0 +1,419 @@
+{
+  "entries" : [
+    {
+      "commonDirectory" : "/workspace/app/.git",
+      "id" : "claude:session-1",
+      "project" : "/workspace/app",
+      "root" : "/workspace/app"
+    },
+    {
+      "commonDirectory" : "/w/api/.git",
+      "id" : "codex:session-6",
+      "project" : "/w/api",
+      "root" : "/w/api-wt"
+    },
+    {
+      "commonDirectory" : "/srv/ёлка.git",
+      "id" : "claude:session-8",
+      "project" : "/srv/ёлка.git",
+      "root" : "/srv/ёлка-копия"
+    }
+  ],
+  "rows" : [
+    {
+      "canResetBeacon" : false,
+      "detail" : "Codex · feature/x",
+      "id" : "codex:session-6",
+      "title" : "api"
+    },
+    {
+      "canResetBeacon" : true,
+      "detail" : "Codex",
+      "id" : "codex:session-2",
+      "title" : "api"
+    },
+    {
+      "canResetBeacon" : false,
+      "detail" : "Claude · app · main",
+      "id" : "claude:session-1",
+      "title" : "Fix login"
+    },
+    {
+      "canResetBeacon" : false,
+      "detail" : "Claude",
+      "id" : "claude:session-11",
+      "title" : "docs"
+    },
+    {
+      "canResetBeacon" : false,
+      "detail" : "Claude",
+      "id" : "claude:session-4",
+      "title" : "Chat ession-4"
+    },
+    {
+      "canResetBeacon" : false,
+      "detail" : "Claude · web",
+      "id" : "claude:session-7",
+      "title" : ""
+    },
+    {
+      "canResetBeacon" : false,
+      "detail" : "Claude · Ёлка · ветка",
+      "id" : "claude:session-8",
+      "title" : "Проект йога"
+    },
+    {
+      "canResetBeacon" : false,
+      "detail" : "Claude · app",
+      "id" : "claude:session-10",
+      "title" : "In the background"
+    }
+  ],
+  "searches" : [
+    {
+      "ids" : [
+        "codex:session-6",
+        "codex:session-2",
+        "claude:session-1",
+        "claude:session-11",
+        "claude:session-4",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-10"
+      ],
+      "search" : ""
+    },
+    {
+      "ids" : [
+        "codex:session-6",
+        "codex:session-2",
+        "claude:session-1",
+        "claude:session-11",
+        "claude:session-4",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-10"
+      ],
+      "search" : "   "
+    },
+    {
+      "ids" : [
+        "claude:session-1"
+      ],
+      "search" : "fix"
+    },
+    {
+      "ids" : [
+        "claude:session-1"
+      ],
+      "search" : "FIX LOGIN"
+    },
+    {
+      "ids" : [
+        "claude:session-1"
+      ],
+      "search" : " login "
+    },
+    {
+      "ids" : [
+        "codex:session-6",
+        "codex:session-2"
+      ],
+      "search" : "codex"
+    },
+    {
+      "ids" : [
+        "claude:session-1",
+        "claude:session-11",
+        "claude:session-4",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-10"
+      ],
+      "search" : "claude"
+    },
+    {
+      "ids" : [
+        "codex:session-6",
+        "codex:session-2"
+      ],
+      "search" : "Codex"
+    },
+    {
+      "ids" : [
+        "codex:session-6",
+        "codex:session-2"
+      ],
+      "search" : "api"
+    },
+    {
+      "ids" : [
+        "codex:session-6"
+      ],
+      "search" : "/w/api"
+    },
+    {
+      "ids" : [
+        "codex:session-6"
+      ],
+      "search" : "api-wt"
+    },
+    {
+      "ids" : [
+        "claude:session-1",
+        "claude:session-10"
+      ],
+      "search" : "app"
+    },
+    {
+      "ids" : [
+        "claude:session-1"
+      ],
+      "search" : "main"
+    },
+    {
+      "ids" : [
+        "claude:session-8"
+      ],
+      "search" : "ёлка"
+    },
+    {
+      "ids" : [
+        "claude:session-8"
+      ],
+      "search" : "ЁЛКА"
+    },
+    {
+      "ids" : [
+        "claude:session-8"
+      ],
+      "search" : "йога"
+    },
+    {
+      "ids" : [
+        "claude:session-8"
+      ],
+      "search" : "й"
+    },
+    {
+      "ids" : [
+        "claude:session-4"
+      ],
+      "search" : "chat"
+    },
+    {
+      "ids" : [
+        "codex:session-6"
+      ],
+      "search" : "feature/x"
+    },
+    {
+      "ids" : [
+        "claude:session-7"
+      ],
+      "search" : "web"
+    },
+    {
+      "ids" : [
+        "claude:session-11"
+      ],
+      "search" : "docs"
+    },
+    {
+      "ids" : [
+
+      ],
+      "search" : "zzz"
+    },
+    {
+      "ids" : [
+        "codex:session-6",
+        "claude:session-1",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-10"
+      ],
+      "search" : "·"
+    },
+    {
+      "ids" : [
+        "claude:session-7"
+      ],
+      "search" : "Claude · web"
+    },
+    {
+      "ids" : [
+
+      ],
+      "search" : "quiet"
+    },
+    {
+      "ids" : [
+        "claude:session-10"
+      ],
+      "search" : "background"
+    },
+    {
+      "ids" : [
+        "claude:session-8"
+      ],
+      "search" : "копия"
+    },
+    {
+      "ids" : [
+
+      ],
+      "search" : "session-4"
+    }
+  ],
+  "sessions" : [
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 1,
+      "gitBranch" : "main",
+      "id" : "claude:session-1",
+      "lastObservedAt" : 800000100,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "app",
+      "source" : "claude",
+      "title" : "Fix login"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 2,
+      "id" : "codex:session-2",
+      "lastObservedAt" : 800000101,
+      "mode" : "unknown",
+      "pendingCodexQuestions" : {
+        "question-1" : 800000090
+      },
+      "phase" : "executing",
+      "projectName" : "api",
+      "source" : "codex"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 3,
+      "clientKind" : "headless",
+      "id" : "claude:session-3",
+      "lastObservedAt" : 800000200,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "source" : "claude",
+      "title" : "Session"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 4,
+      "id" : "claude:session-4",
+      "lastObservedAt" : 800000100,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 5,
+      "id" : "claude:session-5",
+      "lastObservedAt" : 800000300,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "app",
+      "source" : "claude",
+      "title" : "Quiet"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 6,
+      "gitBranch" : "feature/x",
+      "id" : "codex:session-6",
+      "lastObservedAt" : 800000102,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "api",
+      "source" : "codex",
+      "title" : "api"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 7,
+      "id" : "claude:session-7",
+      "lastObservedAt" : 800000099,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "web",
+      "source" : "claude",
+      "title" : ""
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 8,
+      "gitBranch" : "ветка",
+      "id" : "claude:session-8",
+      "lastObservedAt" : 800000098,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "Ёлка",
+      "source" : "claude",
+      "title" : "Проект йога"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 9,
+      "id" : "codex:session-9",
+      "lastObservedAt" : 800000400,
+      "mode" : "unknown",
+      "pendingCodexQuestions" : {
+
+      },
+      "phase" : "idle",
+      "source" : "codex",
+      "title" : "Done"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 10,
+      "clientKind" : "background",
+      "id" : "claude:session-10",
+      "lastObservedAt" : 800000097,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "app",
+      "source" : "claude",
+      "title" : "In the background"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 11,
+      "id" : "claude:session-11",
+      "lastObservedAt" : 800000100,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "docs",
+      "source" : "claude"
+    }
+  ]
+}

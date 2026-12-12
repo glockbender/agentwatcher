@@ -49,6 +49,7 @@ use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_reader::{self, TranscriptReadError};
 use crate::usage::{AgentUsageLimits, UsageWindow};
+use crate::waiting_bridge;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
 
 /// An engine, the order of the lists it is shown in, the resource monitor's schedule, and the
@@ -468,6 +469,17 @@ enum Query {
     /// another session's.
     #[serde(rename = "desktopLink")]
     DesktopLink { link: DesktopLinkQuestion },
+    /// The waiting chats among these sessions, in order, with their words (`waiting_chats`).
+    #[serde(rename = "waitingRows")]
+    WaitingRows { sessions: Vec<Value> },
+    /// The waiting chats among these sessions that a search leaves, found by their words or by
+    /// their entry in the window's catalog.
+    #[serde(rename = "waitingSearch")]
+    WaitingSearch {
+        sessions: Vec<Value>,
+        search: String,
+        entries: Vec<waiting_bridge::Entry>,
+    },
     /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
     #[serde(rename = "sessionLabel")]
     SessionLabel { id: String },
@@ -582,6 +594,12 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::LogEntry { time, message } => event_log_bridge::log_entry(&time, &message),
         Query::BoundedEntries { entries } => event_log_bridge::bounded_entries(&entries),
         Query::DesktopLink { link } => json!({ "link": link.answer() }),
+        Query::WaitingRows { sessions } => waiting_bridge::rows(&sessions)?,
+        Query::WaitingSearch {
+            sessions,
+            search,
+            entries,
+        } => waiting_bridge::search(&sessions, &search, entries)?,
         Query::SessionLabel { id } => supervisor_log_bridge::label(&id),
         Query::SessionNote { note } => supervisor_log_bridge::note(*note)?,
         Query::MenuSummary { counts } => menu_bridge::summary(counts),
@@ -1698,6 +1716,48 @@ mod tests {
 
     fn note(note: &Value) -> Value {
         ask(&json!({ "op": "sessionNote", "note": note }))
+    }
+
+    /// The fixture's sessions as the app sends them: the list and each search come back as
+    /// Swift's `WaitingChatsModel` gave them.
+    #[test]
+    fn the_waiting_chats_answer_as_the_fixture_recorded() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../Fixtures/WaitingChats/list.json");
+        let recording: Value =
+            serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON");
+        let sessions = recording["sessions"].clone();
+        assert_eq!(
+            ask(&json!({ "op": "waitingRows", "sessions": sessions })),
+            recording["rows"]
+        );
+        let by_id = |id: &Value| {
+            sessions
+                .as_array()
+                .expect("sessions")
+                .iter()
+                .find(|session| session["id"] == *id)
+                .expect("the entry's session")
+                .clone()
+        };
+        let entries: Vec<Value> = recording["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|entry| json!({ "session": by_id(&entry["id"]), "copy": entry }))
+            .collect();
+        for search in recording["searches"].as_array().expect("searches") {
+            assert_eq!(
+                ask(&json!({ "op": "waitingSearch", "sessions": sessions,
+                    "search": search["search"], "entries": entries })),
+                search["ids"],
+                "{}",
+                search["search"]
+            );
+        }
+        // A session the core cannot read refuses the whole list rather than leave a chat out.
+        let unreadable = json!({ "op": "waitingRows", "sessions": [{ "id": 1 }] });
+        assert!(super::query(unreadable.to_string().as_bytes()).is_none());
     }
 
     #[test]

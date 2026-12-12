@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import SwiftUI
 
 @MainActor
@@ -17,9 +18,18 @@ final class WaitingChatsModel: ObservableObject {
                 .compactMap { $0 }.joined(separator: " · ")
             canResetBeacon = session.source == .codex && session.pendingCodexQuestions?.isEmpty == false
         }
+
+        init(_ row: WaitingChatsCore.Row) {
+            id = row.id
+            title = row.title
+            detail = row.detail
+            canResetBeacon = row.canResetBeacon
+        }
     }
 
     @Published private(set) var rows: [Row] = []
+    /// The sessions the list was last made from: a search asks the core about them again.
+    private var sessions: [SessionSnapshot] = []
     @Published private(set) var unavailableID: String?
     private let focus: (String) -> SessionClick
     private let resetBeacon: (String) -> Void
@@ -30,23 +40,15 @@ final class WaitingChatsModel: ObservableObject {
     }
 
     func update(_ sessions: [SessionSnapshot]) {
-        let waiting = sessions.filter { $0.needsUserReply && !$0.isHeadlessRun }
-            .sorted { lhs, rhs in
-                lhs.lastObservedAt == rhs.lastObservedAt ? lhs.id < rhs.id : lhs.lastObservedAt > rhs.lastObservedAt
-            }.map(Row.init)
+        self.sessions = sessions
+        let waiting = WaitingChatsRules.rows(of: sessions)
         guard waiting != rows else { return }
         rows = waiting
         if let unavailableID, !waiting.contains(where: { $0.id == unavailableID }) { self.unavailableID = nil }
     }
 
     func visibleRows(search: String, projectEntries: [ProjectBrowserEntry]) -> [Row] {
-        let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return rows }
-        let projectMatches = Set(projectEntries.lazy.filter { $0.matchesSearch(needle) }.map(\.id))
-        return rows.filter { row in
-            projectMatches.contains(row.id) || row.title.localizedCaseInsensitiveContains(needle)
-                || row.detail.localizedCaseInsensitiveContains(needle)
-        }
+        WaitingChatsRules.visibleRows(rows, of: sessions, search: search, projectEntries: projectEntries)
     }
 
     func open(_ id: String) {
