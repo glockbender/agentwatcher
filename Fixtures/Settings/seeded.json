@@ -1,0 +1,57 @@
+{
+  "checkForUpdatesOnLaunch" : true,
+  "claudeFolders" : [
+
+  ],
+  "closedSessionRetentionSeconds" : 120,
+  "codexFolders" : [
+
+  ],
+  "listsSessionsInMenu" : true,
+  "lockWidgetPosition" : false,
+  "lockWidgetSize" : false,
+  "menuBarIconAttentions" : [
+    "needsPerson",
+    "working",
+    "done",
+    "quiet"
+  ],
+  "menuBarIconStyle" : "sphere",
+  "menuSessionAttentions" : [
+    "needsPerson",
+    "done"
+  ],
+  "menuSessionsBeforeScrolling" : 8,
+  "resources.enabled" : false,
+  "resources.showsInCard" : true,
+  "resources.showsInMenu" : true,
+  "rowLayout.contextStyle" : "percent",
+  "rowLayout.counterKinds" : "shell,subagent,backgroundTask,compaction,advisor,elicitation,tool",
+  "rowLayout.flexible" : "name",
+  "rowLayout.modelStyle" : "plain",
+  "rowLayout.nameStyle" : "fallback",
+  "rowLayout.parts" : "timer,lamp,agent,fault,name,gap,counters,context",
+  "rowLayout.reservesDismissColumn" : false,
+  "rowLayout.resourceStyle" : "memory",
+  "sessionBlockOrder" : [
+    "active",
+    "inactive",
+    "broken",
+    "closed"
+  ],
+  "sessionOrder" : "arrival",
+  "showsFullScreenDot" : false,
+  "showsHeadlessRuns" : false,
+  "showsMachineResourcesInMenu" : false,
+  "showsUsageLimitsInMenu" : false,
+  "showsWidget" : true,
+  "theme" : "Default",
+  "themeMode" : "auto",
+  "toggleWidgetShortcut" : "opt+cmd+13",
+  "transcriptPollIntervalSeconds" : 5,
+  "waitingBeaconScope" : "fullScreenOnly",
+  "widgetHeight" : 84,
+  "widgetScale" : 1,
+  "widgetSizeFollowsSessions" : true,
+  "widgetWidth" : 340
+}

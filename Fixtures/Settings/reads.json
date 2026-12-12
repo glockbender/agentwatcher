@@ -1,0 +1,5965 @@
+[
+  {
+    "name" : "an empty object",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{}"
+  },
+  {
+    "name" : "an empty file",
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : ""
+  },
+  {
+    "name" : "not JSON",
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "settings"
+  },
+  {
+    "name" : "JSON that is not one object",
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "[1, 2]"
+  },
+  {
+    "name" : "every choice off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "counts",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "attention",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "allModes",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "counts",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "attention",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "allModes",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuBarIconStyle\": \"counts\", \"sessionOrder\": \"attention\", \"waitingBeaconScope\": \"allModes\"}"
+  },
+  {
+    "name" : "the other order",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "recentActivity",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "recentActivity",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"sessionOrder\": \"recentActivity\"}"
+  },
+  {
+    "name" : "a shortcut written as a number",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"toggleWidgetShortcut\": 13}"
+  },
+  {
+    "name" : "no shortcut",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"toggleWidgetShortcut\": \"\"}"
+  },
+  {
+    "name" : "half a file",
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": 1.5"
+  },
+  {
+    "name" : "a scale between stops",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1.05,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1.05,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": 1.07}"
+  },
+  {
+    "name" : "a scale halfway between stops",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1.1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1.1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": 1.075}"
+  },
+  {
+    "name" : "a scale below the smallest",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 0.5,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 0.5,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": 0.49}"
+  },
+  {
+    "name" : "a scale above the largest",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 2,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 2,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": 2.6}"
+  },
+  {
+    "name" : "a scale written as text",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": \"1.5\"}"
+  },
+  {
+    "name" : "a scale written as a flag",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": false}"
+  },
+  {
+    "name" : "menu rows below the range",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 3,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 3,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuSessionsBeforeScrolling\": 2}"
+  },
+  {
+    "name" : "menu rows above the range",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 20,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 20,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuSessionsBeforeScrolling\": 21}"
+  },
+  {
+    "name" : "menu rows halfway",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 9,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 9,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuSessionsBeforeScrolling\": 8.5}"
+  },
+  {
+    "name" : "menu rows just under halfway",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuSessionsBeforeScrolling\": 8.499}"
+  },
+  {
+    "name" : "menu rows huge",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 20,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 20,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuSessionsBeforeScrolling\": 1e300}"
+  },
+  {
+    "name" : "menu rows negative",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 3,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 3,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuSessionsBeforeScrolling\": -5}"
+  },
+  {
+    "name" : "an unknown icon style",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuBarIconStyle\": \"pie\"}"
+  },
+  {
+    "name" : "an unknown order",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"sessionOrder\": \"random\"}"
+  },
+  {
+    "name" : "an unknown beacon scope",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"waitingBeaconScope\": \"never\"}"
+  },
+  {
+    "name" : "unknown and closed state names",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "done"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "quiet"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "done"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "quiet"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuBarIconAttentions\": [\"closed\", \"waiting\", \"done\"], \"menuSessionAttentions\": [\"closed\", \"quiet\", \"quiet\"]}"
+  },
+  {
+    "name" : "an empty icon list and menu list",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuBarIconAttentions\": [], \"menuSessionAttentions\": []}"
+  },
+  {
+    "name" : "only a closed state for the icon",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuBarIconAttentions\": [\"closed\"]}"
+  },
+  {
+    "name" : "a state as one word, not a list",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"menuBarIconAttentions\": \"done\", \"menuSessionAttentions\": \"done\"}"
+  },
+  {
+    "name" : "a list with things that are not words",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+        "/a",
+        "/c"
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+        "/a",
+        "/c"
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"claudeFolders\": [\"/a\", 1, null, [\"/b\"], \"/c\"]}"
+  },
+  {
+    "name" : "a block order with repeats and unknowns",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "broken",
+        "active",
+        "inactive",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "broken",
+        "active",
+        "inactive",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"sessionBlockOrder\": [\"broken\", \"nowhere\", \"broken\"]}"
+  },
+  {
+    "name" : "transcripts read every second",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 1,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 1,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"transcriptPollIntervalSeconds\": 1}"
+  },
+  {
+    "name" : "transcripts read faster than a second",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"transcriptPollIntervalSeconds\": 0.999}"
+  },
+  {
+    "name" : "transcripts read every minute",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 60,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 60,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"transcriptPollIntervalSeconds\": 60}"
+  },
+  {
+    "name" : "transcripts read slower than a minute",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"transcriptPollIntervalSeconds\": 60.001}"
+  },
+  {
+    "name" : "transcripts off",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"transcriptPollIntervalSeconds\": 0}"
+  },
+  {
+    "name" : "a negative retention",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 0,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 0,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"closedSessionRetentionSeconds\": -5}"
+  },
+  {
+    "name" : "a fractional retention",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 0.5,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 0.5,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"closedSessionRetentionSeconds\": 0.5}"
+  },
+  {
+    "name" : "flags written as numbers",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"lockWidgetPosition\": 1, \"showsWidget\": 0, \"resources.enabled\": 1}"
+  },
+  {
+    "name" : "flags written as text",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"lockWidgetSize\": \"true\", \"checkForUpdatesOnLaunch\": \"false\"}"
+  },
+  {
+    "name" : "updates off",
+    "read" : {
+      "checksOnLaunch" : false,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : false,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"checkForUpdatesOnLaunch\": false}"
+  },
+  {
+    "name" : "a key written twice",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1.5,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1.5,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetScale\": 1.5, \"widgetScale\": 0.5}"
+  },
+  {
+    "name" : "a size with no following key",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 300,
+        "width" : 500
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 300,
+        "width" : 500
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "text" : "{\"widgetWidth\": 500, \"widgetHeight\": 300}"
+  },
+  {
+    "name" : "half a size",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 500
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetWidth\": 500}"
+  },
+  {
+    "name" : "half a size, following off",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 300,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "text" : "{\"widgetHeight\": 300, \"widgetSizeFollowsSessions\": false}"
+  },
+  {
+    "name" : "a size below the minimum",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetWidth\": 150, \"widgetHeight\": 40, \"widgetSizeFollowsSessions\": true}"
+  },
+  {
+    "name" : "a size written as text",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetWidth\": \"500\", \"widgetHeight\": 300}"
+  },
+  {
+    "name" : "one coordinate of the place",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetOriginX\": 10}"
+  },
+  {
+    "name" : "a place off every screen",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetOrigin" : {
+        "x" : -99999.5,
+        "y" : 1000000
+      },
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetOrigin" : {
+        "x" : -99999.5,
+        "y" : 1000000
+      },
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"widgetOriginX\": -99999.5, \"widgetOriginY\": 1e6}"
+  },
+  {
+    "name" : "only lockWidgetPosition off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : true,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : true,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"lockWidgetPosition\": true}"
+  },
+  {
+    "name" : "only lockWidgetSize off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : true,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : true,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"lockWidgetSize\": true}"
+  },
+  {
+    "name" : "only showsWidget off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : false,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : false,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"showsWidget\": false}"
+  },
+  {
+    "name" : "only showsFullScreenDot off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : true,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : true,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"showsFullScreenDot\": true}"
+  },
+  {
+    "name" : "only showsHeadlessRuns off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : true,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : true,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"showsHeadlessRuns\": true}"
+  },
+  {
+    "name" : "only listsSessionsInMenu off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : false,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : false,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"listsSessionsInMenu\": false}"
+  },
+  {
+    "name" : "only showsUsageLimitsInMenu off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : true,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : true,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"showsUsageLimitsInMenu\": true}"
+  },
+  {
+    "name" : "only showsMachineResourcesInMenu off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : true,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : true,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"showsMachineResourcesInMenu\": true}"
+  },
+  {
+    "name" : "only resources.enabled off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : true,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : true,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"resources.enabled\": true}"
+  },
+  {
+    "name" : "only resources.showsInMenu off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : false,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : false,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"resources.showsInMenu\": false}"
+  },
+  {
+    "name" : "only resources.showsInCard off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : false,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : false,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : true
+    },
+    "text" : "{\"resources.showsInCard\": false}"
+  },
+  {
+    "name" : "only widgetSizeFollowsSessions off its default",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "text" : "{\"widgetSizeFollowsSessions\": false}"
+  },
+  {
+    "name" : "a seeded file of an older version",
+    "read" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "seeded" : {
+      "checksOnLaunch" : true,
+      "claudeFolders" : [
+
+      ],
+      "closedSessionRetentionSeconds" : 120,
+      "codexFolders" : [
+
+      ],
+      "listsSessionsInMenu" : true,
+      "locksPosition" : false,
+      "locksSize" : false,
+      "menuBarIconAttentions" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ],
+      "menuBarIconStyle" : "sphere",
+      "menuSessionAttentions" : [
+        "needsPerson",
+        "done"
+      ],
+      "menuSessionsBeforeScrolling" : 8,
+      "resourcesEnabled" : false,
+      "resourcesShowsInCard" : true,
+      "resourcesShowsInMenu" : true,
+      "scale" : 1,
+      "sessionBlockOrder" : [
+        "active",
+        "inactive",
+        "broken",
+        "closed"
+      ],
+      "sessionOrder" : "arrival",
+      "showsFullScreenDot" : false,
+      "showsHeadlessRuns" : false,
+      "showsMachineResourcesInMenu" : false,
+      "showsUsageLimitsInMenu" : false,
+      "showsWidget" : true,
+      "toggleShortcutText" : "opt+cmd+13",
+      "transcriptPollInterval" : 5,
+      "waitingBeaconScope" : "fullScreenOnly",
+      "widgetSize" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "widgetSizeFollowsSessions" : false
+    },
+    "text" : "{\"widgetScale\": 1, \"showsWidget\": true, \"widgetWidth\": 340, \"widgetHeight\": 84}"
+  }
+]

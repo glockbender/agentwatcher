@@ -121,9 +121,10 @@ impl Serialize for Collated<'_> {
     }
 }
 
-/// The space and every ASCII symbol in the order `.sortedKeys` puts them, before any digit or
-/// letter: the order of Unicode's root collation (Measured on macOS 27.2). A symbol missing from
-/// here comes after all of these, by its code point.
+/// The space and every ASCII symbol in the order `JSONSerialization`'s `.sortedKeys` puts them,
+/// before any digit or letter: the order of Unicode's root collation (Measured on macOS 27.2).
+/// `JSONEncoder`'s sorts by Unicode scalar instead. A symbol missing from here comes after all of
+/// these, by its code point.
 const PUNCTUATION: &str = r#" _-,;:!?.'"()[]{}@*/\&#%`^+<=>|~$"#;
 
 /// What a key is sorted by: the characters as `.sortedKeys` weighs them first, then their
