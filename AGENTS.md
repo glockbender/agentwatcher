@@ -144,7 +144,8 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The
   settings window is checked by `settings-check.ps1`, which starts the debug build with `--settings`.
   `sandbox-check.ps1` runs both in Windows Sandbox, where neither a hand on the mouse nor another
-  program's window reaches them: run them there, not on the desktop.
+  program's window reaches them: run them there. Three cases run only on a desktop with the
+  agents' apps and Windows' animation effects on: the two logos and the beacon's turning light.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.

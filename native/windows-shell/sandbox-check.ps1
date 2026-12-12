@@ -83,7 +83,7 @@ $wsb = Join-Path $run 'check.wsb'
 "@ | Out-File -Encoding utf8 $wsb
 
 "run folder: $run"
-Add-Type -Namespace SandboxCheck -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show);'
+Add-Type -Namespace SandboxCheck -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'
 $launched = Get-Date
 Start-Process $sandbox -ArgumentList "`"$wsb`""
 # The sandbox's processes this run started, and only those: they are what it ends.
@@ -100,12 +100,23 @@ if (-not $Show) {
         $client = Get-OwnSandbox | Where-Object { $_.ProcessName -eq 'WindowsSandboxClient' -and $_.MainWindowHandle -ne [IntPtr]::Zero }
         if ($client) { $window = @($client)[0].MainWindowHandle }
     }
-    if ($window -ne [IntPtr]::Zero) { [SandboxCheck.Win]::ShowWindow($window, 6) | Out-Null }
+    if ($window -ne [IntPtr]::Zero) {
+        [SandboxCheck.Win]::ShowWindow($window, 6) | Out-Null
+        Start-Sleep -Milliseconds 500
+        "sandbox window minimized: $([SandboxCheck.Win]::IsIconic($window))"
+    } else { 'the sandbox showed no window to minimize' }
 }
 $done = Join-Path $out 'done.txt'
 while (-not (Test-Path $done) -and $clock.Elapsed.TotalMinutes -lt $Minutes) { Start-Sleep -Seconds 5 }
 # Ended from here, the sandbox closes without the message a shutdown inside it leaves.
+if (-not $Show -and $window -ne [IntPtr]::Zero) {
+    "sandbox window still minimized at the end: $([SandboxCheck.Win]::IsIconic($window))"
+}
 Get-OwnSandbox | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 3
+if (Get-OwnSandbox) { 'a process of the sandbox is still running' }
+# The copies of the programs are the run's only large files; the logs and pictures stay.
+Remove-Item -Recurse -Force $in -ErrorAction SilentlyContinue
 if (-not (Test-Path $done)) {
     "no result after $Minutes minutes; whatever was written is in $out"
     exit 3
