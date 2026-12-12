@@ -159,6 +159,7 @@ pub mod settings_file;
 pub mod settings_window;
 pub mod silence;
 mod spelling;
+mod supervisor_bridge;
 pub mod supervisor_log;
 mod supervisor_log_bridge;
 pub mod text;

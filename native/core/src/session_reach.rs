@@ -547,10 +547,18 @@ pub fn has_maintenance_work(
     sessions: &[SessionSnapshot],
     retention: ClosedSessionRetention,
 ) -> bool {
-    sessions.iter().any(|session| {
-        tracks_freshness(session.phase)
-            || (session.phase == SessionPhase::SessionClosed
-                && retention != ClosedSessionRetention::Manual)
+    has_maintenance_work_in(sessions.iter().map(|session| session.phase), retention)
+}
+
+/// The same, from the sessions' phases alone: all the rule reads, and all a shell that asks on
+/// every change of a row need send.
+pub fn has_maintenance_work_in(
+    phases: impl IntoIterator<Item = SessionPhase>,
+    retention: ClosedSessionRetention,
+) -> bool {
+    phases.into_iter().any(|phase| {
+        tracks_freshness(phase)
+            || (phase == SessionPhase::SessionClosed && retention != ClosedSessionRetention::Manual)
     })
 }
 
@@ -690,7 +698,12 @@ impl AgentProcessPairs {
 /// that is the default folder — `default_folder` is that folder's canonical path — or no folder
 /// label a sender writes.
 pub fn reporting_folder(request: &HookIngressRequest, default_folder: &str) -> HeardFolder {
-    match sanitized_folder_label(request.agent_folder_label.as_deref()) {
+    reporting_folder_of(request.agent_folder_label.as_deref(), default_folder)
+}
+
+/// The same, from the folder label the request carries, or `None` when it carries none.
+pub fn reporting_folder_of(folder_label_sent: Option<&str>, default_folder: &str) -> HeardFolder {
+    match sanitized_folder_label(folder_label_sent) {
         Some(label) if label != folder_label(default_folder) => HeardFolder::Listed {
             label: label.to_owned(),
         },
