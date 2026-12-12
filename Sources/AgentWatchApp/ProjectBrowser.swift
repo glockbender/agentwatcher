@@ -129,6 +129,53 @@ enum ProjectBrowserCatalog {
     }
 }
 
+/// The window's last list, so that a redraw with nothing new does not ask the core again: the
+/// window redraws on every event, and a question carries the whole catalog. A chat that works
+/// changes its entry with every event, so then each event still asks once.
+struct VisibleCatalogAnswer {
+    struct Question: Equatable {
+        let entries: [ProjectBrowserEntry]
+        let scope: ProjectBrowserScope
+        let filter: ProjectBrowserFilter
+        let search: String
+        /// Read only by the quiet filter, and only about a chat that claims work; whole seconds,
+        /// since redraws a moment apart would otherwise each ask again.
+        let now: Date?
+
+        init(
+            entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
+            search: String, now: Date
+        ) {
+            self.entries = entries
+            self.scope = scope
+            self.filter = filter
+            self.search = search
+            let readsClock = filter == .quiet && entries.contains { $0.session.phase.claimsWork }
+            self.now =
+                readsClock
+                ? Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down)) : nil
+        }
+    }
+
+    private var last: (question: Question, entries: [ProjectBrowserEntry])?
+    /// How many times it asked; for tests.
+    private(set) var asked = 0
+
+    mutating func entries(
+        for question: Question,
+        listing: ([ProjectBrowserEntry], ProjectBrowserScope, ProjectBrowserFilter, String, Date) ->
+            [ProjectBrowserEntry] = ProjectBrowserCatalog.visible
+    ) -> [ProjectBrowserEntry] {
+        if let last, last.question == question { return last.entries }
+        asked += 1
+        // With no clock in the question, any moment gives the same answer.
+        let visible = listing(
+            question.entries, question.scope, question.filter, question.search, question.now ?? .distantPast)
+        last = (question, visible)
+        return visible
+    }
+}
+
 @MainActor
 final class ProjectBrowserModel: ObservableObject {
     @Published var scope: ProjectBrowserScope? = .recent
@@ -137,29 +184,13 @@ final class ProjectBrowserModel: ObservableObject {
 
     var showsWaitingChats: Bool { (scope ?? .recent) == .recent && filter == .waiting }
 
-    private struct VisibleQuestion: Equatable {
-        let entries: [ProjectBrowserEntry]
-        let scope: ProjectBrowserScope
-        let filter: ProjectBrowserFilter
-        let search: String
-        /// Only the quiet filter reads the clock; for the rest a new moment asks nothing new.
-        let now: Date?
-    }
-
-    /// The last answer, so that a redraw with nothing changed does not ask the core again: the
-    /// window redraws on every event, and a question carries the whole catalog.
-    private var visibleAnswer: (question: VisibleQuestion, entries: [ProjectBrowserEntry])?
+    private var visibleAnswer = VisibleCatalogAnswer()
 
     /// The chats the window lists at `now`.
     func visibleEntries(now: Date) -> [ProjectBrowserEntry] {
-        let question = VisibleQuestion(
-            entries: entries, scope: scope ?? .recent, filter: filter, search: search,
-            now: filter == .quiet ? now : nil)
-        if let visibleAnswer, visibleAnswer.question == question { return visibleAnswer.entries }
-        let visible = ProjectBrowserCatalog.visible(
-            entries, scope: question.scope, filter: filter, search: search, now: now)
-        visibleAnswer = (question, visible)
-        return visible
+        visibleAnswer.entries(
+            for: VisibleCatalogAnswer.Question(
+                entries: entries, scope: scope ?? .recent, filter: filter, search: search, now: now))
     }
 
     func showRecent(filter: ProjectBrowserFilter) {

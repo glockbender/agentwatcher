@@ -218,4 +218,40 @@ final class CatalogFixtureTests: XCTestCase {
         XCTAssertEqual(CatalogCore.destination(of: "agentwatch://waiting", development: false), .some("waiting"))
         XCTAssertEqual(CatalogCore.destination(of: "agentwatch://waiting", development: true), .some(nil))
     }
+
+    /// The window asks again only for a new question: new entries, scope, filter or search, and
+    /// a new second only under the quiet filter while a chat claims work.
+    func testTheWindowAsksAgainOnlyWhenTheQuestionChanges() {
+        let entries = Self.entries(Self.sessions())
+        let idle = entries.filter { !$0.session.phase.claimsWork }
+        var answer = VisibleCatalogAnswer()
+        var moments: [Date] = []
+        func ask(
+            _ filter: ProjectBrowserFilter, search: String = "", scope: ProjectBrowserScope = .recent,
+            entries listed: [ProjectBrowserEntry]? = nil, after seconds: TimeInterval = 0
+        ) -> Int {
+            _ = answer.entries(
+                for: VisibleCatalogAnswer.Question(
+                    entries: listed ?? entries, scope: scope, filter: filter, search: search,
+                    now: Self.now.addingTimeInterval(seconds)),
+                listing: { entries, _, _, _, now in
+                    moments.append(now)
+                    return entries
+                })
+            return answer.asked
+        }
+        XCTAssertEqual(ask(.all), 1)
+        XCTAssertEqual(ask(.all, after: 100), 1, "the clock means nothing to All")
+        XCTAssertEqual(ask(.all, search: "task"), 2)
+        XCTAssertEqual(ask(.all, search: "task", scope: .unknown), 3)
+        XCTAssertEqual(ask(.all, search: "task", scope: .unknown, entries: idle), 4)
+        XCTAssertEqual(ask(.waiting, entries: idle, after: 100), 5)
+        XCTAssertEqual(ask(.waiting, entries: idle, after: 200), 5, "nor to Waiting")
+        XCTAssertEqual(ask(.quiet, entries: idle), 6)
+        XCTAssertEqual(ask(.quiet, entries: idle, after: 100), 6, "no chat claims work: nothing can turn quiet")
+        XCTAssertEqual(ask(.quiet), 7)
+        XCTAssertEqual(ask(.quiet, after: 0.4), 7, "the same second")
+        XCTAssertEqual(ask(.quiet, after: 1.2), 8)
+        XCTAssertEqual(moments.last, Self.now.addingTimeInterval(1), "asked at the whole second")
+    }
 }
