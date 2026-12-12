@@ -58,6 +58,9 @@ final class SessionSupervisor {
     /// running it may well be in a Ghostty tab, and the registry would ask that Ghostty.
     private let focusHost: ((SessionSnapshot, [String]) -> SessionHostRegistry.FocusOutcome)?
     private let tabIsGoneWithTerminalKept: ((SessionSnapshot, [String]) -> Bool)?
+    /// Told of every attempt to mark a row as having lost its terminal, with the marked row or
+    /// `nil` when the engine changed nothing; for the click fixture, which records each step.
+    var observeMark: ((SessionSnapshot?) -> Void)?
     /// Which session each live agent process is, by process number.
     ///
     /// Written down the moment a hook tells the app both halves, kept across restarts, and
@@ -363,6 +366,13 @@ final class SessionSupervisor {
     /// asks, like its row's (ADR-0013).
     @discardableResult
     func focusSession(id: String, requireDesktopLink: Bool = false) -> SessionClick {
+        if !ClickRules.usesSwiftRules,
+            let click = coreClick(
+                on: sessions.first(where: { $0.id == id }), id: id, menu: true,
+                requireDesktopLink: requireDesktopLink)
+        {
+            return click
+        }
         guard let snapshot = sessions.first(where: { $0.id == id }) else {
             onNotableEvent("Menu · the session was gone before the click; nothing to bring forward")
             return .nothingRaised
@@ -371,7 +381,7 @@ final class SessionSupervisor {
             onNotableEvent("Menu · the session ended while the menu was open; nothing was done")
             return .nothingRaised
         }
-        return focus(snapshot, requireDesktopLink: requireDesktopLink)
+        return swiftFocus(snapshot, requireDesktopLink: requireDesktopLink)
     }
 
     /// A click that reached nothing is said out loud rather than swallowed.
@@ -384,6 +394,87 @@ final class SessionSupervisor {
     /// `endAgent` carries out a yes (ADR-0013).
     @discardableResult
     func focus(_ snapshot: SessionSnapshot, requireDesktopLink: Bool = false) -> SessionClick {
+        if !ClickRules.usesSwiftRules,
+            let click = coreClick(on: snapshot, id: snapshot.id, menu: false, requireDesktopLink: requireDesktopLink)
+        {
+            return click
+        }
+        return swiftFocus(snapshot, requireDesktopLink: requireDesktopLink)
+    }
+
+    /// The click as the core decides it: each step it asks for is taken here and sent back with
+    /// the rest, until it answers with the click (ADR-0050). `nil` when it refused before any
+    /// step was taken, so the Swift rules can answer instead; a refusal after one would repeat
+    /// what was already done, and so ends the click there.
+    private func coreClick(
+        on snapshot: SessionSnapshot?, id: String, menu: Bool, requireDesktopLink: Bool
+    ) -> SessionClick? {
+        var steps: [ClickCore.Step] = []
+        while true {
+            let answer =
+                menu
+                ? ClickCore.menuClick(snapshot, after: steps)
+                : snapshot.flatMap { ClickCore.click($0, after: steps) }
+            switch answer {
+            case .done(let click, let notes)?:
+                notes.forEach(onNotableEvent)
+                return SessionClick(click)
+            case .needs(let question)? where steps.count < ClickRules.mostSteps:
+                guard let snapshot else { break }
+                steps.append(take(question, for: snapshot, requireDesktopLink: requireDesktopLink))
+                continue
+            case .needs?, nil:
+                break
+            }
+            guard !steps.isEmpty else {
+                // Said, so that a release build answering with its own rules does not hide that
+                // the two sides disagree.
+                onNotableEvent(
+                    "\(SupervisorLogRules.label(sessionID: id)) · the core refused the click; the app's own rules answered"
+                )
+                return nil
+            }
+            onNotableEvent(
+                "\(SupervisorLogRules.label(sessionID: id)) · the core stopped answering the click; nothing more was done"
+            )
+            return .nothingRaised
+        }
+    }
+
+    /// Takes the step a click asks for: answers a question about a process, or acts.
+    private func take(
+        _ question: ClickCore.Question, for snapshot: SessionSnapshot, requireDesktopLink: Bool
+    ) -> ClickCore.Step {
+        switch question {
+        case .startedAt(let processID):
+            return .startedAt(processID: processID, at: agentProcessStartedAt(processID))
+        case .terminalState(let processID):
+            return .terminalState(
+                processID: processID, state: terminalState(processID).map(ClickCore.TerminalState.init))
+        case .terminalDevicePath(let processID):
+            return .terminalDevicePath(processID: processID, path: terminalDevicePath(processID))
+        case .terminalProcessChain(let processID):
+            return .terminalProcessChain(processID: processID, chain: terminalProcessChain(processID))
+        case .markTerminalClosed:
+            let marked = markRow(snapshot.id)
+            if marked != nil { publish() }
+            return .markTerminalClosed(session: marked)
+        case .focusHost:
+            let otherNames = otherSessionNames(than: snapshot)
+            let outcome =
+                focusHost?(snapshot, otherNames)
+                ?? hostRegistry.focus(snapshot, otherSessionNames: otherNames, requireDesktopLink: requireDesktopLink)
+            return .focusHost(raised: outcome.raised, tab: outcome.tab)
+        case .tabIsGoneWithTerminalKept:
+            let otherNames = otherSessionNames(than: snapshot)
+            return .tabIsGoneWithTerminalKept(
+                gone: tabIsGoneWithTerminalKept?(snapshot, otherNames)
+                    ?? hostRegistry.tabIsGoneWithTerminalKept(snapshot, otherSessionNames: otherNames))
+        }
+    }
+
+    /// The rules as the app had them before the core: the fallback, and what the fixture records.
+    private func swiftFocus(_ snapshot: SessionSnapshot, requireDesktopLink: Bool) -> SessionClick {
         if snapshot.phase == .terminalClosed {
             return askToEndAgent(of: snapshot)
         }
@@ -410,7 +501,7 @@ final class SessionSupervisor {
             ?? hostRegistry.focus(snapshot, otherSessionNames: otherNames, requireDesktopLink: requireDesktopLink)
         // The other way a terminal is closed with its agent left behind.
         if case let .gone(evidence) = outcome.tab {
-            guard let marked = engine.markTerminalClosed(forSessionWithID: snapshot.id) else {
+            guard let marked = markRow(snapshot.id) else {
                 onNotableEvent("\(SupervisorLogRules.label(snapshot)) · \(evidence); nothing to bring forward")
                 return .nothingRaised
             }
@@ -629,7 +720,13 @@ final class SessionSupervisor {
         else {
             return nil
         }
-        return engine.markTerminalClosed(forSessionWithID: snapshot.id)
+        return markRow(snapshot.id)
+    }
+
+    private func markRow(_ id: String) -> SessionSnapshot? {
+        let marked = engine.markTerminalClosed(forSessionWithID: id)
+        observeMark?(marked)
+        return marked
     }
 
     /// Ends the agent a closed terminal left behind, in the way that fits how the terminal
