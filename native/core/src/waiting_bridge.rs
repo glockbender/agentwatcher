@@ -26,6 +26,25 @@ pub(crate) struct Copy {
     project: String,
 }
 
+impl Entry {
+    /// The entry as the catalog keeps it, or `None` when its session cannot be read.
+    pub(crate) fn catalog_entry(self) -> Option<CatalogEntry> {
+        Some(CatalogEntry {
+            session: SessionRecord::deserialize(&self.session).ok()?.snapshot()?,
+            copy: self.copy.map(|copy| GitWorkingCopy {
+                common_directory: copy.common_directory,
+                root: copy.root,
+                project: copy.project,
+            }),
+        })
+    }
+}
+
+/// The catalog's entries, or `None` when any of them cannot be read.
+pub(crate) fn catalog_entries(entries: Vec<Entry>) -> Option<Vec<CatalogEntry>> {
+    entries.into_iter().map(Entry::catalog_entry).collect()
+}
+
 /// The sessions, or `None` when any of them cannot be read: a list short of one chat would be
 /// a wrong answer, not a smaller one.
 fn sessions(records: &[Value]) -> Option<Vec<SessionSnapshot>> {
@@ -61,21 +80,7 @@ pub(crate) fn rows(records: &[Value]) -> Option<Value> {
 /// The identifiers of the chats `search` leaves, in the list's order.
 pub(crate) fn search(records: &[Value], search: &str, entries: Vec<Entry>) -> Option<Value> {
     let chats = listed(records)?;
-    let entries = entries
-        .into_iter()
-        .map(|entry| {
-            Some(CatalogEntry {
-                session: SessionRecord::deserialize(&entry.session)
-                    .ok()?
-                    .snapshot()?,
-                copy: entry.copy.map(|copy| GitWorkingCopy {
-                    common_directory: copy.common_directory,
-                    root: copy.root,
-                    project: copy.project,
-                }),
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
+    let entries = catalog_entries(entries)?;
     Some(Value::Array(
         chats
             .visible_rows(search, &entries)

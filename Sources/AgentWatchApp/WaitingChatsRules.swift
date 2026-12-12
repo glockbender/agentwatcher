@@ -30,21 +30,12 @@ enum WaitingChatsRules {
         guard !usesSwiftRules,
             let ids = WaitingChatsCore.visibleIDs(
                 of: sessions, search: search,
-                entries: projectEntries.filter { listed.contains($0.id) }.map(entry))
+                entries: projectEntries.filter { listed.contains($0.id) }.map(\.core))
         else {
             return Swift.visibleRows(rows, search: search, projectEntries: projectEntries)
         }
         let found = Set(ids)
         return rows.filter { found.contains($0.id) }
-    }
-
-    private static func entry(_ entry: ProjectBrowserEntry) -> WaitingChatsCore.Entry {
-        WaitingChatsCore.Entry(
-            session: entry.session,
-            copy: entry.copy.map {
-                WaitingChatsCore.Copy(
-                    commonDirectory: $0.commonDirectory.path, root: $0.root.path, project: $0.projectURL.path)
-            })
     }
 
     /// The rules as the app had them before the core: the fallback, and what the fixture records.

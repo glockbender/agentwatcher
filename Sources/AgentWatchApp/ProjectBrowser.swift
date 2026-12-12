@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 import SwiftUI
@@ -14,6 +15,16 @@ struct ProjectBrowserEntry: Identifiable, Equatable, Sendable {
             copy?.projectURL.path,
         ]
         return fields.compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(needle) }
+    }
+
+    /// The entry as the core reads it.
+    var core: CatalogCore.Entry {
+        CatalogCore.Entry(
+            session: session,
+            copy: copy.map {
+                CatalogCore.Copy(
+                    commonDirectory: $0.commonDirectory.path, root: $0.root.path, project: $0.projectURL.path)
+            })
     }
 }
 
@@ -36,12 +47,34 @@ enum ProjectBrowserFilter: String, CaseIterable {
 
 enum ProjectBrowserScope: Hashable {
     case recent, project(URL), unknown, profiles
+
+    var core: CatalogCore.Scope {
+        switch self {
+        case .recent: .recent
+        case .project(let commonDirectory): .project(commonDirectory: commonDirectory.path)
+        case .unknown: .unknown
+        case .profiles: .profiles
+        }
+    }
 }
 
 enum WatchDestination: String, CaseIterable {
     case projects, waiting, settings
 
+    /// The page `url` names, asked of the core (`docs/rust-core-decisions.md`, «Каталог чатов»).
     init?(url: URL, development: Bool) {
+        guard !ProjectBrowserCatalog.usesSwiftRules,
+            let answer = CatalogCore.destination(of: url.absoluteString, development: development)
+        else {
+            self.init(swiftRulesFor: url, development: development)
+            return
+        }
+        guard let name = answer, let destination = Self(rawValue: name) else { return nil }
+        self = destination
+    }
+
+    /// The rule as the app had it before the core: the fallback, and what the fixture records.
+    init?(swiftRulesFor url: URL, development: Bool) {
         let prefix = development ? "agentwatch-dev://" : "agentwatch://"
         guard let destination = Self.allCases.first(where: { url.absoluteString == prefix + $0.rawValue })
         else { return nil }
@@ -49,10 +82,30 @@ enum WatchDestination: String, CaseIterable {
     }
 }
 
+/// The chats the window lists, asked of the core first (`docs/rust-core-decisions.md`, «Каталог
+/// чатов»). If the core refuses, a release build falls back on the Swift rules, and a debug build
+/// stops, as on any refusal of the bridge.
 enum ProjectBrowserCatalog {
     static let recentLimit = 20
+    /// The rules the fixture is recorded with (`CatalogFixtureTests`).
+    @TaskLocal static var usesSwiftRules = false
 
     static func visible(
+        _ entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
+        search: String, now: Date
+    ) -> [ProjectBrowserEntry] {
+        guard !usesSwiftRules,
+            let ids = CatalogCore.visibleIDs(
+                of: entries.map(\.core), scope: scope.core, filter: filter.rawValue, search: search, now: now)
+        else {
+            return swiftVisible(entries, scope: scope, filter: filter, search: search, now: now)
+        }
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { byID[$0] }
+    }
+
+    /// The rules as the app had them before the core: the fallback, and what the fixture records.
+    static func swiftVisible(
         _ entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
         search: String, now: Date
     ) -> [ProjectBrowserEntry] {
@@ -83,6 +136,31 @@ final class ProjectBrowserModel: ObservableObject {
     @Published var search = ""
 
     var showsWaitingChats: Bool { (scope ?? .recent) == .recent && filter == .waiting }
+
+    private struct VisibleQuestion: Equatable {
+        let entries: [ProjectBrowserEntry]
+        let scope: ProjectBrowserScope
+        let filter: ProjectBrowserFilter
+        let search: String
+        /// Only the quiet filter reads the clock; for the rest a new moment asks nothing new.
+        let now: Date?
+    }
+
+    /// The last answer, so that a redraw with nothing changed does not ask the core again: the
+    /// window redraws on every event, and a question carries the whole catalog.
+    private var visibleAnswer: (question: VisibleQuestion, entries: [ProjectBrowserEntry])?
+
+    /// The chats the window lists at `now`.
+    func visibleEntries(now: Date) -> [ProjectBrowserEntry] {
+        let question = VisibleQuestion(
+            entries: entries, scope: scope ?? .recent, filter: filter, search: search,
+            now: filter == .quiet ? now : nil)
+        if let visibleAnswer, visibleAnswer.question == question { return visibleAnswer.entries }
+        let visible = ProjectBrowserCatalog.visible(
+            entries, scope: question.scope, filter: filter, search: search, now: now)
+        visibleAnswer = (question, visible)
+        return visible
+    }
 
     func showRecent(filter: ProjectBrowserFilter) {
         scope = .recent
@@ -354,8 +432,7 @@ private struct ProjectBrowserView: View {
 
     @ViewBuilder
     private func chatList(now: Date) -> some View {
-        let rows = ProjectBrowserCatalog.visible(
-            model.entries, scope: model.scope ?? .recent, filter: model.filter, search: model.search, now: now)
+        let rows = model.visibleEntries(now: now)
         if rows.isEmpty {
             ContentUnavailableView(
                 model.reading ? "Reading projects…" : "No matching chats", systemImage: "bubble.left.and.bubble.right")

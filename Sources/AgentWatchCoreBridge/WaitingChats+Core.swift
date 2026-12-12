@@ -14,28 +14,9 @@ public enum WaitingChatsCore {
     }
 
     /// A chat in the window's catalog, so a search finds a waiting chat by its working copy too.
-    public struct Entry: Encodable {
-        public let session: SessionSnapshot
-        public let copy: Copy?
-
-        public init(session: SessionSnapshot, copy: Copy?) {
-            self.session = session
-            self.copy = copy
-        }
-    }
-
+    public typealias Entry = CatalogCore.Entry
     /// A working copy's paths, as this app writes them.
-    public struct Copy: Encodable {
-        public let commonDirectory: String
-        public let root: String
-        public let project: String
-
-        public init(commonDirectory: String, root: String, project: String) {
-            self.commonDirectory = commonDirectory
-            self.root = root
-            self.project = project
-        }
-    }
+    public typealias Copy = CatalogCore.Copy
 
     /// The waiting chats among `sessions`, in the list's order.
     public static func rows(of sessions: [SessionSnapshot]) -> [Row]? {
