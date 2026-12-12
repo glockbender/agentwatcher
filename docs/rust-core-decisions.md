@@ -90,8 +90,8 @@ Rust (шаг 3.6 [плана переноса на Windows](windows-plan.md)): �
 В Swift это `SessionSupervisor.reach`, `focus`, `focusSession`, `endAgent` и то, что они
 спрашивают, `EndAgentQuestion`, `hasMaintenanceWork`, `claudeIsWorking`, `reportingFolderKey`,
 пары процесса с сессией и когда спрашивать, какой терминал показывает фоновую сессию; в
-`SessionHostRegistry` — `isStillTheAgent`, `isHostAlive` и какие сессии он сторожит; в
-`WidgetText` — `focusHint`. Написано (`session_reach`, `widget_card::focus_hint`):
+`SessionHostRegistry` — `isStillTheAgent`, `isHostAlive` и какие сессии он сторожит. Строку
+подсказки о клике на Mac уже пишет ядро. Написано (`session_reach`, `widget_card::focus_hint`):
 
 - щелчок по строке, потерявшей терминал, предлагает закончить агента, по строке запуска без окна —
   попросить запуск остановиться, по остальным — поднять приложение, если вызывающий его нашёл.

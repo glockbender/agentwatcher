@@ -1,5 +1,9 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
+
+/// What the card says about memory and CPU, decided before the text is written.
+typealias CardResources = CardCore.Resources
 
 /// What the widget has to say about memory and CPU: nothing while watching is off, and no
 /// figures until a reading names the session.
@@ -25,26 +29,18 @@ struct WidgetResources {
     }
 
     /// What the session's hover card says, or `nil` for nothing: watching or the card's switch
-    /// is off, or the session has no process to measure.
+    /// is off, or the session has no process to measure. The core decides (`card_resources`);
+    /// a session it cannot read says nothing of memory.
     func card(for snapshot: SessionSnapshot) -> CardResources? {
-        guard isWatching, showsInCard, Self.canMeasure(snapshot) else {
+        // Not a second copy of the rule: with watching or the switch off the core answers
+        // nothing too, and the card asks every second while it is open.
+        guard isWatching, showsInCard else {
             return nil
         }
-        guard let report else {
-            return .notRead
-        }
-        if let session = report.sessions[snapshot.id] {
-            return .measured(session, source: snapshot.source)
-        }
-        return Self.isAppThread(snapshot)
-            ? .measured(SessionResources(sessionID: snapshot.id), source: snapshot.source) : .notRead
-    }
-
-    /// Whether a reading can hold this session at all: it is open, and either a process of its
-    /// own is known or it is a thread whose commands a reading finds under the app's shared host.
-    static func canMeasure(_ snapshot: SessionSnapshot) -> Bool {
-        snapshot.phase != .sessionClosed
-            && (!ResourceAttribution.rootProcessIDs(of: snapshot).isEmpty || isAppThread(snapshot))
+        let reading = CardCore.Reading(
+            isWatching: isWatching, showsInCard: showsInCard, hasReport: report != nil,
+            held: report?.sessions[snapshot.id])
+        return CardCore.resources(of: snapshot, reading: reading) ?? nil
     }
 
     /// A Codex thread in ChatGPT.app: no process of its own — the agent is the app's shared

@@ -5,30 +5,10 @@ import AppKit
 // The words of a row — each part's text, the counters, the context, the timer, a session's name
 // and its work — are kept by the Rust core (`widget_text`) and asked through `RowCore`; the
 // functions here say what each answers and why. A row asks for a whole list at once
-// (`RowLayout.rows(of:now:watchesResources:)`), and the hover card asks once about its session
-// (`RowCore.session`) and once about its `×` (`RowCore.dismissals`). These answer for one session: `compactElapsed` for the card's ages,
-// and the rest for the tests that check the words against what the Swift app printed
+// (`RowLayout.rows(of:now:watchesResources:)`), and the hover card and the line of limits are
+// written whole by the core (`CardCore`). These answer for one session: `compactElapsed` for the
+// row's timer, and the rest for the tests that check the words against what the Swift app printed
 // (`Fixtures/WidgetText`).
-
-/// Where the session runs, as the card says it.
-///
-/// Words and no picture. It used to be a symbol at the start of every row, beside the
-/// agent's own icon. Folding the two into one glyph — the agent's icon inside a terminal or
-/// a window frame — was drawn into real rows at 18, 20 and 22 points: it reads only from 20,
-/// which costs every row three points of height. Shown that, the owner turned down both the
-/// taller row and the combined glyph, and chose to drop the client from the row altogether.
-/// So no row carries it unless somebody asks for it: it is `RowPart.host`, off by default,
-/// and the hover card names it either way.
-extension SessionClientKind {
-    var displayName: String {
-        switch self {
-        case .desktop: "Desktop"
-        case .cli: "CLI"
-        case .background: "Background"
-        case .headless: "Headless"
-        }
-    }
-}
 
 /// The activity counters a row shows, in a fixed order so they never swap places between
 /// two refreshes.
@@ -233,7 +213,6 @@ func noNameText(for snapshot: SessionSnapshot) -> String {
 /// more work than reading six lines once.
 ///
 /// A line the session cannot answer is left out rather than printed empty.
-@MainActor
 func hoverCardText(
     for snapshot: SessionSnapshot,
     now: Date,
@@ -246,208 +225,48 @@ func hoverCardText(
     /// worth a line.
     reach: SessionReach? = nil,
     /// `nil` says nothing: watching is off, the card is not to show it, or the session has no
-    /// process to measure.
+    /// process to measure (`WidgetResources.card(for:)`).
     resources: CardResources? = nil
 ) -> String {
-    // One question about the session for every line that needs it: the card is restated
-    // every second while it is open.
-    let words = RowCore.session(snapshot)
-    let identity = [
-        AgentIcon.name(for: snapshot.source),
-        // Where the session is read rather than where it runs: a background session on
-        // screen in a terminal says `CLI`, because that terminal is what a click reaches.
-        snapshot.hostKind?.displayName,
-        // Whose thread this is belongs with what it is rather than on a line of its own. A
-        // person reading the top of the card is asking one question, and "Codex · Desktop ·
-        // subagent Darwin · working" answers all of it at once.
-        words?.thread,
-        // The wording is never overridden — only the colour and the motion are.
-        SessionLamp.builtInAppearance(for: snapshot).name,
-    ]
-    .compactMap { $0 }
-    .joined(separator: " · ")
-
-    // Its own line: a model name is long, and it belongs to neither the identity above it nor
-    // the place below. No label — a model name reads as nothing else in this card.
-    let model = [snapshot.modelName, snapshot.reasoningEffort]
-        .compactMap { $0 }
-        .joined(separator: " · ")
-
-    let place = [snapshot.projectName, snapshot.gitBranch]
-        .compactMap { $0 }
-        .joined(separator: " · ")
-
-    let work = words?.activities ?? ""
-    // Below what the turn is waiting on, because it is the opposite fact: that list is work
-    // the turn is held up by, this is work it walked away from.
-    let leftRunning = words?.backgroundWork ?? ""
-
-    let context = snapshot.contextTelemetry.map { telemetry in
-        let tokens = "\(compactTokenCount(telemetry.totalInputTokens)) tokens in context"
-        return telemetry.usedPercentage.map { "\(Int($0.rounded()))% of context · \(tokens)" } ?? tokens
-    }
-
-    // The setting says "stop showing the topic", and a card that showed it anyway would
-    // keep exactly the promise the rows had just stopped keeping. Nor then does it say why
-    // there is none — but `Name only` does, since its row draws nothing and this is the one
-    // place left to find out.
-    let name = layout.shows(.name) ? snapshot.title?.nonEmpty ?? words?.noName ?? noNameYet : nil
-
-    let focus = focusHint(reach, runsWithoutAWindow: snapshot.hostKind == .background)
-    // Below the context, which is also about what the session holds, and above the fault,
-    // which qualifies every line before it.
-    let resourceLines: [String?] = (resources.map(resourceCardLines) ?? []).map { $0 }
-
-    let lines: [String?] = [
-        name,
-        identity,
-        model.isEmpty ? nil : model,
-        place.isEmpty ? nil : place,
-        "Last event \(compactElapsed(now.timeIntervalSince(snapshot.lastObservedAt))) ago",
-        work.isEmpty ? nil : work,
-        leftRunning.isEmpty ? nil : leftRunning,
-        context,
-    ]
-    let closing: [String?] = [
-        // After everything the session itself has to say, because it qualifies all of it: how
-        // much of the lines above is still being watched. The focus hint stays below it, being
-        // the one line that is about the click rather than about the session — and, most
-        // rows, not there at all.
-        snapshot.monitoringFault.map(monitoringFaultText(for:)),
-        focus,
-        // The row's own rule, from the core; a session it cannot read has a working `×`, as
-        // its row does.
-        dismissHint((RowCore.dismissals(of: [snapshot], now: now)?.first ?? nil) ?? .now, now: now),
-    ]
-    return (lines + resourceLines + closing)
-        .compactMap { $0 }
-        .joined(separator: "\n")
+    // The core writes every line (`hover_card_text`): the name, what the session is, its model
+    // and place, its age and work, memory, the fault, where a click leads and the `×`. Only the
+    // command that ends an agent by hand is this system's to spell, and it goes in with the reach.
+    CardCore.hoverCard(
+        of: snapshot, template: layout.spelling, now: now, reach: reach.map(CardCore.Reach.init),
+        resources: resources)
+        // A session the core cannot read still gets a card that says which it is — by its
+        // title only where the person's template still names sessions.
+        ?? (layout.shows(.name) ? snapshot.title?.nonEmpty : nil) ?? snapshot.id
 }
 
-/// What the card says about memory and CPU, decided before the text is written.
-enum CardResources: Equatable {
-    /// Watching is on and the session's process runs, but no reading has named it yet.
-    case notRead
-    case measured(SessionResources, source: AgentSource)
-}
-
-/// The session's total, then the parts that hold the most of it: «plata-mcp 238 MB · agent
-/// 237 MB · commands 6 MB». The memory in RAM is Activity Monitor's resident column, beside
-/// the footprint the row shows (ADR-0024).
-///
-/// A Codex thread in ChatGPT.app owns only its commands — the agent is the app's shared
-/// process — and its line says so rather than reading like a light session.
-///
-/// Each line fits the card at its widest values: the card is 340 points, and a qualifier
-/// added to the end of the total wrapped it, so qualifiers stand on a line of their own.
-func resourceCardLines(_ resources: CardResources) -> [String] {
-    guard case let .measured(session, source) = resources else {
-        return ["Memory and CPU: not read yet"]
-    }
-    let processor = session.cpuLoad.map { "CPU \(ResourceFormat.percent($0))" }
-    guard session.hasAgentProcess else {
-        let figures = ["memory \(ResourceFormat.memory(session.total.footprint))", processor]
-            .compactMap { $0 }.joined(separator: " · ")
-        return ["Commands only: \(figures)", "The agent itself runs inside the app"]
-    }
-    let memory =
-        "Memory \(ResourceFormat.memory(session.total.footprint))"
-        + " (\(ResourceFormat.memory(session.total.resident)) in RAM)"
-    let total = [memory, processor].compactMap { $0 }.joined(separator: " · ")
-    let heaviest = session.heaviestParts(3)
-    // One part is the total again.
-    let parts =
-        heaviest.count > 1
-        ? heaviest.map { "\(ResourceFormat.name(of: $0.part)) \(ResourceFormat.memory($0.usage.footprint))" }
-            .joined(separator: " · ")
-        : nil
-    // Claude's subagents run inside the agent's own process, so its figure holds theirs.
-    let subagents = source == .claude ? "Subagents run inside the agent and count with it" : nil
-    return [total, parts, subagents].compactMap { $0 }
-}
-
-/// Why the `×` on this row is greyed, and when it stops being.
-///
-/// Said only in that one case. A button that works needs no sentence, and a row that offers
-/// none is a session still at work — there is nothing there a person is being refused. This
-/// is the whole of "disable and explain": the control stays put, and the card carries the
-/// reason a row has no room for.
-func dismissHint(_ dismissal: RowDismissal, now: Date) -> String? {
-    guard case let .notYet(at) = dismissal else {
-        return nil
-    }
-    return
-        "× in \(compactElapsed(at.timeIntervalSince(now))) — the row is kept until then in case the session speaks again"
-}
-
-/// Said only when a click on the row will not do the ordinary thing.
-///
-/// The sibling of `dismissHint`, and for the same reason it gives: a control that works needs
-/// no sentence. A click raises the session's application, which is what one click teaches
-/// anyway.
-///
-/// What is said are the cases where a click does something else: there is nothing to raise,
-/// there is no window at all and the click opens a terminal tab instead, or the terminal was
-/// closed and the click asks whether to end the agent it left behind.
-func focusHint(_ reach: SessionReach?, runsWithoutAWindow: Bool) -> String? {
-    if case let .closedTerminal(ending) = reach {
-        return closedTerminalHint(ending)
-    }
-    if case let .headlessRun(ending) = reach {
-        return headlessRunHint(ending)
-    }
-    // Nobody asked where the session is, or an application holds it — and an application that
-    // can be brought forward is the ordinary case, which says nothing.
-    guard reach == .nowhere else {
-        return nil
-    }
-    // Two different absences, and the difference is what a person does next. A host that is
-    // gone may come back; a background session never had a window at all, so a click opens
-    // one — a terminal tab with `claude attach` typed into it — and the line names the
-    // command so that a person can do the same by hand anywhere else.
-    return runsWithoutAWindow
-        ? "Click opens it in a new Ghostty tab with `claude attach` — a background session has no window of its own"
-        : "No window to bring forward"
-}
-
-/// What a click on a row whose terminal was closed offers, said before it is made — the one
-/// click in the widget that can end something, and it asks first.
-///
-/// The command is on the card because the card cannot be selected: it takes no mouse events,
-/// so a command a person wants to run somewhere else has to be readable, not copyable.
-func closedTerminalHint(_ ending: AgentEnding?) -> String {
-    switch ending {
-    case nil:
-        return "Nothing here can end it: none of the agent's descriptors names its terminal"
-    case let .discardOutput(devicePath):
-        return """
-            A click asks to end it: the agent is waiting for its closed terminal to take its last output, \
-            and discarding that output lets it exit.
-            By hand:
-            \(ClosedTerminal.releaseCommand(devicePath: devicePath))
-            """
-    case let .hangUp(processIDs):
-        return """
-            A click asks to end it and its shell: Ghostty closed the tab but kept the terminal, and both run on there.
-            By hand:
-            \(ClosedTerminal.hangUpCommand(processIDs: processIDs))
-            """
-    case .terminate:
-        return headlessRunHint(ending)
+extension CardCore.Reach {
+    init(_ reach: SessionReach) {
+        switch reach {
+        case .anApplication: self = .anApplication
+        case .nowhere: self = .nowhere
+        case let .closedTerminal(ending): self = .closedTerminal(ending.map(CardCore.Ending.init))
+        case let .headlessRun(ending): self = .headlessRun(ending.map(CardCore.Ending.init))
+        }
     }
 }
 
-/// What a click on a headless run offers, said before it is made: there is no window, and the
-/// click asks whether to end the run.
-func headlessRunHint(_ ending: AgentEnding?) -> String {
-    guard case let .terminate(processID)? = ending else {
-        return "Nothing here can end it: the run's process is not known, or has gone"
+extension CardCore.Ending {
+    /// The ending with the command that does the same from a terminal: the card cannot be
+    /// selected, so a command a person wants to run somewhere else has to be readable.
+    init(_ ending: AgentEnding) {
+        switch ending {
+        case let .discardOutput(devicePath):
+            self.init(
+                way: .discardOutput(devicePath: devicePath),
+                byHand: ClosedTerminal.releaseCommand(devicePath: devicePath))
+        case let .hangUp(processIDs):
+            self.init(
+                way: .hangUp(processIDs: processIDs), byHand: ClosedTerminal.hangUpCommand(processIDs: processIDs))
+        case let .terminate(processID):
+            self.init(
+                way: .terminate(processID: processID), byHand: HeadlessRun.terminateCommand(processID: processID))
+        }
     }
-    return """
-        A click asks to end it: a headless run has no window to bring forward.
-        By hand:
-        \(HeadlessRun.terminateCommand(processID: processID))
-        """
 }
 
 /// Whose thread a row is, when it is not a person's.
@@ -487,9 +306,18 @@ func widgetUsageText(
     locale: Locale = .current,
     compactAt: Date? = nil
 ) -> String {
-    // The account, not the product: these are the limits of a Claude subscription, not of
-    // Claude Code. `AgentIcon.name` answers the other question and deliberately differs.
-    let source = limits.source == .claude ? "Claude" : "Codex"
+    widgetUsageTexts(for: [limits], timeZone: timeZone, locale: locale, compactAt: compactAt)[0]
+}
+
+/// `widgetUsageText` of each account, in the order given, in one question to the core
+/// (`usage_text`). The core decides every word and which clock each reset gets; the clocks
+/// are written here, in the person's language and time zone.
+func widgetUsageTexts(
+    for limits: [AgentUsageLimits],
+    timeZone: TimeZone = .current,
+    locale: Locale = .current,
+    compactAt: Date? = nil
+) -> [String] {
     func formatter(_ template: String) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = locale
@@ -497,34 +325,25 @@ func widgetUsageText(
         formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter
     }
-    func window(_ name: String, _ window: UsageWindow?, hours: Double) -> String? {
-        guard let window else {
-            return nil
+    let timeOfDay = formatter("jmm")
+    let weekday = formatter("EEE")
+    let answer = CardCore.usageLines(limits, compactAt: compactAt)
+    let lines = answer?.count == limits.count ? answer : nil
+    return limits.indices.map { index in
+        guard let pieces = lines?[index] else {
+            // The account alone, as the line says when it has no figures: limits the core cannot
+            // read are not limits anyone can act on.
+            return limits[index].source == .claude ? "Claude" : "Codex"
         }
-        let used = "\(name) \(Int(window.usedPercentage.rounded()))%"
-        if let compactAt {
-            if let reset = window.resetsAt, reset > limits.observedAt {
-                return reset <= compactAt ? "\(name) expired" : used
+        return pieces.map { piece in
+            switch piece {
+            case let .text(text): text
+            case let .clock(at, .timeOfDay): timeOfDay.string(from: at)
+            case let .clock(at, .weekday): weekday.string(from: at)
             }
-            return compactAt.timeIntervalSince(limits.observedAt) >= hours * 3_600 ? "\(name) stale" : used
         }
-        guard let resetsAt = window.resetsAt, resetsAt > limits.observedAt else {
-            return used
-        }
-        let isWithinADay = resetsAt.timeIntervalSince(limits.observedAt) < 24 * 60 * 60
-        return "\(used) till \(formatter(isWithinADay ? "jmm" : "EEE").string(from: resetsAt))"
+        .joined()
     }
-    let windows = [window("5h", limits.fiveHour, hours: 5), window("7d", limits.sevenDay, hours: 7 * 24)]
-        .compactMap { $0 }
-    if compactAt != nil {
-        return windows.isEmpty ? source : "\(source) \(windows.joined(separator: " · "))"
-    }
-    return ([source] + windows + ["as of \(formatter("jmm").string(from: limits.observedAt))"])
-        .joined(separator: "  ·  ")
-}
-
-private func compactTokenCount(_ value: Int) -> String {
-    value >= 1_000 ? "\(value / 1_000)k" : "\(value)"
 }
 
 extension String {

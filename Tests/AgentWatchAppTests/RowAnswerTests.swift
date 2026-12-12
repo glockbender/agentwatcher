@@ -156,7 +156,7 @@ final class RowAnswerTests: XCTestCase {
 
     /// Switching the watching of memory on is a new question: the column appears at once.
     func testSwitchingWatchingOnAsksAgain() throws {
-        var measured = try XCTUnwrap(try Self.sessions.first { WidgetResources.canMeasure($0) })
+        var measured = try XCTUnwrap(try Self.sessions.first { coreCanMeasure($0) })
         measured.lastObservedAt = now
         var answers = RowAnswers()
         let layout = RowLayout(parts: [.name, .resources, .gap], flexible: nil)

@@ -361,7 +361,7 @@ impl Report {
 /// `SessionResources`, its parts a list.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SessionCost {
+pub(crate) struct SessionCost {
     #[serde(rename = "sessionID")]
     session_id: String,
     parts: Vec<SessionShare>,
@@ -370,7 +370,7 @@ struct SessionCost {
 }
 
 impl SessionCost {
-    fn of(resources: &SessionResources) -> Self {
+    pub(crate) fn of(resources: &SessionResources) -> Self {
         Self {
             session_id: resources.session_id.clone(),
             parts: resources
@@ -386,7 +386,7 @@ impl SessionCost {
         }
     }
 
-    fn resources(self) -> SessionResources {
+    pub(crate) fn resources(self) -> SessionResources {
         SessionResources {
             session_id: self.session_id,
             parts: self
