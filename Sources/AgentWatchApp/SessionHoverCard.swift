@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AppKit
 
 /// What to do with the hover card, given what just happened to the pointer or to the list.
@@ -265,6 +266,11 @@ final class SessionHoverCard {
     /// is unreadable exactly when the widget is parked in a corner, which is where a widget
     /// is usually parked, and that is worth checking without a second display to hand.
     static func origin(below rowFrameOnScreen: NSRect, size: NSSize, visibleFrame: NSRect?) -> NSPoint {
+        if !WindowRules.usesSwiftRules,
+            let origin = WindowCore.cardOrigin(below: rowFrameOnScreen, size: size, visibleFrame: visibleFrame)
+        {
+            return origin
+        }
         var origin = NSPoint(x: rowFrameOnScreen.minX, y: rowFrameOnScreen.minY - size.height - rowGap)
         guard let visible = visibleFrame else {
             return origin

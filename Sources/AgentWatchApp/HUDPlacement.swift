@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 enum HUDPlacement {
@@ -9,6 +10,13 @@ enum HUDPlacement {
         primaryVisibleFrame: NSRect,
         margin: CGFloat
     ) -> NSPoint {
+        if !WindowRules.usesSwiftRules,
+            let origin = WindowCore.origin(
+                savedOrigin: savedOrigin, size: size, visibleFrames: visibleFrames,
+                primaryVisibleFrame: primaryVisibleFrame, margin: margin)
+        {
+            return origin
+        }
         guard
             let savedOrigin,
             let savedScreen = visibleFrames.first(where: { $0.contains(savedOrigin) })
@@ -28,7 +36,10 @@ enum HUDPlacement {
     /// A widget larger than the screen it is centred on would hang off both edges at once.
     /// It is pinned to the near edge instead, so at least its leading corner is reachable.
     static func centeredOrigin(for size: NSSize, in visibleFrame: NSRect) -> NSPoint {
-        NSPoint(
+        if !WindowRules.usesSwiftRules, let origin = WindowCore.centeredOrigin(for: size, in: visibleFrame) {
+            return origin
+        }
+        return NSPoint(
             x: max(visibleFrame.minX, visibleFrame.midX - size.width / 2),
             y: max(visibleFrame.minY, visibleFrame.midY - size.height / 2)
         )
