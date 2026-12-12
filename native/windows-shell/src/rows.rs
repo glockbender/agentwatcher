@@ -4,6 +4,7 @@
 //! for the window, so it can be checked without one.
 
 use agent_watch_core::menu::{MenuSessionLine, menu_session_lines, summary_line};
+use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{ActivityKind, SessionAttentionCounts, SessionPhase};
 use agent_watch_core::theme::{LampMotion, Look, ThemeRole, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
@@ -26,6 +27,37 @@ pub struct RowView {
     pub id: String,
     pub cells: Vec<Cell>,
     pub spoken: String,
+    /// What stands at the row's far end.
+    pub dismiss: Dismiss,
+}
+
+/// The row's far end, as the core's `presence::dismissal` and the template say: Swift's
+/// `RowDismissButton`, or the column held open for it, or nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dismiss {
+    /// The session is at work or waiting for a person, and the template does not hold the column.
+    Nothing,
+    /// The same, with the column held open, so what the row ends with stands in one place.
+    HeldOpen,
+    /// A `×` greyed until it works: the session has stopped and is kept in case it speaks again.
+    NotYet,
+    /// A `×` that works.
+    Now,
+}
+
+impl Dismiss {
+    /// What the row's far end is at `now`. No timer waits for the moment a greyed `×` starts
+    /// working: the clock rebuilds every row each second while any row shows.
+    pub fn of(snapshot: &SessionSnapshot, settings: &Settings, now: Moment) -> Self {
+        match presence::dismissal(snapshot, now) {
+            RowDismissal::Now => Self::Now,
+            RowDismissal::NotYet { .. } => Self::NotYet,
+            RowDismissal::NotOffered { .. } if settings.layout.reserves_dismiss_column() => {
+                Self::HeldOpen
+            }
+            RowDismissal::NotOffered { .. } => Self::Nothing,
+        }
+    }
 }
 
 /// What one part of a row is drawn as.
@@ -159,6 +191,7 @@ pub fn rows<'a>(
             id: snapshot.id().to_owned(),
             cells: cells(snapshot, settings, look, colours, now),
             spoken: accessible_row_name(snapshot, &settings.layout),
+            dismiss: Dismiss::of(snapshot, settings, now),
         })
         .collect()
 }
@@ -410,6 +443,32 @@ mod tests {
             rows[1].spoken,
             accessible_row_name(&sessions[0], &RowLayout::standard())
         );
+    }
+
+    #[test]
+    fn a_rows_far_end_is_the_cores_dismissal() {
+        let (standard, _, _) = standard();
+        // The flag is read with a template, never alone: the standard one whole, with the column.
+        let mut values = agent_watch_core::widget_row::row_layout_settings(&RowLayout::standard());
+        values.insert(
+            "rowLayout.reservesDismissColumn".to_owned(),
+            agent_watch_core::JsonValue::Bool(true),
+        );
+        let holding = Settings::from_values_for_test(values);
+        let heard = Moment::from_unix_seconds(1_700_000_000);
+        let soon = Moment::from_unix_seconds(1_700_000_000 + 60);
+        let later = Moment::from_unix_seconds(1_700_000_000 + 31 * 60);
+        let closed = session("a", 1, SessionPhase::SessionClosed, None);
+        let done = session("b", 2, SessionPhase::Completed, None);
+        let working = session("c", 3, SessionPhase::Executing, None);
+        assert_eq!(heard, done.last_observed_at);
+        assert_eq!(Dismiss::of(&closed, &standard, soon), Dismiss::Now);
+        assert_eq!(Dismiss::of(&done, &standard, soon), Dismiss::NotYet);
+        assert_eq!(Dismiss::of(&done, &standard, later), Dismiss::Now);
+        assert_eq!(Dismiss::of(&working, &standard, soon), Dismiss::Nothing);
+        assert_eq!(Dismiss::of(&working, &holding, soon), Dismiss::HeldOpen);
+        // Silence long enough says nobody is coming, whatever the session was doing.
+        assert_eq!(Dismiss::of(&working, &standard, later), Dismiss::Now);
     }
 
     #[test]

@@ -56,6 +56,7 @@ public static class WidgetCheck {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   // The process's visible window at least `width` pixels wide: the widget, not the hidden
   // windows winit and the notification icon keep.
@@ -206,6 +207,30 @@ function Test-Style($window, $when) {
 # rightly refuses that as no JSON object; so the hook's input goes through a file and `cmd <`.
 # The scratch folder is the sender's home too (`AGENT_WATCH_HOME_DIR`): it reads no record of the
 # Claude Code this check may run under, so these rows name no agent process a click could raise.
+# The rows' `×` buttons, top to bottom, each with where it is drawn and whether it works.
+function Get-DismissButtons($id) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $mine = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
+    $buttons = @()
+    foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+        $found = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Button)))
+        foreach ($button in $found) {
+            if ($button.Current.Name -eq 'Dismiss') {
+                $box = $button.Current.BoundingRectangle
+                $buttons += [pscustomobject]@{
+                    X = [int]($box.X + $box.Width / 2); Y = [int]($box.Y + $box.Height / 2)
+                    Enabled = $button.Current.IsEnabled; Element = $button
+                }
+            }
+        }
+    }
+    , @($buttons | Sort-Object Y)
+}
+
 function Send-Hook($event, $json, $source = 'claude') {
     $file = Join-Path $support "hook.json"
     [IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding $false))
@@ -292,6 +317,10 @@ try {
     }
     [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 500
+    # Where the pointer ended, beside where the script put it: a difference is a hand on the mouse.
+    $pointer = New-Object WidgetCheck+POINT
+    [WidgetCheck]::GetCursorPos([ref]$pointer) | Out-Null
+    "the drag's pointer ended at $($pointer.X - $x), $($pointer.Y - $y) from the press; the script put it at -80, 40"
     [WidgetCheck]::GetWindowRect($widget, [ref]$after) | Out-Null
     Test-That "a drag of -80, +40 moved the widget by $($after.L - $r.L), $($after.T - $r.T)" (
         ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
@@ -353,6 +382,18 @@ try {
         Test-That 'a click on the row brings the agent''s console forward, restored' (
             ([WidgetCheck]::GetForegroundWindow() -eq $consoleWindow) -and -not [WidgetCheck]::IsIconic($consoleWindow))
         Test-Style $widget 'after a click raised another window'
+        # The far end of a row at work holds no `×`: a click there is a click on the row.
+        [WidgetCheck]::ShowWindow($consoleWindow, 6) | Out-Null
+        Start-Sleep -Milliseconds 500
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        [WidgetCheck]::SetCursorPos($r.R - [int](20 * $scale), $y) | Out-Null
+        # The move reaches the window before the press, which Slint places where the last move was.
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+        Test-That 'a click at the far end of a working row, where no × is, still raises its console' (
+            ([WidgetCheck]::GetForegroundWindow() -eq $consoleWindow) -and -not [WidgetCheck]::IsIconic($consoleWindow))
     }
     if ($consoleAgent) { Stop-Process -Id $consoleAgent.ProcessId -ErrorAction SilentlyContinue }
     if (-not $console.HasExited) { $console.Kill() }
@@ -436,6 +477,70 @@ try {
     [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
     Start-Sleep -Milliseconds 600
     Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))
+    Start-Sleep -Milliseconds 1000
+
+    # The rows' far ends, as the core's dismissal says: the third row has stopped at a limit and
+    # shows its `×` greyed; the console agent's and the dead agent's rows are closed and show one
+    # that works; the two at work show none. Where each `×` is comes from the screen reader's
+    # tree, so the clicks below land where the button is drawn.
+    $buttons = Get-DismissButtons $process.Id
+    "dismiss buttons: $(($buttons | ForEach-Object { "$($_.X),$($_.Y) $($_.Enabled)" }) -join ' | ')"
+    Test-That 'a greyed × on the stopped row and a working one on each closed row' (
+        $buttons.Count -eq 3 -and -not $buttons[0].Enabled -and $buttons[1].Enabled -and $buttons[2].Enabled)
+    if ($buttons.Count -eq 3) {
+        # Resting on a `×` opens no card: the button is not the row.
+        [WidgetCheck]::SetCursorPos($buttons[2].X, $buttons[2].Y) | Out-Null
+        Start-Sleep -Milliseconds 1500
+        Test-That 'resting on a × opens no card' ([WidgetCheck]::CardOf($process.Id) -eq [IntPtr]::Zero)
+        $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
+        [WidgetCheck]::SetCursorPos($buttons[0].X, $buttons[0].Y) | Out-Null
+        # The move reaches the window before the press, which Slint places where the last move was.
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+        Test-That 'a click on the greyed × keeps the row and raises nothing' (
+            (Get-RowNames $process.Id).Count -eq 5 -and [WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+        $widget = [WidgetCheck]::Widest($process.Id, 300)
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $highBefore = $r.B - $r.T
+        $before = Get-RowNames $process.Id
+        [WidgetCheck]::SetCursorPos($buttons[2].X, $buttons[2].Y) | Out-Null
+        # The move reaches the window before the press, which Slint places where the last move was.
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+        $left = Get-RowNames $process.Id
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        "rows after the click: $($left -join ' | ')"
+        Test-That 'a click on the working × of the last row takes that row only' (
+            $left.Count -eq 4 -and (@($left) -join '|') -eq (@($before[0..3]) -join '|'))
+        Test-That "the widget is a row shorter: $highBefore, then $($r.B - $r.T) pixels" (
+            $highBefore - ($r.B - $r.T) -eq [int](26 * $scale))
+        # A screen reader presses the console row's `×`, now the last working one, without the mouse.
+        # Assigned first: the function hands its list back as one object, which a pipe would not open.
+        $all = Get-DismissButtons $process.Id
+        $last = @($all | Where-Object Enabled)
+        $pressed = $false
+        if ($last.Count -gt 0) {
+            $invoke = $null
+            if ($last[-1].Element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+                $invoke.Invoke(); $pressed = $true
+            }
+        }
+        Start-Sleep -Milliseconds 700
+        Test-That 'a screen reader presses a working × and its row goes' ($pressed -and (Get-RowNames $process.Id).Count -eq 3)
+        # Its session's end arriving now is not a closed row again; its next prompt is a row.
+        Send-Hook 'SessionEnd' "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
+        Start-Sleep -Milliseconds 700
+        Test-That 'a late SessionEnd brings no dismissed row back' ((Get-RowNames $process.Id).Count -eq 3)
+        Send-Hook 'UserPromptSubmit' "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Back`"}"
+        Start-Sleep -Milliseconds 700
+        Test-That 'a dismissed session that speaks again has a row again' ((Get-RowNames $process.Id).Count -eq 4)
+        Send-Hook 'SessionEnd' "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
+    }
+    [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
 
     # Every other session ends; closed rows go after the default retention of 120 seconds, and
     # with them the widget. One new session brings it back, still without the focus.

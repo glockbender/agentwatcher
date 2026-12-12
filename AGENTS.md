@@ -137,7 +137,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
   widget fed by the hook channel, whose rows close when their agent's process ends, whose working
   sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
-  card, whose place is kept between starts (ADR-0048) and whose click raises the agent's console window (`docs/widget-windows.md`); `src/system.rs` is the only place
+  card, whose rows end in the core's `×`, whose place is kept between starts (ADR-0048) and whose click raises the agent's console window (`docs/widget-windows.md`); `src/system.rs` is the only place
   of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
   `check.ps1`, a real click included, which also takes the widget's picture. It starts copies of
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal.

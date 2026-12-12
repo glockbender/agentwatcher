@@ -37,6 +37,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::event::normalize_request;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
+use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours};
@@ -111,6 +112,36 @@ fn click_row(index: i32) {
     if let Some(session) = session {
         click_session(|clicker| clicker.click(&session));
     }
+}
+
+/// A click on the working `×` of the row at `index`, as the row stood when it was drawn: the core
+/// forgets the session and remembers it was dismissed, so its `SessionEnd` arriving afterwards is
+/// withheld rather than brought back as a closed row (`dismiss_session`); a session that speaks
+/// again gets a row again. The markup offers the click only where the core said `Now`; asked
+/// again here, so a row that has spoken since is not taken. The transcript watcher and the card
+/// follow the rows on the refresh below.
+fn dismiss_row(index: i32) {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        let Some(id) = usize::try_from(index)
+            .ok()
+            .and_then(|index| app.ids.get(index))
+            .cloned()
+        else {
+            return;
+        };
+        let dismissible = app
+            .engine
+            .snapshot(&id)
+            .is_some_and(|snapshot| presence::dismissal(snapshot, now()) == RowDismissal::Now);
+        if dismissible && app.engine.dismiss_session(&id).is_some() {
+            app.exits.unwatch(&id);
+        }
+    });
+    refresh();
 }
 
 /// A click on the menu's line at `index`, answered from the session as it is now: the core's
@@ -338,6 +369,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         }
     });
     widget.on_row_clicked(click_row);
+    widget.on_row_dismissed(dismiss_row);
     widget.on_hover_changed(hover_changed);
     widget.on_lamp_trip(rows::lamp_trip);
     Ok(widget)
@@ -423,8 +455,7 @@ fn refresh() {
         };
         let now = now();
         // A closed session's row goes after the retention the settings name, as on macOS; kept
-        // by hand, it stays: the widget has no dismiss button yet, though the card's line about
-        // one is the core's and already names it.
+        // by hand, it stays until its `×` is clicked (`dismiss_row`).
         if let ClosedSessionRetention::After(seconds) = app.settings.retention {
             for gone in app
                 .engine
@@ -692,6 +723,12 @@ fn row_model(
                     .collect::<Vec<UiCell>>(),
             )),
             spoken: view.spoken.as_str().into(),
+            dismiss: match view.dismiss {
+                rows::Dismiss::Nothing => 0,
+                rows::Dismiss::HeldOpen => 1,
+                rows::Dismiss::NotYet => 2,
+                rows::Dismiss::Now => 3,
+            },
         })
         .collect();
     ModelRc::new(VecModel::from(model))
