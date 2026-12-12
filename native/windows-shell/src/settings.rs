@@ -9,16 +9,17 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
+use agent_watch_core::geometry::Size;
 use agent_watch_core::session::SessionAttention;
 use agent_watch_core::settings_file::read_settings;
 use agent_watch_core::theme::{Look, Theme};
 use agent_watch_core::theme_store::{self, ThemeShelf};
-use agent_watch_core::widget_frame::saved_origin;
+use agent_watch_core::widget_frame::{key as frame_key, saved_origin, size, size_follows_sessions};
 use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
-    ClosedSessionRetention, closed_session_retention, menu_bar_icon_attentions,
-    menu_session_attentions, session_block_order, session_order, shows_widget,
-    transcript_poll_interval,
+    ClosedSessionRetention, closed_session_retention, locks_position, locks_size,
+    menu_bar_icon_attentions, menu_session_attentions, session_block_order, session_order,
+    shows_widget, transcript_poll_interval,
 };
 use agent_watch_core::{JsonValue, SessionBlock, SessionOrder};
 
@@ -35,6 +36,10 @@ pub struct Settings {
     pub icon_attentions: Vec<SessionAttention>,
     pub menu_attentions: Vec<SessionAttention>,
     pub theme: Theme,
+    /// `lockWidgetSize`: no edge lights up or resizes.
+    pub locks_size: bool,
+    /// `lockWidgetPosition`: a drag does not move the widget.
+    pub locks_position: bool,
     values: BTreeMap<String, JsonValue>,
 }
 
@@ -89,6 +94,8 @@ impl Settings {
             icon_attentions: menu_bar_icon_attentions(&values),
             menu_attentions: menu_session_attentions(&values),
             theme: shelf.theme(&values),
+            locks_size: locks_size(&values),
+            locks_position: locks_position(&values),
             values,
         }
     }
@@ -97,6 +104,22 @@ impl Settings {
     /// pixels (`place`).
     pub fn saved_place(&self) -> Option<(f64, f64)> {
         saved_origin(&self.values).map(|at| (at.x, at.y))
+    }
+
+    /// The widget's size in logical pixels, and whether its height follows the sessions
+    /// (`size_follows_sessions`). A size in the file is the one a hand chose, no smaller than
+    /// `minimum`; without one the widget is `standard_width` wide. Logical pixels, unlike the
+    /// place: a size means the same on a screen of any scale.
+    pub fn widget_size(&self, standard_width: f64, minimum: Size) -> (Size, bool) {
+        let stored = [frame_key::WIDTH, frame_key::HEIGHT]
+            .iter()
+            .all(|key| matches!(self.values.get(*key), Some(JsonValue::Number(_))));
+        let chosen = if stored {
+            size(&self.values, minimum)
+        } else {
+            Size::new(standard_width, minimum.height)
+        };
+        (chosen, size_follows_sessions(&self.values))
     }
 
     /// The theme's look for the mode the file names; in `auto`, the taskbar's.
@@ -170,6 +193,36 @@ mod tests {
             settings.icon_attentions,
             vec![SessionAttention::NeedsPerson, SessionAttention::Working]
         );
+    }
+
+    #[test]
+    fn a_size_in_the_file_is_kept_and_without_one_the_widget_is_standard() {
+        let minimum = Size::new(200.0, 46.0);
+        let fresh = Settings::standard();
+        assert_eq!(
+            fresh.widget_size(380.0, minimum),
+            (Size::new(380.0, 46.0), true)
+        );
+        assert!(!fresh.locks_size && !fresh.locks_position);
+        let values: BTreeMap<String, JsonValue> = values_of(&[
+            ("widgetWidth", JsonValue::Number(520.0)),
+            ("widgetHeight", JsonValue::Number(30.0)),
+            ("lockWidgetSize", JsonValue::Bool(true)),
+        ]);
+        let chosen = Settings::from_values_for_test(values);
+        // No key for following, and a size: the file of a version where a size meant for good.
+        assert_eq!(
+            chosen.widget_size(380.0, minimum),
+            (Size::new(520.0, 46.0), false)
+        );
+        assert!(chosen.locks_size && !chosen.locks_position);
+    }
+
+    fn values_of(pairs: &[(&str, JsonValue)]) -> BTreeMap<String, JsonValue> {
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), value.clone()))
+            .collect()
     }
 
     #[test]

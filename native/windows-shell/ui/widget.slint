@@ -32,6 +32,14 @@ export struct Row {
     dismiss: int,
 }
 
+// A window onto the widget's outline that lights up, in the window's own pixels.
+export struct Band {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
 export component Widget inherits Window {
     in property <[Row]> rows;
     // What the widget says when it is shown with no rows.
@@ -70,13 +78,38 @@ export component Widget inherits Window {
     // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
     // asks the core whether a card opens (`HoverCardState`).
     callback hover-changed(int);
+    // The size: always `fixed-width`, and `fixed-height` once a hand has chosen it — while
+    // `follows` holds, the height follows the rows.
+    in property <length> fixed-width: 380px;
+    in property <length> fixed-height: 46px;
+    in property <bool> follows: true;
+    // `lockWidgetSize` and `lockWidgetPosition` from the settings file.
+    in property <bool> locks-size: false;
+    in property <bool> locks-position: false;
+    // The system's accent, which the lit edge is drawn in.
+    in property <color> accent: #0078D4E6;
+    // The edge strip a point of the window is in, the core's (`src/edges.rs`): 0 none, 1 left,
+    // 2 right, 3 top, 4 bottom, 5 top left, 6 top right, 7 bottom left, 8 bottom right.
+    pure callback edge-at(length, length, length, length) -> int;
+    // The windows onto the outline that light up for an edge, the core's too.
+    pure callback bands-of(int, length, length) -> [Band];
+    // A press on an edge strip, at this point of the window, began a resize; each move and the
+    // release follow. Rust sizes and moves the window from where the pointer is on the screen, as
+    // it does for a drag.
+    callback resize-started(int, length, length);
+    callback resized();
+    callback resize-ended();
+    // The strip under the pointer, or the one a resize holds.
+    property <int> edge: 0;
+    property <bool> resizing: false;
+    property <bool> pressed-on-edge: false;
 
     title: "Agent Watch widget";
     no-frame: true;
     always-on-top: true;
     background: transparent;
-    width: 380px;
-    height: 20px + 26px * max(rows.length, 1);
+    width: fixed-width;
+    height: follows ? 20px + 26px * max(rows.length, 1) : fixed-height;
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
@@ -244,41 +277,86 @@ export component Widget inherits Window {
         }
     }
 
+    // The lit edge: a stroke of 3 along the widget's rounded outline, seen through the windows
+    // the core cuts for the edge, as Swift's `WidgetEdgeHighlightView` draws it.
+    if edge > 0: Rectangle {
+        for band in root.bands-of(edge, root.width, root.height): Rectangle {
+            x: band.x;
+            y: band.y;
+            width: band.width;
+            height: band.height;
+            clip: true;
+            Rectangle {
+                x: -band.x;
+                y: -band.y;
+                width: root.width;
+                height: root.height;
+                border-radius: 12px;
+                border-width: 3px;
+                border-color: accent;
+            }
+        }
+    }
+
     TouchArea {
-        mouse-cursor: move;
+        // Windows shows a window's cursor without giving it focus, so an edge says what it does
+        // with the cursor as well as with its light; macOS has only the light.
+        mouse-cursor: edge == 1 || edge == 2 ? MouseCursor.ew-resize
+            : edge == 3 || edge == 4 ? MouseCursor.ns-resize
+            : edge == 5 || edge == 8 ? MouseCursor.nwse-resize
+            : edge == 6 || edge == 7 ? MouseCursor.nesw-resize
+            : locks-position ? MouseCursor.default : MouseCursor.move;
         // The window follows the pointer while dragging, so a drag's release always lands on
-        // the widget: only a press that never dragged is a click.
+        // the widget: only a press that never dragged is a click. A press on an edge is no click.
         clicked => {
-            if (!dragging && on-dismiss(self.mouse-x, self.mouse-y)) {
-                if (rows[floor((self.mouse-y - 10px) / 26px)].dismiss == 3) {
-                    root.row-dismissed(floor((self.mouse-y - 10px) / 26px));
+            if (!pressed-on-edge && !dragging) {
+                if (on-dismiss(self.mouse-x, self.mouse-y)) {
+                    if (rows[floor((self.mouse-y - 10px) / 26px)].dismiss == 3) {
+                        root.row-dismissed(floor((self.mouse-y - 10px) / 26px));
+                    }
+                } else if (self.mouse-y >= 10px && floor((self.mouse-y - 10px) / 26px) < rows.length) {
+                    root.row-clicked(floor((self.mouse-y - 10px) / 26px));
                 }
-            } else if (!dragging && self.mouse-y >= 10px && floor((self.mouse-y - 10px) / 26px) < rows.length) {
-                root.row-clicked(floor((self.mouse-y - 10px) / 26px));
             }
         }
         moved => {
-            if (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
-                if (!dragging) {
+            if (resizing) {
+                root.resized();
+            } else if (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
+                // With the place locked a drag moves nothing, and is still no click.
+                if (!dragging && !locks-position) {
                     root.drag-started(self.pressed-x, self.pressed-y);
                 }
                 dragging = true;
                 // The row a card was placed against is moving. Said here rather than by the app,
                 // so the row under the pointer counts as newly entered once the drag ends.
                 hover = -1;
-                root.dragged();
+                if (!locks-position) {
+                    root.dragged();
+                }
             }
         }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 dragging = false;
+                edge = locks-size ? 0 : root.edge-at(self.mouse-x, self.mouse-y, root.width, root.height);
+                pressed-on-edge = edge > 0;
+                if (pressed-on-edge) {
+                    resizing = true;
+                    hover = -1;
+                    root.resize-started(edge, self.mouse-x, self.mouse-y);
+                }
             }
-            if (event.kind == PointerEventKind.up && dragging) {
+            if (event.kind == PointerEventKind.up && resizing) {
+                resizing = false;
+                root.resize-ended();
+            } else if (event.kind == PointerEventKind.up && dragging && !locks-position) {
                 root.drag-ended();
             }
-            if ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || (event.kind == PointerEventKind.up && dragging)) {
+            if (!resizing && ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || event.kind == PointerEventKind.up)) {
+                edge = locks-size || !self.has-hover ? 0 : root.edge-at(self.mouse-x, self.mouse-y, root.width, root.height);
                 hover = self.has-hover ? floor((self.mouse-y - 10px) / 26px) : -1;
-                if (hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
+                if (edge > 0 || hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
                     hover = -1;
                 }
             }
@@ -286,6 +364,9 @@ export component Widget inherits Window {
         changed has-hover => {
             if (!self.has-hover) {
                 hover = -1;
+                if (!resizing) {
+                    edge = 0;
+                }
             }
         }
     }

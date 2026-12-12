@@ -16,6 +16,7 @@ compile_error!("agent-watch-windows-shell builds on Windows only");
 mod agent_icons;
 mod card;
 mod click;
+mod edges;
 mod login;
 mod place;
 mod rows;
@@ -38,12 +39,14 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::event::normalize_request;
+use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session_reach::{self, SessionClick};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
+use agent_watch_core::widget_frame::{Edge, save_size};
 use agent_watch_core::widget_settings::ClosedSessionRetention;
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
@@ -57,7 +60,7 @@ use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
+use ui::{Band, Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -258,7 +261,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let settings =
         support_folder(DEBUG).map_or_else(Settings::standard, |folder| Settings::load(&folder));
     let settings_file = support_folder(DEBUG).map(|folder| folder.join("settings.json"));
-    let opened_at = place_widget(&widget, settings.saved_place());
+    let opened_at = size_widget(&widget, &settings, settings_file.clone());
     // Swift's first placement too: the file then says where the widget is rather than leaving it
     // to an absence only the source explains. Only the copy holding the channel gets this far.
     if settings.saved_place().is_none() {
@@ -342,6 +345,36 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     CREATING_WIDGET.with(|creating| creating.set(false));
     let widget = widget?;
     widget.set_empty_text(NO_ACTIVE_SESSIONS.into());
+    // The lit edge is drawn in the account's accent, as Swift's in `controlAccentColor`, at 0.9.
+    let accent = system::accent_colour().unwrap_or(0x0000_78D4);
+    let [_, red, green, blue] = accent.to_be_bytes();
+    widget.set_accent(slint::Color::from_argb_u8(230, red, green, blue));
+    widget.on_edge_at(|x, y, width, height| {
+        edges::number(edges::edge_at(
+            f64::from(x),
+            f64::from(y),
+            f64::from(width),
+            f64::from(height),
+        ))
+    });
+    widget.on_bands_of(|edge, width, height| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a part of the window in logical pixels"
+        )]
+        let bands: Vec<Band> = edges::edge(edge)
+            .map(|edge| edges::bands(edge, f64::from(width), f64::from(height)))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|band| Band {
+                x: band.left as f32,
+                y: band.top as f32,
+                width: band.width as f32,
+                height: band.height as f32,
+            })
+            .collect();
+        ModelRc::new(VecModel::from(bands))
+    });
     if !system::has_fluent_icons() {
         widget.set_icon_font("Segoe MDL2 Assets".into());
     }
@@ -831,9 +864,157 @@ fn follow_pointer(window: &slint::Window) {
     ));
 }
 
-/// Puts the widget where the core's `origin` says, given the place the file keeps (`place`), and
-/// answers where that is.
-fn place_widget(widget: &Widget, saved: Option<(f64, f64)>) -> (i32, i32) {
+/// Gives the widget the size and the locks the file names, wires the resize from its edges and
+/// places the widget; answers where.
+fn size_widget(
+    widget: &Widget,
+    settings: &Settings,
+    settings_file: Option<std::path::PathBuf>,
+) -> (i32, i32) {
+    // The size a hand chose, or the standard width with the height following the rows.
+    let (size, follows) = settings.widget_size(edges::STANDARD_WIDTH, edges::MINIMUM);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a size on screen in logical pixels"
+    )]
+    {
+        widget.set_fixed_width(size.width as f32);
+        widget.set_fixed_height(size.height as f32);
+    }
+    widget.set_follows(follows);
+    widget.set_locks_size(settings.locks_size);
+    widget.set_locks_position(settings.locks_position);
+    widget.on_resize_started({
+        let resized = widget.as_weak();
+        move |edge, x, y| {
+            if let Some(widget) = resized.upgrade() {
+                resize_started(&widget, edge, (x, y));
+            }
+        }
+    });
+    widget.on_resized({
+        let resized = widget.as_weak();
+        move || {
+            if let Some(widget) = resized.upgrade() {
+                resize_step(&widget);
+            }
+        }
+    });
+    widget.on_resize_ended({
+        let resized = widget.as_weak();
+        let file = settings_file;
+        move || {
+            if let Some(widget) = resized.upgrade() {
+                resize_ended(&widget, file.as_deref());
+            }
+        }
+    });
+    place_widget(widget, settings.saved_place(), size, follows)
+}
+
+/// Where the window and the pointer were on the screen when a resize began, and on which edge.
+type ResizeStart = (Edge, card::ScreenRect, (i32, i32));
+
+thread_local! {
+    /// The resize under way.
+    static RESIZE: Cell<Option<ResizeStart>> = const { Cell::new(None) };
+}
+
+/// A press on an edge strip at `pressed`, in logical pixels of the window: where the window and
+/// the pointer were, and the height stops following the rows for the drag, as Swift's
+/// `isUserResizing` stops it. The pointer is worked out from the window, as a drag's is: by the
+/// time the press is handled the pointer may have moved on, and a resize read from the cursor then
+/// fell three pixels short of a drag of thirty (Measured on Windows 10.0.22621).
+fn resize_started(widget: &Widget, edge: i32, pressed: (f32, f32)) {
+    let Some(edge) = edges::edge(edge) else {
+        return;
+    };
+    let window = widget.window();
+    let (at, size) = (window.position(), window.size());
+    let scale = window.scale_factor();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a point on screen in whole pixels"
+    )]
+    let pointer = (
+        at.x + (pressed.0 * scale).round() as i32,
+        at.y + (pressed.1 * scale).round() as i32,
+    );
+    let frame = card::ScreenRect {
+        left: f64::from(at.x),
+        top: f64::from(at.y),
+        width: f64::from(size.width),
+        height: f64::from(size.height),
+    };
+    RESIZE.with(|resize| resize.set(Some((edge, frame, pointer))));
+    let logical = size.to_logical(scale);
+    widget.set_fixed_width(logical.width);
+    widget.set_fixed_height(logical.height);
+    widget.set_follows(false);
+}
+
+/// Sizes and places the window where the resize has taken it — the core's `resized_frame`, from
+/// where it began and where the pointer is now, as a drag is worked out — and answers that frame
+/// in physical pixels.
+fn resize_step(widget: &Widget) -> Option<card::ScreenRect> {
+    let (edge, initial, (from_x, from_y)) = RESIZE.with(Cell::get)?;
+    let (x, y) = system::cursor()?;
+    let window = widget.window();
+    let scale = f64::from(window.scale_factor());
+    let minimum = Size::new(edges::MINIMUM.width * scale, edges::MINIMUM.height * scale);
+    let frame = edges::resized(
+        initial,
+        edge,
+        (f64::from(x - from_x), f64::from(y - from_y)),
+        minimum,
+    );
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a frame on screen in whole pixels, and a size in logical pixels"
+    )]
+    {
+        window.set_position(slint::PhysicalPosition::new(
+            frame.left.round() as i32,
+            frame.top.round() as i32,
+        ));
+        widget.set_fixed_width((frame.width / scale) as f32);
+        widget.set_fixed_height((frame.height / scale) as f32);
+    }
+    Some(frame)
+}
+
+/// The resize let go: the widget takes its last step, and the file keeps its size, in logical
+/// pixels, and its place, which a drag on the left or the top edge moves. The core's `save_size`
+/// ends the following, so a new session does not resize what a hand has just sized.
+fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
+    let frame = resize_step(widget);
+    RESIZE.with(|resize| resize.set(None));
+    let (Some(frame), Some(file)) = (frame, file) else {
+        return;
+    };
+    let scale = f64::from(widget.window().scale_factor());
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a place on screen in whole pixels"
+    )]
+    let top_left = (frame.left.round() as i32, frame.top.round() as i32);
+    let mut writes = save_size(
+        Size::new(frame.width / scale, frame.height / scale),
+        edges::MINIMUM,
+    )
+    .to_vec();
+    writes.extend(place::moved_to(top_left));
+    let _ = agent_watch_windows::settings_file::save(file, &writes);
+}
+
+/// Puts the widget where the core's `origin` says, given the place the file keeps (`place`) and
+/// the widget's size, and answers where that is.
+fn place_widget(
+    widget: &Widget,
+    saved: Option<(f64, f64)>,
+    size: Size,
+    follows: bool,
+) -> (i32, i32) {
     let scale = f64::from(system::system_scale().max(1.0));
     let area = |((left, top, right, bottom), _): ((i32, i32, i32, i32), bool)| card::ScreenRect {
         left: f64::from(left),
@@ -857,8 +1038,14 @@ fn place_widget(widget: &Widget, saved: Option<(f64, f64)>) -> (i32, i32) {
             area,
         );
     // Not the window's size: before its first show it has none, 0 by 0 (Measured on Windows
-    // 10.0.22621). The markup's width, and the height of one row, the least the widget is.
-    let size = (380.0 * scale, 46.0 * scale);
+    // 10.0.22621). The widget's width, and the height a hand chose or, while the height follows
+    // the rows, the least it is.
+    let height = if follows {
+        edges::MINIMUM.height
+    } else {
+        size.height
+    };
+    let size = (size.width * scale, height * scale);
     let (left, top) = place::opening_top_left(saved, size, &areas, primary, place::MARGIN * scale);
     #[expect(
         clippy::cast_possible_truncation,

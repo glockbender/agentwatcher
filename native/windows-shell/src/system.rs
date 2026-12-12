@@ -210,6 +210,18 @@ pub fn registry_string(key: &str, name: &str) -> Option<String> {
     String::from_utf16(&units).ok()
 }
 
+/// The accent colour the account chose, as `0xRRGGBB`, or `None` when the registry names none:
+/// DWM's `AccentColor`, a DWORD of `0xAABBGGRR`.
+pub fn accent_colour() -> Option<u32> {
+    let bytes = registry_value(
+        "Software\\Microsoft\\Windows\\DWM",
+        "AccentColor",
+        RRF_RT_REG_DWORD,
+    )?;
+    let [red, green, blue, _] = <[u8; 4]>::try_from(bytes.as_slice()).ok()?;
+    Some(u32::from_be_bytes([0, red, green, blue]))
+}
+
 /// A binary value under the current account's `key`.
 pub fn registry_bytes(key: &str, name: &str) -> Option<Vec<u8>> {
     registry_value(key, name, RRF_RT_REG_BINARY)

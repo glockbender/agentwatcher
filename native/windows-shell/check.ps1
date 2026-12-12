@@ -9,13 +9,14 @@
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
 # The pointer moves to the widget for a click, a drag and the card; leave the mouse alone for the
-# three and a half minutes the check takes. Exit code 0 when every check passed.
+# four minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
     [string]$ThemePicture = (Join-Path $env:TEMP 'agent-watch-widget-light.png'),
     [string]$PartsPicture = (Join-Path $env:TEMP 'agent-watch-widget-parts.png'),
     [string]$CardPicture = (Join-Path $env:TEMP 'agent-watch-card.png'),
+    [string]$EdgePicture = (Join-Path $env:TEMP 'agent-watch-widget-edge.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -92,12 +93,15 @@ public static class WidgetCheck {
     return GetLayeredWindowAttributes(h, out key, out alpha, out flags) && alpha == 255 && (flags & 2) != 0;
   }
   // The app's own hover card when it is on screen: the window of `pid` its markup titles so.
-  public static IntPtr CardOf(uint pid) {
+  public static IntPtr CardOf(uint pid) { return Titled(pid, "Agent Watch card"); }
+  // The visible window of `pid` its markup gives `title`: the widget, which a card wider than
+  // a narrowed widget would pass for in `Widest`.
+  public static IntPtr Titled(uint pid, string title) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => {
       uint p; GetWindowThreadProcessId(h, out p);
       var s = new System.Text.StringBuilder(64); GetWindowText(h, s, 64);
-      if (p == pid && IsWindowVisible(h) && s.ToString() == "Agent Watch card") { found = h; return false; }
+      if (p == pid && IsWindowVisible(h) && s.ToString() == title) { found = h; return false; }
       return true;
     }, IntPtr.Zero);
     return found;
@@ -168,6 +172,19 @@ public static class WidgetCheck {
     var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
     GetMonitorInfo(MonitorFromPoint(new POINT(), 1), ref info);
     return info.Work;
+  }
+  // The colours along one line of the window, 2 pixels in from its top or its bottom, across its
+  // middle: what changes there when that edge lights up.
+  public static string Strip(IntPtr h, bool top) {
+    RECT r; GetWindowRect(h, out r);
+    int w = r.R - r.L, ht = r.B - r.T;
+    using (var b = new Bitmap(w, ht, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      var s = new System.Text.StringBuilder();
+      for (int x = w / 5; x < w * 4 / 5; x += 8) s.Append(b.GetPixel(x, top ? 1 : ht - 2).ToArgb()).Append(',');
+      return s.ToString();
+    }
   }
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return WindowFromPoint(p); }
   public static void Shot(IntPtr h, string path) {
@@ -828,6 +845,120 @@ $form.Add_Shown({
     $script:fullScreen.WaitForExit(10000) | Out-Null
     Start-Sleep -Milliseconds 500
     Test-That 'once it closes the widget is there again' ([WidgetCheck]::At($x, $y) -eq $widget)
+
+    # The edges: a resting pointer lights the edge under it, a press there resizes the widget from
+    # that edge, and the file keeps the size a hand chose (`src/edges.rs`). A copy of its own with
+    # no settings file, so the size it saves reaches none of the cases above.
+    $process.Kill(); $process.WaitForExit()
+    Remove-Item (Join-Path $appFolder 'settings.json') -ErrorAction SilentlyContinue
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    foreach ($session in 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee') {
+        Send-Hook 'Stop' "{`"session_id`":`"$session`",`"cwd`":`"C:\\work\\edges`",`"hook_event_name`":`"Stop`"}"
+    }
+    Start-Sleep -Milliseconds 2000
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    # Where the window is now, as left, top, width and height.
+    function Get-Frame {
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        @($r.L, $r.T, ($r.R - $r.L), ($r.B - $r.T))
+    }
+    # Off the widget, then to `($x, $y)`, where the pointer rests: winit tells no move to the
+    # pixel it last told, so the way back to a point goes through somewhere else.
+    function Move-Pointer($x, $y) {
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
+        Start-Sleep -Milliseconds 400
+    }
+    # A real drag of `($dx, $dy)` from `($x, $y)`, in ten steps.
+    function Send-Drag($x, $y, $dx, $dy) {
+        Move-Pointer $x $y
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($step in 1..10) {
+            [WidgetCheck]::SetCursorPos($x + [int]($dx * $step / 10), $y + [int]($dy * $step / 10)) | Out-Null
+            Start-Sleep -Milliseconds 30
+        }
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 600
+    }
+    function Test-Frame($name, $frame, $expected) {
+        $close = $true
+        foreach ($i in 0..3) { if ([Math]::Abs($frame[$i] - $expected[$i]) -gt 2) { $close = $false } }
+        Test-That "$name`: $($frame -join ' '), expected $($expected -join ' ')" $close
+    }
+    Test-That 'the edges'' copy shows its widget' ($widget -ne [IntPtr]::Zero)
+    if ($widget -ne [IntPtr]::Zero) {
+        $f0 = Get-Frame
+        $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        $middle = [int]($f0[0] + $f0[2] / 2)
+        Move-Pointer $middle ($f0[1] + [int]($f0[3] / 2))
+        $plainBottom = [WidgetCheck]::Strip($widget, $false); $plainTop = [WidgetCheck]::Strip($widget, $true)
+        Move-Pointer $middle ($f0[1] + $f0[3] - 2)
+        $litBottom = [WidgetCheck]::Strip($widget, $false); $litTop = [WidgetCheck]::Strip($widget, $true)
+        [WidgetCheck]::Shot($widget, $EdgePicture)
+        "picture with the bottom edge lit: $EdgePicture"
+        Test-That 'a pointer resting on the bottom edge lights it, and the top stays dark' (
+            $litBottom -ne $plainBottom -and $litTop -eq $plainTop)
+        Move-Pointer $middle ($f0[1] + [int]($f0[3] / 2))
+        Test-That 'off the edge the light goes out' ([WidgetCheck]::Strip($widget, $false) -eq $plainBottom)
+
+        Send-Drag $middle ($f0[1] + $f0[3] - 2) 0 40
+        $f1 = Get-Frame
+        Test-Frame 'a drag of the bottom edge by +40 grows the widget down' $f1 @($f0[0], $f0[1], $f0[2], ($f0[3] + 40))
+        # Inwards: the widget opens at the screen's right, where the pointer can go no further out.
+        Send-Drag ($f1[0] + $f1[2] - 2) ($f1[1] + [int]($f1[3] / 2)) (-50) 0
+        $f2 = Get-Frame
+        Test-Frame 'a drag of the right edge by -50 narrows it from the right' $f2 @($f1[0], $f1[1], ($f1[2] - 50), $f1[3])
+        Send-Drag ($f2[0] + 2) ($f2[1] + 2) 20 10
+        $f3 = Get-Frame
+        Test-Frame 'a drag of the top-left corner by +20, +10 moves both its sides' $f3 @(($f2[0] + 20), ($f2[1] + 10), ($f2[2] - 20), ($f2[3] - 10))
+        Test-That 'the resize left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+        Test-Style $widget 'after a resize'
+        Send-Drag ($f3[0] + [int]($f3[2] / 2)) ($f3[1] + 2) 0 300
+        $f4 = Get-Frame
+        $least = [int][Math]::Round(46 * $scale)
+        Test-Frame 'the top edge dragged far down stops at the least height, the bottom held still' $f4 @($f3[0], ($f3[1] + $f3[3] - $least), $f3[2], $least)
+        $values = Get-Content -Raw (Join-Path $appFolder 'settings.json') | ConvertFrom-Json
+        Test-That "the file keeps the size in logical pixels and ends the following: $($values.widgetWidth) by $($values.widgetHeight), following $($values.widgetSizeFollowsSessions)" (
+            [Math]::Abs($values.widgetWidth * $scale - $f4[2]) -le 1 -and [Math]::Abs($values.widgetHeight * $scale - $f4[3]) -le 1 -and
+            $values.widgetSizeFollowsSessions -eq $false -and $values.widgetOriginX -eq $f4[0] -and $values.widgetOriginY -eq $f4[1])
+        Send-Drag ($f4[0] + [int]($f4[2] / 2)) ($f4[1] + [int]($f4[3] / 2)) (-40) 20
+        $f5 = Get-Frame
+        Test-Frame 'a drag from the middle still moves the widget whole' $f5 @(($f4[0] - 40), ($f4[1] + 20), $f4[2], $f4[3])
+        Send-Hook 'Stop' "{`"session_id`":`"ffffffff-ffff-4fff-8fff-ffffffffffff`",`"cwd`":`"C:\\work\\edges`",`"hook_event_name`":`"Stop`"}"
+        Start-Sleep -Milliseconds 1500
+        Test-Frame 'a new session leaves a size chosen by hand alone' (Get-Frame) $f5
+
+        # A new start opens at that size and place; with `lockWidgetSize` an edge neither lights
+        # nor resizes, and a press there moves the widget like one in the middle.
+        $process.Kill(); $process.WaitForExit()
+        $process = [System.Diagnostics.Process]::Start($start)
+        Start-Sleep -Milliseconds 1500
+        Send-Hook 'Stop' "{`"session_id`":`"dddddddd-dddd-4ddd-8ddd-dddddddddddd`",`"cwd`":`"C:\\work\\edges`",`"hook_event_name`":`"Stop`"}"
+        Start-Sleep -Milliseconds 1500
+        $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+        Test-Frame 'a new start opens at the size and the place the file keeps' (Get-Frame) $f5
+        $process.Kill(); $process.WaitForExit()
+        $file = Join-Path $appFolder 'settings.json'
+        $values = Get-Content -Raw $file | ConvertFrom-Json
+        $values | Add-Member -NotePropertyName lockWidgetSize -NotePropertyValue $true
+        [IO.File]::WriteAllText($file, ($values | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
+        $process = [System.Diagnostics.Process]::Start($start)
+        Start-Sleep -Milliseconds 1500
+        Send-Hook 'Stop' "{`"session_id`":`"dddddddd-dddd-4ddd-8ddd-dddddddddddd`",`"cwd`":`"C:\\work\\edges`",`"hook_event_name`":`"Stop`"}"
+        Start-Sleep -Milliseconds 1500
+        $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+        $f6 = Get-Frame
+        $middle = [int]($f6[0] + $f6[2] / 2)
+        Move-Pointer $middle ($f6[1] + [int]($f6[3] / 2))
+        $plainBottom = [WidgetCheck]::Strip($widget, $false)
+        Move-Pointer $middle ($f6[1] + $f6[3] - 2)
+        Test-That 'with the size locked the bottom edge stays dark under the pointer' ([WidgetCheck]::Strip($widget, $false) -eq $plainBottom)
+        Send-Drag $middle ($f6[1] + $f6[3] - 2) 0 40
+        Test-Frame 'with the size locked a drag of the bottom edge moves the widget instead' (Get-Frame) @($f6[0], ($f6[1] + 40), $f6[2], $f6[3])
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    }
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
