@@ -39,10 +39,12 @@ struct HUDRowModel: Equatable {
     /// change every five seconds and are restated in place, while this changes when watching is
     /// switched, and then the row is rebuilt once.
     let showsResources: Bool
-    /// What the row says in words: each part's text, the counters and the context. Asked of the
-    /// core for every row of a render at once (`models(of:)`), and a function of the snapshot and
-    /// the template alone, so it adds nothing to the equality those two do not already decide.
-    let texts: RowTextCore.Row
+    /// What the row says in words — each part's text, the counters and the context — and the two
+    /// decisions above, as the core answered them for every row of a render at once
+    /// (`models(of:)`). The words are a function of the snapshot and the template alone, and the
+    /// decisions are fields of their own, so this adds nothing to the equality those do not
+    /// already decide.
+    let texts: RowCore.Row
 
     var id: String {
         snapshot.id
@@ -50,30 +52,26 @@ struct HUDRowModel: Equatable {
 
     init(snapshot: SessionSnapshot, now: Date, layout: RowLayout, watchesResources: Bool = false) {
         self.init(
-            snapshot: snapshot, now: now, layout: layout, watchesResources: watchesResources,
-            texts: layout.texts(of: [snapshot])[0])
+            snapshot: snapshot, layout: layout,
+            texts: layout.rows(of: [snapshot], now: now, watchesResources: watchesResources)[0])
     }
 
-    private init(
-        snapshot: SessionSnapshot, now: Date, layout: RowLayout, watchesResources: Bool, texts: RowTextCore.Row
-    ) {
+    private init(snapshot: SessionSnapshot, layout: RowLayout, texts: RowCore.Row) {
         self.snapshot = snapshot
         self.layout = layout
         self.texts = texts
         flexibleText = layout.flexible.flatMap { texts.parts[$0.rawValue] }
-        dismissal = SessionPresence.dismissal(of: snapshot, now: now)
-        showsResources = watchesResources && layout.shows(.resources) && WidgetResources.canMeasure(snapshot)
+        dismissal = texts.dismissal
+        showsResources = texts.showsResources
     }
 
-    /// The models of a whole list, with one question to the core for all their words — or none,
-    /// when `words` already holds the answer for these sessions and this template.
+    /// The models of a whole list, with one question to the core for all of them — or none,
+    /// when `answers` already holds the answer for these sessions, this template and this moment.
     static func models(
         of snapshots: [SessionSnapshot], now: Date, layout: RowLayout, watchesResources: Bool,
-        words: inout RowWordsCache
+        answers: inout RowAnswers
     ) -> [HUDRowModel] {
-        zip(snapshots, words.texts(of: snapshots, layout: layout)).map { snapshot, texts in
-            HUDRowModel(
-                snapshot: snapshot, now: now, layout: layout, watchesResources: watchesResources, texts: texts)
-        }
+        zip(snapshots, answers.rows(of: snapshots, layout: layout, now: now, watchesResources: watchesResources))
+            .map { snapshot, texts in HUDRowModel(snapshot: snapshot, layout: layout, texts: texts) }
     }
 }

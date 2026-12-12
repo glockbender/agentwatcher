@@ -34,8 +34,11 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     private let frameStore: HUDFrameStore
     private let settings: WidgetSettingsStore
     private let rowLayouts: RowLayoutStore
-    /// The words of the rows last rendered, asked of the core again only when they can differ.
-    private var rowWords = RowWordsCache()
+    /// The core's answer about the rows last rendered, asked again only when it can differ.
+    private var rowAnswers = RowAnswers()
+    /// The core's answer about every session's `×`, for the timer that wakes the widget when one
+    /// starts working; asked again only when it can differ.
+    private var dismissalAnswers = ClockedAnswer<[SessionSnapshot], [RowDismissal?]>()
     /// Survives the wholesale rebuild of the content view controller on every refresh,
     /// so a scrolled list does not jump back to the top twice a second.
     private var savedScrollOffset: NSPoint?
@@ -346,7 +349,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         // Read once a render rather than once a row: the core reads it from the file's values.
         let layout = rowLayouts.layout
         let models = HUDRowModel.models(
-            of: shown, now: moment, layout: layout, watchesResources: watchesResources, words: &rowWords)
+            of: shown, now: moment, layout: layout, watchesResources: watchesResources, answers: &rowAnswers)
 
         if let listView = container.body as? HUDSessionListView,
             listView.canShow(
@@ -663,10 +666,14 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             cancelDismissalTimer()
             return
         }
-        // Taken from the answer rather than worked out again — see `becomesDismissibleAt`.
-        let deadline = state.sessions
-            .compactMap { SessionPresence.dismissal(of: $0, now: now).becomesDismissibleAt }
-            .min()
+        // Taken from the core's answer rather than worked out again — see `becomesDismissibleAt`.
+        // A session it could not answer for has a working `×` already and nothing to wait for.
+        let sessions = state.sessions
+        let dismissals = dismissalAnswers.answer(to: sessions, now: now) {
+            let answer = RowCore.dismissals(of: sessions, now: now) ?? []
+            return (answer, answer.compactMap { $0?.becomesDismissibleAt }.min())
+        }
+        let deadline = dismissals.compactMap { $0?.becomesDismissibleAt }.min()
         guard deadline != nextDismissRefreshAt else {
             return
         }

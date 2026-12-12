@@ -1,13 +1,25 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
 
 @testable import AgentWatchCore
 
-/// These two rules used to live as statics on the row that drew them, reachable only through
-/// the AppKit target. Here they are, being exercised without one.
+/// The row's `×` and the silence rule, exercised without the application. The `×` is the Rust
+/// core's rule (`presence.rs`), asked here through the bridge the app asks it through; the same
+/// cases stand in `native/core/tests/presence.rs`.
 final class SessionPresenceTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private func dismissal(
+        of snapshot: SessionSnapshot, now: Date, file: StaticString = #filePath, line: UInt = #line
+    ) -> RowDismissal {
+        guard let dismissal = RowCore.dismissals(of: [snapshot], now: now)?.first ?? nil else {
+            XCTFail("The core did not answer for \(snapshot.id)", file: file, line: line)
+            return .now
+        }
+        return dismissal
+    }
 
     /// Two rules answered the same question with their own switch, in opposite directions,
     /// and nothing checked that they agreed. Now one of them is the definition — so this is
@@ -25,24 +37,24 @@ final class SessionPresenceTests: XCTestCase {
     }
 
     func testARowTheAppWillNeverRevisitOnItsOwnCanBeDismissedByHand() {
-        XCTAssertEqual(SessionPresence.dismissal(of: snapshot(phase: .sessionClosed), now: now), .now)
-        XCTAssertEqual(SessionPresence.dismissal(of: snapshot(phase: .disconnected), now: now), .now)
+        XCTAssertEqual(dismissal(of: snapshot(phase: .sessionClosed), now: now), .now)
+        XCTAssertEqual(dismissal(of: snapshot(phase: .disconnected), now: now), .now)
 
         // Waiting for a person is not tracked for freshness — an answer can take an hour — so
         // without the silence rule a session waiting on a completion that never came would
         // blink for attention with nothing able to clear it.
         XCTAssertEqual(
-            SessionPresence.dismissal(of: snapshot(phase: .waitingForUser), now: now),
+            dismissal(of: snapshot(phase: .waitingForUser), now: now),
             .notOffered(until: now + SessionFreshnessEvaluator.defaultDisconnectAfter))
         var longSilent = snapshot(phase: .waitingForUser)
         longSilent.lastObservedAt = now - SessionFreshnessEvaluator.defaultDisconnectAfter
-        XCTAssertEqual(SessionPresence.dismissal(of: longSilent, now: now), .now)
+        XCTAssertEqual(dismissal(of: longSilent, now: now), .now)
 
         // A fault waits out nothing: every case above waits because the app still believes
         // the row, and a fault is the app saying it does not.
         var faulted = snapshot(phase: .executing)
         faulted.monitoringFault = .transcriptNotFound
-        XCTAssertEqual(SessionPresence.dismissal(of: faulted, now: now), .now)
+        XCTAssertEqual(dismissal(of: faulted, now: now), .now)
     }
 
     /// The half of the answer the old `Bool` could not carry: a row whose turn has ended
@@ -54,7 +66,7 @@ final class SessionPresenceTests: XCTestCase {
     func testARowThatIsOverButStillHeldSaysWhenItsButtonStartsWorking() {
         for phase in [SessionPhase.completed, .failed, .rateLimited] {
             XCTAssertEqual(
-                SessionPresence.dismissal(of: snapshot(phase: phase), now: now),
+                dismissal(of: snapshot(phase: phase), now: now),
                 .notYet(at: now + SessionFreshnessEvaluator.defaultDisconnectAfter),
                 "\(phase) is over, so the button is offered — greyed until then"
             )
@@ -62,7 +74,7 @@ final class SessionPresenceTests: XCTestCase {
 
         for phase in [SessionPhase.planning, .executing, .waitingForChildren, .waitingForUser, .idle] {
             XCTAssertEqual(
-                SessionPresence.dismissal(of: snapshot(phase: phase), now: now),
+                dismissal(of: snapshot(phase: phase), now: now),
                 .notOffered(until: now + SessionFreshnessEvaluator.defaultDisconnectAfter),
                 "\(phase) is live work, and a button for it would promise something else"
             )
@@ -74,16 +86,16 @@ final class SessionPresenceTests: XCTestCase {
     func testALimitedRowBecomesDismissibleOnlyAfterTheSilence() {
         let limited = snapshot(phase: .rateLimited)
         let silence = SessionFreshnessEvaluator.defaultDisconnectAfter
-        XCTAssertEqual(SessionPresence.dismissal(of: limited, now: now), .notYet(at: now + silence))
-        XCTAssertEqual(SessionPresence.dismissal(of: limited, now: now + silence - 1), .notYet(at: now + silence))
-        XCTAssertEqual(SessionPresence.dismissal(of: limited, now: now + silence), .now)
+        XCTAssertEqual(dismissal(of: limited, now: now), .notYet(at: now + silence))
+        XCTAssertEqual(dismissal(of: limited, now: now + silence - 1), .notYet(at: now + silence))
+        XCTAssertEqual(dismissal(of: limited, now: now + silence), .now)
     }
 
     /// Every phase lands in exactly one of the three, and the two that mean "no button now"
     /// are never the same answer — the whole point of splitting the old `Bool` in two.
     func testEveryPhaseGetsOneOfTheThreeAnswers() {
         for phase in allPhases {
-            let answer = SessionPresence.dismissal(of: snapshot(phase: phase), now: now)
+            let answer = dismissal(of: snapshot(phase: phase), now: now)
             switch answer {
             case .now:
                 XCTAssertNil(answer.becomesDismissibleAt, "\(phase) already offers a working button")

@@ -3,10 +3,10 @@ import AgentWatchCoreBridge
 import AppKit
 
 // The words of a row — each part's text, the counters, the context, the timer, a session's name
-// and its work — are kept by the Rust core (`widget_text`) and asked through `RowTextCore`; the
+// and its work — are kept by the Rust core (`widget_text`) and asked through `RowCore`; the
 // functions here say what each answers and why. A row asks for a whole list at once
-// (`RowLayout.texts(of:)`), and the hover card asks once about its session
-// (`RowTextCore.session`). These answer for one session: `compactElapsed` for the card's ages,
+// (`RowLayout.rows(of:now:watchesResources:)`), and the hover card asks once about its session
+// (`RowCore.session`) and once about its `×` (`RowCore.dismissals`). These answer for one session: `compactElapsed` for the card's ages,
 // and the rest for the tests that check the words against what the Swift app printed
 // (`Fixtures/WidgetText`).
 
@@ -36,7 +36,7 @@ extension SessionClientKind {
 /// Returned as counts rather than as one string: each counter carries its own symbol, and
 /// a single label could explain none of them.
 func activityCounts(for snapshot: SessionSnapshot) -> [(kind: ActivityKind, count: Int)] {
-    (RowTextCore.session(snapshot)?.activityCounts ?? []).compactMap { counted in
+    (RowCore.session(snapshot)?.activityCounts ?? []).compactMap { counted in
         ActivityKind(rawValue: counted.kind).map { (kind: $0, count: counted.count) }
     }
 }
@@ -46,7 +46,7 @@ func activityCounts(for snapshot: SessionSnapshot) -> [(kind: ActivityKind, coun
 /// A session compacts one context at a time and consults one advisor at a time, so a `1`
 /// there is a digit that never varies — it takes room in every row and answers nothing.
 func counterText(for kind: ActivityKind, count: Int) -> String? {
-    RowTextCore.counterTexts([(kind: kind.rawValue, count: count)])?.first ?? nil
+    RowCore.counterTexts([(kind: kind.rawValue, count: count)])?.first ?? nil
 }
 
 /// What the session is waiting on, as one line: `waiting on 1 subagent · 2 shell commands`.
@@ -63,7 +63,7 @@ func counterText(for kind: ActivityKind, count: Int) -> String? {
 /// opposite of what was true of a turn that had ended. The row's counter still shows it;
 /// the card is where the two can be told apart in words.
 func activitiesText(for snapshot: SessionSnapshot) -> String {
-    RowTextCore.session(snapshot)?.activities ?? ""
+    RowCore.session(snapshot)?.activities ?? ""
 }
 
 /// What the last turn left running, as one line: `still running in the background: 1 shell
@@ -77,7 +77,7 @@ func activitiesText(for snapshot: SessionSnapshot) -> String {
 /// "Still running", not "waiting on": the turn is not waiting for any of this. It ended, and
 /// this work carried on past it.
 func backgroundWorkText(for snapshot: SessionSnapshot) -> String {
-    RowTextCore.session(snapshot)?.backgroundWork ?? ""
+    RowCore.session(snapshot)?.backgroundWork ?? ""
 }
 
 /// How much of the context window the session has used, when the provider reported it.
@@ -97,7 +97,15 @@ func widgetContextText(
     for snapshot: SessionSnapshot,
     style: RowLayout.ContextStyle
 ) -> String? {
-    RowLayout.standard.changing(contextStyle: style).texts(of: [snapshot]).first?.context
+    RowLayout.standard.changing(contextStyle: style).words(of: snapshot).context
+}
+
+extension RowLayout {
+    /// What one session's row says under this template, for a caller that wants the words
+    /// alone: the decisions in the answer are the ones at the moment the session last spoke.
+    fileprivate func words(of snapshot: SessionSnapshot) -> RowCore.Row {
+        rows(of: [snapshot], now: snapshot.lastObservedAt, watchesResources: false)[0]
+    }
 }
 
 /// The interval a person picks, said the way it now works.
@@ -187,8 +195,8 @@ func monitoringFaultSummary(for fault: MonitoringFault) -> String {
 /// - Parameter marked: whether the stand-in ends in its mark, `ⓘ`. Off for what VoiceOver
 ///   reads, which would otherwise spell out the glyph.
 func rowName(for snapshot: SessionSnapshot, layout: RowLayout, marked: Bool = true) -> String? {
-    let texts = layout.texts(of: [snapshot]).first
-    return marked ? texts?.parts[RowPart.name.rawValue] : texts?.unmarkedName
+    let texts = layout.words(of: snapshot)
+    return marked ? texts.parts[RowPart.name.rawValue] : texts.unmarkedName
 }
 
 /// What one text part of a row says, or nothing when the session has nothing to say there.
@@ -200,7 +208,7 @@ func rowName(for snapshot: SessionSnapshot, layout: RowLayout, marked: Bool = tr
 /// same wording. A row and its card disagreeing about the branch would make one of them
 /// wrong, and there is no way for a reader to tell which.
 func rowPartText(_ part: RowPart, for snapshot: SessionSnapshot, layout: RowLayout) -> String? {
-    layout.texts(of: [snapshot]).first?.parts[part.rawValue]
+    layout.words(of: snapshot).parts[part.rawValue]
 }
 
 /// Stands where a name would be, and is not one. In brackets because nothing an agent
@@ -215,7 +223,7 @@ let noNameYet = "[still no name]"
 /// re-checked when Claude Code updates. Codex has no rule anybody here has found, so its line
 /// claims none.
 func noNameText(for snapshot: SessionSnapshot) -> String {
-    RowTextCore.session(snapshot)?.noName ?? noNameYet
+    RowCore.session(snapshot)?.noName ?? noNameYet
 }
 
 /// Everything known about a session, as the lines of its hover card.
@@ -243,7 +251,7 @@ func hoverCardText(
 ) -> String {
     // One question about the session for every line that needs it: the card is restated
     // every second while it is open.
-    let words = RowTextCore.session(snapshot)
+    let words = RowCore.session(snapshot)
     let identity = [
         AgentIcon.name(for: snapshot.source),
         // Where the session is read rather than where it runs: a background session on
@@ -307,7 +315,9 @@ func hoverCardText(
         // rows, not there at all.
         snapshot.monitoringFault.map(monitoringFaultText(for:)),
         focus,
-        dismissHint(SessionPresence.dismissal(of: snapshot, now: now), now: now),
+        // The row's own rule, from the core; a session it cannot read has a working `×`, as
+        // its row does.
+        dismissHint((RowCore.dismissals(of: [snapshot], now: now)?.first ?? nil) ?? .now, now: now),
     ]
     return (lines + resourceLines + closing)
         .compactMap { $0 }
@@ -447,7 +457,7 @@ func headlessRunHint(_ ending: AgentEnding?) -> String {
 /// and never becomes a row of its own. Saying "user thread" on every other row would spend a
 /// line on the absence of news.
 func threadText(for snapshot: SessionSnapshot) -> String? {
-    RowTextCore.session(snapshot)?.thread
+    RowCore.session(snapshot)?.thread
 }
 
 /// Time since the session's last event, in three characters: a number and its unit.
@@ -456,7 +466,7 @@ func threadText(for snapshot: SessionSnapshot) -> String? {
 /// minute, then minutes up to an hour, then hours, then days. A clock that ran backwards —
 /// a correction from a time server, typically — reads as `0s` rather than as a negative age.
 func compactElapsed(_ interval: TimeInterval) -> String {
-    RowTextCore.elapsed([interval])?.first ?? ""
+    RowCore.elapsed([interval])?.first ?? ""
 }
 
 // No actor: nothing here touches AppKit. It was `@MainActor` only because everything in this

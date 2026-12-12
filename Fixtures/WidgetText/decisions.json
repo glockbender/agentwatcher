@@ -36,7 +36,17 @@
       }
     ],
     "id" : "claude:phase-idle",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -75,7 +85,17 @@
       }
     ],
     "id" : "claude:phase-planning",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -114,7 +134,17 @@
       }
     ],
     "id" : "claude:phase-executing",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -153,7 +183,17 @@
       }
     ],
     "id" : "claude:phase-waitingForUser",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -192,7 +232,17 @@
       }
     ],
     "id" : "claude:phase-waitingForChildren",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -231,7 +281,17 @@
       }
     ],
     "id" : "claude:phase-completed",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -270,7 +330,17 @@
       }
     ],
     "id" : "claude:phase-failed",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -309,7 +379,17 @@
       }
     ],
     "id" : "claude:phase-rateLimited",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -348,7 +428,17 @@
       }
     ],
     "id" : "claude:phase-terminalClosed",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -387,7 +477,17 @@
       }
     ],
     "id" : "claude:phase-disconnected",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -426,7 +526,17 @@
       }
     ],
     "id" : "claude:phase-sessionClosed",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -465,7 +575,17 @@
       }
     ],
     "id" : "claude:asks-approval",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -504,7 +624,17 @@
       }
     ],
     "id" : "claude:asks-selection",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -543,7 +673,17 @@
       }
     ],
     "id" : "claude:asks-elicitation",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -582,7 +722,17 @@
       }
     ],
     "id" : "claude:no-name",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -621,7 +771,17 @@
       }
     ],
     "id" : "claude:no-name-no-project",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -660,7 +820,17 @@
       }
     ],
     "id" : "claude:empty-project",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -699,7 +869,17 @@
       }
     ],
     "id" : "claude:busy",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -738,7 +918,17 @@
       }
     ],
     "id" : "claude:small-context",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -777,7 +967,17 @@
       }
     ],
     "id" : "claude:full-context",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -816,7 +1016,17 @@
       }
     ],
     "id" : "claude:background-work",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -855,7 +1065,17 @@
       }
     ],
     "id" : "claude:background-only-other",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -894,7 +1114,17 @@
       }
     ],
     "id" : "claude:background-in-terminal",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -933,7 +1163,17 @@
       }
     ],
     "id" : "claude:background-alone",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -972,7 +1212,17 @@
       }
     ],
     "id" : "codex:codex-thread",
-    "isAppThread" : true
+    "isAppThread" : true,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1011,7 +1261,17 @@
       }
     ],
     "id" : "codex:codex-thread-closed",
-    "isAppThread" : true
+    "isAppThread" : true,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -1050,7 +1310,17 @@
       }
     ],
     "id" : "codex:codex-review",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1089,7 +1359,17 @@
       }
     ],
     "id" : "codex:codex-user-thread",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1128,7 +1408,17 @@
       }
     ],
     "id" : "claude:fault-transcriptNotFound",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1167,7 +1457,17 @@
       }
     ],
     "id" : "claude:fault-transcriptUnreadable",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1206,7 +1506,17 @@
       }
     ],
     "id" : "claude:fault-transcriptResynchronized",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1245,7 +1555,17 @@
       }
     ],
     "id" : "claude:fault-unexplainedSilence",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -1284,7 +1604,17 @@
       }
     ],
     "id" : "claude:discovered",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : true,
@@ -1323,7 +1653,17 @@
       }
     ],
     "id" : "codex:discovered-codex",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1362,7 +1702,17 @@
       }
     ],
     "id" : "claude:closed-long-ago",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 799911800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1401,7 +1751,17 @@
       }
     ],
     "id" : "claude:rate-limited",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1440,7 +1800,17 @@
       }
     ],
     "id" : "claude:title-spaces",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1479,7 +1849,17 @@
       }
     ],
     "id" : "claude:title-empty",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   },
   {
     "canMeasure" : false,
@@ -1518,6 +1898,16 @@
       }
     ],
     "id" : "claude:long-name",
-    "isAppThread" : false
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
   }
 ]

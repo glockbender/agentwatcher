@@ -266,7 +266,7 @@ final class WidgetTextFixtureTests: XCTestCase {
             cardMeasured = hoverCardText(
                 for: snapshot, now: now, layout: .standard,
                 resources: .measured(WidgetTextFixtureTests.resources[0].session, source: snapshot.source))
-            dismissHint = AgentWatchApp.dismissHint(SessionPresence.dismissal(of: snapshot, now: now), now: now)
+            dismissHint = AgentWatchApp.dismissHint(coreDismissal(of: snapshot, now: now), now: now)
             lampName = SessionLamp.builtInAppearance(for: snapshot).name
         }
 
@@ -299,11 +299,20 @@ final class WidgetTextFixtureTests: XCTestCase {
     /// Seconds after the sessions were last heard, around the half hour of silence after which
     /// any row can be dismissed.
     nonisolated private static let decisionOffsets: [TimeInterval] = [-60, 0, 400, 1_799, 1_800, 1_801, 7_200, 100_000]
+    /// A fraction of a second added to when each session was last heard, for `shifted`: real
+    /// moments are not whole seconds, and the core holds them in nanoseconds.
+    nonisolated private static let shift: TimeInterval = 0.123_456_789
+    /// Seconds after the shifted moment, a tenth of a millisecond either side of the half hour.
+    nonisolated private static let shiftedOffsets: [TimeInterval] = [1_799.999_9, 1_800.000_1]
 
     private struct Decisions: Encodable {
         let id: String
-        /// `SessionPresence.dismissal` at `base` plus each of `decisionOffsets`, in order.
+        /// The row's `×` at `base` plus each of `decisionOffsets`, in order. Recorded from the
+        /// Swift rule before it moved to the core; compared now with the core's answers.
         let dismissals: [Dismissal]
+        /// The same session last heard `shift` later, at that moment plus each of
+        /// `shiftedOffsets`.
+        let shifted: [Dismissal]
         let canMeasure: Bool
         let isAppThread: Bool
 
@@ -311,7 +320,12 @@ final class WidgetTextFixtureTests: XCTestCase {
             id = snapshot.id
             dismissals = WidgetTextFixtureTests.decisionOffsets.map {
                 Dismissal(
-                    SessionPresence.dismissal(of: snapshot, now: WidgetTextFixtureTests.base.addingTimeInterval($0)))
+                    coreDismissal(of: snapshot, now: WidgetTextFixtureTests.base.addingTimeInterval($0)))
+            }
+            var later = snapshot
+            later.lastObservedAt += WidgetTextFixtureTests.shift
+            shifted = WidgetTextFixtureTests.shiftedOffsets.map {
+                Dismissal(coreDismissal(of: later, now: later.lastObservedAt.addingTimeInterval($0)))
             }
             canMeasure = WidgetResources.canMeasure(snapshot)
             isAppThread = WidgetResources.isAppThread(snapshot)

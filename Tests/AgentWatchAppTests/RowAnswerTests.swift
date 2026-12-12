@@ -11,7 +11,7 @@ import XCTest
 /// changes nothing — a model that compared unequal on a second render would rebuild every row —
 /// and what a row shows when the core cannot answer for it.
 @MainActor
-final class RowTextBatchTests: XCTestCase {
+final class RowAnswerTests: XCTestCase {
     private static var sessions: [SessionSnapshot] {
         get throws {
             struct Memory: Decodable { let sessions: [SessionSnapshot] }
@@ -25,8 +25,8 @@ final class RowTextBatchTests: XCTestCase {
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_400)
 
     private func models(_ sessions: [SessionSnapshot], layout: RowLayout = .standard) -> [HUDRowModel] {
-        var words = RowWordsCache()
-        return HUDRowModel.models(of: sessions, now: now, layout: layout, watchesResources: true, words: &words)
+        var answers = RowAnswers()
+        return HUDRowModel.models(of: sessions, now: now, layout: layout, watchesResources: true, answers: &answers)
     }
 
     func testAListsModelsAreTheModelsOfItsRowsOneByOneAndCarryWords() throws {
@@ -63,9 +63,9 @@ final class RowTextBatchTests: XCTestCase {
         let snapshot = SessionSnapshot(
             id: "claude:given", source: .claude, arrivalIndex: 0, title: "Real title", projectName: "real-project",
             lastObservedAt: now)
-        let given = RowTextCore.Row(
+        let given = RowCore.Row(
             parts: ["name": "Given name", "project": "given-project"], unmarkedName: "Given name", counters: [],
-            context: nil)
+            context: nil, dismissal: .now, showsResources: false)
         let layout = RowLayout(parts: [.name, .project, .gap], flexible: nil)
         let row = HUDSessionRowView(
             snapshot: snapshot, now: now, background: .graphite, lampScheme: LampScheme(), layout: layout,
@@ -82,27 +82,86 @@ final class RowTextBatchTests: XCTestCase {
         var far = sessions[0]
         far.lastObservedAt = .distantPast
         sessions.insert(far, at: 1)
-        let texts = RowLayout.standard.texts(of: sessions)
+        let texts = RowLayout.standard.rows(of: sessions, now: now, watchesResources: true)
         XCTAssertEqual(texts.count, sessions.count)
-        XCTAssertEqual(texts[1], RowTextCore.Row(parts: [:], unmarkedName: nil, counters: [], context: nil))
+        XCTAssertEqual(texts[1], .unanswered)
+        XCTAssertEqual(texts[1].dismissal, .now, "a row the app cannot read is one a person can clear")
         XCTAssertEqual(texts[0].unmarkedName, "Phase idle")
         XCTAssertEqual(texts[2].unmarkedName, "Phase planning")
     }
 
     func testTheCacheAsksAgainOnlyWhenTheSessionsOrTheTemplateChange() throws {
         let sessions = try Self.sessions
-        var cache = RowWordsCache()
-        let first = cache.texts(of: sessions, layout: .standard)
-        XCTAssertEqual(cache.texts(of: sessions, layout: .standard), first)
+        var cache = RowAnswers()
+        let ask = { (cache: inout RowAnswers, sessions: [SessionSnapshot], layout: RowLayout) in
+            cache.rows(of: sessions, layout: layout, now: self.now, watchesResources: true)
+        }
+        let first = ask(&cache, sessions, .standard)
+        XCTAssertEqual(ask(&cache, sessions, .standard), first)
 
         var changed = sessions
         changed[0].title = "Renamed"
-        XCTAssertEqual(cache.texts(of: changed, layout: .standard)[0].unmarkedName, "Renamed")
+        XCTAssertEqual(ask(&cache, changed, .standard)[0].unmarkedName, "Renamed")
         let noName = try XCTUnwrap(changed.firstIndex { $0.id == "claude:no-name" })
-        XCTAssertNotNil(cache.texts(of: changed, layout: .standard)[noName].unmarkedName)
+        XCTAssertNotNil(ask(&cache, changed, .standard)[noName].unmarkedName)
         XCTAssertNil(
-            cache.texts(of: changed, layout: .standard.changing(nameStyle: .title))[noName].unmarkedName,
+            ask(&cache, changed, .standard.changing(nameStyle: .title))[noName].unmarkedName,
             "a title-only template draws no stand-in")
+    }
+
+    /// The answer is kept from the moment it was asked until the first moment one of its rows
+    /// names, and asked again from then on — and when the clock goes back.
+    func testAnAnswerIsKeptUntilTheFirstThresholdItNames() {
+        var kept = ClockedAnswer<String, Int>()
+        var asked = 0
+        let threshold = now + 100
+        let answer = { (moment: Date) -> Int in
+            kept.answer(to: "rows", now: moment) {
+                asked += 1
+                return (asked, threshold)
+            }
+        }
+        XCTAssertEqual(answer(now), 1)
+        XCTAssertEqual(answer(now + 99), 1, "nothing crosses before the threshold")
+        XCTAssertEqual(answer(threshold), 2, "the threshold is reached")
+        XCTAssertEqual(answer(now), 3, "the clock went back")
+        XCTAssertEqual(kept.answer(to: "other", now: now) { (0, nil) }, 0, "another question")
+    }
+
+    /// A render that reaches the moment a row's `×` starts working gets the working `×`: the
+    /// answer kept from before is not used past the moment it named.
+    /// Two rows with thresholds a minute apart: the kept answer must end at the earlier one.
+    func testARowsDismissButtonStartsWorkingAtItsMomentEvenFromTheCache() throws {
+        let done = try XCTUnwrap(try Self.sessions.first { $0.phase == .completed })
+        var later = SessionSnapshot(
+            id: "claude:later", source: .claude, arrivalIndex: 99, lastObservedAt: done.lastObservedAt + 60)
+        later.phase = .completed
+        var answers = RowAnswers()
+        let at = { (moment: Date) in
+            HUDRowModel.models(
+                of: [later, done], now: moment, layout: .standard, watchesResources: false, answers: &answers
+            ).map(\.dismissal)
+        }
+        let early = at(done.lastObservedAt + 60)
+        let wakes = try XCTUnwrap(early[1].becomesDismissibleAt)
+        XCTAssertEqual(early, [.notYet(at: wakes + 60), .notYet(at: wakes)])
+        XCTAssertEqual(at(wakes - 1), early)
+        XCTAssertEqual(at(wakes), [.notYet(at: wakes + 60), .now])
+        XCTAssertEqual(at(wakes + 60), [.now, .now])
+    }
+
+    /// Switching the watching of memory on is a new question: the column appears at once.
+    func testSwitchingWatchingOnAsksAgain() throws {
+        var measured = try XCTUnwrap(try Self.sessions.first { WidgetResources.canMeasure($0) })
+        measured.lastObservedAt = now
+        var answers = RowAnswers()
+        let layout = RowLayout(parts: [.name, .resources, .gap], flexible: nil)
+        let shows = { (watching: Bool) in
+            answers.rows(of: [measured], layout: layout, now: self.now, watchesResources: watching)[0].showsResources
+        }
+        XCTAssertFalse(shows(false))
+        XCTAssertTrue(shows(true))
+        XCTAssertFalse(shows(false))
     }
 
     /// A tick whose question the core did not answer keeps the timer it shows rather than
@@ -123,7 +182,7 @@ final class RowTextBatchTests: XCTestCase {
     }
 
     func testAListWithNoSessionsHasNoRows() {
-        XCTAssertEqual(RowLayout.standard.texts(of: []), [])
+        XCTAssertEqual(RowLayout.standard.rows(of: [], now: now, watchesResources: true), [])
         XCTAssertEqual(models([]), [])
     }
 }

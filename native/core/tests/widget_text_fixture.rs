@@ -533,19 +533,43 @@ fn the_decisions_of_each_row_are_the_ones_swift_made() {
     assert_eq!(sessions.len(), items(&decisions).len());
     for (snapshot, entry) in sessions.iter().zip(items(&decisions)) {
         assert_eq!(text(field(entry, "id")).as_deref(), Some(snapshot.id()));
-        for (offset, recorded) in offsets.iter().zip(items(field(entry, "dismissals"))) {
-            let (kind, at) = match dismissal(snapshot, at(*offset)) {
-                RowDismissal::Now => ("now", None),
-                RowDismissal::NotYet { at } => ("notYet", Some(since_2001(at))),
-                RowDismissal::NotOffered { until } => ("notOffered", Some(since_2001(until))),
-            };
-            let expected = (text(field(recorded, "kind")), number(field(recorded, "at")));
-            if expected != (Some(kind.to_owned()), at) {
-                differences.push(format!(
-                    "{} dismissal at +{offset}: swift {expected:?}, core {kind} {at:?}",
-                    snapshot.id()
+        let mut compare =
+            |session: &SessionSnapshot, now: Moment, recorded: &JsonValue, label: String| {
+                let (kind, at) = match dismissal(session, now) {
+                    RowDismissal::Now => ("now", None),
+                    RowDismissal::NotYet { at } => ("notYet", Some(since_2001(at))),
+                    RowDismissal::NotOffered { until } => ("notOffered", Some(since_2001(until))),
+                };
+                let (swift_kind, swift_at) =
+                    (text(field(recorded, "kind")), number(field(recorded, "at")));
+                // A double holds a moment today to about a tenth of a microsecond, and the core
+                // holds nanoseconds: the moment may differ by that step, never by a microsecond.
+                let same_at = match (swift_at, at) {
+                    (Some(swift), Some(core)) => (swift - core).abs() < 1e-6,
+                    (None, None) => true,
+                    _ => false,
+                };
+                if swift_kind.as_deref() != Some(kind) || !same_at {
+                    differences.push(format!(
+                    "{} dismissal {label}: swift {swift_kind:?} {swift_at:?}, core {kind} {at:?}",
+                    session.id()
                 ));
-            }
+                }
+            };
+        for (offset, recorded) in offsets.iter().zip(items(field(entry, "dismissals"))) {
+            compare(snapshot, at(*offset), recorded, format!("at +{offset}"));
+        }
+        // Heard a fraction of a second later, and asked a tenth of a millisecond either side
+        // of the half hour.
+        let mut later = snapshot.clone();
+        later.last_observed_at = Moment::from_unix_nanoseconds(
+            snapshot.last_observed_at.unix_nanoseconds() + 123_456_789,
+        );
+        let shifted_offsets: [i64; 2] = [1_799_999_900_000, 1_800_000_100_000];
+        for (offset, recorded) in shifted_offsets.iter().zip(items(field(entry, "shifted"))) {
+            let now =
+                Moment::from_unix_nanoseconds(later.last_observed_at.unix_nanoseconds() + offset);
+            compare(&later, now, recorded, format!("shifted, at +{offset} ns"));
         }
         let flag = |key: &str| matches!(field(entry, key), JsonValue::Bool(true));
         if flag("canMeasure") != can_measure_resources(snapshot) {
