@@ -49,6 +49,7 @@ use crate::supervisor_bridge;
 use crate::supervisor_log_bridge;
 use crate::theme_bridge;
 use crate::time::Moment;
+use crate::tooling_bridge;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_reader::{self, TranscriptReadError};
 use crate::usage::{AgentUsageLimits, UsageWindow};
@@ -537,6 +538,9 @@ enum Query {
     /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
     #[serde(rename = "supervisorRule")]
     SupervisorRule { rule: supervisor_bridge::Rule },
+    /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
+    #[serde(rename = "toolingRule")]
+    ToolingRule { rule: tooling_bridge::Rule },
     /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
     #[serde(rename = "sessionLabel")]
     SessionLabel { id: String },
@@ -667,6 +671,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::Click { session, steps } => click_bridge::click(&session, steps)?,
         Query::MenuClick { session, steps } => click_bridge::menu_click(&session, steps)?,
         Query::SupervisorRule { rule } => supervisor_bridge::answer(rule)?,
+        Query::ToolingRule { rule } => tooling_bridge::answer(rule)?,
         Query::Reach { session, steps } => click_bridge::reach(&session, steps)?,
         Query::EndAgentQuestionHolds { session, steps } => {
             click_bridge::end_agent_question_holds(&session, steps)?
@@ -1863,6 +1868,47 @@ mod tests {
             assert!(
                 super::query(refused.to_string().as_bytes()).is_none(),
                 "{refused}"
+            );
+        }
+    }
+
+    /// `Fixtures/Tooling/rules.json`, recorded through the Swift rules: each question about the
+    /// Tooling page as the app sends it, and the answer it got.
+    #[test]
+    fn every_tooling_rule_answers_as_swift_did() {
+        let fixture = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../Fixtures/Tooling/rules.json"
+        ))
+        .expect("the fixture");
+        let cases: Vec<Value> = serde_json::from_str(&fixture).expect("JSON");
+        assert!(!cases.is_empty());
+        for case in &cases {
+            let answer = ask(&json!({ "op": "toolingRule", "rule": case["rule"] }));
+            assert_eq!(answer, case["answer"], "{}", case["name"]);
+        }
+        let sections = cases
+            .iter()
+            .find(|c| c["rule"]["rule"] == "agentSections")
+            .expect("a sections case");
+        let mut no_codex = sections["rule"].clone();
+        no_codex["defaultFolders"]
+            .as_object_mut()
+            .expect("the default folders")
+            .remove("codex");
+        let mut unknown_agent = sections["rule"].clone();
+        unknown_agent["folders"]["gemini"] = json!([]);
+        for refused in [
+            no_codex,
+            unknown_agent,
+            json!({ "rule": "hookStateText", "state": { "kind": "broken" } }),
+            json!({ "rule": "complaint", "states": [{ "kind": "stale" }] }),
+            json!({ "rule": "hooksInstalledMessage", "agent": "gemini", "folder": null }),
+        ] {
+            let question = json!({ "op": "toolingRule", "rule": refused });
+            assert!(
+                super::query(question.to_string().as_bytes()).is_none(),
+                "{question}"
             );
         }
     }

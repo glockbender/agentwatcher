@@ -57,14 +57,17 @@ final class ToolingModel: ObservableObject {
     }
 
     var sections: [ToolingReportSection] {
-        ToolingReport.sections(
+        ToolingRules.agentSections(
             hookState: reading.hookState,
             hooksPath: reading.hooksPath,
-            folders: { reading.folders[$0] ?? [] },
-            idePlugins: reading.idePlugins,
-            stagedPlugin: reading.stagedPlugin,
-            idePluginDirectoryPath: reading.idePluginDirectoryPath
-        )
+            folders: { reading.folders[$0] ?? [] }
+        ) + [
+            ToolingReport.ideSection(
+                readings: reading.idePlugins,
+                stagedPlugin: reading.stagedPlugin,
+                directoryPath: reading.idePluginDirectoryPath
+            )
+        ]
     }
 
     /// A button on one of the overview's rows.
