@@ -1,7 +1,8 @@
 //! The event log against what the Swift app wrote: `Fixtures/EventLog`, recorded by
-//! `EventLogFixtureTests` on macOS 27.2 with a real file before the log moves to the core (step
-//! 3.6 of the Windows plan). The line about each event, each bounded entry, and the window and the
-//! file after every step of each scenario are compared as Swift left them.
+//! `EventLogFixtureTests` on macOS 27.2 with a real file, by the app's own rules — those it had
+//! before the log's texts moved to the core in step 3.6 of the Windows plan. The line about each
+//! event, each bounded and stamped entry, and the window and the file after every step of each
+//! scenario are compared as Swift left them.
 //!
 //! `Disk` plays the file as the Swift app's file handle does: an append is refused when the file
 //! is gone or would pass its size, a rewrite when the folder refuses new files.
@@ -10,8 +11,8 @@ use std::path::PathBuf;
 
 use agent_watch_core::event::{EventEnvelope, EventKind};
 use agent_watch_core::event_log::{
-    DiskStep, EventLog, MAXIMUM_FILE_BYTE_COUNT, bounded_entry, describe, fits, stored_entries,
-    tail_offset,
+    DiskStep, EventLog, MAXIMUM_FILE_BYTE_COUNT, bounded_entry, describe, entry, fits,
+    stored_entries, tail_offset,
 };
 use agent_watch_core::session::ActivityKind;
 use agent_watch_core::time::Moment;
@@ -84,6 +85,22 @@ fn every_entry_is_bounded_as_in_swift() {
             text(&case["bounded"]),
             "{} bytes",
             entry.len()
+        );
+    }
+}
+
+#[test]
+fn every_stamped_entry_is_as_in_swift() {
+    let stamped = cases("stamped.json");
+    assert_eq!(stamped.len(), 36);
+    for case in &stamped {
+        let message = text(&case["message"]);
+        assert_eq!(
+            entry(text(&case["time"]), message),
+            text(&case["entry"]),
+            "{} bytes at {:?}",
+            message.len(),
+            case["time"]
         );
     }
 }

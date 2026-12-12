@@ -10,9 +10,11 @@ import XCTest
 /// bringing back a file somebody deleted. The Rust core's `event_log` checks itself against these
 /// files (`native/core/tests/event_log_fixture.rs`).
 ///
-/// Recorded on macOS 27.2 by `HookIngressController` and `EventDebugLog` on a real file before
-/// the log moves to the core (step 3.6 of the Windows plan).
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter EventLogFixtureTests` writes them again.
+/// Recorded on macOS 27.2 by `HookIngressController` and `EventDebugLog` on a real file, with the
+/// app's own rules (`EventLogRules.Swift`) — the rules the log had before it moved to the core in
+/// step 3.6 of the Windows plan. Each test checks both: the app's rules, and the core as the app
+/// asks it through the bridge. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
+/// EventLogFixtureTests` writes them again from the app's rules.
 @MainActor
 final class EventLogFixtureTests: XCTestCase {
     private static let fixtures = URL(fileURLWithPath: #filePath)
@@ -21,15 +23,41 @@ final class EventLogFixtureTests: XCTestCase {
 
     func testTheLineAboutAnEventIsWhatWasRecorded() throws {
         XCTAssertEqual(Set(Self.kinds).count, Self.kinds.count, "a kind listed twice leaves another out")
-        try compare(try Self.encoder.encode(Self.lines), with: "lines.json")
+        try check("lines.json") { try Self.encoder.encode(Self.lines) }
     }
 
     func testABoundedEntryIsWhatWasRecorded() throws {
-        try compare(try Self.encoder.encode(Self.entries), with: "entries.json")
+        try check("entries.json") { try Self.encoder.encode(Self.entries) }
+    }
+
+    func testAStampedEntryIsWhatWasRecorded() throws {
+        try check("stamped.json") { try Self.encoder.encode(Self.stamped) }
+    }
+
+    /// The fixtures' comparison of the core passes on the app's rules too, should the core
+    /// refuse in a build without the debug stop; this asks the core alone.
+    func testTheCoreAnswersEachQuestionItself() throws {
+        let event = EventEnvelope(
+            source: .claude, sessionID: "id_one", activityID: "", observedAt: .now, kind: .activityStarted,
+            activityKind: .shell, agentID: "agent_a")
+        XCTAssertEqual(EventLogRules.Core.line(for: event), "Claude · id_one · activityStarted shell ·  · from agent_a")
+        XCTAssertEqual(EventLogRules.Core.entry(time: "09:41:05", message: "a\nb"), "09:41:05  a b")
+        XCTAssertEqual(EventLogRules.Core.bounded(["x\ry", ""]), ["x y", ""])
+        for (tail, cut, entries, rewrite) in [
+            ("", true, [String](), true), ("no line feed", true, [], true), ("", false, [], false),
+            ("half\none\n", true, ["one"], true), ("one\ntwo", false, ["one", "two"], false),
+        ] {
+            let stored = try XCTUnwrap(EventLogRules.Core.stored(tail: Data(tail.utf8), cut: cut))
+            XCTAssertEqual(stored.entries, entries, tail)
+            XCTAssertEqual(stored.needsRewrite, rewrite, tail)
+            let swift = EventLogRules.Swift.stored(tail: Data(tail.utf8), cut: cut)
+            XCTAssertEqual(swift.entries, entries, tail)
+            XCTAssertEqual(swift.needsRewrite, rewrite, tail)
+        }
     }
 
     func testTheFileIsKeptAsRecorded() throws {
-        try compare(try Self.encoder.encode(try Self.scenarios.map(run)), with: "file.json")
+        try check("file.json") { try Self.encoder.encode(try Self.scenarios.map(self.run)) }
     }
 
     // MARK: - The line about an event
@@ -111,7 +139,29 @@ final class EventLogFixtureTests: XCTestCase {
         }
         texts.append(String(repeating: "a", count: 1019) + "\r\n" + String(repeating: "b", count: 10))
         texts.append(String(repeating: "\n", count: 1100))
-        return texts.map { Entry(entry: $0, bounded: EventDebugLog.boundedEntry($0)) }
+        // All at once, as the window bounds its backlog; one at a time, the file's scenarios.
+        return zip(texts, EventLogRules.bounded(texts)).map { Entry(entry: $0, bounded: $1) }
+    }
+
+    // MARK: - A stamped entry
+
+    private struct Stamped: Encodable {
+        let time: String
+        let message: String
+        let entry: String
+    }
+
+    /// A message stamped as the log stamps it: the time, two spaces, the message bounded, and
+    /// the whole bounded again — so a message at the limit loses its end to the stamp.
+    private static var stamped: [Stamped] {
+        var messages = ["", "plain", "a\r\nb", "Codex · id · turnStarted"]
+        for length in [1012, 1013, 1014, 1015, 1024, 1025, 2000] {
+            messages.append(String(repeating: "a", count: length))
+        }
+        messages.append(String(repeating: "é", count: 600))
+        return ["09:41:05", "", "23:59:59"].flatMap { time in
+            messages.map { Stamped(time: time, message: $0, entry: EventLogRules.entry(time: time, message: $0)) }
+        }
     }
 
     // MARK: - The file
@@ -364,14 +414,18 @@ final class EventLogFixtureTests: XCTestCase {
         return encoder
     }()
 
-    private func compare(_ bytes: Data, with name: String) throws {
+    /// Records `name` from the app's rules, or compares it with what the app's rules and the core
+    /// each make now.
+    private func check(_ name: String, _ make: () throws -> Data) throws {
         let url = Self.fixtures.appendingPathComponent(name)
+        let swift = try EventLogRules.$usesSwiftRules.withValue(true) { try make() }
         if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
             try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try bytes.write(to: url)
+            try swift.write(to: url)
             return
         }
-        XCTAssertEqual(
-            String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: url), as: UTF8.self), name)
+        let recorded = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "\(name), the app's rules")
+        XCTAssertEqual(String(decoding: try make(), as: UTF8.self), recorded, "\(name), the core")
     }
 }

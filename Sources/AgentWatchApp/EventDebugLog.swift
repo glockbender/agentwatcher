@@ -5,14 +5,14 @@ import Foundation
 final class EventDebugLog {
     /// How many entries the window keeps. Not private so the tests can state the rule in
     /// terms of the cap rather than repeat its value, which is a tuning choice.
-    static let maximumEntryCount = 500
-    static let maximumEntryByteCount = 1024
+    nonisolated static let maximumEntryCount = 500
+    nonisolated static let maximumEntryByteCount = 1024
     static let maximumFileByteCount = 1024 * 1024
     /// How far the file is allowed to run past the cap before it is rewritten. Trimming on
     /// every entry meant reading, joining and atomically rewriting the whole log for each
     /// event; letting it grow to twice the cap turns that into one rewrite per `maximumEntryCount`
     /// events and a single appended line for the rest.
-    private static let maximumLinesOnDisk = maximumEntryCount * 2
+    nonisolated static let maximumLinesOnDisk = maximumEntryCount * 2
 
     private let fileURL: URL?
     private let formatter: DateFormatter
@@ -66,7 +66,7 @@ final class EventDebugLog {
     }
 
     func makeEntry(for message: String) -> String {
-        Self.boundedEntry("\(formatter.string(from: .now))  \(Self.boundedEntry(message))")
+        EventLogRules.entry(time: formatter.string(from: .now), message: message)
     }
 
     func append(_ entry: String) {
@@ -129,18 +129,8 @@ final class EventDebugLog {
         }
     }
 
-    /// Limit bytes before decoding, so one large event cannot grow either the file or hidden UI.
     static func boundedEntry(_ entry: String) -> String {
-        var bytes = Array(entry.utf8.prefix(maximumEntryByteCount + 1))
-        let shortened = bytes.count > maximumEntryByteCount
-        if shortened {
-            bytes = Array(bytes.prefix(maximumEntryByteCount - "…".utf8.count))
-            while String(bytes: bytes, encoding: .utf8) == nil { bytes.removeLast() }
-        }
-        let text = String(decoding: bytes, as: UTF8.self)
-            .replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-        return text + (shortened ? "…" : "")
+        EventLogRules.bounded(entry)
     }
 
     private static func storedEntries(at fileURL: URL?) -> (entries: [String], needsRewrite: Bool) {
@@ -152,14 +142,8 @@ final class EventDebugLog {
             let size = try handle.seekToEnd()
             let offset = size > maximumFileByteCount ? size - UInt64(maximumFileByteCount) : 0
             try handle.seek(toOffset: offset)
-            var data = try handle.read(upToCount: maximumFileByteCount) ?? Data()
-            if offset > 0 {
-                // The tail may start midway through a record or UTF-8 character.
-                data = data.firstIndex(of: 10).map { Data(data.suffix(from: data.index(after: $0))) } ?? Data()
-            }
-            let raw = String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
-            let entries = raw.map(boundedEntry)
-            return (entries, offset > 0 || raw.count > maximumLinesOnDisk || raw != entries)
+            let data = try handle.read(upToCount: maximumFileByteCount) ?? Data()
+            return EventLogRules.stored(tail: data, cut: offset > 0)
         } catch {
             return ([], false)
         }

@@ -28,6 +28,7 @@ use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
 };
 use crate::event::{EventEnvelope, EventKind};
+use crate::event_log_bridge;
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
 use crate::memory_files::{
@@ -452,6 +453,15 @@ enum Query {
     /// Everything a theme's look decides for one count of sessions by phase.
     #[serde(rename = "lookDecisions")]
     LookDecisions(Box<theme_bridge::LookQuestion>),
+    /// The event log's line about an accepted event (`event_log::describe`).
+    #[serde(rename = "eventLine")]
+    EventLine { event: Box<Event> },
+    /// A message stamped with the time the shell formatted, and bounded (`event_log::entry`).
+    #[serde(rename = "logEntry")]
+    LogEntry { time: String, message: String },
+    /// Entries bounded as the event log keeps them (`event_log::bounded_entry`).
+    #[serde(rename = "boundedEntries")]
+    BoundedEntries { entries: Vec<String> },
     /// The status menu's summary line for counts of needs you, working, done and idle.
     #[serde(rename = "menuSummary")]
     MenuSummary { counts: [usize; 4] },
@@ -554,6 +564,9 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::Dismissals { sessions, now } => row_bridge::dismissals(sessions, moment(now)?),
         Query::HoverCard(question) => card_bridge::hover_card(*question)?,
         Query::LookDecisions(question) => theme_bridge::look_decisions(&question)?,
+        Query::EventLine { event } => event_log_bridge::event_line(&event.envelope()?),
+        Query::LogEntry { time, message } => event_log_bridge::log_entry(&time, &message),
+        Query::BoundedEntries { entries } => event_log_bridge::bounded_entries(&entries),
         Query::MenuSummary { counts } => menu_bridge::summary(counts),
         Query::AttentionNames => menu_bridge::attention_names(),
         Query::WidgetLineTitle { is_widget_visible } => {
@@ -604,6 +617,10 @@ enum Reading {
     /// (`transcript_reader::read_opening`).
     #[serde(rename = "readOpening")]
     ReadOpening { source: AgentSource },
+    /// What the event log's file holds, read back at launch from `tail_offset` on
+    /// (`event_log::stored_entries`).
+    #[serde(rename = "storedEntries")]
+    StoredEntries { cut: bool },
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -630,6 +647,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::ReadOpening { source } => {
             json!(Signals::of(&transcript_reader::read_opening(bytes, source)))
         }
+        Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
@@ -1560,5 +1578,71 @@ mod tests {
         for at in [800_000_000.123_456_7, 1.0e-3, 812_345_678.999_999_9] {
             assert_eq!(seconds(moment(at).unwrap()).to_bits(), at.to_bits());
         }
+    }
+
+    /// An event as Swift encodes it, with every field Swift always writes.
+    fn swift_event(changes: &Value) -> Value {
+        let mut event = json!({
+            "schemaVersion": 1, "source": "codex", "sessionID": "id_session",
+            "observedAt": 800_000_000.0, "kind": "activityStarted",
+            "activityOutlivesTurn": false, "activityOutlivesItsCall": false, "startedAsCopy": false,
+        });
+        for (key, value) in changes.as_object().unwrap() {
+            event[key] = value.clone();
+        }
+        event
+    }
+
+    #[test]
+    fn the_event_log_answers_with_its_line_entry_and_bounds() {
+        let event = swift_event(&json!({
+            "activityKind": "backgroundTask", "activityID": "call_1", "agentID": "id_agent",
+        }));
+        assert_eq!(
+            ask(&json!({ "op": "eventLine", "event": event })),
+            json!("Codex · id_session · activityStarted backgroundTask · call_1 · from id_agent")
+        );
+        assert_eq!(
+            ask(&json!({ "op": "logEntry", "time": "09:41:05", "message": "a\r\nb" })),
+            json!("09:41:05  a  b")
+        );
+        let long = "é".repeat(600);
+        assert_eq!(
+            ask(&json!({ "op": "boundedEntries", "entries": ["x\ny", long, ""] })),
+            json!(["x y", crate::event_log::bounded_entry(&long), ""])
+        );
+    }
+
+    /// An event of a kind the core does not spell is refused, not described as something else.
+    #[test]
+    fn an_event_line_refuses_a_kind_the_core_does_not_know() {
+        let event = swift_event(&json!({ "kind": "somethingNew" }));
+        let question = json!({ "op": "eventLine", "event": event });
+        assert!(super::query(question.to_string().as_bytes()).is_none());
+    }
+
+    /// A cut tail drops its first line; the answer says the file is to be written again.
+    #[test]
+    fn stored_entries_answer_with_the_lines_and_whether_to_rewrite() {
+        let question = json!({ "op": "storedEntries", "cut": true });
+        assert_eq!(
+            read(&question, b"tail of a line\none\ntwo\n"),
+            json!({ "entries": ["one", "two"], "needsRewrite": true })
+        );
+        assert_eq!(
+            read(&question, b""),
+            json!({ "entries": [], "needsRewrite": true }),
+            "a cut tail with nothing in it"
+        );
+        assert_eq!(
+            read(&question, b"no line feed"),
+            json!({ "entries": [], "needsRewrite": true }),
+            "a cut tail that never reaches the end of its first line"
+        );
+        let question = json!({ "op": "storedEntries", "cut": false });
+        assert_eq!(
+            read(&question, b"one\n\xff\n"),
+            json!({ "entries": ["one", "\u{FFFD}"], "needsRewrite": false })
+        );
     }
 }
