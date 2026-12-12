@@ -71,6 +71,11 @@ export component Widget inherits Window {
     property <length> scroll: 0px;
     property <length> view-height: root.height - 20px;
     out property <length> offset: max(0px, min(scroll, 26px * rows.length - view-height));
+    // What the rows could not reach is given up, as a clip view gives it up: a list that shrank
+    // to fit and grows again opens at its top, not scrolled down where it once was.
+    changed offset => {
+        scroll = offset;
+    }
     // The counters above and below the list, worked out in Rust by the core's rule.
     pure callback badges-of([Row], length, length) -> [Badge];
     property <[Badge]> badges: root.badges-of(rows, offset, view-height);

@@ -1203,6 +1203,25 @@ $form.Add_Shown({
         $counters = Get-Counters $widget
         Test-That "a screen reader that presses the row out of sight above brings it into view: $($standIn.Count) stand-in, above '$($counters.above)', below '$($counters.below)'" (
             $standIn.Count -eq 1 -and $counters.above -eq '' -and $counters.below -eq '+1')
+        # Down again, a row fewer so the list fits, then two more sessions: the list opens at its top.
+        [WidgetCheck]::SetCursorPos($r.L + [int](150 * $scale), $thirdY) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::mouse_event(0x800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]-120), 0), [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 600
+        [WidgetCheck]::SetCursorPos($r.R - [int](20 * $scale), $r.T + [int]((10 + 13) * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 400
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        $fits = (Get-RowNames $process.Id).Count
+        foreach ($n in 11..12) {
+            Send-Hook 'UserPromptSubmit' "{`"session_id`":`"565656$n-5656-4656-8656-5656565656$n`",`"cwd`":`"C:\\work\\project$n`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task $n`"}"
+        }
+        Start-Sleep -Milliseconds 1500
+        $counters = Get-Counters $widget
+        Test-That "a list that shrank to fit after a scroll and grew again opens at its top: $fits rows, then above '$($counters.above)', below '$($counters.below)'" (
+            $fits -eq 8 -and $counters.above -eq '' -and $counters.below -eq '+2')
     }
     $process.Kill(); $process.WaitForExit()
     [IO.File]::WriteAllText($file, '{"widgetWidth": 380, "widgetHeight": 100, "widgetSizeFollowsSessions": false}', (New-Object System.Text.UTF8Encoding $false))
