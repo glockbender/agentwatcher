@@ -143,6 +143,15 @@ public static class WidgetCheck {
       return seen.Count;
     }
   }
+  [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO info);
+  // The primary screen's work area: the screen without the taskbar.
+  public static RECT PrimaryWork() {
+    var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
+    GetMonitorInfo(MonitorFromPoint(new POINT(), 1), ref info);
+    return info.Work;
+  }
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return WindowFromPoint(p); }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
@@ -157,6 +166,15 @@ public static class WidgetCheck {
 '@
 
 $failed = 0
+# Where the settings file says the widget was left: its top-left corner, or nothing.
+function Get-SavedPlace {
+    $file = Join-Path $support 'AgentWatch\settings.json'
+    if (-not (Test-Path $file)) { return $null }
+    $values = Get-Content -Raw $file | ConvertFrom-Json
+    if ($null -eq $values.widgetOriginX) { return $null }
+    @([int]$values.widgetOriginX, [int]$values.widgetOriginY)
+}
+
 function Test-That($name, $passed) {
     if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
 }
@@ -281,6 +299,10 @@ try {
     # The pointer rests where the drag let go, on a row: that row opens its card with no other move.
     Start-Sleep -Milliseconds 1000
     Test-That 'after a drag the row under the resting pointer opens its card' ([WidgetCheck]::CardOf($process.Id) -ne [IntPtr]::Zero)
+    # The drag's end writes the window's top-left corner into the settings file.
+    $saved = Get-SavedPlace
+    Test-That "the settings file keeps where the drag left the widget: $saved, the window at $($after.L), $($after.T)" (
+        $saved -and $saved[0] -eq $after.L -and $saved[1] -eq $after.T)
 
     # The agents below are a copy of cmd.exe where Claude Code installs its versions, which is how
     # the core knows the process above a hook for Claude's.
@@ -433,7 +455,17 @@ try {
     Test-Style $widget 'after it was hidden and shown again'
 
     # A second copy of the same app asks the first to show its widget and leaves (ADR-0047). A
-    # fresh first copy with no sessions then shows it empty, saying so.
+    # fresh first copy with no sessions then shows it empty, saying so, where the last drag left
+    # the widget. A second session first, so the widget is left two rows high and opens one: had
+    # the file kept its lower corner, the top would move.
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`",`"cwd`":`"C:\\work\\place`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Two rows`"}"
+    Start-Sleep -Milliseconds 1500
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    "left $($r.B - $r.T) pixels high"
+    $draggedTo = @($r.L, $r.T)
+    $saved = Get-SavedPlace
+    Test-That "the settings file still keeps where the widget is: $saved, the window at $draggedTo" (
+        $saved -and $saved[0] -eq $r.L -and $saved[1] -eq $r.T)
     $process.Kill(); $process.WaitForExit()
     $process = [System.Diagnostics.Process]::Start($start)
     Start-Sleep -Milliseconds 1500
@@ -448,6 +480,10 @@ try {
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $high = [int][Math]::Round(46 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
     Test-That "with no rows it is one line high: $high pixels, 46 logical" ($r.B - $r.T -eq $high)
+    # Left with a row, opened with none and so of another height: its top-left corner is where the
+    # widget was left.
+    Test-That "a fresh copy opens where the widget was left: $($r.L), $($r.T), left at $draggedTo" (
+        $r.L -eq $draggedTo[0] -and $r.T -eq $draggedTo[1])
     Test-That 'showing it for the second copy left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     Test-Style $widget 'after a second copy asked for it'
     [WidgetCheck]::Shot($widget, $EmptyPicture)
@@ -511,7 +547,7 @@ try {
     # is in APPDATA.
     $appFolder = Join-Path $support 'AgentWatch'
     New-Item -ItemType Directory -Force $appFolder | Out-Null
-    [IO.File]::WriteAllText((Join-Path $appFolder 'settings.json'), '{"showsWidget": false, "themeMode": "light"}', (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText((Join-Path $appFolder 'settings.json'), '{"showsWidget": false, "themeMode": "light", "widgetOriginX": -30000, "widgetOriginY": -30000}', (New-Object System.Text.UTF8Encoding $false))
     $process = [System.Diagnostics.Process]::Start($start)
     Start-Sleep -Milliseconds 1500
     # A Codex session, which the sender admits once Codex's index of threads names it.
@@ -527,6 +563,13 @@ try {
     $widget = [WidgetCheck]::Widest($process.Id, 300)
     Test-That 'a second copy shows it all the same' ($widget -ne [IntPtr]::Zero)
     if ($widget -ne [IntPtr]::Zero) {
+        # A place no screen holds, as one on a screen unplugged since: the primary screen's top
+        # right, 16 logical pixels in.
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $work = [WidgetCheck]::PrimaryWork()
+        $inset = [int][Math]::Round(16 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
+        Test-That "a place no screen holds opens at the top right: $($work.R - $r.R), $($r.T - $work.T) pixels in" (
+            [Math]::Abs($work.R - $r.R - $inset) -le 1 -and [Math]::Abs($r.T - $work.T - $inset) -le 1)
         [WidgetCheck]::Shot($widget, $ThemePicture)
         "picture in the light look: $ThemePicture"
         # This session is Codex's: its logo for a light background, when its app is installed.

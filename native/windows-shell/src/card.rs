@@ -24,7 +24,7 @@ pub struct ScreenRect {
 impl ScreenRect {
     /// The same rectangle in the core's terms, `y` growing upward: the screen's `y` negated, so
     /// the rectangle's lower edge on screen is its lowest `y`.
-    fn upward(self) -> Rect {
+    pub fn upward(self) -> Rect {
         Rect::new(
             self.left,
             -(self.top + self.height),

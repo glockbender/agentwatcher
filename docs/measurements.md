@@ -762,10 +762,11 @@
 | 10.0.22621 | Здесь конфликт с чужим приложением бывает: пока сочетание держит другой процесс, регистрация получает отказ `ERROR_HOTKEY_ALREADY_REGISTERED`, а после его выхода проходит. | [settings.md, «Сочетание клавиш»](settings.md#сочетание-клавиш) |
 | 10.0.22621 | Атрибутов слоёного окна winit не даёт, а без них Windows такое окно на экран не выводит, хотя снимок `PrintWindow` рисует его текст: у карточки были флаги 0. | [widget-windows.md, «Карточка»](widget-windows.md#карточка) |
 | 10.0.22621 | - какой у окна стиль — в том числе после того, как его биты снял сам сценарий: это проверяет ветку `WM_STYLECHANGING`, и без неё проверка падает; | [widget-windows.md, «Проверка»](widget-windows.md#проверка) |
-| 10.0.22621 | Прошли все проверки, 46 из 46. | [widget-windows.md, «Проверка»](widget-windows.md#проверка) |
+| 10.0.22621 | Прошли все проверки, 50 из 50. | [widget-windows.md, «Проверка»](widget-windows.md#проверка) |
 | 10.0.22621 | Третье нужно, потому что winit пересчитывает расширенный стиль при смене своих флагов и теряет чужие биты, а сам ставит `WS_EX_APPWINDOW`: окно виджета без подкласса имело стиль `0x40118`. | [widget-windows.md, «Фокус»](widget-windows.md#фокус) |
 | 10.0.22621 | Иконка, которую оболочка отдаёт для приложения пакета, лежит на плашке цвета акцента, и у Claude она проступает в углах скруглённого квадрата; иконка в программе Codex — тёмный узел, пропадающий на тёмном виджете. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Неподвижная лампа часов не читает и кадров не просит: с неподвижными лампами отладочная сборка тратит от 0,0 до 0,3% ядра, с движущимися — от 0,9 до 2,5%. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
+| 10.0.22621 | Окно идёт за указателем по его месту на экране (`GetCursorPos`), а не по сумме шагов: сумма теряла шаг примерно в половине прогонов проверки. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Как клиенты доставляют совет. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Таблицы решений `guard-decisions.json` и `guard-decisions-powershell.json` прогнаны через хук Windows-сборки для обоих клиентов: 422 решения, ни одна отправка не прошла там, где таблица ждёт отказа. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
@@ -836,6 +837,9 @@
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
 | 10.0.22621 | Unlike macOS, Windows refuses a combination another process holds (measured on Windows 10.0.22621). | `native/windows-app/src/system/global_shortcut.rs` |
 | 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
+| 10.0.22621 | Not the window's size, which before the first show need not be the markup's: a start in the check opened 30 pixels right of its saved place, as a width of 430 pressed against the screen's right edge gives (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
+| 10.0.22621 | The press in screen terms from the window itself, which has not moved yet: the pointer is already further on by the time the event is read, as much as a step (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
+| 10.0.22621 | Worked out from the start each time rather than added up step by step, which lost steps: a drag of -80, +40 in eight jumps of the pointer moved it by -70, 35 in about half the runs (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
 | 10.0.22621 | winit sets the layered mark and nothing else, and Windows does not put a layered window on the screen until it is given its attributes: the card reported none, flags 0, while a `PrintWindow` picture of it still showed its text (Measured… | `native/windows-shell/src/system.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
 | версия не записана | document and which works with `PROCESS_QUERY_LIMITED_INFORMATION` (measured on Windows ! | `native/lookup/src/system/windows.rs` |

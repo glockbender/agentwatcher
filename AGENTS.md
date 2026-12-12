@@ -124,8 +124,8 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   (`disk_usage`), the report of a repository's working copies (`worktree_report`), the working
   copy a folder belongs to (`git_working_copy`), where a desktop chat can be opened
   (`project_sessions`), the global shortcut's registration (`global_shortcut`), the file half
-  of the transcript watcher (`transcript_files`) and the agents' logos read from their packages
-  (`agent_icon`). Off Windows it builds to the rules of reading a
+  of the transcript watcher (`transcript_files`), the agents' logos read from their packages
+  (`agent_icon`) and the writer of the settings file (`settings_file`). Off Windows it builds to the rules of reading a
   request, of that search, of which logo file a package names and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
   `tests/console_window.rs` opens a console for a few seconds: run it by hand.
@@ -137,7 +137,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
   widget fed by the hook channel, whose rows close when their agent's process ends, whose working
   sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
-  card and whose click raises the agent's console window (`docs/widget-windows.md`); `src/system.rs` is the only place
+  card, whose place is kept between starts (ADR-0048) and whose click raises the agent's console window (`docs/widget-windows.md`); `src/system.rs` is the only place
   of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
   `check.ps1`, a real click included, which also takes the widget's picture. It starts copies of
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal.

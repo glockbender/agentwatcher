@@ -49,7 +49,12 @@ export component Widget inherits Window {
     }
     property <bool> dragging: false;
     // The widget moves by a delta in logical pixels; Rust moves the window.
-    callback drag-by(length, length);
+    // A drag began from this point of the window, which has not moved yet; then the pointer moved
+    // again. The app places the window by where the pointer is on the screen, not by these steps.
+    callback drag-started(length, length);
+    callback dragged();
+    // The drag let go: where the widget now is goes into the settings file, once per drag.
+    callback drag-ended();
     // A press and release on a row that did not drag; Rust asks the core what it does.
     callback row-clicked(int);
     // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
@@ -216,16 +221,22 @@ export component Widget inherits Window {
         }
         moved => {
             if (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
+                if (!dragging) {
+                    root.drag-started(self.pressed-x, self.pressed-y);
+                }
                 dragging = true;
                 // The row a card was placed against is moving. Said here rather than by the app,
                 // so the row under the pointer counts as newly entered once the drag ends.
                 hover = -1;
-                root.drag-by(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                root.dragged();
             }
         }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
                 dragging = false;
+            }
+            if (event.kind == PointerEventKind.up && dragging) {
+                root.drag-ended();
             }
             if ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || (event.kind == PointerEventKind.up && dragging)) {
                 hover = self.has-hover ? floor((self.mouse-y - 10px) / 26px) : -1;

@@ -12,7 +12,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
     RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
@@ -21,10 +21,9 @@ use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindow, MA_NOACTIVATE,
-    SPI_GETWORKAREA, STYLESTRUCT, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    STYLESTRUCT, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 const SUBCLASS_ID: usize = 0x4157;
@@ -276,21 +275,6 @@ pub fn registry_delete_tree(key: &str) {
     }
 }
 
-/// The right and top edges of the primary screen's work area, in physical pixels.
-pub fn work_area_top_right() -> (i32, i32) {
-    let mut work = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
-    // SAFETY: `SPI_GETWORKAREA` writes one `RECT` into the buffer it is given.
-    unsafe {
-        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut work).cast(), 0);
-    }
-    (work.right, work.top)
-}
-
 /// The work area of the screen nearest the point `(x, y)`, in physical pixels, as left, top,
 /// right and bottom: the screen without the taskbar.
 pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
@@ -312,6 +296,55 @@ pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
     }
     let work = info.rcWork;
     Some((work.left, work.top, work.right, work.bottom))
+}
+
+/// Where the pointer is on the screen, in physical pixels.
+pub fn cursor() -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut point = POINT { x: 0, y: 0 };
+    // SAFETY: the call writes one `POINT` into the structure it is given.
+    (unsafe { GetCursorPos(&raw mut point) } != 0).then_some((point.x, point.y))
+}
+
+/// The work area of every screen, in physical pixels as left, top, right and bottom, and which
+/// of them is the primary screen's.
+pub fn work_areas() -> Vec<((i32, i32, i32, i32), bool)> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    };
+    use windows_sys::core::BOOL;
+    const MONITORINFOF_PRIMARY: u32 = 1;
+    unsafe extern "system" fn each(monitor: HMONITOR, _: HDC, _: *mut RECT, found: LPARAM) -> BOOL {
+        // SAFETY: `found` is the address of the vector below, alive for the whole enumeration
+        // and touched by nothing else meanwhile.
+        let found = unsafe { &mut *(found as *mut Vec<((i32, i32, i32, i32), bool)>) };
+        // SAFETY: the structure is plain data, for which all zeroes is a valid value.
+        let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+        info.cbSize = u32::try_from(std::mem::size_of::<MONITORINFO>()).unwrap_or(0);
+        // SAFETY: `monitor` is the handle Windows is enumerating, and `info` says its own size.
+        if unsafe { GetMonitorInfoW(monitor, &raw mut info) } != 0 {
+            let work = info.rcWork;
+            found.push((
+                (work.left, work.top, work.right, work.bottom),
+                info.dwFlags & MONITORINFOF_PRIMARY != 0,
+            ));
+        }
+        1
+    }
+    let mut found: Vec<((i32, i32, i32, i32), bool)> = Vec::new();
+    // SAFETY: no device context and no clip: every screen; the callback writes only `found`,
+    // whose address it is given and which outlives the call.
+    unsafe {
+        EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(each),
+            (&raw mut found) as LPARAM,
+        );
+    }
+    found
 }
 
 /// Lets the pointer through the window to whatever lies under it: winit marks it
