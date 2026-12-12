@@ -1,0 +1,3822 @@
+[
+  {
+    "answer" : [
+      {
+        "edge" : "bottomLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 0,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "bottomRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 334,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "topLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 0,
+          "y" : 78
+        }
+      },
+      {
+        "edge" : "topRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 334,
+          "y" : 78
+        }
+      },
+      {
+        "edge" : "left",
+        "rect" : {
+          "height" : 72,
+          "width" : 6,
+          "x" : 0,
+          "y" : 6
+        }
+      },
+      {
+        "edge" : "right",
+        "rect" : {
+          "height" : 72,
+          "width" : 6,
+          "x" : 334,
+          "y" : 6
+        }
+      },
+      {
+        "edge" : "bottom",
+        "rect" : {
+          "height" : 6,
+          "width" : 328,
+          "x" : 6,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "top",
+        "rect" : {
+          "height" : 6,
+          "width" : 328,
+          "x" : 6,
+          "y" : 78
+        }
+      }
+    ],
+    "name" : "edge zones: the widget",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "edgeZones",
+      "thickness" : 6
+    }
+  },
+  {
+    "answer" : [
+
+    ],
+    "name" : "edge zones: exactly two strips wide",
+    "rule" : {
+      "bounds" : {
+        "height" : 40,
+        "width" : 12,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "edgeZones",
+      "thickness" : 6
+    }
+  },
+  {
+    "answer" : [
+
+    ],
+    "name" : "edge zones: exactly two strips tall",
+    "rule" : {
+      "bounds" : {
+        "height" : 12,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "edgeZones",
+      "thickness" : 6
+    }
+  },
+  {
+    "answer" : [
+      {
+        "edge" : "bottomLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 0,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "bottomRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 6.5,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "topLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 0,
+          "y" : 6.5
+        }
+      },
+      {
+        "edge" : "topRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 6.5,
+          "y" : 6.5
+        }
+      },
+      {
+        "edge" : "left",
+        "rect" : {
+          "height" : 0.5,
+          "width" : 6,
+          "x" : 0,
+          "y" : 6
+        }
+      },
+      {
+        "edge" : "right",
+        "rect" : {
+          "height" : 0.5,
+          "width" : 6,
+          "x" : 6.5,
+          "y" : 6
+        }
+      },
+      {
+        "edge" : "bottom",
+        "rect" : {
+          "height" : 6,
+          "width" : 0.5,
+          "x" : 6,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "top",
+        "rect" : {
+          "height" : 6,
+          "width" : 0.5,
+          "x" : 6,
+          "y" : 6.5
+        }
+      }
+    ],
+    "name" : "edge zones: just over two strips",
+    "rule" : {
+      "bounds" : {
+        "height" : 12.5,
+        "width" : 12.5,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "edgeZones",
+      "thickness" : 6
+    }
+  },
+  {
+    "answer" : [
+      {
+        "edge" : "bottomLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 0,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "bottomRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 334,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "topLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 0,
+          "y" : 78
+        }
+      },
+      {
+        "edge" : "topRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 334,
+          "y" : 78
+        }
+      },
+      {
+        "edge" : "left",
+        "rect" : {
+          "height" : 72,
+          "width" : 6,
+          "x" : 0,
+          "y" : 6
+        }
+      },
+      {
+        "edge" : "right",
+        "rect" : {
+          "height" : 72,
+          "width" : 6,
+          "x" : 334,
+          "y" : 6
+        }
+      },
+      {
+        "edge" : "bottom",
+        "rect" : {
+          "height" : 6,
+          "width" : 328,
+          "x" : 6,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "top",
+        "rect" : {
+          "height" : 6,
+          "width" : 328,
+          "x" : 6,
+          "y" : 78
+        }
+      }
+    ],
+    "name" : "edge zones: a negative size",
+    "rule" : {
+      "bounds" : {
+        "height" : -84,
+        "width" : -340,
+        "x" : 340,
+        "y" : 84
+      },
+      "rule" : "edgeZones",
+      "thickness" : 6
+    }
+  },
+  {
+    "answer" : [
+      {
+        "edge" : "bottomLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 10,
+          "y" : -20
+        }
+      },
+      {
+        "edge" : "bottomRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 104,
+          "y" : -20
+        }
+      },
+      {
+        "edge" : "topLeft",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 10,
+          "y" : 24
+        }
+      },
+      {
+        "edge" : "topRight",
+        "rect" : {
+          "height" : 6,
+          "width" : 6,
+          "x" : 104,
+          "y" : 24
+        }
+      },
+      {
+        "edge" : "left",
+        "rect" : {
+          "height" : 38,
+          "width" : 6,
+          "x" : 10,
+          "y" : -14
+        }
+      },
+      {
+        "edge" : "right",
+        "rect" : {
+          "height" : 38,
+          "width" : 6,
+          "x" : 104,
+          "y" : -14
+        }
+      },
+      {
+        "edge" : "bottom",
+        "rect" : {
+          "height" : 6,
+          "width" : 88,
+          "x" : 16,
+          "y" : -20
+        }
+      },
+      {
+        "edge" : "top",
+        "rect" : {
+          "height" : 6,
+          "width" : 88,
+          "x" : 16,
+          "y" : 24
+        }
+      }
+    ],
+    "name" : "edge zones: away from the origin",
+    "rule" : {
+      "bounds" : {
+        "height" : 50,
+        "width" : 100,
+        "x" : 10,
+        "y" : -20
+      },
+      "rule" : "edgeZones",
+      "thickness" : 6
+    }
+  },
+  {
+    "answer" : [
+      {
+        "edge" : "bottomLeft",
+        "rect" : {
+          "height" : 2,
+          "width" : 2,
+          "x" : 0,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "bottomRight",
+        "rect" : {
+          "height" : 2,
+          "width" : 2,
+          "x" : 338,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "topLeft",
+        "rect" : {
+          "height" : 2,
+          "width" : 2,
+          "x" : 0,
+          "y" : 82
+        }
+      },
+      {
+        "edge" : "topRight",
+        "rect" : {
+          "height" : 2,
+          "width" : 2,
+          "x" : 338,
+          "y" : 82
+        }
+      },
+      {
+        "edge" : "left",
+        "rect" : {
+          "height" : 80,
+          "width" : 2,
+          "x" : 0,
+          "y" : 2
+        }
+      },
+      {
+        "edge" : "right",
+        "rect" : {
+          "height" : 80,
+          "width" : 2,
+          "x" : 338,
+          "y" : 2
+        }
+      },
+      {
+        "edge" : "bottom",
+        "rect" : {
+          "height" : 2,
+          "width" : 336,
+          "x" : 2,
+          "y" : 0
+        }
+      },
+      {
+        "edge" : "top",
+        "rect" : {
+          "height" : 2,
+          "width" : 336,
+          "x" : 2,
+          "y" : 82
+        }
+      }
+    ],
+    "name" : "edge zones: a thinner strip",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "edgeZones",
+      "thickness" : 2
+    }
+  },
+  {
+    "answer" : {
+      "edge" : "bottomLeft",
+      "rect" : {
+        "height" : 6,
+        "width" : 6,
+        "x" : 0,
+        "y" : 0
+      }
+    },
+    "name" : "zone: the lower-left corner",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : {
+      "edge" : "bottomLeft",
+      "rect" : {
+        "height" : 6,
+        "width" : 6,
+        "x" : 0,
+        "y" : 0
+      }
+    },
+    "name" : "zone: just inside the corner's end",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 5.999,
+        "y" : 0
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : {
+      "edge" : "bottom",
+      "rect" : {
+        "height" : 6,
+        "width" : 328,
+        "x" : 6,
+        "y" : 0
+      }
+    },
+    "name" : "zone: where the corner ends",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 6,
+        "y" : 0
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "zone: the inner corner",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 6,
+        "y" : 6
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : {
+      "edge" : "right",
+      "rect" : {
+        "height" : 72,
+        "width" : 6,
+        "x" : 334,
+        "y" : 6
+      }
+    },
+    "name" : "zone: the right strip's start",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 334,
+        "y" : 42
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "zone: just left of the right strip",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 333.999,
+        "y" : 42
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "zone: on the right edge",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 340,
+        "y" : 42
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "zone: on the top edge",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 170,
+        "y" : 84
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : {
+      "edge" : "top",
+      "rect" : {
+        "height" : 6,
+        "width" : 328,
+        "x" : 6,
+        "y" : 78
+      }
+    },
+    "name" : "zone: the top strip's start",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 170,
+        "y" : 78
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "zone: the middle",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 170,
+        "y" : 42
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "zone: just outside on the left",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : -0.001,
+        "y" : 10
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : {
+      "edge" : "topRight",
+      "rect" : {
+        "height" : 6,
+        "width" : 6,
+        "x" : 334,
+        "y" : 78
+      }
+    },
+    "name" : "zone: the upper-right corner strip",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 339.5,
+        "y" : 83.5
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : {
+      "edge" : "topRight",
+      "rect" : {
+        "height" : 6,
+        "width" : 6,
+        "x" : 334,
+        "y" : 78
+      }
+    },
+    "name" : "zone: a negative size, near its far corner",
+    "rule" : {
+      "bounds" : {
+        "height" : -84,
+        "width" : -340,
+        "x" : 340,
+        "y" : 84
+      },
+      "point" : {
+        "x" : 339,
+        "y" : 83
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : null,
+    "name" : "zone: a widget with no strips",
+    "rule" : {
+      "bounds" : {
+        "height" : 40,
+        "width" : 12,
+        "x" : 0,
+        "y" : 0
+      },
+      "point" : {
+        "x" : 1,
+        "y" : 1
+      },
+      "rule" : "zone"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 84,
+        "width" : 13,
+        "x" : 0,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: left",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "left",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 15,
+        "width" : 13,
+        "x" : 0,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: left, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "left",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 84,
+        "width" : 13,
+        "x" : 327,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: right",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "right",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 15,
+        "width" : 13,
+        "x" : 27,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: right, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "right",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 13,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: bottom",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "bottom",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 13,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: bottom, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "bottom",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 13,
+        "width" : 340,
+        "x" : 0,
+        "y" : 71
+      }
+    ],
+    "name" : "lit: top",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "top",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 13,
+        "width" : 40,
+        "x" : 0,
+        "y" : 2
+      }
+    ],
+    "name" : "lit: top, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "top",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 26,
+        "width" : 13,
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "height" : 13,
+        "width" : 26,
+        "x" : 0,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: bottomLeft",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "bottomLeft",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 15,
+        "width" : 13,
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "height" : 13,
+        "width" : 15,
+        "x" : 0,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: bottomLeft, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "bottomLeft",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 26,
+        "width" : 13,
+        "x" : 327,
+        "y" : 0
+      },
+      {
+        "height" : 13,
+        "width" : 26,
+        "x" : 314,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: bottomRight",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "bottomRight",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 15,
+        "width" : 13,
+        "x" : 27,
+        "y" : 0
+      },
+      {
+        "height" : 13,
+        "width" : 15,
+        "x" : 25,
+        "y" : 0
+      }
+    ],
+    "name" : "lit: bottomRight, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "bottomRight",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 26,
+        "width" : 13,
+        "x" : 0,
+        "y" : 58
+      },
+      {
+        "height" : 13,
+        "width" : 26,
+        "x" : 0,
+        "y" : 71
+      }
+    ],
+    "name" : "lit: topLeft",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "topLeft",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 15,
+        "width" : 13,
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "height" : 13,
+        "width" : 15,
+        "x" : 0,
+        "y" : 2
+      }
+    ],
+    "name" : "lit: topLeft, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "topLeft",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 26,
+        "width" : 13,
+        "x" : 327,
+        "y" : 58
+      },
+      {
+        "height" : 13,
+        "width" : 26,
+        "x" : 314,
+        "y" : 71
+      }
+    ],
+    "name" : "lit: topRight",
+    "rule" : {
+      "bounds" : {
+        "height" : 84,
+        "width" : 340,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "topRight",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 15,
+        "width" : 13,
+        "x" : 27,
+        "y" : 0
+      },
+      {
+        "height" : 13,
+        "width" : 15,
+        "x" : 25,
+        "y" : 2
+      }
+    ],
+    "name" : "lit: topRight, a widget shorter than a corner's run",
+    "rule" : {
+      "bounds" : {
+        "height" : 15,
+        "width" : 40,
+        "x" : 0,
+        "y" : 0
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "topRight",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : [
+      {
+        "height" : 26,
+        "width" : 13,
+        "x" : 327,
+        "y" : 58
+      },
+      {
+        "height" : 13,
+        "width" : 26,
+        "x" : 314,
+        "y" : 71
+      }
+    ],
+    "name" : "lit: a negative size",
+    "rule" : {
+      "bounds" : {
+        "height" : -84,
+        "width" : -340,
+        "x" : 340,
+        "y" : 84
+      },
+      "cornerRun" : 26,
+      "depth" : 13,
+      "edge" : "topRight",
+      "rule" : "highlightRects"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 330,
+      "x" : 110,
+      "y" : 100
+    },
+    "name" : "drag: left",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 200,
+      "x" : 240,
+      "y" : 100
+    },
+    "name" : "drag: left past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 840,
+      "x" : -400,
+      "y" : 100
+    },
+    "name" : "drag: left inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 350,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: right",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "right",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 840,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: right past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "right",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 200,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: right inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "right",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 127,
+      "width" : 340,
+      "x" : 100,
+      "y" : 93
+    },
+    "name" : "drag: bottom",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "bottom",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 84,
+      "width" : 340,
+      "x" : 100,
+      "y" : 136
+    },
+    "name" : "drag: bottom past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "bottom",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 620,
+      "width" : 340,
+      "x" : 100,
+      "y" : -400
+    },
+    "name" : "drag: bottom inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "bottom",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 113,
+      "width" : 340,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: top",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "top",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 620,
+      "width" : 340,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: top past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "top",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 84,
+      "width" : 340,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: top inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "top",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 127,
+      "width" : 330,
+      "x" : 110,
+      "y" : 93
+    },
+    "name" : "drag: bottomLeft",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "bottomLeft",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 84,
+      "width" : 200,
+      "x" : 240,
+      "y" : 136
+    },
+    "name" : "drag: bottomLeft past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "bottomLeft",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 620,
+      "width" : 840,
+      "x" : -400,
+      "y" : -400
+    },
+    "name" : "drag: bottomLeft inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "bottomLeft",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 127,
+      "width" : 350,
+      "x" : 100,
+      "y" : 93
+    },
+    "name" : "drag: bottomRight",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "bottomRight",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 84,
+      "width" : 840,
+      "x" : 100,
+      "y" : 136
+    },
+    "name" : "drag: bottomRight past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "bottomRight",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 620,
+      "width" : 200,
+      "x" : 100,
+      "y" : -400
+    },
+    "name" : "drag: bottomRight inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "bottomRight",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 113,
+      "width" : 330,
+      "x" : 110,
+      "y" : 100
+    },
+    "name" : "drag: topLeft",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "topLeft",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 620,
+      "width" : 200,
+      "x" : 240,
+      "y" : 100
+    },
+    "name" : "drag: topLeft past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "topLeft",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 84,
+      "width" : 840,
+      "x" : -400,
+      "y" : 100
+    },
+    "name" : "drag: topLeft inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "topLeft",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 113,
+      "width" : 350,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: topRight",
+    "rule" : {
+      "delta" : {
+        "x" : 10,
+        "y" : -7
+      },
+      "edge" : "topRight",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 620,
+      "width" : 840,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: topRight past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 500,
+        "y" : 500
+      },
+      "edge" : "topRight",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 84,
+      "width" : 200,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: topRight inward past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : -500,
+        "y" : -500
+      },
+      "edge" : "topRight",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 200,
+      "x" : 240,
+      "y" : 100
+    },
+    "name" : "drag: exactly to the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 140,
+        "y" : 0
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 201,
+      "x" : 239,
+      "y" : 100
+    },
+    "name" : "drag: a point short of the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 139,
+        "y" : 0
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 200,
+      "x" : 240,
+      "y" : 100
+    },
+    "name" : "drag: a point past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 141,
+        "y" : 0
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 125,
+      "width" : -340,
+      "x" : 440,
+      "y" : 220
+    },
+    "name" : "drag: the top of a negative size",
+    "rule" : {
+      "delta" : {
+        "x" : 0,
+        "y" : 5
+      },
+      "edge" : "top",
+      "initial" : {
+        "height" : -120,
+        "width" : -340,
+        "x" : 440,
+        "y" : 220
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 340,
+      "x" : 100,
+      "y" : 100
+    },
+    "name" : "drag: nowhere",
+    "rule" : {
+      "delta" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "edge" : "bottomLeft",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1090,
+      "y" : 781
+    },
+    "name" : "opens: nothing saved",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : null,
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1450,
+      "y" : 100
+    },
+    "name" : "opens: on the edge two screens share",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : 1440,
+        "y" : 100
+      },
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1090,
+      "y" : 781
+    },
+    "name" : "opens: on a screen's outer right edge",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : 3360,
+        "y" : 100
+      },
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : -1270,
+      "y" : 110
+    },
+    "name" : "opens: on the left screen's corner",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : -1280,
+        "y" : 100
+      },
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 100,
+      "y" : 910
+    },
+    "name" : "opens: on the screen above",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : 100,
+        "y" : 900
+      },
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1090,
+      "y" : 781
+    },
+    "name" : "opens: near the right of its screen",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : 1400,
+        "y" : 860
+      },
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1450,
+      "y" : 10
+    },
+    "name" : "opens: larger than its screen",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : 1500,
+        "y" : 10
+      },
+      "size" : {
+        "height" : 1200,
+        "width" : 2000
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1100,
+      "y" : 791
+    },
+    "name" : "opens: with no margin",
+    "rule" : {
+      "margin" : 0,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : 1400,
+        "y" : 860
+      },
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1090,
+      "y" : 781
+    },
+    "name" : "opens: between the screens",
+    "rule" : {
+      "margin" : 10,
+      "primaryVisibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "rule" : "origin",
+      "savedOrigin" : {
+        "x" : 0,
+        "y" : 887
+      },
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrames" : [
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 1055,
+          "width" : 1920,
+          "x" : 1440,
+          "y" : 0
+        },
+        {
+          "height" : 800,
+          "width" : 1280,
+          "x" : -1280,
+          "y" : 100
+        },
+        {
+          "height" : 875,
+          "width" : 1440,
+          "x" : 0,
+          "y" : 900
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "x" : 550,
+      "y" : 395.5
+    },
+    "name" : "reset place: the widget",
+    "rule" : {
+      "rule" : "centeredOrigin",
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 669.5,
+      "y" : 412
+    },
+    "name" : "reset place: an odd size",
+    "rule" : {
+      "rule" : "centeredOrigin",
+      "size" : {
+        "height" : 51,
+        "width" : 101
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 0,
+      "y" : 0
+    },
+    "name" : "reset place: larger than the screen",
+    "rule" : {
+      "rule" : "centeredOrigin",
+      "size" : {
+        "height" : 1200,
+        "width" : 2000
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : -810,
+      "y" : 458
+    },
+    "name" : "reset place: a screen left of the main one",
+    "rule" : {
+      "rule" : "centeredOrigin",
+      "size" : {
+        "height" : 84,
+        "width" : 340
+      },
+      "visibleFrame" : {
+        "height" : 800,
+        "width" : 1280,
+        "x" : -1280,
+        "y" : 100
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 100,
+      "y" : 96
+    },
+    "name" : "card: room below",
+    "rule" : {
+      "row" : {
+        "height" : 40,
+        "width" : 340,
+        "x" : 100,
+        "y" : 300
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 200,
+        "width" : 300
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 100,
+      "y" : 0
+    },
+    "name" : "card: exactly room below",
+    "rule" : {
+      "row" : {
+        "height" : 40,
+        "width" : 340,
+        "x" : 100,
+        "y" : 204
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 200,
+        "width" : 300
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 100,
+      "y" : 247.999
+    },
+    "name" : "card: just short of room below",
+    "rule" : {
+      "row" : {
+        "height" : 40,
+        "width" : 340,
+        "x" : 100,
+        "y" : 203.999
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 200,
+        "width" : 300
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 100,
+      "y" : 675
+    },
+    "name" : "card: near the top as well",
+    "rule" : {
+      "row" : {
+        "height" : 700,
+        "width" : 340,
+        "x" : 100,
+        "y" : 150
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 200,
+        "width" : 300
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 1140,
+      "y" : 296
+    },
+    "name" : "card: at the right edge",
+    "rule" : {
+      "row" : {
+        "height" : 40,
+        "width" : 340,
+        "x" : 1300,
+        "y" : 500
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 200,
+        "width" : 300
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 0,
+      "y" : 0
+    },
+    "name" : "card: larger than the screen",
+    "rule" : {
+      "row" : {
+        "height" : 40,
+        "width" : 340,
+        "x" : 100,
+        "y" : 500
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 1000,
+        "width" : 2000
+      },
+      "visibleFrame" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "x" : 100,
+      "y" : -194
+    },
+    "name" : "card: no known screen",
+    "rule" : {
+      "row" : {
+        "height" : 40,
+        "width" : 340,
+        "x" : 100,
+        "y" : 10
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 200,
+        "width" : 300
+      },
+      "visibleFrame" : null
+    }
+  },
+  {
+    "answer" : {
+      "x" : -1280,
+      "y" : 194
+    },
+    "name" : "card: a screen left of the main one",
+    "rule" : {
+      "row" : {
+        "height" : 40,
+        "width" : 340,
+        "x" : -1500,
+        "y" : 150
+      },
+      "rule" : "cardOrigin",
+      "size" : {
+        "height" : 200,
+        "width" : 300
+      },
+      "visibleFrame" : {
+        "height" : 800,
+        "width" : 1280,
+        "x" : -1280,
+        "y" : 100
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 0,
+      "below" : 0
+    },
+    "name" : "hidden rows: every row fits",
+    "rule" : {
+      "rowFrames" : [
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 40
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 80
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 120
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 160
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 200
+        }
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 240,
+        "width" : 300,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 0,
+      "below" : 3
+    },
+    "name" : "hidden rows: exactly 0.3 of a row above",
+    "rule" : {
+      "rowFrames" : [
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 40
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 80
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 120
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 160
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 200
+        }
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 100,
+        "width" : 300,
+        "x" : 0,
+        "y" : 12
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 1,
+      "below" : 3
+    },
+    "name" : "hidden rows: just over 0.3 of a row above",
+    "rule" : {
+      "rowFrames" : [
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 40
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 80
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 120
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 160
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 200
+        }
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 100,
+        "width" : 300,
+        "x" : 0,
+        "y" : 12.001
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 0,
+      "below" : 3
+    },
+    "name" : "hidden rows: exactly 0.3 of a row below",
+    "rule" : {
+      "rowFrames" : [
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 40
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 80
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 120
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 160
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 200
+        }
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 108,
+        "width" : 300,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 0,
+      "below" : 4
+    },
+    "name" : "hidden rows: just over 0.3 of a row below",
+    "rule" : {
+      "rowFrames" : [
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 40
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 80
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 120
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 160
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 200
+        }
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 107.999,
+        "width" : 300,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 1,
+      "below" : 4
+    },
+    "name" : "hidden rows: a view shorter than a row",
+    "rule" : {
+      "rowFrames" : [
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 0
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 40
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 80
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 120
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 160
+        },
+        {
+          "height" : 40,
+          "width" : 300,
+          "x" : 0,
+          "y" : 200
+        }
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 30,
+        "width" : 300,
+        "x" : 0,
+        "y" : 45
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 1,
+      "below" : 3
+    },
+    "name" : "hidden rows: rows wider than the view",
+    "rule" : {
+      "rowFrames" : [
+        {
+          "height" : 40,
+          "width" : 400,
+          "x" : -50,
+          "y" : 0
+        },
+        {
+          "height" : 40,
+          "width" : 400,
+          "x" : -50,
+          "y" : 40
+        },
+        {
+          "height" : 40,
+          "width" : 400,
+          "x" : -50,
+          "y" : 80
+        },
+        {
+          "height" : 40,
+          "width" : 400,
+          "x" : -50,
+          "y" : 120
+        },
+        {
+          "height" : 40,
+          "width" : 400,
+          "x" : -50,
+          "y" : 160
+        },
+        {
+          "height" : 40,
+          "width" : 400,
+          "x" : -50,
+          "y" : 200
+        }
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 80,
+        "width" : 300,
+        "x" : 0,
+        "y" : 40
+      }
+    }
+  },
+  {
+    "answer" : {
+      "above" : 0,
+      "below" : 0
+    },
+    "name" : "hidden rows: no rows",
+    "rule" : {
+      "rowFrames" : [
+
+      ],
+      "rule" : "hiddenRows",
+      "visible" : {
+        "height" : 100,
+        "width" : 300,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : "none",
+    "name" : "beacon screens: 0 waiting, on, allModes",
+    "rule" : {
+      "enabled" : true,
+      "rule" : "beaconScreens",
+      "scope" : "allModes",
+      "waitingCount" : 0
+    }
+  },
+  {
+    "answer" : "none",
+    "name" : "beacon screens: 1 waiting, off, allModes",
+    "rule" : {
+      "enabled" : false,
+      "rule" : "beaconScreens",
+      "scope" : "allModes",
+      "waitingCount" : 1
+    }
+  },
+  {
+    "answer" : "all",
+    "name" : "beacon screens: 1 waiting, on, allModes",
+    "rule" : {
+      "enabled" : true,
+      "rule" : "beaconScreens",
+      "scope" : "allModes",
+      "waitingCount" : 1
+    }
+  },
+  {
+    "answer" : "fullScreen",
+    "name" : "beacon screens: 1 waiting, on, fullScreenOnly",
+    "rule" : {
+      "enabled" : true,
+      "rule" : "beaconScreens",
+      "scope" : "fullScreenOnly",
+      "waitingCount" : 1
+    }
+  },
+  {
+    "answer" : "none",
+    "name" : "beacon screens: 0 waiting, on, fullScreenOnly",
+    "rule" : {
+      "enabled" : true,
+      "rule" : "beaconScreens",
+      "scope" : "fullScreenOnly",
+      "waitingCount" : 0
+    }
+  },
+  {
+    "answer" : "fullScreen",
+    "name" : "beacon screens: 100 waiting, on, fullScreenOnly",
+    "rule" : {
+      "enabled" : true,
+      "rule" : "beaconScreens",
+      "scope" : "fullScreenOnly",
+      "waitingCount" : 100
+    }
+  },
+  {
+    "answer" : "none",
+    "name" : "beacon screens: -1 waiting, on, allModes",
+    "rule" : {
+      "enabled" : true,
+      "rule" : "beaconScreens",
+      "scope" : "allModes",
+      "waitingCount" : 0
+    }
+  },
+  {
+    "answer" : {
+      "height" : 44,
+      "width" : 44,
+      "x" : 1388,
+      "y" : 803
+    },
+    "name" : "beacon place: right, a short menu bar",
+    "rule" : {
+      "inset" : 8,
+      "menuHeight" : 24,
+      "right" : true,
+      "rule" : "beaconFrame",
+      "screen" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "height" : 44,
+      "width" : 44,
+      "x" : 8,
+      "y" : 790
+    },
+    "name" : "beacon place: left, a notch's menu bar",
+    "rule" : {
+      "inset" : 8,
+      "menuHeight" : 37,
+      "right" : false,
+      "rule" : "beaconFrame",
+      "screen" : {
+        "height" : 875,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      }
+    }
+  },
+  {
+    "answer" : {
+      "height" : 44,
+      "width" : 44,
+      "x" : -52,
+      "y" : 828
+    },
+    "name" : "beacon place: a screen left of the main one",
+    "rule" : {
+      "inset" : 8,
+      "menuHeight" : 24,
+      "right" : true,
+      "rule" : "beaconFrame",
+      "screen" : {
+        "height" : 800,
+        "width" : 1280,
+        "x" : -1280,
+        "y" : 100
+      }
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: one window",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 900,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: off by exactly a point",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 900,
+            "width" : 1440,
+            "x" : 1,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: off by just under a point",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 900,
+            "width" : 1440,
+            "x" : 0.999,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: narrower by exactly a point",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 900,
+            "width" : 1439,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: narrower by just under a point",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 900,
+            "width" : 1439.001,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: a tab bar and a window under it",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 872,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 28
+          },
+          "owner" : 7
+        },
+        {
+          "bounds" : {
+            "height" : 72,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: a gap of exactly a point",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 100,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        },
+        {
+          "bounds" : {
+            "height" : 799,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 101
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: a gap of just over a point",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 100,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        },
+        {
+          "bounds" : {
+            "height" : 799,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 101.001
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: the split shared by two applications",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 100,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        },
+        {
+          "bounds" : {
+            "height" : 800,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 100
+          },
+          "owner" : 8
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: below the notch's band",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 33,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 867,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 33
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: just past the notch's allowance",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 33,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 866,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 34.001
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: short of the bottom by a point",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 899,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: short of the bottom by more",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 898.999,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 0
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: past the screen's top",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 901,
+            "width" : 1440,
+            "x" : 0,
+            "y" : -1.001
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: exactly a point above the screen's top",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 901,
+            "width" : 1440,
+            "x" : 0,
+            "y" : -1
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: exactly at the notch's allowance",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 33,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 866,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 34
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: a screen under the main one",
+    "rule" : {
+      "frame" : {
+        "height" : 1080,
+        "width" : 1920,
+        "x" : 0,
+        "y" : -1080
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 1080,
+            "width" : 1920,
+            "x" : 0,
+            "y" : 900
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "covered: no windows",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "accessibilityLabel" : "0 chats waiting for a reply",
+      "title" : "0"
+    },
+    "name" : "beacon count: 0",
+    "rule" : {
+      "count" : 0,
+      "rule" : "beaconCount"
+    }
+  },
+  {
+    "answer" : {
+      "accessibilityLabel" : "1 chat waiting for a reply",
+      "title" : "1"
+    },
+    "name" : "beacon count: 1",
+    "rule" : {
+      "count" : 1,
+      "rule" : "beaconCount"
+    }
+  },
+  {
+    "answer" : {
+      "accessibilityLabel" : "2 chats waiting for a reply",
+      "title" : "2"
+    },
+    "name" : "beacon count: 2",
+    "rule" : {
+      "count" : 2,
+      "rule" : "beaconCount"
+    }
+  },
+  {
+    "answer" : {
+      "accessibilityLabel" : "99 chats waiting for a reply",
+      "title" : "99"
+    },
+    "name" : "beacon count: 99",
+    "rule" : {
+      "count" : 99,
+      "rule" : "beaconCount"
+    }
+  },
+  {
+    "answer" : {
+      "accessibilityLabel" : "100 chats waiting for a reply",
+      "title" : "99+"
+    },
+    "name" : "beacon count: 100",
+    "rule" : {
+      "count" : 100,
+      "rule" : "beaconCount"
+    }
+  },
+  {
+    "answer" : {
+      "accessibilityLabel" : "1000 chats waiting for a reply",
+      "title" : "99+"
+    },
+    "name" : "beacon count: 1000",
+    "rule" : {
+      "count" : 1000,
+      "rule" : "beaconCount"
+    }
+  }
+]

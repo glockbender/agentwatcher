@@ -191,6 +191,7 @@ pub mod widget_row;
 pub mod widget_row_parts;
 pub mod widget_settings;
 pub mod widget_text;
+mod window_bridge;
 pub mod wire;
 pub mod working_copies;
 
