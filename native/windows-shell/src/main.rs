@@ -317,9 +317,9 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         let window = widget.window();
         let scale = window.scale_factor();
         let at = window.position();
-        // The press in screen terms from the window itself, which has not moved yet: the pointer
-        // is already further on by the time the event is read, as much as a step (Measured on
-        // Windows 10.0.22621).
+        // The press in screen terms from the window itself, which has not moved yet. Taken from
+        // where the pointer was when the drag began, less how far the event said it had gone, a
+        // full check still lost a step once in a run where six short drags lost none.
         #[expect(
             clippy::cast_possible_truncation,
             reason = "a point of the window, rounded to whole pixels"
@@ -811,10 +811,8 @@ fn place_widget(widget: &Widget, saved: Option<(f64, f64)>) -> (i32, i32) {
             },
             area,
         );
-    // Not the window's size, which before the first show need not be the markup's: a start in
-    // the check opened 30 pixels right of its saved place, as a width of 430 pressed against the
-    // screen's right edge gives (Measured on Windows 10.0.22621). The markup's width, and the
-    // height of one row, the least the widget is.
+    // Not the window's size: before its first show it has none, 0 by 0 (Measured on Windows
+    // 10.0.22621). The markup's width, and the height of one row, the least the widget is.
     let size = (380.0 * scale, 46.0 * scale);
     let (left, top) = place::opening_top_left(saved, size, &areas, primary, place::MARGIN * scale);
     #[expect(

@@ -767,6 +767,7 @@
 | 10.0.22621 | Иконка, которую оболочка отдаёт для приложения пакета, лежит на плашке цвета акцента, и у Claude она проступает в углах скруглённого квадрата; иконка в программе Codex — тёмный узел, пропадающий на тёмном виджете. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Неподвижная лампа часов не читает и кадров не просит: с неподвижными лампами отладочная сборка тратит от 0,0 до 0,3% ядра, с движущимися — от 0,9 до 2,5%. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | Окно идёт за указателем по его месту на экране (`GetCursorPos`), а не по сумме шагов: сумма теряла шаг примерно в половине прогонов проверки. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
+| 10.0.22621 | Ширина для расчёта — из разметки, высота — одной строки: до первого показа размера у окна нет, 0 на 0. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | 10.0.22621 | **Claude Code 2.1.286 знает `args`, но не `onFailure`:** с той же записью он отказывает, пока исполнитель отвечает, а без исполнителя и с зависшим исполнителем молча выполняет команду. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Как клиенты доставляют совет. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 10.0.22621 | - Таблицы решений `guard-decisions.json` и `guard-decisions-powershell.json` прогнаны через хук Windows-сборки для обоих клиентов: 422 решения, ни одна отправка не прошла там, где таблица ждёт отказа. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
@@ -837,8 +838,7 @@
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
 | 10.0.22621 | Unlike macOS, Windows refuses a combination another process holds (measured on Windows 10.0.22621). | `native/windows-app/src/system/global_shortcut.rs` |
 | 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
-| 10.0.22621 | Not the window's size, which before the first show need not be the markup's: a start in the check opened 30 pixels right of its saved place, as a width of 430 pressed against the screen's right edge gives (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
-| 10.0.22621 | The press in screen terms from the window itself, which has not moved yet: the pointer is already further on by the time the event is read, as much as a step (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
+| 10.0.22621 | Not the window's size: before its first show it has none, 0 by 0 (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
 | 10.0.22621 | Worked out from the start each time rather than added up step by step, which lost steps: a drag of -80, +40 in eight jumps of the pointer moved it by -70, 35 in about half the runs (Measured on Windows 10.0.22621). | `native/windows-shell/src/main.rs` |
 | 10.0.22621 | winit sets the layered mark and nothing else, and Windows does not put a layered window on the screen until it is given its attributes: the card reported none, flags 0, while a `PrintWindow` picture of it still showed its text (Measured… | `native/windows-shell/src/system.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
