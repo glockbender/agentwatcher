@@ -10,8 +10,8 @@ use std::path::PathBuf;
 
 use agent_watch_core::event::{EventEnvelope, EventKind};
 use agent_watch_core::event_log::{
-    DiskStep, EventLog, MAXIMUM_FILE_BYTE_COUNT, bounded_entry, describe, fits, stored_entries,
-    tail_offset,
+    DiskStep, EventLog, MAXIMUM_FILE_BYTE_COUNT, bounded_entry, describe, entry, fits,
+    stored_entries, tail_offset,
 };
 use agent_watch_core::session::ActivityKind;
 use agent_watch_core::time::Moment;
@@ -84,6 +84,22 @@ fn every_entry_is_bounded_as_in_swift() {
             text(&case["bounded"]),
             "{} bytes",
             entry.len()
+        );
+    }
+}
+
+#[test]
+fn every_stamped_entry_is_as_in_swift() {
+    let stamped = cases("stamped.json");
+    assert_eq!(stamped.len(), 36);
+    for case in &stamped {
+        let message = text(&case["message"]);
+        assert_eq!(
+            entry(text(&case["time"]), message),
+            text(&case["entry"]),
+            "{} bytes at {:?}",
+            message.len(),
+            case["time"]
         );
     }
 }

@@ -40,7 +40,7 @@ final class EventDebugWindowController: NSWindowController {
             height: CGFloat.greatestFiniteMagnitude
         )
         textView.textContainer?.widthTracksTextView = true
-        let entries = initialEntries.suffix(EventDebugLog.maximumEntryCount).map(EventDebugLog.boundedEntry)
+        let entries = EventLogRules.bounded(Array(initialEntries.suffix(EventDebugLog.maximumEntryCount)))
         entryLengths = entries.map { ($0 as NSString).length + 1 }
         textView.string = entries.map { $0 + "\n" }.joined()
 
