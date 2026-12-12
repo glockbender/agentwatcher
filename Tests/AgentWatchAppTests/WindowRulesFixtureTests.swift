@@ -155,6 +155,12 @@ final class WindowRulesFixtureTests: XCTestCase {
         add("drag: exactly to the minimum") {
             json(View.resizedFrame(from: initial, edge: .left, delta: NSPoint(x: 140, y: 0), minimum: minimum))
         }
+        add("drag: a point short of the minimum") {
+            json(View.resizedFrame(from: initial, edge: .left, delta: NSPoint(x: 139, y: 0), minimum: minimum))
+        }
+        add("drag: a point past the minimum") {
+            json(View.resizedFrame(from: initial, edge: .left, delta: NSPoint(x: 141, y: 0), minimum: minimum))
+        }
         add("drag: the top of a negative size") {
             json(
                 View.resizedFrame(
@@ -303,6 +309,8 @@ final class WindowRulesFixtureTests: XCTestCase {
             ("short of the bottom by a point", full, 0, [(7, CGRect(x: 0, y: 0, width: 1440, height: 899))]),
             ("short of the bottom by more", full, 0, [(7, CGRect(x: 0, y: 0, width: 1440, height: 898.999))]),
             ("past the screen's top", full, 0, [(7, CGRect(x: 0, y: -1.001, width: 1440, height: 901))]),
+            ("exactly a point above the screen's top", full, 0, [(7, CGRect(x: 0, y: -1, width: 1440, height: 901))]),
+            ("exactly at the notch's allowance", full, 33, [(7, CGRect(x: 0, y: 34, width: 1440, height: 866))]),
             (
                 "a screen under the main one", NSRect(x: 0, y: -1080, width: 1920, height: 1080), 0,
                 [(7, CGRect(x: 0, y: 900, width: 1920, height: 1080))]
@@ -384,6 +392,7 @@ final class WindowRulesFixtureTests: XCTestCase {
                 delta: NSPoint(x: CGFloat.nan, y: 0), minimum: NSSize(width: 200, height: 84))
         }
         XCTAssertTrue(heard.questions.isEmpty)
+        XCTAssertEqual(frame.width, 200, "the Swift rule: the larger of the minimum and NaN")
         XCTAssertEqual(frame.height, 120)
     }
 

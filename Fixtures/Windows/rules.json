@@ -1882,6 +1882,60 @@
   },
   {
     "answer" : {
+      "height" : 120,
+      "width" : 201,
+      "x" : 239,
+      "y" : 100
+    },
+    "name" : "drag: a point short of the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 139,
+        "y" : 0
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
+      "height" : 120,
+      "width" : 200,
+      "x" : 240,
+      "y" : 100
+    },
+    "name" : "drag: a point past the minimum",
+    "rule" : {
+      "delta" : {
+        "x" : 141,
+        "y" : 0
+      },
+      "edge" : "left",
+      "initial" : {
+        "height" : 120,
+        "width" : 340,
+        "x" : 100,
+        "y" : 100
+      },
+      "minimum" : {
+        "height" : 84,
+        "width" : 200
+      },
+      "rule" : "resizedFrame"
+    }
+  },
+  {
+    "answer" : {
       "height" : 125,
       "width" : -340,
       "x" : 440,
@@ -3597,6 +3651,58 @@
             "width" : 1440,
             "x" : 0,
             "y" : -1.001
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: exactly a point above the screen's top",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 0,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 901,
+            "width" : 1440,
+            "x" : 0,
+            "y" : -1
+          },
+          "owner" : 7
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "covered: exactly at the notch's allowance",
+    "rule" : {
+      "frame" : {
+        "height" : 900,
+        "width" : 1440,
+        "x" : 0,
+        "y" : 0
+      },
+      "primaryHeight" : 900,
+      "rule" : "isCovered",
+      "topInset" : 33,
+      "windows" : [
+        {
+          "bounds" : {
+            "height" : 866,
+            "width" : 1440,
+            "x" : 0,
+            "y" : 34
           },
           "owner" : 7
         }

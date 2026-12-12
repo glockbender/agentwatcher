@@ -121,7 +121,7 @@ public enum WindowCore {
 
     public static func beaconScreens(waitingCount: Int, enabled: Bool, scope: String) -> BeaconScreens? {
         ask([
-            "rule": .text("beaconScreens"), "waitingCount": .number(Double(max(0, waitingCount))),
+            "rule": .text("beaconScreens"), "waitingCount": .integer(Int64(max(0, waitingCount))),
             "enabled": .flag(enabled), "scope": .text(scope),
         ])
     }
@@ -141,12 +141,14 @@ public enum WindowCore {
             "rule": .text("isCovered"), "frame": rect(frame), "topInset": number(topInset),
             "primaryHeight": number(primaryHeight),
             "windows": .list(
-                windows.map { .object(["owner": .number(Double($0.owner)), "bounds": rect($0.bounds)]) }),
+                windows.map { .object(["owner": .integer($0.owner), "bounds": rect($0.bounds)]) }),
         ])
     }
 
+    /// `nil` for a negative count, which no rule counts: the caller says what it says.
     public static func beaconCount(_ count: Int) -> BeaconCount? {
-        ask(["rule": .text("beaconCount"), "count": .number(Double(max(0, count)))])
+        guard count >= 0 else { return nil }
+        return ask(["rule": .text("beaconCount"), "count": .integer(Int64(count))])
     }
 
     public static func constants(cornerRadius: CGFloat) -> Constants? {
@@ -162,6 +164,8 @@ public enum WindowCore {
     /// A rule's fields: JSON values small enough to tell a non-finite number before encoding.
     indirect enum Field: Encodable {
         case number(Double)
+        /// A whole number, written without a fraction or an exponent whatever its size.
+        case integer(Int64)
         case text(String)
         case flag(Bool)
         case null
@@ -171,7 +175,7 @@ public enum WindowCore {
         var isFinite: Bool {
             switch self {
             case let .number(value): value.isFinite
-            case .text, .flag, .null: true
+            case .integer, .text, .flag, .null: true
             case let .list(fields): fields.allSatisfy(\.isFinite)
             case let .object(fields): fields.values.allSatisfy(\.isFinite)
             }
@@ -181,6 +185,7 @@ public enum WindowCore {
             var container = encoder.singleValueContainer()
             switch self {
             case let .number(value): try container.encode(value)
+            case let .integer(value): try container.encode(value)
             case let .text(value): try container.encode(value)
             case let .flag(value): try container.encode(value)
             case .null: try container.encodeNil()
