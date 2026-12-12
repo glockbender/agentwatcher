@@ -425,6 +425,12 @@ enum Query {
         #[serde(rename = "watchesResources")]
         watches_resources: bool,
     },
+    /// What has to happen to the rows on screen so that they show a new list.
+    #[serde(rename = "rowListUpdate")]
+    RowListUpdate {
+        old: Vec<row_bridge::ListedRow>,
+        new: Vec<row_bridge::ListedRow>,
+    },
     /// Whether each session's row can be dismissed at one moment, and from when.
     #[serde(rename = "dismissals")]
     Dismissals {
@@ -476,6 +482,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             now,
             watches_resources,
         } => row_bridge::rows(sessions, &template, moment(now)?, watches_resources)?,
+        Query::RowListUpdate { old, new } => row_bridge::list_update(&old, &new),
         Query::Dismissals { sessions, now } => row_bridge::dismissals(sessions, moment(now)?),
         Query::SessionTexts { session } => row_bridge::session_texts(*session)?,
         Query::CounterTexts { counts } => row_bridge::counter_texts(&counts)?,
