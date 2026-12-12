@@ -49,13 +49,13 @@ private struct ToolingOverview: View {
                     if AgentSource.allCases.indices.contains(index) {
                         Heading(
                             title: section.title,
-                            hint: agentInstallationText(reading.agentPaths[AgentSource.allCases[index]]))
+                            hint: ToolingRules.agentInstallationText(reading.agentPaths[AgentSource.allCases[index]]))
                     } else {
                         Text(section.title)
                     }
                 }
             }
-            if let sender = ToolingReport.senderNote(
+            if let sender = ToolingRules.senderNote(
                 senderPath: reading.senderPath, isTiedToThisBuild: reading.senderIsTiedToThisBuild)
             {
                 Section {
@@ -195,12 +195,12 @@ private struct SetupGuide: View {
                 Text(name).font(.title3).fontWeight(.semibold)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(agentInstallationText(reading.agentPaths[source]))
+                Text(ToolingRules.agentInstallationText(reading.agentPaths[source]))
                 if let path = reading.agentPaths[source] {
                     Text(path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }
-            LabeledContent(setupConnectionText(reading.hookState(source))) {
+            LabeledContent(ToolingRules.setupConnectionText(reading.hookState(source))) {
                 Button("Set Up \(name)") { tooling.choose(source) }
             }
         }
@@ -214,18 +214,18 @@ private struct SetupGuide: View {
                 "Hooks send small local signals when your agent starts work, needs an answer or finishes. This is what makes the widget useful."
             )
             LabeledContent {
-                if state.wantsInstalling, let title = toolingHookActionTitle(state: state) {
+                if state.wantsInstalling, let title = ToolingRules.hookActionTitle(state: state) {
                     Button("\(title) Connection") { tooling.connect() }
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(setupConnectionText(state))
+                    Text(ToolingRules.setupConnectionText(state))
                     Text("Writes \(reading.hooksPath(source))")
                         .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }
             if state == .unreadable,
-                let nextStep = toolingHookNextStep(
+                let nextStep = ToolingRules.hookNextStep(
                     state: state, source: source, path: reading.hooksPath(source))
             {
                 Text(nextStep)
@@ -259,7 +259,7 @@ private struct SetupGuide: View {
         Section("Read the widget") {
             Text(
                 "Working → Needs you → Done\nClick a session to return to it. Hover for details. "
-                    + setupWidgetToggleText(shortcut: reading.widgetShortcut))
+                    + ToolingRules.setupWidgetToggleText(shortcut: reading.widgetShortcut))
         }
         Section("Using a JetBrains terminal?") {
             Text(

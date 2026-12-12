@@ -170,6 +170,7 @@ pub mod theme_editor;
 pub mod theme_look;
 pub mod theme_store;
 pub mod time;
+mod tooling_bridge;
 pub mod tooling_page;
 pub mod tooling_text;
 pub mod transcript;

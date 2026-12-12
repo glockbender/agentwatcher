@@ -105,7 +105,23 @@ enum ToolingReport {
         stagedPlugin: StagedIDEPlugin?,
         idePluginDirectoryPath: String
     ) -> [ToolingReportSection] {
-        let agents = AgentSource.allCases.map { source in
+        agentSections(hookState: hookState, hooksPath: hooksPath, folders: folders) + [
+            ideSection(
+                readings: idePlugins,
+                stagedPlugin: stagedPlugin,
+                directoryPath: idePluginDirectoryPath
+            )
+        ]
+    }
+
+    /// The agents' sections alone, by the app's own rules: the page asks the core for them
+    /// (`ToolingRules.agentSections`) and this answers when it refuses.
+    static func agentSections(
+        hookState: (AgentSource) -> ToolingInstallationState,
+        hooksPath: (AgentSource) -> String,
+        folders: (AgentSource) -> [ToolingFolderReading]
+    ) -> [ToolingReportSection] {
+        AgentSource.allCases.map { source in
             ToolingReportSection(
                 title: AgentIcon.name(for: source),
                 rows: [hooksRow(source: source, state: hookState(source), path: hooksPath(source))]
@@ -115,13 +131,6 @@ enum ToolingReport {
                     + [otherFoldersRow(source: source)]
             )
         }
-        return agents + [
-            ideSection(
-                readings: idePlugins,
-                stagedPlugin: stagedPlugin,
-                directoryPath: idePluginDirectoryPath
-            )
-        ]
     }
 
     /// The program every entry runs, shown only when the stable link to it could not be made.
@@ -210,7 +219,7 @@ enum ToolingReport {
     /// installing inside somebody else's program, and everything this app can do is say where
     /// each IDE stands and open the right page. Marketplace is what will make even that
     /// unnecessary — see ADR-0019.
-    private static func ideSection(
+    static func ideSection(
         readings: [IDEPluginReading],
         stagedPlugin: StagedIDEPlugin?,
         directoryPath: String
