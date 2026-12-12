@@ -102,6 +102,9 @@ final class ReachFixtureTests: XCTestCase {
             name: "yes, for a marked row whose process started again before the hang-up", rule: .endAgent, marked: true,
             started: [before, before, after]),
         Scenario(
+            name: "yes, for a marked row whose process started again after the tab check", rule: .endAgent,
+            marked: true, started: [before, before, before, after]),
+        Scenario(
             name: "yes, for a marked row whose terminal never was", rule: .endAgent, marked: true, state: .neverHad),
         Scenario(name: "yes, for a marked row whose process is gone", rule: .endAgent, marked: true, started: [nil]),
     ]

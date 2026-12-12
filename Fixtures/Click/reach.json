@@ -1445,6 +1445,74 @@
     ],
     "answer" : null,
     "id" : "claude:id_c259ec554b9e3331",
+    "name" : "yes, for a marked row whose process started again after the tab check",
+    "notes" : [
+
+    ],
+    "rule" : "endAgent",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "cli",
+      "id" : "claude:id_c259ec554b9e3331",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "kind" : "terminalState",
+        "processID" : 52484,
+        "state" : "attached"
+      },
+      {
+        "chain" : [
+          52484,
+          52482,
+          52480
+        ],
+        "kind" : "terminalProcessChain",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "at" : 721692700,
+        "kind" : "startedAt",
+        "processID" : 52484
+      },
+      {
+        "gone" : true,
+        "kind" : "tabIsGoneWithTerminalKept"
+      },
+      {
+        "at" : 721692900,
+        "kind" : "startedAt",
+        "processID" : 52484
+      }
+    ]
+  },
+  {
+    "acted" : [
+
+    ],
+    "answer" : null,
+    "id" : "claude:id_c259ec554b9e3331",
     "name" : "yes, for a marked row whose terminal never was",
     "notes" : [
       "Claude · claude:id_c259ec554b9e3331 · its agent no longer hangs without a terminal; nothing was done"

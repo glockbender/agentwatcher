@@ -527,12 +527,17 @@ final class SessionSupervisor {
         _ ask: ([ClickCore.Step]) -> ClickCore.Reply<Result>?, about snapshot: SessionSnapshot?
     ) -> (Result, notes: [String])? {
         var steps: [ClickCore.Step] = []
-        while steps.count <= ClickRules.mostSteps {
+        while steps.count < ClickRules.mostSteps {
             switch ask(steps) {
             case .done(let result, let notes)?:
                 return (result, notes)
             case .needs(let question)?:
-                guard let snapshot, let step = look(question, for: snapshot) else { return nil }
+                guard let snapshot else { return nil }
+                guard let step = look(question, for: snapshot) else {
+                    // The two sides disagree about what the rule is; a debug build says so.
+                    assertionFailure("The core asked a rule that only asks to act: \(question)")
+                    return nil
+                }
                 steps.append(step)
             case nil:
                 return nil

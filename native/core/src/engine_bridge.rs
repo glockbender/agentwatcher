@@ -520,7 +520,7 @@ enum Query {
         steps: Vec<click_bridge::Step>,
     },
     /// Whether the question to end the agent still holds (`end_agent_question_holds`); the
-    /// session is `null` when it has gone. `{"holds": …}` at the end.
+    /// session is `null` when it has gone. `{"holds": …, "notes": []}` at the end.
     #[serde(rename = "endAgentQuestionHolds")]
     EndAgentQuestionHolds {
         session: Value,
