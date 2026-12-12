@@ -55,6 +55,7 @@ use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_reader::{self, TranscriptReadError};
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::waiting_bridge;
+use crate::window_bridge;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
 
 /// An engine, the order of the lists it is shown in, the resource monitor's schedule, and the
@@ -542,6 +543,9 @@ enum Query {
     /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
     #[serde(rename = "toolingRule")]
     ToolingRule { rule: tooling_bridge::Rule },
+    /// One of the rules about where windows stand (`window_bridge`), answered as the rule's value.
+    #[serde(rename = "windowRule")]
+    WindowRule { rule: window_bridge::Rule },
     /// A change to, or question about, `agents-heard.json` as the shell holds it
     /// (`heard_bridge`).
     #[serde(rename = "agentsHeard")]
@@ -680,6 +684,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::MenuClick { session, steps } => click_bridge::menu_click(&session, steps)?,
         Query::SupervisorRule { rule } => supervisor_bridge::answer(rule)?,
         Query::ToolingRule { rule } => tooling_bridge::answer(rule)?,
+        Query::WindowRule { rule } => window_bridge::answer(rule)?,
         Query::AgentsHeard { document, change } => heard_bridge::answer(&document, change)?,
         Query::Reach { session, steps } => click_bridge::reach(&session, steps)?,
         Query::EndAgentQuestionHolds { session, steps } => {
@@ -1923,6 +1928,61 @@ mod tests {
             json!({ "rule": "hooksInstalledMessage", "agent": "gemini", "folder": null }),
         ] {
             let question = json!({ "op": "toolingRule", "rule": refused });
+            assert!(
+                super::query(question.to_string().as_bytes()).is_none(),
+                "{question}"
+            );
+        }
+    }
+
+    /// Whether two JSON values are equal, numbers by their value: Swift writes `4.0` as `4`.
+    fn same(a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+            (Value::Array(a), Value::Array(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+            }
+            (Value::Object(a), Value::Object(b)) => {
+                a.len() == b.len()
+                    && a.iter()
+                        .all(|(key, a)| b.get(key).is_some_and(|b| same(a, b)))
+            }
+            _ => a == b,
+        }
+    }
+
+    /// `Fixtures/Windows/rules.json`, recorded through the Swift rules: each window rule on the
+    /// boundaries it turns on, as the app asks it.
+    #[test]
+    fn every_window_rule_answers_as_swift_did() {
+        let fixture = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../Fixtures/Windows/rules.json"
+        ))
+        .expect("the fixture");
+        let cases: Vec<Value> = serde_json::from_str(&fixture).expect("JSON");
+        assert!(cases.len() > 100);
+        for case in &cases {
+            let answer = ask(&json!({ "op": "windowRule", "rule": case["rule"] }));
+            assert!(
+                same(&answer, &case["answer"]),
+                "{}: {answer} against {}",
+                case["name"],
+                case["answer"]
+            );
+        }
+        let rect = json!({ "x": 0, "y": 0, "width": 340, "height": 84 });
+        for refused in [
+            json!({ "rule": "highlightRects", "edge": "middle", "bounds": rect, "depth": 13,
+                "cornerRun": 26 }),
+            json!({ "rule": "resizedFrame", "initial": rect, "edge": "Left",
+                "delta": { "x": 0, "y": 0 }, "minimum": { "width": 200, "height": 84 } }),
+            json!({ "rule": "beaconScreens", "waitingCount": 1, "enabled": true, "scope": "always" }),
+            json!({ "rule": "beaconScreens", "waitingCount": -1, "enabled": true,
+                "scope": "allModes" }),
+            json!({ "rule": "zone", "point": { "x": 1 }, "bounds": rect }),
+        ] {
+            let question = json!({ "op": "windowRule", "rule": refused });
             assert!(
                 super::query(question.to_string().as_bytes()).is_none(),
                 "{question}"

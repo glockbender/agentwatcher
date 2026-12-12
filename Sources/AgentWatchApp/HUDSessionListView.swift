@@ -832,6 +832,9 @@ let hiddenRowFraction: CGFloat = 0.3
 /// ran high would report nothing hidden while sessions were in fact cut off, which is the
 /// one failure this count exists to prevent.
 func hiddenRows(rowFrames: [NSRect], visibleRect: NSRect) -> HiddenRows {
+    if !WindowRules.usesSwiftRules, let hidden = WindowCore.hiddenRows(rowFrames: rowFrames, visible: visibleRect) {
+        return HiddenRows(above: hidden.above, below: hidden.below)
+    }
     func isPast(_ overhang: CGFloat, of row: NSRect) -> Bool {
         overhang > row.height * hiddenRowFraction
     }
