@@ -294,8 +294,6 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         let Some(widget) = moved.upgrade() else {
             return;
         };
-        // The row the card was placed against is moving.
-        hover_changed(-1);
         let window = widget.window();
         let scale = window.scale_factor();
         let at = window.position();

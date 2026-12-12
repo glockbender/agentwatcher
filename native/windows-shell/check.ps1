@@ -8,8 +8,8 @@
 #   rustup run 1.98.1 cargo build --manifest-path native/windows-shell/Cargo.toml
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
-# The pointer moves to the widget for a click and a drag; leave the mouse alone for the two and a
-# half minutes the check takes. Exit code 0 when every check passed.
+# The pointer moves to the widget for a click, a drag and the card; leave the mouse alone for the
+# four and a half minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
@@ -82,6 +82,13 @@ public static class WidgetCheck {
       return true;
     }, IntPtr.Zero);
     return string.Join("; ", list);
+  }
+  [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
+  // Whether a layered window was given its attributes, fully opaque: without them Windows leaves
+  // it off the screen, while PrintWindow still draws it.
+  public static bool Opaque(IntPtr h) {
+    uint key, flags; byte alpha;
+    return GetLayeredWindowAttributes(h, out key, out alpha, out flags) && alpha == 255 && (flags & 2) != 0;
   }
   // The app's own hover card when it is on screen: the window of `pid` its markup titles so.
   public static IntPtr CardOf(uint pid) {
@@ -271,6 +278,9 @@ try {
     Test-That "a drag of -80, +40 moved the widget by $($after.L - $r.L), $($after.T - $r.T)" (
         ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
     Test-That 'the drag left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    # The pointer rests where the drag let go, on a row: that row opens its card with no other move.
+    Start-Sleep -Milliseconds 1000
+    Test-That 'after a drag the row under the resting pointer opens its card' ([WidgetCheck]::CardOf($process.Id) -ne [IntPtr]::Zero)
 
     # The agents below are a copy of cmd.exe where Claude Code installs its versions, which is how
     # the core knows the process above a hook for Claude's.
@@ -381,17 +391,26 @@ try {
         Test-That 'the card left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundCard)
         $inside = [WidgetCheck]::At([int](($cardRect.L + $cardRect.R) / 2), [int](($cardRect.T + $cardRect.B) / 2))
         Test-That 'the pointer goes through the card' ($inside -ne $card)
+        Test-That 'the card is given its layered attributes, fully opaque' ([WidgetCheck]::Opaque($card))
         [WidgetCheck]::Shot($card, $CardPicture)
         "picture of the card: $CardPicture"
     }
     [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
     Start-Sleep -Milliseconds 600
     Test-That 'the card goes when the pointer leaves the widget' ([WidgetCheck]::CardOf($process.Id) -eq [IntPtr]::Zero)
-    # Back on the row, at another point: winit reports no move when the pointer comes back to the
-    # pixel it last moved to (Measured on Windows 10.0.22621), and a jump sends only one.
+    # Back on the row, at another point: winit 0.30.13 weighs every move against the last position
+    # (`last_position`), which leaving does not clear, so a return to the same pixel is no move,
+    # and a jump sends only one.
     [WidgetCheck]::SetCursorPos($r.L + [int](150 * $scale), $r.T + [int](22 * $scale)) | Out-Null
     Start-Sleep -Milliseconds 1500
-    Test-That 'the card opens again on the next hover' ([WidgetCheck]::CardOf($process.Id) -ne [IntPtr]::Zero)
+    $again = [WidgetCheck]::CardOf($process.Id)
+    Test-That 'the card opens again on the next hover' ($again -ne [IntPtr]::Zero)
+    if ($again -ne [IntPtr]::Zero) {
+        $cardRect = New-Object WidgetCheck+RECT
+        [WidgetCheck]::GetWindowRect($again, [ref]$cardRect) | Out-Null
+        $inside = [WidgetCheck]::At([int](($cardRect.L + $cardRect.R) / 2), [int](($cardRect.T + $cardRect.B) / 2))
+        Test-That 'opened again, it still takes neither the foreground nor the pointer, and is opaque' (([WidgetCheck]::GetForegroundWindow() -eq $foregroundCard) -and ($inside -ne $again) -and [WidgetCheck]::Opaque($again))
+    }
     [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
     Start-Sleep -Milliseconds 600
     Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))

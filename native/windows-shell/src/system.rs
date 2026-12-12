@@ -317,11 +317,27 @@ pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
 /// Lets the pointer through the window to whatever lies under it: winit marks it
 /// `WS_EX_TRANSPARENT | WS_EX_LAYERED` and keeps the marks whenever it restyles the window. False
 /// while the window does not exist yet.
+///
+/// winit sets the layered mark and nothing else, and Windows does not put a layered window on
+/// the screen until it is given its attributes: the card reported none, flags 0, while a
+/// `PrintWindow` picture of it still showed its text (Measured on Windows 10.0.22621). Fully
+/// opaque here, so the window paints as any other.
 pub fn ignore_pointer(window: &slint::Window) -> bool {
     use slint::winit_030::WinitWindowAccessor;
-    window
+    use windows_sys::Win32::UI::WindowsAndMessaging::{LWA_ALPHA, SetLayeredWindowAttributes};
+    let through = window
         .with_winit_window(|window| window.set_cursor_hittest(false).is_ok())
-        .unwrap_or(false)
+        .unwrap_or(false);
+    let handle = window.window_handle();
+    let Ok(handle) = handle.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+        return false;
+    };
+    let hwnd = win32.hwnd.get() as HWND;
+    // SAFETY: `hwnd` is the live window Slint handed out, on the thread that owns it.
+    through && unsafe { SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA) } != 0
 }
 
 /// The system's scale, 1.0 at 96 dots per inch.

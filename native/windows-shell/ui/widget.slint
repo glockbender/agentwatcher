@@ -217,6 +217,9 @@ export component Widget inherits Window {
         moved => {
             if (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
                 dragging = true;
+                // The row a card was placed against is moving. Said here rather than by the app,
+                // so the row under the pointer counts as newly entered once the drag ends.
+                hover = -1;
                 root.drag-by(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
             }
         }
@@ -224,7 +227,7 @@ export component Widget inherits Window {
             if (event.kind == PointerEventKind.down) {
                 dragging = false;
             }
-            if (event.kind == PointerEventKind.move) {
+            if ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || (event.kind == PointerEventKind.up && dragging)) {
                 hover = self.has-hover ? floor((self.mouse-y - 10px) / 26px) : -1;
                 if (hover >= rows.length) {
                     hover = -1;
