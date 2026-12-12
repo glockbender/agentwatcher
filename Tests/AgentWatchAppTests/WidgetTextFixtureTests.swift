@@ -266,7 +266,7 @@ final class WidgetTextFixtureTests: XCTestCase {
             cardMeasured = hoverCardText(
                 for: snapshot, now: now, layout: .standard,
                 resources: .measured(WidgetTextFixtureTests.resources[0].session, source: snapshot.source))
-            dismissHint = AgentWatchApp.dismissHint(coreDismissal(of: snapshot, now: now), now: now)
+            dismissHint = cardDismissHint(of: snapshot, now: now)
             lampName = SessionLamp.builtInAppearance(for: snapshot).name
         }
 
@@ -327,7 +327,7 @@ final class WidgetTextFixtureTests: XCTestCase {
             shifted = WidgetTextFixtureTests.shiftedOffsets.map {
                 Dismissal(coreDismissal(of: later, now: later.lastObservedAt.addingTimeInterval($0)))
             }
-            canMeasure = WidgetResources.canMeasure(snapshot)
+            canMeasure = coreCanMeasure(snapshot)
             isAppThread = WidgetResources.isAppThread(snapshot)
         }
     }
@@ -399,7 +399,7 @@ final class WidgetTextFixtureTests: XCTestCase {
         let faults: [Fault]
         let transcriptIntervals: [Interval]
         let transcriptSummaries: [Summary]
-        /// `resourceCardLines` of each of `resources`, for a Claude session and a Codex one.
+        /// The card's lines about each of `resources`, for a Claude session and a Codex one.
         let resourceLines: [ResourceLines]
 
         init() {
@@ -407,9 +407,9 @@ final class WidgetTextFixtureTests: XCTestCase {
                 WidgetTextFixtureTests.resources.map { entry in
                     ResourceLines(
                         input: entry.input,
-                        claude: resourceCardLines(.measured(entry.session, source: .claude)),
-                        codex: resourceCardLines(.measured(entry.session, source: .codex)))
-                } + [ResourceLines(input: nil, claude: resourceCardLines(.notRead), codex: resourceCardLines(.notRead))]
+                        claude: cardResourceLines(.measured(entry.session, source: .claude)),
+                        codex: cardResourceLines(.measured(entry.session, source: .codex)))
+                } + [ResourceLines(input: nil, claude: cardResourceLines(.notRead), codex: cardResourceLines(.notRead))]
             elapsed = [
                 -5, 0, 0.4, 0.5, 1.5, 2.5, 59, 59.5, 60, 119, 3_599, 3_599.5, 3_600, 86_399, 86_400, 172_800, 8_553_600,
                 9e9,

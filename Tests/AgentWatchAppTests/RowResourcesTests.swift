@@ -137,7 +137,7 @@ final class RowResourcesTests: XCTestCase {
             return XCTFail("a reading that does not hold the thread says it runs nothing")
         }
         XCTAssertEqual(
-            resourceCardLines(.measured(session, source: .codex)).first, "Commands only: memory 0 MB")
+            cardResourceLines(.measured(session, source: .codex)).first, "Commands only: memory 0 MB")
     }
 
     func testTheCardNamesTheTotalAndTheHeaviestParts() {
@@ -153,21 +153,21 @@ final class RowResourcesTests: XCTestCase {
             cpuLoad: 0.25)
 
         XCTAssertEqual(
-            resourceCardLines(.measured(claude, source: .claude)),
+            cardResourceLines(.measured(claude, source: .claude)),
             [
                 "Memory 482 MB (300 MB in RAM) · CPU 25%",
                 "plata-mcp 238 MB · agent 237 MB · commands 6 MB",
                 "Subagents run inside the agent and count with it",
             ])
         XCTAssertEqual(
-            resourceCardLines(.measured(claude, source: .codex)).count, 2,
+            cardResourceLines(.measured(claude, source: .codex)).count, 2,
             "Codex's subagents are threads of their own, with rows of their own")
 
         let alone = SessionResources(
             sessionID: "codex:b", parts: [.agent: ResourceUsage(footprint: 200 * megabyte)],
             total: ResourceUsage(footprint: 200 * megabyte, resident: 150 * megabyte))
         XCTAssertEqual(
-            resourceCardLines(.measured(alone, source: .codex)), ["Memory 200 MB (150 MB in RAM)"],
+            cardResourceLines(.measured(alone, source: .codex)), ["Memory 200 MB (150 MB in RAM)"],
             "one part is the total again, and no reading yet has a load")
     }
 
@@ -179,9 +179,9 @@ final class RowResourcesTests: XCTestCase {
             total: ResourceUsage(footprint: 43 * megabyte), cpuLoad: 0.03)
 
         XCTAssertEqual(
-            resourceCardLines(.measured(thread, source: .codex)),
+            cardResourceLines(.measured(thread, source: .codex)),
             ["Commands only: memory 43 MB · CPU 3%", "The agent itself runs inside the app"])
-        XCTAssertEqual(resourceCardLines(.notRead), ["Memory and CPU: not read yet"])
+        XCTAssertEqual(cardResourceLines(.notRead), ["Memory and CPU: not read yet"])
     }
 
     func testTheCardSaysNothingUnlessWatchingAndItsSwitchAreOn() {

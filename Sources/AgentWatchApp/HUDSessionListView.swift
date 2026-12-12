@@ -656,12 +656,11 @@ class HUDSessionListView: NSView {
         background: WidgetBackground,
         style: WidgetStyle
     ) -> NSStackView? {
+        let shown = Array(usageLimits.sorted { $0.source.rawValue < $1.source.rawValue }.prefix(2))
         let usageRows =
-            usageLimits
-            .sorted { $0.source.rawValue < $1.source.rawValue }
-            .prefix(2)
-            .map { limits -> NSTextField in
-                let label = NSTextField(labelWithString: widgetUsageText(for: limits))
+            widgetUsageTexts(for: shown)
+            .map { text -> NSTextField in
+                let label = NSTextField(labelWithString: text)
                 label.font = style.usageFont
                 label.textColor = background.secondaryForegroundColor
                 label.lineBreakMode = .byTruncatingTail
