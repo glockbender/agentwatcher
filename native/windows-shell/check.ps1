@@ -30,7 +30,10 @@ $built = (Get-Item $App).LastWriteTimeUtc
 # The app is built from the core and `windows-app` too: an edit there is as stale as one here.
 $sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
     (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
-$newer = Get-ChildItem $sources -Recurse -File |
+# Copied without its sources, as sandbox-check.ps1 copies it, it has none to compare: the copier
+# compared them.
+$sources = @($sources | Where-Object { Test-Path $_ })
+$newer = $sources | Where-Object { $_ } | ForEach-Object { Get-ChildItem $_ -Recurse -File } |
     Where-Object { $_.LastWriteTimeUtc -gt $built }
 if ($newer) {
     "the app is older than its sources ($($newer[0].Name)): build it first"
@@ -56,6 +59,8 @@ public static class WidgetCheck {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  // SPI_GETCLIENTAREAANIMATION, 0x1042: "Animation effects", which the beacon's light follows.
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint action, uint param, out int value, uint ini);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
@@ -1068,7 +1073,14 @@ $form.Add_Shown({
         "picture of the beacon: $BeaconPicture"
         $before = [WidgetCheck]::Digest($beacon)
         Start-Sleep -Milliseconds 400
-        Test-That 'the light goes round: two pictures 0.4 s apart differ' ([WidgetCheck]::Digest($beacon) -ne $before)
+        # With "Animation effects" off, as Windows Sandbox starts, the light stands at the top.
+        $animates = 1
+        [WidgetCheck]::SystemParametersInfo(0x1042, 0, [ref]$animates, 0) | Out-Null
+        if ($animates -ne 0) {
+            Test-That 'the light goes round: two pictures 0.4 s apart differ' ([WidgetCheck]::Digest($beacon) -ne $before)
+        } else {
+            Test-That 'with animation effects off the light stands still: two pictures 0.4 s apart are the same' ([WidgetCheck]::Digest($beacon) -eq $before)
+        }
         $process.Refresh(); $orbitFrom = $process.TotalProcessorTime
         Start-Sleep -Seconds 3
         $process.Refresh()

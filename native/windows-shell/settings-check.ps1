@@ -20,7 +20,10 @@ $ErrorActionPreference = 'Stop'
 $built = (Get-Item $App).LastWriteTimeUtc
 $sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
     (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
-$newer = Get-ChildItem $sources -Recurse -File |
+# Copied without its sources, as sandbox-check.ps1 copies it, it has none to compare: the copier
+# compared them.
+$sources = @($sources | Where-Object { Test-Path $_ })
+$newer = $sources | Where-Object { $_ } | ForEach-Object { Get-ChildItem $_ -Recurse -File } |
     Where-Object { $_.LastWriteTimeUtc -gt $built }
 if ($newer) {
     "the app is older than its sources ($($newer[0].Name)): build it first"
