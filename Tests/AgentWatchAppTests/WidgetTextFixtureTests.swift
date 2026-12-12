@@ -35,6 +35,13 @@ final class WidgetTextFixtureTests: XCTestCase {
         try compare(try Self.encoder.encode(Shared()), with: "shared.json")
     }
 
+    /// What the row decides beside its words: whether and from when its `×` works, at moments
+    /// around each threshold, and whether its memory and processor can be measured. Recorded
+    /// before these moved to the core (step 3.1(b2)).
+    func testTheDecisionsOfEachRowAreTheRecordedOnes() throws {
+        try compare(try Self.encoder.encode(Self.sessions.map(Decisions.init)), with: "decisions.json")
+    }
+
     // MARK: - Sessions
 
     private static var sessions: [SessionSnapshot] {
@@ -259,7 +266,7 @@ final class WidgetTextFixtureTests: XCTestCase {
             cardMeasured = hoverCardText(
                 for: snapshot, now: now, layout: .standard,
                 resources: .measured(WidgetTextFixtureTests.resources[0].session, source: snapshot.source))
-            dismissHint = AgentWatchApp.dismissHint(SessionPresence.dismissal(of: snapshot, now: now), now: now)
+            dismissHint = AgentWatchApp.dismissHint(coreDismissal(of: snapshot, now: now), now: now)
             lampName = SessionLamp.builtInAppearance(for: snapshot).name
         }
 
@@ -287,6 +294,65 @@ final class WidgetTextFixtureTests: XCTestCase {
             case id, names, parts, activityCounts, activitiesText, backgroundWorkText, context, threadText
             case noNameText, card, cardTitled, cardNotRead, cardMeasured, dismissHint, lampName
         }
+    }
+
+    /// Seconds after the sessions were last heard, around the half hour of silence after which
+    /// any row can be dismissed.
+    nonisolated private static let decisionOffsets: [TimeInterval] = [-60, 0, 400, 1_799, 1_800, 1_801, 7_200, 100_000]
+    /// A fraction of a second added to when each session was last heard, for `shifted`: real
+    /// moments are not whole seconds, and the core holds them in nanoseconds.
+    nonisolated private static let shift: TimeInterval = 0.123_456_789
+    /// Seconds after the shifted moment, a tenth of a millisecond either side of the half hour.
+    nonisolated private static let shiftedOffsets: [TimeInterval] = [1_799.999_9, 1_800.000_1]
+
+    private struct Decisions: Encodable {
+        let id: String
+        /// The row's `×` at `base` plus each of `decisionOffsets`, in order. Recorded from the
+        /// Swift rule before it moved to the core; compared now with the core's answers.
+        let dismissals: [Dismissal]
+        /// The same session last heard `shift` later, at that moment plus each of
+        /// `shiftedOffsets`.
+        let shifted: [Dismissal]
+        let canMeasure: Bool
+        let isAppThread: Bool
+
+        init(_ snapshot: SessionSnapshot) {
+            id = snapshot.id
+            dismissals = WidgetTextFixtureTests.decisionOffsets.map {
+                Dismissal(
+                    coreDismissal(of: snapshot, now: WidgetTextFixtureTests.base.addingTimeInterval($0)))
+            }
+            var later = snapshot
+            later.lastObservedAt += WidgetTextFixtureTests.shift
+            shifted = WidgetTextFixtureTests.shiftedOffsets.map {
+                Dismissal(coreDismissal(of: later, now: later.lastObservedAt.addingTimeInterval($0)))
+            }
+            canMeasure = WidgetResources.canMeasure(snapshot)
+            isAppThread = WidgetResources.isAppThread(snapshot)
+        }
+    }
+
+    /// A dismissal spelled out: `now`, or `notYet` and `notOffered` with their moment in
+    /// seconds since 2001, as the session memory writes dates.
+    private struct Dismissal: Encodable {
+        let kind: String
+        let at: Double?
+
+        init(_ dismissal: RowDismissal) {
+            switch dismissal {
+            case .now: (kind, at) = ("now", nil)
+            case let .notYet(date): (kind, at) = ("notYet", date.timeIntervalSinceReferenceDate)
+            case let .notOffered(date): (kind, at) = ("notOffered", date.timeIntervalSinceReferenceDate)
+            }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: Keys.self)
+            try container.encode(kind, forKey: .kind)
+            try container.encode(at, forKey: .at)
+        }
+
+        private enum Keys: String, CodingKey { case kind, at }
     }
 
     private struct Counted: Encodable {

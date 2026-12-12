@@ -97,7 +97,8 @@ struct SampleRowsPreview: NSViewRepresentable {
         panel.content.addSubview(stack)
         stack.pinToEdges(of: holder)
         // One question to the core for the words of every sample row.
-        let words = layout.texts(of: samples.map(\.session))
+        let words = layout.rows(
+            of: samples.map(\.session), now: samples.first?.session.lastObservedAt ?? .now, watchesResources: false)
         for (sample, texts) in zip(samples, words) {
             let snapshot = sample.session
             let row = HUDSessionRowView(
