@@ -19,6 +19,7 @@ final class ToolingRulesFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Fixtures/Tooling/rules.json")
+    private static let guideFixture = fixture.deletingLastPathComponent().appendingPathComponent("guide.json")
 
     /// A home no folder here is in, so the fixture carries no account's path.
     private static let home = "/var/empty/home"
@@ -294,10 +295,12 @@ final class ToolingRulesFixtureTests: XCTestCase {
         var questions: [Data] = []
     }
 
-    private func recording(swiftRules: Bool, heard: Heard = Heard()) throws -> Data {
+    private func recording(
+        swiftRules: Bool, heard: Heard = Heard(), _ cases: () -> [Case] = { ToolingRulesFixtureTests.cases() }
+    ) throws -> Data {
         let cases = ToolingRules.$usesSwiftRules.withValue(swiftRules) {
             ToolingRules.$home.withValue(Self.home) {
-                ToolingCore.$hears.withValue({ heard.questions.append($0) }) { Self.cases() }
+                ToolingCore.$hears.withValue({ heard.questions.append($0) }) { cases() }
             }
         }
         let encoder = JSONEncoder()
@@ -326,6 +329,99 @@ final class ToolingRulesFixtureTests: XCTestCase {
         let recorded = String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self)
         XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
         XCTAssertEqual(String(decoding: try recording(swiftRules: false), as: UTF8.self), recorded, "the core")
+    }
+
+    /// The guide's moves, recorded in `Fixtures/Tooling/guide.json` the same way: every place it can
+    /// stand, beside readings that move it and ones that do not, with every move.
+    func testEveryMoveOfTheGuideIsWhatWasRecorded() throws {
+        let swift = try recording(swiftRules: true, Self.guideCases)
+        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+            try swift.write(to: Self.guideFixture)
+            return
+        }
+        let recorded = String(decoding: try Data(contentsOf: Self.guideFixture), as: UTF8.self)
+        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
+        XCTAssertEqual(
+            String(decoding: try recording(swiftRules: false, Self.guideCases), as: UTF8.self), recorded, "the core")
+    }
+
+    private static func guideCases() -> [Case] {
+        let journeys: [(String, SetupJourney?)] = [
+            ("closed", nil),
+            ("choosing", SetupJourney()),
+            ("choosing again after Claude", SetupJourney(step: .choose, source: .claude)),
+            ("connecting Claude", SetupJourney(step: .connect, source: .claude)),
+            ("connecting Codex", SetupJourney(step: .connect, source: .codex)),
+            ("verifying Claude", SetupJourney(step: .verify, source: .claude)),
+            ("ready with Codex", SetupJourney(step: .ready, source: .codex)),
+        ]
+        let readings: [(String, [AgentSource: ToolingInstallationState], Set<AgentSource>)] = [
+            ("nothing connected", [.claude: .absent, .codex: .absent], []),
+            ("Claude heard, Codex silent", [.claude: .installed, .codex: .unheard], [.claude]),
+            ("Claude silent, Codex heard", [.claude: .unheard, .codex: .installed], [.codex]),
+            ("Claude broken, Codex unreadable", [.claude: .incomplete(missing: ["Stop"]), .codex: .unreadable], []),
+        ]
+        let actions: [(String, ToolingCore.GuideAction)] = [
+            ("page opened", .pageOpened), ("read again", .reread),
+            ("events from Claude", .wantsReadingAfterEvents([.claude])), ("start", .startSetup),
+            ("choose Codex", .choose(.codex)), ("back", .back), ("finish", .finishSetup), ("connect", .connect),
+            ("can continue", .canContinue), ("continue", .continueToVerification),
+        ]
+        var cases: [Case] = []
+        for (journeySaid, journey) in journeys {
+            for (readingSaid, states, received) in readings {
+                let reading = ToolingFacts(
+                    hookState: { states[$0]! }, hooksPath: hooksPath, senderPath: "", senderIsTiedToThisBuild: false,
+                    idePlugins: [], stagedPlugin: nil, idePluginDirectoryPath: "", receivedSources: received)
+                for (actionSaid, action) in actions {
+                    let answer = ToolingRules.guide(journey, reading: reading, action: action)
+                    var form: [String: Value] = ["journey": journeyForm(answer.journey)]
+                    switch action {
+                    case .connect: form["press"] = answer.press.map(pressForm) ?? .null
+                    case .canContinue: form["canContinue"] = .bool(answer.canContinue!)
+                    case .wantsReadingAfterEvents: form["wantsReading"] = .bool(answer.wantsReading!)
+                    default: break
+                    }
+                    cases.append(
+                        Case(
+                            name: "guide: \(journeySaid), \(readingSaid), \(actionSaid)",
+                            rule: [
+                                "rule": .string("guide"), "journey": journeyForm(journey),
+                                "hookStates": .object(
+                                    Dictionary(uniqueKeysWithValues: states.map { ($0.key.rawValue, .state($0.value)) })
+                                ),
+                                "receivedSources": .array(received.map(\.rawValue).sorted().map(Value.string)),
+                                "action": actionForm(action),
+                            ],
+                            answer: .object(form)))
+                }
+            }
+        }
+        return cases
+    }
+
+    private static func journeyForm(_ journey: SetupJourney?) -> Value {
+        guard let journey else { return .null }
+        return .object(["step": .string("\(journey.step)"), "agent": .text(journey.source?.rawValue)])
+    }
+
+    private static func actionForm(_ action: ToolingCore.GuideAction) -> Value {
+        switch action {
+        case .pageOpened: .object(["kind": .string("pageOpened")])
+        case .reread: .object(["kind": .string("reread")])
+        case let .wantsReadingAfterEvents(sources):
+            .object([
+                "kind": .string("wantsReadingAfterEvents"),
+                "sources": .array(sources.map(\.rawValue).sorted().map(Value.string)),
+            ])
+        case .startSetup: .object(["kind": .string("startSetup")])
+        case let .choose(source): .object(["kind": .string("choose"), "agent": .string(source.rawValue)])
+        case .back: .object(["kind": .string("back")])
+        case .finishSetup: .object(["kind": .string("finishSetup")])
+        case .connect: .object(["kind": .string("connect")])
+        case .canContinue: .object(["kind": .string("canContinue")])
+        case .continueToVerification: .object(["kind": .string("continueToVerification")])
+        }
     }
 
     /// A listed folder's title is written from this account's home, which the fixture cannot carry:

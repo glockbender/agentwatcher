@@ -112,6 +112,71 @@ enum ToolingRules {
     }
 }
 
+extension ToolingRules {
+    /// Where the guide stands after a move, and what the move asked: `press` for `connect`,
+    /// `canContinue` and `wantsReading` for the questions of those names.
+    struct Guide: Equatable {
+        var journey: SetupJourney?
+        var press: ToolingPress?
+        var canContinue: Bool?
+        var wantsReading: Bool?
+    }
+
+    /// One move of the guide beside a reading — the fresh one for `pageOpened` and `reread`.
+    @MainActor static func guide(
+        _ journey: SetupJourney?, reading: ToolingFacts, action: ToolingCore.GuideAction
+    ) -> Guide {
+        if !usesSwiftRules,
+            let answer = ToolingCore.guide(
+                journey,
+                hookStates: Dictionary(uniqueKeysWithValues: AgentSource.allCases.map { ($0, reading.hookState($0)) }),
+                receivedSources: reading.receivedSources, action: action)
+        {
+            return Guide(
+                journey: answer.journey, press: answer.press.map(ToolingPress.init), canContinue: answer.canContinue,
+                wantsReading: answer.wantsReading)
+        }
+        return swiftGuide(journey, reading: reading, action: action)
+    }
+
+    /// The guide by the app's own rules, answered when the core refuses.
+    @MainActor static func swiftGuide(
+        _ journey: SetupJourney?, reading: ToolingFacts, action: ToolingCore.GuideAction
+    ) -> Guide {
+        var answer = Guide(journey: journey)
+        func observe() {
+            guard let source = answer.journey?.source else { return }
+            answer.journey?.observe(
+                hooks: reading.hookState(source), receivedEvent: reading.receivedSources.contains(source))
+        }
+        switch action {
+        case .pageOpened:
+            if answer.journey == nil && AgentSource.allCases.allSatisfy({ reading.hookState($0) == .absent }) {
+                answer.journey = SetupJourney()
+            }
+            observe()
+        case .reread: observe()
+        case let .wantsReadingAfterEvents(sources): answer.wantsReading = sources != reading.receivedSources
+        case .startSetup: answer.journey = SetupJourney()
+        case let .choose(source): answer.journey?.choose(source)
+        case .back: answer.journey?.back()
+        case .finishSetup: answer.journey = nil
+        case .connect: answer.press = journey?.source.map(ToolingPress.installHooks)
+        case .canContinue:
+            answer.canContinue =
+                journey?.source.map {
+                    let state = reading.hookState($0)
+                    return state == .installed || state == .unheard
+                } ?? false
+        case .continueToVerification:
+            guard let source = answer.journey?.source else { break }
+            answer.journey?.continueToVerification(hooks: reading.hookState(source))
+            observe()
+        }
+        return answer
+    }
+}
+
 extension ToolingReportRow {
     init(_ row: ToolingCore.Row) {
         self.init(

@@ -274,6 +274,12 @@ impl ToolingModel {
         Self::default()
     }
 
+    /// A model where a shell that asks through the bridge held it: the last reading and the
+    /// guide's place.
+    pub fn resumed(reading: ToolingReading, journey: Option<SetupJourney>) -> Self {
+        Self { reading, journey }
+    }
+
     pub const fn reading(&self) -> &ToolingReading {
         &self.reading
     }

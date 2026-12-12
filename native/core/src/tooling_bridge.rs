@@ -1,19 +1,21 @@
 //! The Tooling page's rules, for a shell that asks through the bridge (`tooling_page`,
-//! `tooling_text`): the agents' sections, the note about the sender, the empty widget's complaint
-//! and the words the page and its guide say about hooks.
+//! `tooling_text`): the agents' sections, the note about the sender, the empty widget's complaint,
+//! the words the page and its guide say about hooks, and where the guide goes.
 //!
 //! The shell reads the disk and sends what it read with the question: every rule here answers from
 //! what it is given and asks nothing back, so nothing replays (ADR-0050 is for the rules that do).
-//! The IDE section stays the shell's until step 5.6.
+//! The guide is held by the shell between questions and travels with each one. The IDE section
+//! stays the shell's until step 5.6.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::agent_install::InstallationState;
+use crate::agent_install::{InstallationState, SetupJourney, SetupStep};
 use crate::tooling_page::{
-    Action, FolderReading, Press, Row, RowStatus, Section, agent_sections, sender_note,
+    Action, FolderReading, Press, Row, RowStatus, Section, ToolingModel, ToolingReading,
+    agent_sections, sender_note,
 };
 use crate::tooling_text::{
     agent_installation_text, complaint, hook_action_title, hook_next_step, hook_state_text,
@@ -69,6 +71,50 @@ pub(crate) enum Rule {
     SetupWidgetToggleText { shortcut: Option<String> },
     #[serde(rename = "setupConnectionText")]
     SetupConnectionText { state: Value },
+    /// One move of the guide: where it stands (`null` when it is not open), the reading it stands
+    /// beside — the fresh one for `pageOpened` and `reread` — and the move. Answered with where it
+    /// stands after, and what the move asks.
+    #[serde(rename = "guide")]
+    Guide {
+        journey: Option<JourneyForm>,
+        #[serde(rename = "hookStates")]
+        hook_states: BTreeMap<String, Value>,
+        #[serde(rename = "receivedSources")]
+        received_sources: Vec<String>,
+        action: GuideAction,
+    },
+}
+
+/// `{"step": "choose" | "connect" | "verify" | "ready", "agent": name | null}`.
+#[derive(Deserialize)]
+pub(crate) struct JourneyForm {
+    step: String,
+    agent: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind")]
+pub(crate) enum GuideAction {
+    #[serde(rename = "pageOpened")]
+    PageOpened,
+    #[serde(rename = "reread")]
+    Reread,
+    #[serde(rename = "wantsReadingAfterEvents")]
+    WantsReadingAfterEvents { sources: Vec<String> },
+    #[serde(rename = "startSetup")]
+    StartSetup,
+    #[serde(rename = "choose")]
+    Choose { agent: String },
+    #[serde(rename = "back")]
+    Back,
+    #[serde(rename = "finishSetup")]
+    FinishSetup,
+    #[serde(rename = "connect")]
+    Connect,
+    #[serde(rename = "canContinue")]
+    CanContinue,
+    #[serde(rename = "continueToVerification")]
+    ContinueToVerification,
 }
 
 #[derive(Deserialize)]
@@ -173,7 +219,90 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             json!(setup_widget_toggle_text(shortcut.as_deref()))
         }
         Rule::SetupConnectionText { state } => json!(setup_connection_text(&state_of(&state)?)),
+        Rule::Guide {
+            journey,
+            hook_states,
+            received_sources,
+            action,
+        } => guide(journey.as_ref(), &hook_states, &received_sources, action)?,
     })
+}
+
+/// `{"journey": …}` after the move, with `"press"` for `connect`, `"canContinue"` and
+/// `"wantsReading"` for the questions of those names.
+fn guide(
+    journey: Option<&JourneyForm>,
+    hook_states: &BTreeMap<String, Value>,
+    received_sources: &[String],
+    action: GuideAction,
+) -> Option<Value> {
+    let reading = ToolingReading {
+        hook_states: hook_states
+            .iter()
+            .map(|(name, state)| Some((AgentSource::named(name)?, state_of(state)?)))
+            .collect::<Option<_>>()?,
+        received_sources: sources_of(received_sources)?,
+    };
+    let journey = match journey {
+        None => None,
+        Some(form) => Some(journey_of(form)?),
+    };
+    let mut model = ToolingModel::resumed(reading.clone(), journey);
+    let mut answer = serde_json::Map::new();
+    match action {
+        GuideAction::PageOpened => model.page_opened(reading),
+        GuideAction::Reread => model.reread(reading),
+        GuideAction::WantsReadingAfterEvents { sources } => {
+            let wants = model.wants_reading_after_events(&sources_of(&sources)?);
+            answer.insert("wantsReading".to_owned(), json!(wants));
+        }
+        GuideAction::StartSetup => model.start_setup(),
+        GuideAction::Choose { agent } => model.choose(AgentSource::named(&agent)?),
+        GuideAction::Back => model.back(),
+        GuideAction::FinishSetup => model.finish_setup(),
+        GuideAction::Connect => {
+            let press = model.connect().map(|press| press_form(&press));
+            answer.insert("press".to_owned(), press.unwrap_or(Value::Null));
+        }
+        GuideAction::CanContinue => {
+            answer.insert("canContinue".to_owned(), json!(model.can_continue()));
+        }
+        GuideAction::ContinueToVerification => model.continue_to_verification(),
+    }
+    answer.insert(
+        "journey".to_owned(),
+        model.journey().map_or(Value::Null, journey_form),
+    );
+    Some(Value::Object(answer))
+}
+
+fn sources_of(names: &[String]) -> Option<BTreeSet<AgentSource>> {
+    names.iter().map(|name| AgentSource::named(name)).collect()
+}
+
+fn journey_of(form: &JourneyForm) -> Option<SetupJourney> {
+    let step = match form.step.as_str() {
+        "choose" => SetupStep::Choose,
+        "connect" => SetupStep::Connect,
+        "verify" => SetupStep::Verify,
+        "ready" => SetupStep::Ready,
+        _ => return None,
+    };
+    let source = match &form.agent {
+        None => None,
+        Some(name) => Some(AgentSource::named(name)?),
+    };
+    SetupJourney::at(step, source)
+}
+
+fn journey_form(journey: SetupJourney) -> Value {
+    let step = match journey.step() {
+        SetupStep::Choose => "choose",
+        SetupStep::Connect => "connect",
+        SetupStep::Verify => "verify",
+        SetupStep::Ready => "ready",
+    };
+    json!({ "step": step, "agent": journey.source().map(AgentSource::name) })
 }
 
 /// `{"kind": …}`, with `missing` for `incomplete` and `senderPaths` for `stale`.

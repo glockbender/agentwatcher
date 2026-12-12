@@ -1,0 +1,564 @@
+[
+  {
+    "name" : "events closer than a minute, then a minute after the one held, then the clock back",
+    "read" : {
+      "heard" : {
+
+      },
+      "installed" : [
+
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : "unknown",
+        "change" : {
+          "agent" : "claude",
+          "kind" : "delivery",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 1778307200
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "claude",
+          "at" : 800000000,
+          "kind" : "record",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 1778307259
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : false
+        },
+        "change" : {
+          "agent" : "claude",
+          "at" : 800000059,
+          "kind" : "record",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 1778307318
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : false
+        },
+        "change" : {
+          "agent" : "claude",
+          "at" : 800000118,
+          "kind" : "record",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 1778307378
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "claude",
+          "at" : 800000178,
+          "kind" : "record",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 1778307300
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "claude",
+          "at" : 800000100,
+          "kind" : "record",
+          "label" : null
+        }
+      },
+      {
+        "answer" : "arrived",
+        "change" : {
+          "agent" : "claude",
+          "kind" : "delivery",
+          "label" : null
+        }
+      },
+      {
+        "answer" : false,
+        "change" : {
+          "agent" : "codex",
+          "kind" : "hasHeard"
+        }
+      }
+    ]
+  },
+  {
+    "name" : "an install claimed twice and given up twice",
+    "read" : {
+      "heard" : {
+
+      },
+      "installed" : [
+
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+
+            },
+            "installed" : [
+              "codex"
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "codex",
+          "kind" : "recordInstall",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+
+            },
+            "installed" : [
+              "codex"
+            ]
+          },
+          "write" : false
+        },
+        "change" : {
+          "agent" : "codex",
+          "kind" : "recordInstall",
+          "label" : null
+        }
+      },
+      {
+        "answer" : "nothingSinceInstall",
+        "change" : {
+          "agent" : "codex",
+          "kind" : "delivery",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "codex",
+          "kind" : "forgetInstall",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : false
+        },
+        "change" : {
+          "agent" : "codex",
+          "kind" : "forgetInstall",
+          "label" : null
+        }
+      },
+      {
+        "answer" : "unknown",
+        "change" : {
+          "agent" : "codex",
+          "kind" : "delivery",
+          "label" : null
+        }
+      }
+    ]
+  },
+  {
+    "name" : "a listed folder heard first",
+    "read" : {
+      "heard" : {
+
+      },
+      "installed" : [
+
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+
+            },
+            "installed" : [
+              "codex@id_0123456789abcdef"
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "codex",
+          "kind" : "recordInstall",
+          "label" : "id_0123456789abcdef"
+        }
+      },
+      {
+        "answer" : "nothingSinceInstall",
+        "change" : {
+          "agent" : "codex",
+          "kind" : "delivery",
+          "label" : "id_0123456789abcdef"
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "codex@id_0123456789abcdef" : 1778307200
+            },
+            "installed" : [
+              "codex@id_0123456789abcdef"
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "codex",
+          "at" : 800000000,
+          "kind" : "record",
+          "label" : "id_0123456789abcdef"
+        }
+      },
+      {
+        "answer" : true,
+        "change" : {
+          "agent" : "codex",
+          "kind" : "hasHeard"
+        }
+      },
+      {
+        "answer" : "unknown",
+        "change" : {
+          "agent" : "codex",
+          "kind" : "delivery",
+          "label" : null
+        }
+      },
+      {
+        "answer" : "arrived",
+        "change" : {
+          "agent" : "codex",
+          "kind" : "delivery",
+          "label" : "id_0123456789abcdef"
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "codex" : 1778307201,
+              "codex@id_0123456789abcdef" : 1778307200
+            },
+            "installed" : [
+              "codex@id_0123456789abcdef"
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "codex",
+          "at" : 800000001,
+          "kind" : "record",
+          "label" : null
+        }
+      }
+    ]
+  },
+  {
+    "file" : "{\"heard\":{\"claude\":1789483499.5,\"gemini\":1,\"nobody@x\":2},\"installed\":[\"codex\",\"nobody\"]}",
+    "name" : "a file with keys this app never wrote",
+    "read" : {
+      "heard" : {
+        "claude" : 1789483499.5
+      },
+      "installed" : [
+        "codex"
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : "arrived",
+        "change" : {
+          "agent" : "claude",
+          "kind" : "delivery",
+          "label" : null
+        }
+      },
+      {
+        "answer" : "nothingSinceInstall",
+        "change" : {
+          "agent" : "codex",
+          "kind" : "delivery",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 1789483529.5
+            },
+            "installed" : [
+              "codex"
+            ]
+          },
+          "write" : false
+        },
+        "change" : {
+          "agent" : "claude",
+          "at" : 811176329.5,
+          "kind" : "record",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 1789483529.5,
+              "codex" : 1789483529.5
+            },
+            "installed" : [
+              "codex"
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "codex",
+          "at" : 811176329.5,
+          "kind" : "record",
+          "label" : null
+        }
+      }
+    ]
+  },
+  {
+    "file" : "{\"heard\":{\"claude\":1e400},\"installed\":[\"claude\"]}",
+    "name" : "a number out of double range",
+    "read" : {
+      "heard" : {
+
+      },
+      "installed" : [
+
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : "unknown",
+        "change" : {
+          "agent" : "claude",
+          "kind" : "delivery",
+          "label" : null
+        }
+      },
+      {
+        "answer" : false,
+        "change" : {
+          "agent" : "claude",
+          "kind" : "hasHeard"
+        }
+      }
+    ]
+  },
+  {
+    "file" : "{\"heard\":{\"claude\":1,\"claude\":2},\"installed\":[]}",
+    "name" : "a key written twice keeps its first value",
+    "read" : {
+      "heard" : {
+        "claude" : 1
+      },
+      "installed" : [
+
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "claude" : 61.5
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "claude",
+          "at" : -978307138.5,
+          "kind" : "record",
+          "label" : null
+        }
+      }
+    ]
+  },
+  {
+    "file" : "{\"heard\":{}}",
+    "name" : "half a file",
+    "read" : {
+      "heard" : {
+
+      },
+      "installed" : [
+
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : false,
+        "change" : {
+          "agent" : "claude",
+          "kind" : "hasHeard"
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+
+            },
+            "installed" : [
+              "claude"
+            ]
+          },
+          "write" : true
+        },
+        "change" : {
+          "agent" : "claude",
+          "kind" : "recordInstall",
+          "label" : null
+        }
+      }
+    ]
+  },
+  {
+    "file" : "{\"heard\":{\"codex\":-5},\"installed\":[]}",
+    "name" : "a moment before 1970",
+    "read" : {
+      "heard" : {
+        "codex" : -5
+      },
+      "installed" : [
+
+      ]
+    },
+    "steps" : [
+      {
+        "answer" : true,
+        "change" : {
+          "agent" : "codex",
+          "kind" : "hasHeard"
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "codex" : 54
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : false
+        },
+        "change" : {
+          "agent" : "codex",
+          "at" : -978307146,
+          "kind" : "record",
+          "label" : null
+        }
+      },
+      {
+        "answer" : {
+          "document" : {
+            "heard" : {
+              "codex" : 55
+            },
+            "installed" : [
+
+            ]
+          },
+          "write" : false
+        },
+        "change" : {
+          "agent" : "codex",
+          "at" : -978307145,
+          "kind" : "record",
+          "label" : null
+        }
+      }
+    ]
+  }
+]

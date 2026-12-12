@@ -159,6 +159,159 @@ public enum ToolingCore {
         ask(.setupConnectionText(state: state), String.self)
     }
 
+    /// One move of the setup guide, or a question about it.
+    public enum GuideAction: Equatable, Sendable {
+        /// The page came on screen; the reading sent is the fresh one.
+        case pageOpened
+        /// The disk was read again; the reading sent is the fresh one.
+        case reread
+        case wantsReadingAfterEvents(Set<AgentSource>)
+        case startSetup
+        case choose(AgentSource)
+        case back
+        case finishSetup
+        case connect
+        case canContinue
+        case continueToVerification
+    }
+
+    /// Where the guide stands after a move, and what the move asked.
+    public struct Guide: Decodable, Equatable, Sendable {
+        public let journey: SetupJourney?
+        public let press: Press?
+        public let canContinue: Bool?
+        public let wantsReading: Bool?
+
+        private enum Keys: String, CodingKey { case journey, press, canContinue, wantsReading, step, agent }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            if try container.decodeNil(forKey: .journey) {
+                journey = nil
+            } else {
+                let form = try container.nestedContainer(keyedBy: Keys.self, forKey: .journey)
+                let named = try form.decode(String.self, forKey: .step)
+                guard let step = SetupJourney.Step.allCases.first(where: { "\($0)" == named }) else {
+                    throw DecodingError.dataCorruptedError(
+                        forKey: .step, in: form, debugDescription: "no step \(named)")
+                }
+                journey = SetupJourney(step: step, source: try form.decodeIfPresent(AgentSource.self, forKey: .agent))
+            }
+            press = try container.decodeIfPresent(Press.self, forKey: .press)
+            canContinue = try container.decodeIfPresent(Bool.self, forKey: .canContinue)
+            wantsReading = try container.decodeIfPresent(Bool.self, forKey: .wantsReading)
+        }
+    }
+
+    /// `hookStates`: the default folder's state of every agent; the reading is the guide's own,
+    /// or the fresh one for `pageOpened` and `reread`.
+    public static func guide(
+        _ journey: SetupJourney?, hookStates: [AgentSource: ToolingInstallationState],
+        receivedSources: Set<AgentSource>, action: GuideAction
+    ) -> Guide? {
+        ask(
+            .guide(journey: journey, hookStates: hookStates, receivedSources: receivedSources, action: action),
+            Guide.self)
+    }
+
+    /// `agents-heard.json` in the form the app holds: seconds since 1970 by key, and the keys of
+    /// folders the app installed into itself.
+    public struct HeardDocument: Codable, Equatable, Sendable {
+        public var heard: [String: Double]
+        public var installed: [String]
+
+        public init(heard: [String: Double], installed: [String]) {
+            self.heard = heard
+            self.installed = installed
+        }
+    }
+
+    /// The form to hold after a change, whether the change is worth a write, and the bytes.
+    public struct HeardChange: Decodable, Equatable, Sendable {
+        public let document: HeardDocument
+        public let write: Bool
+        public let file: String
+    }
+
+    /// A folder of an agent: `label` names a listed one, `nil` the default one.
+    public enum HeardEdit: Equatable, Sendable {
+        case recordInstall(AgentSource, label: String?)
+        case forgetInstall(AgentSource, label: String?)
+        case record(AgentSource, label: String?, at: Date)
+    }
+
+    /// What the file's bytes say, empty when they are not the file.
+    public static func readAgentsHeard(_ bytes: Data) -> HeardDocument? {
+        RustCore.ask(ReadHeard(), about: bytes, answering: HeardDocument.self)
+    }
+
+    public static func changeAgentsHeard(_ document: HeardDocument, _ edit: HeardEdit) -> HeardChange? {
+        RustCore.ask(HeardQuestion(document: document, change: .edit(edit)), answering: HeardChange.self)
+    }
+
+    public static func delivery(_ document: HeardDocument, source: AgentSource, label: String?) -> HookDelivery? {
+        guard
+            let named = RustCore.ask(
+                HeardQuestion(document: document, change: .delivery(source, label: label)), answering: String.self)
+        else { return nil }
+        switch named {
+        case "arrived": return .arrived
+        case "nothingSinceInstall": return .nothingSinceInstall
+        case "unknown": return .unknown
+        default:
+            assertionFailure("The core named no delivery \(named)")
+            return nil
+        }
+    }
+
+    public static func hasHeard(_ document: HeardDocument, from source: AgentSource) -> Bool? {
+        RustCore.ask(HeardQuestion(document: document, change: .hasHeard(source)), answering: Bool.self)
+    }
+
+    private struct ReadHeard: Encodable {
+        let op = "readAgentsHeard"
+    }
+
+    struct HeardQuestion: Encodable {
+        let op = "agentsHeard"
+        let document: HeardDocument
+        let change: Change
+
+        enum Change: Encodable {
+            case edit(HeardEdit)
+            case delivery(AgentSource, label: String?)
+            case hasHeard(AgentSource)
+
+            private enum Keys: String, CodingKey { case kind, agent, label, at }
+
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: Keys.self)
+                switch self {
+                case let .edit(.recordInstall(source, label)):
+                    try container.encode("recordInstall", forKey: .kind)
+                    try container.encode(source.rawValue, forKey: .agent)
+                    try container.encode(label, forKey: .label)
+                case let .edit(.forgetInstall(source, label)):
+                    try container.encode("forgetInstall", forKey: .kind)
+                    try container.encode(source.rawValue, forKey: .agent)
+                    try container.encode(label, forKey: .label)
+                case let .edit(.record(source, label, at)):
+                    try container.encode("record", forKey: .kind)
+                    try container.encode(source.rawValue, forKey: .agent)
+                    try container.encode(label, forKey: .label)
+                    try container.encode(at.timeIntervalSinceReferenceDate, forKey: .at)
+                case let .delivery(source, label):
+                    try container.encode("delivery", forKey: .kind)
+                    try container.encode(source.rawValue, forKey: .agent)
+                    try container.encode(label, forKey: .label)
+                case let .hasHeard(source):
+                    try container.encode("hasHeard", forKey: .kind)
+                    try container.encode(source.rawValue, forKey: .agent)
+                }
+            }
+        }
+    }
+
     /// Hears each question as it is sent, for the fixture to check what the core gets.
     @TaskLocal static var hears: (@Sendable (Data) -> Void)?
 
@@ -211,10 +364,13 @@ public enum ToolingCore {
         case agentInstallationText(path: String?)
         case setupWidgetToggleText(shortcut: String?)
         case setupConnectionText(state: ToolingInstallationState)
+        case guide(
+            journey: SetupJourney?, hookStates: [AgentSource: ToolingInstallationState],
+            receivedSources: Set<AgentSource>, action: GuideAction)
 
         private enum Keys: String, CodingKey {
             case rule, defaultFolders, folders, home, senderPath, isTiedToThisBuild, states, state, agent
-            case path, folder, shortcut
+            case path, folder, shortcut, journey, hookStates, receivedSources, action, step, kind, sources
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -257,6 +413,34 @@ public enum ToolingCore {
             case let .setupConnectionText(state):
                 try container.encode("setupConnectionText", forKey: .rule)
                 try container.encode(StateForm(state), forKey: .state)
+            case let .guide(journey, hookStates, receivedSources, action):
+                try container.encode("guide", forKey: .rule)
+                if let journey {
+                    var form = container.nestedContainer(keyedBy: Keys.self, forKey: .journey)
+                    try form.encode("\(journey.step)", forKey: .step)
+                    try form.encode(journey.source?.rawValue, forKey: .agent)
+                } else {
+                    try container.encodeNil(forKey: .journey)
+                }
+                try container.encode(byName(hookStates.mapValues(StateForm.init)), forKey: .hookStates)
+                try container.encode(receivedSources.map(\.rawValue).sorted(), forKey: .receivedSources)
+                var move = container.nestedContainer(keyedBy: Keys.self, forKey: .action)
+                switch action {
+                case .pageOpened: try move.encode("pageOpened", forKey: .kind)
+                case .reread: try move.encode("reread", forKey: .kind)
+                case let .wantsReadingAfterEvents(sources):
+                    try move.encode("wantsReadingAfterEvents", forKey: .kind)
+                    try move.encode(sources.map(\.rawValue).sorted(), forKey: .sources)
+                case .startSetup: try move.encode("startSetup", forKey: .kind)
+                case let .choose(source):
+                    try move.encode("choose", forKey: .kind)
+                    try move.encode(source.rawValue, forKey: .agent)
+                case .back: try move.encode("back", forKey: .kind)
+                case .finishSetup: try move.encode("finishSetup", forKey: .kind)
+                case .connect: try move.encode("connect", forKey: .kind)
+                case .canContinue: try move.encode("canContinue", forKey: .kind)
+                case .continueToVerification: try move.encode("continueToVerification", forKey: .kind)
+                }
             }
         }
 

@@ -9,6 +9,12 @@ public struct SetupJourney: Equatable, Sendable {
 
     public init() {}
 
+    /// A guide where the core left it (`ToolingCore.guide`).
+    public init(step: Step, source: AgentSource?) {
+        self.step = step
+        self.source = source
+    }
+
     public mutating func choose(_ source: AgentSource) {
         self.source = source
         step = .connect
