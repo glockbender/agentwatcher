@@ -13,6 +13,7 @@ use agent_watch_core::session::SessionAttention;
 use agent_watch_core::settings_file::read_settings;
 use agent_watch_core::theme::{Look, Theme};
 use agent_watch_core::theme_store::{self, ThemeShelf};
+use agent_watch_core::widget_frame::saved_origin;
 use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
     ClosedSessionRetention, closed_session_retention, menu_bar_icon_attentions,
@@ -90,6 +91,12 @@ impl Settings {
             theme: shelf.theme(&values),
             values,
         }
+    }
+
+    /// Where the widget was left, as the file keeps it: the window's top-left corner in physical
+    /// pixels (`place`).
+    pub fn saved_place(&self) -> Option<(f64, f64)> {
+        saved_origin(&self.values).map(|at| (at.x, at.y))
     }
 
     /// The theme's look for the mode the file names; in `auto`, the taskbar's.

@@ -16,6 +16,7 @@ mod agent_icons;
 mod card;
 mod click;
 mod login;
+mod place;
 mod rows;
 mod settings;
 mod sphere;
@@ -221,6 +222,25 @@ fn main() -> Result<(), slint::PlatformError> {
     // Read once: until the settings window comes, a change to the file takes a new start.
     let settings =
         support_folder(DEBUG).map_or_else(Settings::standard, |folder| Settings::load(&folder));
+    let settings_file = support_folder(DEBUG).map(|folder| folder.join("settings.json"));
+    let opened_at = place_widget(&widget, settings.saved_place());
+    // Swift's first placement too: the file then says where the widget is rather than leaving it
+    // to an absence only the source explains. Only the copy holding the channel gets this far.
+    if settings.saved_place().is_none() {
+        save_place(settings_file.as_deref(), opened_at);
+    }
+    widget.on_drag_ended({
+        let moved = widget.as_weak();
+        move || {
+            if let Some(widget) = moved.upgrade() {
+                // Once more where the pointer let go: the last move may never have been told.
+                follow_pointer(widget.window());
+                DRAG.with(|drag| drag.set(None));
+                let at = widget.window().position();
+                save_place(settings_file.as_deref(), (at.x, at.y));
+            }
+        }
+    });
 
     let tray = Tray::new()?;
     tray.on_quit(|| {
@@ -290,26 +310,36 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         widget.set_icon_font("Segoe MDL2 Assets".into());
     }
     let moved = widget.as_weak();
-    widget.on_drag_by(move |dx, dy| {
+    widget.on_drag_started(move |x, y| {
         let Some(widget) = moved.upgrade() else {
             return;
         };
         let window = widget.window();
         let scale = window.scale_factor();
         let at = window.position();
+        // The press in screen terms from the window itself, which has not moved yet. Taken from
+        // where the pointer was when the drag began, less how far the event said it had gone, a
+        // full check still lost a step once in a run where six short drags lost none.
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "a drag of a few pixels, rounded to whole pixels"
+            reason = "a point of the window, rounded to whole pixels"
         )]
-        window.set_position(slint::PhysicalPosition::new(
-            at.x + (dx * scale).round() as i32,
-            at.y + (dy * scale).round() as i32,
-        ));
+        let pressed = (
+            at.x + (x * scale).round() as i32,
+            at.y + (y * scale).round() as i32,
+        );
+        DRAG.with(|drag| drag.set(Some(((at.x, at.y), pressed))));
+        follow_pointer(window);
+    });
+    let dragged = widget.as_weak();
+    widget.on_dragged(move || {
+        if let Some(widget) = dragged.upgrade() {
+            follow_pointer(widget.window());
+        }
     });
     widget.on_row_clicked(click_row);
     widget.on_hover_changed(hover_changed);
     widget.on_lamp_trip(rows::lamp_trip);
-    place_top_right(&widget);
     Ok(widget)
 }
 
@@ -732,18 +762,76 @@ fn now() -> Moment {
     Moment::from_unix_nanoseconds(i64::try_from(since.as_nanos()).unwrap_or(i64::MAX))
 }
 
-/// Top right of the primary work area, 24 logical pixels in from the corner.
-fn place_top_right(widget: &Widget) {
-    let (right, top) = system::work_area_top_right();
-    let scale = system::system_scale().max(1.0);
+/// Where the window and the pointer were on the screen when a drag began.
+type DragStart = ((i32, i32), (i32, i32));
+
+thread_local! {
+    /// The drag under way.
+    static DRAG: std::cell::Cell<Option<DragStart>> = const { std::cell::Cell::new(None) };
+}
+
+/// Puts the window where the drag has taken it: as far from where it began as the pointer is from
+/// where it was pressed. Worked out from the start each time rather than added up step by step,
+/// which lost steps: a drag of -80, +40 in eight jumps of the pointer moved it by -70, 35 in about
+/// half the runs (Measured on Windows 10.0.22621).
+fn follow_pointer(window: &slint::Window) {
+    let (Some(((left, top), (from_x, from_y))), Some((x, y))) =
+        (DRAG.with(std::cell::Cell::get), system::cursor())
+    else {
+        return;
+    };
+    window.set_position(slint::PhysicalPosition::new(
+        left + x - from_x,
+        top + y - from_y,
+    ));
+}
+
+/// Puts the widget where the core's `origin` says, given the place the file keeps (`place`), and
+/// answers where that is.
+fn place_widget(widget: &Widget, saved: Option<(f64, f64)>) -> (i32, i32) {
+    let scale = f64::from(system::system_scale().max(1.0));
+    let area = |((left, top, right, bottom), _): ((i32, i32, i32, i32), bool)| card::ScreenRect {
+        left: f64::from(left),
+        top: f64::from(top),
+        width: f64::from(right - left),
+        height: f64::from(bottom - top),
+    };
+    let screens = system::work_areas();
+    let areas: Vec<_> = screens.iter().copied().map(area).collect();
+    let primary = screens
+        .iter()
+        .copied()
+        .find(|(_, primary)| *primary)
+        .map_or(
+            card::ScreenRect {
+                left: 0.0,
+                top: 0.0,
+                width: 1920.0,
+                height: 1040.0,
+            },
+            area,
+        );
+    // Not the window's size: before its first show it has none, 0 by 0 (Measured on Windows
+    // 10.0.22621). The markup's width, and the height of one row, the least the widget is.
+    let size = (380.0 * scale, 46.0 * scale);
+    let (left, top) = place::opening_top_left(saved, size, &areas, primary, place::MARGIN * scale);
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a margin and the widget's width in whole pixels"
+        reason = "a place on screen in whole pixels"
     )]
-    widget.window().set_position(slint::PhysicalPosition::new(
-        right - ((380.0 + 24.0) * scale).round() as i32,
-        top + (24.0 * scale).round() as i32,
-    ));
+    let at = (left.round() as i32, top.round() as i32);
+    widget
+        .window()
+        .set_position(slint::PhysicalPosition::new(at.0, at.1));
+    at
+}
+
+/// Writes where the widget now is into the settings file. A failed write leaves the widget as it
+/// is: it only opens at the corner next time.
+fn save_place(file: Option<&std::path::Path>, top_left: (i32, i32)) {
+    if let Some(file) = file {
+        let _ = agent_watch_windows::settings_file::save(file, &place::moved_to(top_left));
+    }
 }
 
 /// The icon: the core's sphere, painted for the notification area's size at the system's scale.
