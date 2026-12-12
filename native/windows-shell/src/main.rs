@@ -3,15 +3,24 @@
 //!
 //! So far: the hook channel feeds the core's session engine, the widget shows a row for each
 //! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
-//! many sessions are in which state and quits. The widget never takes focus.
+//! many sessions are in which state and quits. The widget never takes focus. An agent's process
+//! is watched, and its end closes the session; a working session's transcript is read on the
+//! core's schedule, so a turn the hooks never end — an interruption — ends all the same.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
+mod agent_icons;
+mod card;
+mod click;
+mod login;
 mod rows;
+mod settings;
+mod sphere;
 mod system;
+mod transcripts;
 
 #[allow(
     clippy::all,
@@ -26,15 +35,25 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::event::normalize_request;
-use agent_watch_core::widget_row::RowLayout;
-use agent_watch_core::widget_settings::DEFAULT_CLOSED_SESSION_RETENTION;
-use agent_watch_core::wire::HookIngressRequest;
-use agent_watch_core::{Moment, SessionOrdering, SessionStateEngine};
-use agent_watch_windows::channel::{Received, Server, channel_endpoint};
+use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
+use agent_watch_core::session_reach::{self, SessionClick};
+use agent_watch_core::theme::{LampMotion, Look};
+use agent_watch_core::theme_look::{IconCell, TextColours};
+use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
+use agent_watch_core::widget_settings::ClosedSessionRetention;
+use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
+use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
+use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
+use agent_watch_windows::channel::{
+    ListenError, Received, Server, channel_endpoint, support_folder,
+};
+use agent_watch_windows::home_folder;
+use agent_watch_windows::transcript_files::TranscriptRoots;
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
-use ui::{Row, Tray, Widget};
+use settings::Settings;
+use ui::{Card, Cell as UiCell, MenuLine, Row, Tray, Widget};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -50,12 +69,111 @@ thread_local! {
 struct App {
     engine: SessionStateEngine,
     ordering: SessionOrdering,
-    layout: RowLayout,
+    /// The settings file and the theme in use, read once at the start.
+    settings: Settings,
     widget: Widget,
     tray: Tray,
     /// Ticks once a second while a row shows a time; stopped when there is none.
     clock: Timer,
     styled: bool,
+    /// Asked for by the icon's menu or a second copy: the widget then stays when it has no
+    /// rows, saying so, as the widget on macOS does once it is shown.
+    revealed: bool,
+    /// The agents' processes, watched for their end by session.
+    exits: ExitWatcher,
+    /// The sessions of the rows on the screen, in their order: what a click's index names.
+    ids: Vec<String>,
+    /// The sessions of the menu's lines, in their order; a closed session has none.
+    menu_ids: Vec<String>,
+    /// Hidden from the icon's menu: the widget stays away, rows or not, until it is shown again,
+    /// as `showsWidget` off on macOS. Not kept between launches until the settings come.
+    hidden: bool,
+    /// The cells the icon was last painted from, so it is painted only when they change.
+    painted: Option<(Vec<IconCell>, bool)>,
+    /// Each working session's transcript, read on the core's schedule.
+    transcripts: transcripts::Transcripts,
+    /// The agents' logos, read once per background and size.
+    agent_icons: agent_icons::AgentIcons,
+    /// The card under a hovered row, and the row the pointer is on: -1 for none.
+    card: card::HoverCard,
+    hover: i32,
+}
+
+/// A click on the row at `index`, as the row stood when it was drawn.
+fn click_row(index: i32) {
+    let session = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        let id = app.ids.get(usize::try_from(index).ok()?)?;
+        app.engine.snapshot(id).cloned()
+    });
+    if let Some(session) = session {
+        click_session(|clicker| clicker.click(&session));
+    }
+}
+
+/// A click on the menu's line at `index`, answered from the session as it is now: the core's
+/// `menu_click` says so when it has gone or closed since the menu opened.
+fn click_menu_line(index: i32) {
+    let session = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        let id = app.menu_ids.get(usize::try_from(index).ok()?)?;
+        Some(app.engine.snapshot(id).cloned())
+    });
+    if let Some(session) = session {
+        click_session(|clicker| session_reach::menu_click(session.as_ref(), clicker));
+    }
+}
+
+/// Runs a click through the core with no borrow of the app held while a window is raised:
+/// Windows may send this thread's windows messages meanwhile. The core's question about ending
+/// an agent has no dialog to go to yet, so such an answer does nothing.
+fn click_session(
+    click: impl FnOnce(&mut click::Clicker<fn(&str) -> Option<SessionSnapshot>>) -> SessionClick,
+) {
+    fn mark(session_id: &str) -> Option<SessionSnapshot> {
+        APP.with(|app| {
+            app.borrow_mut()
+                .as_mut()?
+                .engine
+                .mark_terminal_closed(session_id)
+        })
+    }
+    let mut clicker = click::Clicker::new(mark as fn(&str) -> Option<SessionSnapshot>);
+    let _ = click(&mut clicker);
+    refresh();
+}
+
+/// Shows the widget, with no rows too: Swift's `revealExistingInstance`.
+fn reveal() {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            app.hidden = false;
+            app.revealed = true;
+        }
+    });
+    refresh();
+}
+
+/// The menu's widget line: hides a widget on the screen, and shows one that is not.
+fn toggle_widget() {
+    let shown = APP.with(|app| {
+        app.borrow()
+            .as_ref()
+            .is_some_and(|app| app.widget.window().is_visible())
+    });
+    if shown {
+        APP.with(|app| {
+            if let Some(app) = app.borrow_mut().as_mut() {
+                app.hidden = true;
+                app.revealed = false;
+            }
+        });
+        refresh();
+    } else {
+        reveal();
+    }
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -73,10 +191,104 @@ fn main() -> Result<(), slint::PlatformError> {
         })
         .select()?;
 
+    // The channel first, so a second copy leaves before it has made a window or an icon: it asks
+    // the copy holding the channel to show its widget (ADR-0047). The channel's thread hands each
+    // request to the event loop, which runs them once the app below exists; the engine lives
+    // there alone.
+    let Some(name) = channel_endpoint(DEBUG) else {
+        return Ok(());
+    };
+    let server = Server::start(&name, |received| {
+        if let Received::Message(bytes) = received {
+            let _ = slint::invoke_from_event_loop(move || receive(&bytes));
+        }
+    });
+    let _server = match server {
+        Ok(server) => server,
+        Err(ListenError::NameTaken) => {
+            agent_watch_sender::request_reveal_existing_instance(&name);
+            return Ok(());
+        }
+        Err(_) => return Ok(()),
+    };
+
+    let widget = make_widget()?;
+    CREATING_WIDGET.with(|creating| creating.set(true));
+    let card_window = Card::new();
+    CREATING_WIDGET.with(|creating| creating.set(false));
+    let card_window = card_window?;
+
+    // Read once: until the settings window comes, a change to the file takes a new start.
+    let settings =
+        support_folder(DEBUG).map_or_else(Settings::standard, |folder| Settings::load(&folder));
+
+    let tray = Tray::new()?;
+    tray.on_quit(|| {
+        let _ = slint::quit_event_loop();
+    });
+    tray.on_toggle_widget(toggle_widget);
+    // Starting at login is the registry's, read when the menu is built and after each change.
+    if let Ok(executable) = std::env::current_exe() {
+        let keys = login::Keys::for_build(DEBUG);
+        tray.set_starts_at_login(login::starts_at_login(keys, &executable));
+        let switched = tray.as_weak();
+        tray.on_toggle_login(move || {
+            let Some(tray) = switched.upgrade() else {
+                return;
+            };
+            let wanted = tray.get_starts_at_login();
+            tray.set_starts_at_login(login::set_starts_at_login(keys, &executable, wanted));
+        });
+    }
+    tray.on_session_clicked(click_menu_line);
+    tray.show()?;
+
+    // The agents' folders in the account's home, or a debug build's `AGENT_WATCH_HOME_DIR`.
+    let transcripts = transcripts::Transcripts::new(
+        settings.transcript_poll,
+        home_folder(DEBUG).map(|home| TranscriptRoots::in_home(&home)),
+    );
+    APP.with(|app| {
+        *app.borrow_mut() = Some(App {
+            engine: SessionStateEngine::new(),
+            ordering: SessionOrdering::new(),
+            hidden: !settings.shows_widget,
+            settings,
+            widget,
+            tray,
+            clock: Timer::default(),
+            styled: false,
+            revealed: false,
+            // Each end is told on a thread of the system's pool and handed to the event loop,
+            // where the engine lives.
+            exits: ExitWatcher::new(|session_id| {
+                let session_id = session_id.to_owned();
+                let _ = slint::invoke_from_event_loop(move || agent_exited(&session_id));
+            }),
+            ids: Vec::new(),
+            menu_ids: Vec::new(),
+            painted: None,
+            transcripts,
+            agent_icons: agent_icons::AgentIcons::default(),
+            card: card::HoverCard::new(card_window),
+            hover: -1,
+        });
+    });
+    refresh();
+    slint::run_event_loop_until_quit()
+}
+
+/// The widget's window, never activated, with its drag and its click wired and placed in the
+/// top right corner.
+fn make_widget() -> Result<Widget, slint::PlatformError> {
     CREATING_WIDGET.with(|creating| creating.set(true));
     let widget = Widget::new();
     CREATING_WIDGET.with(|creating| creating.set(false));
     let widget = widget?;
+    widget.set_empty_text(NO_ACTIVE_SESSIONS.into());
+    if !system::has_fluent_icons() {
+        widget.set_icon_font("Segoe MDL2 Assets".into());
+    }
     let moved = widget.as_weak();
     widget.on_drag_by(move |dx, dy| {
         let Some(widget) = moved.upgrade() else {
@@ -94,57 +306,77 @@ fn main() -> Result<(), slint::PlatformError> {
             at.y + (dy * scale).round() as i32,
         ));
     });
+    widget.on_row_clicked(click_row);
+    widget.on_hover_changed(hover_changed);
+    widget.on_lamp_trip(rows::lamp_trip);
     place_top_right(&widget);
-
-    let tray = Tray::new()?;
-    tray.set_sphere(sphere());
-    tray.on_quit(|| {
-        let _ = slint::quit_event_loop();
-    });
-    tray.show()?;
-
-    APP.with(|app| {
-        *app.borrow_mut() = Some(App {
-            engine: SessionStateEngine::new(),
-            ordering: SessionOrdering::new(),
-            layout: RowLayout::standard(),
-            widget,
-            tray,
-            clock: Timer::default(),
-            styled: false,
-        });
-    });
-    refresh();
-
-    // The channel's thread hands each request to the event loop; the engine lives there alone.
-    let Some(name) = channel_endpoint(DEBUG) else {
-        return Ok(());
-    };
-    let server = Server::start(&name, |received| {
-        if let Received::Message(bytes) = received {
-            let _ = slint::invoke_from_event_loop(move || receive(&bytes));
-        }
-    });
-    // Another copy holds the channel. Waking it is ADR-0047's, not built yet: this one leaves.
-    let Ok(_server) = server else {
-        return Ok(());
-    };
-    slint::run_event_loop_until_quit()
+    Ok(widget)
 }
 
-/// One request off the channel: read, made an event by the core and given to the engine. A
-/// request the core does not take changes nothing.
+/// One request off the channel: a second copy asking for the widget, or a hook's request, read,
+/// made an event by the core and given to the engine. A request the core does not take changes
+/// nothing.
 fn receive(bytes: &[u8]) {
     let Ok(request) = HookIngressRequest::from_message(bytes) else {
         return;
     };
+    if control::is_reveal_existing_instance(&request) {
+        reveal();
+        return;
+    }
     let Ok(event) = normalize_request(&request, now()) else {
         return;
     };
+    let steps = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        let change = app.engine.receive(&event).ok()?;
+        for departure in &change.rows_that_left {
+            app.exits.unwatch(departure.row.id());
+        }
+        if let Some(row) = &change.row {
+            app.watch_agent(row);
+        }
+        // The agent writes its record before it runs the hook: the next read comes sooner.
+        Some(app.transcripts.note_hook(event.observed_at, now()))
+    });
+    if let Some(steps) = steps {
+        run_transcript_steps(steps);
+        refresh();
+    }
+}
+
+impl App {
+    /// Watches the agent's process for its end, as Swift's `SessionHostRegistry.associate`: a
+    /// Claude row, or a Codex one whose process is its own — a headless run or the program in a
+    /// terminal, never the desktop application, whose one process holds every thread. The watch
+    /// changes only when the process does.
+    fn watch_agent(&mut self, row: &SessionSnapshot) {
+        let owns_its_process = row.source() == AgentSource::Claude
+            || matches!(
+                row.client_kind,
+                Some(SessionClientKind::Headless | SessionClientKind::Cli)
+            );
+        let Some(process_id) = row.agent_process_id.filter(|_| owns_its_process) else {
+            return;
+        };
+        if self.exits.watched_process(row.id()) == Some(process_id) {
+            return;
+        }
+        // A process already gone ended between its hook and this line: that is its end.
+        if self.exits.watch(row.id(), process_id) == Watch::Gone {
+            self.engine.mark_session_closed(row.id(), now());
+        }
+    }
+}
+
+/// The agent's process ended: its session is closed, and its row leaves after the retention.
+/// A refusal to watch is no end, so only a real one comes here (`ExitWatcher`).
+fn agent_exited(session_id: &str) {
     let changed = APP.with(|app| {
         app.borrow_mut()
             .as_mut()
-            .is_some_and(|app| app.engine.receive(&event).is_ok())
+            .is_some_and(|app| app.engine.mark_session_closed(session_id, now()).is_some())
     });
     if changed {
         refresh();
@@ -154,36 +386,89 @@ fn receive(bytes: &[u8]) {
 /// Puts the engine's sessions on the screen: the rows, the icon's summary, whether the widget
 /// shows at all and whether the clock ticks.
 fn refresh() {
-    APP.with(|app| {
+    let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
-            return;
+            return Vec::new();
         };
         let now = now();
-        // A closed session's row goes after the retention, as on macOS; the settings' choice
-        // comes with the settings, until then the default.
-        app.engine.remove_expired_closed_sessions(
-            now,
-            Duration::from_secs_f64(DEFAULT_CLOSED_SESSION_RETENTION),
-        );
+        // A closed session's row goes after the retention the settings name, as on macOS; kept
+        // by hand, it stays: the widget has no dismiss button yet, though the card's line about
+        // one is the core's and already names it.
+        if let ClosedSessionRetention::After(seconds) = app.settings.retention {
+            for gone in app
+                .engine
+                .remove_expired_closed_sessions(now, Duration::from_secs_f64(seconds))
+            {
+                app.exits.unwatch(&gone);
+            }
+        }
+        // The transcript watcher hears of every change of the rows, as Swift's does on publish.
+        let steps = app
+            .transcripts
+            .update(app.engine.snapshots().values().cloned().collect(), now);
+        // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
+        let taskbar_dark = system::taskbar_is_dark();
+        let look = app.settings.look(taskbar_dark).clone();
+        let colours = paint_widget(&app.widget, &look, &app.settings);
+        let dark = app.settings.is_dark(taskbar_dark);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a logo of fifteen logical pixels at a screen's scale"
+        )]
+        let pixels =
+            (agent_icons::LOGICAL_SIZE * app.widget.window().scale_factor()).round() as u32;
         let sessions = app.engine.snapshots().values();
-        let views = rows::rows(sessions, &mut app.ordering, &app.layout, now);
+        let views = rows::rows(
+            sessions,
+            &mut app.ordering,
+            &app.settings,
+            &look,
+            &colours,
+            now,
+        );
         app.tray
             .set_summary(rows::summary(app.engine.snapshots().values()).into());
-        let model: Vec<Row> = views
+        app.widget
+            .set_rows(row_model(&views, &mut app.agent_icons, dark, pixels));
+        app.ids = views.iter().map(|view| view.id.clone()).collect();
+        // The menu lists the sessions where the widget has their rows.
+        let ordered: Vec<SessionSnapshot> = app
+            .ids
             .iter()
-            .map(|view| Row {
-                elapsed: view.elapsed.as_str().into(),
-                lamp: slint::Color::from_argb_encoded(0xFF00_0000 | view.lamp),
-                title: view.title.as_str().into(),
-                spoken: view.spoken.as_str().into(),
+            .filter_map(|id| app.engine.snapshot(id).cloned())
+            .collect();
+        let lines = rows::menu_lines(&ordered, &app.settings);
+        app.menu_ids = lines.iter().map(|line| line.session_id.clone()).collect();
+        let menu: Vec<MenuLine> = lines
+            .iter()
+            .map(|line| MenuLine {
+                title: line.title.as_str().into(),
+                enabled: line.is_enabled,
             })
             .collect();
-        app.widget.set_rows(ModelRc::new(VecModel::from(model)));
+        app.tray.set_sessions(ModelRc::new(VecModel::from(menu)));
+        let cells = rows::icon_cells(&ordered, &app.settings, &look);
+        if app.painted.as_ref() != Some(&(cells.clone(), taskbar_dark)) {
+            let ink = app.settings.theme.timing.menu_bar.empty_mark;
+            app.tray.set_sphere(sphere(&cells, taskbar_dark, ink));
+            app.painted = Some((cells, taskbar_dark));
+        }
+
+        // The clock runs while a row shows a time, shown or not: it also retires closed rows.
         if views.is_empty() {
-            let _ = app.widget.hide();
             app.clock.stop();
-            return;
+        } else if !app.clock.running() {
+            app.clock
+                .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
+        }
+        let shows = !app.hidden && (!views.is_empty() || app.revealed);
+        sync_card(app, now, shows);
+        app.tray.set_widget_line(widget_line_title(shows).into());
+        if !shows {
+            let _ = app.widget.hide();
+            return steps;
         }
         if !app.widget.window().is_visible() {
             let _ = app.widget.show();
@@ -191,11 +476,253 @@ fn refresh() {
         if !app.styled {
             app.styled = system::never_activate(app.widget.window());
         }
-        if !app.clock.running() {
-            app.clock
-                .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
-        }
+        steps
     });
+    run_transcript_steps(steps);
+}
+
+/// The row under the pointer changed: its index, or -1 for none.
+fn hover_changed(index: i32) {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        app.hover = index;
+        let action = match hovered_session(app) {
+            Some(session_id) => app.card.pointer_entered(&session_id),
+            None => app.card.pointer_left_widget(),
+        };
+        act_on_card(app, action, now());
+    });
+}
+
+/// The session of the row under the pointer, as the rows stand now.
+fn hovered_session(app: &App) -> Option<String> {
+    app.ids.get(usize::try_from(app.hover).ok()?).cloned()
+}
+
+fn card_countdown_finished(session_id: &str) {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        let action = app.card.countdown_finished(session_id);
+        act_on_card(app, action, now());
+    });
+}
+
+/// The rows were drawn again. The pointer has not moved, but the row under it may now be another
+/// session's, and the card's own session may have left the list.
+fn sync_card(app: &mut App, now: Moment, shows: bool) {
+    if !shows {
+        let action = app.card.pointer_left_widget();
+        act_on_card(app, action, now);
+        app.card.hide();
+        return;
+    }
+    if let Some(session_id) = hovered_session(app)
+        && app.card.hovered() != Some(session_id.as_str())
+    {
+        let action = app.card.pointer_entered(&session_id);
+        act_on_card(app, action, now);
+    }
+    let ids = app.ids.clone();
+    let action = app.card.sessions_changed(ids.iter().map(String::as_str));
+    act_on_card(app, action, now);
+}
+
+/// Carries out what the core's `HoverCardState` decided, as Swift's `HUDPanelController` does:
+/// a card already open stays while the countdown for another row runs, and a rebuilt list only
+/// restates the card that is open.
+fn act_on_card(app: &mut App, action: HoverCardAction, now: Moment) {
+    match action {
+        HoverCardAction::None => {}
+        HoverCardAction::Arm { session_id } => {
+            let delay = app.settings.theme.timing.widget.hover_card_delay;
+            app.card
+                .arm(Duration::from_secs_f64(delay.max(0.0)), move || {
+                    card_countdown_finished(&session_id);
+                });
+        }
+        HoverCardAction::Present { session_id } => present_card(app, &session_id, now),
+        HoverCardAction::Reattach { session_id } => {
+            if app.card.shown() == Some(session_id.as_str()) {
+                present_card(app, &session_id, now);
+            }
+        }
+        HoverCardAction::Dismiss => app.card.hide(),
+    }
+}
+
+/// The card for `session_id` under its row, in the widget's colours. The line about where a click
+/// leads and the lines about memory and processor are not said yet.
+fn present_card(app: &mut App, session_id: &str, now: Moment) {
+    let Some(index) = app.ids.iter().position(|id| id == session_id) else {
+        return;
+    };
+    let Some(snapshot) = app.engine.snapshot(session_id) else {
+        return;
+    };
+    let text = hover_card_text(snapshot, now, &app.settings.layout, None, None);
+    let window = app.widget.window();
+    let scale = f64::from(window.scale_factor());
+    let at = window.position();
+    let row = card::ScreenRect {
+        left: f64::from(at.x) + 4.0 * scale,
+        top: f64::from(at.y) + (10.0 + 26.0 * f64::from(u32::try_from(index).unwrap_or(0))) * scale,
+        width: (f64::from(window.size().width) - 8.0 * scale).max(0.0),
+        height: 26.0 * scale,
+    };
+    let card = app.card.window();
+    card.set_surface(app.widget.get_surface());
+    card.set_ink(app.widget.get_text());
+    app.card.show(session_id, &text, index, row, scale);
+}
+
+/// Runs the transcript watcher's steps with the app borrowed only while they are taken, and
+/// redraws when what the reads found changed a row.
+fn run_transcript_steps(steps: transcripts::Steps) {
+    if steps.is_empty() {
+        return;
+    }
+    let changed = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return false;
+        };
+        let updates = app.transcripts.run(
+            steps,
+            now(),
+            transcript_timer_fired,
+            transcript_read_finished,
+        );
+        transcripts::apply(&mut app.engine, &updates)
+    });
+    if changed {
+        refresh();
+    }
+}
+
+fn transcript_timer_fired(generation: u64) {
+    let steps = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.transcripts.timer_fired(generation, now()))
+    });
+    run_transcript_steps(steps.unwrap_or_default());
+}
+
+fn transcript_read_finished(
+    generation: u64,
+    results: Vec<agent_watch_core::transcript_watcher::ReadResult<std::path::PathBuf>>,
+) {
+    let steps = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.transcripts.finish(generation, results, now()))
+    });
+    run_transcript_steps(steps.unwrap_or_default());
+}
+
+/// The widget in the theme's colours: its background at the theme's opacity, and the text the
+/// core picks for that background. There is no glass on Windows, so the text follows the
+/// background itself.
+fn paint_widget(widget: &Widget, look: &Look, settings: &Settings) -> TextColours {
+    let background = look.text_background(true, false);
+    let colours = look.text_colours(&background, &settings.theme.timing.widget);
+    widget.set_surface(colour(&look.widget_background(), look.widget_opacity()));
+    widget.set_text(colour(&colours.text, 1.0));
+    widget.set_secondary(colour(&colours.secondary, 1.0));
+    widget.set_hover_wash(colour(&colours.text, colours.hover_wash));
+    colours
+}
+
+/// The rows for the window, each agent's logo read for the background in use and `pixels` wide.
+fn row_model(
+    views: &[rows::RowView],
+    icons: &mut agent_icons::AgentIcons,
+    dark: bool,
+    pixels: u32,
+) -> ModelRc<Row> {
+    let model: Vec<Row> = views
+        .iter()
+        .map(|view| Row {
+            cells: ModelRc::new(VecModel::from(
+                view.cells
+                    .iter()
+                    .map(|part| {
+                        let icon = part
+                            .agent
+                            .map(|source| icons.image(source, dark, pixels))
+                            .unwrap_or_default();
+                        cell(part, icon)
+                    })
+                    .collect::<Vec<UiCell>>(),
+            )),
+            spoken: view.spoken.as_str().into(),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(model))
+}
+
+/// One part of a row for the window, as `ui/widget.slint` numbers the kinds.
+fn cell(cell: &rows::Cell, icon: slint::Image) -> UiCell {
+    let kind = match cell.kind {
+        rows::CellKind::Text => 0,
+        rows::CellKind::Timer => 1,
+        rows::CellKind::Lamp => 2,
+        rows::CellKind::Agent => 3,
+        rows::CellKind::Symbol => 4,
+        rows::CellKind::Gap => 5,
+    };
+    UiCell {
+        kind,
+        text: cell.text.as_str().into(),
+        glyph: cell.glyph.as_str().into(),
+        color: slint::Color::from_argb_encoded(0xFF00_0000 | cell.colour),
+        flexible: cell.flexible,
+        strong: cell.strong,
+        motion: cell.lamp.map_or(0, |lamp| match lamp.motion {
+            LampMotion::Steady => 0,
+            LampMotion::Dim => 1,
+            LampMotion::Gradient => 2,
+        }),
+        fade_to: slint::Color::from_argb_encoded(
+            0xFF00_0000 | cell.lamp.map_or(cell.colour, |lamp| lamp.fade_to),
+        ),
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a cycle the theme holds to between half a second and ten"
+        )]
+        cycle: cell.lamp.map_or(0.0, |lamp| lamp.cycle as f32),
+        shape: cell.lamp.map_or(0, |lamp| match lamp.shape {
+            LampShape::Disc => 0,
+            LampShape::Ring => 1,
+            LampShape::Pause => 2,
+        }),
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an opacity between zero and one"
+        )]
+        dimmest: cell.lamp.map_or(1.0, |lamp| lamp.dimmest as f32),
+        icon,
+    }
+}
+
+/// `#RRGGBB` at `alpha`.
+fn colour(spelling: &str, alpha: f64) -> slint::Color {
+    let [red, green, blue] = rows::rgb(spelling).to_be_bytes()[1..] else {
+        return slint::Color::from_argb_u8(0, 0, 0, 0);
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "an alpha clamped to a byte's range first"
+    )]
+    let alpha = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    slint::Color::from_argb_u8(alpha, red, green, blue)
 }
 
 fn now() -> Moment {
@@ -219,32 +746,18 @@ fn place_top_right(widget: &Widget) {
     ));
 }
 
-/// The icon: a lit sphere, until the core's icon is drawn here (step 5.4).
-fn sphere() -> Image {
-    const SIZE: u32 = 32;
-    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(SIZE, SIZE);
-    let radius = 16.0_f32;
-    for (index, pixel) in (0_u16..).zip(buffer.make_mut_slice().iter_mut()) {
-        let x = f32::from(index % 32) + 0.5 - radius;
-        let y = f32::from(index / 32) + 0.5 - radius;
-        let coverage = (radius - x.hypot(y)).clamp(0.0, 1.0);
-        let light =
-            (1.0 - (x + radius * 0.35).hypot(y + radius * 0.35) / (radius * 1.6)).clamp(0.0, 1.0);
-        let byte = |value: f32| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "clamped to a byte's range first"
-            )]
-            let byte = value.clamp(0.0, 255.0) as u8;
-            byte
-        };
-        *pixel = Rgba8Pixel {
-            r: byte(60.0 + 140.0 * light),
-            g: byte(190.0 + 60.0 * light),
-            b: byte(90.0 + 120.0 * light),
-            a: byte(coverage * 255.0),
-        };
+/// The icon: the core's sphere, painted for the notification area's size at the system's scale.
+fn sphere(cells: &[IconCell], dark: bool, empty_ink: f64) -> Image {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "sixteen logical pixels at a scale of a few times"
+    )]
+    let size = (16.0 * system::system_scale().max(1.0)).round() as u32;
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(size, size);
+    let painted = sphere::paint(cells, size, dark, empty_ink);
+    for (pixel, [r, g, b, a]) in buffer.make_mut_slice().iter_mut().zip(painted) {
+        *pixel = Rgba8Pixel { r, g, b, a };
     }
     Image::from_rgba8(buffer)
 }

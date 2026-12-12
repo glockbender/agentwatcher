@@ -305,20 +305,42 @@ fn is_shell(word: &str, name_of: Names) -> bool {
     SHELLS.contains(&name_of(word).as_str())
 }
 
-fn shell_position(words: &[String], i: usize, name_of: Names) -> Option<usize> {
-    let name = name_of(words.get(i)?);
+fn is_container(name: &str) -> bool {
+    matches!(name, "docker" | "podman" | "nerdctl" | "kubectl")
+}
+
+/// The commands a container at `i` may start without a shell (`docker run img git push …`):
+/// each word that names Git, `cmd` or PowerShell starts one, read like `find -exec`'s. A wrong
+/// one, such as a mount ending in `/git`, only makes the hook look closer.
+fn container_commands(words: &[String], i: usize) -> impl Iterator<Item = Embedded<'_>> {
+    (i + 1..words.len())
+        .filter(|&n| {
+            matches!(
+                program(&words[n]).as_str(),
+                "git" | "cmd" | "pwsh" | "powershell"
+            )
+        })
+        .map(|n| Embedded::Command(&words[n..]))
+}
+
+/// Where the shells a command starts are named: the command itself, or for a container every
+/// word after it that names a shell. A container's own options are not read, so a container or
+/// pod called `sh`, or an option whose value is `-c`, is one more candidate rather than the one
+/// that hides the real `sh -c` behind it. Names inside a container are read exactly: they are
+/// case-sensitive there, unlike a shell this system starts.
+fn shell_positions(words: &[String], i: usize, name_of: Names) -> Vec<usize> {
+    let Some(name) = words.get(i).map(|word| name_of(word)) else {
+        return Vec::new();
+    };
     if is_shell(&name, name_of) {
-        return Some(i);
+        return vec![i];
     }
-    // Exactly, unlike a shell this system starts: names inside a container are case-sensitive,
-    // and the first match is taken, so `--name SH` read as a shell would hide the real `sh -c`.
-    if matches!(name.as_str(), "docker" | "podman" | "nerdctl" | "kubectl") {
-        return words[i + 1..]
-            .iter()
-            .position(|w| SHELLS.contains(&basename(w)))
-            .map(|n| i + 1 + n);
+    if is_container(&name) {
+        return (i + 1..words.len())
+            .filter(|&n| SHELLS.contains(&basename(&words[n])))
+            .collect();
     }
-    None
+    Vec::new()
 }
 
 fn shell_script<T: AsRef<str>>(args: &[T]) -> Option<&str> {
@@ -355,8 +377,11 @@ fn remote_script(args: &[String]) -> String {
 /// Whether the command runs what reaches its standard input as code, such as `bash <<X`.
 pub(super) fn reads_stdin(words: &[String], name_of: Names) -> bool {
     let i = index(words, name_of);
-    if let Some(shell) = shell_position(words, i, name_of) {
-        return shell_script(&words[shell + 1..]).is_none();
+    let shells = shell_positions(words, i, name_of);
+    if !shells.is_empty() {
+        return shells
+            .iter()
+            .any(|&shell| shell_script(&words[shell + 1..]).is_none());
     }
     if words.get(i).is_some_and(|w| name_of(w) == "ssh") {
         let remote = remote_script(&words[i + 1..]);
@@ -479,10 +504,17 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
         return result;
     };
     let rest = &words[i + 1..];
-    if let Some(shell) = shell_position(words, i, name_of) {
-        if let Some(script) = shell_script(&words[shell + 1..]) {
-            result.push(Embedded::Script(script.to_owned()));
-        }
+    if is_container(&name) {
+        result.extend(container_commands(words, i));
+    }
+    let shells = shell_positions(words, i, name_of);
+    if !shells.is_empty() {
+        result.extend(
+            shells
+                .iter()
+                .filter_map(|&shell| shell_script(&words[shell + 1..]))
+                .map(|script| Embedded::Script(script.to_owned())),
+        );
         return result;
     }
     match name.as_str() {

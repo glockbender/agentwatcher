@@ -12,12 +12,17 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::System::Registry::{
+    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+};
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, MA_NOACTIVATE, SPI_GETWORKAREA, STYLESTRUCT, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
+    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindow, MA_NOACTIVATE,
+    SPI_GETWORKAREA, STYLESTRUCT, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     SystemParametersInfoW, WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
 };
@@ -93,6 +98,184 @@ unsafe extern "system" fn subclass(
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
 }
 
+/// Brings `window` to the front, restored if it was minimized, when it is still the window of
+/// `process_id`: a handle is a fact of the moment, and another window may have it now. False when
+/// it is not, or when Windows keeps the foreground from this process. Windows gives the
+/// foreground only to the process that received the last input, which a click on the widget is;
+/// nothing here works around a refusal.
+pub fn raise_window(window: isize, process_id: u32) -> bool {
+    let hwnd = window as HWND;
+    let mut owner = 0_u32;
+    // SAFETY: the calls take a handle by value and check it themselves; a stale one answers zero.
+    unsafe {
+        if IsWindow(hwnd) == 0
+            || GetWindowThreadProcessId(hwnd, &raw mut owner) == 0
+            || owner != process_id
+        {
+            return false;
+        }
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd) != 0
+    }
+}
+
+/// Whether the taskbar is dark: `SystemUsesLightTheme` under the account's personalization is
+/// zero, or missing, as it is on a system that never offered the choice.
+/// Whether Segoe Fluent Icons is installed: Windows 11 ships it, Windows 10 only its
+/// predecessor, Segoe MDL2 Assets, which keeps the same code points for the symbols a row draws.
+pub fn has_fluent_icons() -> bool {
+    std::env::var_os("WINDIR").is_some_and(|windows| {
+        std::path::Path::new(&windows)
+            .join("Fonts")
+            .join("SegoeIcons.ttf")
+            .exists()
+    })
+}
+
+pub fn taskbar_is_dark() -> bool {
+    let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
+        .encode_utf16()
+        .collect();
+    let value: Vec<u16> = "SystemUsesLightTheme\0".encode_utf16().collect();
+    let mut light = 0_u32;
+    let mut size = u32::try_from(std::mem::size_of::<u32>()).unwrap_or(4);
+    // SAFETY: both names end in a zero, and the buffer is one `u32` whose size is passed.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut light).cast(),
+            &raw mut size,
+        )
+    };
+    status != ERROR_SUCCESS || light == 0
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// The raw bytes of a value under the current account's `key`, of `kind`.
+fn registry_value(key: &str, name: &str, kind: u32) -> Option<Vec<u8>> {
+    let (key, name) = (wide(key), wide(name));
+    let mut size = 0_u32;
+    // SAFETY: both names end in a zero; a null buffer asks only for the size.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            kind,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &raw mut size,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let mut bytes = vec![0_u8; usize::try_from(size).ok()?];
+    // SAFETY: the buffer is `size` bytes long and `size` says so.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            kind,
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr().cast(),
+            &raw mut size,
+        )
+    };
+    (status == ERROR_SUCCESS).then(|| {
+        bytes.truncate(usize::try_from(size).unwrap_or(0));
+        bytes
+    })
+}
+
+/// A string value under the current account's `key`, or `None` when there is none.
+pub fn registry_string(key: &str, name: &str) -> Option<String> {
+    let bytes = registry_value(key, name, RRF_RT_REG_SZ)?;
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .take_while(|unit| *unit != 0)
+        .collect();
+    String::from_utf16(&units).ok()
+}
+
+/// A binary value under the current account's `key`.
+pub fn registry_bytes(key: &str, name: &str) -> Option<Vec<u8>> {
+    registry_value(key, name, RRF_RT_REG_BINARY)
+}
+
+/// Writes a string value, creating `key` when it is missing. False when Windows refused.
+pub fn registry_set_string(key: &str, name: &str, value: &str) -> bool {
+    let data = wide(value);
+    let bytes: Vec<u8> = data.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+    registry_set(key, name, REG_SZ, &bytes)
+}
+
+/// Writes a binary value, creating `key` when it is missing: what Task Manager writes, so only a
+/// test writes it here.
+#[cfg(test)]
+pub fn registry_set_bytes(key: &str, name: &str, value: &[u8]) -> bool {
+    registry_set(
+        key,
+        name,
+        windows_sys::Win32::System::Registry::REG_BINARY,
+        value,
+    )
+}
+
+fn registry_set(key: &str, name: &str, kind: u32, bytes: &[u8]) -> bool {
+    let (key, name) = (wide(key), wide(name));
+    let Ok(size) = u32::try_from(bytes.len()) else {
+        return false;
+    };
+    // SAFETY: both names end in a zero, and `size` is the length of `bytes`.
+    unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            kind,
+            bytes.as_ptr().cast(),
+            size,
+        ) == ERROR_SUCCESS
+    }
+}
+
+/// Removes a value; a value or key that is not there is no failure.
+pub fn registry_delete(key: &str, name: &str) {
+    let (key, name) = (wide(key), wide(name));
+    // SAFETY: both names end in a zero.
+    unsafe {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
+    }
+}
+
+/// Removes a test's own key and everything under it, and then `Software\AgentWatch` if that is
+/// left empty: a test leaves the account's registry as it found it.
+#[cfg(test)]
+pub fn registry_delete_tree(key: &str) {
+    use windows_sys::Win32::System::Registry::{RegDeleteKeyW, RegDeleteTreeW};
+    let (key, parent) = (wide(key), wide(r"Software\AgentWatch"));
+    // SAFETY: both names end in a zero; `RegDeleteKeyW` removes only a key with no subkeys.
+    unsafe {
+        RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr());
+        RegDeleteKeyW(HKEY_CURRENT_USER, key.as_ptr());
+        RegDeleteKeyW(HKEY_CURRENT_USER, parent.as_ptr());
+    }
+}
+
 /// The right and top edges of the primary screen's work area, in physical pixels.
 pub fn work_area_top_right() -> (i32, i32) {
     let mut work = RECT {
@@ -106,6 +289,55 @@ pub fn work_area_top_right() -> (i32, i32) {
         SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut work).cast(), 0);
     }
     (work.right, work.top)
+}
+
+/// The work area of the screen nearest the point `(x, y)`, in physical pixels, as left, top,
+/// right and bottom: the screen without the taskbar.
+pub fn work_area_at(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    };
+    // SAFETY: the point is passed by value; the call only reads.
+    let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) };
+    if monitor.is_null() {
+        return None;
+    }
+    // SAFETY: the structure is plain data, for which all zeroes is a valid value.
+    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+    info.cbSize = u32::try_from(std::mem::size_of::<MONITORINFO>()).unwrap_or(0);
+    // SAFETY: `monitor` is the live handle just returned, and `info` says its own size.
+    if unsafe { GetMonitorInfoW(monitor, &raw mut info) } == 0 {
+        return None;
+    }
+    let work = info.rcWork;
+    Some((work.left, work.top, work.right, work.bottom))
+}
+
+/// Lets the pointer through the window to whatever lies under it: winit marks it
+/// `WS_EX_TRANSPARENT | WS_EX_LAYERED` and keeps the marks whenever it restyles the window. False
+/// while the window does not exist yet.
+///
+/// winit sets the layered mark and nothing else, and Windows does not put a layered window on
+/// the screen until it is given its attributes: the card reported none, flags 0, while a
+/// `PrintWindow` picture of it still showed its text (Measured on Windows 10.0.22621). Fully
+/// opaque here, so the window paints as any other.
+pub fn ignore_pointer(window: &slint::Window) -> bool {
+    use slint::winit_030::WinitWindowAccessor;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{LWA_ALPHA, SetLayeredWindowAttributes};
+    let through = window
+        .with_winit_window(|window| window.set_cursor_hittest(false).is_ok())
+        .unwrap_or(false);
+    let handle = window.window_handle();
+    let Ok(handle) = handle.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+        return false;
+    };
+    let hwnd = win32.hwnd.get() as HWND;
+    // SAFETY: `hwnd` is the live window Slint handed out, on the thread that owns it.
+    through && unsafe { SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA) } != 0
 }
 
 /// The system's scale, 1.0 at 96 dots per inch.

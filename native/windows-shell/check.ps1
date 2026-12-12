@@ -8,14 +8,30 @@
 #   rustup run 1.98.1 cargo build --manifest-path native/windows-shell/Cargo.toml
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
-# The pointer moves to the widget for a click and a drag; leave the mouse alone for the two and a
-# half minutes the check takes. Exit code 0 when every check passed.
+# The pointer moves to the widget for a click, a drag and the card; leave the mouse alone for the
+# four and a half minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
+    [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),
+    [string]$ThemePicture = (Join-Path $env:TEMP 'agent-watch-widget-light.png'),
+    [string]$PartsPicture = (Join-Path $env:TEMP 'agent-watch-widget-parts.png'),
+    [string]$CardPicture = (Join-Path $env:TEMP 'agent-watch-card.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
 $ErrorActionPreference = 'Stop'
+# `cargo clippy` and `cargo test` do not rebuild the app's executable: a check of an older build
+# would pass for code it never ran.
+$built = (Get-Item $App).LastWriteTimeUtc
+# The app is built from the core and `windows-app` too: an edit there is as stale as one here.
+$sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
+    (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
+$newer = Get-ChildItem $sources -Recurse -File |
+    Where-Object { $_.LastWriteTimeUtc -gt $built }
+if ($newer) {
+    "the app is older than its sources ($($newer[0].Name)): build it first"
+    exit 2
+}
 $support = Join-Path $env:TEMP ("agent-watch-widget-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $support | Out-Null
 
@@ -43,14 +59,89 @@ public static class WidgetCheck {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   // The process's visible window at least `width` pixels wide: the widget, not the hidden
   // windows winit and the notification icon keep.
+  // The widest visible window of `pid` at least `width` wide: the widget, never its card, which
+  // is narrower and may lie above it.
   public static IntPtr Widest(uint pid, int width) {
-    IntPtr found = IntPtr.Zero;
+    IntPtr found = IntPtr.Zero; int widest = width - 1;
     EnumWindows((h, l) => {
       uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
-      if (p == pid && IsWindowVisible(h) && r.R - r.L >= width) { found = h; return false; }
+      if (p == pid && IsWindowVisible(h) && r.R - r.L > widest) { found = h; widest = r.R - r.L; }
       return true;
     }, IntPtr.Zero);
     return found;
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  // The app's own visible windows, by the titles its markup gives them, with their sizes: what
+  // a failed check about the widget's windows prints.
+  public static string Visible(uint pid) {
+    var list = new System.Collections.Generic.List<string>();
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
+      var s = new System.Text.StringBuilder(64); GetWindowText(h, s, 64);
+      if (p == pid && IsWindowVisible(h)) list.Add(s + " " + (r.R - r.L) + "x" + (r.B - r.T));
+      return true;
+    }, IntPtr.Zero);
+    return string.Join("; ", list);
+  }
+  [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
+  // Whether a layered window was given its attributes, fully opaque: without them Windows leaves
+  // it off the screen, while PrintWindow still draws it.
+  public static bool Opaque(IntPtr h) {
+    uint key, flags; byte alpha;
+    return GetLayeredWindowAttributes(h, out key, out alpha, out flags) && alpha == 255 && (flags & 2) != 0;
+  }
+  // The app's own hover card when it is on screen: the window of `pid` its markup titles so.
+  public static IntPtr CardOf(uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var s = new System.Text.StringBuilder(64); GetWindowText(h, s, 64);
+      if (p == pid && IsWindowVisible(h) && s.ToString() == "Agent Watch card") { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  // The classic console window the system names for process `pid`. Its title is never read.
+  public static IntPtr ConsoleOf(uint pid) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64);
+      if (p == pid && s.ToString() == "ConsoleWindowClass") { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // The colour at the centre of row `row`'s lamp, as `0xRRGGBB`, in the standard template: the
+  // row starts 4 in and 10 down, 26 high, and its parts follow a padding of 8 and a gap of 8 —
+  // the timer 32 wide, then the lamp, 12 wide (`ui/widget.slint`).
+  public static int Lamp(IntPtr h, int row) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0;
+      var c = b.GetPixel((int)Math.Round(58 * s), (int)Math.Round((10 + 26 * row + 13) * s));
+      return (c.R << 16) | (c.G << 8) | c.B;
+    }
+  }
+  // How many colours row `row`'s agent logo shows on a grid of its box: the box is 15 logical
+  // pixels at x 72, after the lamp and a gap of 8. A square of one colour shows a few, at its
+  // edges; a drawn logo shows many.
+  public static int LogoColours(IntPtr h, int row) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0;
+      var seen = new System.Collections.Generic.HashSet<int>();
+      for (int i = 0; i < 15; i++) for (int j = 0; j < 15; j++)
+        seen.Add(b.GetPixel((int)Math.Round((72 + i + 0.5) * s), (int)Math.Round((10 + 26 * row + 5.5 + j) * s)).ToArgb());
+      return seen.Count;
+    }
   }
   public static IntPtr At(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; return WindowFromPoint(p); }
   public static void Shot(IntPtr h, string path) {
@@ -70,6 +161,23 @@ function Test-That($name, $passed) {
     if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
 }
 
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# The names of the widget's rows as UI Automation gives them to a screen reader.
+function Get-RowNames($id) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $mine = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
+    $names = @()
+    foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+        $items = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem)))
+        foreach ($item in $items) { $names += $item.Current.Name }
+    }
+    , $names
+}
+
 function Test-Style($window, $when) {
     $style = [WidgetCheck]::GetWindowLong($window, -20)
     Test-That "WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW and WS_EX_TOPMOST are set and WS_EX_APPWINDOW is not, $when" (
@@ -78,10 +186,14 @@ function Test-Style($window, $when) {
 
 # .NET Framework writes a byte order mark into a redirected standard input, and the sender
 # rightly refuses that as no JSON object; so the hook's input goes through a file and `cmd <`.
-function Send-Hook($event, $json) {
+# The scratch folder is the sender's home too (`AGENT_WATCH_HOME_DIR`): it reads no record of the
+# Claude Code this check may run under, so these rows name no agent process a click could raise.
+function Send-Hook($event, $json, $source = 'claude') {
     $file = Join-Path $support "hook.json"
     [IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding $false))
-    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& `"$Sender`" --source claude --event $event < `"$file`""
+    # `CODEX_HOME` too, or a value in the account's environment would lead the sender to the
+    # account's own Codex index.
+    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& set CODEX_HOME=$support\.codex&& `"$Sender`" --source $source --event $event < `"$file`""
     Remove-Item $file
 }
 
@@ -89,6 +201,9 @@ $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
 $start = New-Object System.Diagnostics.ProcessStartInfo $App
 $start.UseShellExecute = $false
 $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+# The app reads transcripts under the agents' folders in this home: the scratch folder's, never
+# the account's own `.claude\projects`.
+$start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 1500
@@ -97,11 +212,30 @@ try {
     $a = '11111111-1111-4111-8111-111111111111'
     $b = '22222222-2222-4222-8222-222222222222'
     $c = '33333333-3333-4333-8333-333333333333'
-    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$a`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Fix the flaky login test`"}"
-    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$b`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Migrate billing`"}"
-    Send-Hook 'PermissionRequest' "{`"session_id`":`"$b`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    # Claude names a session in its transcript (`ai-title`), and the sender reads that name off
+    # the tail of the file the hook names; the third session has no transcript and keeps the
+    # core's stand-in.
+    $ta = Join-Path $support "$a.jsonl"
+    $tb = Join-Path $support "$b.jsonl"
+    [IO.File]::WriteAllText($ta, "{`"type`":`"ai-title`",`"aiTitle`":`"Fix the flaky login test`",`"sessionId`":`"$a`"}`n", (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($tb, "{`"type`":`"ai-title`",`"aiTitle`":`"Migrate billing to v2`",`"sessionId`":`"$b`"}`n", (New-Object System.Text.UTF8Encoding $false))
+    $ja = $ta.Replace('\', '\\'); $jb = $tb.Replace('\', '\\')
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Fix it`"}"
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Migrate`"}"
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
     Send-Hook 'Stop' "{`"session_id`":`"$c`",`"cwd`":`"C:\\work\\docs`",`"hook_event_name`":`"Stop`"}"
+    # A usage limit gives the third row its pause.
+    Send-Hook 'StopFailure' "{`"session_id`":`"$c`",`"cwd`":`"C:\\work\\docs`",`"hook_event_name`":`"StopFailure`",`"error`":`"rate_limit`"}"
+    # Two shell calls under way give the first row its counter block, drawn in the icon font.
+    foreach ($call in 'toolu_01', 'toolu_02') {
+        Send-Hook 'PreToolUse' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"PreToolUse`",`"tool_name`":`"Bash`",`"tool_use_id`":`"$call`",`"tool_input`":{`"command`":`"cargo test`"}}"
+    }
     Start-Sleep -Milliseconds 2500
+
+    $names = Get-RowNames $process.Id
+    "rows as a screen reader hears them: $($names -join ' | ')"
+    Test-That 'the rows carry the names from the transcripts' (
+        ($names -match 'Fix the flaky login test').Count -eq 1 -and ($names -match 'Migrate billing to v2').Count -eq 1)
 
     $widget = [WidgetCheck]::Widest($process.Id, 300)
     Test-That 'the widget appears with the first session' ($widget -ne [IntPtr]::Zero)
@@ -144,15 +278,152 @@ try {
     Test-That "a drag of -80, +40 moved the widget by $($after.L - $r.L), $($after.T - $r.T)" (
         ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
     Test-That 'the drag left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    # The pointer rests where the drag let go, on a row: that row opens its card with no other move.
+    Start-Sleep -Milliseconds 1000
+    Test-That 'after a drag the row under the resting pointer opens its card' ([WidgetCheck]::CardOf($process.Id) -ne [IntPtr]::Zero)
 
-    # Every session ends; closed rows go after the default retention of 120 seconds, and with
-    # them the widget. One new session brings it back, still without the focus.
+    # The agents below are a copy of cmd.exe where Claude Code installs its versions, which is how
+    # the core knows the process above a hook for Claude's.
+    $agentFolder = Join-Path $support 'claude\versions'
+    New-Item -ItemType Directory -Force $agentFolder | Out-Null
+    $agentProgram = Join-Path $agentFolder '9.9.9.exe'
+    Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') $agentProgram
+
+    # An agent in a console of its own, which conhost.exe draws as a classic console: the check
+    # touches no terminal of anyone's. Its row is the fourth. A drag that starts on the row raises
+    # nothing; a click on it brings the console forward, restored from the taskbar. The click is
+    # injected input (`mouse_event`), not a device's.
+    $raiseHook = Join-Path $support 'raise-hook.json'
+    [IO.File]::WriteAllText($raiseHook, "{`"session_id`":`"66666666-6666-4666-8666-666666666666`",`"cwd`":`"C:\\work\\console`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Raise`"}", (New-Object System.Text.UTF8Encoding $false))
+    $consoleStart = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $env:SystemRoot 'System32\conhost.exe')
+    $consoleStart.Arguments = "`"$agentProgram`" /d /c `"`"$Sender`" --source claude --event UserPromptSubmit < `"$raiseHook`" & ping -n 120 127.0.0.1 >nul`""
+    $consoleStart.UseShellExecute = $false
+    $consoleStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $consoleStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $console = [System.Diagnostics.Process]::Start($consoleStart)
+    Start-Sleep -Milliseconds 2500
+    $consoleAgent = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($console.Id) AND Name='9.9.9.exe'"
+    $consoleWindow = if ($consoleAgent) { [WidgetCheck]::ConsoleOf([uint32]$consoleAgent.ProcessId) } else { [IntPtr]::Zero }
+    Test-That 'the console agent has a classic console window of its own' ($consoleWindow -ne [IntPtr]::Zero)
+    Test-That 'a row for the console agent' ((Get-RowNames $process.Id).Count -eq 4)
+    if ($consoleWindow -ne [IntPtr]::Zero) {
+        [WidgetCheck]::ShowWindow($consoleWindow, 6) | Out-Null
+        Start-Sleep -Milliseconds 500
+        $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        Test-That 'the console agent''s row is under the pointer' ([WidgetCheck]::At($x, $y) -eq $widget)
+        [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($step in 1..6) {
+            [WidgetCheck]::SetCursorPos($x + 5 * $step, $y) | Out-Null
+            Start-Sleep -Milliseconds 30
+        }
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+        Test-That 'a drag that starts on the row raises nothing' ([WidgetCheck]::IsIconic($consoleWindow))
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 700
+        Test-That 'a click on the row brings the agent''s console forward, restored' (
+            ([WidgetCheck]::GetForegroundWindow() -eq $consoleWindow) -and -not [WidgetCheck]::IsIconic($consoleWindow))
+        Test-Style $widget 'after a click raised another window'
+    }
+    if ($consoleAgent) { Stop-Process -Id $consoleAgent.ProcessId -ErrorAction SilentlyContinue }
+    if (-not $console.HasExited) { $console.Kill() }
+
+    # An agent that dies without a SessionEnd. It sends one hook and lives three seconds more.
+    # Its row is closed by the app watching its process, and only so: no hook ends it, and the
+    # widget below hides only once every row has gone.
+    $agentHook = Join-Path $support 'agent-hook.json'
+    [IO.File]::WriteAllText($agentHook, "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\agent`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Die`"}", (New-Object System.Text.UTF8Encoding $false))
+    $agentStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
+    $agentStart.Arguments = "/d /c `"`"$Sender`" --source claude --event UserPromptSubmit < `"$agentHook`" & ping -n 4 127.0.0.1 >nul`""
+    $agentStart.UseShellExecute = $false
+    $agentStart.CreateNoWindow = $true
+    $agentStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $agentStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $agent = [System.Diagnostics.Process]::Start($agentStart)
+    Start-Sleep -Milliseconds 1500
+    $names = Get-RowNames $process.Id
+    Test-That 'a row for the agent that is about to die' ($names.Count -eq 5)
+    # Five rows, a minute or more in: the sessions whose transcripts are not where Claude keeps
+    # them show the fault by now, beside the first row's counters.
+    [WidgetCheck]::Shot([WidgetCheck]::Widest($process.Id, 300), $PartsPicture)
+    "picture of the row parts: $PartsPicture"
+    # Every row here is Claude's: with Claude's app installed its logo is drawn, read from the
+    # package, and without it the square of Claude's colour.
+    $logo = [WidgetCheck]::LogoColours([WidgetCheck]::Widest($process.Id, 300), 0)
+    "colours in Claude's logo: $logo"
+    if (Get-AppxPackage -Name Claude) {
+        Test-That "Claude's app is installed, and the row draws its logo" ($logo -gt 12)
+    }
+
+    # The card under a hovered row. The pointer leaves the widget first and rests on the first
+    # row; two hooks of that session arrive during the countdown, and each redraws the rows, which
+    # must not start the countdown again. The card takes neither the foreground nor the pointer.
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+    [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 800
+    $foregroundCard = [WidgetCheck]::GetForegroundWindow()
+    $rowTop = $r.T + [int](10 * $scale); $rowBottom = $r.T + [int](36 * $scale)
+    [WidgetCheck]::SetCursorPos($r.L + [int](200 * $scale), $r.T + [int](23 * $scale)) | Out-Null
+    # Hooks keep coming for longer than the countdown, and the card is looked for right after the
+    # last: had any of them started the countdown again, the card would not be up yet.
+    $hovered = [Diagnostics.Stopwatch]::StartNew(); $call = 3
+    while ($hovered.ElapsedMilliseconds -lt 1200) {
+        Send-Hook 'PreToolUse' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"PreToolUse`",`"tool_name`":`"Bash`",`"tool_use_id`":`"toolu_0$call`",`"tool_input`":{`"command`":`"cargo build`"}}"
+        $call++
+        Start-Sleep -Milliseconds 150
+    }
+    "hooks during the countdown: $($call - 3)"
+    $card = [WidgetCheck]::CardOf($process.Id)
+    Test-That 'a card opens under the hovered row while its session sends hooks' ($card -ne [IntPtr]::Zero)
+    if ($card -ne [IntPtr]::Zero) {
+        $cardRect = New-Object WidgetCheck+RECT
+        [WidgetCheck]::GetWindowRect($card, [ref]$cardRect) | Out-Null
+        Test-That "the card stands under its row: $($cardRect.T - $rowBottom) pixels below it" ($cardRect.T -ge $rowBottom -and $cardRect.T - $rowBottom -le [int](8 * $scale))
+        Test-That 'the card left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundCard)
+        $inside = [WidgetCheck]::At([int](($cardRect.L + $cardRect.R) / 2), [int](($cardRect.T + $cardRect.B) / 2))
+        Test-That 'the pointer goes through the card' ($inside -ne $card)
+        Test-That 'the card is given its layered attributes, fully opaque' ([WidgetCheck]::Opaque($card))
+        [WidgetCheck]::Shot($card, $CardPicture)
+        "picture of the card: $CardPicture"
+    }
+    [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 600
+    Test-That 'the card goes when the pointer leaves the widget' ([WidgetCheck]::CardOf($process.Id) -eq [IntPtr]::Zero)
+    # Back on the row, at another point: winit 0.30.13 weighs every move against the last position
+    # (`last_position`), which leaving does not clear, so a return to the same pixel is no move,
+    # and a jump sends only one.
+    [WidgetCheck]::SetCursorPos($r.L + [int](150 * $scale), $r.T + [int](22 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 1500
+    $again = [WidgetCheck]::CardOf($process.Id)
+    Test-That 'the card opens again on the next hover' ($again -ne [IntPtr]::Zero)
+    if ($again -ne [IntPtr]::Zero) {
+        $cardRect = New-Object WidgetCheck+RECT
+        [WidgetCheck]::GetWindowRect($again, [ref]$cardRect) | Out-Null
+        $inside = [WidgetCheck]::At([int](($cardRect.L + $cardRect.R) / 2), [int](($cardRect.T + $cardRect.B) / 2))
+        Test-That 'opened again, it still takes neither the foreground nor the pointer, and is opaque' (([WidgetCheck]::GetForegroundWindow() -eq $foregroundCard) -and ($inside -ne $again) -and [WidgetCheck]::Opaque($again))
+    }
+    [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 600
+    Test-That 'the agent dies without a SessionEnd' ($agent.WaitForExit(10000))
+
+    # Every other session ends; closed rows go after the default retention of 120 seconds, and
+    # with them the widget. One new session brings it back, still without the focus.
     foreach ($id in $a, $b, $c) {
         Send-Hook 'SessionEnd' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
     }
     "waiting 125 seconds for the closed rows to go"
     Start-Sleep -Seconds 125
-    Test-That 'the widget hides once the closed rows are gone' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    "visible windows: $([WidgetCheck]::Visible($process.Id)); rows: $((Get-RowNames $process.Id) -join ' | ')"
+    Test-That 'the widget hides once the closed rows are gone, the dead agent''s too' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
     $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"44444444-4444-4444-8444-444444444444`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Again`"}"
     Start-Sleep -Milliseconds 2000
@@ -160,9 +431,119 @@ try {
     Test-That 'the widget comes back with a new session' ($widget -ne [IntPtr]::Zero)
     Test-That 'showing it again left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     Test-Style $widget 'after it was hidden and shown again'
+
+    # A second copy of the same app asks the first to show its widget and leaves (ADR-0047). A
+    # fresh first copy with no sessions then shows it empty, saying so.
+    $process.Kill(); $process.WaitForExit()
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    Test-That 'a fresh copy with no sessions shows no widget' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
+    $second = [System.Diagnostics.Process]::Start($start)
+    Test-That 'a second copy leaves within five seconds' ($second.WaitForExit(5000))
+    Start-Sleep -Milliseconds 1000
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    Test-That 'the first copy shows its widget when a second one starts' ($widget -ne [IntPtr]::Zero)
+    if ($widget -eq [IntPtr]::Zero) { exit 1 }
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $high = [int][Math]::Round(46 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
+    Test-That "with no rows it is one line high: $high pixels, 46 logical" ($r.B - $r.T -eq $high)
+    Test-That 'showing it for the second copy left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    Test-Style $widget 'after a second copy asked for it'
+    [WidgetCheck]::Shot($widget, $EmptyPicture)
+    "picture with no sessions: $EmptyPicture"
+
+    # The app's own transcript watcher: an interruption ends a turn without a hook (Claude sends
+    # no Stop for it), and only the transcript says so. The file lies where Claude writes it,
+    # under the scratch home's `.claude\projects`, and the app finds it by its name alone.
+    $d = '88888888-8888-4888-8888-888888888888'
+    $projects = Join-Path $support '.claude\projects\C--work-watch'
+    New-Item -ItemType Directory -Force $projects | Out-Null
+    $td = Join-Path $projects "$d.jsonl"
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [IO.File]::WriteAllText($td, "{`"type`":`"ai-title`",`"aiTitle`":`"Watch the transcript`",`"sessionId`":`"$d`"}`n", $utf8)
+    $jd = $td.Replace('\', '\\')
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$d`",`"transcript_path`":`"$jd`",`"cwd`":`"C:\\work\\watch`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go`"}"
+    Start-Sleep -Milliseconds 2500
+    # The working lamp dims and brightens (`LampMotion::Dim`), read off the shared clock: its
+    # centre reads differently across a second. What that costs the app is printed, beside what
+    # a steady lamp costs below.
+    # A second row waits for an approval: its lamp goes from #FF9F0A to #FFFB00 and back every
+    # half second (`LampMotion::Gradient`), so its green moves.
+    $e = '99999999-9999-4999-8999-999999999999'
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$e`",`"cwd`":`"C:\\work\\wait`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    Start-Sleep -Milliseconds 800
+    $shades = @(); $waits = @()
+    foreach ($i in 1..6) {
+        $shades += [WidgetCheck]::Lamp($widget, 0); $waits += [WidgetCheck]::Lamp($widget, 1)
+        Start-Sleep -Milliseconds 170
+    }
+    "lamp while working: $(($shades | ForEach-Object { '{0:X6}' -f $_ }) -join ' ')"
+    "lamp while waiting: $(($waits | ForEach-Object { '{0:X6}' -f $_ }) -join ' ')"
+    Test-That 'the working lamp dims and brightens' (($shades | Sort-Object -Unique).Count -gt 1)
+    $greens = $waits | ForEach-Object { ($_ -shr 8) -band 0xFF }
+    Test-That 'the waiting lamp goes between its two colours' (
+        (($greens | Measure-Object -Maximum).Maximum - ($greens | Measure-Object -Minimum).Minimum) -gt 0x30)
+    $process.Refresh(); $busyFrom = $process.TotalProcessorTime
+    Start-Sleep -Seconds 5
+    $process.Refresh(); $busy = ($process.TotalProcessorTime - $busyFrom).TotalMilliseconds / 50
+    "processor while two lamps move: {0:N1}% of one core" -f $busy
+    # The waiting session ends: its ring holds still, and the steady measure below is the idle
+    # lamp's and the ring's alone.
+    Send-Hook 'SessionEnd' "{`"session_id`":`"$e`",`"cwd`":`"C:\\work\\wait`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
+    $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    [IO.File]::AppendAllText($td, "{`"type`":`"user`",`"timestamp`":`"$stamp`",`"interruptedMessageId`":`"m1`",`"message`":{`"role`":`"user`",`"content`":[{`"type`":`"text`",`"text`":`"[Request interrupted by user]`"}]}}`n", $utf8)
+    # The next read comes within the poll interval, five seconds by default.
+    Start-Sleep -Milliseconds 8000
+    $after = [WidgetCheck]::Lamp($widget, 0)
+    "lamp after the interruption: {0:X6}" -f $after
+    # Idle's lamp, which holds its colour: the built-in theme's #98989D.
+    Test-That 'an interruption in the transcript ends the turn with no hook' ($after -eq 0x98989D)
+    $process.Refresh(); $stillFrom = $process.TotalProcessorTime
+    Start-Sleep -Seconds 5
+    $process.Refresh(); $still = ($process.TotalProcessorTime - $stillFrom).TotalMilliseconds / 50
+    "processor with a steady lamp: {0:N1}% of one core" -f $still
+
+    # The settings file, read at the start: with `showsWidget` off a new session brings no
+    # widget, and a second copy's request still shows it, in the light look the file names.
+    $process.Kill(); $process.WaitForExit()
+    # A debug build's support folder is `AgentWatch` in AGENT_WATCH_SUPPORT_DIR, as the release's
+    # is in APPDATA.
+    $appFolder = Join-Path $support 'AgentWatch'
+    New-Item -ItemType Directory -Force $appFolder | Out-Null
+    [IO.File]::WriteAllText((Join-Path $appFolder 'settings.json'), '{"showsWidget": false, "themeMode": "light"}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    # A Codex session, which the sender admits once Codex's index of threads names it.
+    $codexHome = Join-Path $support '.codex'
+    New-Item -ItemType Directory -Force $codexHome | Out-Null
+    [IO.File]::WriteAllText((Join-Path $codexHome 'session_index.jsonl'), "{`"id`":`"77777777-7777-4777-8777-777777777777`",`"thread_name`":`"Show the light look`",`"updated_at`":`"2026-12-12T00:00:00Z`"}`n", (New-Object System.Text.UTF8Encoding $false))
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"77777777-7777-4777-8777-777777777777`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Hidden`"}" 'codex'
+    Start-Sleep -Milliseconds 2000
+    Test-That 'with showsWidget off a new session brings no widget' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
+    $second = [System.Diagnostics.Process]::Start($start)
+    $second.WaitForExit(5000) | Out-Null
+    Start-Sleep -Milliseconds 1500
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    Test-That 'a second copy shows it all the same' ($widget -ne [IntPtr]::Zero)
+    if ($widget -ne [IntPtr]::Zero) {
+        [WidgetCheck]::Shot($widget, $ThemePicture)
+        "picture in the light look: $ThemePicture"
+        # This session is Codex's: its logo for a light background, when its app is installed.
+        $logo = [WidgetCheck]::LogoColours($widget, 0)
+        "colours in Codex's logo: $logo"
+        Test-That 'the Codex session has its row' (@(Get-RowNames $process.Id) -match 'Show the light look').Count -eq 1
+        if (Get-AppxPackage -Name OpenAI.Codex) {
+            Test-That "Codex's app is installed, and the light row draws its logo" ($logo -gt 12)
+        }
+    }
 }
 finally {
-    $process.Kill(); $process.WaitForExit()
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    # The check's own agents, if a failure left any.
+    Get-CimInstance Win32_Process -Filter "Name='9.9.9.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+    if ($console -and -not $console.HasExited) { $console.Kill() }
+    Start-Sleep -Milliseconds 500
     Remove-Item -Recurse -Force $support
 }
 exit $failed

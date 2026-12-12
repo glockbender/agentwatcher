@@ -1456,3 +1456,62 @@ fn a_cd_through_another_program_does_not_move_the_push() {
         denial(&output);
     }
 }
+
+/// A container hides neither its shell nor the Git it starts. Every word after `docker`,
+/// `podman`, `nerdctl` or `kubectl` that names a shell is read for its `-c` script, so a
+/// container or pod called `sh`, or an option whose value is `-c`, does not stand in for the real
+/// one; every word that names Git, `cmd` or PowerShell starts a command read like `find -exec`'s.
+/// `env -S` in a quoted word is read as `env` reads it. What `env` takes for a program after `--`
+/// or an assignment is a program called `-Sgit …`, which does not exist.
+#[test]
+fn a_container_or_a_quoted_split_string_does_not_hide_a_push_to_main() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    for command in [
+        "docker run --name sh img sh -c 'git push origin HEAD:main'",
+        "docker run --name bash -e X=-c img bash -c 'git push origin HEAD:main'",
+        "docker run --name sh -c 512 img sh -c 'git push origin HEAD:main'",
+        "docker exec sh sh -c 'git push origin HEAD:main'",
+        "kubectl exec sh -- sh -c 'git push origin HEAD:main'",
+        "podman run --name zsh img zsh -c 'git push origin HEAD:main'",
+        "docker run --name SH img sh -c 'git push origin HEAD:main'",
+        "docker run img git push origin HEAD:main",
+        "docker run -v x:/w -w /w img git push origin HEAD:main",
+        r#"docker run img cmd /c "git push origin HEAD:main""#,
+        r#"docker run img pwsh -c "git push origin HEAD:main""#,
+        r#"docker run img powershell -Command "git push origin HEAD:main""#,
+        "kubectl exec pod -- git push origin HEAD:main",
+        "env '-Sgit push origin HEAD:main'",
+        r#"env "-Sgit push origin HEAD:main""#,
+        "env '-iSgit push origin HEAD:main'",
+        "env '-vSgit push origin HEAD:main'",
+        "env -u X '-Sgit push origin HEAD:main'",
+        "env '-S git push origin HEAD:main'",
+        "env '--split-string=git push origin HEAD:main'",
+        "env '-S' 'git push origin HEAD:main'",
+        "sudo env '-Sgit push origin HEAD:main'",
+        r#"bash -c "env '-Sgit push origin HEAD:main'""#,
+        "env '-Sgit switch main' && git push origin HEAD",
+    ] {
+        let output = check(command);
+        assert!(!output.is_empty(), "{command}");
+        denial(&output);
+    }
+    for command in [
+        "docker ps",
+        "docker run --name sh img echo hi",
+        "docker run img git status",
+        "docker run img git push origin agent/x",
+        "docker run --name sh img sh -c 'git push origin agent/x'",
+        "env -- '-Sgit push origin HEAD:main'",
+        "env X=1 '-Sgit push origin HEAD:main'",
+    ] {
+        assert_eq!(check(command), "", "{command}");
+    }
+}

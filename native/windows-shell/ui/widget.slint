@@ -1,32 +1,83 @@
 // The widget and the notification-area icon. They only draw: what each row says, and in what
 // order, comes from the core through `src/rows.rs`.
 
+// One part of a row, as `src/rows.rs` says it is drawn. `kind`: 0 words, 1 the timer, 2 the lamp,
+// 3 the agent's mark, 4 a symbol with or without a number, 5 the gap.
+export struct Cell {
+    kind: int,
+    text: string,
+    glyph: string,
+    color: color,
+    // The part that gives way: its words are cut when the row is too narrow.
+    flexible: bool,
+    // The name: larger and heavier than the other words.
+    strong: bool,
+    // The lamp's motion: 0 steady, 1 dimming, 2 a trip to `fade-to` and back; one full trip
+    // takes `cycle` seconds. `shape`: 0 a disc, 1 a ring, 2 a pause. A dimming lamp fades down
+    // to `dimmest`.
+    motion: int,
+    fade-to: color,
+    cycle: float,
+    shape: int,
+    dimmest: float,
+    // The agent's own logo, for an agent: empty when its app is not installed.
+    icon: image,
+}
+
 export struct Row {
-    elapsed: string,
-    lamp: color,
-    title: string,
+    cells: [Cell],
     // What a screen reader says for the row.
     spoken: string,
 }
 
 export component Widget inherits Window {
     in property <[Row]> rows;
+    // What the widget says when it is shown with no rows.
+    in property <string> empty-text;
+    // The theme's colours, as the core picks them for its background (`text_colours`).
+    in property <color> surface: #006996d1;
+    in property <color> text: #FFFFFF;
+    in property <color> secondary: #B8C4CF;
+    in property <color> hover-wash: #FFFFFF1A;
+    // Segoe Fluent Icons on Windows 11; Windows 10 has the same symbols in Segoe MDL2 Assets.
+    // Where a lamp with a trip of `cycle` seconds is at `tick`, from 0 to 1 and back.
+    pure callback lamp-trip(duration, float) -> float;
+    in property <string> icon-font: "Segoe Fluent Icons";
     property <int> hover: -1;
+    changed hover => {
+        root.hover-changed(hover);
+    }
     property <bool> dragging: false;
     // The widget moves by a delta in logical pixels; Rust moves the window.
     callback drag-by(length, length);
+    // A press and release on a row that did not drag; Rust asks the core what it does.
+    callback row-clicked(int);
+    // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
+    // asks the core whether a card opens (`HoverCardState`).
+    callback hover-changed(int);
 
     title: "Agent Watch widget";
     no-frame: true;
     always-on-top: true;
     background: transparent;
     width: 380px;
-    height: 20px + 26px * rows.length;
+    height: 20px + 26px * max(rows.length, 1);
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
-        background: #1F3549e6;
+        background: surface;
         border-radius: 12px;
+    }
+
+    if rows.length == 0: Text {
+        x: 20px;
+        y: 10px;
+        width: parent.width - 40px;
+        height: 26px;
+        text: empty-text;
+        vertical-alignment: center;
+        font-size: 14px;
+        color: secondary;
     }
 
     for row[i] in rows: Rectangle {
@@ -35,48 +86,140 @@ export component Widget inherits Window {
         width: parent.width - 8px;
         height: 26px;
         border-radius: 6px;
-        background: i == hover ? #FFFFFF1A : transparent;
+        background: i == hover ? hover-wash : transparent;
         accessible-role: list-item;
         accessible-label: row.spoken;
 
-        Text {
-            x: 8px;
-            width: 32px;
-            height: parent.height;
-            text: row.elapsed;
-            horizontal-alignment: right;
-            vertical-alignment: center;
-            font-family: "Cascadia Mono";
-            font-size: 13px;
-            font-weight: 500;
-            color: #B8C4CF;
-        }
-        Rectangle {
-            x: 50px;
-            y: (parent.height - 12px) / 2;
-            width: 12px;
-            height: 12px;
-            border-radius: 6px;
-            background: row.lamp;
-        }
-        Text {
-            x: 70px;
-            width: parent.width - self.x - 10px;
-            height: parent.height;
-            text: row.title;
-            vertical-alignment: center;
-            overflow: elide;
-            font-size: 15px;
-            font-weight: 600;
-            color: #F4F6F8;
+        // The parts in the template's order. Each cell is a layout of its own, so the size of
+        // whatever it holds reaches the row's: the words that give way may shrink to nothing,
+        // every other part keeps its width, and the gap takes the slack.
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 10px;
+            spacing: 8px;
+            for cell in row.cells: HorizontalLayout {
+                horizontal-stretch: cell.kind == 5 ? 1 : 0;
+                if cell.kind == 0: Text {
+                    text: cell.text;
+                    color: cell.color;
+                    font-size: cell.strong ? 15px : 13px;
+                    font-weight: cell.strong ? 600 : 400;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    min-width: cell.flexible ? 0px : self.preferred-width;
+                    max-width: self.preferred-width;
+                }
+                if cell.kind == 1: Text {
+                    // Three characters wide, so the columns line up down the list.
+                    width: 32px;
+                    text: cell.text;
+                    color: cell.color;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    font-family: "Cascadia Mono";
+                    font-size: 13px;
+                    font-weight: 500;
+                }
+                if cell.kind == 2: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        // Where the lamp is in its trip, 0 at its own colour and 1 at the far end.
+                        // Read off the one clock every lamp shares, so a row drawn anew picks the
+                        // motion up where it was and lamps of a phase move together; worked out in
+                        // Rust (`lamp-trip`), because Slint's own arithmetic is `f32` and the clock
+                        // counts milliseconds for as long as the app runs. A steady lamp never
+                        // reads the clock, and so asks for no frames.
+                        property <float> trip: cell.motion == 0 || cell.cycle <= 0 ? 0
+                            : root.lamp-trip(animation-tick(), cell.cycle);
+                        property <color> shown: cell.motion == 2 ? cell.color.mix(cell.fade-to, 1 - trip) : cell.color;
+                        width: 12px;
+                        height: 12px;
+                        opacity: cell.motion == 1 ? 1 - (1 - cell.dimmest) * trip : 1;
+                        border-radius: cell.shape == 2 ? 0px : 6px;
+                        background: cell.shape == 0 ? shown : transparent;
+                        // Two pixels: a hairline ring vanishes against the widget.
+                        border-width: cell.shape == 1 ? 2px : 0px;
+                        border-color: shown;
+                        if cell.shape == 2: Rectangle {
+                            x: 1.8px;
+                            y: 0.6px;
+                            width: 3px;
+                            height: 10.8px;
+                            border-radius: 0.7px;
+                            background: shown;
+                        }
+                        if cell.shape == 2: Rectangle {
+                            x: 7.2px;
+                            y: 0.6px;
+                            width: 3px;
+                            height: 10.8px;
+                            border-radius: 0.7px;
+                            background: shown;
+                        }
+                    }
+                }
+                // A rounded square, not a disc: beside the lamp a disc in Claude's orange read
+                // as a second lamp.
+                // The agent's logo, fifteen pixels as in Swift, or without its app a square of the
+                // agent's colour.
+                if cell.kind == 3: VerticalLayout {
+                    alignment: center;
+                    width: 15px;
+                    if cell.icon.width > 0: Image {
+                        source: cell.icon;
+                        width: 15px;
+                        height: 15px;
+                        image-rendering: smooth;
+                    }
+                    if cell.icon.width == 0: HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 3px;
+                            background: cell.color;
+                        }
+                    }
+                }
+                if cell.kind == 4: HorizontalLayout {
+                    spacing: 3px;
+                    Text {
+                        text: cell.glyph;
+                        color: cell.color;
+                        font-family: icon-font;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    if cell.text != "": Text {
+                        text: cell.text;
+                        color: cell.color;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                }
+                if cell.kind == 5: Rectangle {
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                }
+            }
         }
     }
 
     TouchArea {
         mouse-cursor: move;
+        // The window follows the pointer while dragging, so a drag's release always lands on
+        // the widget: only a press that never dragged is a click.
+        clicked => {
+            if (!dragging && self.mouse-y >= 10px && floor((self.mouse-y - 10px) / 26px) < rows.length) {
+                root.row-clicked(floor((self.mouse-y - 10px) / 26px));
+            }
+        }
         moved => {
             if (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
                 dragging = true;
+                // The row a card was placed against is moving. Said here rather than by the app,
+                // so the row under the pointer counts as newly entered once the drag ends.
+                hover = -1;
                 root.drag-by(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
             }
         }
@@ -84,7 +227,7 @@ export component Widget inherits Window {
             if (event.kind == PointerEventKind.down) {
                 dragging = false;
             }
-            if (event.kind == PointerEventKind.move) {
+            if ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || (event.kind == PointerEventKind.up && dragging)) {
                 hover = self.has-hover ? floor((self.mouse-y - 10px) / 26px) : -1;
                 if (hover >= rows.length) {
                     hover = -1;
@@ -99,10 +242,69 @@ export component Widget inherits Window {
     }
 }
 
+// The card under a hovered row: what the core says of the session (`hover_card_text`), in a
+// window of its own that takes neither focus nor the pointer, as Swift's `SessionHoverCard`. As
+// wide as its longest line, up to Swift's 340, with Swift's padding of 8.
+export component Card inherits Window {
+    in property <string> text;
+    in property <color> surface: #006996d1;
+    in property <color> ink: #FFFFFF;
+    // The size the card wants for its text, read by Rust before it places the window: the
+    // window's own size follows a frame later.
+    out property <length> want-width: min(measure.preferred-width, 340px - 16px) + 16px;
+    out property <length> want-height: label.preferred-height + 16px;
+
+    title: "Agent Watch card";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: want-width;
+    height: want-height;
+    default-font-family: "Segoe UI Variable Text";
+
+    measure := Text {
+        visible: false;
+        text: root.text;
+        font-size: 12px;
+        wrap: no-wrap;
+    }
+
+    Rectangle {
+        background: surface;
+        border-radius: 8px;
+    }
+
+    label := Text {
+        x: 8px;
+        y: 8px;
+        width: root.width - 16px;
+        text: root.text;
+        font-size: 12px;
+        wrap: word-wrap;
+        color: ink;
+    }
+}
+
+// One session's line in the icon's menu, as the core words it.
+export struct MenuLine {
+    title: string,
+    enabled: bool,
+}
+
 export component Tray inherits SystemTrayIcon {
     in property <image> sphere;
     in property <string> summary;
+    // The sessions, in the widget's order.
+    in property <[MenuLine]> sessions;
+    // "Show Widget" or "Hide Widget", as the core says for the widget's state.
+    in property <string> widget-line;
+    // Whether the app starts at login, as the registry says; flipped by the item itself, then
+    // set again from what the registry says after the change.
+    in-out property <bool> starts-at-login;
     callback quit();
+    callback toggle-widget();
+    callback toggle-login();
+    callback session-clicked(int);
 
     icon: sphere;
     tooltip: "Agent Watch — " + summary;
@@ -112,7 +314,22 @@ export component Tray inherits SystemTrayIcon {
             title: summary;
             enabled: false;
         }
+        for line[i] in sessions: MenuItem {
+            title: line.title;
+            enabled: line.enabled;
+            activated => { session-clicked(i); }
+        }
         MenuSeparator { }
+        MenuItem {
+            title: widget-line;
+            activated => { toggle-widget(); }
+        }
+        MenuItem {
+            title: "Start at Login";
+            checkable: true;
+            checked <=> starts-at-login;
+            activated => { toggle-login(); }
+        }
         MenuItem {
             title: "Quit Agent Watch";
             activated => { quit(); }
