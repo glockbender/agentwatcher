@@ -204,7 +204,7 @@ enum RowPartText {
 /// One session that has something for every part, so every part can be seen and placed.
 enum SampleSession {
     /// A fixed moment, so the sample reads the same on every page: its row is drawn 4 s after it,
-    /// and the timer reads `4s` (Measured on macOS 27.2). Not `Date.distantPast`: the core holds a
+    /// and the timer reads `4s`. Not `Date.distantPast`: the core holds a
     /// moment in nanoseconds since 1970, from September 1677 to 2262, and does not read a session
     /// outside that span.
     private static let longAgo = Date(timeIntervalSinceReferenceDate: 0)

@@ -15,7 +15,7 @@ import XCTest
 /// Read through Accessibility rather than out of the source: the words on a page are what
 /// SwiftUI drew, labels joined with their notes and numbers formatted. A pop-up's menu is built
 /// only when it opens, so its choices are read one at a time, each picked and the page read
-/// again. The made-up rows at the top of a page are the widget's own and are left out.
+/// again. The made-up rows at the top of Widget and Rows are read apart, into `samples`.
 ///
 /// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter SettingsWordsFixtureTests` writes it again.
 @MainActor
@@ -45,10 +45,12 @@ final class SettingsWordsFixtureTests: XCTestCase {
         let shown: [String]
     }
 
-    /// One made-up row at the top of a page: what a screen reader calls it, and every word and
-    /// mark it shows, left to right.
+    /// One made-up row at the top of a page: what a screen reader calls it, the parts it draws in
+    /// order (the lamp, the agent's icon and the gap among them, which say nothing), and every
+    /// view in it that carries words, left to right.
     private struct SampleRow: Codable {
         let label: String?
+        let parts: [String]
         let words: [Word]
     }
 
@@ -175,20 +177,21 @@ final class SettingsWordsFixtureTests: XCTestCase {
                         role: read.role, label: word.label ?? read.label, value: word.value ?? read.value,
                         help: word.help ?? read.help)
                 }
-                let says = word.label != nil || word.value != nil || word.help != nil
-                // A button inside a button that says the same is one mark on the screen.
-                if says && words.last?.word != word {
+                if word.label != nil || word.value != nil || word.help != nil {
                     words.append((subview.convert(subview.bounds, to: row).minX, word))
                 }
-                visit(subview)
+                // Once a control's cell has spoken, the views AppKit puts inside it to draw its
+                // title are the same mark again.
+                if !(subview is NSControl) { visit(subview) }
             }
         }
-        visit(row)
         row.layoutSubtreeIfNeeded()
+        visit(row)
         // Left to right as drawn, whatever order the views were added in; a mark and its number
         // sit side by side, so the sort keeps the order of two at one edge.
         let drawn = words.enumerated().sorted { ($0.element.x, $0.offset) < ($1.element.x, $1.offset) }
-        return SampleRow(label: row.accessibilityLabel(), words: drawn.map(\.element.word))
+        return SampleRow(
+            label: row.accessibilityLabel(), parts: row.drawnParts.map(\.rawValue), words: drawn.map(\.element.word))
     }
 
     private static func walk(_ element: Any, parent: Word?, into words: inout [Word], rows: inout [SampleRow]) {
@@ -373,8 +376,9 @@ final class SettingsWordsFixtureTests: XCTestCase {
                 state.change(window)
                 let read = Self.read(page, in: window)
                 shown.append(Shown(page: page.rawValue, title: page.title, state: state.name, words: read.words))
-                // The made-up rows of the pages that show the pair, on a fresh file.
-                if state.name == Self.unchanged.name && [.widget, .rows].contains(page) {
+                // The made-up rows of the pages that show the pair: a working one and a finished one.
+                if [.widget, .rows].contains(page) {
+                    XCTAssertEqual(read.rows.count, 2, "\(page) \(state.name)")
                     samples.append(Samples(page: page.rawValue, state: state.name, rows: read.rows))
                 }
             }
