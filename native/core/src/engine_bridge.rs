@@ -43,6 +43,7 @@ use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
 use crate::row_bridge;
 use crate::session::{ActivityKind, SessionSnapshot};
+use crate::supervisor_log_bridge;
 use crate::theme_bridge;
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
@@ -462,6 +463,14 @@ enum Query {
     /// Entries bounded as the event log keeps them (`event_log::bounded_entry`).
     #[serde(rename = "boundedEntries")]
     BoundedEntries { entries: Vec<String> },
+    /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
+    #[serde(rename = "sessionLabel")]
+    SessionLabel { id: String },
+    /// One line the event log says about a session (`supervisor_log`).
+    #[serde(rename = "sessionNote")]
+    SessionNote {
+        note: Box<supervisor_log_bridge::Note>,
+    },
     /// The status menu's summary line for counts of needs you, working, done and idle.
     #[serde(rename = "menuSummary")]
     MenuSummary { counts: [usize; 4] },
@@ -567,6 +576,8 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::EventLine { event } => event_log_bridge::event_line(&event.envelope()?),
         Query::LogEntry { time, message } => event_log_bridge::log_entry(&time, &message),
         Query::BoundedEntries { entries } => event_log_bridge::bounded_entries(&entries),
+        Query::SessionLabel { id } => supervisor_log_bridge::label(&id),
+        Query::SessionNote { note } => supervisor_log_bridge::note(*note)?,
         Query::MenuSummary { counts } => menu_bridge::summary(counts),
         Query::AttentionNames => menu_bridge::attention_names(),
         Query::WidgetLineTitle { is_widget_visible } => {
@@ -874,7 +885,7 @@ impl Status {
 
 /// `TranscriptFact`: an object with the case's name as its only key.
 #[derive(Serialize, Deserialize)]
-enum Fact {
+pub(crate) enum Fact {
     #[serde(rename = "callReturned")]
     CallReturned {
         #[serde(rename = "activityID")]
@@ -961,7 +972,7 @@ impl Fact {
         })
     }
 
-    fn fact(self) -> Option<TranscriptFact> {
+    pub(crate) fn fact(self) -> Option<TranscriptFact> {
         Some(match self {
             Self::CallReturned { activity_id, at } => TranscriptFact::CallReturned {
                 activity_id,
@@ -1644,5 +1655,63 @@ mod tests {
             read(&question, b"one\n\xff\n"),
             json!({ "entries": ["one", "\u{FFFD}"], "needsRewrite": false })
         );
+    }
+
+    fn note(note: &Value) -> Value {
+        ask(&json!({ "op": "sessionNote", "note": note }))
+    }
+
+    #[test]
+    fn a_session_note_answers_with_the_line_supervisor_log_writes() {
+        assert_eq!(
+            ask(&json!({ "op": "sessionLabel", "id": "codex:019a" })),
+            json!("Codex · codex:019a")
+        );
+        assert_eq!(
+            note(&json!({ "kind": "transcriptFact", "id": "claude:9f2c",
+                "fact": { "callStarted": { "activityID": "call_1", "kind": "shell", "at": 800_000_000.0 } } })),
+            json!("Claude · claude:9f2c · transcript · shell call started")
+        );
+        assert_eq!(
+            note(
+                &json!({ "kind": "fault", "id": "claude:9f2c", "fault": "transcriptNotFound",
+                "detail": "read · step" })
+            ),
+            json!(format!(
+                "Claude · claude:9f2c · {} · read · step",
+                crate::widget_card::monitoring_fault_summary(
+                    crate::session::MonitoringFault::TranscriptNotFound
+                )
+            ))
+        );
+        assert_eq!(
+            note(&json!({ "kind": "fault", "id": "claude:9f2c" })),
+            json!("Claude · claude:9f2c · monitoring recovered")
+        );
+        assert_eq!(
+            note(&json!({ "kind": "refused", "source": "codex",
+                "refusal": { "kind": "unsupportedEvent", "source": "claude", "name": "bell\u{7}" } })),
+            json!("Codex · refused claude sent \"bell\", which this app does not handle")
+        );
+        assert_eq!(
+            note(
+                &json!({ "kind": "refused", "source": "claude", "refusal": { "kind": "somethingElse" } })
+            ),
+            json!("Claude · refused an event this app could not read")
+        );
+        assert_eq!(
+            note(&json!({ "kind": "withheld", "source": "claude", "sessionLabel": "9f2c" })),
+            json!(
+                "Claude · claude:9f2c · background session started; no row until it takes a turn"
+            )
+        );
+    }
+
+    /// A withholding the core does not spell is refused, not told as the default one.
+    #[test]
+    fn a_session_note_refuses_a_withholding_it_does_not_know() {
+        let question = json!({ "op": "sessionNote", "note": {
+            "kind": "withheld", "source": "claude", "sessionLabel": "9f2c", "withheld": "somethingNew" } });
+        assert!(super::query(question.to_string().as_bytes()).is_none());
     }
 }
