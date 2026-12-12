@@ -1,0 +1,262 @@
+// The settings window: the sidebar of the core's pages, back and forward, and the pages Windows
+// has so far. It only draws: every word comes from the core through `src/settings_window.rs`,
+// and every change goes back there to be written into the settings file.
+
+import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint";
+
+export struct SidebarEntry {
+    title: string,
+    // A page Windows does not have yet: greyed, but in its place.
+    enabled: bool,
+}
+
+// A group of a page: its heading above, its footnote below, as a grouped form does.
+component Group inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> footnote;
+    spacing: 6px;
+    if heading != "": Text {
+        text: heading;
+        font-size: 13px;
+        font-weight: 600;
+        color: Palette.foreground;
+        accessible-role: text;
+    }
+    Rectangle {
+        background: Palette.alternate-background;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Palette.border;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            @children
+        }
+    }
+    if footnote != "": Text {
+        text: footnote;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+        accessible-role: text;
+    }
+}
+
+// A switch with a line under it that says what it is for.
+component Explained inherits VerticalLayout {
+    in property <string> text;
+    in property <string> help;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    spacing: 2px;
+    Switch {
+        text: root.text;
+        checked <=> root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+    if help != "": Text {
+        text: help;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+    }
+}
+
+export component SettingsWindow inherits Window {
+    title: "Agent Watch Settings";
+    preferred-width: 680px;
+    preferred-height: 640px;
+    min-width: 520px;
+    min-height: 360px;
+    background: Palette.background;
+
+    in property <[SidebarEntry]> pages;
+    in property <int> selected;
+    in property <string> page-title;
+    in property <bool> can-go-back;
+    in property <bool> can-go-forward;
+    callback page-chosen(int);
+    callback go-back();
+    callback go-forward();
+
+    // The General page. The words are the core's.
+    in property <string> widget-heading;
+    in property <string> show-widget-text;
+    in property <string> lock-position-text;
+    in property <string> lock-position-help;
+    in property <string> lock-size-text;
+    in property <string> lock-size-help;
+    in property <string> reset-position-text;
+    in property <string> reset-size-text;
+    in property <string> headless-heading;
+    in property <string> show-headless-text;
+    in property <string> headless-footnote;
+    in property <string> closed-heading;
+    in property <[string]> retention-titles;
+    in property <string> transcripts-heading;
+    in property <[string]> transcript-titles;
+    in property <string> transcript-summary;
+    in-out property <bool> shows-widget;
+    in-out property <bool> locks-position;
+    in-out property <bool> locks-size;
+    in-out property <bool> shows-headless-runs;
+    in-out property <int> retention-index;
+    in-out property <int> transcript-index;
+    in property <string> read-transcripts-text;
+    // A switch turned, and to what: 0 the widget shown, 1 the position locked, 2 the size
+    // locked, 3 headless runs shown.
+    callback switched(int, bool);
+    callback reset-position();
+    callback reset-size();
+    callback retention-chosen(int);
+    callback transcript-chosen(int);
+
+    HorizontalLayout {
+        Rectangle {
+            width: 190px;
+            background: Palette.alternate-background;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 2px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    padding-bottom: 8px;
+                    Button {
+                        text: "‹";
+                        enabled: can-go-back;
+                        accessible-label: "Back";
+                        clicked => { root.go-back(); }
+                    }
+                    Button {
+                        text: "›";
+                        enabled: can-go-forward;
+                        accessible-label: "Forward";
+                        clicked => { root.go-forward(); }
+                    }
+                }
+                for entry[i] in pages: Rectangle {
+                    height: 28px;
+                    border-radius: 5px;
+                    background: i == selected ? Palette.accent-background.with-alpha(0.25)
+                        : touch.has-hover && entry.enabled ? Palette.foreground.with-alpha(0.06) : transparent;
+                    accessible-role: list-item;
+                    accessible-label: entry.title;
+                    accessible-enabled: entry.enabled;
+                    accessible-item-selected: i == selected;
+                    accessible-action-default => {
+                        if (entry.enabled) {
+                            root.page-chosen(i);
+                        }
+                    }
+                    touch := TouchArea {
+                        enabled: entry.enabled;
+                        clicked => { root.page-chosen(i); }
+                    }
+                    Text {
+                        x: 10px;
+                        text: entry.title;
+                        vertical-alignment: center;
+                        font-size: 13px;
+                        color: entry.enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Text {
+                text: page-title;
+                font-size: 20px;
+                font-weight: 600;
+                color: Palette.foreground;
+                accessible-role: text;
+            }
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 18px;
+                    padding-right: 12px;
+                    Group {
+                        heading: widget-heading;
+                        Switch {
+                            text: show-widget-text;
+                            checked <=> root.shows-widget;
+                            toggled => { root.switched(0, self.checked); }
+                        }
+                        Explained {
+                            text: lock-position-text;
+                            help: lock-position-help;
+                            checked <=> root.locks-position;
+                            toggled(on) => { root.switched(1, on); }
+                        }
+                        Explained {
+                            text: lock-size-text;
+                            help: lock-size-help;
+                            checked <=> root.locks-size;
+                            toggled(on) => { root.switched(2, on); }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Button {
+                                text: reset-position-text;
+                                clicked => { root.reset-position(); }
+                            }
+                            Button {
+                                text: reset-size-text;
+                                clicked => { root.reset-size(); }
+                            }
+                        }
+                    }
+                    Group {
+                        heading: headless-heading;
+                        footnote: headless-footnote;
+                        Switch {
+                            text: show-headless-text;
+                            checked <=> root.shows-headless-runs;
+                            toggled => { root.switched(3, self.checked); }
+                        }
+                    }
+                    Group {
+                        heading: closed-heading;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: closed-heading;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            ComboBox {
+                                model: retention-titles;
+                                current-index <=> root.retention-index;
+                                accessible-label: closed-heading;
+                                selected => { root.retention-chosen(self.current-index); }
+                            }
+                        }
+                    }
+                    Group {
+                        heading: transcripts-heading;
+                        footnote: transcript-summary;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: read-transcripts-text;
+                                vertical-alignment: center;
+                                color: Palette.foreground;
+                            }
+                            ComboBox {
+                                model: transcript-titles;
+                                current-index <=> root.transcript-index;
+                                accessible-label: read-transcripts-text;
+                                selected => { root.transcript-chosen(self.current-index); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

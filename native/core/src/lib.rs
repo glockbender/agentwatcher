@@ -158,6 +158,7 @@ pub mod session;
 pub mod session_description;
 pub mod session_reach;
 pub mod settings_file;
+pub mod settings_pages;
 pub mod settings_window;
 pub mod silence;
 mod spelling;

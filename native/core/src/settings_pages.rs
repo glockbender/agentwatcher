@@ -1,0 +1,158 @@
+//! The settings window's pages, the order of its sidebar and the walk back and forward between
+//! them, as Swift's `SettingsPage` and the history of `SettingsModel` hold them; and the words of
+//! the General page that are said beside a switch rather than being a setting's own title.
+//!
+//! What each page shows and writes is its own module's (`widget_settings`, `settings_window`,
+//! `tooling_page` and the rest). How the window is drawn, and that it keeps its page and history
+//! while closed, are the shell's.
+
+/// A page of the settings window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SettingsPage {
+    Widget,
+    Rows,
+    Order,
+    Appearance,
+    Theme,
+    Timing,
+    Themes,
+    MenuBar,
+    WaitingBeacon,
+    Resources,
+    General,
+    Tooling,
+    GitProtection,
+    WorktreeDisk,
+    Diagnostics,
+}
+
+/// The sidebar, top to bottom: the order the owner chose, with Diagnostics, which they did not
+/// place, last. A page missing here is reached from the page it belongs under.
+pub const SIDEBAR: [SettingsPage; 10] = [
+    SettingsPage::General,
+    SettingsPage::Tooling,
+    SettingsPage::GitProtection,
+    SettingsPage::WorktreeDisk,
+    SettingsPage::Appearance,
+    SettingsPage::MenuBar,
+    SettingsPage::WaitingBeacon,
+    SettingsPage::Widget,
+    SettingsPage::Resources,
+    SettingsPage::Diagnostics,
+];
+
+impl SettingsPage {
+    /// The sidebar entry a page sits under; a sub-page highlights its parent.
+    #[must_use]
+    pub const fn parent(self) -> Self {
+        match self {
+            Self::Rows | Self::Order => Self::Widget,
+            Self::Theme | Self::Timing | Self::Themes => Self::Appearance,
+            page => page,
+        }
+    }
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Widget => "Widget",
+            Self::Rows => "Rows",
+            Self::Order => "Order",
+            Self::Appearance => "Appearance",
+            Self::Theme => "Edit Theme",
+            Self::Timing => "Timing",
+            Self::Themes => "Your Themes",
+            Self::MenuBar => "Menu Bar",
+            Self::WaitingBeacon => "Waiting Beacon",
+            Self::Resources => "Resources",
+            Self::General => "General",
+            Self::Tooling => "Tooling",
+            Self::GitProtection => "Git Protection",
+            Self::WorktreeDisk => "Working Copies",
+            Self::Diagnostics => "Diagnostics",
+        }
+    }
+}
+
+/// Where the window is and where back and forward lead, walked as System Settings walks them: in
+/// the order the pages were opened, with a new page dropping whatever was ahead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsHistory {
+    page: SettingsPage,
+    back: Vec<SettingsPage>,
+    forward: Vec<SettingsPage>,
+}
+
+impl Default for SettingsHistory {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SettingsHistory {
+    /// A fresh window: on the sidebar's top entry, with nowhere to go but where the person sends
+    /// it.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            page: SIDEBAR[0],
+            back: Vec::new(),
+            forward: Vec::new(),
+        }
+    }
+
+    pub const fn page(&self) -> SettingsPage {
+        self.page
+    }
+
+    pub const fn can_go_back(&self) -> bool {
+        !self.back.is_empty()
+    }
+
+    pub const fn can_go_forward(&self) -> bool {
+        !self.forward.is_empty()
+    }
+
+    /// Opens `page`. The page already shown is not a step: back must not lead to the same page.
+    pub fn go(&mut self, page: SettingsPage) {
+        if page == self.page {
+            return;
+        }
+        self.back.push(self.page);
+        self.forward.clear();
+        self.page = page;
+    }
+
+    /// Back one page; nothing when there is nothing behind.
+    pub fn go_back(&mut self) {
+        if let Some(previous) = self.back.pop() {
+            self.forward.push(self.page);
+            self.page = previous;
+        }
+    }
+
+    /// Forward one page; nothing when there is nothing ahead.
+    pub fn go_forward(&mut self) {
+        if let Some(next) = self.forward.pop() {
+            self.back.push(self.page);
+            self.page = next;
+        }
+    }
+}
+
+/// The words of the General page that are not a setting's title.
+pub mod general {
+    pub const SHOW_WIDGET: &str = "Show widget";
+    pub const LOCK_POSITION: &str = "Lock position";
+    pub const LOCK_POSITION_HELP: &str = "Stops an accidental drag from moving the widget";
+    pub const LOCK_SIZE: &str = "Lock size";
+    pub const LOCK_SIZE_HELP: &str = "Stops an accidental drag on an edge from resizing the widget";
+    pub const RESET_POSITION: &str = "Reset Position";
+    pub const RESET_SIZE: &str = "Reset Size";
+    pub const HEADLESS_RUNS: &str = "Headless runs";
+    pub const SHOW_HEADLESS_RUNS: &str = "Show headless runs";
+    /// What a headless run is, and what showing one gives: a click on it offers to end it.
+    pub const HEADLESS_RUNS_FOOTNOTE: &str = "claude -p, Agent SDK runs and codex exec: a program starts them, and they have no window. Shown, a click on one offers to end it.";
+    pub const CLOSED_SESSIONS: &str = "Closed sessions";
+    pub const TRANSCRIPTS: &str = "Transcripts";
+    pub const READ_TRANSCRIPTS: &str = "Read transcripts";
+}

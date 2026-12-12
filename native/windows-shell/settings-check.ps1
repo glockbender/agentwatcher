@@ -1,0 +1,297 @@
+# Checks the settings window end to end, by hand: a debug shell started with `--settings` opens
+# it in a scratch support folder, the script presses each control of the General page through
+# UI Automation, or with a real click where Slint takes no program's choice (the lists), and
+# asks the settings file what was written and the widget whether it followed. It saves a picture
+# of the settings window's own window, never of the screen.
+#
+# Build both first, as for check.ps1:
+#   rustup run 1.98.1 cargo build --manifest-path native/windows-shell/Cargo.toml
+#   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
+# Then, from the repository:
+#   powershell -ExecutionPolicy Bypass -File native/windows-shell/settings-check.ps1
+# The pointer moves for the lists and the widget's edge: leave the mouse alone for the minute the
+# check takes. Exit code 0 when every check passed.
+param(
+    [string]$Picture = (Join-Path $env:TEMP 'agent-watch-settings.png'),
+    [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
+    [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
+)
+$ErrorActionPreference = 'Stop'
+$built = (Get-Item $App).LastWriteTimeUtc
+$sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
+    (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
+$newer = Get-ChildItem $sources -Recurse -File |
+    Where-Object { $_.LastWriteTimeUtc -gt $built }
+if ($newer) {
+    "the app is older than its sources ($($newer[0].Name)): build it first"
+    exit 2
+}
+$support = Join-Path $env:TEMP ("agent-watch-settings-" + [guid]::NewGuid().ToString('N'))
+$appFolder = Join-Path $support 'AgentWatch'
+New-Item -ItemType Directory -Force $appFolder | Out-Null
+$file = Join-Path $appFolder 'settings.json'
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+public static class SettingsCheck {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; public POINT(int x, int y) { X = x; Y = y; } }
+  [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO info);
+  [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int Size, Flags; public IntPtr Cursor; public POINT At; }
+  [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO info);
+  [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr instance, IntPtr id);
+  public static bool CursorIs(int id) {
+    var info = new CURSORINFO(); info.Size = Marshal.SizeOf(typeof(CURSORINFO));
+    return GetCursorInfo(ref info) && info.Cursor == LoadCursor(IntPtr.Zero, (IntPtr)id);
+  }
+  public static IntPtr Titled(uint pid, string title) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var s = new System.Text.StringBuilder(64); GetWindowText(h, s, 64);
+      if (p == pid && IsWindowVisible(h) && s.ToString() == title) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static RECT PrimaryWork() {
+    var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
+    GetMonitorInfo(MonitorFromPoint(new POINT(0, 0), 1), ref info);
+    return info.Work;
+  }
+  public static void Shot(IntPtr h, string path) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      b.Save(path, ImageFormat.Png);
+    }
+  }
+}
+'@
+
+$failed = 0
+function Test-That($name, $passed) {
+    if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
+}
+function Read-Settings {
+    Get-Content -Raw $file | ConvertFrom-Json
+}
+# The element of the app's windows with this name and control type: the settings window's, or a
+# list's open popup, which is a window of its own.
+function Find-Element($name, $type) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $mine = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+        foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)))) {
+            if ($element.Current.Name -eq $name) { return $element }
+        }
+    }
+    $null
+}
+function Get-Switch($name) {
+    $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
+}
+function Switch-Over($name) {
+    $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Milliseconds 600
+}
+function Press($name) {
+    $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 800
+}
+function Get-Choice($list) {
+    $element = Find-Element $list ([System.Windows.Automation.ControlType]::ComboBox)
+    $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+}
+function Get-Text($start) {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($settings)
+    foreach ($element in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Text)))) {
+        if ($element.Current.Name.StartsWith($start)) { return $element.Current.Name }
+    }
+    $null
+}
+# A real click: Slint 1.19.1's lists take no choice from UI Automation, neither Select on an
+# entry nor SetValue on the list.
+function Send-Click($x, $y) {
+    [SettingsCheck]::SetCursorPos($x, $y) | Out-Null
+    Start-Sleep -Milliseconds 300
+    [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 800
+}
+function Choose($list, $item) {
+    $element = Find-Element $list ([System.Windows.Automation.ControlType]::ComboBox)
+    $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 600
+    $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
+    if ($null -eq $entry) { return }
+    $box = $entry.Current.BoundingRectangle
+    Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+}
+function Send-Hook($event, $json) {
+    $hook = Join-Path $support 'hook.json'
+    [IO.File]::WriteAllText($hook, $json, (New-Object System.Text.UTF8Encoding $false))
+    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& set CODEX_HOME=$support\.codex&& `"$Sender`" --source claude --event $event < `"$hook`""
+    Remove-Item $hook
+}
+function Get-Widget { [SettingsCheck]::Titled($process.Id, 'Agent Watch widget') }
+
+# A file a person left: the widget 400 by 200 on the main screen, its height no longer following
+# the sessions.
+$work = [SettingsCheck]::PrimaryWork()
+$startX = $work.R - 700; $startY = $work.T + 60
+[IO.File]::WriteAllText($file, "{`"widgetOriginX`": $startX, `"widgetOriginY`": $startY, `"widgetWidth`": 400, `"widgetHeight`": 200, `"widgetSizeFollowsSessions`": false}", (New-Object System.Text.UTF8Encoding $false))
+
+$start = New-Object System.Diagnostics.ProcessStartInfo $App
+$start.UseShellExecute = $false
+$start.Arguments = '--settings'
+$start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+$start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+$process = [System.Diagnostics.Process]::Start($start)
+try {
+    Start-Sleep -Milliseconds 2500
+    $settings = [SettingsCheck]::Titled($process.Id, 'Agent Watch Settings')
+    Test-That 'a debug copy started with --settings opens the settings window' ($settings -ne [IntPtr]::Zero)
+    if ($settings -eq [IntPtr]::Zero) { exit 1 }
+    $style = [SettingsCheck]::GetWindowLong($settings, -20)
+    Test-That 'the window is an ordinary one, on the taskbar: WS_EX_APPWINDOW and not WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE' (
+        ($style -band 0x40000) -and -not ($style -band 0x80) -and -not ($style -band 0x08000000))
+
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($settings)
+    $entries = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::ListItem))))
+    $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
+    $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "the sidebar lists the core's pages in order, only General open: $titles; open: $enabled" (
+        $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Menu Bar,Waiting Beacon,Widget,Resources,Diagnostics' -and
+        $enabled -eq 'General')
+    $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
+    $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
+    Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
+
+    Test-That "the controls stand as a fresh file says: widget on, no locks, no headless runs, $(Get-Choice 'Closed sessions'), $(Get-Choice 'Read transcripts')" (
+        (Get-Switch 'Show widget') -and -not (Get-Switch 'Lock position') -and -not (Get-Switch 'Lock size') -and
+        -not (Get-Switch 'Show headless runs') -and (Get-Choice 'Closed sessions') -eq 'Remove after 2 minutes' -and
+        (Get-Choice 'Read transcripts') -eq 'At most every 5 seconds')
+    [SettingsCheck]::Shot($settings, $Picture)
+    "picture of the settings window: $Picture"
+
+    # A session, so the widget has a row to show.
+    $id = '44444444-4444-4444-8444-444444444444'
+    Send-Hook 'Stop' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"Stop`"}"
+    Start-Sleep -Milliseconds 1500
+    $widget = Get-Widget
+    Test-That 'the widget shows the session' ($widget -ne [IntPtr]::Zero)
+    $r = New-Object SettingsCheck+RECT
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $scale = [SettingsCheck]::GetDpiForWindow($widget) / 96
+    Test-That "the widget opens at the width the file names: $($r.R - $r.L) pixels at scale $scale" ([math]::Abs(($r.R - $r.L) - 400 * $scale) -le 2)
+
+    # The widget's own switch: off hides it and writes `showsWidget`, on brings it back.
+    Switch-Over 'Show widget'
+    Test-That "Show widget off hides the widget and writes it: showsWidget $((Read-Settings).showsWidget)" (
+        (Get-Widget) -eq [IntPtr]::Zero -and (Read-Settings).showsWidget -eq $false)
+    Switch-Over 'Show widget'
+    Test-That "Show widget on brings it back: showsWidget $((Read-Settings).showsWidget)" (
+        (Get-Widget) -ne [IntPtr]::Zero -and (Read-Settings).showsWidget -eq $true)
+
+    # Lock size: written, and the widget's left edge no longer offers to resize.
+    $widget = Get-Widget
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    # Off the widget, into its middle, then onto the left edge beside the row: the first move
+    # into a window just shown is not always told, and the edge's cursor comes a pixel after the
+    # pointer reaches it.
+    function Test-Edge {
+        [SettingsCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [SettingsCheck]::SetCursorPos([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [SettingsCheck]::SetCursorPos($r.L + 2, $r.T + [int](23 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 200
+        [SettingsCheck]::SetCursorPos($r.L + 3, $r.T + [int](23 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 400
+        [SettingsCheck]::CursorIs(32644)
+    }
+    Test-That 'unlocked, the widget''s left edge shows the cursor that resizes sideways' (Test-Edge)
+    Switch-Over 'Lock size'
+    Test-That "Lock size writes lockWidgetSize: $((Read-Settings).lockWidgetSize)" ((Read-Settings).lockWidgetSize -eq $true -and (Get-Switch 'Lock size'))
+    Test-That 'locked, the same edge no longer offers to resize' (-not (Test-Edge))
+    Switch-Over 'Lock size'
+    Switch-Over 'Lock position'
+    Test-That "Lock position writes lockWidgetPosition: $((Read-Settings).lockWidgetPosition)" ((Read-Settings).lockWidgetPosition -eq $true)
+    Switch-Over 'Show headless runs'
+    Test-That "Show headless runs writes showsHeadlessRuns: $((Read-Settings).showsHeadlessRuns)" ((Read-Settings).showsHeadlessRuns -eq $true)
+
+    # The lists, with a real click on the open list's entry.
+    Choose 'Closed sessions' 'Keep until dismissed'
+    Test-That "Closed sessions writes the retention: $((Read-Settings).closedSessionRetentionSeconds), shown $(Get-Choice 'Closed sessions')" (
+        (Read-Settings).closedSessionRetentionSeconds -eq 0 -and (Get-Choice 'Closed sessions') -eq 'Keep until dismissed')
+    $before = Get-Text 'Nothing to read'
+    Choose 'Read transcripts' 'Off'
+    $after = Get-Text 'Not reading'
+    Test-That "Read transcripts off writes 0 and the app stops reading: $before -> $after" (
+        (Read-Settings).transcriptPollIntervalSeconds -eq 0 -and $before -and $after)
+
+    # The resets.
+    Press 'Reset Size'
+    Start-Sleep -Milliseconds 500
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $values = Read-Settings
+    Test-That "Reset Size returns the standard width and the height following the rows: $($r.R - $r.L) pixels, follows $($values.widgetSizeFollowsSessions)" (
+        [math]::Abs(($r.R - $r.L) - 380 * $scale) -le 2 -and $values.widgetSizeFollowsSessions -eq $true)
+    Press 'Reset Position'
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $values = Read-Settings
+    $middle = [int](($work.L + $work.R) / 2)
+    Test-That "Reset Position centres the widget on the main screen and writes the place: at $($r.L),$($r.T), written $($values.widgetOriginX),$($values.widgetOriginY)" (
+        [math]::Abs(($r.L + $r.R) / 2 - $middle) -le 2 -and $values.widgetOriginX -eq $r.L -and $values.widgetOriginY -eq $r.T)
+
+    # A file somebody else's: nothing is written over it, and the switch goes back.
+    [IO.File]::WriteAllText($file, 'not a settings file', (New-Object System.Text.UTF8Encoding $false))
+    $wasLocked = Get-Switch 'Lock position'
+    Switch-Over 'Lock position'
+    Test-That "an unreadable file is left as it is and the switch shows what was read: $((Get-Content -Raw $file).Trim())" (
+        (Get-Content -Raw $file).Trim() -eq 'not a settings file' -and (Get-Switch 'Lock position') -eq $false -and $wasLocked)
+
+    # Closing the window leaves the app and its widget.
+    $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    Start-Sleep -Milliseconds 800
+    Test-That 'closing the settings window leaves the app running and its widget shown' (
+        -not $process.HasExited -and (Get-Widget) -ne [IntPtr]::Zero -and
+        [SettingsCheck]::Titled($process.Id, 'Agent Watch Settings') -eq [IntPtr]::Zero)
+}
+finally {
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    Start-Sleep -Milliseconds 300
+    Remove-Item -Recurse -Force $support
+}
+exit $failed

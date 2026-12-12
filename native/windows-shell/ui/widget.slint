@@ -1,6 +1,8 @@
 // The widget and the notification-area icon. They only draw: what each row says, and in what
 // order, comes from the core through `src/rows.rs`.
 
+export { SettingsWindow, SidebarEntry } from "settings.slint";
+
 // One part of a row, as `src/rows.rs` says it is drawn. `kind`: 0 words, 1 the timer, 2 the lamp,
 // 3 the agent's mark, 4 a symbol with or without a number, 5 the gap.
 export struct Cell {
@@ -772,6 +774,7 @@ export component Tray inherits SystemTrayIcon {
     in-out property <bool> starts-at-login;
     callback quit();
     callback toggle-widget();
+    callback open-settings();
     callback toggle-login();
     callback session-clicked(int);
 
@@ -792,6 +795,10 @@ export component Tray inherits SystemTrayIcon {
         MenuItem {
             title: widget-line;
             activated => { toggle-widget(); }
+        }
+        MenuItem {
+            title: "Settings…";
+            activated => { open-settings(); }
         }
         MenuItem {
             title: "Start at Login";

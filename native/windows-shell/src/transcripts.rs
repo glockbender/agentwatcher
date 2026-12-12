@@ -27,6 +27,8 @@ pub struct Transcripts {
     watcher: TranscriptWatcher<PathBuf>,
     /// `None` when there is no home to find the agents' folders in: nothing is read then.
     roots: Option<TranscriptRoots>,
+    /// The interval the settings file names, `None` for off.
+    poll: Option<Duration>,
     timer: Timer,
     /// Set to stop the read under way between two of its jobs.
     cancel: Option<Arc<AtomicBool>>,
@@ -40,6 +42,7 @@ impl Transcripts {
         Self {
             watcher: TranscriptWatcher::new(poll.filter(|_| roots.is_some())),
             roots,
+            poll,
             timer: Timer::default(),
             cancel: None,
             told: Vec::new(),
@@ -53,6 +56,21 @@ impl Transcripts {
         }
         self.told.clone_from(&sessions);
         self.watcher.update(sessions, now)
+    }
+
+    /// The settings window changed the interval, or turned reading off.
+    pub fn set_poll(&mut self, poll: Option<Duration>, now: Moment) -> Steps {
+        self.poll = poll;
+        self.watcher
+            .set_poll_interval(poll.filter(|_| self.roots.is_some()), now)
+    }
+
+    /// Whether a transcript is being read now, as Swift's `isPolling` says it: reading is on and
+    /// a read is due or under way.
+    pub fn is_polling(&self) -> bool {
+        self.poll.is_some()
+            && self.roots.is_some()
+            && (self.timer.running() || self.cancel.is_some())
     }
 
     /// A hook arrived at `at`: its record is probably in the file already.

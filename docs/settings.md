@@ -1,7 +1,8 @@
 # Окно настроек
 
 Здесь — окно настроек и файл, в котором настройки лежат. Чего здесь нет: что показывает страница
-`Tooling` — [agent-install.md](agent-install.md#страница-tooling).
+`Tooling` — [agent-install.md](agent-install.md#страница-tooling); окно на Windows —
+[окно настроек на Windows](settings-windows.md).
 
 Всё настраивается в одном окне: `Settings…` в меню открывает его или выводит вперёд
 ([ADR-0016](adr/0016-every-setting-lives-in-one-window.md)). Окно — SwiftUI
