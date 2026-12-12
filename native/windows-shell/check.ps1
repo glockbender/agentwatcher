@@ -129,6 +129,22 @@ public static class WidgetCheck {
       return (c.R << 16) | (c.G << 8) | c.B;
     }
   }
+  // How many pixels of row `row`'s lamp box, 12 logical pixels square, lean to red: a ring has
+  // no colour of its own at its centre, where `Lamp` looks.
+  public static int RedInLamp(IntPtr h, int row) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0;
+      int red = 0;
+      for (int i = 0; i < (int)Math.Round(12 * s); i++) for (int j = 0; j < (int)Math.Round(12 * s); j++) {
+        var c = b.GetPixel((int)Math.Round(52 * s) + i, (int)Math.Round((10 + 26 * row + 7) * s) + j);
+        if (c.R > c.G + 16 && c.R > c.B + 16) red++;
+      }
+      return red;
+    }
+  }
   // How many colours row `row`'s agent logo shows on a grid of its box: the box is 15 logical
   // pixels at x 72, after the lamp and a gap of 8. A square of one colour shows a few, at its
   // edges; a drawn logo shows many.
@@ -685,6 +701,60 @@ try {
             Test-That "Codex's app is installed, and the light row draws its logo" ($logo -gt 12)
         }
     }
+
+    # "No signal" after a long silence, for a working session whose process nobody watches. A copy
+    # of its own, for a debug build takes the silence from AGENT_WATCH_DISCONNECT_AFTER: eight
+    # seconds here, not the core's half hour, which would demote the rows above mid-run. Beside
+    # it an agent lives through the silence, its process watched, and keeps working.
+    $process.Kill(); $process.WaitForExit()
+    Remove-Item (Join-Path $appFolder 'settings.json')
+    $quietStart = New-Object System.Diagnostics.ProcessStartInfo $App
+    $quietStart.UseShellExecute = $false
+    $quietStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $quietStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $quietStart.EnvironmentVariables['AGENT_WATCH_DISCONNECT_AFTER'] = '8'
+    $process = [System.Diagnostics.Process]::Start($quietStart)
+    Start-Sleep -Milliseconds 1500
+    $f = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$f`",`"cwd`":`"C:\\work\\quiet`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Long build`"}"
+    $heard = [Diagnostics.Stopwatch]::StartNew()
+    $livingHook = Join-Path $support 'living-hook.json'
+    [IO.File]::WriteAllText($livingHook, "{`"session_id`":`"cccccccc-cccc-4ccc-8ccc-cccccccccccc`",`"cwd`":`"C:\\work\\living`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Live`"}", (New-Object System.Text.UTF8Encoding $false))
+    $livingStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
+    $livingStart.Arguments = "/d /c `"`"$Sender`" --source claude --event UserPromptSubmit < `"$livingHook`" & ping -n 30 127.0.0.1 >nul`""
+    $livingStart.UseShellExecute = $false
+    $livingStart.CreateNoWindow = $true
+    $livingStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $livingStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $living = [System.Diagnostics.Process]::Start($livingStart)
+    Start-Sleep -Milliseconds 2500
+    $widget = [WidgetCheck]::Widest($process.Id, 300)
+    Test-That 'two working rows, one of them its agent''s, before the silence' (
+        $widget -ne [IntPtr]::Zero -and (Get-RowNames $process.Id).Count -eq 2)
+    $quiet = Get-DismissButtons $process.Id
+    Test-That 'before the silence no working row offers its ×' ($quiet.Count -eq 0)
+    $wait = 10000 - $heard.ElapsedMilliseconds
+    if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+    if ($widget -ne [IntPtr]::Zero) {
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        $quiet = Get-DismissButtons $process.Id
+        "× after the silence: $(($quiet | ForEach-Object { "$($_.Y - $r.T) px down, enabled $($_.Enabled)" }) -join '; ')"
+        Test-That 'after the silence the unwatched row says no signal and offers a working ×, the watched one does not' (
+            $quiet.Count -eq 1 -and $quiet[0].Enabled -and $quiet[0].Y -lt $r.T + [int](36 * $scale))
+        # The lamp of "no signal" is a ring of the built-in theme's #BB7F7C, dimming and
+        # brightening; a working one is a green disc.
+        $silent = [WidgetCheck]::RedInLamp($widget, 0); $working = [WidgetCheck]::RedInLamp($widget, 1)
+        $centre = [WidgetCheck]::Lamp($widget, 1)
+        "reddish pixels in the lamps after the silence: $silent and $working; the watched lamp's centre {0:X6}" -f $centre
+        Test-That 'the silent row''s lamp is the no-signal ring, the watched one''s still a working disc' (
+            $silent -gt 3 -and $working -eq 0 -and ((($centre -shr 8) -band 0xFF) -gt (($centre -shr 16) -band 0xFF)))
+        Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$f`",`"cwd`":`"C:\\work\\quiet`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Back`"}"
+        Start-Sleep -Milliseconds 1500
+        $quiet = Get-DismissButtons $process.Id
+        Test-That 'one hook brings the silent session back to work, its × gone' ($quiet.Count -eq 0)
+    }
+    if (-not $living.HasExited) { $living.Kill() }
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

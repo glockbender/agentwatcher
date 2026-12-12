@@ -5,7 +5,8 @@
 //! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
 //! many sessions are in which state and quits. The widget never takes focus. An agent's process
 //! is watched, and its end closes the session; a working session's transcript is read on the
-//! core's schedule, so a turn the hooks never end — an interruption — ends all the same.
+//! core's schedule, so a turn the hooks never end — an interruption — ends all the same; one
+//! whose process nobody watches says "no signal" after half an hour of silence.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -19,6 +20,7 @@ mod login;
 mod place;
 mod rows;
 mod settings;
+mod silence;
 mod sphere;
 mod system;
 mod transcripts;
@@ -83,6 +85,8 @@ struct App {
     revealed: bool,
     /// The agents' processes, watched for their end by session.
     exits: ExitWatcher,
+    /// The silence after which a session nobody watches says "no signal" (`silence`).
+    disconnect_after: Duration,
     /// The sessions of the rows on the screen, in their order: what a click's index names.
     ids: Vec<String>,
     /// The sessions of the menu's lines, in their order; a closed session has none.
@@ -316,6 +320,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let session_id = session_id.to_owned();
                 let _ = slint::invoke_from_event_loop(move || agent_exited(&session_id));
             }),
+            disconnect_after: silence::threshold(DEBUG),
             ids: Vec::new(),
             menu_ids: Vec::new(),
             painted: None,
@@ -464,6 +469,9 @@ fn refresh() {
                 app.exits.unwatch(&gone);
             }
         }
+        // A working session silent for half an hour whose process nobody watches says "no
+        // signal", as on macOS; the clock below ticks while it has a row, so nothing else waits.
+        silence::mark_silent(&mut app.engine, &app.exits, now, app.disconnect_after);
         // The transcript watcher hears of every change of the rows, as Swift's does on publish.
         let steps = app
             .transcripts
