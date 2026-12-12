@@ -58,6 +58,9 @@ final class SessionSupervisor {
     /// running it may well be in a Ghostty tab, and the registry would ask that Ghostty.
     private let focusHost: ((SessionSnapshot, [String]) -> SessionHostRegistry.FocusOutcome)?
     private let tabIsGoneWithTerminalKept: ((SessionSnapshot, [String]) -> Bool)?
+    /// Told of every attempt to mark a row as having lost its terminal, with the marked row or
+    /// `nil` when the engine changed nothing; for the click fixture, which records each step.
+    var observeMark: ((SessionSnapshot?) -> Void)?
     /// Which session each live agent process is, by process number.
     ///
     /// Written down the moment a hook tells the app both halves, kept across restarts, and
@@ -423,7 +426,14 @@ final class SessionSupervisor {
             case .needs?, nil:
                 break
             }
-            guard !steps.isEmpty else { return nil }
+            guard !steps.isEmpty else {
+                // Said, so that a release build answering with its own rules does not hide that
+                // the two sides disagree.
+                onNotableEvent(
+                    "\(SupervisorLogRules.label(sessionID: id)) · the core refused the click; the app's own rules answered"
+                )
+                return nil
+            }
             onNotableEvent(
                 "\(SupervisorLogRules.label(sessionID: id)) · the core stopped answering the click; nothing more was done"
             )
@@ -446,7 +456,7 @@ final class SessionSupervisor {
         case .terminalProcessChain(let processID):
             return .terminalProcessChain(processID: processID, chain: terminalProcessChain(processID))
         case .markTerminalClosed:
-            let marked = engine.markTerminalClosed(forSessionWithID: snapshot.id)
+            let marked = markRow(snapshot.id)
             if marked != nil { publish() }
             return .markTerminalClosed(session: marked)
         case .focusHost:
@@ -491,7 +501,7 @@ final class SessionSupervisor {
             ?? hostRegistry.focus(snapshot, otherSessionNames: otherNames, requireDesktopLink: requireDesktopLink)
         // The other way a terminal is closed with its agent left behind.
         if case let .gone(evidence) = outcome.tab {
-            guard let marked = engine.markTerminalClosed(forSessionWithID: snapshot.id) else {
+            guard let marked = markRow(snapshot.id) else {
                 onNotableEvent("\(SupervisorLogRules.label(snapshot)) · \(evidence); nothing to bring forward")
                 return .nothingRaised
             }
@@ -710,7 +720,13 @@ final class SessionSupervisor {
         else {
             return nil
         }
-        return engine.markTerminalClosed(forSessionWithID: snapshot.id)
+        return markRow(snapshot.id)
+    }
+
+    private func markRow(_ id: String) -> SessionSnapshot? {
+        let marked = engine.markTerminalClosed(forSessionWithID: id)
+        observeMark?(marked)
+        return marked
     }
 
     /// Ends the agent a closed terminal left behind, in the way that fits how the terminal

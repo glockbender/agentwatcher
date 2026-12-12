@@ -1841,13 +1841,27 @@ mod tests {
         }
         // A step that answers another question, and a step never asked for, refuse.
         let session = &recording[0]["session"];
+        let process_id = &recording[0]["steps"][0]["processID"];
         let refused = [
             json!({ "op": "click", "session": session,
                 "steps": [{ "kind": "focusHost", "raised": true, "tab": { "kind": "asked" } }] }),
             json!({ "op": "click", "session": session, "steps": [
-                { "kind": "terminalState", "processID": recording[0]["steps"][0]["processID"], "state": "attached" },
+                { "kind": "terminalState", "processID": process_id, "state": "attached" },
                 { "kind": "focusHost", "raised": true, "tab": { "kind": "asked" } },
                 { "kind": "tabIsGoneWithTerminalKept", "gone": true }] }),
+            // Another process's answer.
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": 1, "state": "attached" }] }),
+            // A state this version does not know, and missing words with no words.
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": process_id, "state": "borrowed" }] }),
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": process_id, "state": "attached" },
+                { "kind": "focusHost", "raised": false, "tab": { "kind": "missing" } }] }),
+            // A marked row it cannot read.
+            json!({ "op": "click", "session": session, "steps": [
+                { "kind": "terminalState", "processID": process_id, "state": "lost" },
+                { "kind": "markTerminalClosed", "session": { "id": 1 } }] }),
         ];
         for question in refused {
             assert!(

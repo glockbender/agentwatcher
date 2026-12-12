@@ -601,6 +601,46 @@
   },
   {
     "click" : {
+      "kind" : "nothingRaised"
+    },
+    "name" : "a desktop chat said to have lost its tab is not marked",
+    "notes" : [
+      "Claude · claude:id_9b6d51f3f9a6ff3c · Ghostty holds 5 terminals and shows 4; nothing to bring forward"
+    ],
+    "place" : "row",
+    "session" : {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 52484,
+      "arrivalIndex" : 0,
+      "awaitedDialogs" : [
+
+      ],
+      "clientKind" : "desktop",
+      "id" : "claude:id_9b6d51f3f9a6ff3c",
+      "lastObservedAt" : 721692800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    "steps" : [
+      {
+        "kind" : "focusHost",
+        "raised" : false,
+        "tab" : {
+          "kind" : "gone",
+          "words" : "Ghostty holds 5 terminals and shows 4"
+        }
+      },
+      {
+        "kind" : "markTerminalClosed",
+        "session" : null
+      }
+    ]
+  },
+  {
+    "click" : {
       "ending" : {
         "devicePath" : "/dev/ttys012",
         "kind" : "discardOutput"

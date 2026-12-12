@@ -23,8 +23,8 @@ final class ClickFixtureTests: XCTestCase {
         .appendingPathComponent("Fixtures/Click/clicks.json")
 
     nonisolated private static let now = Date(timeIntervalSince1970: 1_700_000_000)
-    /// Invented, and the same on every run, so the fixture is too. The supervisor is never
-    /// started, so no exit watch looks for it.
+    /// Invented, and the same on every run, so the fixture is too. The exit watch on it reports
+    /// on the main queue, after the click it could change is recorded.
     nonisolated private static let agent: Int32 = 52484
     nonisolated private static let shell: Int32 = 52482
     nonisolated private static let login: Int32 = 52480
@@ -74,6 +74,9 @@ final class ClickFixtureTests: XCTestCase {
         Scenario(
             name: "a tab gone whose chain starts elsewhere asks nothing", chain: [shell, login],
             focus: .init(raised: false, tab: .gone("Ghostty holds 5 terminals and shows 4"))),
+        Scenario(
+            name: "a desktop chat said to have lost its tab is not marked", clientKind: .desktop,
+            focus: .init(raised: false, tab: .gone("Ghostty holds 5 terminals and shows 4"))),
         Scenario(name: "a marked row asks to discard the output", phase: .terminalClosed, states: [.lost]),
         Scenario(
             name: "a marked row whose terminal never was asks nothing", phase: .terminalClosed, states: [.neverHad]),
@@ -95,7 +98,6 @@ final class ClickFixtureTests: XCTestCase {
 
     private final class Trace {
         var recording = false
-        var clicked: String?
         var steps: [ClickCore.Step] = []
         var notes: [String] = []
     }
@@ -206,14 +208,14 @@ final class ClickFixtureTests: XCTestCase {
                 XCTFail("a click never asks this")
                 return false
             },
-            onChange: { sessions, _ in
-                guard trace.recording, let clicked = trace.clicked else { return }
-                trace.steps.append(.markTerminalClosed(session: sessions.first { $0.id == clicked }))
-            },
+            onChange: { _, _ in },
             onNotableEvent: { line in
                 if trace.recording { trace.notes.append(line) }
             }
         )
+        supervisor.observeMark = { marked in
+            if trace.recording { trace.steps.append(.markTerminalClosed(session: marked)) }
+        }
         supervisor.ingest(
             testRequest(
                 event: "SessionStart", sessionID: "click", agentProcessID: scenario.processID,
@@ -223,7 +225,6 @@ final class ClickFixtureTests: XCTestCase {
         }
         var session = supervisor.sessions.first
         if let phase = scenario.phase { session?.phase = phase }
-        trace.clicked = session?.id
         trace.recording = true
         let click: SessionClick =
             switch scenario.place {
