@@ -28,8 +28,9 @@ const KNOWN: &[(&str, &str, &str, Option<&str>, &str)] = &[
         "*",
         "*.ownAccents.closed",
         Some(GREY),
-        "Swift's look has no colour for a closed session and answers grey; the core answers quiet's, \
-         which is what Swift draws for it (SessionAttention.accent)",
+        "Swift's look has no colour for a closed session and answers grey; the core answers the \
+         built-in quiet colour. Both draw a closed state in the theme's quiet colour \
+         (SessionAttention.accent, attention_accent)",
     ),
     (
         "files",

@@ -159,6 +159,7 @@ mod spelling;
 pub mod supervisor_log;
 pub mod text;
 pub mod theme;
+mod theme_bridge;
 pub mod theme_editor;
 pub mod theme_look;
 pub mod theme_store;

@@ -42,6 +42,7 @@ use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
 use crate::row_bridge;
 use crate::session::{ActivityKind, SessionSnapshot};
+use crate::theme_bridge;
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_reader::{self, TranscriptReadError};
@@ -448,6 +449,9 @@ enum Query {
         #[serde(rename = "compactAt", default)]
         compact_at: Option<f64>,
     },
+    /// Everything a theme's look decides for one count of sessions by phase.
+    #[serde(rename = "lookDecisions")]
+    LookDecisions(Box<theme_bridge::LookQuestion>),
     /// The status menu's summary line for counts of needs you, working, done and idle.
     #[serde(rename = "menuSummary")]
     MenuSummary { counts: [usize; 4] },
@@ -549,6 +553,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::RowListUpdate { old, new } => row_bridge::list_update(&old, &new),
         Query::Dismissals { sessions, now } => row_bridge::dismissals(sessions, moment(now)?),
         Query::HoverCard(question) => card_bridge::hover_card(*question)?,
+        Query::LookDecisions(question) => theme_bridge::look_decisions(&question)?,
         Query::MenuSummary { counts } => menu_bridge::summary(counts),
         Query::AttentionNames => menu_bridge::attention_names(),
         Query::WidgetLineTitle { is_widget_visible } => {
