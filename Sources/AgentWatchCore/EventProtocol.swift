@@ -250,7 +250,8 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
             let raw,
             raw.count == 19,
             raw.hasPrefix("id_"),
-            raw.dropFirst(3).allSatisfy({ $0.isHexDigit && !$0.isUppercase })
+            // ASCII only: `isHexDigit` also takes fullwidth digits, which no label is made of.
+            raw.dropFirst(3).allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })
         else {
             return nil
         }

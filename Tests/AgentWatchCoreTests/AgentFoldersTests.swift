@@ -112,6 +112,9 @@ final class AgentFoldersTests: XCTestCase {
         XCTAssertNil(HookIngressRequest.sanitizedFolderLabel(label + "0"))
         XCTAssertNil(HookIngressRequest.sanitizedFolderLabel("id_" + String(repeating: "g", count: 16)))
         XCTAssertNil(HookIngressRequest.sanitizedFolderLabel(nil))
+        XCTAssertNil(
+            HookIngressRequest.sanitizedFolderLabel("id_" + String(repeating: "\u{FF10}", count: 16)),
+            "fullwidth digits look like a label and are not one")
     }
 
     /// A sender that predates the field still delivers, and its events count for the

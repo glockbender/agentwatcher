@@ -45,6 +45,7 @@ use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
 use crate::row_bridge;
 use crate::session::{ActivityKind, SessionSnapshot};
+use crate::supervisor_bridge;
 use crate::supervisor_log_bridge;
 use crate::theme_bridge;
 use crate::time::Moment;
@@ -511,6 +512,9 @@ enum Query {
         session: Value,
         steps: Vec<click_bridge::Step>,
     },
+    /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
+    #[serde(rename = "supervisorRule")]
+    SupervisorRule { rule: supervisor_bridge::Rule },
     /// The name every line about the session `id` starts with (`supervisor_log::label_of_id`).
     #[serde(rename = "sessionLabel")]
     SessionLabel { id: String },
@@ -640,6 +644,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         } => catalog_bridge::visible(entries, scope, &filter, &search, moment(now)?)?,
         Query::Click { session, steps } => click_bridge::click(&session, steps)?,
         Query::MenuClick { session, steps } => click_bridge::menu_click(&session, steps)?,
+        Query::SupervisorRule { rule } => supervisor_bridge::answer(rule)?,
         Query::WatchDestination { link, development } => {
             catalog_bridge::destination(&link, development)
         }
@@ -1801,6 +1806,38 @@ mod tests {
         // A session the core cannot read refuses the whole list rather than leave a chat out.
         let unreadable = json!({ "op": "waitingRows", "sessions": [{ "id": 1 }] });
         assert!(super::query(unreadable.to_string().as_bytes()).is_none());
+    }
+
+    /// `Fixtures/SupervisorRules/rules.json`, recorded through the Swift rules: each question
+    /// as the app sends it, and the answer it got.
+    #[test]
+    fn every_supervisor_rule_answers_as_swift_did() {
+        let fixture = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../Fixtures/SupervisorRules/rules.json"
+        ))
+        .expect("the fixture");
+        let cases: Vec<Value> = serde_json::from_str(&fixture).expect("JSON");
+        assert!(!cases.is_empty());
+        for case in &cases {
+            let answer = ask(&json!({ "op": "supervisorRule", "rule": case["rule"] }));
+            assert_eq!(answer, case["answer"], "{}", case["name"]);
+        }
+        for refused in [
+            json!({ "op": "supervisorRule", "rule": { "rule": "hasMaintenanceWork",
+                "phases": ["napping"], "keepClosedFor": null } }),
+            json!({ "op": "supervisorRule", "rule": { "rule": "claudeIsWorking",
+                "sessions": [{ "id": 1 }] } }),
+            json!({ "op": "supervisorRule", "rule": { "rule": "isHostAlive",
+                "session": cases.iter().find(|c| c["rule"]["rule"] == "isHostAlive")
+                    .expect("a liveness case")["rule"]["session"],
+                "startedAt": "soon", "desktopAppRunning": null } }),
+        ] {
+            assert!(
+                super::query(refused.to_string().as_bytes()).is_none(),
+                "{refused}"
+            );
+        }
     }
 
     #[test]

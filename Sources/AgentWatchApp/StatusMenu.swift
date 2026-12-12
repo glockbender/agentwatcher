@@ -282,12 +282,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// The question, as tall as it needs to be at the menu's width, with the rest of the
     /// menu around it.
     private func questionItem(for session: SessionSnapshot) -> NSMenuItem {
-        let reason = EndAgentReason(for: session)
+        let (reason, name) = SupervisorRules.endAgentQuestion(for: session)
         let item = NSMenuItem(title: EndAgentDialog.heading(for: reason), action: nil, keyEquivalent: "")
         let id = session.id
         item.view = MenuEndAgentQuestionView(
             sessionID: id,
-            sessionName: EndAgentQuestion.name(of: session),
+            sessionName: name,
             reason: reason,
             onCancel: { [weak self] in
                 self?.askingAbout = nil

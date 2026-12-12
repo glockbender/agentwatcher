@@ -569,13 +569,8 @@ final class SessionSupervisor {
     /// that predates the field ran from there, since nothing else was supported then. A label
     /// nobody listed is kept as it is, so a folder added later already knows it was heard.
     private func reportingFolderKey(of request: HookIngressRequest) -> HeardFolder {
-        guard
-            let label = HookIngressRequest.sanitizedFolderLabel(request.agentFolderLabel),
-            label != AgentFolders.label(of: AgentFolders.defaultFolder(for: request.source, home: home))
-        else {
-            return .default
-        }
-        return .listed(label: label)
+        SupervisorRules.reportingFolder(
+            of: request, defaultFolder: AgentFolders.defaultFolder(for: request.source, home: home))
     }
 
     @discardableResult
@@ -1115,10 +1110,7 @@ final class SessionSupervisor {
     /// A person's Claude session is spending the plan right now. A headless run is left out:
     /// it is some program's, and the app's own usage run would otherwise justify itself.
     static func claudeIsWorking(_ sessions: some Collection<SessionSnapshot>) -> Bool {
-        sessions.contains { snapshot in
-            snapshot.source == .claude && snapshot.clientKind != .headless
-                && SessionFreshnessEvaluator.tracksFreshness(for: snapshot.phase)
-        }
+        SupervisorRules.claudeIsWorking(sessions)
     }
 
     /// Limits found outside an event — Claude Code's snapshot or the app's own run of it.
@@ -1137,10 +1129,7 @@ final class SessionSupervisor {
         sessions: some Collection<SessionSnapshot>,
         retention: ClosedSessionRetention
     ) -> Bool {
-        sessions.contains { snapshot in
-            SessionFreshnessEvaluator.tracksFreshness(for: snapshot.phase)
-                || (snapshot.phase == .sessionClosed && retention != .manual)
-        }
+        SupervisorRules.hasMaintenanceWork(sessions: sessions, retention: retention)
     }
 
     /// Sessions whose death some watcher will report on its own: a live process-exit watch,
