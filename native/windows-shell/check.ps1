@@ -1344,7 +1344,9 @@ $form.Add_Shown({
     Test-That "End terminates the run's process: ended $($run2.HasExited), exit code $(if ($run2.HasExited) { $run2.ExitCode })" (
         $run2.HasExited -and $run2.ExitCode -eq 1)
     $names = Get-RowNames $process.Id
-    Test-That "its row goes with its end, not after the retention: $($names.Count) rows" ($names.Count -eq 0)
+    $shown = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -ne [IntPtr]::Zero
+    Test-That "its row goes with its end, not after the retention, and the empty widget hides: $($names.Count) rows, widget shown $shown" (
+        $names.Count -eq 0 -and -not $shown)
     $orphan = if ($child) { Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue }
     Test-That "the run's own child is left running: $(if ($orphan) { 'running' } else { 'gone' })" ([bool]$orphan)
     if ($orphan) { $orphan.Kill() }

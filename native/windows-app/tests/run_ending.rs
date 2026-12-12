@@ -57,7 +57,9 @@ fn a_process_that_has_gone_is_not_found() {
     let id = pid(&run);
     run.kill().unwrap();
     run.wait().unwrap();
-    // The number may be handed on at once; only a number nobody holds says `Gone`.
+    // Dropped, so its handle no longer keeps the number. It may be handed on at once: only a
+    // number nobody holds says `Gone`.
+    drop(run);
     let answer = end_run(id, Moment::from_unix_nanoseconds(0));
     assert!(
         matches!(answer, RunEnding::Gone | RunEnding::Younger),

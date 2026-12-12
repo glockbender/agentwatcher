@@ -348,7 +348,7 @@ export component Widget inherits Window {
                     accessible-label: "Dismiss";
                     accessible-enabled: row.dismiss == 3;
                     accessible-action-default => {
-                        if (row.dismiss == 3) {
+                        if (!asking && row.dismiss == 3) {
                             root.row-dismissed(i);
                         }
                     }

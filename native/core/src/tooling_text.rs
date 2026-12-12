@@ -87,9 +87,11 @@ pub fn folder_hooks_title(folder: &str, home: Option<&str>) -> String {
 
 /// `folder` with the home folder written as `~`, when it is the home folder or inside it.
 ///
-/// What Foundation does with a folder whose name only starts like the home folder's —
-/// `/Users/someone-else` beside `/Users/someone` — is a question for a Mac; this keeps it
-/// whole.
+/// A folder whose name only starts like the home folder's — `/Users/someone-else` beside
+/// `/Users/someone` — is kept whole, as Foundation keeps it (`testFoldersInsideTheHomeAreTitledAlike`
+/// of `ToolingRulesFixtureTests`). Foundation also folds a doubled slash, which this keeps: a folder
+/// typed into the settings by hand as `~//work` is titled so here, as
+/// `testAListedFolderReachesTheRuleAsURLPathGivesIt` pins.
 fn abbreviating_with_tilde(folder: &str, home: Option<&str>) -> String {
     let Some(home) = home.filter(|home| !home.is_empty()) else {
         return folder.to_owned();
