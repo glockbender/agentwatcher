@@ -126,8 +126,9 @@ final class SupervisorRulesFixtureTests: XCTestCase {
             ("a session of unknown kind", Self.session(0, clientKind: nil)),
         ]
         for (said, session) in questions {
+            let question = SupervisorRules.endAgentQuestion(for: session)
             let reason =
-                switch SupervisorRules.endAgentReason(for: session) {
+                switch question.reason {
                 case .closedTerminal: "closedTerminal"
                 case .headlessRun: "headlessRun"
                 }
@@ -136,7 +137,7 @@ final class SupervisorRulesFixtureTests: XCTestCase {
                     name: "end agent: \(said)",
                     rule: ["rule": .string("endAgentQuestion"), "session": .session(session)],
                     answer: .object([
-                        "reason": .string(reason), "name": .string(SupervisorRules.endAgentName(of: session)),
+                        "reason": .string(reason), "name": .string(question.name),
                     ])))
         }
 
@@ -148,6 +149,10 @@ final class SupervisorRulesFixtureTests: XCTestCase {
             ("a label with capitals", "id_0123456789ABCDEF"),
             ("a label too short", "id_0123"),
             ("a label of another shape", "folder"),
+            (
+                "a label in fullwidth digits",
+                "id_\u{FF10}\u{FF11}\u{FF12}\u{FF13}\u{FF14}\u{FF15}\u{FF16}\u{FF17}\u{FF18}\u{FF19}\u{FF41}\u{FF42}\u{FF43}\u{FF44}\u{FF45}\u{FF46}"
+            ),
         ]
         for (said, label) in labels {
             let request = HookIngressRequest(
@@ -176,7 +181,7 @@ final class SupervisorRulesFixtureTests: XCTestCase {
             ("a terminal session whose process started as it was heard", Self.session(0), Self.heard, false),
             ("a terminal session whose process started after", Self.session(0), Self.heard + 0.5, false),
             ("a terminal session whose process is gone", Self.session(0), nil, true),
-            ("a terminal session with no process", Self.session(0, agent: nil), Self.heard - 60, true),
+            ("a terminal session with no process", Self.session(0, agent: nil), nil, true),
             ("a Codex thread in a terminal", Self.session(0, source: .codex), Self.heard - 60, false),
             (
                 "a Codex desktop thread whose app quit while a helper runs",

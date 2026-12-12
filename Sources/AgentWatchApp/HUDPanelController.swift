@@ -421,11 +421,12 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             return
         }
         endHover()
+        let question = SupervisorRules.endAgentQuestion(for: session)
         container.showDialog(
             EndAgentDialog(
                 sessionID: id,
-                sessionName: EndAgentQuestion.name(of: session),
-                reason: EndAgentReason(for: session),
+                sessionName: question.name,
+                reason: question.reason,
                 style: style,
                 onCancel: { [weak self] in
                     self?.container.hideDialog()

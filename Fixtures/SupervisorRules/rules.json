@@ -748,6 +748,17 @@
     }
   },
   {
+    "answer" : {
+      "kind" : "default"
+    },
+    "name" : "reporting folder: a label in fullwidth digits",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : "id_０１２３４５６７８９ａｂｃｄｅｆ",
+      "rule" : "reportingFolder"
+    }
+  },
+  {
     "answer" : true,
     "name" : "host alive: a terminal session whose process started before it was heard",
     "rule" : {
@@ -858,7 +869,7 @@
         "source" : "claude",
         "title" : "Session"
       },
-      "startedAt" : 799999940
+      "startedAt" : null
     }
   },
   {

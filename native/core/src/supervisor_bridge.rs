@@ -3,9 +3,10 @@
 //! agent says, which folder an event came from, and whether a remembered session still has its
 //! agent.
 //!
-//! Each question carries only what its rule reads, and the facts about processes are sent with
-//! it: none of these rules asks twice or in an order, so nothing here replays (ADR-0050 is for
-//! the rules that do).
+//! The two asked often carry only what their rule reads — the rows' phases, a folder label — and
+//! the three asked rarely carry whole sessions. The facts about processes are sent with the
+//! question: none of these rules asks twice or in an order, so nothing here replays (ADR-0050 is
+//! for the rules that do).
 
 use serde::Deserialize;
 use serde_json::{Value, json};

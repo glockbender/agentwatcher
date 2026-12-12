@@ -28,18 +28,13 @@ enum SupervisorRules {
         return Swift.claudeIsWorking(sessions)
     }
 
-    static func endAgentReason(for session: SessionSnapshot) -> EndAgentReason {
+    /// Why the question to end an agent is put and what it calls the session, in one answer, so
+    /// that the two halves of one question never come from different rules.
+    static func endAgentQuestion(for session: SessionSnapshot) -> (reason: EndAgentReason, name: String?) {
         if !usesSwiftRules, let answer = SupervisorCore.endAgentQuestion(session) {
-            return EndAgentReason(answer.reason)
+            return (EndAgentReason(answer.reason), answer.name)
         }
-        return Swift.endAgentReason(for: session)
-    }
-
-    static func endAgentName(of session: SessionSnapshot) -> String? {
-        if !usesSwiftRules, let answer = SupervisorCore.endAgentQuestion(session) {
-            return answer.name
-        }
-        return Swift.endAgentName(of: session)
+        return (Swift.endAgentReason(for: session), Swift.endAgentName(of: session))
     }
 
     /// `defaultFolder` is the request's agent's default folder.

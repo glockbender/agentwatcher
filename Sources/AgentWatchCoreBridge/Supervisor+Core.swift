@@ -1,8 +1,8 @@
 import AgentWatchCore
 import Foundation
 
-/// The supervisor's small rules, asked of the core (`supervisor_bridge`, `session_reach`). Each
-/// question carries only what its rule reads, with the facts about processes already found.
+/// The supervisor's small rules, asked of the core (`supervisor_bridge`, `session_reach`), with
+/// the facts about processes already found. The two asked often send only what their rule reads.
 /// Every answer is `nil` when the core refused.
 public enum SupervisorCore {
     /// Why the question to end an agent is put, and what it calls the session.
