@@ -114,11 +114,11 @@
 | Случай Swift | Где |
 |---|---|
 | `WidgetEdgeHighlightTests`: `testEveryBorderStripHasAZoneAndTheMiddleHasNone`, `testACornerWinsOverTheEdgesItOverlaps`, `testEachSideAnswersWithItsOwnEdge`, `testAWidgetTooSmallToHaveEdgesClaimsNone`, `testASideIsLitAlongItsWholeLength`, `testACornerLightsBothOfItsSides`, `testNoBandEverLeavesTheWidget`, `testACornerRunNeverExceedsTheWidget`, `testDraggingEachSideMovesOnlyThatSide`, `testACornerMovesBothOfItsSidesAtOnce`, `testShrinkingPastTheMinimumHoldsTheOppositeEdgeStill` | здесь, `widget_frame` |
-| `WidgetEdgeHighlightTests`: `testTheZonesFollowMovementRatherThanWaitingForACursorUpdate`, `testAnEdgeLightsUpAndTheMiddleDoesNot`, `testLockingTheSizePutsTheHighlightOut`, `testRecuttingTheZonesUnderThePointerPutsTheHighlightOut`, `testTheLitStripTakesTheClickAndTheMiddleDoesNot`, `testALockedWidgetLetsEveryClickThrough`, `testTheBandStaysLitWhileTheEdgeIsBeingDragged`, `testTheContainerReportsThePointerLeavingTheWidget`, `testThePointerLeavingTheWidgetPutsTheHighlightOut`, `testTheZonesFollowTheWidgetWhenItGrows`, `testUnlockingAfterAResizeGivesBackTheRightZones`, `testARefreshUnderARestingPointerLeavesTheHighlightAlone`, `testSwappingTheBodyKeepsTheEdgeOverlay` | окно и его области слежения, шаг 5.3 |
+| `WidgetEdgeHighlightTests`: `testTheZonesFollowMovementRatherThanWaitingForACursorUpdate`, `testAnEdgeLightsUpAndTheMiddleDoesNot`, `testLockingTheSizePutsTheHighlightOut`, `testRecuttingTheZonesUnderThePointerPutsTheHighlightOut`, `testTheLitStripTakesTheClickAndTheMiddleDoesNot`, `testALockedWidgetLetsEveryClickThrough`, `testTheBandStaysLitWhileTheEdgeIsBeingDragged`, `testTheContainerReportsThePointerLeavingTheWidget`, `testThePointerLeavingTheWidgetPutsTheHighlightOut`, `testTheZonesFollowTheWidgetWhenItGrows`, `testUnlockingAfterAResizeGivesBackTheRightZones`, `testARefreshUnderARestingPointerLeavesTheHighlightAlone`, `testSwappingTheBodyKeepsTheEdgeOverlay` | окно и его области слежения, шаг 5.3; на Windows — `check.ps1` ([виджет на Windows](widget-windows.md)) |
 | `FullScreenDotTests`: `testAllModesIncludesWindowedDisplaysOnlyWhileWaiting`, `testBeaconBelowMenuHasRoomForTheWholeTargetInEitherCorner` и шесть случаев `isCovered` | здесь, `waiting_beacon` |
-| `testBeaconIsAnActionWithAnAccessibleExactCountEvenWhenTheNumberIsAbbreviated` | счёт и подпись — здесь, `waiting_beacon`; нажатие — кнопка, шаг 5.3 |
-| `testBeaconSizeKeepsTheClickTargetAndItsContextMenuOpensSettings` | сторона 44 точки и пункт меню — `the_beacon_stands_exactly_under_the_menu_bar` и `the_beacon_says_what_a_click_and_a_right_click_do`; диаметр кружка и меню — кнопка, шаг 5.3 |
-| `testReduceMotionStopsTheOrbitAndKeepsTheCount` | вращение — кнопка, шаг 5.3 |
+| `testBeaconIsAnActionWithAnAccessibleExactCountEvenWhenTheNumberIsAbbreviated` | счёт и подпись — здесь, `waiting_beacon`; нажатие — кнопка маяка, на Windows — `check.ps1` |
+| `testBeaconSizeKeepsTheClickTargetAndItsContextMenuOpensSettings` | сторона 44 точки и пункт меню — `the_beacon_stands_exactly_under_the_menu_bar` и `the_beacon_says_what_a_click_and_a_right_click_do`; диаметр кружка — маяк на Windows; меню — ждёт окна настроек |
+| `testReduceMotionStopsTheOrbitAndKeepsTheCount` | вращение — маяк на Windows, `check.ps1`; остановка при выключенной анимации не проверена |
 
 Только здесь проверены (47 случаев). Прямоугольники (7): отрицательный размер, середина, точка на
 краях, прямоугольник вплотную к краям, уменьшение. Края (9): где лежит каждая полоса, каждый угол,
@@ -157,11 +157,11 @@
 
 ## Что осталось
 
-- Окно оболочки, шаг 5.3: светящийся край под указателем, перетаскивание в ходу, замок размера,
-  области слежения за указателем и контейнер виджета; высота, до которой виджет растёт сам
-  (`selfSizedHeight`), — она меряется по разложенному тексту; панель маяка, кнопка, её меню,
-  вращение и уменьшение движения; списки экранов и окон (`NSScreen`,
-  `CGWindowListCopyWindowInfo`).
+- Окно оболочки, шаг 5.3. На Windows сделаны светящийся край, перетаскивание края, замок
+  размера, маяк со счётом и вращением и списки экранов и окон ([виджет на
+  Windows](widget-windows.md)). Осталось: высота, до которой виджет растёт сам (`selfSizedHeight`,
+  до восьми строк), — она меряется по разложенному тексту; меню маяка; остановка вращения при
+  выключенной анимации, проверенная на деле.
 - На Mac: пробой проверить, что `NSRect.contains` не держит точку на правом и верхнем краях и
   держит у прямоугольника с отрицательным размером точку между его концами, а
   `contains(_: NSRect)` держит прямоугольник вплотную к краям; файл настроек, записанный Swift

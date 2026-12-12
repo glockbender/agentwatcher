@@ -1027,6 +1027,7 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 2500
     Test-That 'with nothing in full screen the beacon stands on no screen' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
     $full = Start-FullScreen $false 9000
+    Test-That 'the check''s full-screen window holds the foreground for the beacon' ($full -ne [IntPtr]::Zero)
     Start-Sleep -Milliseconds 1500
     $beacon = [WidgetCheck]::Titled($process.Id, 'Agent Watch beacon')
     Test-That 'over a full-screen window the beacon stands' ($beacon -ne [IntPtr]::Zero)
