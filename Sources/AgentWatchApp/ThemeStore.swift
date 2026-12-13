@@ -51,7 +51,7 @@ final class ThemeStore: PreferenceDefaults {
     private var shelfRevision = 0
     /// The core's reading of the theme in use and the mode, until the file or the shelf changes:
     /// the look is asked at every drawing.
-    private var cached: (preferences: Int, shelf: Int, reading: ThemeStoreCore.Reading)?
+    private var cached: (preferences: Int, shelf: Int, reading: ThemeStoreCore.Reading?)?
 
     init(
         preferences: PreferenceFile, folder: URL?,
@@ -83,9 +83,8 @@ final class ThemeStore: PreferenceDefaults {
         if let cached, cached.preferences == preferences.revision, cached.shelf == shelfRevision {
             return cached.reading
         }
-        guard let reading = ThemeStoreCore.read(settings: preferences.allValues, shelf: shelf()) else {
-            return nil
-        }
+        // A core that does not answer is not asked again at every drawing, only after a change.
+        let reading = ThemeStoreCore.read(settings: preferences.allValues, shelf: shelf())
         cached = (preferences.revision, shelfRevision, reading)
         return reading
     }
@@ -163,18 +162,24 @@ final class ThemeStore: PreferenceDefaults {
         let listed =
             (folder.flatMap {
                 try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
-            } ?? []).filter { $0.lastPathComponent.hasSuffix(".json") }
-        // Only names that could be themes are read: what is one is the core's to say.
+            } ?? []).filter { $0.pathExtension == "json" }
+        // Only files named like a theme are read, so a large file of something else is left
+        // alone; which of them is a theme is the core's to say.
         var read: [String: (url: URL, data: Data)] = [:]
+        // By file, so the list reads in the order the files do, as it always has.
+        var refused: [(file: String, reason: String)] = []
+        defer {
+            problems = refused.sorted { $0.file < $1.file }.map { "\($0.file): \($0.reason)" }
+        }
         for file in listed {
             do {
                 read[file.lastPathComponent] = (file, try Data(contentsOf: file))
             } catch {
-                problems.append("\(file.lastPathComponent): \(error.localizedDescription)")
+                refused.append((file.lastPathComponent, error.localizedDescription))
             }
         }
         guard let loaded = ThemeStoreCore.load(files: read.map { ($0.key, $0.value.data) }) else {
-            problems.append("Themes: \(Problem.unanswered.localizedDescription)")
+            refused.append(("Themes", Problem.unanswered.localizedDescription))
             themes = [.standard]
             return
         }
@@ -187,13 +192,13 @@ final class ThemeStore: PreferenceDefaults {
                 found.append(decoded)
                 files[theme.name] = file.url
             } catch {
-                problems.append("\(theme.file): \(error.localizedDescription)")
+                refused.append((theme.file, error.localizedDescription))
             }
         }
         for problem in loaded.problems {
             // Foundation's sentence where this app's reading refuses the file too.
             let reason = read[problem.file].flatMap { Self.refusal(of: $0.data) }
-            problems.append("\(problem.file): \(reason ?? problem.refusal.sentence)")
+            refused.append((problem.file, reason ?? problem.refusal.sentence))
         }
         themes = found
     }
@@ -226,10 +231,15 @@ final class ThemeStore: PreferenceDefaults {
     private func add(_ source: WidgetTheme, named name: String) throws -> WidgetTheme {
         var copy = source
         copy.name = name
-        let file = try write(copy, over: nil)
+        // Asked before anything is written, so a core that does not answer leaves no file behind
+        // that is not in use.
+        guard let selection = ThemeStoreCore.select(name) else {
+            throw Problem.unanswered
+        }
+        let file = try write(copy, to: target(for: name, over: nil))
         files[name] = file
         themes.append(copy)
-        select(copy)
+        apply(selection)
         return copy
     }
 
@@ -258,10 +268,16 @@ final class ThemeStore: PreferenceDefaults {
         }
         var saved = theme
         saved.name = name
-        let file = try write(saved, over: files[previousName])
-        let selection = ThemeStoreCore.saved(
-            name: name, replacing: previousName, file: file.lastPathComponent, settings: preferences.allValues,
-            shelf: before)
+        let target = try target(for: name, over: files[previousName])
+        // Asked before anything is written: the file and the theme in use never disagree.
+        guard
+            let selection = ThemeStoreCore.saved(
+                name: name, replacing: previousName, file: target.file, settings: preferences.allValues,
+                shelf: before)
+        else {
+            throw Problem.unanswered
+        }
+        let file = try write(saved, to: target)
         files[previousName] = nil
         files[name] = file
         if let index = themes.firstIndex(where: { $0.name == previousName }) {
@@ -284,7 +300,10 @@ final class ThemeStore: PreferenceDefaults {
         guard answer.problem == nil, answer.file != nil, let file = files[theme.name] else {
             throw Self.problem(answer)
         }
-        let selection = ThemeStoreCore.deleted(theme.name, settings: preferences.allValues, shelf: before)
+        guard let selection = ThemeStoreCore.deleted(theme.name, settings: preferences.allValues, shelf: before)
+        else {
+            throw Problem.unanswered
+        }
         try discard(file)
         files[theme.name] = nil
         themes.removeAll { $0.name == theme.name }
@@ -343,35 +362,40 @@ final class ThemeStore: PreferenceDefaults {
 
     // MARK: - Files
 
-    /// Writes `theme` into the file the core names — `old` while it still carries the theme's
-    /// name — and removes the old file once the theme has moved: it is the same theme, so it
-    /// goes for good rather than to the Trash. Whether a file is there is the file system's to
-    /// say, case and all, so a file the core offers that is there is offered back as taken.
-    private func write(_ theme: WidgetTheme, over old: URL?) throws -> URL {
+    /// The file a theme of `name` goes into — `old` while it still carries the name — and the
+    /// old file that then goes. Whether a file is there is the file system's to say, case and
+    /// all, so a file the core offers that is there is offered back as taken.
+    private func target(for name: String, over old: URL?) throws -> ThemeStoreCore.Target {
         guard let folder else {
             throw Problem.noFolder
         }
         var taken: [String] = []
-        var target: ThemeStoreCore.Target?
-        while target == nil {
+        while true {
             guard
-                let offered = ThemeStoreCore.writeTarget(
-                    oldFile: old?.lastPathComponent, name: theme.name, taken: taken),
+                let offered = ThemeStoreCore.writeTarget(oldFile: old?.lastPathComponent, name: name, taken: taken),
                 !taken.contains(offered.file)
             else {
                 throw Problem.unanswered
             }
-            let isOld = offered.file == old?.lastPathComponent
-            if isOld || !FileManager.default.fileExists(atPath: folder.appendingPathComponent(offered.file).path) {
-                target = offered
-            } else {
-                taken.append(offered.file)
+            if offered.file == old?.lastPathComponent
+                || !FileManager.default.fileExists(atPath: folder.appendingPathComponent(offered.file).path)
+            {
+                return offered
             }
+            taken.append(offered.file)
         }
-        let url = folder.appendingPathComponent(target?.file ?? "")
+    }
+
+    /// Writes `theme` into `target`, and removes the old file once the theme has moved: it is
+    /// the same theme, so it goes for good rather than to the Trash.
+    private func write(_ theme: WidgetTheme, to target: ThemeStoreCore.Target) throws -> URL {
+        guard let folder else {
+            throw Problem.noFolder
+        }
+        let url = folder.appendingPathComponent(target.file)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Self.encode(theme).write(to: url, options: .atomic)
-        if let removes = target?.removes {
+        if let removes = target.removes {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(removes))
         }
         return url
