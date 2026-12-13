@@ -52,3 +52,5 @@ pub mod worktree_report;
 pub use system::global_shortcut;
 #[cfg(windows)]
 pub use system::home_folder;
+#[cfg(windows)]
+pub use system::{choose_file_to_open, choose_file_to_save};

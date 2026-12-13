@@ -419,6 +419,8 @@ fn wire_themes_page(window: &SettingsWindow) {
             )
         });
     });
+    window.on_theme_imported(import_theme_file);
+    window.on_theme_exported(export_kept_theme);
     window.on_show_folder(|| {
         let Some(folder) =
             APP.with(|app| app.borrow().as_ref().and_then(|app| app.support.clone()))
@@ -433,6 +435,75 @@ fn wire_themes_page(window: &SettingsWindow) {
                 .spawn();
         }
     });
+}
+
+/// `Import…`: a theme file chosen in Windows' Open dialog added to the folder and put in use.
+fn import_theme_file() {
+    let Some(owner) = settings_owner() else {
+        return;
+    };
+    // On a thread of its own: the dialog runs its own loop until it is answered, and the
+    // app's loop goes on meanwhile — hooks, the widget, the clock.
+    std::thread::spawn(move || {
+        let Some(path) = agent_watch_windows::choose_file_to_open(owner, IMPORT_TITLE) else {
+            return;
+        };
+        let read = std::fs::read(&path);
+        let _ = slint::invoke_from_event_loop(move || {
+            act_on_themes(|themes, shelf, _| match read {
+                Ok(bytes) => theme_files::import_theme(themes, shelf, &bytes),
+                Err(error) => theme_files::Edited {
+                    writes: Vec::new(),
+                    error: Some(theme_files::EditError::Disk(error)),
+                },
+            });
+        });
+    });
+}
+
+/// `Export…`: the theme at `index` of the list written where Windows' Save dialog says.
+fn export_kept_theme(index: i32) {
+    let Some(owner) = settings_owner() else {
+        return;
+    };
+    let Some(theme) = APP.with(|app| {
+        let app = app.borrow();
+        settings_window::kept_theme(&app.as_ref()?.settings, index).cloned()
+    }) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let suggested = theme_files::export_name(&theme);
+        let Some(path) = agent_watch_windows::choose_file_to_save(owner, "", &suggested) else {
+            return;
+        };
+        let written = theme_files::export_theme(&theme, &path);
+        let _ = slint::invoke_from_event_loop(move || {
+            let problem = written
+                .err()
+                .map(|error| {
+                    settings_window::theme_problem_text(&theme_files::EditError::Disk(error))
+                })
+                .unwrap_or_default();
+            APP.with(|app| {
+                if let Some(app) = app.borrow_mut().as_mut() {
+                    app.theme_problem = problem;
+                }
+            });
+            write_settings(&[]);
+        });
+    });
+}
+
+/// What the Open dialog asks, as Swift's `NSOpenPanel.message`.
+const IMPORT_TITLE: &str = "Choose a theme file to add to Agent Watch.";
+
+/// The settings window's number, for a dialog to belong to it.
+fn settings_owner() -> Option<isize> {
+    APP.with(|app| {
+        let app = app.borrow();
+        system::window_number(app.as_ref()?.settings_window.as_ref()?.window())
+    })
 }
 
 /// The question put away; the theme it asked about, when it still asked.

@@ -147,6 +147,8 @@ export component SettingsWindow inherits Window {
     callback theme-delete-asked(int);
     callback new-theme();
     callback show-folder();
+    callback theme-imported();
+    callback theme-exported(int);
     callback delete-confirmed();
     callback delete-cancelled();
     in property <string> scale-heading;
@@ -504,10 +506,10 @@ export component SettingsWindow inherits Window {
                         edit-enabled: root.edit-enabled;
                         duplicate-text: root.duplicate-text;
                         export-text: root.export-text;
-                        export-enabled: false;
+                        export-enabled: root.theme-editable;
                         delete-text: root.delete-text;
                         import-text: root.import-text;
-                        import-enabled: false;
+                        import-enabled: true;
                         new-text: root.new-theme-text;
                         folder-text: root.folder-text;
                         note: root.kept-note;
@@ -516,6 +518,8 @@ export component SettingsWindow inherits Window {
                         duplicate(index) => { root.theme-duplicated(index); }
                         delete(index) => { root.theme-delete-asked(index); }
                         new-theme => { root.new-theme(); }
+                        import => { root.theme-imported(); }
+                        export(index) => { root.theme-exported(index); }
                         show-folder => { root.show-folder(); }
                     }
                 }

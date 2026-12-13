@@ -385,6 +385,16 @@ pub fn screens() -> Vec<Screen> {
 /// the screen until it is given its attributes: the card reported none, flags 0, while a
 /// `PrintWindow` picture of it still showed its text (Measured on Windows 10.0.22621). Fully
 /// opaque here, so the window paints as any other.
+/// The window's number, for a dialog it is to own; nothing while it does not exist.
+pub fn window_number(window: &slint::Window) -> Option<isize> {
+    let handle = window.window_handle();
+    let handle = handle.window_handle().ok()?;
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+        return None;
+    };
+    Some(win32.hwnd.get())
+}
+
 pub fn ignore_pointer(window: &slint::Window) -> bool {
     use slint::winit_030::WinitWindowAccessor;
     use windows_sys::Win32::UI::WindowsAndMessaging::{LWA_ALPHA, SetLayeredWindowAttributes};

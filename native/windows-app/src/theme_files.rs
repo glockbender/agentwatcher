@@ -134,6 +134,39 @@ pub fn add_theme(folder: &Path, shelf: &ThemeShelf, theme: Theme) -> Edited {
     }
 }
 
+/// A theme file from anywhere — `bytes`, read by the folder's rules — added under a name of its
+/// own and put in use, as Swift's `ThemeStore.importTheme`. A file that is not a theme is
+/// refused in the core's words.
+pub fn import_theme(folder: &Path, shelf: &ThemeShelf, bytes: &[u8]) -> Edited {
+    match shelf.import(bytes) {
+        Ok(theme) => add_theme(folder, shelf, theme),
+        Err(problem) => Edited {
+            writes: Vec::new(),
+            error: Some(EditError::Problem(problem)),
+        },
+    }
+}
+
+/// `theme` written to `path` as a file somebody else can import, whole or not at all, as
+/// Swift's `ThemeStore.export` writes it atomically.
+///
+/// # Errors
+///
+/// The disk's, when the file cannot be written.
+pub fn export_theme(theme: &Theme, path: &Path) -> std::io::Result<()> {
+    let bytes = theme_file(theme).ok_or(std::io::Error::from(ErrorKind::InvalidData))?;
+    replace_file(path, &bytes)
+}
+
+/// The name the Save dialog offers for `theme`: its file's name under Windows' rules, since the
+/// dialog refuses a name Windows refuses. Swift offers `<name>.json` as it is.
+pub fn export_name(theme: &Theme) -> String {
+    format!(
+        "{}.json",
+        agent_watch_core::theme_store::file_stem_under(&theme.name, FileNameRules::Restricted)
+    )
+}
+
 /// Hands the file of the theme called `name` to `discard` — the Recycle Bin in the app — and,
 /// once it is gone, puts the built-in theme in use where that theme was, as Swift's
 /// `ThemeStore.delete`. A theme no file holds, or the built-in one, is refused by the core; a
@@ -521,5 +554,40 @@ mod tests {
             key: key::THEME,
             value: JsonValue::string(name),
         }
+    }
+
+    /// A theme file from elsewhere is added under a name of its own and put in use; one that is
+    /// not a theme is refused in the core's words and writes nothing. An exported theme reads
+    /// back as the same theme.
+    #[test]
+    fn an_imported_theme_is_added_and_an_exported_one_reads_back() {
+        let scratch = Scratch::new("import");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        std::fs::write(scratch.0.join("Mine.json"), br#"{"name": "Mine"}"#).unwrap();
+        let imported = import_theme(&scratch.0, &scratch.shelf(), br#"{"name": "Mine"}"#);
+        assert!(imported.error.is_none(), "{imported:?}");
+        assert_eq!(imported.writes, vec![select_named("Mine 2")]);
+        assert!(scratch.0.join("Mine 2.json").exists());
+        let refused = import_theme(&scratch.0, &scratch.shelf(), b"{not json");
+        assert!(
+            matches!(
+                &refused.error,
+                Some(EditError::Problem(ThemeProblem::Unreadable(_)))
+            ),
+            "{refused:?}"
+        );
+        assert!(refused.writes.is_empty());
+        assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 2);
+        let shelf = scratch.shelf();
+        let mine = shelf.custom_themes().next().unwrap();
+        let out = scratch.0.join("out").join("exported.json");
+        std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+        export_theme(mine, &out).unwrap();
+        assert_eq!(&read_theme(&std::fs::read(&out).unwrap()).unwrap(), mine);
+        let hard = Theme {
+            name: "A*B?".to_owned(),
+            ..Theme::standard()
+        };
+        assert_eq!(export_name(&hard), "A-B-.json");
     }
 }

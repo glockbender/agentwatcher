@@ -132,7 +132,8 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   (`project_sessions`), the global shortcut's registration (`global_shortcut`), the file half
   of the transcript watcher (`transcript_files`), the agents' logos read from their packages
   (`agent_icon`), the writer of the settings file (`settings_file`), the writer of the theme
-  files, which adds them, edits them and deletes them to the Recycle Bin (`theme_files`) and the ending of a headless
+  files, which adds, imports, exports, edits and deletes them to the Recycle Bin (`theme_files`),
+  Windows' Open and Save dialogs (`choose_file_to_open`, `choose_file_to_save`) and the ending of a headless
   run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
   request, of that search, of which logo file a package names and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in

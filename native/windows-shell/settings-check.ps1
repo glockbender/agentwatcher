@@ -101,6 +101,55 @@ public static class SettingsCheck {
     GetMonitorInfo(MonitorFromPoint(new POINT(0, 0), 1), ref info);
     return info.Work;
   }
+  // A file dialog answered as a hand would: its parts are windows of their own, found by the
+  // control's id among all the dialog's windows, its name field written and its button pressed.
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, System.Text.StringBuilder l);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  static IntPtr Part(IntPtr dialog, int id, string type) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(dialog, (h, l) => {
+      var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64);
+      if (GetDlgCtrlID(h) == id && (type == null || s.ToString() == type)) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // The edit box of the name field: under the list of names (id 1148) in the Open dialog, or
+  // the Save dialog's own (id 1001).
+  static IntPtr NameBox(IntPtr dialog) {
+    foreach (int id in new[] { 1148, 1001 }) {
+      IntPtr field = Part(dialog, id, null);
+      if (field == IntPtr.Zero) continue;
+      var s = new System.Text.StringBuilder(64); GetClassName(field, s, 64);
+      if (s.ToString() == "Edit") return field;
+      IntPtr box = IntPtr.Zero;
+      EnumChildWindows(field, (h, l) => {
+        var c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
+        if (c.ToString() == "Edit") { box = h; return false; }
+        return true;
+      }, IntPtr.Zero);
+      if (box != IntPtr.Zero) return box;
+    }
+    return IntPtr.Zero;
+  }
+  public static string DialogName(IntPtr dialog) {
+    IntPtr box = NameBox(dialog);
+    if (box == IntPtr.Zero) return null;
+    var s = new System.Text.StringBuilder(1024); SendMessage(box, 0x000D, (IntPtr)1024, s);
+    return s.ToString();
+  }
+  public static bool AnswerDialog(IntPtr dialog, string path) {
+    IntPtr box = NameBox(dialog);
+    if (box == IntPtr.Zero) return false;
+    SendMessage(box, 0x000C, IntPtr.Zero, path);
+    return PostMessage(dialog, 0x0111, (IntPtr)1, IntPtr.Zero);
+  }
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  public static bool CancelDialog(IntPtr dialog) { return PostMessage(dialog, 0x0111, (IntPtr)2, IntPtr.Zero); }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
     using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
@@ -830,8 +879,7 @@ try {
         (Get-Text $plainNote) -ne $null)
 
     # The Your Themes page, from Appearance's link: the folder's themes, each with its buttons,
-    # the one in use marked. Edit, Export and Import wait for pages and dialogs Windows does not
-    # have yet, so they stand greyed.
+    # the one in use marked. Edit waits for the Edit Theme page, so it stands greyed.
     function Get-Button($name) { Find-Element $name ([System.Windows.Automation.ControlType]::Button) }
     function Get-ThemeLines {
         @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
@@ -847,11 +895,11 @@ try {
     Test-That "Appearance's link opens Your Themes under Appearance: title $(Get-Title), marked $(Get-Marked), themes $((Get-ThemeLines) -join ','), in use $($null -ne (Get-Text 'In use')), note $($null -ne (Get-Text $folderNote))" (
         (Get-Title) -eq 'Your Themes' -and (Get-Marked) -eq 'Appearance' -and
         (Get-ThemeLines) -join ',' -eq 'Default copy' -and $null -ne (Get-Text 'In use') -and $null -ne (Get-Text $folderNote))
-    $greyed = @('Edit Default copy', "Export$([char]0x2026) Default copy", "Import$([char]0x2026)") |
+    $greyed = @('Edit Default copy') |
         Where-Object { $button = Get-Button $_; -not $button -or $button.Current.IsEnabled }
-    $open = @("Delete$([char]0x2026) Default copy", 'New Theme', 'Show Theme Folder') |
+    $open = @("Export$([char]0x2026) Default copy", "Delete$([char]0x2026) Default copy", "Import$([char]0x2026)", 'New Theme', 'Show Theme Folder') |
         Where-Object { $button = Get-Button $_; -not $button -or -not $button.Current.IsEnabled }
-    Test-That "Edit, Export and Import stand greyed, Delete, New Theme and Show Theme Folder open: wrong $(@($greyed) + @($open) -join ', ')" (
+    Test-That "Edit stands greyed, Export, Delete, Import, New Theme and Show Theme Folder open: wrong $(@($greyed) + @($open) -join ', ')" (
         @($greyed).Count -eq 0 -and @($open).Count -eq 0)
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-themes.png'))
     "picture of the Your Themes page: $($Picture -replace '\.png$', '-themes.png')"
@@ -919,6 +967,95 @@ try {
     }
     Test-That "Show Theme Folder opens the themes folder in Explorer: windows $before then $(@(Get-Explorers).Count), at the folder $($null -ne $shown)" ($null -ne $shown)
     if ($shown) { $shown.Quit() }
+
+    # Import and Export answer Windows' own Open and Save dialogs, which belong to the settings
+    # window and run on a thread of the app's own: found among the app's windows by their class
+    # and answered as Win32 windows, since UI Automation sees their parts only as panes.
+    function Wait-Dialog {
+        $mine = New-Object System.Windows.Automation.AndCondition(
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)),
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+        for ($wait = 0; $wait -lt 40; $wait++) {
+            $found = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+                [System.Windows.Automation.TreeScope]::Descendants, $mine)
+            if ($found) { Start-Sleep -Milliseconds 500; return $found }
+            Start-Sleep -Milliseconds 250
+        }
+        $null
+    }
+    # UI Automation sees the dialog's parts only as panes, so they are reached as windows: the
+    # dialog's number from UI Automation, the rest by `SettingsCheck`'s Win32 calls.
+    function Get-DialogNumber($dialog) { [IntPtr]$dialog.Current.NativeWindowHandle }
+    function Answer-Dialog($dialog, $path) {
+        if (-not [SettingsCheck]::AnswerDialog((Get-DialogNumber $dialog), $path)) {
+            # Put away, so the window it holds closed takes input again.
+            [SettingsCheck]::CancelDialog((Get-DialogNumber $dialog)) | Out-Null
+            $script:notes += 'the dialog had no name field'
+        }
+        Start-Sleep -Milliseconds 1200
+    }
+    $elsewhere = Join-Path $support 'elsewhere'
+    New-Item -ItemType Directory -Force $elsewhere | Out-Null
+    $shared = Join-Path $elsewhere 'Shared.json'
+    [IO.File]::WriteAllText($shared, '{"name": "Shared"}', (New-Object System.Text.UTF8Encoding $false))
+    Press "Import$([char]0x2026)"
+    $dialog = Wait-Dialog
+    $asked = if ($dialog) { $dialog.Current.Name } else { $null }
+    if ($dialog) { Answer-Dialog $dialog $shared }
+    Test-That "Import$([char]0x2026) opens Windows' Open dialog with Swift's question, and the file chosen is added and put in use: asked '$asked', theme $((Read-Settings).theme), file $(Test-Path (Join-Path $themes 'Shared.json'))" (
+        $asked -eq 'Choose a theme file to add to Agent Watch.' -and (Read-Settings).theme -eq 'Shared' -and
+        (Test-Path (Join-Path $themes 'Shared.json')) -and (Get-ThemeLines) -contains 'Shared')
+    $before = @(Get-ChildItem $themes).Count
+    Press "Import$([char]0x2026)"
+    $dialog = Wait-Dialog
+    if ($dialog) {
+        [SettingsCheck]::CancelDialog((Get-DialogNumber $dialog)) | Out-Null
+        Start-Sleep -Milliseconds 800
+    }
+    Test-That "Cancel in the Open dialog changes nothing: dialog $($null -ne $dialog), files $before then $(@(Get-ChildItem $themes).Count), theme $((Read-Settings).theme)" (
+        $null -ne $dialog -and @(Get-ChildItem $themes).Count -eq $before -and (Read-Settings).theme -eq 'Shared')
+    $notTheme = Join-Path $elsewhere 'broken.json'
+    [IO.File]::WriteAllText($notTheme, '{not json', (New-Object System.Text.UTF8Encoding $false))
+    Press "Import$([char]0x2026)"
+    $dialog = Wait-Dialog
+    if ($dialog) { Answer-Dialog $dialog $notTheme }
+    $refusal = Get-Text 'Not a theme'
+    Test-That "a file that is not a theme is refused in the core's words and adds nothing: '$refusal', files $(@(Get-ChildItem $themes).Count)" (
+        $refusal -eq 'Not a theme: The file is not JSON.' -and @(Get-ChildItem $themes).Count -eq $before -and
+        (Read-Settings).theme -eq 'Shared')
+    Press "Export$([char]0x2026) Shared"
+    $dialog = Wait-Dialog
+    $offered = if ($dialog) { [SettingsCheck]::DialogName((Get-DialogNumber $dialog)) } else { $null }
+    $out = Join-Path $elsewhere 'Out.json'
+    # The Save dialog closes on a name written into its field without reading it, so the name is
+    # typed there as a hand types it: the field has the focus and its name selected when the
+    # dialog opens.
+    if ($dialog) {
+        Add-Type -AssemblyName System.Windows.Forms
+        [SettingsCheck]::SetForegroundWindow((Get-DialogNumber $dialog)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [System.Windows.Forms.SendKeys]::SendWait(($out -replace '[+^%~(){}\[\]]', '{$0}') + '{ENTER}')
+        Start-Sleep -Milliseconds 1500
+    }
+    $exported = try { Get-Content -Raw $out | ConvertFrom-Json } catch { $null }
+    if (-not $exported -and $dialog) {
+        # For the reader of a failure: whether the dialog is still open, and what it holds.
+        $still = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+            [System.Windows.Automation.TreeScope]::Children,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+        $script:notes += "after the answer: dialog open $($null -ne $still), name field '$(if ($still) { [SettingsCheck]::DialogName((Get-DialogNumber $still)) })'"
+        $script:notes += "files elsewhere: $(@(Get-ChildItem $elsewhere | ForEach-Object Name) -join ', ')"
+        if ($still) { [SettingsCheck]::CancelDialog((Get-DialogNumber $still)) | Out-Null; Start-Sleep -Milliseconds 800 }
+    }
+    # The dialog shows the name without `.json` where known extensions are hidden, and adds it.
+    Test-That "Export$([char]0x2026) offers the theme's file name and writes the theme where the Save dialog says, the refusal gone: offered '$offered', written $($exported.name), note $($null -ne (Get-Text $folderNote))" (
+        $offered -in 'Shared', 'Shared.json' -and $exported.name -eq 'Shared' -and $null -ne (Get-Text $folderNote))
+    # The imported theme goes again, so the cases after these find the folder as they expect.
+    Press "Delete$([char]0x2026) Shared"
+    Press 'Move to Recycle Bin'
     # Appearance is marked on Your Themes, and choosing a marked entry opens nothing.
     Open-Page 'General'
     Open-Page 'Appearance'
