@@ -419,9 +419,10 @@ try {
     $front.Location = New-Object System.Drawing.Point(($work.R - 260), ($work.B - 140))
     $front.Show(); $front.Activate(); [System.Windows.Forms.Application]::DoEvents()
     Start-Sleep -Milliseconds 500
-    # Windows refuses the front to a process the last input did not go to (the foreground lock),
-    # so Activate alone took it in some runs and not in others. A click into the window is input,
-    # and gives it the front.
+    # Activate alone took the front in some runs and not in others. A likely cause is Windows'
+    # foreground lock, which refuses the front to a process the last input did not go to; that is
+    # not measured, and neither is whether this click mends it. A click into the window is input,
+    # and the note below says when one was needed.
     if ([SettingsCheck]::GetForegroundWindow() -ne $front.Handle) {
         Send-Click ($work.R - 140) ($work.B - 70)
         [System.Windows.Forms.Application]::DoEvents()
