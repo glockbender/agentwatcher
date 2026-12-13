@@ -649,3 +649,21 @@ fn respelling_a_name_alone_changes_nothing_and_keeps_the_file() {
         }
     );
 }
+
+/// A refusal in words, as Swift's `ThemeStoreCore.Refusal.sentence` says it where Foundation has
+/// no sentence of its own: the place in the file, or "A value" when there is none.
+#[test]
+fn a_refusal_is_said_as_swift_says_it() {
+    assert_eq!(ThemeRefusal::NotJson.sentence(), "The file is not JSON.");
+    assert_eq!(
+        ThemeRefusal::Missing {
+            at: "light.lamps".to_owned()
+        }
+        .sentence(),
+        "light.lamps is missing."
+    );
+    assert_eq!(
+        ThemeRefusal::WrongKind { at: String::new() }.sentence(),
+        "A value is not the kind of value a theme has there."
+    );
+}

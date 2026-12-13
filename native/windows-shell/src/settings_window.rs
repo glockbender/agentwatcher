@@ -231,21 +231,11 @@ fn moving_text(field: &TimingField<DotTiming>, value: f32) -> String {
 pub fn theme_problem_text(error: &EditError) -> String {
     match error {
         // A change never reads a file, so `Unreadable` does not come from one.
-        EditError::Problem(problem) => problem.message(refusal_text),
+        EditError::Problem(problem) => problem.message(ThemeRefusal::sentence),
         EditError::FileName(file) => {
             format!("Windows cannot keep this theme in a file called “{file}”.")
         }
         EditError::Disk(error) => error.to_string(),
-    }
-}
-
-/// Why a file is not a theme, in the shell's words: the core names the kind of refusal and the
-/// place in the file, and leaves the sentence to the shell.
-pub fn refusal_text(refusal: &ThemeRefusal) -> String {
-    match refusal {
-        ThemeRefusal::NotJson => "it is not JSON".to_owned(),
-        ThemeRefusal::Missing { at } => format!("“{at}” is missing"),
-        ThemeRefusal::WrongKind { at } => format!("“{at}” is not the kind of value it should be"),
     }
 }
 
@@ -262,13 +252,14 @@ pub fn mode_write(index: i32) -> Option<SettingWrite> {
 }
 
 /// The note under the Appearance page's themes: the last change's refusal, else the files that
-/// are not themes, each as "file: why", else what a theme is.
+/// are not themes, each as "file: why" in the core's words, as Swift words them where Foundation
+/// has no sentence, else what a theme is.
 pub fn appearance_note(settings: &Settings, problem: &str) -> String {
     let unreadable: Vec<String> = settings
         .shelf
         .problems()
         .iter()
-        .map(|(file, refusal)| format!("{file}: {}", refusal_text(refusal)))
+        .map(|(file, refusal)| format!("{file}: {}", refusal.sentence()))
         .collect();
     themes_note((!problem.is_empty()).then_some(problem), &unreadable)
 }
@@ -920,13 +911,6 @@ mod tests {
         let fresh = Settings::standard();
         assert_eq!(appearance_note(&fresh, ""), themes_note(None, &[]));
         assert_eq!(appearance_note(&fresh, "No."), "No.");
-        assert_eq!(
-            refusal_text(&ThemeRefusal::Missing {
-                at: "light.lamps".to_owned()
-            }),
-            "“light.lamps” is missing"
-        );
-        assert_eq!(refusal_text(&ThemeRefusal::NotJson), "it is not JSON");
     }
 
     /// The Menu Bar page's switches stand as the file says and write the core's lists: the

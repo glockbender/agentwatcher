@@ -811,7 +811,7 @@ try {
     Open-Page 'Appearance'
     $brokenNote = Get-Text 'Some theme files could not be read'
     Test-That "a file in the folder that is not a theme is named under the themes when the page opens: '$brokenNote'" (
-        $brokenNote -eq 'Some theme files could not be read: broken.json: it is not JSON')
+        $brokenNote -eq 'Some theme files could not be read: broken.json: The file is not JSON.')
     Remove-Item $broken
     Choose 'Theme' 'Default copy'
     Start-Sleep -Milliseconds 600
