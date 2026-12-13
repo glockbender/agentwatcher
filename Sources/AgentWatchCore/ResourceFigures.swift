@@ -74,21 +74,6 @@ extension SessionResources {
     public var hasAgentProcess: Bool {
         parts[.agent] != nil
     }
-
-    /// The parts that hold memory, heaviest first. Finished commands hold none, and a part at
-    /// zero says nothing a reader can use. Ties go by name, so the order does not change
-    /// between two reports with the same numbers.
-    public func heaviestParts(_ count: Int) -> [(part: ResourcePart, usage: ResourceUsage)] {
-        parts
-            .filter { $0.value.footprint > 0 }
-            .sorted {
-                $0.value.footprint != $1.value.footprint
-                    ? $0.value.footprint > $1.value.footprint
-                    : ResourceFormat.name(of: $0.key) < ResourceFormat.name(of: $1.key)
-            }
-            .prefix(count)
-            .map { (part: $0.key, usage: $0.value) }
-    }
 }
 
 /// The whole machine, as the Resources page shows it.

@@ -27,7 +27,7 @@
 не берёт. Адрес — `agent-watch.sock` в папке приложения: `AgentWatch` или `AgentWatch Dev` в
 Application Support этой домашней папки; отладочная сборка заменяет Application Support на
 `AGENT_WATCH_SUPPORT_DIR`. Индекс потоков Codex сборка разработки читает из своей домашней папки,
-не слушая `CODEX_HOME`, как Swift.
+не слушая `CODEX_HOME`.
 
 Какая это сборка, Swift знает из своей компиляции и бандла вокруг, а отправитель на Rust — из
 `AGENT_WATCH_SENDER_BUNDLE` при сборке, вида `AgentWatch Dev/debug`: папка приложения и
@@ -69,11 +69,15 @@ Codex.
 одну строку, делит на слова `process::command_line_arguments`
 ([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md),
 [процессы агентов на Windows](agent-processes-windows.md)). Этих случаев у Swift нет: они в
-`tests/windows_process_reading.rs`. Случаи
-`AgentProcessLocatorTests`, `AgentProcessRulesTests`, `ClaudeRecordRecognitionTests` и два случая
-`ClaudeUsageProbeTests` о Claude Code, запущенном самим приложением, есть на обеих сторонах под
-одними именами. Не перенесены случаи, что спрашивают ядро о самом процессе теста, и `liveSessions`
-Codex: поиск сессий по всей таблице процессов остаётся у вызывающего. В
+`tests/windows_process_reading.rs`. Какой процесс — процесс сессии, где живёт сессия Codex и какую
+сессию продолжает копия, спрашивает только отправитель, а он на Rust: у Swift этих правил нет, и их
+случаи — два о виде клиента Codex, один о копии и четыре о процессе хука Codex — есть только в
+`tests/agent_process_rules.rs`. Остальные случаи `AgentProcessLocatorTests`,
+`ClaudeRecordRecognitionTests` и два случая `ClaudeUsageProbeTests` о Claude Code, запущенном самим
+приложением, есть на обеих сторонах под одними именами: Swift спрашивает в них, узнан ли процесс
+Claude (`isAgentProcess`), Rust — какой процесс назван (`agent_process_id`). Не перенесены случаи,
+что спрашивают ядро о самом процессе теста, и `liveSessions` Codex — единственный случай
+`AgentProcessRulesTests`: поиск сессий по всей таблице процессов остаётся у вызывающего. В
 `classifies_claude_hook_as_cli_without_sending_its_host_path` Rust не спрашивает аргументы
 процесса 400 у системы, как Swift, а получает «не знаю». Случай `isSharedHost` есть только у Rust:
 у Swift его нет.
@@ -87,11 +91,12 @@ Codex: поиск сессий по всей таблице процессов �
 18.35363.2.0, Windows 10.0.22621). Из хука `codex exec` он назвал процесс `codex` над собой:
 процесс агента открывается правами хука (замер: Codex 0.174.0-alpha.17, Windows 10.0.22621).
 Запуск `codex exec`, как его называет транскрипт, отправитель шлёт с видом `headless` и ближайшим
-`codex`, где бы ни лежала программа, как Swift. Случаи — в `machine.rs`.
+`codex`, где бы ни лежала программа. Случаи — в `machine.rs`.
 
 Описание сессии — название, папку проекта и ветку — отправитель читает из файлов самой сессии
-правилами ядра `session_description`, как `SessionDescriptionResolver` в Swift; файлы читает он
-сам, ядро получает их байты. Claude: конец транскрипта, 256 КБ, имя, данное человеком, важнее
+правилами ядра `session_description`; файлы читает он сам, ядро получает их байты. У приложения на
+Swift из этих правил остались только имя и ветка из конца транскрипта Claude
+(`SessionDescriptionResolver.claudeDescription(inTranscriptTail:)`). Claude: конец транскрипта, 256 КБ, имя, данное человеком, важнее
 названия Claude. Codex: имя потока из `session_index.jsonl` в `CODEX_HOME` или `~/.codex`, а если
 поток там ещё не записан — первая запись транскрипта, которая говорит, начал ли поток человек и
 не `codex exec` ли это. Хук о потоке, который человек не начинал, — служебный сеанс ChatGPT.app,
@@ -100,11 +105,12 @@ Codex: поиск сессий по всей таблице процессов �
 папку и ветку (замер: Claude Code 2.1.335, Windows 10.0.22621); из хука `codex exec` — вид
 `headless` и папку (замер: Codex 0.174.0-alpha.17, Windows 10.0.22621).
 
-Случаи `SessionDescriptionResolverTests` есть в `native/core/tests/session_description.rs` под
-одними именами, кроме двух мест. Путь индекса по `CODEX_HOME` проверяет
-`the_codex_index_path_follows_codex_home_when_it_is_set` отправителя. Три случая настоящего
-чтения файла сведены в его `the_live_read_returns_only_the_tail_of_a_long_file`. Только у Rust —
-хвост, начатый внутри буквы, и рабочая папка Windows.
+Случаи `SessionDescriptionResolverTests` — имя и ветка Claude — есть в
+`native/core/tests/session_description.rs` под одними именами. Три случая настоящего чтения файла
+сведены в `the_live_read_returns_only_the_tail_of_a_long_file` отправителя. Только у Rust — Codex
+целиком (имя из индекса, допуск потока, запуск `codex exec`), папка проекта из `cwd`, описание
+целиком из данных хука, путь индекса по `CODEX_HOME` (`the_codex_index_path_follows_codex_home_when_it_is_set`
+отправителя), хвост, начатый внутри буквы, и рабочая папка Windows.
 
 Чего в отправителе на Rust нет или чем он отличается от Swift:
 

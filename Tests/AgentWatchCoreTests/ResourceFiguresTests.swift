@@ -125,8 +125,8 @@ final class ResourceFiguresTests: XCTestCase {
         XCTAssertNil(report.machineFigure?.load)
     }
 
-    /// The card names the three parts that hold the most memory. Finished commands hold none and
-    /// are left out; equal parts keep one order from report to report.
+    /// A session's figure is its total, and a session with the agent's own process says so. The
+    /// name is the core's case of the same name; which parts are the heaviest is checked there only.
     func testHeaviestPartsSkipWhatHoldsNoMemoryAndKeepOneOrderForTies() {
         let session = SessionResources(
             sessionID: "claude:a",
@@ -140,9 +140,6 @@ final class ResourceFiguresTests: XCTestCase {
             total: ResourceUsage(footprint: 487 * megabyte),
             cpuLoad: 0.3)
 
-        let heaviest = session.heaviestParts(3).map { ResourceFormat.name(of: $0.part) }
-        XCTAssertEqual(heaviest, ["plata-mcp", "agent", "commands"])
-        XCTAssertEqual(session.heaviestParts(10).count, 4, "finished commands hold no memory")
         XCTAssertEqual(session.figure, ResourceFigure(footprint: 487 * megabyte, cpuLoad: 0.3))
         XCTAssertTrue(session.hasAgentProcess)
     }

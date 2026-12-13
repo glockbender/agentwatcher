@@ -2,13 +2,12 @@ import Darwin
 import Dispatch
 import Foundation
 
-/// The three pieces of socket plumbing the sender, the listener and the hook executable all
-/// needed, written once.
+/// The three pieces of socket plumbing the app's listener and its reveal request both need,
+/// written once: building a `sockaddr_un` from a path, turning a millisecond timeout into a
+/// deadline, and waiting on a descriptor without overrunning it.
 ///
-/// They were three copies of the same twenty lines in three targets: building a `sockaddr_un`
-/// from a path, turning a millisecond timeout into a deadline, and waiting on a descriptor
-/// without overrunning it. Nothing here decides anything — each caller still owns its own
-/// error type and what a timeout means to it.
+/// The hook sender is Rust (`native/sender`) and has its own. Nothing here decides anything —
+/// each caller still owns its own error type and what a timeout means to it.
 public enum PosixSocket {
     /// A moment on the monotonic clock, so a change to the wall clock cannot move a deadline.
     public static func deadline(afterMilliseconds milliseconds: Int32) -> UInt64 {

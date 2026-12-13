@@ -402,6 +402,9 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
 
     /// `--fork-session` says the process is a copy, and `--resume` names what it was copied
     /// from — only for the session the process was started for, named by `--session-id`.
+    /// Measured on Claude Code 2.1.269: `--resume` names the transcript file, named after the
+    /// session, when Claude Code started the copy itself, and the identifier when a person typed
+    /// it. No hook field names the original.
     fn forked_from_session_id(&self, arguments: &[String], session_id: &str) -> Option<String> {
         let words = command_words(arguments, self.spelling);
         if !words.iter().any(|word| word == "--fork-session")
@@ -464,7 +467,8 @@ impl CodexProcessRules {
 
 impl AgentProcessRules for CodexProcessRules {
     /// The nearest `codex` above the hook, and nothing under the desktop application: it holds
-    /// every thread in one process.
+    /// every thread in one process. Measured on Codex 0.161.0: a hook of the interactive program
+    /// is that process's child, as a hook of `codex exec` is.
     fn agent_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32> {
         if ancestors.iter().any(Self::is_desktop_process) {
             return None;
@@ -475,7 +479,9 @@ impl AgentProcessRules for CodexProcessRules {
             .map(|snapshot| snapshot.process_id)
     }
 
-    /// The nearest `codex` above the hook, wherever the program is installed.
+    /// The nearest `codex` above the hook, wherever the program is installed: the copy inside
+    /// ChatGPT.app runs `codex exec` too. Measured on Codex 0.153.4: a hook of `codex exec` is
+    /// that process's child, or its shell's.
     fn headless_run_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32> {
         ancestors
             .iter()

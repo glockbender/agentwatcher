@@ -22,23 +22,6 @@ public struct ProcessSnapshot: Equatable, Sendable {
 /// `AgentProcessRules`; everything here is a question any process can be asked. Executable
 /// paths never leave this module (`ProcessSnapshot`).
 public enum AgentProcessLocator {
-    public static func clientKind(
-        for source: AgentSource,
-        in ancestors: [ProcessSnapshot]
-    ) -> SessionClientKind? {
-        clientKind(for: source, in: ancestors, argumentsOfProcess: commandArguments(of:))
-    }
-
-    /// The same question with the process probe handed in, so a test can state what a
-    /// process was started with instead of needing one that really was.
-    static func clientKind(
-        for source: AgentSource,
-        in ancestors: [ProcessSnapshot],
-        argumentsOfProcess: (Int32) -> [String]?
-    ) -> SessionClientKind? {
-        source.processRules.clientKind(among: ancestors, argumentsOfProcess: argumentsOfProcess)
-    }
-
     /// A process as the rules look at it, or `nil` when there is no such process.
     static func snapshot(of processID: Int32) -> ProcessSnapshot? {
         snapshot(

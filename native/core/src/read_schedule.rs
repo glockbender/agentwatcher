@@ -26,8 +26,9 @@ pub struct TranscriptReadSchedule {
     pub idle: Duration,
     /// How long to wait after a hook, so hooks arriving together cause one read.
     ///
-    /// Not a wait for the agent to finish writing: the record is already readable before its
-    /// hook fires, because the hook spends its first moments merely starting a process.
+    /// Not a wait for the agent to finish writing: measured on this project's own transcript, the
+    /// record is already readable before its hook fires, because the hook spends its first
+    /// moments merely starting a process.
     pub coalesce_window: Duration,
 }
 

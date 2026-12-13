@@ -23,15 +23,11 @@ public struct ClaudeProcessRules: AgentProcessRules {
         self.registry = registry
     }
 
-    public func agentProcessID(among ancestors: [ProcessSnapshot]) -> Int32? {
-        ancestors.first(where: isAgentProcess)?.processID
-    }
-
-    public func headlessRunProcessID(among ancestors: [ProcessSnapshot]) -> Int32? {
-        agentProcessID(among: ancestors)
-    }
-
-    public func clientKind(
+    /// Where the session runs, or `nil` when the ancestry does not make it trustworthy.
+    ///
+    /// - Parameter argumentsOfProcess: what a process was started with; handed in so a test
+    ///   can state it instead of needing a process that really was.
+    func clientKind(
         among ancestors: [ProcessSnapshot],
         argumentsOfProcess: (Int32) -> [String]?
     ) -> SessionClientKind? {
@@ -85,39 +81,6 @@ public struct ClaudeProcessRules: AgentProcessRules {
     /// to a `--`, after which every word is the prompt's.
     static func isHeadlessRun(_ arguments: [String]) -> Bool {
         commandWords(arguments).prefix { $0 != "--" }.contains { $0 == "-p" || $0 == "--print" }
-    }
-
-    /// Reads the original out of a fork's arguments: `--fork-session` says the process is a
-    /// copy, and `--resume` (or `-r`, or `--resume=…`) names what it was copied from — the
-    /// transcript file, named after the session, when Claude Code started the copy itself;
-    /// the identifier, when a person typed it. Measured on Claude Code 2.1.269. A resume without
-    /// `--fork-session` keeps its identifier and is nothing to continue from.
-    ///
-    /// `/bg` and `/fork` continue a session in a new process under a new identifier, and the
-    /// widget would otherwise draw a second row for the same conversation. No hook field
-    /// names the original; the process's own arguments do.
-    ///
-    /// Only the session the process was started for is the copy, and `--session-id` is what
-    /// names it — Claude Code always passes it. The stub session `--resume` leaves behind on
-    /// the same process reads the same arguments and is nobody's continuation: aliased onto
-    /// the original's row, its start would reset the row and its end would close it two
-    /// seconds later. So a command without `--session-id` — one a person typed — continues
-    /// nothing, although it may well be a real fork: the copy then gets a row of its own,
-    /// which is one row too many at worst, where a stub read as a copy costs a live row.
-    public func forkedFromSessionID(arguments: [String], forSessionID sessionID: String) -> String? {
-        let words = Self.commandWords(arguments)
-        guard words.contains("--fork-session"), Self.optionValue(named: ["--session-id"], in: words) == sessionID
-        else {
-            return nil
-        }
-        guard let resumed = Self.optionValue(named: ["--resume", "-r"], in: words) else {
-            return nil
-        }
-        guard resumed.contains("/") else {
-            return resumed
-        }
-        let identifier = URL(fileURLWithPath: resumed).deletingPathExtension().lastPathComponent
-        return identifier.isEmpty ? nil : identifier
     }
 
     /// The identifier, not `CLAUDE_PID`: not every child has the number, and Claude.app continues
@@ -219,8 +182,8 @@ public struct ClaudeProcessRules: AgentProcessRules {
 
     /// Whether this process is the Claude CLI itself, by its path or by its record.
     ///
-    /// Every rule here asks it, the scanner of every process on the machine and the sender of
-    /// a hook's ancestors: two answers to "what is a Claude process" would drift apart.
+    /// Every rule here asks it, of every process on the machine and of a session's ancestors:
+    /// two answers to "what is a Claude process" would drift apart.
     func isAgentProcess(_ snapshot: ProcessSnapshot) -> Bool {
         Self.isClaudeProcess(snapshot) || registry.recordsLiveProcess(snapshot.processID)
     }
@@ -305,25 +268,6 @@ public struct ClaudeProcessRules: AgentProcessRules {
             return false
         }
         return program == "claude" || program.hasSuffix("/claude") || program.hasPrefix("claude ")
-    }
-
-    /// The value of an option written either as `--name value` or as `--name=value`; `nil`
-    /// when the option is absent, or has no value, or its value is another option.
-    private static func optionValue(named names: [String], in words: [String]) -> String? {
-        for (index, word) in words.enumerated() {
-            if names.contains(word) {
-                guard words.indices.contains(index + 1) else {
-                    return nil
-                }
-                let value = words[index + 1]
-                return value.isEmpty || value.hasPrefix("-") ? nil : value
-            }
-            for name in names where word.hasPrefix(name + "=") {
-                let value = String(word.dropFirst(name.count + 1))
-                return value.isEmpty ? nil : value
-            }
-        }
-        return nil
     }
 
     private func sessionProcessIDs() -> Set<Int32> {

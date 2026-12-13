@@ -233,8 +233,8 @@ Claude (`process`). Время приходит от вызывающего ка
 
 Написаны чтение транскрипта (`transcript_reader`) — факты и сигналы из байтов приращения и из
 начала файла Codex — и расписание чтения (`read_schedule`). Файла ядро не открывает: байты приносит
-вызывающий. Перенесены все 29 случаев `TranscriptReaderTests`, 7 случаев
-`TranscriptReadScheduleTests` и 5 случаев `TranscriptLifecycleProvenanceTests`.
+вызывающий. Перенесены все 29 случаев `TranscriptReaderTests`, 7 случаев расписания (в Swift их нет:
+расписание спрашивают у ядра) и 5 случаев `TranscriptLifecycleProvenanceTests`.
 
 Девять случаев в конце `native/core/tests/transcript_reader.rs` тоже нашла проверка поломками,
 и они есть на обеих сторонах. Это приращение ровно наибольшего размера, самая новая запись не в
