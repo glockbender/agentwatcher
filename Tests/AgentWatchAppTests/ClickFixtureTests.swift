@@ -15,7 +15,8 @@ import XCTest
 ///
 /// Every process fact is invented, and nothing comes forward on the screen or is signalled.
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter ClickFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=ClickFixtureTests swift test --filter ClickFixtureTests`
+/// writes it again.
 @MainActor
 final class ClickFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -256,7 +257,7 @@ final class ClickFixtureTests: XCTestCase {
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testEveryClickIsWhatWasRecorded() throws {
         let swift = try recording(swiftRules: true)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try swift.write(to: Self.fixture)
             return
         }

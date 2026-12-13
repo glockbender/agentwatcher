@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -11,7 +12,8 @@ import XCTest
 /// byte for byte. The bundle sits in a scratch folder whose path is written `/ROOT` in the
 /// fixtures, so the bytes do not depend on the machine that recorded them.
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter GitHookProfileFixtureTests` writes the
+/// `AGENT_WATCH_RECORD_FIXTURES=GitHookProfileFixtureTests swift test --filter GitHookProfileFixtureTests`
+/// writes the
 /// fixtures again from the cases below; without it the test compares.
 final class GitHookProfileFixtureTests: XCTestCase {
     private static let placeholder = "/ROOT"
@@ -101,7 +103,7 @@ final class GitHookProfileFixtureTests: XCTestCase {
     }
 
     func testTheInstallerWritesTheRecordedBytes() throws {
-        let record = ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1"
+        let record = recordsFixtures(of: Self.self)
         var installer = GitHookInstaller(bundle: app)
         // Recorded from the Swift edit alone, so that the core is held to Swift's bytes and
         // never to its own; compared through the core, which the app asks first.
@@ -201,7 +203,7 @@ final class GitHookProfileFixtureTests: XCTestCase {
         let afterURL = folder.appendingPathComponent("\(probe).after.json")
         let before = Data(input.utf8)
         let after = try writer(before)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try before.write(to: beforeURL)
             try after.write(to: afterURL)

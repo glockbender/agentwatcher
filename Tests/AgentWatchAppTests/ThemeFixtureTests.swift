@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import AppKit
 import XCTest
 
@@ -12,7 +13,8 @@ import XCTest
 /// (`native/core/tests/theme_fixture.rs`).
 ///
 /// Recorded on macOS 27.2 by the Swift rules before they move to the core (step 3.4 of the
-/// Windows plan). `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter ThemeFixtureTests` writes
+/// Windows plan).
+/// `AGENT_WATCH_RECORD_FIXTURES=ThemeFixtureTests swift test --filter ThemeFixtureTests` writes
 /// them again.
 ///
 /// Every text a fixture holds that git or an editor might normalize — the NFC and NFD names, the
@@ -635,7 +637,7 @@ final class ThemeFixtureTests: XCTestCase {
 
     private func compare(_ bytes: Data, with name: String) throws {
         let url = Self.fixtures.appendingPathComponent(name)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
             try bytes.write(to: url)
             return

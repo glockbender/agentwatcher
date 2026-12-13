@@ -11,7 +11,8 @@ import XCTest
 /// lists, in what order and with what words, and which of them a search leaves. The Rust core's
 /// `waiting_chats` checks itself against it (`native/core/tests/waiting_chats_fixture.rs`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter WaitingChatsFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=WaitingChatsFixtureTests swift test --filter WaitingChatsFixtureTests`
+/// writes it again.
 @MainActor
 final class WaitingChatsFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -148,7 +149,7 @@ final class WaitingChatsFixtureTests: XCTestCase {
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testTheListIsWhatWasRecorded() throws {
         let swift = try recording(swiftRules: true)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try swift.write(to: Self.fixture)
             return
         }

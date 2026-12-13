@@ -20,6 +20,7 @@
     )
 )]
 
+#[cfg(target_os = "macos")]
 pub mod app_folder;
 pub mod channel;
 pub mod input;
@@ -90,7 +91,7 @@ where
         return Outcome::NotUnderstood;
     };
     let Some(payload) = input::read_within(input, MAXIMUM_INPUT_BYTE_COUNT, options.timeout)
-        .and_then(|input| object(&input))
+        .and_then(|input| JsonValue::object_from_bytes(&input))
     else {
         return Outcome::NoInput;
     };
@@ -109,14 +110,6 @@ where
     }
 }
 
-fn object(input: &[u8]) -> Option<JsonValue> {
-    // Swift's `JSONDecoder` reads past a UTF-8 byte-order mark; so does this sender.
-    let input = input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input);
-    serde_json::from_slice::<JsonValue>(input)
-        .ok()
-        .filter(|payload| payload.as_object().is_some())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,10 +121,10 @@ mod tests {
 
     #[test]
     fn the_input_is_one_json_object_and_nothing_else() {
-        assert!(object(br#"{"session_id":"s"}"#).is_some());
-        assert!(object(b" {}\n").is_some());
+        assert!(JsonValue::object_from_bytes(br#"{"session_id":"s"}"#).is_some());
+        assert!(JsonValue::object_from_bytes(b" {}\n").is_some());
         assert!(
-            object(b"\xEF\xBB\xBF{}").is_some(),
+            JsonValue::object_from_bytes(b"\xEF\xBB\xBF{}").is_some(),
             "a byte-order mark, as Swift reads it"
         );
         for not_one in [
@@ -141,7 +134,10 @@ mod tests {
             br#"{"a":1} {"b":2}"#,
             b"\xEF\xBB\xBF\xEF\xBB\xBF{}",
         ] {
-            assert!(object(not_one).is_none(), "{not_one:?}");
+            assert!(
+                JsonValue::object_from_bytes(not_one).is_none(),
+                "{not_one:?}"
+            );
         }
     }
 
@@ -150,7 +146,7 @@ mod tests {
     #[test]
     fn nesting_is_read_to_a_depth_and_no_further() {
         let deepest = (1..400)
-            .take_while(|depth| object(&nested(*depth)).is_some())
+            .take_while(|depth| JsonValue::object_from_bytes(&nested(*depth)).is_some())
             .last();
 
         // The object is a level itself: 127 in all.

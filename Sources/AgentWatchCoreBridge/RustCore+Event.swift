@@ -52,16 +52,7 @@ extension RustCore {
         let status = message.withUnsafeBytes { raw in
             call(raw.bindMemory(to: UInt8.self).baseAddress, raw.count, &out)
         }
-        switch status {
-        case AW_OK:
-            defer { aw_bytes_free(out) }
-            guard let pointer = out.ptr else { return Data() }
-            return Data(bytes: pointer, count: out.len)
-        case AW_NOT_A_REQUEST: throw .notARequest
-        case AW_PANIC: throw .panicked
-        case AW_BAD_ARGUMENT: throw .badArgument
-        default: throw .unknown(status)
-        }
+        return try bytes(status, out)
     }
 
     /// `{"event": …}` or `{"refused": …}`, as `native/core-ffi/src/event.rs` writes it.
