@@ -115,7 +115,9 @@ pub fn home(
     account_home.map(Path::to_path_buf)
 }
 
-#[cfg(test)]
+// The rules are macOS's, and so are the paths the cases spell: on Windows a path without a drive
+// is not absolute and `join` puts `\` in.
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 
