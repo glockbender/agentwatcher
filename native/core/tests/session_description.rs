@@ -1,5 +1,6 @@
-//! What a session says about itself in its own files: the cases of
-//! `SessionDescriptionResolverTests`, under the same names. The shapes pinned here are
+//! What a session says about itself in its own files: the cases `SessionDescriptionResolverTests`
+//! held, under the same names. Swift keeps only those about the end of a Claude transcript; the
+//! rest are the Rust sender's and live here alone. The shapes pinned here are
 //! undocumented internals of Claude Code and Codex, so a change to them fails here rather than
 //! silently dropping a session's name.
 

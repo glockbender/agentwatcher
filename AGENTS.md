@@ -199,7 +199,8 @@ that opens real windows on Windows is `#[ignore]`d: run it by hand with
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
 - **`task lint-rust` checks the formatting of all nine packages and runs Clippy on `core`,
-  `sender`, `lookup`, `windows-app` and `core-ffi`.** It is part of `task lint`, so both gates run it. Format with
+  `sender`, `lookup`, `windows-app`, `core-ffi` and `git-protection`.** It is part of `task lint`, so both
+  gates run it. Format with
   `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation

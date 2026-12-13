@@ -1,6 +1,8 @@
 //! What a person can still do about a row, and when.
 //!
-//! The cases of `SessionPresenceTests` on the Swift side, under the same names. These two rules
+//! The cases of `SessionPresenceTests` on the Swift side, under the same names;
+//! `silence_and_freshness_agree_on_every_phase` is here alone, since Swift no longer holds the
+//! silence rules. These two rules
 //! used to live as statics on the row that drew them, reachable only through the `AppKit`
 //! target. Here they are, being exercised without one.
 

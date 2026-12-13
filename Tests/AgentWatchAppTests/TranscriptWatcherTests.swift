@@ -12,7 +12,9 @@ import XCTest
 final class TranscriptWatcherTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_788_574_197)
     /// How long a working session may be quiet before the core calls it silent
-    /// (`silence::DEFAULT_UNEXPLAINED_AFTER`), which the watcher asks after every read.
+    /// (`silence::DEFAULT_UNEXPLAINED_AFTER`), which the watcher asks after every read. A copy:
+    /// `testSilenceNothingAccountsForIsReported` checks both sides of it, so a change in the core
+    /// fails there.
     private static let silenceThreshold: TimeInterval = 180
     /// A real session identifier, so the label the locator hashes is a real one too.
     private let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
@@ -542,6 +544,10 @@ final class TranscriptWatcherTests: XCTestCase {
         let watcher = try makeWatcher()
         watcher.update(sessions: [working()])
         _ = try await poll(watcher)
+
+        clock = start + Self.silenceThreshold - 1
+        let before = try await poll(watcher)
+        XCTAssertNil(before.first?.fault, "a second short of the threshold is not silence yet")
 
         clock = start + Self.silenceThreshold
         let updates = try await poll(watcher)
