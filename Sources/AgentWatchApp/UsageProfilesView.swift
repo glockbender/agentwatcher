@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import SwiftUI
 
@@ -21,9 +22,27 @@ struct UsageProfilesView: View {
     /// A reading already shown stays while a newer one is read; with none yet, the page says it
     /// is still reading rather than that there is nothing to find.
     static func codexStatus(readsTranscripts: Bool, usage: CodexProfileUsage?, loading: Bool) -> CodexStatus {
-        guard readsTranscripts else { return .transcriptsOff }
-        if let usage { return .found(usage) }
-        return loading ? .reading : .none
+        let status =
+            PageWordsCore.codexStatus(readsTranscripts: readsTranscripts, hasUsage: usage != nil, loading: loading)
+            ?? unansweredCodexStatus(readsTranscripts: readsTranscripts, hasUsage: usage != nil, loading: loading)
+        return switch (status, usage) {
+        case ("transcriptsOff", _): .transcriptsOff
+        case ("found", let usage?): .found(usage)
+        case ("reading", _): .reading
+        default: .none
+        }
+    }
+
+    static func unansweredCodexStatus(readsTranscripts: Bool, hasUsage: Bool, loading: Bool) -> String {
+        guard readsTranscripts else { return "transcriptsOff" }
+        if hasUsage { return "found" }
+        return loading ? "reading" : "none"
+    }
+
+    /// The note a Claude folder shows in place of a reading, or `nil` when it shows one.
+    static func claudeNote(isDefaultFolder: Bool, hasReading: Bool) -> String? {
+        PageWordsCore.claudeNote(isDefaultFolder: isDefaultFolder, hasReading: hasReading)
+            ?? PageWordsRules.unansweredClaudeNote(isDefaultFolder: isDefaultFolder, hasReading: hasReading)
     }
 
     private struct Request: Equatable {
@@ -40,14 +59,14 @@ struct UsageProfilesView: View {
             reload: reload, readsTranscripts: readsTranscripts)
         VStack(alignment: .leading) {
             HStack {
-                Text("Usage by profile").font(.title2.bold())
+                Text(PageWordsRules.usage.title).font(.title2.bold())
                 Spacer()
-                Button("Refresh") {
+                Button(PageWordsRules.usage.refresh) {
                     indexes = [:]
                     reload += 1
                 }.keyboardShortcut("r", modifiers: .command)
             }
-            Text("Each profile is a local agent folder. Its last reading may belong to a previous sign-in.")
+            Text(PageWordsRules.usage.profileNote)
                 .font(.caption).foregroundStyle(.secondary)
             List {
                 ForEach(AgentSource.allCases, id: \.self) { source in
@@ -58,20 +77,19 @@ struct UsageProfilesView: View {
                                 let status = Self.codexStatus(
                                     readsTranscripts: readsTranscripts, usage: codex[folder], loading: loading)
                                 if source == .claude {
-                                    if folder != folders.defaultFolder(for: .claude) {
-                                        Text("Claude quota is available for the default profile.")
-                                            .font(.caption).foregroundStyle(.secondary)
+                                    if let note = Self.claudeNote(
+                                        isDefaultFolder: folder == folders.defaultFolder(for: .claude),
+                                        hasReading: defaultClaudeUsage != nil)
+                                    {
+                                        Text(note).font(.caption).foregroundStyle(.secondary)
                                     } else if let defaultClaudeUsage {
                                         reading(defaultClaudeUsage)
-                                    } else {
-                                        Text("No quota recorded for the default profile.")
-                                            .font(.caption).foregroundStyle(.secondary)
                                     }
                                 } else if status == .transcriptsOff {
-                                    Text("Transcript reading is off in General settings.")
+                                    Text(PageWordsRules.usage.codexNotes["transcriptsOff"] ?? "")
                                         .font(.caption).foregroundStyle(.secondary)
                                 } else if status == .reading {
-                                    Text("Reading this profile’s transcripts…")
+                                    Text(PageWordsRules.usage.codexNotes["reading"] ?? "")
                                         .font(.caption).foregroundStyle(.secondary)
                                 } else if case .found(let usage) = status {
                                     reading(usage.limits)
@@ -86,7 +104,7 @@ struct UsageProfilesView: View {
                                         .font(.caption)
                                     }
                                 } else {
-                                    Text("No dated quota found in observed chats in this profile.")
+                                    Text(PageWordsRules.usage.codexNotes["none"] ?? "")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }.padding(.vertical, 4)
@@ -132,8 +150,8 @@ struct UsageProfilesView: View {
     private func reading(_ limits: AgentUsageLimits) -> some View {
         Text("Observed \(limits.observedAt.formatted(date: .abbreviated, time: .shortened))")
             .font(.caption).foregroundStyle(.secondary)
-        window("5 hours", limits.fiveHour)
-        window("7 days", limits.sevenDay)
+        window(PageWordsRules.usage.fiveHours, limits.fiveHour)
+        window(PageWordsRules.usage.sevenDays, limits.sevenDay)
     }
 
     @ViewBuilder
@@ -147,7 +165,7 @@ struct UsageProfilesView: View {
                 if let date = window.resetsAt {
                     Text("Renewal \(date.formatted(date: .abbreviated, time: .shortened))")
                 } else {
-                    Text("Renewal unknown")
+                    Text(PageWordsRules.usage.renewalUnknown)
                 }
             }.font(.caption)
         }
