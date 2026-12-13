@@ -3,10 +3,11 @@
 //! opening it, writing and applying a write are `main.rs`'s, which holds the app.
 
 use agent_watch_core::JsonValue;
+use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
-use agent_watch_core::session::ActivityKind;
+use agent_watch_core::session::{ActivityKind, SessionAttention};
 use agent_watch_core::settings_pages::{
-    SIDEBAR, SettingsHistory, SettingsPage, general, order, rows, waiting_beacon, widget,
+    SIDEBAR, SettingsHistory, SettingsPage, general, menu_bar, order, rows, waiting_beacon, widget,
 };
 use agent_watch_core::settings_window::{
     OrderDemo, activity_settings_name, block_explanation, block_title, choosing_variant,
@@ -21,21 +22,23 @@ use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_settings::{
     OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, SettingWrite,
-    WaitingBeaconScope, key, set_closed_session_retention, set_flag, set_session_block_order,
-    set_session_order, set_transcript_poll_interval, set_waiting_beacon_scope,
+    WaitingBeaconScope, key, set_closed_session_retention, set_flag, set_menu_bar_icon_shows,
+    set_menu_lists, set_session_block_order, set_session_order, set_transcript_poll_interval,
+    set_waiting_beacon_scope,
 };
 use agent_watch_windows::theme_files::EditError;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
 use crate::ui::{
-    BeaconField, KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, VariantSet,
+    BeaconField, KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, StateLine, VariantSet,
 };
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 5] = [
+const DRAWN: [SettingsPage; 6] = [
     SettingsPage::General,
+    SettingsPage::MenuBar,
     SettingsPage::WaitingBeacon,
     SettingsPage::Widget,
     SettingsPage::Rows,
@@ -51,11 +54,13 @@ pub fn is_drawn(page: SettingsPage) -> bool {
     DRAWN.contains(&page)
 }
 
-/// The page a link of the Widget page opens: 0 Rows, 1 Order.
+/// The page a link opens: 0 Rows and 1 Order from the Widget page, 2 Waiting Beacon from the
+/// Menu Bar page.
 pub const fn link_target(index: i32) -> Option<SettingsPage> {
     match index {
         0 => Some(SettingsPage::Rows),
         1 => Some(SettingsPage::Order),
+        2 => Some(SettingsPage::WaitingBeacon),
         _ => None,
     }
 }
@@ -67,6 +72,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::Rows => 2,
         SettingsPage::Order => 3,
         SettingsPage::WaitingBeacon => 4,
+        SettingsPage::MenuBar => 5,
         _ => 0,
     }
 }
@@ -79,6 +85,7 @@ pub enum Switch {
     LocksSize,
     ShowsHeadlessRuns,
     ShowsBeacon,
+    ListsSessions,
 }
 
 impl Switch {
@@ -89,6 +96,7 @@ impl Switch {
             2 => Some(Self::LocksSize),
             3 => Some(Self::ShowsHeadlessRuns),
             4 => Some(Self::ShowsBeacon),
+            5 => Some(Self::ListsSessions),
             _ => None,
         }
     }
@@ -102,9 +110,57 @@ impl Switch {
             Self::LocksSize => key::LOCKS_SIZE,
             Self::ShowsHeadlessRuns => key::SHOWS_HEADLESS_RUNS,
             Self::ShowsBeacon => key::SHOWS_FULL_SCREEN_DOT,
+            Self::ListsSessions => key::LISTS_SESSIONS_IN_MENU,
         };
         set_flag(key, is_on)
     }
+}
+
+/// What turning the icon's switch of the state at `index` writes, or nothing when it would
+/// leave the icon showing no state: that switch is greyed, and nothing else on the page writes.
+pub fn icon_state_write(settings: &Settings, index: i32, is_on: bool) -> Option<SettingWrite> {
+    let attention = counted_at(index)?;
+    set_menu_bar_icon_shows(settings.values(), attention, is_on)
+}
+
+/// What turning the menu's switch of the state at `index` writes.
+pub fn menu_state_write(settings: &Settings, index: i32, is_on: bool) -> Option<SettingWrite> {
+    let attention = counted_at(index)?;
+    Some(set_menu_lists(settings.values(), attention, is_on))
+}
+
+/// The counted state at `index`, as both lists of the Menu Bar page order them.
+fn counted_at(index: i32) -> Option<SessionAttention> {
+    SessionAttention::COUNTED
+        .get(usize::try_from(index).ok()?)
+        .copied()
+}
+
+/// The Menu Bar page's switches of the icon's states: each on while the icon shows it, and the
+/// last one shown greyed, as Swift greys it.
+pub fn icon_state_lines(settings: &Settings) -> Vec<StateLine> {
+    let shown = &settings.icon_attentions;
+    SessionAttention::COUNTED
+        .iter()
+        .map(|attention| StateLine {
+            name: attention_name(*attention).into(),
+            on: shown.contains(attention),
+            enabled: !menu_bar::last_icon_state(shown, *attention),
+        })
+        .collect()
+}
+
+/// The Menu Bar page's switches of the menu's states: each on while the menu lists it, and all
+/// greyed while it lists no sessions.
+pub fn menu_state_lines(settings: &Settings) -> Vec<StateLine> {
+    SessionAttention::COUNTED
+        .iter()
+        .map(|attention| StateLine {
+            name: attention_name(*attention).into(),
+            on: settings.menu_attentions.contains(attention),
+            enabled: settings.lists_sessions(),
+        })
+        .collect()
 }
 
 /// The retention chosen at `index` of the offered ones.
@@ -423,6 +479,18 @@ pub fn label(window: &SettingsWindow) {
     window.set_corner_titles(strings(
         [false, true].map(|right| corner_title(right).to_owned()),
     ));
+    window.set_icon_heading(menu_bar::ICON.into());
+    window.set_icon_footnote(menu_bar::ICON_FOOTNOTE.into());
+    window.set_menu_heading(menu_bar::MENU.into());
+    // Only the first sentence: the menu of the notification area neither scrolls its list nor
+    // skips it with the arrow keys.
+    window.set_menu_footnote(menu_bar::MENU_FOOTNOTE[0].into());
+    window.set_list_sessions_text(menu_bar::LIST_SESSIONS.into());
+    let beacon = SettingsPage::WaitingBeacon.title();
+    window.set_beacon_title(beacon.into());
+    window.set_beacon_detail(menu_bar::BEACON_DETAIL.into());
+    window.set_beacon_label(widget::link_label(beacon, menu_bar::BEACON_DETAIL).into());
+    window.set_beacon_enabled(is_drawn(SettingsPage::WaitingBeacon));
 }
 
 /// What the window shows of the app as it now is: the page, and every control as the settings
@@ -477,9 +545,22 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     fill_rows(window, shown.listed, &settings.layout);
     fill_order(window, settings);
     fill_beacon(window, settings, shown.moving_beacon);
+    fill_menu_bar(window, settings);
     window.set_theme_editable(shown.themes_writable);
     window.set_theme_problem(shown.theme_problem.into());
     window.set_settings_note(shown.settings_note.into());
+}
+
+/// The Menu Bar page as the settings say. The lists are refreshed in place, so a switch a hand
+/// holds stays through the clock's refresh each second.
+fn fill_menu_bar(window: &SettingsWindow, settings: &Settings) {
+    window.set_lists_sessions(settings.lists_sessions());
+    if let Some(lines) = refreshed(&window.get_icon_states(), icon_state_lines(settings)) {
+        window.set_icon_states(lines);
+    }
+    if let Some(lines) = refreshed(&window.get_menu_states(), menu_state_lines(settings)) {
+        window.set_menu_states(lines);
+    }
 }
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
@@ -639,7 +720,7 @@ mod tests {
 
     #[test]
     fn each_switch_writes_its_own_key() {
-        let keys: Vec<&str> = (0..5)
+        let keys: Vec<&str> = (0..6)
             .filter_map(Switch::from_index)
             .map(|switch| switch.write(true).key)
             .collect();
@@ -650,10 +731,11 @@ mod tests {
                 key::LOCKS_POSITION,
                 key::LOCKS_SIZE,
                 key::SHOWS_HEADLESS_RUNS,
-                key::SHOWS_FULL_SCREEN_DOT
+                key::SHOWS_FULL_SCREEN_DOT,
+                key::LISTS_SESSIONS_IN_MENU
             ]
         );
-        assert_eq!(Switch::from_index(5), None);
+        assert_eq!(Switch::from_index(6), None);
         assert_eq!(Switch::LocksSize.write(false).value, JsonValue::Bool(false));
     }
 
@@ -703,7 +785,8 @@ mod tests {
     fn the_widget_pages_links_open_rows_and_order_and_the_page_shows_on_the_right() {
         assert_eq!(link_target(0), Some(SettingsPage::Rows));
         assert_eq!(link_target(1), Some(SettingsPage::Order));
-        assert_eq!(link_target(2), None);
+        assert_eq!(link_target(2), Some(SettingsPage::WaitingBeacon));
+        assert_eq!(link_target(3), None);
         assert_eq!(page_shown(SettingsPage::General), 0);
         assert_eq!(page_shown(SettingsPage::Widget), 1);
         assert!(is_drawn(SettingsPage::Rows));
@@ -712,6 +795,75 @@ mod tests {
         assert!(is_drawn(SettingsPage::WaitingBeacon));
         assert_eq!(page_shown(SettingsPage::WaitingBeacon), 4);
         assert_eq!(page_shown(SettingsPage::Order), 3);
+        assert!(is_drawn(SettingsPage::MenuBar));
+        assert_eq!(page_shown(SettingsPage::MenuBar), 5);
+    }
+
+    /// The Menu Bar page's switches stand as the file says and write the core's lists: the
+    /// icon's last state is greyed and writes nothing, and the menu's switches grey while the menu
+    /// lists no sessions.
+    #[test]
+    fn the_menu_bar_page_writes_the_icons_and_the_menus_states() {
+        let fresh = Settings::standard();
+        let icon = icon_state_lines(&fresh);
+        assert_eq!(
+            icon.iter()
+                .map(|line| line.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Needs You", "Working", "Done", "Idle"]
+        );
+        assert!(icon.iter().all(|line| line.on && line.enabled));
+        let menu = menu_state_lines(&fresh);
+        assert_eq!(
+            menu.iter().map(|line| line.on).collect::<Vec<_>>(),
+            [true, false, true, false]
+        );
+        assert!(menu.iter().all(|line| line.enabled));
+
+        let write = icon_state_write(&fresh, 1, false).expect("three states stay");
+        assert_eq!(write.key, key::MENU_BAR_ICON_ATTENTIONS);
+        assert_eq!(
+            write.value,
+            JsonValue::Array(
+                ["needsPerson", "done", "quiet"]
+                    .map(|word| JsonValue::String(word.to_owned()))
+                    .to_vec()
+            )
+        );
+        assert_eq!(icon_state_write(&fresh, 4, false), None);
+        assert_eq!(icon_state_write(&fresh, -1, false), None);
+
+        let mut values = BTreeMap::new();
+        values.insert(
+            key::MENU_BAR_ICON_ATTENTIONS.to_owned(),
+            JsonValue::Array(vec![JsonValue::String("working".to_owned())]),
+        );
+        values.insert(
+            key::LISTS_SESSIONS_IN_MENU.to_owned(),
+            JsonValue::Bool(false),
+        );
+        let one = Settings::from_values_for_test(values);
+        let icon = icon_state_lines(&one);
+        assert_eq!(
+            icon.iter()
+                .map(|line| (line.on, line.enabled))
+                .collect::<Vec<_>>(),
+            [(false, true), (true, false), (false, true), (false, true)]
+        );
+        assert_eq!(icon_state_write(&one, 1, false), None);
+        assert!(menu_state_lines(&one).iter().all(|line| !line.enabled));
+
+        let listed = menu_state_write(&fresh, 3, true).expect("Idle is a state");
+        assert_eq!(listed.key, key::MENU_SESSION_ATTENTIONS);
+        assert_eq!(
+            listed.value,
+            JsonValue::Array(
+                ["needsPerson", "done", "quiet"]
+                    .map(|word| JsonValue::String(word.to_owned()))
+                    .to_vec()
+            )
+        );
+        assert_eq!(menu_state_write(&fresh, 4, true), None);
     }
 
     #[test]

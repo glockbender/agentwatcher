@@ -245,7 +245,13 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 - на General — подписи, подсказки, кнопки, заголовки и сноска о фоновых запусках
   (`settings_pages::general`), сроки хранения закрытых сессий, частоты чтения транскриптов и
   строка о том, что читается (`widget_settings`, `widget_card`);
-- на Menu Bar — стили значка (`widget_settings`);
+- на Menu Bar — стили значка (`widget_settings`); заголовки «Icon», «Menu» и «Menu details»,
+  «Style», сноска об одном состоянии, «List sessions in the menu», «Account limits», обе строки о
+  памяти и процессоре, «Sessions before scrolling: N» и сноска меню из трёх фраз
+  (`MENU_FOOTNOTE`, у Swift — одна строка через пробел), каждое состояние дважды — для значка и для
+  меню — и ссылки на Resources и Waiting Beacon, первая — только пока ресурсы не отслеживаются
+  (`settings_pages::menu_bar`). Какой переключатель значка серый (`last_icon_state`), сверяет
+  случай рядом. Swift эти слова и правило пока держит сам; Windows берёт их у ядра;
 - на Waiting Beacon — имена полей и их числа в единицах (`theme::DotTiming`, `theme_editor`);
   переключатель, «Show in», сноска, заголовок «Size and position» с подсказкой и «Corner»
   (`settings_pages::waiting_beacon`), названия выбора, где показывать (`WaitingBeaconScope::title`),
@@ -321,7 +327,7 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
 | General | сочетание клавиш и сноска о нём | шаг 5.7 |
-| Menu Bar | заголовки, сноски, «Sessions before scrolling: N», подписи ссылок на Resources и Waiting Beacon | `settings_pages` |
+| Menu Bar | всё: ядро их уже держит (`settings_pages::menu_bar`), Swift ещё не спрашивает | мост |
 | Appearance | заголовки, сноска о теме, кнопки, подписи ссылок | `settings_pages` |
 | Appearance | размеры «N%» | `widget_settings`, к `offered_scales` |
 

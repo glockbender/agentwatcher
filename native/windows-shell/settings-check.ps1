@@ -170,7 +170,8 @@ function Get-Text($start) {
 }
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
-    foreach ($name in 'General', 'Widget', 'Rows', 'Order', 'Waiting Beacon') {
+    # Menu Bar before Waiting Beacon: its link to that page has the page's name as its title.
+    foreach ($name in 'General', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -340,9 +341,9 @@ try {
             [System.Windows.Automation.ControlType]::ListItem))))
     $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
-    Test-That "the sidebar lists the core's pages in order, General, Waiting Beacon and Widget open: $titles; open: $enabled" (
+    Test-That "the sidebar lists the core's pages in order, General, Menu Bar, Waiting Beacon and Widget open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Menu Bar,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Waiting Beacon,Widget')
+        $enabled -eq 'General,Menu Bar,Waiting Beacon,Widget')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -418,6 +419,15 @@ try {
     $front.Location = New-Object System.Drawing.Point(($work.R - 260), ($work.B - 140))
     $front.Show(); $front.Activate(); [System.Windows.Forms.Application]::DoEvents()
     Start-Sleep -Milliseconds 500
+    # Activate alone took the front in some runs and not in others. A likely cause is Windows'
+    # foreground lock, which refuses the front to a process the last input did not go to; that is
+    # not measured, and neither is whether this click mends it. A click into the window is input,
+    # and the note below says when one was needed.
+    if ([SettingsCheck]::GetForegroundWindow() -ne $front.Handle) {
+        Send-Click ($work.R - 140) ($work.B - 70)
+        [System.Windows.Forms.Application]::DoEvents()
+        $script:notes += 'the check window took the front only by a click'
+    }
     Test-That "another window is in front before the first drag: $([SettingsCheck]::GetForegroundWindow()) is not $settings" (
         [SettingsCheck]::GetForegroundWindow() -eq $front.Handle)
     Move-Part 'Lamp' 2
@@ -581,6 +591,69 @@ try {
     Test-That "Restore Defaults writes the arrival order and the first blocks: $((Read-Settings).sessionOrder), $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
         (Read-Settings).sessionOrder -eq 'arrival' -and ((Read-Settings).sessionBlockOrder -join ',') -eq 'active,inactive,broken,closed' -and
         (Get-BlockOrder) -eq 'active,inactive,broken,closed')
+
+    # The Menu Bar page: the icon's states and the menu's, both lists named alike, the icon's
+    # first. A fresh file shows every state in the icon and lists Needs You and Done.
+    Open-Page 'Menu Bar'
+    function Get-States {
+        @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Button))) |
+            Where-Object { $_.Current.Name -in 'Needs You', 'Working', 'Done', 'Idle' } |
+            Sort-Object { $_.Current.BoundingRectangle.Y })
+    }
+    # Each state's switch as on (1) or off (0), and greyed (-), the icon's four then the menu's.
+    function Get-StateMarks {
+        (Get-States | ForEach-Object {
+            $on = $_.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
+            "$(if ($on) { 1 } else { 0 })$(if ($_.Current.IsEnabled) { '' } else { '-' })"
+        }) -join ','
+    }
+    function Switch-State($index) {
+        $state = (Get-States)[$index]
+        if ($state -and $state.Current.IsEnabled) {
+            $state.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        }
+        Start-Sleep -Milliseconds 800
+    }
+    $menuFootnote = Get-Text 'Listed sessions'
+    Test-That "the sidebar opens Menu Bar as a fresh file says, without the style, the scrolling and the menu details: title $(Get-Title), marked $(Get-Marked), states $(Get-StateMarks), listed $(Get-Switch 'List sessions in the menu'), footnote '$menuFootnote'" (
+        (Get-Title) -eq 'Menu Bar' -and (Get-Marked) -eq 'Menu Bar' -and
+        (Get-StateMarks) -eq '1,1,1,1,1,0,1,0' -and (Get-Switch 'List sessions in the menu') -and
+        $menuFootnote -eq 'Listed sessions appear under the summary line; clicking one brings its window forward.' -and
+        (Get-Text 'At least one state stays in the icon.') -ne $null -and
+        $null -eq (Get-Text 'Style') -and $null -eq (Get-Text 'Sessions before scrolling') -and
+        $null -eq (Get-Text 'Menu details') -and $null -eq (Get-Text 'Account limits'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-menubar.png'))
+    "picture of the Menu Bar page: $($Picture -replace '\.png$', '-menubar.png')"
+    Switch-State 1
+    Test-That "the icon's Working writes the states left: $((Read-Settings).menuBarIconAttentions -join ','); $(Get-StateMarks)" (
+        ((Read-Settings).menuBarIconAttentions -join ',') -eq 'needsPerson,done,quiet' -and
+        (Get-StateMarks) -eq '1,0,1,1,1,0,1,0')
+    Switch-State 0
+    Switch-State 2
+    Test-That "the icon's last state is greyed and stays: $((Read-Settings).menuBarIconAttentions -join ','); $(Get-StateMarks)" (
+        ((Read-Settings).menuBarIconAttentions -join ',') -eq 'quiet' -and
+        (Get-StateMarks) -eq '0,0,0,1-,1,0,1,0')
+    Switch-State 7
+    Test-That "the menu's Idle writes the states listed: $((Read-Settings).menuSessionAttentions -join ','); $(Get-StateMarks)" (
+        ((Read-Settings).menuSessionAttentions -join ',') -eq 'needsPerson,done,quiet' -and
+        (Get-StateMarks) -eq '0,0,0,1-,1,0,1,1')
+    Switch-Over 'List sessions in the menu'
+    Test-That "List sessions in the menu off writes it and greys the menu's states: listsSessionsInMenu $((Read-Settings).listsSessionsInMenu); $(Get-StateMarks)" (
+        (Read-Settings).listsSessionsInMenu -eq $false -and (Get-StateMarks) -eq '0,0,0,1-,1-,0-,1-,1-')
+    Switch-Over 'List sessions in the menu'
+    $link = 'Waiting Beacon, When and where to show it'
+    if (-not (Find-Element $link ([System.Windows.Automation.ControlType]::Button))) {
+        Show-Element $link ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
+    }
+    Press $link
+    $linked = "$(Get-Title)/$(Get-Marked)"
+    Press 'Back'
+    Test-That "the menu's states turn again, and the link opens Waiting Beacon with Menu Bar one step back: listed $((Read-Settings).listsSessionsInMenu), $(Get-StateMarks), $linked, back on $(Get-Title)" (
+        (Read-Settings).listsSessionsInMenu -eq $true -and (Get-StateMarks) -eq '0,0,0,1-,1,0,1,1' -and
+        $linked -eq 'Waiting Beacon/Waiting Beacon' -and (Get-Title) -eq 'Menu Bar')
 
     # The Waiting Beacon page: the file says nothing of the beacon, the theme is the built-in one.
     Open-Page 'Waiting Beacon'

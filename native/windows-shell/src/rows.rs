@@ -377,13 +377,17 @@ pub fn icon_cells(sessions: &[SessionSnapshot], settings: &Settings, look: &Look
 }
 
 /// The menu's lines for `sessions`, handed in the widget's order so a line sits where its row
-/// does, for the states the settings list. `can_end` says whether something here can end a
-/// session's agent: a headless run's line leads to the question, or says nothing can end it.
+/// does, for the states the settings list; none while the menu lists no sessions, as Swift's
+/// `StatusMenu` stops. `can_end` says whether something here can end a session's agent: a
+/// headless run's line leads to the question, or says nothing can end it.
 pub fn menu_lines(
     sessions: &[SessionSnapshot],
     settings: &Settings,
     can_end: impl FnMut(&SessionSnapshot) -> bool,
 ) -> Vec<MenuSessionLine> {
+    if !settings.lists_sessions() {
+        return Vec::new();
+    }
     menu_session_lines(sessions, &settings.menu_attentions, can_end)
 }
 
@@ -659,6 +663,61 @@ mod tests {
         assert_eq!(cells[2].text, "agentwatcher");
         assert_eq!(cells[2].colour, rgb(&colours.secondary));
         assert!(!cells[2].strong);
+    }
+
+    /// The Menu Bar page's switches reach the icon and its menu: the list switch empties the menu,
+    /// a state left out of it drops its lines, and the icon draws only the states it shows.
+    #[test]
+    fn the_menu_and_the_icon_follow_their_switches() {
+        use agent_watch_core::session::SessionAttention;
+        use agent_watch_core::widget_settings::{
+            key, set_flag, set_menu_bar_icon_shows, set_menu_lists,
+        };
+        let sessions = [
+            session("a", 1, SessionPhase::WaitingForUser, Some("Ask")),
+            session("b", 2, SessionPhase::Executing, Some("Build")),
+        ];
+        let with = |writes: Vec<agent_watch_core::widget_settings::SettingWrite>| {
+            let mut values = std::collections::BTreeMap::new();
+            for write in writes {
+                values.insert(write.key.to_owned(), write.value);
+            }
+            Settings::from_values_for_test(values)
+        };
+        let lines = |settings: &Settings| menu_lines(&sessions, settings, |_| true).len();
+        let fresh = Settings::standard();
+        let listed = with(vec![set_menu_lists(
+            fresh.values(),
+            SessionAttention::Working,
+            true,
+        )]);
+        assert_eq!(lines(&listed), 2);
+        assert_eq!(
+            lines(&fresh),
+            1,
+            "a working session is not listed by default"
+        );
+        let off = with(vec![
+            set_menu_lists(fresh.values(), SessionAttention::Working, true),
+            set_flag(key::LISTS_SESSIONS_IN_MENU, false),
+        ]);
+        assert!(!off.lists_sessions());
+        assert_eq!(lines(&off), 0);
+
+        let look = fresh.look(true).clone();
+        let drawn = |settings: &Settings| -> Vec<SessionAttention> {
+            icon_cells(&sessions, settings, &look)
+                .iter()
+                .map(|cell| cell.attention)
+                .collect()
+        };
+        assert_eq!(drawn(&fresh), SessionAttention::COUNTED.to_vec());
+        let without_working = with(vec![
+            set_menu_bar_icon_shows(fresh.values(), SessionAttention::Working, false)
+                .expect("three states stay"),
+        ]);
+        assert!(!drawn(&without_working).contains(&SessionAttention::Working));
+        assert_eq!(drawn(&without_working).len(), 3);
     }
 
     #[test]
