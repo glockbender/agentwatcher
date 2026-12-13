@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 @testable import AgentWatchApp
@@ -25,6 +26,10 @@ final class TranscriptLocatorRulesTests: XCTestCase {
             ".codex/archived_sessions/rollout-2026-10-09T02-00-00-\(claudeSession).jsonl",
             "flat/sessions/rollout-\(codexSession).jsonl",
             "loose/\(claudeSession).jsonl",
+            "loose/deeper/\(otherSession).jsonl",
+            "loose/deeper/again/\(otherSession).jsonl",
+            "loose/.hidden/\(codexSession).jsonl",
+            "loose/Bundle.app/Contents/\(codexSession).jsonl",
         ])
         // A root reached through a link of its own.
         let linked = home.appendingPathComponent("linked-projects")
@@ -33,13 +38,15 @@ final class TranscriptLocatorRulesTests: XCTestCase {
 
         let claudeRoots = [
             home.appendingPathComponent(".claude/projects"), home.appendingPathComponent(".claude-work/projects"),
-            linked, home.appendingPathComponent("loose"),
+            linked, home.appendingPathComponent("loose"), home.appendingPathComponent("loose/deeper"),
+            home.appendingPathComponent("nowhere"),
         ]
         let codexOuter = home.appendingPathComponent(".codex/sessions")
         let codexRoots = [
             codexOuter, codexOuter.appendingPathComponent("child/sessions"),
             codexOuter.appendingPathComponent("child/archived_sessions"),
             TranscriptLocator.codexArchivedSessions(inRoot: codexOuter), home.appendingPathComponent("flat/sessions"),
+            home.appendingPathComponent("loose"), home.appendingPathComponent("nowhere/sessions"),
         ]
 
         var compared = 0
@@ -66,7 +73,26 @@ final class TranscriptLocatorRulesTests: XCTestCase {
         }
         XCTAssertGreaterThan(compared, 100)
 
-        // The comparison is not empty: the core finds what it should.
+        // The core itself answers — not the fallback on Swift, which a release build would take
+        // silently — and it answers what it should, for both agents.
+        let names = [
+            "agent-1234abcd.jsonl", "\(claudeSession).jsonl", "rollout-2026-10-09T01-10-29-\(codexSession).jsonl",
+        ]
+        XCTAssertEqual(
+            TranscriptLocatorCore.matching(
+                HookCaptureRedactor.label(forRawIdentifier: claudeSession), among: names, source: .claude), [1])
+        XCTAssertEqual(
+            TranscriptLocatorCore.matching(
+                HookCaptureRedactor.label(forRawIdentifier: codexSession), among: names, source: .codex), [2])
+        let deeper = home.appendingPathComponent("loose/deeper/again/\(otherSession).jsonl")
+        let rootOfDeeper = TranscriptLocatorCore.root(
+            containing: deeper.resolvingSymlinksInPath().pathComponents, source: .claude,
+            among: [home, home.appendingPathComponent("loose/deeper")].map {
+                (AgentFolders.canonicalPath(of: $0) as NSString).pathComponents
+            })
+        XCTAssertEqual(rootOfDeeper, .some(1), "the longest root that holds the file")
+
+        // The comparison is not empty: the app finds what it should.
         let found = TranscriptLocatorRules.locate(
             sessionLabel: HookCaptureRedactor.label(forRawIdentifier: claudeSession), source: .claude,
             roots: claudeRoots)

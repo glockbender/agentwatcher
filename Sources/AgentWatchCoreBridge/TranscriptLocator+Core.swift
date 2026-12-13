@@ -5,11 +5,12 @@ import Foundation
 /// walks the folders and resolves links; the core says which names are transcripts and of
 /// which session, and which root a resolved file belongs to.
 public enum TranscriptLocatorCore {
-    /// The label of the session each file name is the transcript of, `nil` for a name that is
-    /// none; the outer `nil` is no answer.
-    public static func labels(of names: [String], source: AgentSource) -> [String?]? {
+    /// Which of `names`, by their place in the list, are the transcript of the session with this
+    /// label; `nil` is no answer.
+    public static func matching(_ label: String, among names: [String], source: AgentSource) -> [Int]? {
         RustCore.ask(
-            Envelope(rule: Rule(rule: "labels", source: source.rawValue, names: names)), answering: [String?].self)
+            Envelope(rule: Rule(rule: "matching", source: source.rawValue, label: label, names: names)),
+            answering: [Int].self)
     }
 
     /// Which of `roots` holds `file`, each given as the components of its canonical path, the
@@ -28,6 +29,7 @@ public enum TranscriptLocatorCore {
     private struct Rule: Encodable {
         let rule: String
         let source: String
+        var label: String?
         var names: [String]?
         var file: [String]?
         var roots: [[String]]?

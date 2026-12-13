@@ -14,9 +14,11 @@ use crate::wire::AgentSource;
 #[derive(Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
 pub(crate) enum Rule {
-    /// The label of the session each file name is the transcript of, or `null`.
-    Labels {
+    /// Which of these file names, by their place in the list, are the transcript of the session
+    /// with this label: the answer is a few numbers, whatever the size of the folder.
+    Matching {
         source: AgentSource,
+        label: String,
         names: Vec<String>,
     },
     /// Which of these roots holds the file, each as the components of its canonical path, the
@@ -30,10 +32,16 @@ pub(crate) enum Rule {
 
 pub(crate) fn answer(rule: Rule) -> Value {
     match rule {
-        Rule::Labels { source, names } => json!(
+        Rule::Matching {
+            source,
+            label,
+            names,
+        } => json!(
             names
                 .iter()
-                .map(|name| transcript_label(name, source))
+                .enumerate()
+                .filter(|(_, name)| transcript_label(name, source).as_deref() == Some(&label))
+                .map(|(index, _)| index)
                 .collect::<Vec<_>>()
         ),
         Rule::RootContaining {
@@ -57,17 +65,18 @@ mod tests {
     }
 
     #[test]
-    fn only_a_transcript_name_has_a_label() {
-        let answer = ask(&json!({ "rule": "labels", "source": "claude", "names": [
-            "bfe119e1-b5de-45e1-9035-d58c671803d0.jsonl",
+    fn only_a_transcript_named_for_the_session_matches() {
+        let session = "bfe119e1-b5de-45e1-9035-d58c671803d0";
+        let answer = ask(&json!({ "rule": "matching", "source": "claude",
+            "label": crate::capture::label_for_raw_identifier(session), "names": [
             "agent-1234.jsonl",
-            "bfe119e1-b5de-45e1-9035-d58c671803d0.json",
-        ] }))
-        .unwrap();
+            format!("{session}.jsonl"),
+            format!("{session}.json"),
+            "8e341560-0990-4ff5-89d9-02ad3ae9e315.jsonl",
+            format!("{session}.jsonl"),
+        ] }));
 
-        assert!(answer[0].is_string());
-        assert_eq!(answer[1], Value::Null);
-        assert_eq!(answer[2], Value::Null);
+        assert_eq!(answer, Some(json!([1, 4])));
     }
 
     #[test]

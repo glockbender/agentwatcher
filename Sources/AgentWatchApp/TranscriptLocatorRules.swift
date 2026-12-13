@@ -10,12 +10,14 @@ import Foundation
 ///
 /// The walk stays here: the files under a root are listed as `TranscriptLocator` lists them,
 /// asked about one root at a time, and only a file whose name matched is resolved and placed.
+/// Unlike `TranscriptLocator`, a root is listed to the end before the core is asked, so a match
+/// early in a large folder costs the whole listing: 77 ms for 2049 files in a debug build.
 enum TranscriptLocatorRules {
     /// The root among these that holds a transcript, so that what lies beside the root is read
     /// from the folder the transcript came from.
     static func root(containing transcript: URL, source: AgentSource, among roots: [URL]) -> URL? {
         let file = transcript.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-        let canonical = roots.map { URL(fileURLWithPath: AgentFolders.canonicalPath(of: $0)).pathComponents }
+        let canonical = roots.map { (AgentFolders.canonicalPath(of: $0) as NSString).pathComponents }
         guard let answer = TranscriptLocatorCore.root(containing: file, source: source, among: canonical) else {
             return TranscriptLocator.root(containing: transcript, source: source, among: roots)
         }
@@ -31,14 +33,18 @@ enum TranscriptLocatorRules {
             guard !Task.isCancelled else { return nil }
             let files = transcriptFiles(in: root, fileManager: fileManager)
             guard !files.isEmpty else { continue }
-            guard let labels = TranscriptLocatorCore.labels(of: files.map(\.lastPathComponent), source: source)
+            guard
+                let matching = TranscriptLocatorCore.matching(
+                    sessionLabel, among: files.map(\.lastPathComponent), source: source),
+                matching.allSatisfy(files.indices.contains)
             else {
                 return TranscriptLocator.locate(
                     sessionLabel: sessionLabel, source: source, roots: roots, fileManager: fileManager)
             }
-            for (file, label) in zip(files, labels) where label == sessionLabel {
-                if self.root(containing: file, source: source, among: [root]) != nil {
-                    return file
+            for index in matching.sorted() {
+                guard !Task.isCancelled else { return nil }
+                if self.root(containing: files[index], source: source, among: [root]) != nil {
+                    return files[index]
                 }
             }
         }

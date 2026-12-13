@@ -111,7 +111,8 @@ final class SessionSupervisor {
     /// usual row to click, a finished turn — may never have had its file found. Both of
     /// Codex's folders are searched, because a thread archived in ChatGPT.app takes its file
     /// with it and its row stays. On the main thread, which the locator warns against for a
-    /// timer: a click is one search of a few hundred names, 3 to 23 ms when the locator was measured.
+    /// timer: a click is one search of a person's history, 77 ms for 2049 Claude transcripts in
+    /// a debug build (`TranscriptLocatorRules`).
     func transcriptOfSession(_ snapshot: SessionSnapshot) -> URL? {
         if let found = transcripts.transcriptURL(forSessionWithID: snapshot.id) {
             return found
