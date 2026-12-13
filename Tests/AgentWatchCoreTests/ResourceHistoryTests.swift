@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import XCTest
 
 /// What a closed session keeps: its peak memory and the CPU time the readings saw.
@@ -78,15 +79,9 @@ final class ResourceHistoryTests: XCTestCase {
         at seconds: TimeInterval,
         after previous: ResourceReport?
     ) -> ResourceReport {
-        ResourceAttribution.report(
-            table: ProcessTable(
-                sampledAt: start.addingTimeInterval(seconds),
-                processes: [
-                    SampledProcess(
-                        processID: 100, parentProcessID: 1, name: "claude", footprint: footprint, cpuTime: cpuTime)
-                ]),
-            sessions: sessions,
-            previous: previous)
+        testReport(
+            footprint: footprint, cpuTime: cpuTime, sessions: sessions, previous: previous,
+            at: start.addingTimeInterval(seconds))
     }
 
     private func row(_ label: String, processID: Int32) -> SessionSnapshot {

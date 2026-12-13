@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import AppKit
 import Foundation
 import XCTest
@@ -13,13 +14,7 @@ import XCTest
 @MainActor
 final class RowAnswerTests: XCTestCase {
     private static var sessions: [SessionSnapshot] {
-        get throws {
-            struct Memory: Decodable { let sessions: [SessionSnapshot] }
-            let url = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Fixtures/WidgetText/sessions.json")
-            return try JSONDecoder().decode(Memory.self, from: Data(contentsOf: url)).sessions
-        }
+        get throws { try FixtureFile.widgetTextSessions() }
     }
 
     private let now = Date(timeIntervalSinceReferenceDate: 800_000_400)

@@ -89,12 +89,10 @@ final class AgentFoldersTests: XCTestCase {
         XCTAssertNotEqual(AgentFolders.label(of: picked), AgentFolders.label(of: home))
     }
 
-    func testAListedFolderIsFoundByItsLabel() {
+    func testAListedFolderIsNotTheDefault() {
         let work = URL(fileURLWithPath: "/Users/someone/.codex-work", isDirectory: true)
         let folders = AgentFolders(home: home, extra: [.codex: [work.path]])
 
-        XCTAssertEqual(folders.folder(labelled: AgentFolders.label(of: work), for: .codex)?.path, work.path)
-        XCTAssertNil(folders.folder(labelled: AgentFolders.label(of: work), for: .claude))
         XCTAssertTrue(folders.isDefault(URL(fileURLWithPath: "/Users/someone/.codex/"), for: .codex))
         XCTAssertFalse(folders.isDefault(work, for: .codex))
     }

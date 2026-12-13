@@ -1,4 +1,5 @@
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -1042,9 +1043,7 @@ final class EventProtocolTests: XCTestCase {
     }
 
     private func fixtureEvents(named name: String) throws -> [HookFixture] {
-        let fixtureURL =
-            packageRootURL
-            .appendingPathComponent("Fixtures/HookPayloads/\(name).jsonl")
+        let fixtureURL = FixtureFile.url("HookPayloads/\(name).jsonl")
         let contents = try String(contentsOf: fixtureURL, encoding: .utf8)
         let decoder = JSONDecoder()
 
@@ -1052,13 +1051,6 @@ final class EventProtocolTests: XCTestCase {
             try contents
             .split(separator: "\n")
             .map { line in try decoder.decode(HookFixture.self, from: Data(line.utf8)) }
-    }
-
-    private var packageRootURL: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
     }
 }
 

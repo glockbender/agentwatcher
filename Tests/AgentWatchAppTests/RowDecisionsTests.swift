@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import AppKit
 import Foundation
 import XCTest
@@ -12,13 +13,7 @@ import XCTest
 @MainActor
 final class RowDecisionsTests: XCTestCase {
     private static var sessions: [SessionSnapshot] {
-        get throws {
-            struct Memory: Decodable { let sessions: [SessionSnapshot] }
-            let url = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Fixtures/WidgetText/sessions.json")
-            return try JSONDecoder().decode(Memory.self, from: Data(contentsOf: url)).sessions
-        }
+        get throws { try FixtureFile.widgetTextSessions() }
     }
 
     /// Every part, each one that can give way in turn as the one that does (a template that

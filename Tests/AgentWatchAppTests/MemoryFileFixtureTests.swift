@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchTestSupport
 import XCTest
 
 @testable import AgentWatchApp
@@ -163,11 +164,7 @@ final class MemoryFileFixtureTests: XCTestCase {
     }
 
     private func fixture(_ name: String) -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/Memory/\(name)")
+        FixtureFile.url("Memory/\(name)")
     }
 
     private func makeDirectory() throws -> URL {

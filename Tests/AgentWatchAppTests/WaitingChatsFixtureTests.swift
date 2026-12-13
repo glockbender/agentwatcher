@@ -15,9 +15,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class WaitingChatsFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/WaitingChats/list.json")
+    private static let fixture = FixtureFile.url("WaitingChats/list.json")
 
     private struct Row: Encodable {
         let id: String
@@ -141,21 +139,14 @@ final class WaitingChatsFixtureTests: XCTestCase {
                 Row(id: $0.id, title: $0.title, detail: $0.detail, canResetBeacon: $0.canResetBeacon)
             },
             searches: searched)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(recording)
+        return try FixtureFile.encoder().encode(recording)
     }
 
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testTheListIsWhatWasRecorded() throws {
-        let swift = try recording(swiftRules: true)
-        if recordsFixtures(of: Self.self) {
-            try swift.write(to: Self.fixture)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
-        XCTAssertEqual(String(decoding: try recording(swiftRules: false), as: UTF8.self), recorded, "the core")
+        try FixtureFile.assertRecorded(
+            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
+            at: Self.fixture, of: Self.self)
     }
 
     /// The core answers itself, not through the fallback.

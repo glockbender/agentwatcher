@@ -96,7 +96,7 @@ public struct DiscoveredAgentProcess: Codable, Equatable, Sendable {
     ///
     /// `disconnected` — "no signal" — rather than any phase that claims work, and that is
     /// not a formality. A phase claiming work with an empty activity list and an age of
-    /// hours is exactly the shape `SessionSilence.isUnexplained` reports as a fault, so
+    /// hours is exactly the shape the core's silence rule reports as a fault, so
     /// every discovered row would arrive wearing a warning triangle. `disconnected` says
     /// precisely what is known: something is running here and nothing has been heard from
     /// it.

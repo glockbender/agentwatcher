@@ -15,9 +15,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class AgentHeardFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Tooling/heard.json")
+    private static let fixture = FixtureFile.url("Tooling/heard.json")
 
     private static let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -182,21 +180,14 @@ final class AgentHeardFixtureTests: XCTestCase {
                 return Recorded(name: scenario.name, file: scenario.file, read: read, steps: steps)
             }
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(recorded)
+        return try FixtureFile.encoder().encode(recorded)
     }
 
     /// The Swift rules write the fixture; the store asking the core must hold and write the same.
     func testEveryStepIsWhatWasRecorded() throws {
-        let swift = try recording(swiftRules: true)
-        if recordsFixtures(of: Self.self) {
-            try swift.write(to: Self.fixture)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
-        XCTAssertEqual(String(decoding: try recording(swiftRules: false), as: UTF8.self), recorded, "the core")
+        try FixtureFile.assertRecorded(
+            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
+            at: Self.fixture, of: Self.self)
     }
 
     /// The bytes the store writes are the core's, and the Swift rules read them back as they were.

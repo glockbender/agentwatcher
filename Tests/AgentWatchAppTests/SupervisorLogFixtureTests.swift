@@ -18,23 +18,16 @@ import XCTest
 /// SupervisorLogFixtureTests` writes it again from the app's rules.
 @MainActor
 final class SupervisorLogFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/SupervisorLog")
+    private static let fixtures = FixtureFile.url("SupervisorLog")
 
     private typealias Rules = SupervisorLogRules
 
     func testEveryLineIsWhatWasRecorded() throws {
         let url = Self.fixtures.appendingPathComponent("notes.json")
-        let swift = try SupervisorLogRules.$usesSwiftRules.withValue(true) { try Self.encoder.encode(Notes()) }
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try swift.write(to: url)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        let swift = try SupervisorLogRules.$usesSwiftRules.withValue(true) { try FixtureFile.encoder().encode(Notes()) }
+        guard let recorded = try FixtureFile.recorded(swift, at: url, of: Self.self) else { return }
         XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the app's rules")
-        let core = String(decoding: try Self.encoder.encode(Notes()), as: UTF8.self)
+        let core = String(decoding: try FixtureFile.encoder().encode(Notes()), as: UTF8.self)
         var expected = recorded
         for (swift, core) in Self.knownDifferences {
             XCTAssertTrue(expected.contains("\"line\" : \"\(swift)\""), swift)
@@ -286,9 +279,4 @@ final class SupervisorLogFixtureTests: XCTestCase {
 
     // MARK: -
 
-    nonisolated private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
 }

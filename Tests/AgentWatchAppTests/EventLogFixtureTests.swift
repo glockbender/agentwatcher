@@ -19,21 +19,19 @@ import XCTest
 /// EventLogFixtureTests` writes them again from the app's rules.
 @MainActor
 final class EventLogFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/EventLog")
+    private static let fixtures = FixtureFile.url("EventLog")
 
     func testTheLineAboutAnEventIsWhatWasRecorded() throws {
         XCTAssertEqual(Set(Self.kinds).count, Self.kinds.count, "a kind listed twice leaves another out")
-        try check("lines.json") { try Self.encoder.encode(Self.lines) }
+        try check("lines.json") { try FixtureFile.encoder().encode(Self.lines) }
     }
 
     func testABoundedEntryIsWhatWasRecorded() throws {
-        try check("entries.json") { try Self.encoder.encode(Self.entries) }
+        try check("entries.json") { try FixtureFile.encoder().encode(Self.entries) }
     }
 
     func testAStampedEntryIsWhatWasRecorded() throws {
-        try check("stamped.json") { try Self.encoder.encode(Self.stamped) }
+        try check("stamped.json") { try FixtureFile.encoder().encode(Self.stamped) }
     }
 
     /// The fixtures' comparison of the core passes on the app's rules too, should the core
@@ -59,7 +57,7 @@ final class EventLogFixtureTests: XCTestCase {
     }
 
     func testTheFileIsKeptAsRecorded() throws {
-        try check("file.json") { try Self.encoder.encode(try Self.scenarios.map(self.run)) }
+        try check("file.json") { try FixtureFile.encoder().encode(try Self.scenarios.map(self.run)) }
     }
 
     // MARK: - The line about an event
@@ -410,24 +408,12 @@ final class EventLogFixtureTests: XCTestCase {
 
     // MARK: -
 
-    nonisolated private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
-
     /// Records `name` from the app's rules, or compares it with what the app's rules and the core
     /// each make now.
     private func check(_ name: String, _ make: () throws -> Data) throws {
-        let url = Self.fixtures.appendingPathComponent(name)
-        let swift = try EventLogRules.$usesSwiftRules.withValue(true) { try make() }
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try swift.write(to: url)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: url), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "\(name), the app's rules")
-        XCTAssertEqual(String(decoding: try make(), as: UTF8.self), recorded, "\(name), the core")
+        try FixtureFile.assertRecorded(
+            swift: try EventLogRules.$usesSwiftRules.withValue(true) { try make() }, core: make,
+            at: Self.fixtures.appendingPathComponent(name), of: Self.self,
+            swiftLabel: "\(name), the app's rules", coreLabel: "\(name), the core")
     }
 }

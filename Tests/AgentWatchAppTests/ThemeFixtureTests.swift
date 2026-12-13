@@ -22,25 +22,25 @@ import XCTest
 /// so an editor that normalizes the file breaks the comparison, loudly.
 @MainActor
 final class ThemeFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Themes")
+    private static let fixtures = FixtureFile.url("Themes")
 
     func testThemeFilesReadAndDecideWhatWasRecorded() throws {
         // The core is compared as on a Mac with glass: built with an older SDK, glass is drawn
         // frosted and the text decides for another background.
         XCTAssertTrue(WidgetMaterial.systemHasLiquidGlass, "record on a system and build that draw glass")
         try swiftRules {
-            try compare(try Self.encoder.encode(Self.files.map(fileCase)), with: "files.json")
+            try compare(try FixtureFile.encoder().encode(Self.files.map(fileCase)), with: "files.json")
         }
     }
 
     func testTextOnABackgroundIsWhatWasRecorded() throws {
-        try swiftRules { try compare(try Self.encoder.encode(Self.backgrounds), with: "text.json") }
+        try swiftRules { try compare(try FixtureFile.encoder().encode(Self.backgrounds), with: "text.json") }
     }
 
     func testAFolderOffersWhatWasRecorded() throws {
-        try swiftRules { try compare(try Self.encoder.encode(try Self.folders.map(folderCase)), with: "folders.json") }
+        try swiftRules {
+            try compare(try FixtureFile.encoder().encode(try Self.folders.map(folderCase)), with: "folders.json")
+        }
     }
 
     /// The app asks the core what a look decides (`LookDecisions`): it answers every look Swift
@@ -135,8 +135,10 @@ final class ThemeFixtureTests: XCTestCase {
     private func differencesFromTheSwiftRules(
         _ look: WidgetTheme.Look, dark: Bool, timing: WidgetTheme.Timing
     ) throws -> [(String, Any)] {
-        let swift = try swiftRules { try Self.encoder.encode(decisions(look, dark: dark, timing: timing.clamped)) }
-        let core = try Self.encoder.encode(decisions(look, dark: dark, timing: timing.clamped))
+        let swift = try swiftRules {
+            try FixtureFile.encoder().encode(decisions(look, dark: dark, timing: timing.clamped))
+        }
+        let core = try FixtureFile.encoder().encode(decisions(look, dark: dark, timing: timing.clamped))
         var found: [(String, Any)] = []
         Self.differences(
             at: "", try JSONSerialization.jsonObject(with: swift), try JSONSerialization.jsonObject(with: core),
@@ -629,20 +631,7 @@ final class ThemeFixtureTests: XCTestCase {
 
     // MARK: - Files
 
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
-
     private func compare(_ bytes: Data, with name: String) throws {
-        let url = Self.fixtures.appendingPathComponent(name)
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try bytes.write(to: url)
-            return
-        }
-        XCTAssertEqual(
-            String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: url), as: UTF8.self), name)
+        try FixtureFile.assertRecorded(bytes, at: Self.fixtures.appendingPathComponent(name), of: Self.self, name)
     }
 }

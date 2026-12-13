@@ -26,13 +26,13 @@ final class RowResourcesTests: XCTestCase {
         let row = try XCTUnwrap(controller.currentRow(for: session.id))
         XCTAssertEqual(row.shownResources, ["–", "–"], "no reading has named the session yet")
 
-        let first = report(footprint: 612 * megabyte, cpuTime: 10, sessions: [session], at: now)
+        let first = testReport(footprint: 612 * megabyte, cpuTime: 10, sessions: [session], at: now)
         resources.report = first
         controller.resourcesChanged()
         XCTAssertTrue(controller.currentRow(for: session.id) === row, "a reading rebuilt the row")
         XCTAssertEqual(row.shownResources, ["612 MB", "–"], "the first reading has no load to count from")
 
-        resources.report = report(
+        resources.report = testReport(
             footprint: 1536 * megabyte, cpuTime: 12, sessions: [session], previous: first, at: now.addingTimeInterval(5)
         )
         controller.resourcesChanged()
@@ -124,7 +124,7 @@ final class RowResourcesTests: XCTestCase {
         var thread = testSession(source: .codex, phase: .executing, clientKind: .desktop, lastObservedAt: now)
         thread.agentProcessID = nil
         let template = Self.layout(.memory)
-        let reading = report(footprint: megabyte, cpuTime: 0, sessions: [measuredSession(processID: 100)], at: now)
+        let reading = testReport(footprint: megabyte, cpuTime: 0, sessions: [measuredSession(processID: 100)], at: now)
         let resources = WidgetResources(isWatching: true, showsInCard: true, report: reading)
 
         XCTAssertTrue(HUDRowModel(snapshot: thread, now: now, layout: template, watchesResources: true).showsResources)
@@ -182,7 +182,7 @@ final class RowResourcesTests: XCTestCase {
 
     func testTheCardSaysNothingUnlessWatchingAndItsSwitchAreOn() {
         let session = measuredSession(processID: 100)
-        let reading = report(footprint: 612 * megabyte, cpuTime: 1, sessions: [session], at: now)
+        let reading = testReport(footprint: 612 * megabyte, cpuTime: 1, sessions: [session], at: now)
 
         XCTAssertNil(WidgetResources(isWatching: false, showsInCard: true, report: reading).card(for: session))
         XCTAssertNil(WidgetResources(isWatching: true, showsInCard: false, report: reading).card(for: session))
@@ -239,27 +239,7 @@ final class RowResourcesTests: XCTestCase {
     }
 
     private func measuredSession(processID: Int32) -> SessionSnapshot {
-        var session = testSession(title: "меряем", phase: .executing, lastObservedAt: now)
-        session.agentProcessID = processID
-        return session
-    }
-
-    private func report(
-        footprint: UInt64,
-        cpuTime: TimeInterval,
-        sessions: [SessionSnapshot],
-        previous: ResourceReport? = nil,
-        at date: Date
-    ) -> ResourceReport {
-        ResourceAttribution.report(
-            table: ProcessTable(
-                sampledAt: date,
-                processes: [
-                    SampledProcess(
-                        processID: 100, parentProcessID: 1, name: "claude", footprint: footprint, cpuTime: cpuTime)
-                ]),
-            sessions: sessions,
-            previous: previous)
+        testSession(title: "меряем", phase: .executing, agentProcessID: processID, lastObservedAt: now)
     }
 
     private func makeController(resourceStyle: RowLayout.ResourceStyle) throws -> HUDPanelController {
