@@ -244,7 +244,11 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
   частей, которые сжимаются, и заголовок меню счётчиков (`settings_window`); заголовок «Parts» с
   подсказкой, строка зазора, «When the widget is narrow, shorten», «Keep the × column on every
   row» и «Restore Defaults» (`settings_pages::rows`);
-- на Order — имена и объяснения порядков и какой выбран, имена и объяснения блоков в их порядке;
+- на Order — имена и объяснения порядков и какой выбран, имена и объяснения блоков в их порядке
+  (`settings_window`); сноска о выдуманном списке для каждого порядка, «Order rows by», «Blocks»
+  с подсказкой, «Every block is always there…» и «Restore Defaults» (`settings_pages::order`).
+  Длину шага в сноске даёт вызывающий, из темы, как и сам шаг; дробь отбрасывается, как у `Int()`
+  Swift;
   на Widget — сноска об образце и обе ссылки, `Rows, N parts` и `Order, <порядок>`, как их слышит
   диктор (`settings_pages::widget`, `settings_window`).
 
@@ -263,7 +267,6 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 | Waiting Beacon | подписи переключателя и списков, сноски | `settings_pages` |
 | Waiting Beacon | «Full screen only», «All modes» | `widget_settings`, как `MenuBarIconStyle::title` |
 | Waiting Beacon | «Top left», «Top right» | `theme_editor`, к `corner_written` |
-| Order | сноска о выдуманном списке для каждого порядка, «Used by “By blocks”…», «Every block is always there…» | `settings_window`, к `OrderDemo`; длину шага в сноске даёт вызывающий, как и сам шаг |
 | Appearance | заголовки, сноска о теме, кнопки, подписи ссылок | `settings_pages` |
 | Appearance | размеры «N%» | `widget_settings`, к `offered_scales` |
 

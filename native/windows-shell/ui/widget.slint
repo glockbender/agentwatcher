@@ -3,8 +3,9 @@
 
 export { SettingsWindow, SidebarEntry } from "settings.slint";
 export { KindLine, PartLine, VariantSet } from "rows_page.slint";
+export { NamedLine } from "order_page.slint";
 import { Cell, Row, RowLine } from "row.slint";
-export { Cell, Row } from "row.slint";
+export { Cell, PlacedRow, Row } from "row.slint";
 
 // A counter of rows out of sight past one end of the list, in the core's words: `+5` and, when
 // some of them wait for a person, ` · 2 need you`. An empty count shows no counter.
@@ -111,6 +112,8 @@ export component Widget inherits Window {
     // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
     // asks the core whether a card opens (`HoverCardState`).
     callback hover-changed(int);
+    // The pointer has come over the widget, or left it: the rows hold their places meanwhile.
+    callback pointer-over(bool);
     // The size: always `fixed-width`, and `fixed-height` once a hand has chosen it — while
     // `follows` holds, the height follows the rows.
     in property <length> fixed-width: 380px;
@@ -366,6 +369,7 @@ export component Widget inherits Window {
             accept
         }
         changed has-hover => {
+            root.pointer-over(self.has-hover);
             if (!self.has-hover) {
                 hover = -1;
                 if (!resizing) {

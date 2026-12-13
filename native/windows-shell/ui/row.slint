@@ -214,3 +214,39 @@ export component SamplePanel inherits Rectangle {
         }
     }
 }
+
+// A row of the Order page's made-up list and the place it stands at, top first. The list keeps
+// its rows in one order, so a row that changes place slides there instead of being redrawn.
+export struct PlacedRow {
+    row: Row,
+    place: int,
+}
+
+// The Order page's made-up list: rows the way the widget draws them, each at its place, sliding
+// over `move-time` when the order moves it.
+export component OrderPanel inherits Rectangle {
+    in property <[PlacedRow]> rows;
+    in property <color> surface: #006996d1;
+    in property <color> secondary: #B8C4CF;
+    in property <duration> move-time: 450ms;
+    pure callback lamp-trip(duration, float) -> float;
+    height: 26px * rows.length + 12px;
+    background: surface;
+    border-radius: 10px;
+    clip: true;
+    for placed in rows: Rectangle {
+        x: 6px;
+        y: 6px + 26px * placed.place;
+        width: root.width - 12px;
+        height: 26px;
+        animate y { duration: root.move-time; easing: ease-in-out; }
+        RowLine {
+            line: placed.row;
+            secondary: root.secondary;
+            pressable: false;
+            lamp-trip(tick, cycle) => {
+                return root.lamp-trip(tick, cycle);
+            }
+        }
+    }
+}

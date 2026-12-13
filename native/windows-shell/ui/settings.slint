@@ -3,7 +3,8 @@
 // and every change goes back there to be written into the settings file.
 
 import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint";
-import { Row, SamplePanel } from "row.slint";
+import { PlacedRow, Row, SamplePanel } from "row.slint";
+import { NamedLine, OrderPage } from "order_page.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 
 export struct SidebarEntry {
@@ -199,6 +200,22 @@ export component SettingsWindow inherits Window {
     callback keep-column-switched(bool);
     callback restore-rows();
     callback part-moved(int, int);
+
+    // The Order page: the made-up list as it now stands, its footnote, the four orders and the
+    // blocks, with what each control writes.
+    in property <[PlacedRow]> placed-rows;
+    in property <duration> move-time;
+    in property <string> order-caption;
+    in property <string> order-heading;
+    in property <[NamedLine]> orders;
+    in property <int> chosen-order;
+    in property <string> blocks-heading;
+    in property <string> blocks-hint;
+    in property <[NamedLine]> blocks;
+    in property <string> blocks-note;
+    callback order-chosen(int);
+    callback block-moved(int, int);
+    callback restore-order();
 
     // The help of the part the pointer rests on, drawn over the page as a tooltip.
     property <bool> tip-shown;
@@ -440,6 +457,42 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
+            if root.page-shown == 3: ScrollView {
+                VerticalLayout {
+                    OrderPage {
+                        placed-rows: root.placed-rows;
+                        sample-surface: root.sample-surface;
+                        sample-secondary: root.sample-secondary;
+                        move-time: root.move-time;
+                        caption: root.order-caption;
+                        order-heading: root.order-heading;
+                        orders: root.orders;
+                        chosen: root.chosen-order;
+                        blocks-heading: root.blocks-heading;
+                        blocks-hint: root.blocks-hint;
+                        blocks: root.blocks;
+                        blocks-note: root.blocks-note;
+                        restore-text: root.restore-text;
+                        lamp-trip(tick, cycle) => {
+                            return root.lamp-trip(tick, cycle);
+                        }
+                        order-chosen(index) => { root.order-chosen(index); }
+                        block-moved(from, to) => { root.block-moved(from, to); }
+                        restore => { root.restore-order(); }
+                        hovered(on, text, x, y) => {
+                            root.tip-shown = false;
+                            if (on) {
+                                root.tip-text = text;
+                                root.tip-x = x;
+                                root.tip-y = y + 2px;
+                                tip-delay.running = true;
+                            } else {
+                                tip-delay.running = false;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -452,7 +505,7 @@ export component SettingsWindow inherits Window {
             root.tip-shown = true;
         }
     }
-    if root.tip-shown && root.page-shown == 2: Rectangle {
+    if root.tip-shown && (root.page-shown == 2 || root.page-shown == 3): Rectangle {
         x: min(root.tip-x, root.width - self.width - 8px);
         y: root.tip-y + self.height > root.height ? root.tip-y - self.height - 34px : root.tip-y;
         width: min(360px, root.width - 16px);

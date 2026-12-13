@@ -180,17 +180,23 @@ const fn agent_colour(source: AgentSource) -> u32 {
 
 /// The rows of `sessions`, in the order the settings name. The order is remembered across calls
 /// by `ordering`, as the core asks; the colours are `look`'s, the text's those the core picks
-/// for the widget's background (`colours`).
+/// for the widget's background (`colours`). `held` is the list on screen while the pointer is
+/// over it: its rows keep their places, as Swift's widget keeps them, and a new one goes last.
 pub fn rows<'a>(
     sessions: impl IntoIterator<Item = &'a SessionSnapshot>,
     ordering: &mut SessionOrdering,
+    held: Option<&[String]>,
     settings: &Settings,
     look: &Look,
     colours: &TextColours,
     now: Moment,
 ) -> Vec<RowView> {
-    ordering
-        .order(sessions, settings.order, &settings.blocks, now)
+    let ordered = ordering.order(sessions, settings.order, &settings.blocks, now);
+    let ordered = match held {
+        Some(shown) => SessionOrdering::holding_places(shown, &ordered),
+        None => ordered,
+    };
+    ordered
         .into_iter()
         .map(|snapshot| RowView {
             id: snapshot.id().to_owned(),
@@ -423,6 +429,44 @@ mod tests {
         (settings, look, colours)
     }
 
+    /// While the pointer is over the list, the rows on screen keep their places whatever the
+    /// order says, and a session that arrives meanwhile goes last.
+    #[test]
+    fn a_list_under_the_pointer_holds_its_places() {
+        let mut settings = standard().0;
+        settings.order = agent_watch_core::SessionOrder::RecentActivity;
+        let (_, look, colours) = standard();
+        let now = Moment::from_unix_seconds(1_700_000_000 + 90);
+        let sessions = [
+            session("a", 1, SessionPhase::Executing, None),
+            session("b", 2, SessionPhase::Executing, None),
+            session("c", 3, SessionPhase::Executing, None),
+        ];
+        let ids = |held: Option<&[String]>| -> Vec<String> {
+            rows(
+                &sessions,
+                &mut SessionOrdering::new(),
+                held,
+                &settings,
+                &look,
+                &colours,
+                now,
+            )
+            .into_iter()
+            .map(|row| row.id)
+            .collect()
+        };
+        let free = ids(None);
+        let shown: Vec<String> = free.iter().rev().filter(|id| *id != "c").cloned().collect();
+        let held = ids(Some(&shown));
+        assert_eq!(held[..2], shown[..], "the rows on screen keep their places");
+        assert_eq!(
+            held.last().map(String::as_str),
+            Some("c"),
+            "a new one goes last"
+        );
+    }
+
     #[test]
     fn rows_come_in_arrival_order_with_the_cores_words() {
         let sessions = [
@@ -439,6 +483,7 @@ mod tests {
         let rows = rows(
             &sessions,
             &mut SessionOrdering::new(),
+            None,
             &settings,
             &look,
             &colours,

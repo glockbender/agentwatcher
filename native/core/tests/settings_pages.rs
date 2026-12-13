@@ -94,3 +94,15 @@ fn back_and_forward_with_nothing_there_change_nothing() {
     history.go_forward();
     assert_eq!(history.page(), SettingsPage::General);
 }
+
+/// The footnote counts the step in whole seconds, the fraction dropped as Swift's `Int()` drops
+/// it: a theme's step of 2.5 seconds is "every 2 seconds".
+#[test]
+fn the_order_caption_counts_whole_seconds() {
+    use agent_watch_core::ordering::SessionOrder;
+    use agent_watch_core::settings_pages::order::caption;
+    assert!(caption(SessionOrder::Attention, 2.5).contains("one change every 2 seconds."));
+    assert!(caption(SessionOrder::RecentActivity, 6.0).contains("every 6 seconds."));
+    assert!(!caption(SessionOrder::Arrival, 2.0).contains("seconds"));
+    assert!(caption(SessionOrder::Blocks, 2.0).starts_with("A made-up list, grouped by"));
+}

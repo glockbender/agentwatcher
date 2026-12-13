@@ -1115,6 +1115,44 @@ $form.Add_Shown({
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go on`"}"
     Start-Sleep -Milliseconds 1500
     Test-That 'once nobody waits the beacon goes' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
+    # Rows hold their places while the pointer is over the widget, as Swift's do: in the order by
+    # recent activity a session heard from goes on top, but not under a hand about to click it.
+    # Once the pointer leaves, the list takes the order's places.
+    $process.Kill(); $process.WaitForExit()
+    [IO.File]::WriteAllText($file, '{"sessionOrder": "recentActivity"}', (New-Object System.Text.UTF8Encoding $false))
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    $held = @('aaaaaaaa-1111-4111-8111-111111111111', 'bbbbbbbb-2222-4222-8222-222222222222', 'cccccccc-3333-4333-8333-333333333333')
+    foreach ($index in 0..2) {
+        $name = @('hold-a', 'hold-b', 'hold-c')[$index]
+        Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$($held[$index])`",`"cwd`":`"C:\\work\\$name`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go`"}"
+        Start-Sleep -Milliseconds 400
+    }
+    Start-Sleep -Milliseconds 1200
+    # The three projects in the order their rows stand, top first.
+    function Get-HeldOrder {
+        $order = @()
+        foreach ($name in (Get-RowNames $process.Id)) {
+            foreach ($project in 'hold-a', 'hold-b', 'hold-c') {
+                if ($name -like "*$project*") { $order += $project }
+            }
+        }
+        $order -join ','
+    }
+    $before = Get-HeldOrder
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    $box = New-Object WidgetCheck+RECT
+    [WidgetCheck]::GetWindowRect($widget, [ref]$box) | Out-Null
+    [WidgetCheck]::SetCursorPos([int](($box.L + $box.R) / 2), $box.B - [int](10 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 600
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$($held[0])`",`"cwd`":`"C:\\work\\hold-a`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Again`"}"
+    Start-Sleep -Milliseconds 1500
+    $under = Get-HeldOrder
+    Test-That "rows hold their places under the pointer though hold-a was heard from: $before, then $under" ($before -eq 'hold-c,hold-b,hold-a' -and $under -eq $before)
+    [WidgetCheck]::SetCursorPos($box.L - [int](200 * $scale), $box.B + [int](200 * $scale)) | Out-Null
+    Start-Sleep -Milliseconds 1500
+    $after = Get-HeldOrder
+    Test-That "once the pointer leaves, hold-a goes on top: $after" ($after -eq 'hold-a,hold-c,hold-b')
     # The list past eight rows (`src/overflow.rs`): a copy with ten sessions, the ninth waiting for
     # a person. The widget stops at eight rows, a counter below names the two out of sight and the
     # one that needs you, and a wheel notch over the widget scrolls the list without taking the

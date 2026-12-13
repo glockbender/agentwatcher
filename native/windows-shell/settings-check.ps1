@@ -15,6 +15,7 @@ param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-settings.png'),
     [string]$WidgetPicture = (Join-Path $env:TEMP 'agent-watch-settings-widget.png'),
     [string]$RowsPicture = (Join-Path $env:TEMP 'agent-watch-settings-rows.png'),
+    [string]$OrderPicture = (Join-Path $env:TEMP 'agent-watch-settings-order.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -161,7 +162,7 @@ function Get-Text($start) {
 }
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
-    foreach ($name in 'General', 'Widget', 'Rows') {
+    foreach ($name in 'General', 'Widget', 'Rows', 'Order') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -224,9 +225,11 @@ function Set-Pointer($x, $y) {
     while ($true) {
         [SettingsCheck]::SetCursorPos($x, $y) | Out-Null
         if ([SettingsCheck]::PointerIs($x, $y)) { break }
-        if ($clock.Elapsed.TotalSeconds -gt 30) {
-            $script:notes += "the pointer did not come back in 30 s: $([SettingsCheck]::Pointer())"
-            return
+        # A sandbox that loses its input does not get it back: four such runs never did. Exit 99
+        # tells sandbox-check.ps1 to repeat the run instead of failing every case after this.
+        if ($clock.Elapsed.TotalSeconds -gt 5) {
+            "INPUT LOST: the pointer stays away from $x,$y for 5 s: $([SettingsCheck]::Pointer())"
+            exit 99
         }
         Start-Sleep -Milliseconds 250
     }
@@ -238,7 +241,13 @@ function Set-Pointer($x, $y) {
 # below zero), in small steps, as a hand moves.
 function Move-Part($name, $lines) {
     $box = (Get-Part $name).Current.BoundingRectangle
-    $x = [int]($box.X + $box.Width + 30); $y = [int]($box.Y + $box.Height / 2)
+    Move-Line $name ([int]($box.X + $box.Width + 30)) $lines { (Get-Part $name).Current.BoundingRectangle }
+}
+# A real drag of a line of a list by the point x of its middle, `lines` lines down (up, below
+# zero); `$where` reads the line's box again, to say how far it lifted.
+function Move-Line($name, $x, $lines, $where) {
+    $box = & $where
+    $y = [int]($box.Y + $box.Height / 2)
     Set-Pointer ($x) ($y)
     Start-Sleep -Milliseconds 200
     $before = [SettingsCheck]::Pointer()
@@ -250,7 +259,7 @@ function Move-Part($name, $lines) {
     }
     Start-Sleep -Milliseconds 300
     [SettingsCheck]::Shot($settings, ($RowsPicture -replace '\.png$', "-drag-$name.png"))
-    "drag of $name from $x,$y by $lines lines; part box $box, lifted to $((Get-Part $name).Current.BoundingRectangle.Y); settings window $settings; pointer before the press $before, before the release $([SettingsCheck]::Pointer())"
+    "drag of $name from $x,$y by $lines lines; box $box, lifted to $((& $where).Y); settings window $settings; pointer before the press $before, before the release $([SettingsCheck]::Pointer())"
     [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 900
 }
@@ -347,8 +356,8 @@ try {
     # The file names three parts and the order by state: the links say what the file says.
     $rows = Find-Element 'Rows, 3 parts' ([System.Windows.Automation.ControlType]::Button)
     $order = Find-Element 'Order, By state' ([System.Windows.Automation.ControlType]::Button)
-    Test-That "the links name the file's parts and order, Order greyed while its page is not drawn: $($null -ne $rows) $($null -ne $order)" (
-        $null -ne $rows -and $null -ne $order -and $rows.Current.IsEnabled -and -not $order.Current.IsEnabled)
+    Test-That "the links name the file's parts and order, both pages drawn: $($null -ne $rows) $($null -ne $order)" (
+        $null -ne $rows -and $null -ne $order -and $rows.Current.IsEnabled -and $order.Current.IsEnabled)
     $items = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
         (New-Object System.Windows.Automation.PropertyCondition(
             [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -474,6 +483,96 @@ try {
     Test-That "the last part cannot be switched off and says why: $((Read-Settings).'rowLayout.parts'), enabled $($name.Current.IsEnabled)" (
         (Read-Settings).'rowLayout.parts' -eq 'name,gap' -and -not $name.Current.IsEnabled -and
         (Get-Text 'stays: a row has to draw something') -ne $null)
+
+    # The Order page, from the Widget page's link. The file orders by state. On Rows the sidebar
+    # already marks Widget, and selecting a marked entry opens nothing: through General.
+    Open-Page 'General'
+    Open-Page 'Widget'
+    Press 'Order, By state'
+    $orderNames = 'Arrival', 'By state', 'Recent activity', 'By blocks'
+    function Get-ChosenOrder {
+        foreach ($name in $orderNames) {
+            $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+            if ($entry -and $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
+        }
+        $null
+    }
+    function Choose-Order($name) {
+        Open-Page $name
+        Start-Sleep -Milliseconds 400
+    }
+    # The made-up list's rows, top first, by where their names stand.
+    $demoTitles = 'Fix the flaky login test', 'Port the probe to the new API', 'Review the release notes',
+        'Refactor the ingress', 'Update the dependencies', 'Tidy the changelog'
+    function Get-DemoOrder {
+        $found = @()
+        foreach ($title in $demoTitles) {
+            $element = Find-Element $title ([System.Windows.Automation.ControlType]::Text)
+            if ($element) { $found += [pscustomobject]@{ title = $title; y = $element.Current.BoundingRectangle.Y } }
+        }
+        ($found | Sort-Object y | ForEach-Object { $_.title.Split(' ')[0] }) -join ','
+    }
+    Test-That "the link opens the Order page with the file's order chosen, the sidebar still marks Widget: title $(Get-Title), chosen $(Get-ChosenOrder), marked $(Get-Marked)" (
+        (Get-Title) -eq 'Order' -and (Get-ChosenOrder) -eq 'By state' -and (Get-Marked) -eq 'Widget')
+    Test-That 'the footnote says the list changes every 2 seconds' (
+        (Get-Text 'A made-up list, one change every 2 seconds.') -ne $null)
+    $first = Get-DemoOrder
+    Start-Sleep -Milliseconds 4500
+    $later = Get-DemoOrder
+    Test-That "by state the made-up list plays: $first, then $later" ($first.Split(',').Count -eq 6 -and $first -ne $later)
+    [SettingsCheck]::Shot($settings, $OrderPicture)
+    "picture of the Order page: $OrderPicture"
+    Choose-Order 'Recent activity'
+    $first = Get-DemoOrder
+    Start-Sleep -Milliseconds 4500
+    $later = Get-DemoOrder
+    Test-That "Recent activity is written and plays: $((Read-Settings).sessionOrder); $first, then $later" (
+        (Read-Settings).sessionOrder -eq 'recentActivity' -and $first -ne $later)
+    Choose-Order 'Arrival'
+    Start-Sleep -Milliseconds 800
+    $first = Get-DemoOrder
+    Start-Sleep -Milliseconds 4500
+    $later = Get-DemoOrder
+    Test-That "Arrival is written, says so and holds still: $((Read-Settings).sessionOrder); $first, then $later" (
+        (Read-Settings).sessionOrder -eq 'arrival' -and $first -eq $later -and
+        (Get-Text 'A made-up list. A session keeps its place until it closes.') -ne $null)
+    # The blocks: off until By blocks is chosen, then dragged into a new order.
+    Show-Element 'Restore Defaults' ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
+    function Get-BlockOrder {
+        $found = @()
+        foreach ($block in 'Active', 'Inactive', 'Broken', 'Closed') {
+            $element = Find-Element $block ([System.Windows.Automation.ControlType]::Text)
+            if ($element) { $found += [pscustomobject]@{ name = $block; y = $element.Current.BoundingRectangle.Y } }
+        }
+        ($found | Sort-Object y | ForEach-Object { $_.name.ToLower() }) -join ','
+    }
+    function Move-Block($name, $lines) {
+        $box = (Find-Element $name ([System.Windows.Automation.ControlType]::Text)).Current.BoundingRectangle
+        Move-Line $name ([int]($box.X + 8)) $lines { (Find-Element $name ([System.Windows.Automation.ControlType]::Text)).Current.BoundingRectangle }
+    }
+    Move-Block 'Active' 3
+    Test-That "while the order is not By blocks the blocks do not move: $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
+        $null -eq (Read-Settings).sessionBlockOrder -and (Get-BlockOrder) -eq 'active,inactive,broken,closed')
+    Show-Element 'By blocks' ([System.Windows.Automation.ControlType]::ListItem) 5 | Out-Null
+    Choose-Order 'By blocks'
+    Show-Element 'Restore Defaults' ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
+    Move-Block 'Active' 3
+    Test-That "By blocks lets Active be dragged last, written and shown: $((Read-Settings).sessionOrder), $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
+        (Read-Settings).sessionOrder -eq 'blocks' -and ((Read-Settings).sessionBlockOrder -join ',') -eq 'inactive,broken,closed,active' -and
+        (Get-BlockOrder) -eq 'inactive,broken,closed,active')
+    [SettingsCheck]::Shot($settings, ($OrderPicture -replace '\.png$', '-blocks.png'))
+    $box = (Find-Element 'Broken' ([System.Windows.Automation.ControlType]::Text)).Current.BoundingRectangle
+    Set-Pointer ([int]($box.X + 8)) ([int]($box.Y + $box.Height / 2))
+    Start-Sleep -Milliseconds 1500
+    $said = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::NameProperty, 'its turn failed, or its terminal was closed under it')))).Count
+    Test-That "the pointer on a block shows what it holds: $said elements say it" ($said -ge 2)
+    Set-Pointer ([int]($box.X - 150)) ([int]($box.Y))
+    Press 'Restore Defaults'
+    Test-That "Restore Defaults writes the arrival order and the first blocks: $((Read-Settings).sessionOrder), $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
+        (Read-Settings).sessionOrder -eq 'arrival' -and ((Read-Settings).sessionBlockOrder -join ',') -eq 'active,inactive,broken,closed' -and
+        (Get-BlockOrder) -eq 'active,inactive,broken,closed')
     Open-Page 'General'
 
     $widget = Get-Widget

@@ -46,11 +46,14 @@ use agent_watch_core::event::normalize_request;
 use agent_watch_core::geometry::Rect;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
+use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{self, SessionAttention};
 use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason, SessionClick};
 use agent_watch_core::settings_pages::SettingsHistory;
-use agent_watch_core::settings_window::{listed_parts, row_layout_writes, synced_listed_parts};
+use agent_watch_core::settings_window::{
+    OrderDemo, listed_parts, row_layout_writes, synced_listed_parts,
+};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
@@ -70,7 +73,10 @@ use slint::winit_030::{WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
-use ui::{Badge, Band, Beacon, Card, Cell as UiCell, MenuLine, Row, SettingsWindow, Tray, Widget};
+use ui::{
+    Badge, Band, Beacon, Card, Cell as UiCell, MenuLine, PlacedRow, Row, SettingsWindow, Tray,
+    Widget,
+};
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
 /// runs beside an installed copy.
@@ -129,6 +135,15 @@ struct App {
     /// The waiting beacon's windows.
     beacons: beacon::Beacons,
     hover: i32,
+    /// The rows on screen while the pointer is over the widget, which keep their places
+    /// meanwhile; none while it is away.
+    held: Option<Vec<String>>,
+    /// The Order page's made-up list, ordered on its own, never by the app's engine; the order
+    /// and blocks it was started for; and the timer that plays it.
+    order_demo: OrderDemo,
+    demo_ordering: SessionOrdering,
+    demo_for: (SessionOrder, Vec<SessionBlock>),
+    demo_timer: Timer,
     /// The question over the rows, while it is open.
     question: Option<Question>,
 }
@@ -364,8 +379,8 @@ fn write_settings(writes: &[SettingWrite]) {
     }
 }
 
-/// The settings window, when it has been made, as the app now is.
-/// The Widget page's sample rows, which follow the template and the theme as the widget does.
+/// The settings window's made-up rows, which follow the template and the theme as the widget
+/// does: the Widget page's two samples and the Order page's list.
 fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, pixels: u32) {
     let Some(window) = &app.settings_window else {
         return;
@@ -374,8 +389,78 @@ fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, p
     window.set_sample_rows(row_model(&samples, &mut app.agent_icons, dark, pixels));
     window.set_sample_surface(app.widget.get_surface());
     window.set_sample_secondary(app.widget.get_secondary());
+    fill_order_demo(app, look, colours, dark, pixels);
 }
 
+/// The Order page's made-up list as it now stands, each row at its place so that a move slides;
+/// started over when the order or the blocks changed, and played while the page is in sight.
+fn fill_order_demo(app: &mut App, look: &Look, colours: &TextColours, dark: bool, pixels: u32) {
+    let Some(window) = &app.settings_window else {
+        return;
+    };
+    let wanted = (app.settings.order, app.settings.blocks.clone());
+    if app.demo_for != wanted {
+        app.order_demo = OrderDemo::default();
+        app.demo_ordering = SessionOrdering::new();
+        app.demo_for = wanted;
+    }
+    let demo = &app.order_demo;
+    let views = rows::rows(
+        demo.sessions(),
+        &mut app.demo_ordering,
+        None,
+        &app.settings,
+        look,
+        colours,
+        demo.now(),
+    );
+    let fixed: Vec<&str> = demo.sessions().iter().map(SessionSnapshot::id).collect();
+    let ordered: Vec<&str> = views.iter().map(|view| view.id.as_str()).collect();
+    let placed: Vec<PlacedRow> = fixed
+        .iter()
+        .zip(settings_window::places(&fixed, &ordered))
+        .filter_map(|(id, place)| {
+            let view = views.iter().find(|view| view.id == *id)?;
+            Some(PlacedRow {
+                row: ui_row(view, &mut app.agent_icons, dark, pixels),
+                place,
+            })
+        })
+        .collect();
+    // Row by row, so a row the order moved slides to its place instead of being drawn anew.
+    if let Some(model) = settings_window::refreshed(&window.get_placed_rows(), placed) {
+        window.set_placed_rows(model);
+    }
+    let plays = settings_window::demo_plays(
+        window.window().is_visible(),
+        app.history.page(),
+        app.settings.order,
+    );
+    if !plays {
+        app.demo_timer.stop();
+    } else if !app.demo_timer.running() {
+        let step = app.settings.theme.timing.widget.order_example_step;
+        app.demo_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs_f64(step.max(0.5)),
+            advance_demo,
+        );
+    }
+}
+
+/// One step of the made-up list, the theme's step later.
+fn advance_demo() {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            let step = app.settings.theme.timing.widget.order_example_step;
+            app.order_demo
+                .advance(Duration::from_secs_f64(step.max(0.5)));
+        }
+    });
+    refresh();
+}
+
+/// The settings window, when it has been made, as the app now is.
 fn fill_settings_window(app: &mut App) {
     // The list read again when the row was changed from somewhere else, the file by hand
     // included; kept as it is otherwise, so a part switched off stays where a drag put it.
@@ -477,6 +562,27 @@ fn wire_settings(window: &SettingsWindow) {
     });
     window.on_lamp_trip(rows::lamp_trip);
     wire_rows_page(window);
+    window.on_order_chosen(|index| {
+        if let Some(write) = settings_window::order_write(index) {
+            write_settings(&[write]);
+        }
+    });
+    window.on_block_moved(|from, to| {
+        let write = APP.with(|app| {
+            let app = app.borrow();
+            let app = app.as_ref()?;
+            settings_window::block_move_write(
+                &app.settings,
+                usize::try_from(from).ok()?,
+                usize::try_from(to).ok()?,
+            )
+        });
+        match write {
+            Some(write) => write_settings(&[write]),
+            None => refresh(),
+        }
+    });
+    window.on_restore_order(|| write_settings(&settings_window::restore_order_writes()));
 }
 
 /// The Rows page: each change writes the whole template, as Swift does.
@@ -683,6 +789,12 @@ fn main() -> Result<(), slint::PlatformError> {
             card: card::HoverCard::new(card_window),
             beacons: beacon::Beacons::default(),
             hover: -1,
+            held: None,
+            order_demo: OrderDemo::default(),
+            demo_ordering: SessionOrdering::new(),
+            // Nothing yet: the first fill starts the list for the settings' order.
+            demo_for: (SessionOrder::Arrival, Vec::new()),
+            demo_timer: Timer::default(),
             question: None,
         });
     });
@@ -768,6 +880,19 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     widget.on_row_dismissed(dismiss_row);
     widget.on_answered(answered);
     widget.on_hover_changed(hover_changed);
+    widget.on_pointer_over(|over| {
+        let changed = APP.with(|app| {
+            let mut app = app.borrow_mut();
+            let app = app.as_mut()?;
+            let changed = app.held.is_some() != over;
+            app.held = over.then(|| app.ids.clone());
+            Some(changed)
+        });
+        // Let go, the rows go where the order puts them.
+        if changed == Some(true) && !over {
+            refresh();
+        }
+    });
     widget.on_lamp_trip(rows::lamp_trip);
     widget.on_badges_of(|rows, offset, view| badges_of(&rows, offset, view));
     Ok(widget)
@@ -963,6 +1088,7 @@ fn refresh() {
         let views = rows::rows(
             &snapshots,
             &mut app.ordering,
+            app.held.as_deref(),
             &app.settings,
             &look,
             &colours,
@@ -973,6 +1099,9 @@ fn refresh() {
             .set_rows(row_model(&views, &mut app.agent_icons, dark, pixels));
         fill_samples(app, &look, &colours, dark, pixels);
         app.ids = views.iter().map(|view| view.id.clone()).collect();
+        if app.held.is_some() {
+            app.held = Some(app.ids.clone());
+        }
         // The menu lists the sessions where the widget has their rows.
         let ordered: Vec<SessionSnapshot> = app
             .ids
@@ -1239,30 +1368,40 @@ fn row_model(
 ) -> ModelRc<Row> {
     let model: Vec<Row> = views
         .iter()
-        .map(|view| Row {
-            cells: ModelRc::new(VecModel::from(
-                view.cells
-                    .iter()
-                    .map(|part| {
-                        let icon = part
-                            .agent
-                            .map(|source| icons.image(source, dark, pixels))
-                            .unwrap_or_default();
-                        cell(part, icon)
-                    })
-                    .collect::<Vec<UiCell>>(),
-            )),
-            spoken: view.spoken.as_str().into(),
-            dismiss: match view.dismiss {
-                rows::Dismiss::Nothing => 0,
-                rows::Dismiss::HeldOpen => 1,
-                rows::Dismiss::NotYet => 2,
-                rows::Dismiss::Now => 3,
-            },
-            urgent: view.urgent,
-        })
+        .map(|view| ui_row(view, icons, dark, pixels))
         .collect();
     ModelRc::new(VecModel::from(model))
+}
+
+/// One row for the window.
+fn ui_row(
+    view: &rows::RowView,
+    icons: &mut agent_icons::AgentIcons,
+    dark: bool,
+    pixels: u32,
+) -> Row {
+    Row {
+        cells: ModelRc::new(VecModel::from(
+            view.cells
+                .iter()
+                .map(|part| {
+                    let icon = part
+                        .agent
+                        .map(|source| icons.image(source, dark, pixels))
+                        .unwrap_or_default();
+                    cell(part, icon)
+                })
+                .collect::<Vec<UiCell>>(),
+        )),
+        spoken: view.spoken.as_str().into(),
+        dismiss: match view.dismiss {
+            rows::Dismiss::Nothing => 0,
+            rows::Dismiss::HeldOpen => 1,
+            rows::Dismiss::NotYet => 2,
+            rows::Dismiss::Now => 3,
+        },
+        urgent: view.urgent,
+    }
 }
 
 /// One part of a row for the window, as `ui/widget.slint` numbers the kinds.

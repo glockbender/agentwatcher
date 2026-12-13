@@ -3,13 +3,15 @@
 //! opening it, writing and applying a write are `main.rs`'s, which holds the app.
 
 use agent_watch_core::JsonValue;
+use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::ActivityKind;
 use agent_watch_core::settings_pages::{
-    SIDEBAR, SettingsHistory, SettingsPage, general, rows, widget,
+    SIDEBAR, SettingsHistory, SettingsPage, general, order, rows, widget,
 };
 use agent_watch_core::settings_window::{
-    activity_settings_name, choosing_variant, counter_kinds_title, counting, is_last_part, moving,
-    order_title, part_note, part_settings_name, part_variant_titles, parts_switching, reordered,
+    OrderDemo, activity_settings_name, block_explanation, block_title, choosing_variant,
+    counter_kinds_title, counting, is_last_part, moving, order_explanation, order_title, part_note,
+    part_settings_name, part_variant_titles, parts_switching, reordered, restore_order_defaults,
     variant_index,
 };
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
@@ -17,19 +19,21 @@ use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_settings::{
     OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, SettingWrite, key,
-    set_closed_session_retention, set_flag, set_transcript_poll_interval,
+    set_closed_session_retention, set_flag, set_session_block_order, set_session_order,
+    set_transcript_poll_interval,
 };
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
-use crate::ui::{KindLine, PartLine, SettingsWindow, SidebarEntry, VariantSet};
+use crate::ui::{KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, VariantSet};
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 3] = [
+const DRAWN: [SettingsPage; 4] = [
     SettingsPage::General,
     SettingsPage::Widget,
     SettingsPage::Rows,
+    SettingsPage::Order,
 ];
 
 /// Whether Windows watches what agents use: not yet, so a row draws nothing in the resources
@@ -55,6 +59,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
     match page {
         SettingsPage::Widget => 1,
         SettingsPage::Rows => 2,
+        SettingsPage::Order => 3,
         _ => 0,
     }
 }
@@ -213,7 +218,7 @@ pub fn kind_lines(layout: &RowLayout) -> Vec<KindLine> {
 /// `lines` put into the window's list: row by row where the list keeps its length, so a list,
 /// a panel or a tooltip open on it stays through the clock's refresh each second; or a new list,
 /// which the caller sets.
-fn refreshed<T: Clone + PartialEq + 'static>(
+pub fn refreshed<T: Clone + PartialEq + 'static>(
     current: &ModelRc<T>,
     lines: Vec<T>,
 ) -> Option<ModelRc<T>> {
@@ -311,6 +316,19 @@ pub fn label(window: &SettingsWindow) {
             .collect::<Vec<_>>(),
     )));
     window.set_order_enabled(is_drawn(SettingsPage::Order));
+    window.set_order_heading(order::ORDER_BY.into());
+    window.set_orders(ModelRc::new(VecModel::from(
+        SessionOrder::ALL
+            .iter()
+            .map(|order| NamedLine {
+                title: order_title(*order).into(),
+                explanation: order_explanation(*order).into(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    window.set_blocks_heading(order::BLOCKS.into());
+    window.set_blocks_hint(order::BLOCKS_HINT.into());
+    window.set_blocks_note(order::BLOCKS_NOTE.into());
 }
 
 /// What the window shows of the app as it now is: the page, and every control as the settings
@@ -355,6 +373,84 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_order_label(widget::link_label(SettingsPage::Order.title(), order).into());
     window.set_order_detail(order.into());
     fill_rows(window, shown.listed, &settings.layout);
+    fill_order(window, settings);
+}
+
+/// The Order page's controls as the settings say: the chosen order, the blocks in their order,
+/// the footnote for the order and the theme's step, and how long a row of the made-up list takes
+/// to slide.
+fn fill_order(window: &SettingsWindow, settings: &Settings) {
+    let timing = &settings.theme.timing.widget;
+    window.set_chosen_order(index_of(&SessionOrder::ALL, &settings.order));
+    window.set_order_caption(order::caption(settings.order, timing.order_example_step).into());
+    window.set_move_time(milliseconds(timing.row_move_seconds));
+    if let Some(model) = refreshed(&window.get_blocks(), block_lines(&settings.blocks)) {
+        window.set_blocks(model);
+    }
+}
+
+fn block_lines(blocks: &[SessionBlock]) -> Vec<NamedLine> {
+    blocks
+        .iter()
+        .map(|block| NamedLine {
+            title: block_title(*block).into(),
+            explanation: block_explanation(*block).into(),
+        })
+        .collect()
+}
+
+/// A theme's seconds in milliseconds, as the window takes a duration.
+fn milliseconds(seconds: f64) -> i64 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a theme's row move, a second or so, in milliseconds"
+    )]
+    let milliseconds = (seconds.max(0.0) * 1000.0).round() as i64;
+    milliseconds
+}
+
+/// What choosing the order at `index` of the page's list writes.
+pub fn order_write(index: i32) -> Option<SettingWrite> {
+    let order = *SessionOrder::ALL.get(usize::try_from(index).ok()?)?;
+    Some(set_session_order(order))
+}
+
+/// What dragging the block at `from` to `to` writes: the blocks in their new order. None while
+/// the order is not "By blocks", whose list is off then, or when the block lands where it was.
+pub fn block_move_write(settings: &Settings, from: usize, to: usize) -> Option<SettingWrite> {
+    if settings.order != SessionOrder::Blocks {
+        return None;
+    }
+    let moved = moving(&settings.blocks, from, to).filter(|moved| *moved != settings.blocks)?;
+    Some(set_session_block_order(&moved))
+}
+
+/// What the Order page's Restore Defaults writes.
+pub fn restore_order_writes() -> [SettingWrite; 2] {
+    restore_order_defaults()
+}
+
+/// Whether the made-up list plays: while the window is on the screen with the Order page open,
+/// and only for an order whose rows move by themselves. The page cannot be watched to see a
+/// timer stop, so this is the rule the timer follows.
+pub fn demo_plays(window_visible: bool, page: SettingsPage, order: SessionOrder) -> bool {
+    window_visible && page == SettingsPage::Order && OrderDemo::plays(order)
+}
+
+/// Where each of `fixed` stands among `ordered`, top first: the made-up list keeps its rows in
+/// one order and moves each to its place, so that a move slides. A row not in `ordered` stands
+/// past the end.
+pub fn places(fixed: &[&str], ordered: &[&str]) -> Vec<i32> {
+    fixed
+        .iter()
+        .map(|id| {
+            let place = ordered
+                .iter()
+                .position(|other| other == id)
+                .unwrap_or(ordered.len());
+            i32::try_from(place).unwrap_or(i32::MAX)
+        })
+        .collect()
 }
 
 fn fill_rows(window: &SettingsWindow, listed: &[RowPart], layout: &RowLayout) {
@@ -458,7 +554,8 @@ mod tests {
         assert_eq!(page_shown(SettingsPage::Widget), 1);
         assert!(is_drawn(SettingsPage::Rows));
         assert_eq!(page_shown(SettingsPage::Rows), 2);
-        assert!(!is_drawn(SettingsPage::Order));
+        assert!(is_drawn(SettingsPage::Order));
+        assert_eq!(page_shown(SettingsPage::Order), 3);
     }
 
     #[test]
@@ -500,6 +597,62 @@ mod tests {
             None,
             "the gap has no switch"
         );
+    }
+
+    #[test]
+    fn the_made_up_list_plays_only_on_the_order_page_for_an_order_that_moves() {
+        assert!(demo_plays(
+            true,
+            SettingsPage::Order,
+            SessionOrder::RecentActivity
+        ));
+        assert!(demo_plays(
+            true,
+            SettingsPage::Order,
+            SessionOrder::Attention
+        ));
+        assert!(!demo_plays(
+            true,
+            SettingsPage::Order,
+            SessionOrder::Arrival
+        ));
+        assert!(!demo_plays(true, SettingsPage::Order, SessionOrder::Blocks));
+        assert!(!demo_plays(
+            false,
+            SettingsPage::Order,
+            SessionOrder::RecentActivity
+        ));
+        assert!(!demo_plays(
+            true,
+            SettingsPage::Rows,
+            SessionOrder::RecentActivity
+        ));
+    }
+
+    #[test]
+    fn each_row_of_the_made_up_list_slides_to_its_place() {
+        assert_eq!(places(&["a", "b", "c"], &["c", "a", "b"]), [1, 2, 0]);
+        assert_eq!(places(&["a", "b"], &["b"]), [1, 0]);
+    }
+
+    #[test]
+    fn a_block_moves_only_while_the_order_is_by_blocks() {
+        let mut settings = Settings::standard();
+        settings.order = SessionOrder::Attention;
+        assert_eq!(block_move_write(&settings, 0, 3), None, "the list is off");
+        settings.order = SessionOrder::Blocks;
+        let write = block_move_write(&settings, 0, 3).expect("moved");
+        assert_eq!(write.key, key::SESSION_BLOCK_ORDER);
+        assert_eq!(
+            block_move_write(&settings, 1, 1),
+            None,
+            "landed where it was"
+        );
+        assert_eq!(
+            order_write(3).map(|write| write.key),
+            Some(key::SESSION_ORDER)
+        );
+        assert_eq!(order_write(4), None);
     }
 
     #[test]

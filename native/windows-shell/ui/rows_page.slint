@@ -4,6 +4,7 @@
 
 import { Button, CheckBox, ComboBox, Switch, Palette } from "std-widgets.slint";
 import { Row, SamplePanel } from "row.slint";
+import { Drag, DragLine } from "drag.slint";
 
 // One line of the list. A part that is not the gap has a switch; `kind` numbers the part as the
 // core's `RowPart::ALL` does, for the choices it offers.
@@ -54,36 +55,13 @@ component PartRow inherits Rectangle {
     height: 30px;
     z: dragging ? 1 : 0;
 
-    // Behind the controls, so a press on a switch or a list is theirs and a press anywhere else
-    // on the line — its note, the gap's words — drags it, as a row of Swift's list does.
-    TouchArea {
-        mouse-cursor: root.dragging ? MouseCursor.grabbing : MouseCursor.default;
-        moved => {
-            if (self.pressed) {
-                root.drag-moved(self.mouse-y - self.pressed-y);
-            }
-        }
-        pointer-event(event) => {
-            // Let go, the line is dropped; a press the system takes away drops nothing.
-            if (event.kind == PointerEventKind.up) {
-                root.drag-ended(true);
-            }
-            if (event.kind == PointerEventKind.cancel) {
-                root.drag-ended(false);
-            }
-        }
-    }
-
-    Rectangle {
-        y: root.drag-offset;
-        width: root.width;
-        height: root.height;
-        background: root.dragging ? Palette.alternate-background : transparent;
-        border-radius: 4px;
-        border-width: root.dragging ? 1px : 0px;
-        border-color: Palette.border;
-        drop-shadow-blur: root.dragging ? 6px : 0px;
-        drop-shadow-color: #00000040;
+    // A press on a switch or a list is theirs; a press anywhere else on the line — its note, the
+    // gap's words — drags it.
+    DragLine {
+        dragging: root.dragging;
+        drag-offset: root.drag-offset;
+        drag-moved(dy) => { root.drag-moved(dy); }
+        drag-ended(dropped) => { root.drag-ended(dropped); }
         HorizontalLayout {
             spacing: 8px;
             // Segoe MDL2's two arrows, left and right, where Swift draws `arrow.left.and.right`.
@@ -201,8 +179,7 @@ export component RowsPage inherits VerticalLayout {
     // line's, every line being as tall.
     property <int> drag-from: -1;
     property <length> drag-dy;
-    property <int> drag-to: drag-from < 0 ? -1
-        : max(0, min(parts.length - 1, drag-from + round(drag-dy / 30px)));
+    property <int> drag-to: Drag.target(drag-from, drag-dy, parts.length, 30px);
 
     alignment: start;
     spacing: 18px;
@@ -256,11 +233,7 @@ export component RowsPage inherits VerticalLayout {
                     dragging: i == root.drag-from;
                     // The dragged line follows the pointer; the ones between its place and the
                     // drop make room for it.
-                    drag-offset: root.drag-from < 0 ? 0px
-                        : i == root.drag-from ? root.drag-dy
-                        : root.drag-from < root.drag-to && i > root.drag-from && i <= root.drag-to ? -30px
-                        : root.drag-to < root.drag-from && i >= root.drag-to && i < root.drag-from ? 30px
-                        : 0px;
+                    drag-offset: Drag.offset(i, root.drag-from, root.drag-to, root.drag-dy, 30px);
                     drag-moved(dy) => {
                         root.drag-from = i;
                         root.drag-dy = dy;

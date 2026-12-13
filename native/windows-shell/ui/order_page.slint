@@ -1,0 +1,202 @@
+// The Order page: a made-up list that plays what the chosen order does, the four orders to choose
+// between and the blocks "By blocks" uses, dragged into the order a person wants. It only draws:
+// the list, every word and what each control writes come from the core through
+// `src/settings_window.rs`.
+
+import { Button, Palette } from "std-widgets.slint";
+import { OrderPanel, PlacedRow } from "row.slint";
+import { Drag, DragLine } from "drag.slint";
+
+// An order or a block: its name, and what it means.
+export struct NamedLine {
+    title: string,
+    explanation: string,
+}
+
+export component OrderPage inherits VerticalLayout {
+    in property <[PlacedRow]> placed-rows;
+    in property <color> sample-surface;
+    in property <color> sample-secondary;
+    in property <duration> move-time;
+    in property <string> caption;
+    in property <string> order-heading;
+    in property <[NamedLine]> orders;
+    in property <int> chosen;
+    in property <string> blocks-heading;
+    in property <string> blocks-hint;
+    in property <[NamedLine]> blocks;
+    in property <string> blocks-note;
+    in property <string> restore-text;
+    pure callback lamp-trip(duration, float) -> float;
+    callback order-chosen(int);
+    callback block-moved(int, int);
+    callback restore();
+    callback hovered(bool, string, length, length);
+
+    // Only "By blocks" reads the blocks: the list is off for the other three, as Swift's is.
+    property <bool> blocks-on: chosen == orders.length - 1;
+    property <int> drag-from: -1;
+    property <length> drag-dy;
+    property <int> drag-to: Drag.target(drag-from, drag-dy, blocks.length, 30px);
+
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+    VerticalLayout {
+        spacing: 6px;
+        OrderPanel {
+            rows: placed-rows;
+            surface: sample-surface;
+            secondary: sample-secondary;
+            move-time: root.move-time;
+            lamp-trip(tick, cycle) => {
+                return root.lamp-trip(tick, cycle);
+            }
+        }
+        Text {
+            text: caption;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+        }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: order-heading;
+            font-size: 13px;
+            font-weight: 600;
+            color: Palette.foreground;
+            accessible-role: text;
+        }
+        // One choice among four, each with what it does said beside it rather than on hover.
+        // Selectable list items: a screen reader hears which one is chosen.
+        for order[i] in orders: Rectangle {
+            height: line.preferred-height + 8px;
+            accessible-role: list-item;
+            accessible-label: order.title;
+            accessible-description: order.explanation;
+            accessible-item-selectable: true;
+            accessible-item-selected: i == root.chosen;
+            accessible-action-default => { root.order-chosen(i); }
+            TouchArea {
+                clicked => { root.order-chosen(i); }
+            }
+            line := HorizontalLayout {
+                spacing: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                Rectangle {
+                    width: 16px;
+                    height: 16px;
+                    y: 6px;
+                    border-radius: 8px;
+                    border-width: i == root.chosen ? 5px : 1px;
+                    border-color: i == root.chosen ? Palette.accent-background : Palette.border;
+                    background: Palette.background;
+                }
+                VerticalLayout {
+                    spacing: 1px;
+                    Text {
+                        text: order.title;
+                        font-size: 13px;
+                        color: Palette.foreground;
+                    }
+                    Text {
+                        text: order.explanation;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                        color: Palette.foreground.with-alpha(0.65);
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: blocks-heading;
+            font-size: 13px;
+            font-weight: 600;
+            color: Palette.foreground;
+            accessible-role: text;
+        }
+        Text {
+            text: blocks-hint;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+        }
+        Rectangle {
+            background: Palette.alternate-background;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                for block[i] in blocks: Rectangle {
+                    height: 30px;
+                    z: i == root.drag-from ? 1 : 0;
+                    DragLine {
+                        enabled: root.blocks-on;
+                        dragging: i == root.drag-from;
+                        drag-offset: Drag.offset(i, root.drag-from, root.drag-to, root.drag-dy, 30px);
+                        drag-moved(dy) => {
+                            root.drag-from = i;
+                            root.drag-dy = dy;
+                        }
+                        drag-ended(dropped) => {
+                            if (dropped && root.drag-from == i) {
+                                root.block-moved(i, root.drag-to);
+                            }
+                            root.drag-from = -1;
+                            root.drag-dy = 0px;
+                        }
+                        // Swift shows a block's explanation on hover too, cut short in the line.
+                        hover-changed(on, x, y) => { root.hovered(on, block.explanation, x, y); }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: block.title;
+                                vertical-alignment: center;
+                                color: root.blocks-on ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+                                accessible-role: text;
+                                accessible-description: block.explanation;
+                            }
+                            Text {
+                                text: block.explanation;
+                                vertical-alignment: center;
+                                horizontal-alignment: right;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                color: Palette.foreground.with-alpha(root.blocks-on ? 0.65 : 0.3);
+                                accessible-role: text;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: blocks-note;
+                font-size: 11px;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                color: Palette.foreground.with-alpha(0.65);
+                accessible-role: text;
+            }
+            Button {
+                text: restore-text;
+                clicked => { root.restore(); }
+            }
+        }
+    }
+}

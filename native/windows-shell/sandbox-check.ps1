@@ -14,7 +14,8 @@
 # When they are done this script ends the sandbox from here: a shutdown inside it leaves a
 # "shutting down" message on the host that waits for OK. The logs and pictures land in the
 # run's `out` folder, which is printed.
-# Exit code 0 when both checks passed.
+# Exit code 0 when both checks passed, 4 when the sandbox lost its input twice: a sandbox now and
+# then starts with no input desktop, and such a run is repeated once.
 param(
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe'),
@@ -24,7 +25,9 @@ param(
     [int]$Minutes = 25,
     [switch]$Show,
     # Only settings-check.ps1, a few minutes rather than ten: for a change to the settings window.
-    [switch]$SettingsOnly
+    [switch]$SettingsOnly,
+    # Set on the one repeat of a run whose sandbox lost its input.
+    [switch]$Repeated
 )
 $ErrorActionPreference = 'Stop'
 $sandbox = Join-Path $env:windir 'System32\WindowsSandbox.exe'
@@ -67,7 +70,23 @@ $checkRun = if ($SettingsOnly) { '$check = 0' } else { @"
 "@ }
 @"
 `$in = 'C:\aw\in'; `$out = 'C:\aw\out'
-& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" *> "`$out\settings-check.log"
+# Some sandboxes start without an input desktop: the pointer reads 0,0, no window comes to the
+# front, and it stays so for the whole run. Such a run is told apart before the checks start.
+Add-Type -Namespace Probe -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool GetCursorPos(out long p);'
+`$clock = [Diagnostics.Stopwatch]::StartNew(); `$reached = `$false
+while (-not `$reached -and `$clock.Elapsed.TotalSeconds -lt 90) {
+    [Probe.Win]::SetCursorPos(200, 200) | Out-Null
+    `$p = 0L; [Probe.Win]::GetCursorPos([ref]`$p) | Out-Null
+    `$reached = (`$p -band 0xffffffffL) -eq 200 -and (`$p -shr 32) -eq 200
+    if (-not `$reached) { Start-Sleep -Milliseconds 500 }
+}
+if (-not `$reached) {
+    "input lost before the checks: the pointer stays away for 90 s" | Out-File -Encoding ascii "`$out\input.txt"
+    "settings 99 check 99" | Out-File -Encoding ascii "`$out\done.txt"
+    exit
+}
+"the pointer reached its place `$([int]`$clock.Elapsed.TotalSeconds) s after logon" | Out-File -Encoding ascii "`$out\input.txt"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" *> "`$out\settings-check.log"
 `$settings = `$LASTEXITCODE
 $checkRun
 "settings `$settings check `$check" | Out-File -Encoding ascii "`$out\done.txt"
@@ -127,6 +146,20 @@ if (-not (Test-Path $done)) {
     exit 3
 }
 $result = (Get-Content $done) -split ' '
+# 99 from settings-check.ps1, or from the probe before it (the count of failures is the other
+# exit codes): the sandbox lost its input, which says
+# nothing of the app. Such a run is repeated once.
+if (Test-Path (Join-Path $out 'input.txt')) { Get-Content (Join-Path $out 'input.txt') }
+if ($result[1] -eq '99') {
+    $why = if (Test-Path (Join-Path $out 'input.txt')) { Get-Content (Join-Path $out 'input.txt') } else { 'input lost during settings-check.ps1' }
+    "the sandbox lost its input: $why; logs and pictures: $out"
+    if (-not $Repeated) {
+        'running it once more'
+        & $PSCommandPath @PSBoundParameters -Repeated
+        exit $LASTEXITCODE
+    }
+    exit 4
+}
 foreach ($log in @('settings-check.log') + @(if (-not $SettingsOnly) { 'check.log' })) {
     $file = Join-Path $out $log
     if (Test-Path $file) {

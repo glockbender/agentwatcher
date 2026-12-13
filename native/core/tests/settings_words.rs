@@ -13,13 +13,13 @@ use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::session::{ActivityKind, SessionAttention};
-use agent_watch_core::settings_pages::{SettingsPage, general, rows, widget};
+use agent_watch_core::settings_pages::{SettingsPage, general, order, rows, widget};
 use agent_watch_core::settings_window::{
     SAMPLE_SHOWN_AFTER, block_explanation, block_title, counter_kinds_title, listed_parts,
     order_explanation, order_title, part_note, part_settings_name, part_variant_titles,
     sample_pair, synced_listed_parts,
 };
-use agent_watch_core::theme::{DotTiming, ThemeMode};
+use agent_watch_core::theme::{DotTiming, ThemeMode, WidgetTiming};
 use agent_watch_core::widget_card::{
     monitoring_fault_summary, transcript_interval_title, transcript_reading_summary,
 };
@@ -373,6 +373,25 @@ fn the_order_page_names_each_order_and_block() {
             .to_vec();
         assert_eq!(orders, expected, "{state}");
         check_blocks(&state, &words, &SessionBlock::DEFAULT_ORDER);
+        let step = WidgetTiming::default().order_example_step;
+        assert!(
+            appears(&words, &order::caption(chosen, step)),
+            "{state}: the caption"
+        );
+        for text in [order::BLOCKS_HINT, order::BLOCKS_NOTE] {
+            assert!(appears(&words, text), "{state}: {text}");
+        }
+        for heading in [order::ORDER_BY, order::BLOCKS] {
+            assert!(
+                with_role(&words, "heading").any(|word| word.label.as_deref() == Some(heading)),
+                "{state}: {heading}"
+            );
+        }
+        assert!(
+            with_role(&words, "button")
+                .any(|word| word.label.as_deref() == Some(order::RESTORE_DEFAULTS)),
+            "{state}: the reset"
+        );
     }
     check_blocks(
         "blocks reversed",

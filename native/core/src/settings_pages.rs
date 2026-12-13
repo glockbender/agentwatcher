@@ -188,6 +188,48 @@ pub mod rows {
     }
 }
 
+/// The Order page's words beside the core's names of the orders and the blocks.
+pub mod order {
+    use crate::ordering::SessionOrder;
+
+    pub const ORDER_BY: &str = "Order rows by";
+    pub const BLOCKS: &str = "Blocks";
+    pub const BLOCKS_HINT: &str = "Used by “By blocks”. Drag a row to reorder.";
+    pub const BLOCKS_NOTE: &str =
+        "Every block is always there, so no session drops out of the widget.";
+    pub const RESTORE_DEFAULTS: &str = "Restore Defaults";
+    const HELD: &str = "Rows hold their places while the pointer is over the widget.";
+
+    /// What the footnote under the made-up list says for `order`, which plays one change every
+    /// `step_seconds`: whole seconds, the fraction dropped, as Swift's `Int(stepInterval)` says it.
+    pub fn caption(order: SessionOrder, step_seconds: f64) -> String {
+        match order {
+            SessionOrder::Arrival => {
+                format!("A made-up list. A session keeps its place until it closes. {HELD}")
+            }
+            SessionOrder::RecentActivity | SessionOrder::Attention => {
+                format!(
+                    "A made-up list, one change every {} seconds. {HELD}",
+                    whole_seconds(step_seconds)
+                )
+            }
+            SessionOrder::Blocks => {
+                format!("A made-up list, grouped by the blocks below. {HELD}")
+            }
+        }
+    }
+
+    /// `seconds` with the fraction dropped; a theme keeps the step between 1 and 6 seconds.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a step of 1 to 6 seconds, the fraction dropped as Swift's Int() drops it"
+    )]
+    fn whole_seconds(seconds: f64) -> u32 {
+        seconds.max(0.0).trunc() as u32
+    }
+}
+
 /// The Widget page: the sample rows, and links to the two pages that shape the list.
 pub mod widget {
     use crate::widget_row::{RowLayout, RowPart};
