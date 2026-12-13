@@ -18,8 +18,8 @@ use crate::engine_bridge::{moment, optional};
 use crate::memory_files::SessionRecord;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::session_reach::{
-    EndAgentReason, claude_is_working, end_agent_name, has_maintenance_work_in, is_host_alive,
-    reporting_folder_of,
+    EndAgentReason, claude_is_working, end_agent_name, has_maintenance_work_in, heard_folder_of,
+    is_host_alive,
 };
 use crate::widget_settings::ClosedSessionRetention;
 
@@ -96,7 +96,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::ReportingFolder {
             label,
             default_folder,
-        } => match reporting_folder_of(label.as_deref(), &default_folder) {
+        } => match heard_folder_of(label.as_deref(), &default_folder) {
             HeardFolder::Default => json!({ "kind": "default" }),
             HeardFolder::Listed { label } => json!({ "kind": "listed", "label": label }),
         },

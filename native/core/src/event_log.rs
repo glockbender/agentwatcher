@@ -9,7 +9,7 @@
 use std::collections::VecDeque;
 
 use crate::event::EventEnvelope;
-use crate::wire::{AgentSource, HookIngressRequest, control};
+use crate::wire::{HookIngressRequest, control};
 
 /// How many entries the window keeps and a rewritten file holds.
 pub const MAXIMUM_ENTRY_COUNT: usize = 500;
@@ -51,7 +51,7 @@ pub fn describe(event: &EventEnvelope) -> String {
         kind.push(' ');
         kind.push_str(activity_kind.name());
     }
-    let mut parts = vec![agent_name(event.source), event.session_id.as_str(), &kind];
+    let mut parts = vec![event.source.log_name(), event.session_id.as_str(), &kind];
     if let Some(activity_id) = &event.activity_id {
         parts.push(activity_id);
     }
@@ -63,14 +63,6 @@ pub fn describe(event: &EventEnvelope) -> String {
         parts.push(from);
     }
     parts.join(" · ")
-}
-
-/// The source as a log line starts with it: the Swift app writes its name capitalised.
-pub const fn agent_name(source: AgentSource) -> &'static str {
-    match source {
-        AgentSource::Claude => "Claude",
-        AgentSource::Codex => "Codex",
-    }
 }
 
 /// What to do with one thing that arrived on the channel — a request, or `None` for bytes that

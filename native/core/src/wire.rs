@@ -23,6 +23,25 @@ spelled! {
     }
 }
 
+impl AgentSource {
+    /// The agent's name, as the card, the Tooling page and the agent's picture say it.
+    pub const fn shown_name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
+        }
+    }
+
+    /// The agent's name as a log line starts with it: the Swift app writes its source
+    /// capitalised.
+    pub const fn log_name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Codex => "Codex",
+        }
+    }
+}
+
 /// Where the agent session is running. The absence of a value is deliberate: the sender only
 /// reports this when it can identify the host reliably.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

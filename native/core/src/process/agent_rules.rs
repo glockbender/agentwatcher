@@ -220,13 +220,8 @@ impl<'a> ClaudeProcessRules<'a> {
     }
 
     /// Whether this process is the Claude CLI itself, by its path or by its record.
-    pub fn is_agent_process(&self, snapshot: &ProcessSnapshot) -> bool {
+    fn is_agent_process(&self, snapshot: &ProcessSnapshot) -> bool {
         claude_path(snapshot, self.spelling) || (self.live_record)(snapshot.process_id).is_some()
-    }
-
-    /// Whether the path is the one Claude Code installs its versions under.
-    pub fn is_claude_process(snapshot: &ProcessSnapshot) -> bool {
-        claude_path(snapshot, PathSpelling::default())
     }
 
     /// Whether these are the arguments of `claude -p`: `-p` or `--print` among the words, up to

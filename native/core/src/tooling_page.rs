@@ -16,7 +16,6 @@ use crate::tooling_text::{
     OTHER_FOLDERS_TITLE, folder_hooks_title, hook_action_title, hook_next_step, hook_state_text,
     other_folders_text,
 };
-use crate::widget_card::agent_name;
 use crate::wire::AgentSource;
 
 /// One integration, as the page describes it.
@@ -139,7 +138,7 @@ pub fn agent_sections(
             );
             rows.push(other_folders_row(source));
             Section {
-                title: agent_name(source).to_owned(),
+                title: source.shown_name().to_owned(),
                 rows,
             }
         })

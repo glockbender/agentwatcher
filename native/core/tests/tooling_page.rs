@@ -16,7 +16,6 @@ use agent_watch_core::tooling_text::{
     folder_hooks_title, hook_action_title, hook_next_step, hook_state_text,
     hooks_installed_message, other_folders_text, setup_connection_text, setup_widget_toggle_text,
 };
-use agent_watch_core::widget_card::agent_name;
 use agent_watch_core::wire::AgentSource;
 
 const CLAUDE: AgentSource = AgentSource::Claude;
@@ -96,7 +95,7 @@ fn the_page_offers_default_hooks_for_each_agent() {
             .iter()
             .map(|section| section.title.as_str())
             .collect::<Vec<_>>(),
-        AgentSource::ALL.map(agent_name).to_vec(),
+        AgentSource::ALL.map(AgentSource::shown_name).to_vec(),
         "one section per agent, in the order the agents are declared"
     );
     assert_eq!(

@@ -697,12 +697,12 @@ impl AgentProcessPairs {
 /// Which of its agent's folders a request came from: the one its folder label names, unless
 /// that is the default folder — `default_folder` is that folder's canonical path — or no folder
 /// label a sender writes.
-pub fn reporting_folder(request: &HookIngressRequest, default_folder: &str) -> HeardFolder {
-    reporting_folder_of(request.agent_folder_label.as_deref(), default_folder)
+pub fn heard_folder(request: &HookIngressRequest, default_folder: &str) -> HeardFolder {
+    heard_folder_of(request.agent_folder_label.as_deref(), default_folder)
 }
 
 /// The same, from the folder label the request carries, or `None` when it carries none.
-pub fn reporting_folder_of(folder_label_sent: Option<&str>, default_folder: &str) -> HeardFolder {
+pub fn heard_folder_of(folder_label_sent: Option<&str>, default_folder: &str) -> HeardFolder {
     match sanitized_folder_label(folder_label_sent) {
         Some(label) if label != folder_label(default_folder) => HeardFolder::Listed {
             label: label.to_owned(),

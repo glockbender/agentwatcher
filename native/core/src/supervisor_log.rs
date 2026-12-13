@@ -9,7 +9,6 @@
 use crate::capture::HookCaptureError;
 use crate::engine::{EventIngestionError, Withholding};
 use crate::event::{EventEnvelope, HookIngressError};
-use crate::event_log::agent_name;
 use crate::session::{MonitoringFault, SessionSnapshot};
 use crate::transcript::TranscriptFact;
 use crate::widget_card::monitoring_fault_summary;
@@ -28,7 +27,7 @@ pub fn label(session: &SessionSnapshot) -> String {
 /// carries its agent in front of the colon.
 pub fn label_of_id(id: &str) -> String {
     let agent = id.split(':').next().unwrap_or(id);
-    let agent: &str = AgentSource::named(agent).map_or(agent, |source| agent_name(source));
+    let agent: &str = AgentSource::named(agent).map_or(agent, |source| source.log_name());
     format!("{agent} · {id}")
 }
 
@@ -122,7 +121,7 @@ fn unspoken_version(version: i64) -> String {
 
 /// The line about a refused event.
 pub fn refused_note(source: AgentSource, refusal: &str) -> String {
-    format!("{} · refused {refusal}", agent_name(source))
+    format!("{} · refused {refusal}", source.log_name())
 }
 
 /// What a fact read from a transcript is called in the log.
