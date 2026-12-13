@@ -25,6 +25,8 @@ use serde_json::{Value, json};
 
 use crate::card_bridge;
 use crate::catalog_bridge;
+use crate::claude_usage::limits_in_config_file;
+use crate::claude_usage_bridge;
 use crate::click_bridge;
 use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
@@ -746,6 +748,9 @@ enum RuleQuery {
     TranscriptLocator {
         rule: transcript_locator_bridge::Rule,
     },
+    /// When the app may start Claude Code for the plan's usage (`claude_usage_bridge`).
+    #[serde(rename = "claudeUsageRule")]
+    ClaudeUsage { rule: claude_usage_bridge::Rule },
     /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
     #[serde(rename = "supervisorRule")]
     Supervisor { rule: supervisor_bridge::Rule },
@@ -765,6 +770,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
+        RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
         RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
         RuleQuery::Window { rule } => window_bridge::answer(rule)?,
     })
@@ -795,6 +801,10 @@ enum Reading {
     /// What `agents-heard.json` says, in the form the shell holds (`heard_bridge::read`).
     #[serde(rename = "readAgentsHeard")]
     ReadAgentsHeard,
+    /// Claude's plan limits in a `.claude.json`, `null` when it holds none the app can trust
+    /// (`claude_usage::limits_in_config_file`).
+    #[serde(rename = "readClaudeUsage")]
+    ReadClaudeUsage { now: f64 },
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -823,6 +833,10 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         }
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
+        Reading::ReadClaudeUsage { now } => match limits_in_config_file(bytes, moment(now)?) {
+            Some(limits) => json!(Limits::of(&limits)?),
+            None => Value::Null,
+        },
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }

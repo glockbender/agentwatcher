@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import Foundation
 
@@ -89,7 +90,7 @@ final class ClaudeUsageFeed {
             var settled = modified
             if let modified, modified != lastRead {
                 let data = readFile(file)
-                limits = data.flatMap { ClaudeUsageSnapshot.limits(inConfigFile: $0, now: moment) }
+                limits = data.flatMap { Self.limits(inConfigFile: $0, now: moment) }
                 // A file caught mid-write is read again on the next sweep; a whole file that
                 // holds nothing usable is not, until it changes.
                 let isWhole = data.map { (try? JSONSerialization.jsonObject(with: $0)) != nil } ?? false
@@ -118,8 +119,8 @@ final class ClaudeUsageFeed {
         let moment = now()
         guard
             !probing,
-            policy.shouldProbe(
-                now: moment, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking)
+            Self.shouldProbe(
+                policy, now: moment, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking)
         else {
             return
         }
@@ -148,5 +149,25 @@ final class ClaudeUsageFeed {
                 }
             }
         }
+    }
+
+    // MARK: - Rules
+
+    /// The limits in the file, as the core reads them (`claude_usage`); the Swift reading when
+    /// it does not answer. `ClaudeUsageRulesTests` holds the two equal.
+    nonisolated static func limits(inConfigFile data: Data, now: Date) -> AgentUsageLimits? {
+        ClaudeUsageCore.limits(inConfigFile: data, now: now)
+            ?? ClaudeUsageSnapshot.limits(inConfigFile: data, now: now)
+    }
+
+    /// Whether to start Claude Code now, as the core decides; the Swift policy when it does not
+    /// answer.
+    static func shouldProbe(
+        _ policy: ClaudeUsageProbePolicy, now: Date, knownLimitsObservedAt: Date?, claudeIsWorking: Bool
+    ) -> Bool {
+        ClaudeUsageCore.shouldProbe(
+            policy, now: now, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking)
+            ?? policy.shouldProbe(
+                now: now, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking)
     }
 }
