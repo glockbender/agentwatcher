@@ -18,9 +18,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class ReachFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Click/reach.json")
+    private static let fixture = FixtureFile.url("Click/reach.json")
 
     nonisolated private static let now = Date(timeIntervalSince1970: 1_700_000_000)
     /// Invented, and the same on every run, so the fixture is too.
@@ -298,20 +296,13 @@ final class ReachFixtureTests: XCTestCase {
 
     private func recording(swiftRules: Bool) throws -> Data {
         let recorded = ClickRules.$usesSwiftRules.withValue(swiftRules) { Self.scenarios.map(record) }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(recorded)
+        return try FixtureFile.encoder().encode(recorded)
     }
 
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testEveryReachAndYesIsWhatWasRecorded() throws {
-        let swift = try recording(swiftRules: true)
-        if recordsFixtures(of: Self.self) {
-            try swift.write(to: Self.fixture)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
-        XCTAssertEqual(String(decoding: try recording(swiftRules: false), as: UTF8.self), recorded, "the core")
+        try FixtureFile.assertRecorded(
+            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
+            at: Self.fixture, of: Self.self)
     }
 }

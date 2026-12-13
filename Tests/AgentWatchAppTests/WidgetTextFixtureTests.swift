@@ -19,9 +19,7 @@ import XCTest
 /// files do not depend on the machine that recorded them.
 @MainActor
 final class WidgetTextFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/WidgetText")
+    private static let fixtures = FixtureFile.url("WidgetText")
 
     nonisolated private static let base = Date(timeIntervalSinceReferenceDate: 800_000_000)
     nonisolated private static let now = base.addingTimeInterval(400)
@@ -29,19 +27,19 @@ final class WidgetTextFixtureTests: XCTestCase {
     func testTheTextsOfEachSessionAreTheRecordedOnes() throws {
         let sessions = Self.sessions
         let texts = sessions.map(SessionTexts.init)
-        try compare(try Self.encoder.encode(Memory(sessions: sessions)), with: "sessions.json")
-        try compare(try Self.encoder.encode(texts), with: "texts.json")
+        try compare(try FixtureFile.encoder().encode(Memory(sessions: sessions)), with: "sessions.json")
+        try compare(try FixtureFile.encoder().encode(texts), with: "texts.json")
     }
 
     func testTheTextsOfNumbersAndLimitsAreTheRecordedOnes() throws {
-        try compare(try Self.encoder.encode(Shared()), with: "shared.json")
+        try compare(try FixtureFile.encoder().encode(Shared()), with: "shared.json")
     }
 
     /// What the row decides beside its words: whether and from when its `×` works, at moments
     /// around each threshold, and whether its memory and processor can be measured. Recorded
     /// before these moved to the core (step 3.1(b2)).
     func testTheDecisionsOfEachRowAreTheRecordedOnes() throws {
-        try compare(try Self.encoder.encode(Self.sessions.map(Decisions.init)), with: "decisions.json")
+        try compare(try FixtureFile.encoder().encode(Self.sessions.map(Decisions.init)), with: "decisions.json")
     }
 
     // MARK: - Sessions
@@ -623,20 +621,7 @@ final class WidgetTextFixtureTests: XCTestCase {
 
     // MARK: - Files
 
-    nonisolated private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
-
     private func compare(_ bytes: Data, with name: String) throws {
-        let url = Self.fixtures.appendingPathComponent(name)
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try bytes.write(to: url)
-            return
-        }
-        XCTAssertEqual(
-            String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: url), as: UTF8.self), name)
+        try FixtureFile.assertRecorded(bytes, at: Self.fixtures.appendingPathComponent(name), of: Self.self, name)
     }
 }

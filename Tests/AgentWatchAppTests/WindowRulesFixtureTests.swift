@@ -14,9 +14,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class WindowRulesFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Windows/rules.json")
+    private static let fixture = FixtureFile.url("Windows/rules.json")
 
     /// A JSON value, compared exactly.
     indirect enum JSON: Codable, Equatable {
@@ -357,15 +355,10 @@ final class WindowRulesFixtureTests: XCTestCase {
     /// question must be the one the app sends.
     func testEveryRuleAnswersWhatWasRecorded() throws {
         let (swift, core) = try recorded()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(
-                at: Self.fixture.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try encoder.encode(swift).write(to: Self.fixture)
-            return
-        }
-        let fixture = try JSONDecoder().decode([Recorded].self, from: Data(contentsOf: Self.fixture))
+        guard
+            let text = try FixtureFile.recorded(FixtureFile.encoder().encode(swift), at: Self.fixture, of: Self.self)
+        else { return }
+        let fixture = try JSONDecoder().decode([Recorded].self, from: Data(text.utf8))
         XCTAssertEqual(fixture.map(\.name), swift.map(\.name))
         for (recorded, (swift, core)) in zip(fixture, zip(swift, core)) {
             XCTAssertEqual(swift.answer, recorded.answer, "the Swift rules: \(recorded.name)")

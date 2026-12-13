@@ -1,4 +1,5 @@
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -41,12 +42,7 @@ final class TranscriptFixtureTests: XCTestCase {
     }
 
     private func rows() throws -> [Row] {
-        let url =
-            URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/Transcript/lines.jsonl")
+        let url = FixtureFile.url("Transcript/lines.jsonl")
         let decoder = JSONDecoder()
         return try String(contentsOf: url, encoding: .utf8)
             .split(separator: "\n", omittingEmptySubsequences: true)

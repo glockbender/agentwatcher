@@ -86,11 +86,7 @@ final class RowListUpdateTests: XCTestCase {
     /// rebuild has to follow. For every fixture session and each kind of change — a field the
     /// row draws, one it does not, the clock, the template, watching — the two must agree.
     func testTheCoreRebuildsExactlyTheRowsWhoseModelChanged() throws {
-        struct Memory: Decodable { let sessions: [SessionSnapshot] }
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/WidgetText/sessions.json")
-        let sessions = try JSONDecoder().decode(Memory.self, from: Data(contentsOf: url)).sessions
+        let sessions = try FixtureFile.widgetTextSessions()
         let at = Date(timeIntervalSinceReferenceDate: 800_000_400)
         let changes: [(String, (inout SessionSnapshot) -> Void)] = [
             ("nothing", { _ in }),

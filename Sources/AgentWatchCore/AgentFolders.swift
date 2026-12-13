@@ -66,11 +66,6 @@ public struct AgentFolders: Equatable, Sendable {
         Self.canonicalPath(of: folder) == Self.canonicalPath(of: defaultFolder(for: source))
     }
 
-    /// The folder of this agent's that a label names, or `nil` for a folder nobody listed.
-    public func folder(labelled label: String, for source: AgentSource) -> URL? {
-        folders(for: source).first { Self.label(of: $0) == label }
-    }
-
     // MARK: - Naming a folder across the socket
 
     /// What a folder is called across the socket: a label, never a path.

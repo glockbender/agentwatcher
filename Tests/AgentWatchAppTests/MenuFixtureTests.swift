@@ -15,19 +15,17 @@ import XCTest
 /// them again; after the move that records the core, which is no longer a check.
 @MainActor
 final class MenuFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Menu")
+    private static let fixtures = FixtureFile.url("Menu")
 
     nonisolated private static let base = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
     func testTheMenuSaysWhatWasRecorded() throws {
-        try compare(try Self.encoder.encode(Memory(sessions: Self.sessions)), with: "sessions.json")
-        try compare(try Self.encoder.encode(MenuTexts()), with: "menu.json")
+        try compare(try FixtureFile.encoder().encode(Memory(sessions: Self.sessions)), with: "sessions.json")
+        try compare(try FixtureFile.encoder().encode(MenuTexts()), with: "menu.json")
     }
 
     func testTheIconDecidesWhatWasRecorded() throws {
-        try compare(try Self.encoder.encode(IconDecisions()), with: "icon.json")
+        try compare(try FixtureFile.encoder().encode(IconDecisions()), with: "icon.json")
     }
 
     // MARK: - Sessions
@@ -283,20 +281,7 @@ final class MenuFixtureTests: XCTestCase {
 
     // MARK: - Files
 
-    nonisolated private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
-
     private func compare(_ bytes: Data, with name: String) throws {
-        let url = Self.fixtures.appendingPathComponent(name)
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try bytes.write(to: url)
-            return
-        }
-        XCTAssertEqual(
-            String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: url), as: UTF8.self), name)
+        try FixtureFile.assertRecorded(bytes, at: Self.fixtures.appendingPathComponent(name), of: Self.self, name)
     }
 }

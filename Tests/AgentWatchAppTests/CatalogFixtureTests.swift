@@ -16,9 +16,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class CatalogFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Catalog/catalog.json")
+    private static let fixture = FixtureFile.url("Catalog/catalog.json")
 
     private struct Visible: Encodable {
         let scope: CatalogCore.Scope
@@ -189,23 +187,16 @@ final class CatalogFixtureTests: XCTestCase {
             entries: entries.map { Entry(id: $0.id, copy: $0.core.copy) },
             visible: visible,
             candidates: sessions.filter(ProjectSessionLookup.isCandidate).map(\.id).sorted(),
-            profileSessions: sessions.filter { $0.source == .codex && $0.phase != .sessionClosed }.map(\.id),
+            profileSessions: ProjectBrowserModel.profileSessions(of: sessions).map(\.id),
             destinations: destinations)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(recording)
+        return try FixtureFile.encoder().encode(recording)
     }
 
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testTheCatalogIsWhatWasRecorded() throws {
-        let swift = try recording(swiftRules: true)
-        if recordsFixtures(of: Self.self) {
-            try swift.write(to: Self.fixture)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
-        XCTAssertEqual(String(decoding: try recording(swiftRules: false), as: UTF8.self), recorded, "the core")
+        try FixtureFile.assertRecorded(
+            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
+            at: Self.fixture, of: Self.self)
     }
 
     /// The core answers itself, not through the fallback.

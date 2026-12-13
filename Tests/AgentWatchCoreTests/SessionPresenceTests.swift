@@ -21,21 +21,6 @@ final class SessionPresenceTests: XCTestCase {
         return dismissal
     }
 
-    /// Two rules answered the same question with their own switch, in opposite directions,
-    /// and nothing checked that they agreed. Now one of them is the definition — so this is
-    /// what would catch a phase classified one way here and the other way there.
-    func testSilenceAndFreshnessAgreeOnEveryPhase() {
-        for phase in allPhases {
-            var snapshot = snapshot(phase: phase)
-            snapshot.phase = phase
-            XCTAssertEqual(
-                SessionSilence.isExpected(snapshot),
-                !SessionFreshnessEvaluator.tracksFreshness(for: phase),
-                "\(phase) is classified differently by the two rules"
-            )
-        }
-    }
-
     func testARowTheAppWillNeverRevisitOnItsOwnCanBeDismissedByHand() {
         XCTAssertEqual(dismissal(of: snapshot(phase: .sessionClosed), now: now), .now)
         XCTAssertEqual(dismissal(of: snapshot(phase: .disconnected), now: now), .now)

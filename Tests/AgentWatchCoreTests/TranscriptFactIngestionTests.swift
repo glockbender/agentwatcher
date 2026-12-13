@@ -202,15 +202,10 @@ final class TranscriptFactIngestionTests: XCTestCase {
     func testGrowthWithNoFactInItStillCountsAsHavingHeardTheSession() throws {
         var engine = SessionStateEngine()
         try engine.ingest(turnStarted())
-        let unheard = try XCTUnwrap(engine.snapshots[sessionID])
-        XCTAssertTrue(
-            SessionSilence.isUnexplained(unheard, now: start + SessionSilence.defaultUnexplainedAfter)
-        )
 
         let heard = try XCTUnwrap(engine.markObserved(at: start + 100, forSessionWithID: sessionID))
 
         XCTAssertEqual(heard.lastObservedAt, start + 100)
-        XCTAssertFalse(SessionSilence.isUnexplained(heard, now: start + SessionSilence.defaultUnexplainedAfter))
     }
 
     func testHearingSomethingOlderThanWhatIsAlreadyKnownChangesNothing() throws {

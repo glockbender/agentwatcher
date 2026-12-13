@@ -12,9 +12,7 @@ import XCTest
 /// them again from this installer.
 @MainActor
 final class InstallFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Install")
+    private static let fixtures = FixtureFile.url("Install")
 
     func testTheInstallerWritesTheRecordedBytes() throws {
         let home = FileManager.default.temporaryDirectory
@@ -38,16 +36,8 @@ final class InstallFixtureTests: XCTestCase {
             "codex-hooks-after.json": codexHooks,
         ]
         for (name, url) in written.sorted(by: { $0.key < $1.key }) {
-            let bytes = try Data(contentsOf: url)
-            let fixture = Self.fixtures.appendingPathComponent(name)
-            if recordsFixtures(of: Self.self) {
-                try bytes.write(to: fixture)
-                continue
-            }
-            let recorded = try Data(contentsOf: fixture)
-            XCTAssertEqual(
-                bytes, recorded,
-                "\(name):\n\(String(decoding: bytes, as: UTF8.self))\n≠\n\(String(decoding: recorded, as: UTF8.self))")
+            try FixtureFile.assertRecorded(
+                try Data(contentsOf: url), at: Self.fixtures.appendingPathComponent(name), of: Self.self, name)
         }
     }
 }

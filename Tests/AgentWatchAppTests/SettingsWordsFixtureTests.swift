@@ -22,9 +22,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class SettingsWordsFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Settings/pages.json")
+    private static let fixture = FixtureFile.url("Settings/pages.json")
 
     private struct Word: Codable, Equatable {
         let role: String
@@ -385,14 +383,7 @@ final class SettingsWordsFixtureTests: XCTestCase {
                 }
             }
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(Pages(pages: shown, choices: try choices(), samples: samples))
-        if recordsFixtures(of: Self.self) {
-            try data.write(to: Self.fixture)
-            return
-        }
-        XCTAssertEqual(
-            String(decoding: data, as: UTF8.self), try String(contentsOf: Self.fixture, encoding: .utf8))
+        let data = try FixtureFile.encoder().encode(Pages(pages: shown, choices: try choices(), samples: samples))
+        try FixtureFile.assertRecorded(data, at: Self.fixture, of: Self.self)
     }
 }

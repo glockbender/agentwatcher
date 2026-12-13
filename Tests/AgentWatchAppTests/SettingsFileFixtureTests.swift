@@ -20,19 +20,7 @@ import XCTest
 /// writes them again.
 @MainActor
 final class SettingsFileFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Settings")
-
-    private var record: Bool {
-        recordsFixtures(of: Self.self)
-    }
-
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
+    private static let fixtures = FixtureFile.url("Settings")
 
     private struct Stores {
         let preferences: PreferenceFile
@@ -76,13 +64,7 @@ final class SettingsFileFixtureTests: XCTestCase {
     }
 
     private func compare(_ data: Data, with name: String) throws {
-        let url = Self.fixtures.appendingPathComponent(name)
-        if record {
-            try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try data.write(to: url)
-            return
-        }
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), try String(contentsOf: url, encoding: .utf8), name)
+        try FixtureFile.assertRecorded(data, at: Self.fixtures.appendingPathComponent(name), of: Self.self, name)
     }
 
     // MARK: - A first launch
@@ -174,7 +156,7 @@ final class SettingsFileFixtureTests: XCTestCase {
                     id: id, wrote: try inode() != file, changed: after != before,
                     file: try JSONDecoder().decode([String: JSONValue].self, from: after)))
         }
-        try compare(try Self.encoder.encode(recorded), with: "written.json")
+        try compare(try FixtureFile.encoder().encode(recorded), with: "written.json")
     }
 
     // MARK: - What a file written by hand reads as
@@ -346,7 +328,7 @@ final class SettingsFileFixtureTests: XCTestCase {
             stores.seed()
             reads.append(Read(name: name, text: text, read: read, seeded: Self.reading(stores)))
         }
-        try compare(try Self.encoder.encode(reads), with: "reads.json")
+        try compare(try FixtureFile.encoder().encode(reads), with: "reads.json")
     }
 
     // MARK: - Key order
@@ -376,6 +358,6 @@ final class SettingsFileFixtureTests: XCTestCase {
             let keys: [String]
             let written: [String]
         }
-        try compare(try Self.encoder.encode(Order(keys: keys, written: written)), with: "key-order.json")
+        try compare(try FixtureFile.encoder().encode(Order(keys: keys, written: written)), with: "key-order.json")
     }
 }

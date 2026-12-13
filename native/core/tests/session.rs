@@ -2,7 +2,8 @@
 //! quiet is accounted for.
 //!
 //! The cases of `SessionAttentionTests` and `SessionSilenceTests` on the Swift side, under the
-//! same names. The cases at the end have no Swift counterpart.
+//! same names; of the silence cases, Swift keeps only the one about reading. The cases at the
+//! end have no Swift counterpart.
 
 mod support;
 
@@ -288,8 +289,17 @@ fn thinking_is_given_time_before_it_counts_as_a_fault() {
     assert!(!unexplained_after(&in_phase(SessionPhase::Executing), 179));
 }
 
-/// The number itself. Three minutes is still short of the longest silent call there is,
-/// deliberately: the warning is delayed rather than abolished.
+/// The number itself, and the measurement it answers to.
+///
+/// An advisor call runs on the model's own side: no hook announces it, and the record of it
+/// reaches the transcript only when it returns, backdated to when it began. So the session
+/// claims work, runs nothing the app can see and writes nothing, for as long as the call takes —
+/// 236 seconds for the one measured on Claude Code 2.1.272. Two minutes put a warning triangle
+/// on that healthy session every time.
+///
+/// Three minutes is still short of that longest call, deliberately: the warning is delayed
+/// rather than abolished, because a threshold set past every honest pause would also be a
+/// threshold that never reports a session the app has genuinely lost.
 #[test]
 fn two_minutes_of_an_advisor_call_is_not_yet_a_fault() {
     assert_eq!(DEFAULT_UNEXPLAINED_AFTER, Duration::from_secs(180));

@@ -34,7 +34,7 @@ public enum SessionHistory {
     /// the session was *doing* goes, and the reason is sharper than the invariant it also
     /// follows from (`AGENTS.md`: lifecycle facts are deterministic). A session restored as
     /// `executing` would come back with an empty activity list and an age of however long
-    /// the app was down — which is precisely the shape `SessionSilence.isUnexplained`
+    /// the app was down — which is precisely the shape the core's silence rule (`silence.rs`)
     /// reports as a fault. Every restart would raise a warning triangle over every session
     /// that had been working, and an alarm that is always wrong is worse than none.
     ///

@@ -11,6 +11,9 @@ import XCTest
 @MainActor
 final class TranscriptWatcherTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_788_574_197)
+    /// How long a working session may be quiet before the core calls it silent
+    /// (`silence::DEFAULT_UNEXPLAINED_AFTER`), which the watcher asks after every read.
+    private static let silenceThreshold: TimeInterval = 180
     /// A real session identifier, so the label the locator hashes is a real one too.
     private let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
     private let codexSessionUUID = "01a05e55-adab-7881-abc6-b9fe09056a27"
@@ -522,13 +525,13 @@ final class TranscriptWatcherTests: XCTestCase {
 
         // The back-off is shorter than the silence threshold, so the file is tried again on
         // the way there and fails again, booking another minute.
-        clock = start + SessionSilence.defaultUnexplainedAfter
+        clock = start + Self.silenceThreshold
         let triedAgain = try await poll(watcher)
         XCTAssertEqual(triedAgain.first?.fault, .transcriptUnreadable)
 
         // Now past the threshold and between two attempts, which is the tick that used to
         // report silence over the top of it.
-        clock = start + SessionSilence.defaultUnexplainedAfter + 5
+        clock = start + Self.silenceThreshold + 5
         await pollExpectingNothing(watcher)
     }
 
@@ -540,7 +543,7 @@ final class TranscriptWatcherTests: XCTestCase {
         watcher.update(sessions: [working()])
         _ = try await poll(watcher)
 
-        clock = start + SessionSilence.defaultUnexplainedAfter
+        clock = start + Self.silenceThreshold
         let updates = try await poll(watcher)
 
         XCTAssertEqual(updates.first?.fault, .unexplainedSilence)
@@ -562,7 +565,7 @@ final class TranscriptWatcherTests: XCTestCase {
             "content":[{"type":"text","text":"still thinking about it"}]}}
             """
         )
-        clock = start + SessionSilence.defaultUnexplainedAfter
+        clock = start + Self.silenceThreshold
         let updates = try await poll(watcher)
 
         XCTAssertTrue(updates.flatMap(\.facts).isEmpty, "nothing in that line is a fact")

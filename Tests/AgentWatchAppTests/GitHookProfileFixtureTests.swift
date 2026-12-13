@@ -133,14 +133,7 @@ final class GitHookProfileFixtureTests: XCTestCase {
 
                 _ = try installer.apply(fixture.action, source: source, profile: profile)
                 let after = generalized(try Data(contentsOf: file))
-                if record {
-                    try after.write(to: afterURL)
-                } else {
-                    XCTAssertEqual(
-                        String(decoding: after, as: UTF8.self),
-                        String(decoding: try Data(contentsOf: afterURL), as: UTF8.self),
-                        "\(source) \(fixture.name)")
-                }
+                try FixtureFile.assertRecorded(after, at: afterURL, of: Self.self, "\(source) \(fixture.name)")
             }
         }
     }
@@ -202,16 +195,8 @@ final class GitHookProfileFixtureTests: XCTestCase {
         let beforeURL = folder.appendingPathComponent("\(probe).before.json")
         let afterURL = folder.appendingPathComponent("\(probe).after.json")
         let before = Data(input.utf8)
-        let after = try writer(before)
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try before.write(to: beforeURL)
-            try after.write(to: afterURL)
-        } else {
-            XCTAssertEqual(try Data(contentsOf: beforeURL), before, "the recorded input")
-            XCTAssertEqual(
-                String(decoding: after, as: UTF8.self), String(decoding: try Data(contentsOf: afterURL), as: UTF8.self))
-        }
+        try FixtureFile.assertRecorded(before, at: beforeURL, of: Self.self, "the recorded input")
+        try FixtureFile.assertRecorded(try writer(before), at: afterURL, of: Self.self)
     }
 
     /// Our group as the installer writes it, followed by a person's own `Bash` group.
@@ -238,7 +223,5 @@ final class GitHookProfileFixtureTests: XCTestCase {
         Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: Self.placeholder, with: root.path).utf8)
     }
 
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/GitHook")
+    private static let fixtures = FixtureFile.url("GitHook")
 }

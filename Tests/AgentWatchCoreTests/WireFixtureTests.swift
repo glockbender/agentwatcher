@@ -1,3 +1,4 @@
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -198,12 +199,7 @@ final class WireFixtureTests: XCTestCase {
     }
 
     private func lines(of name: String) throws -> [String] {
-        let url =
-            URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/Wire/\(name)")
+        let url = FixtureFile.url("Wire/\(name)")
         return try String(contentsOf: url, encoding: .utf8)
             .split(separator: "\n", omittingEmptySubsequences: true)
             .map(String.init)

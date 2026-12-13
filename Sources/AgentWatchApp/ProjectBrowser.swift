@@ -219,13 +219,19 @@ final class ProjectBrowserModel: ObservableObject {
     }
     var openLink: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
+    /// The sessions the usage profiles page counts: every Codex session still open. A rule of its
+    /// own so that `CatalogFixtureTests` records the one the window uses.
+    nonisolated static func profileSessions(of sessions: [SessionSnapshot]) -> [SessionSnapshot] {
+        sessions.filter { $0.source == .codex && $0.phase != .sessionClosed }
+    }
+
     /// Live phase/title changes are cheap. Only new identities, a changed host or an explicit
     /// refresh require another disk lookup; no monitor is started for a hidden window.
     func update(
         _ sessions: [SessionSnapshot], folders: AgentFolders, claudeUsage: AgentUsageLimits?,
         readsTranscripts: Bool, refresh: Bool = false
     ) {
-        profileSessions = sessions.filter { $0.source == .codex && $0.phase != .sessionClosed }
+        profileSessions = Self.profileSessions(of: sessions)
         if self.claudeUsage != claudeUsage { self.claudeUsage = claudeUsage }
         let candidates = sessions.filter(ProjectSessionLookup.isCandidate).sorted { $0.id < $1.id }
         let sameIdentities = snapshots.elementsEqual(candidates) {

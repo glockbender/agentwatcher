@@ -12,9 +12,7 @@ import XCTest
 /// `AGENT_WATCH_RECORD_FIXTURES=DesktopLinkFixtureTests swift test --filter
 /// DesktopLinkFixtureTests` writes the file again.
 final class DesktopLinkFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/DesktopLink/links.json")
+    private static let fixture = FixtureFile.url("DesktopLink/links.json")
 
     private struct ClaudeCase: Encodable {
         let desktopSessionID: String
@@ -144,16 +142,7 @@ final class DesktopLinkFixtureTests: XCTestCase {
                     sessionLabel: label,
                     link: DesktopSessionLink.codex(transcript: file, sessionLabel: label)?.absoluteString)
             })
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let bytes = try encoder.encode(recording)
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(
-                at: Self.fixture.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try bytes.write(to: Self.fixture)
-            return
-        }
-        XCTAssertEqual(
-            String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self))
+        let bytes = try FixtureFile.encoder().encode(recording)
+        try FixtureFile.assertRecorded(bytes, at: Self.fixture, of: Self.self)
     }
 }

@@ -111,7 +111,7 @@ func transcriptReadingSummary(interval: TimeInterval?, isReading: Bool, faultedS
     }
     guard isReading else {
         // Not a fault. Nothing is working, so there is nothing a transcript could add — see
-        // `SessionSilence`.
+        // the core's `silence`.
         return "Nothing to read — no session is working"
     }
     guard faultedSessionCount > 0 else {

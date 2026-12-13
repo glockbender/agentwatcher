@@ -11,9 +11,7 @@ import XCTest
 /// `AGENT_WATCH_RECORD_FIXTURES=SearchFixtureTests swift test --filter SearchFixtureTests`
 /// writes it again.
 final class SearchFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Search/contains.json")
+    private static let fixture = FixtureFile.url("Search/contains.json")
 
     private struct Case: Encodable {
         let text: String
@@ -66,20 +64,12 @@ final class SearchFixtureTests: XCTestCase {
         let recording = Recording(
             language: Self.language,
             cases: Self.pairs.map { Case(text: $0, needle: $1, contains: $0.localizedCaseInsensitiveContains($1)) })
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let bytes = try encoder.encode(recording)
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(
-                at: Self.fixture.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try bytes.write(to: Self.fixture)
-            return
-        }
-        let recorded = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.fixture)) as? [String: Any]
+        let bytes = try FixtureFile.encoder().encode(recording)
+        guard let text = try FixtureFile.recorded(bytes, at: Self.fixture, of: Self.self) else { return }
+        let recorded = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
         guard (recorded?["language"] as? String) == Self.language else {
             throw XCTSkip("recorded in \(recorded?["language"] ?? "?"), running in \(Self.language)")
         }
-        XCTAssertEqual(
-            String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self))
+        XCTAssertEqual(String(decoding: bytes, as: UTF8.self), text)
     }
 }

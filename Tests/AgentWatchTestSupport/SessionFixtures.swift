@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// One session for a test to draw, measure or sweep.
@@ -20,6 +21,7 @@ public func testSession(
     userInputRequestKind: UserInputRequestKind? = nil,
     activities: [SessionActivity] = [],
     clientKind: SessionClientKind? = nil,
+    agentProcessID: Int32? = nil,
     lastObservedAt: Date
 ) -> SessionSnapshot {
     SessionSnapshot(
@@ -33,8 +35,29 @@ public func testSession(
         userInputRequestKind: userInputRequestKind,
         activities: activities,
         lastObservedAt: lastObservedAt,
+        agentProcessID: agentProcessID,
         clientKind: clientKind
     )
+}
+
+/// A reading of one agent process, `claude` with process ID 100 under `launchd`, for `sessions`:
+/// what a test of a row's figure or a kept record needs, and no machine around it.
+public func testReport(
+    footprint: UInt64,
+    cpuTime: TimeInterval = 0,
+    sessions: [SessionSnapshot],
+    previous: ResourceReport? = nil,
+    at date: Date
+) -> ResourceReport {
+    ResourceAttribution.report(
+        table: ProcessTable(
+            sampledAt: date,
+            processes: [
+                SampledProcess(
+                    processID: 100, parentProcessID: 1, name: "claude", footprint: footprint, cpuTime: cpuTime)
+            ]),
+        sessions: sessions,
+        previous: previous)
 }
 
 /// One event as the engine receives it, with the fields most tests never mention filled in.

@@ -12,21 +12,27 @@ import XCTest
 ///
 /// Recorded on macOS 27.2 by the Swift reader and writer, before they moved to the core (step
 /// 3.1 of the Windows plan): since then the app reads and writes through the core, and the
-/// fixtures say what it did on its own.
-/// `AGENT_WATCH_RECORD_FIXTURES=RowLayoutFixtureTests swift test --filter
-/// RowLayoutFixtureTests` writes them again — from the core now, which is no longer a check.
+/// fixtures say what it did on its own. Those are not recorded again: written now, they would
+/// hold the core's answers and compare the core with itself. The characters trimmed from a
+/// piece are macOS's (`CharacterSet.whitespaces`) and are recorded with
+/// `AGENT_WATCH_RECORD_FIXTURES=RowLayoutFixtureTests`.
 final class RowLayoutFixtureTests: XCTestCase {
-    private static let fixtures = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/RowLayout")
+    private static let fixtures = FixtureFile.url("RowLayout")
 
-    private var record: Bool {
-        recordsFixtures(of: Self.self)
+    private struct Frozen: Error, CustomStringConvertible {
+        let description = "this fixture holds the Swift reader's answers and is not recorded again"
+    }
+
+    private func refuseToRecord() throws {
+        if recordsFixtures(of: Self.self) {
+            throw Frozen()
+        }
     }
 
     /// The settings file of a first launch, then the same file after the Rows page chose a
     /// template: the bytes `PreferenceFile` writes.
     func testTheSettingsFileHoldsTheRecordedTemplate() throws {
+        try refuseToRecord()
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("AgentWatchRowLayout.\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -46,18 +52,19 @@ final class RowLayoutFixtureTests: XCTestCase {
     /// stated difference: a comma before a combining mark separated nothing in Swift, which read
     /// the line as graphemes, and separates the pieces in the core.
     func testTheTemplatesReadFromHandWrittenFilesAreTheRecordedOnes() throws {
+        try refuseToRecord()
         var reads: [Read] = []
         for settings in Self.handWritten {
             let preferences = try isolatedPreferences()
             preferences.replace(settings)
             reads.append(Read(settings: settings, layout: Spelled(RowLayoutStore(preferences: preferences).layout)))
         }
-        if record {
-            try compare(try Self.encoder.encode(reads), with: "reads.json")
-            return
-        }
-        let recorded = try JSONDecoder().decode(
-            [Read].self, from: Data(contentsOf: Self.fixtures.appendingPathComponent("reads.json")))
+        guard
+            let text = try FixtureFile.recorded(
+                FixtureFile.encoder().encode(reads), at: Self.fixtures.appendingPathComponent("reads.json"),
+                of: Self.self)
+        else { return }
+        let recorded = try JSONDecoder().decode([Read].self, from: Data(text.utf8))
         XCTAssertEqual(recorded.map(\.settings), reads.map(\.settings))
         for (swift, core) in zip(recorded, reads) {
             if swift.settings["rowLayout.parts"] == .string("name,\u{301}project,gap") {
@@ -82,7 +89,7 @@ final class RowLayoutFixtureTests: XCTestCase {
             XCTAssertEqual(piece.trimmingCharacters(in: .whitespaces), "name", String(format: "U+%04X", value))
             trimmed.append(value)
         }
-        try compare(try Self.encoder.encode(trimmed), with: "whitespaces.json")
+        try compare(try FixtureFile.encoder().encode(trimmed), with: "whitespaces.json")
     }
 
     // MARK: - Cases
@@ -158,20 +165,7 @@ final class RowLayoutFixtureTests: XCTestCase {
         }
     }
 
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
-
     private func compare(_ bytes: Data, with name: String) throws {
-        let url = Self.fixtures.appendingPathComponent(name)
-        if record {
-            try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try bytes.write(to: url)
-            return
-        }
-        XCTAssertEqual(
-            String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: url), as: UTF8.self), name)
+        try FixtureFile.assertRecorded(bytes, at: Self.fixtures.appendingPathComponent(name), of: Self.self, name)
     }
 }

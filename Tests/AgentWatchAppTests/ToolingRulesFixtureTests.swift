@@ -18,9 +18,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class ToolingRulesFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/Tooling/rules.json")
+    private static let fixture = FixtureFile.url("Tooling/rules.json")
     private static let guideFixture = fixture.deletingLastPathComponent().appendingPathComponent("guide.json")
 
     /// A home no folder here is in, so the fixture carries no account's path.
@@ -305,8 +303,7 @@ final class ToolingRulesFixtureTests: XCTestCase {
                 ToolingCore.$hears.withValue({ heard.questions.append($0) }) { cases() }
             }
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let encoder = FixtureFile.encoder()
         if !swiftRules {
             // Each case is one question, and the fixture holds it as the core got it.
             XCTAssertEqual(heard.questions.count, cases.count)
@@ -321,30 +318,18 @@ final class ToolingRulesFixtureTests: XCTestCase {
 
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testEveryRuleAnswersWhatWasRecorded() throws {
-        let swift = try recording(swiftRules: true)
-        if recordsFixtures(of: Self.self) {
-            try FileManager.default.createDirectory(
-                at: Self.fixture.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try swift.write(to: Self.fixture)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
-        XCTAssertEqual(String(decoding: try recording(swiftRules: false), as: UTF8.self), recorded, "the core")
+        try FixtureFile.assertRecorded(
+            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
+            at: Self.fixture, of: Self.self)
     }
 
     /// The guide's moves, recorded in `Fixtures/Tooling/guide.json` the same way: every place it can
     /// stand, beside readings that move it and ones that do not, with every move.
     func testEveryMoveOfTheGuideIsWhatWasRecorded() throws {
-        let swift = try recording(swiftRules: true, Self.guideCases)
-        if recordsFixtures(of: Self.self) {
-            try swift.write(to: Self.guideFixture)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: Self.guideFixture), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
-        XCTAssertEqual(
-            String(decoding: try recording(swiftRules: false, Self.guideCases), as: UTF8.self), recorded, "the core")
+        try FixtureFile.assertRecorded(
+            swift: try recording(swiftRules: true, Self.guideCases),
+            core: { try recording(swiftRules: false, Self.guideCases) },
+            at: Self.guideFixture, of: Self.self)
     }
 
     private static func guideCases() -> [Case] {

@@ -17,9 +17,7 @@ import XCTest
 /// writes it again.
 @MainActor
 final class SupervisorRulesFixtureTests: XCTestCase {
-    private static let fixture = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/SupervisorRules/rules.json")
+    private static let fixture = FixtureFile.url("SupervisorRules/rules.json")
 
     private static let heard = Date(timeIntervalSinceReferenceDate: 800_000_000)
     /// A default folder that is the same path on every machine, so its label is too.
@@ -239,21 +237,14 @@ final class SupervisorRulesFixtureTests: XCTestCase {
         // Not `let cases`: the GitHub runner's Swift crashed on that line (failed to produce
         // diagnostic), probably over a closure naming the method its own constant shadows.
         let recorded: [Case] = SupervisorRules.$usesSwiftRules.withValue(swiftRules) { self.cases() }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(recorded)
+        return try FixtureFile.encoder().encode(recorded)
     }
 
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testEveryRuleAnswersWhatWasRecorded() throws {
-        let swift = try recording(swiftRules: true)
-        if recordsFixtures(of: Self.self) {
-            try swift.write(to: Self.fixture)
-            return
-        }
-        let recorded = String(decoding: try Data(contentsOf: Self.fixture), as: UTF8.self)
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the Swift rules")
-        XCTAssertEqual(String(decoding: try recording(swiftRules: false), as: UTF8.self), recorded, "the core")
+        try FixtureFile.assertRecorded(
+            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
+            at: Self.fixture, of: Self.self)
     }
 
     /// The core answers itself, not through the fallback.
