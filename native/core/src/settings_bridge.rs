@@ -1,6 +1,7 @@
 //! The settings file's keys as the Swift app's stores ask for them over the bridge (ADR-0032) —
 //! `WidgetSettingsStore`, `ResourceSettings` and `AppUpdater`: what a fresh file is given, what
-//! the file's values mean, and what one change writes. The rules are `widget_settings`'s; this
+//! the file's values mean, and what one change writes; and for `PreferenceFile`, the name a file
+//! that does not read is kept under. The rules are `widget_settings`'s; this
 //! module only spells them for the app. The row's template has its own (`row_bridge`), and so
 //! do the theme's keys.
 
@@ -43,6 +44,14 @@ pub(crate) enum Rule {
         settings: BTreeMap<String, JsonValue>,
         change: Change,
     },
+    /// The name a file that does not read is kept under (`settings_file::unreadable_file_name`):
+    /// the clock and the id are the app's.
+    #[serde(rename_all = "camelCase")]
+    UnreadableFileName {
+        file_name: String,
+        at: f64,
+        id: [u8; 16],
+    },
 }
 
 /// `widgetSettingRule`: the rule's answer, or `None` when it refuses.
@@ -62,6 +71,13 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             is_development_build,
         } => Some(read(&settings, is_development_build)),
         Rule::Write { settings, change } => write(&settings, change),
+        Rule::UnreadableFileName { file_name, at, id } => {
+            Some(json!(crate::settings_file::unreadable_file_name(
+                &file_name,
+                crate::engine_bridge::moment(at)?,
+                id
+            )?))
+        }
     }
 }
 
@@ -289,6 +305,20 @@ mod tests {
     fn write(settings: &Value, change: &Value) -> Option<Value> {
         ask(&json!({ "op": "widgetSettingRule",
             "rule": { "rule": "write", "settings": settings, "change": change } }))
+    }
+
+    #[test]
+    fn a_kept_file_is_named_from_the_apps_clock_and_id() {
+        // 2026-12-07T02:27:29.9Z, in seconds since 2001 as the app's encoder writes a date.
+        let name = ask(&json!({ "op": "widgetSettingRule", "rule": {
+            "rule": "unreadableFileName", "fileName": "settings.json", "at": 818_303_249.9,
+            "id": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xab, 0xcd, 0xef, 0x0d, 0x0e, 0xff] } }));
+        assert_eq!(
+            name,
+            Some(json!(
+                "settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF"
+            ))
+        );
     }
 
     #[test]

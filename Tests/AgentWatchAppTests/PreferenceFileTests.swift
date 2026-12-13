@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -64,7 +65,41 @@ final class PreferenceFileTests: XCTestCase {
 
         let kept = try XCTUnwrap(preferences.unreadableFileKeptAt, "the person's own file has to survive")
         XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), broken)
+        XCTAssertEqual(kept.deletingLastPathComponent().standardizedFileURL, directory.standardizedFileURL)
+        XCTAssertNotNil(
+            kept.lastPathComponent.range(
+                of:
+                    #"^settings\.json\.unreadable-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$"#,
+                options: .regularExpression), kept.lastPathComponent)
         XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "graphite")
+    }
+
+    /// The core's `an_unreadable_settings_file_is_kept_under_a_name_of_its_moment`.
+    func testAnUnreadableSettingsFileIsKeptUnderANameOfItsMoment() throws {
+        let moment = Date(timeIntervalSince1970: 1_796_610_449.9)
+        let id = try XCTUnwrap(UUID(uuidString: "00010203-0405-0607-0809-ABCDEF0D0EFF"))
+        let expected = "settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF"
+        XCTAssertEqual(PreferenceFile.unansweredUnreadableFileName("settings.json", at: moment, id: id), expected)
+        XCTAssertEqual(WidgetSettingsCore.unreadableFileName("settings.json", at: moment, id: id), expected)
+    }
+
+    /// The core names a kept file as Swift did, at the edges of a second and of a day, in
+    /// the span the core holds a moment in (1678–2261): a clock is never outside it, and the
+    /// core takes a moment past either end as that end.
+    func testTheCoreNamesAKeptFileAsSwiftDid() throws {
+        let seconds: [TimeInterval] = [
+            0, -0.0004, -0.5, -1, 0.4994, 0.4995, 0.5, 0.9994, 0.9995, 0.9999, 86_399.9996, 1_796_610_449.9,
+            1_796_610_449.999_5, -2_208_988_800, 9_214_646_399.999_9,
+        ]
+        let ids = [UUID(), try XCTUnwrap(UUID(uuidString: "FFFFFFFF-0000-1111-2222-ABCDEF012345"))]
+        for second in seconds {
+            for id in ids {
+                let moment = Date(timeIntervalSince1970: second)
+                XCTAssertEqual(
+                    WidgetSettingsCore.unreadableFileName("settings.json", at: moment, id: id),
+                    PreferenceFile.unansweredUnreadableFileName("settings.json", at: moment, id: id), "\(second)")
+            }
+        }
     }
 
     /// A file that is simply not there is not a file anybody wrote, so nothing is kept aside.
