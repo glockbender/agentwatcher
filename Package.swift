@@ -32,7 +32,6 @@ let package = Package(
                 "AgentWatchLookup", "AgentWatchGit",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
-            swiftSettings: [.define("AGENT_WATCH_DEBUG_CAPTURE", .when(configuration: .debug))],
             // Where Sparkle.framework is found: in the bundle (`build-app.sh` copies it there),
             // and beside the executable in a build folder. SwiftPM adds the second by itself and
             // Xcode does not — its Run passes the folder in DYLD_FRAMEWORK_PATH instead, so the
@@ -46,15 +45,13 @@ let package = Package(
         ),
         .executableTarget(
             name: "AgentWatchSend",
-            dependencies: ["AgentWatchCore", "AgentWatchSender", "AgentWatchLookup"],
-            swiftSettings: [.define("AGENT_WATCH_DEBUG_CAPTURE", .when(configuration: .debug))]
+            dependencies: ["AgentWatchCore", "AgentWatchSender", "AgentWatchLookup"]
         ),
         // What the hook process says, and how it says it: building a request out of the
         // payload on stdin and handing it to the socket.
         .target(
             name: "AgentWatchSender",
-            dependencies: ["AgentWatchCore"],
-            swiftSettings: [.define("AGENT_WATCH_DEBUG_CAPTURE", .when(configuration: .debug))]
+            dependencies: ["AgentWatchCore"]
         ),
         // What the machine says: which agent processes are running, which one launched this
         // hook, and what a session calls itself in its own files. Both the app and the hook
@@ -113,8 +110,7 @@ let package = Package(
         // included — and a stand-in for the app can supply what those lines ask of it.
         .testTarget(
             name: "AgentWatchAppTests",
-            dependencies: ["AgentWatchApp", "AgentWatchTestSupport"],
-            swiftSettings: [.define("AGENT_WATCH_DEBUG_CAPTURE", .when(configuration: .debug))]
+            dependencies: ["AgentWatchApp", "AgentWatchTestSupport"]
         ),
     ],
     swiftLanguageModes: [.v6]

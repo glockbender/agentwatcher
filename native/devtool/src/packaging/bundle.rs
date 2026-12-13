@@ -103,9 +103,33 @@ impl Settings {
         for dir in [&executables, &resources, &frameworks] {
             dirs(dir)?;
         }
-        for product in ["AgentWatch", "AgentWatchSend"] {
-            copy(&bin.join(product), &executables.join(product))?;
-        }
+        copy(&bin.join("AgentWatch"), &executables.join("AgentWatch"))?;
+        // Rust helpers are built for release whatever the configuration, and are told which
+        // bundle they ship in — its folder and configuration — when they are built. Each kind
+        // of bundle builds into a folder of its own: two builds at once (`task dev` beside the
+        // commit gate) would otherwise copy each other's helper out of one shared file.
+        let flavour = if self.dev { "dev" } else { "production" };
+        let target = std::env::var_os("CARGO_TARGET_DIR")
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| root.join(".build/devtool"), |p| root.join(p))
+            .join(format!("bundle-{flavour}-{configuration}"));
+        let support_folder = if self.dev {
+            "AgentWatch Dev"
+        } else {
+            "AgentWatch"
+        };
+        let bundle = format!("{support_folder}/{configuration}");
+        // Hooks name the sender `AgentWatchSend` beside the app, so the Rust one takes that name.
+        cargo_release(
+            &root.join("native/sender/Cargo.toml"),
+            &target,
+            ("AGENT_WATCH_SENDER_BUNDLE", &bundle),
+            &[],
+        )?;
+        copy(
+            &target.join("release/agent-watch-send"),
+            &executables.join("AgentWatchSend"),
+        )?;
         run_cmd(
             cmd("ditto")
                 .arg(bin.join("Sparkle.framework"))
@@ -187,33 +211,11 @@ impl Settings {
                 .arg(widget_bin),
         )?;
         if self.git {
-            let target = std::env::var_os("CARGO_TARGET_DIR")
-                .filter(|s| !s.is_empty())
-                .map_or_else(|| root.join(".build/devtool"), |p| root.join(p));
-            let support_folder = if self.dev {
-                "AgentWatch Dev"
-            } else {
-                "AgentWatch"
-            };
-            run_cmd(
-                cmd("rustup")
-                    .env(
-                        "AGENT_WATCH_GIT_BUNDLE_POLICY",
-                        format!("{support_folder}/{configuration}"),
-                    )
-                    .args([
-                        "run",
-                        "1.98.1",
-                        "cargo",
-                        "build",
-                        "--release",
-                        "--no-default-features",
-                        "--locked",
-                        "--manifest-path",
-                    ])
-                    .arg(root.join("native/git-protection/Cargo.toml"))
-                    .arg("--target-dir")
-                    .arg(&target),
+            cargo_release(
+                &root.join("native/git-protection/Cargo.toml"),
+                &target,
+                ("AGENT_WATCH_GIT_BUNDLE_POLICY", &bundle),
+                &["--no-default-features"],
             )?;
             copy(
                 &target.join("release/agent-watch-git"),
@@ -251,6 +253,20 @@ impl Settings {
         )?;
         run_cmd(sign().arg(app))
     }
+}
+
+/// Builds the Rust package at `manifest` for release into `target`, with `variable` set for it.
+fn cargo_release(manifest: &Path, target: &Path, variable: (&str, &str), extra: &[&str]) -> Result {
+    run_cmd(
+        cmd("rustup")
+            .env(variable.0, variable.1)
+            .args(["run", "1.98.1", "cargo", "build", "--release", "--locked"])
+            .args(extra)
+            .arg("--manifest-path")
+            .arg(manifest)
+            .arg("--target-dir")
+            .arg(target),
+    )
 }
 
 fn replace_string(path: &Path, key: &str, value: &str) -> Result {

@@ -879,30 +879,4 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     func quit() {
         NSApplication.shared.terminate(nil)
     }
-
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        var rawCaptureExpiry: Date? {
-            DebugHookCaptureControl.expiry()
-        }
-
-        var recordedPayloadBytes: Int {
-            DebugHookCaptureControl.recordedByteCount()
-        }
-
-        func toggleRawHookCapture() {
-            if DebugHookCaptureControl.isEnabled() {
-                DebugHookCaptureControl.disable()
-            } else {
-                _ = DebugHookCaptureControl.enable()
-            }
-        }
-
-        func deleteRawHookRecordings() {
-            let bytes = DebugHookCaptureControl.recordedByteCount()
-            DebugHookCaptureControl.deleteRecordings()
-            recordDebug(
-                "Deleted \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))"
-                    + " of recorded hook payloads")
-        }
-    #endif
 }

@@ -36,13 +36,6 @@ protocol SettingsHost: AnyObject {
     func checkForUpdates()
     func resetWidgetPosition()
     func resetWidgetSize()
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        /// When the current recording stops, or `nil` when none is running.
-        var rawCaptureExpiry: Date? { get }
-        var recordedPayloadBytes: Int { get }
-        func toggleRawHookCapture()
-        func deleteRawHookRecordings()
-    #endif
 }
 
 /// What the panes read and write: the stores themselves, and one counter that tells SwiftUI a
@@ -445,24 +438,6 @@ final class SettingsModel: ObservableObject {
     func toggleEventLog() {
         update { host?.toggleEventDebug() }
     }
-
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        var rawCaptureExpiry: Date? {
-            host?.rawCaptureExpiry
-        }
-
-        var recordedPayloadBytes: Int {
-            host?.recordedPayloadBytes ?? 0
-        }
-
-        func toggleRawHookCapture() {
-            update { host?.toggleRawHookCapture() }
-        }
-
-        func deleteRawHookRecordings() {
-            update { host?.deleteRawHookRecordings() }
-        }
-    #endif
 
     // MARK: - The shortcut
 
