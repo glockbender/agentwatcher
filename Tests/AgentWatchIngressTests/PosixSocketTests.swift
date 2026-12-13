@@ -1,7 +1,7 @@
 import Darwin
 import XCTest
 
-@testable import AgentWatchCore
+@testable import AgentWatchIngress
 
 final class PosixSocketTests: XCTestCase {
     func testDarwinAddressLeavesRoomForTheTerminator() throws {
