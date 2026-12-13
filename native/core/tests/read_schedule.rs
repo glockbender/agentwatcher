@@ -1,6 +1,7 @@
 //! When a transcript is next read, from the last read and the most recent hook.
 //!
-//! The cases of `TranscriptReadScheduleTests` on the Swift side, under the same names.
+//! The cases the Swift `TranscriptReadScheduleTests` held, under their names; the schedule is
+//! the core's alone now.
 
 mod support;
 
