@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import SwiftUI
 
 /// Whether the app watches what the agents cost, where it shows it, and what it reads now.
@@ -8,27 +9,23 @@ struct ResourcesPane: View {
     var body: some View {
         let _ = model.revision
         let isOn = model.watchesResources
+        let words = PageWordsRules.resources
         Form {
             Section {
-                Toggle("Watch what agents use", isOn: watches)
+                Toggle(words.watchSwitch, isOn: watches)
             } footer: {
-                Footnote(
-                    "Every 5 seconds while a session is open, Agent Watch reads the memory and processor time of "
-                        + "each agent and of everything it started: MCP servers, commands, and what they left running.")
+                Footnote(words.watchNote)
             }
             Section {
-                Toggle("Beside the menu's summary", isOn: showsInMenu)
+                Toggle(words.menuSwitch, isOn: showsInMenu)
                     .disabled(!isOn)
-                Toggle("In a widget row's card", isOn: showsInCard)
+                Toggle(words.cardSwitch, isOn: showsInCard)
                     .disabled(!isOn)
             } header: {
-                Text("Show")
+                Text(words.showHeader)
             } footer: {
                 // One line in both states, so the page does not move when watching is switched.
-                Footnote(
-                    isOn
-                        ? "A row shows its own figures as a part: add Memory & CPU in Rows."
-                        : "Turn on watching above to show the figures.")
+                Footnote(isOn ? words.showNoteOn : words.showNoteOff)
             }
             Section {
                 ForEach(
@@ -38,12 +35,9 @@ struct ResourcesPane: View {
                     LabeledContent(line.title, value: line.value)
                 }
             } header: {
-                Text("This Mac now")
+                Text(words.machineHeader)
             } footer: {
-                Footnote(
-                    "Memory is what Activity Monitor shows for each process, and the parts can add up to more than "
-                        + "is in use when memory is compressed or swapped. CPU counts one busy core as 100%, as "
-                        + "Activity Monitor does.")
+                Footnote(words.machineNote)
             }
         }
     }
@@ -53,15 +47,24 @@ struct ResourcesPane: View {
         let value: String
     }
 
-    static let titles = [
-        "Memory in use", "CPU", "Agents", "Claude and ChatGPT apps", "Agent Watch", "Left by closed sessions",
-        "Everything else",
-    ]
+    static var titles: [String] { PageWordsRules.resources.titles }
 
     /// The same lines whatever the state, so nothing moves when watching is switched or a reading
     /// arrives. With no row open nothing is read, by design: no timer runs while there is
-    /// nothing to watch.
+    /// nothing to watch. The core counts them from the report's own basis (`resources_page`).
     static func lines(report: ResourceReport?, isOn: Bool, isReading: Bool = true) -> [Line] {
+        // Off, every line says so whatever the report holds: it is not sent.
+        guard
+            let lines = PageWordsCore.resourcesLines(report: isOn ? report : nil, isOn: isOn, isReading: isReading)
+        else {
+            return unansweredLines(report: report, isOn: isOn, isReading: isReading)
+        }
+        return lines.map { Line(title: $0.title, value: $0.value) }
+    }
+
+    /// The lines as this app counted them before the core did: for a core that does not answer,
+    /// and a report the core did not count.
+    static func unansweredLines(report: ResourceReport?, isOn: Bool, isReading: Bool = true) -> [Line] {
         guard isOn else {
             return titles.map { Line(title: $0, value: "Off") }
         }

@@ -41,6 +41,7 @@ use crate::memory_files::{
 use crate::menu_bridge;
 use crate::monitor_bridge;
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
+use crate::page_words_bridge;
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
 use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
@@ -734,6 +735,9 @@ enum RuleQuery {
     /// One rule of the themes folder (`theme_store_bridge`).
     #[serde(rename = "themeStoreRule")]
     ThemeStore { rule: theme_store_bridge::Rule },
+    /// The words of the Resources and Usage pages and the end-agent question (`page_words_bridge`).
+    #[serde(rename = "pageWordsRule")]
+    PageWords { rule: page_words_bridge::Rule },
     /// One rule of the theme editor (`theme_editor_bridge`).
     #[serde(rename = "themeEditorRule")]
     ThemeEditor { rule: theme_editor_bridge::Rule },
@@ -758,6 +762,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
         RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
         RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
+        RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
         RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
