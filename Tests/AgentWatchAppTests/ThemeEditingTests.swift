@@ -34,6 +34,18 @@ final class ThemeEditingTests: XCTestCase {
         XCTAssertEqual(model.editedLook.background, "#112233")
     }
 
+    /// The dark look alone, likewise: the light one keeps what it had.
+    func testAChangeCanGoIntoTheDarkLookOnly() throws {
+        let (model, themes) = try makeModel()
+        model.themeScope = .dark
+
+        model.editTheme { $0.setBackground(NSColor(sRGB: "#445566")) }
+
+        XCTAssertEqual(themes.theme.dark.background, "#445566")
+        XCTAssertEqual(themes.theme.light.background, WidgetTheme.standard.light.background)
+        XCTAssertEqual(model.editedLook.background, "#445566")
+    }
+
     /// A name already taken is refused and said, and the theme keeps the one it had.
     func testARenameToATakenNameIsRefusedAndSaid() throws {
         let (model, themes) = try makeModel()

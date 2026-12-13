@@ -170,6 +170,7 @@ pub mod text;
 pub mod theme;
 mod theme_bridge;
 pub mod theme_editor;
+mod theme_editor_bridge;
 pub mod theme_look;
 pub mod theme_store;
 mod theme_store_bridge;

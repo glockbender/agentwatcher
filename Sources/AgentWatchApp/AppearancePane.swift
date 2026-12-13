@@ -49,14 +49,9 @@ struct AppearancePane: View {
     }
 
     private var themeNote: String {
-        if let problem = model.themeProblem {
-            return problem
-        }
-        let problems = model.themes.problems
-        guard problems.isEmpty else {
-            return "Some theme files could not be read: " + problems.joined(separator: "; ")
-        }
-        return "A theme holds every colour and animation, the widget's panel included, for light and dark."
+        ThemeEditorRules.notes(
+            problem: model.themeProblem, unreadable: model.themes.problems, inUseName: model.themes.theme.name
+        ).themes
     }
 
     private var theme: Binding<String> {

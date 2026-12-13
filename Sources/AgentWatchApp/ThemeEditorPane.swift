@@ -40,12 +40,12 @@ struct ThemeEditorPane: View {
                 } maximumValueLabel: {
                     Image(systemName: "circle.fill")
                 }
-                .help("\(Int((look.widgetOpacity * 100).rounded()))%")
-                .disabled(look.widgetMaterial.drawn == .solid)
+                .help(ThemeEditorRules.opacityText(Double(look.widgetOpacity)))
+                .disabled(!ThemeEditorRules.material(look.widgetMaterial).opacityApplies)
             } header: {
                 Text("Widget")
             } footer: {
-                Footnote(materialNote(look.widgetMaterial))
+                Footnote(ThemeEditorRules.material(look.widgetMaterial).note)
             }
             LampsSection(model: model, look: look)
             StatesSection(model: model, look: look)
@@ -87,17 +87,6 @@ struct ThemeEditorPane: View {
         )
     }
 
-    private func materialNote(_ material: WidgetMaterial) -> String {
-        if material.needsLiquidGlass && !WidgetMaterial.systemHasLiquidGlass {
-            return "Glass needs macOS 26. Until then the widget is drawn frosted, and a Mac that has it draws glass."
-        }
-        return switch material.drawn {
-        case .glass: "Glass is recommended: the desktop shows through, and the colour keeps text readable."
-        case .clearGlass: "Clear glass shows more of the desktop. Best on a quiet wallpaper."
-        case .frosted: "Frosted blurs what is behind the widget."
-        case .solid: "Solid hides the desktop entirely, so opacity does not apply. Best on a busy wallpaper."
-        }
-    }
 }
 
 /// The theme's name, which look an edit goes into, and what went wrong with the last one.
@@ -123,14 +112,9 @@ private struct ThemeNameSection: View {
     }
 
     private var note: String {
-        if let problem = model.themeProblem {
-            return problem
-        }
-        if model.themes.isBuiltIn(model.themes.theme) {
-            return "Default is built in. The first change makes a copy of it, and the copy is used from then on."
-        }
-        return "Every change is used and saved at once. A theme has a look for light and one for dark; "
-            + "“Light and Dark” changes both."
+        ThemeEditorRules.notes(
+            problem: model.themeProblem, unreadable: model.themes.problems, inUseName: model.themes.theme.name
+        ).name
     }
 
     private func rename() {
@@ -197,12 +181,12 @@ private struct LampRow: View {
             .fixedSize()
             ColorPicker("", selection: change(Color(nsColor: style.gradientColor)) { $0.gradientColor = NSColor($1) })
                 .labelsHidden()
-                .disabled(style.motion != .gradient)
+                .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
                 .help("The second color. Used only by Two-color fade.")
             CycleSlider(
                 value: change(style.animationCycle) { $0.animationCycle = $1 }, range: LampStyle.animationCycleRange
             )
-            .disabled(style.motion == .steady)
+            .disabled(!ThemeEditorRules.motion(style.motion).cycleApplies)
             LampSwatch(phase: phase, look: look)
                 .frame(width: LampSwatch.size.width, height: LampSwatch.size.height)
         }
@@ -319,7 +303,7 @@ private struct StateColourRow: View {
             )
             .labelsHidden()
             .disabled(lamp != nil)
-            .help(lamp.map { "Taken from the \($0.settingsName) lamp." } ?? "This state's own colour.")
+            .help(ThemeEditorRules.stateColourHelp(lamp: lamp))
         }
     }
 
@@ -357,9 +341,9 @@ private struct StateMotionRow: View {
                 )
             )
             .labelsHidden()
-            .disabled(style.motion != .gradient)
+            .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
             CycleSlider(value: binding(style, \.animationCycle), range: LampStyle.animationCycleRange)
-                .disabled(style.motion == .steady)
+                .disabled(!ThemeEditorRules.motion(style.motion).cycleApplies)
         }
     }
 
