@@ -3,7 +3,7 @@ import AgentWatchCoreBridge
 import AppKit
 
 extension SessionOrder {
-    var settingsTitle: String {
+    var unansweredSettingsTitle: String {
         switch self {
         case .arrival: "Arrival"
         case .recentActivity: "Recent activity"
@@ -14,7 +14,7 @@ extension SessionOrder {
 
     /// What the order does, said beside its button rather than in a tooltip: the four are
     /// chosen between by reading them.
-    var settingsExplanation: String {
+    var unansweredSettingsExplanation: String {
         switch self {
         case .arrival: "In the order sessions arrived. A row never moves by itself."
         case .recentActivity: "Whatever was heard from last goes on top. The busiest of the four."
@@ -25,7 +25,7 @@ extension SessionOrder {
 }
 
 extension SessionBlock {
-    var settingsTitle: String {
+    var unansweredSettingsTitle: String {
         switch self {
         case .active: "Active"
         case .inactive: "Inactive"
@@ -34,7 +34,7 @@ extension SessionBlock {
         }
     }
 
-    var settingsExplanation: String {
+    var unansweredSettingsExplanation: String {
         switch self {
         case .active: "alive, in any state"
         case .inactive: "limit reached, no signal, or never used for half an hour"

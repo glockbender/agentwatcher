@@ -8,18 +8,18 @@ struct GeneralPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show widget", isOn: showsWidget)
+                Toggle(SettingsWords.general.showWidget, isOn: showsWidget)
                     .help("Showing the widget also flashes it, so it is easy to find")
-                Toggle("Lock position", isOn: locksPosition)
-                    .help("Stops an accidental drag from moving the widget")
-                Toggle("Lock size", isOn: locksSize)
-                    .help("Stops an accidental drag on an edge from resizing the widget")
+                Toggle(SettingsWords.general.lockPosition, isOn: locksPosition)
+                    .help(SettingsWords.general.lockPositionHelp)
+                Toggle(SettingsWords.general.lockSize, isOn: locksSize)
+                    .help(SettingsWords.general.lockSizeHelp)
             } header: {
                 Text("Widget")
             } footer: {
                 SectionButtons {
-                    Button("Reset Position") { model.resetWidgetPosition() }
-                    Button("Reset Size") { model.resetWidgetSize() }
+                    Button(SettingsWords.general.resetPosition) { model.resetWidgetPosition() }
+                    Button(SettingsWords.general.resetSize) { model.resetWidgetSize() }
                 }
             }
             Section {
@@ -40,29 +40,27 @@ struct GeneralPane: View {
             }
             .disabled(AgentWatchPaths.isDevelopmentBuild)
             Section {
-                Toggle("Show headless runs", isOn: showsHeadlessRuns)
+                Toggle(SettingsWords.general.showHeadlessRuns, isOn: showsHeadlessRuns)
             } header: {
-                Text("Headless runs")
+                Text(SettingsWords.general.headlessRuns)
             } footer: {
-                Footnote(
-                    "claude -p, Agent SDK runs and codex exec: a program starts them, and they have no window. "
-                        + "Shown, a click on one offers to end it.")
+                Footnote(SettingsWords.general.headlessRunsFootnote)
             }
-            Section("Closed sessions") {
-                Picker("Closed sessions", selection: retention) {
+            Section(SettingsWords.general.closedSessions) {
+                Picker(SettingsWords.general.closedSessions, selection: retention) {
                     ForEach(WidgetSettingsStore.offeredClosedSessionRetentions, id: \.seconds) { retention in
                         Text(retention.settingsTitle).tag(retention.seconds)
                     }
                 }
             }
             Section {
-                Picker("Read transcripts", selection: transcripts) {
+                Picker(SettingsWords.general.readTranscripts, selection: transcripts) {
                     ForEach(WidgetSettingsStore.offeredTranscriptPollIntervals, id: \.self) { interval in
                         Text(transcriptIntervalTitle(interval: interval)).tag(interval)
                     }
                 }
             } header: {
-                Text("Transcripts")
+                Text(SettingsWords.general.transcripts)
             } footer: {
                 Footnote(model.transcriptSummary)
             }

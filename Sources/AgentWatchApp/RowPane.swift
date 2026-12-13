@@ -25,19 +25,19 @@ struct RowPane: View {
                     PartRow(model: model, part: part, layout: layout)
                 }
             } header: {
-                Heading(title: "Parts", hint: "Drag a row to reorder. Hover a part to read more about when it appears.")
+                Heading(title: SettingsWords.rows.parts, hint: SettingsWords.rows.partsHint)
             }
             Section {
-                Picker("When the widget is narrow, shorten", selection: flexible(layout)) {
+                Picker(SettingsWords.rows.shorten, selection: flexible(layout)) {
                     ForEach(layout.parts.filter(\.canGiveWay), id: \.self) { part in
                         Text(part.settingsName).tag(Optional(part))
                     }
                 }
                 .disabled(!layout.parts.contains(where: \.canGiveWay))
-                Toggle("Keep the × column on every row", isOn: keepsDismissColumn(layout))
+                Toggle(SettingsWords.rows.keepDismissColumn, isOn: keepsDismissColumn(layout))
             } footer: {
                 SectionButtons {
-                    Button("Restore Defaults") { model.restoreRowDefaults() }
+                    Button(SettingsWords.rows.restoreDefaults) { model.restoreRowDefaults() }
                 }
             }
         }
@@ -103,13 +103,13 @@ private struct PartRow: View {
     var body: some View {
         HStack {
             if part == .gap {
-                Label("Gap — parts below it sit at the right end", systemImage: "arrow.left.and.right")
+                Label(SettingsWords.rows.gap, systemImage: "arrow.left.and.right")
                     .foregroundStyle(.secondary)
             } else {
                 Toggle(part.settingsName, isOn: shown)
                     .toggleStyle(.checkbox)
                     .disabled(RowPartList.isLast(part, in: layout))
-                    .help("\(part.settingsName): \(part.appearsWhen)")
+                    .help(part.settingsHelp)
                 Text(RowPartList.note(for: part, in: layout, watchesResources: model.watchesResources))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
