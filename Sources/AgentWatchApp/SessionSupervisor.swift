@@ -119,7 +119,8 @@ final class SessionSupervisor {
         let roots = TranscriptLocator.roots(for: snapshot.source, in: agentFolders).flatMap { root in
             snapshot.source == .codex ? [root, TranscriptLocator.codexArchivedSessions(inRoot: root)] : [root]
         }
-        return TranscriptLocator.locate(sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
+        return TranscriptLocatorRules.locate(
+            sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
     }
 
     private lazy var transcripts = TranscriptWatcher(

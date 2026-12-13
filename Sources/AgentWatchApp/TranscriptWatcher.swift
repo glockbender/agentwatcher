@@ -118,7 +118,7 @@ final class TranscriptWatcher {
 
         func isDefaultCodexTranscript(_ url: URL) -> Bool {
             guard source == .codex, let root = roots.first else { return false }
-            return TranscriptLocator.root(containing: url, source: source, among: roots) == root
+            return TranscriptLocatorRules.root(containing: url, source: source, among: roots) == root
         }
 
         func codexUsage(from data: Data, at url: URL) -> AgentUsageLimits? {
@@ -310,7 +310,7 @@ final class TranscriptWatcher {
             guard var watch = watches[snapshot.id] else { continue }
             if let url = watch.url {
                 let roots = TranscriptLocator.roots(for: snapshot.source, in: folders)
-                guard TranscriptLocator.root(containing: url, source: snapshot.source, among: roots) == nil else {
+                guard TranscriptLocatorRules.root(containing: url, source: snapshot.source, among: roots) == nil else {
                     continue
                 }
                 watch = Watch(
@@ -791,7 +791,7 @@ final class TranscriptWatcher {
         // The index of the folder the transcript lies in: a thread in a listed folder is named
         // in that folder's index and in no other.
         guard
-            let root = TranscriptLocator.root(containing: transcript, source: job.source, among: job.roots),
+            let root = TranscriptLocatorRules.root(containing: transcript, source: job.source, among: job.roots),
             let index = try? Data(
                 contentsOf: TranscriptLocator.codexThreadIndex(inRoot: root)),
             let threadName = CodexThreadIndex.threadName(
@@ -857,7 +857,7 @@ final class TranscriptWatcher {
 
     private nonisolated static func locate(_ job: ReadJob) -> ReadResult {
         guard
-            let url = TranscriptLocator.locate(
+            let url = TranscriptLocatorRules.locate(
                 sessionLabel: job.sessionLabel,
                 source: job.source,
                 roots: job.roots
