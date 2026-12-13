@@ -518,6 +518,27 @@ pub fn channel_endpoint(debug: bool) -> Option<String> {
     agent_watch_sender::channel::windows_endpoint(app_variable, debug)
 }
 
+/// Sixteen bytes no other call gives, from the system (`CoCreateGuid`), in the order Foundation's
+/// `UUID` holds them: the id in the name of a file kept aside. `None` when the system refuses.
+pub fn new_id() -> Option<[u8; 16]> {
+    let mut guid = windows_sys::core::GUID {
+        data1: 0,
+        data2: 0,
+        data3: 0,
+        data4: [0; 8],
+    };
+    // SAFETY: `guid` lives on this frame, and the call only writes it.
+    let result = unsafe { windows_sys::Win32::System::Com::CoCreateGuid(&raw mut guid) };
+    (result == 0).then(|| {
+        let mut id = [0; 16];
+        id[..4].copy_from_slice(&guid.data1.to_be_bytes());
+        id[4..6].copy_from_slice(&guid.data2.to_be_bytes());
+        id[6..8].copy_from_slice(&guid.data3.to_be_bytes());
+        id[8..].copy_from_slice(&guid.data4);
+        id
+    })
+}
+
 /// The values the app goes by where a hook reads its environment: `APPDATA` is asked of the
 /// shell, not read, and only the debug folder comes from the environment.
 fn app_variable(name: &str) -> Option<String> {

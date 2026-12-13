@@ -120,6 +120,7 @@ export component SettingsWindow inherits Window {
     in property <[BeaconField]> beacon-fields;
     in property <bool> theme-editable;
     in property <string> theme-problem;
+    in property <string> settings-note;
     in-out property <bool> shows-beacon;
     in-out property <int> scope-index;
     in-out property <int> corner-index;
@@ -256,6 +257,12 @@ export component SettingsWindow inherits Window {
                 text: page-title;
                 font-size: 20px;
                 font-weight: 600;
+                color: Palette.foreground;
+                accessible-role: text;
+            }
+            if root.settings-note != "": Text {
+                text: root.settings-note;
+                wrap: word-wrap;
                 color: Palette.foreground;
                 accessible-role: text;
             }

@@ -55,15 +55,6 @@ impl Settings {
         Self::from_values(values, &shelf)
     }
 
-    /// Whether the settings file of `folder` reads as one, or is not there: a file that is there
-    /// and does not read is somebody else's, and names no theme to change.
-    pub fn reads(folder: &Path) -> bool {
-        match std::fs::read(folder.join("settings.json")) {
-            Ok(bytes) => read_settings(&bytes).is_some(),
-            Err(error) => error.kind() == std::io::ErrorKind::NotFound,
-        }
-    }
-
     /// The settings file's values and the themes on offer, as the support folder `folder` holds
     /// them now: what a change to the theme starts from.
     pub fn read(folder: &Path) -> (BTreeMap<String, JsonValue>, ThemeShelf) {
