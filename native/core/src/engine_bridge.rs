@@ -650,14 +650,14 @@ enum Query {
     /// Each row's timer, from the seconds since its session last spoke.
     #[serde(rename = "elapsedTexts")]
     ElapsedTexts { seconds: Vec<f64> },
+    /// Any other op: one rule of one subject (`RuleQuery`).
+    #[serde(untagged)]
+    Rule(RuleQuery),
 }
 
 /// The answer to one query, as `{"result": …}`, or `None` when the query cannot be read.
 pub fn query(command: &[u8]) -> Option<Vec<u8>> {
-    let Ok(query) = serde_json::from_slice(command) else {
-        return serde_json::to_vec(&json!({ "result": rule(command)? })).ok();
-    };
-    let result = match query {
+    let result = match serde_json::from_slice(command).ok()? {
         Query::Block { session, now } => {
             json!(SessionBlock::of(&session.snapshot()?, moment(now)?).name())
         }
@@ -752,12 +752,14 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::SessionTexts { session } => row_bridge::session_texts(*session)?,
         Query::CounterTexts { counts } => row_bridge::counter_texts(&counts)?,
         Query::ElapsedTexts { seconds } => row_bridge::elapsed_texts(&seconds),
+        Query::Rule(rule) => rule.answer()?,
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
 
 /// A question that names one rule of one subject, which that subject's module answers. Kept
-/// apart from `Query` so the dispatch stays short; the wire names are the same.
+/// apart from `Query` so the dispatch stays short; the wire names are the same, and `Query`
+/// reads it from the bytes it has already parsed when no op of its own matches.
 #[derive(Deserialize)]
 #[serde(tag = "op")]
 enum RuleQuery {
@@ -807,23 +809,25 @@ enum RuleQuery {
     Window { rule: window_bridge::Rule },
 }
 
-fn rule(command: &[u8]) -> Option<Value> {
-    Some(match serde_json::from_slice(command).ok()? {
-        RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
-        RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
-        RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
-        RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
-        RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
-        RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
-        RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(rule)?,
-        RuleQuery::CodexRecovery { rule } => codex_recovery_bridge::answer(rule)?,
-        RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
-        RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
-        RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
-        RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
-        RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
-        RuleQuery::Window { rule } => window_bridge::answer(rule)?,
-    })
+impl RuleQuery {
+    fn answer(self) -> Option<Value> {
+        Some(match self {
+            RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
+            RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
+            RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
+            RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
+            RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
+            RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
+            RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(rule)?,
+            RuleQuery::CodexRecovery { rule } => codex_recovery_bridge::answer(rule)?,
+            RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
+            RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
+            RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
+            RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
+            RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
+            RuleQuery::Window { rule } => window_bridge::answer(rule)?,
+        })
+    }
 }
 
 /// A rule asked about bytes the caller read, such as the tail of a transcript. The bytes travel
