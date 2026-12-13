@@ -129,7 +129,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   (`project_sessions`), the global shortcut's registration (`global_shortcut`), the file half
   of the transcript watcher (`transcript_files`), the agents' logos read from their packages
   (`agent_icon`), the writer of the settings file (`settings_file`), the writer of the theme
-  files (`theme_files`) and the ending of a headless
+  files, which adds them, edits them and deletes them to the Recycle Bin (`theme_files`) and the ending of a headless
   run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
   request, of that search, of which logo file a package names and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
@@ -142,7 +142,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
   widget fed by the hook channel, whose rows close when their agent's process ends, whose working
   sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
-  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, and whose click raises the agent's console window (`docs/widget-windows.md`); and the settings window with its General, Appearance, Menu Bar, Waiting Beacon, Widget, Rows and Order pages, opened from the icon's menu (`docs/settings-windows.md`); `src/system.rs` is the only place
+  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, and whose click raises the agent's console window (`docs/widget-windows.md`); and the settings window with its General, Appearance, Your Themes, Menu Bar, Waiting Beacon, Widget, Rows and Order pages, opened from the icon's menu (`docs/settings-windows.md`); `src/system.rs` is the only place
   of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
   `check.ps1`, a real click included, which also takes the widget's picture. It starts copies of
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The

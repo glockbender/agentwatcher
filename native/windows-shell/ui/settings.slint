@@ -9,6 +9,7 @@ import { BeaconField, BeaconPage } from "beacon_page.slint";
 import { Explained, Group, PageLink } from "form.slint";
 import { MenuBarPage, StateLine } from "menu_bar_page.slint";
 import { AppearancePage } from "appearance_page.slint";
+import { Question, ThemeLine, ThemesPage } from "themes_page.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 
 export struct SidebarEntry {
@@ -124,6 +125,30 @@ export component SettingsWindow inherits Window {
     in property <string> kept-detail;
     in property <string> kept-label;
     in property <bool> kept-enabled;
+    // The Your Themes page and the question before a delete.
+    in property <string> themes-heading;
+    in property <string> none-yet;
+    in property <string> in-use-text;
+    in property <string> theme-edit-text;
+    in property <string> duplicate-text;
+    in property <string> export-text;
+    in property <string> delete-text;
+    in property <string> import-text;
+    in property <string> new-theme-text;
+    in property <string> folder-text;
+    in property <string> kept-note;
+    in property <[ThemeLine]> theme-lines;
+    in property <bool> asking;
+    in property <string> question-title;
+    in property <string> question-message;
+    in property <string> question-confirm;
+    in property <string> question-cancel;
+    callback theme-duplicated(int);
+    callback theme-delete-asked(int);
+    callback new-theme();
+    callback show-folder();
+    callback delete-confirmed();
+    callback delete-cancelled();
     in property <string> scale-heading;
     in property <string> scale-text;
     in property <[string]> scale-titles;
@@ -469,6 +494,32 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
+            if root.page-shown == 7: ScrollView {
+                VerticalLayout {
+                    ThemesPage {
+                        heading: root.themes-heading;
+                        none-yet: root.none-yet;
+                        in-use-text: root.in-use-text;
+                        edit-text: root.theme-edit-text;
+                        edit-enabled: root.edit-enabled;
+                        duplicate-text: root.duplicate-text;
+                        export-text: root.export-text;
+                        export-enabled: false;
+                        delete-text: root.delete-text;
+                        import-text: root.import-text;
+                        import-enabled: false;
+                        new-text: root.new-theme-text;
+                        folder-text: root.folder-text;
+                        note: root.kept-note;
+                        writable: root.theme-editable;
+                        lines: root.theme-lines;
+                        duplicate(index) => { root.theme-duplicated(index); }
+                        delete(index) => { root.theme-delete-asked(index); }
+                        new-theme => { root.new-theme(); }
+                        show-folder => { root.show-folder(); }
+                    }
+                }
+            }
             if root.page-shown == 5: ScrollView {
                 VerticalLayout {
                     MenuBarPage {
@@ -584,5 +635,15 @@ export component SettingsWindow inherits Window {
             font-size: 12px;
             color: Palette.foreground;
         }
+    }
+    if root.asking: Question {
+        width: root.width;
+        height: root.height;
+        title: root.question-title;
+        message: root.question-message;
+        confirm-text: root.question-confirm;
+        cancel-text: root.question-cancel;
+        confirmed => { root.delete-confirmed(); }
+        cancelled => { root.delete-cancelled(); }
     }
 }

@@ -24,6 +24,7 @@ use agent_watch_core::theme_store::{
 use agent_watch_core::widget_settings::SettingWrite;
 
 use crate::agent_install::replace_file;
+pub use crate::system::move_to_recycle_bin;
 
 /// Why a change to the theme was not made.
 #[derive(Debug)]
@@ -112,6 +113,65 @@ fn edit_into(
     }
     writes.extend(shelf.saved(theme, &edit.previous, &target.file, &settings));
     Ok(())
+}
+
+/// Adds `theme` — a new one, a duplicate, an import, its name already free on `shelf` — to
+/// `folder` under a free file of Windows' rules and puts it in use, as Swift's `ThemeStore.add`:
+/// the selection is written only once the file is there.
+pub fn add_theme(folder: &Path, shelf: &ThemeShelf, theme: Theme) -> Edited {
+    let file = available_file_under(&theme.name, FileNameRules::Restricted, |file| {
+        folder.join(file).exists()
+    });
+    match write(folder, &file, &theme) {
+        Ok(()) => Edited {
+            writes: vec![shelf.clone().added(theme, &file)],
+            error: None,
+        },
+        Err(error) => Edited {
+            writes: Vec::new(),
+            error: Some(error),
+        },
+    }
+}
+
+/// Hands the file of the theme called `name` to `discard` — the Recycle Bin in the app — and,
+/// once it is gone, puts the built-in theme in use where that theme was, as Swift's
+/// `ThemeStore.delete`. A theme no file holds, or the built-in one, is refused by the core; a
+/// file `discard` keeps changes nothing.
+pub fn delete_theme(
+    folder: &Path,
+    shelf: &ThemeShelf,
+    settings: &BTreeMap<String, JsonValue>,
+    name: &str,
+    discard: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Edited {
+    let refused = |error| Edited {
+        writes: Vec::new(),
+        error: Some(error),
+    };
+    let Some(theme) = shelf.custom_themes().find(|theme| theme.name == name) else {
+        return refused(EditError::Problem(ThemeProblem::BuiltIn));
+    };
+    let file = match shelf.deletable(theme) {
+        Ok(file) => file,
+        Err(problem) => return refused(EditError::Problem(problem)),
+    };
+    let path = match in_folder(folder, file) {
+        Ok(path) => path,
+        Err(error) => return refused(error),
+    };
+    if let Err(error) = discard(&path) {
+        return refused(EditError::Disk(error));
+    }
+    let theme = theme.clone();
+    Edited {
+        writes: shelf
+            .clone()
+            .deleted(&theme, settings)
+            .into_iter()
+            .collect(),
+        error: None,
+    }
 }
 
 fn write(folder: &Path, file: &str, theme: &Theme) -> Result<(), EditError> {
@@ -363,5 +423,103 @@ mod tests {
         );
         assert!(scratch.0.join("Night.json").exists());
         assert!(!scratch.0.join("Default copy.json").exists());
+    }
+
+    /// A new theme and a duplicate go into files of their own under free names and are put in
+    /// use, as Swift's `ThemeStore.create` and `duplicate`.
+    #[test]
+    fn a_new_theme_and_a_duplicate_are_written_and_put_in_use() {
+        let scratch = Scratch::new("add");
+        let shelf = scratch.shelf();
+        let new = shelf.new_theme(&Theme::standard(), agent_watch_core::theme_store::NEW_NAME);
+        let added = add_theme(&scratch.0, &shelf, new);
+        assert!(added.error.is_none(), "{added:?}");
+        assert_eq!(added.writes, vec![select_named("New Theme")]);
+        let shelf = scratch.shelf();
+        let mine = shelf.custom_themes().next().unwrap().clone();
+        let copy = add_theme(&scratch.0, &shelf, shelf.duplicate(&mine));
+        assert_eq!(copy.writes, vec![select_named("New Theme copy")]);
+        let theme =
+            read_theme(&std::fs::read(scratch.0.join("New Theme copy.json")).unwrap()).unwrap();
+        assert_eq!(theme.name, "New Theme copy");
+        assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 2);
+    }
+
+    /// The theme in use, deleted, hands over to the built-in one; another theme deleted writes
+    /// nothing; the file goes only by the hand given.
+    #[test]
+    fn a_deleted_theme_goes_to_the_bin_and_the_built_in_one_takes_over_where_it_was_in_use() {
+        let scratch = Scratch::new("delete");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        std::fs::write(scratch.0.join("a.json"), br#"{"name": "Mine"}"#).unwrap();
+        std::fs::write(scratch.0.join("b.json"), br#"{"name": "Other"}"#).unwrap();
+        let settings: BTreeMap<String, JsonValue> =
+            [(key::THEME.to_owned(), JsonValue::string("Mine"))].into();
+        let mut binned = Vec::new();
+        let other = delete_theme(&scratch.0, &scratch.shelf(), &settings, "Other", |file| {
+            binned.push(file.to_owned());
+            std::fs::remove_file(file)
+        });
+        assert!(
+            other.error.is_none() && other.writes.is_empty(),
+            "{other:?}"
+        );
+        let in_use = delete_theme(&scratch.0, &scratch.shelf(), &settings, "Mine", |file| {
+            binned.push(file.to_owned());
+            std::fs::remove_file(file)
+        });
+        assert!(in_use.error.is_none(), "{in_use:?}");
+        assert_eq!(in_use.writes, vec![select_named("Default")]);
+        assert_eq!(binned, [scratch.0.join("b.json"), scratch.0.join("a.json")]);
+        assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 0);
+    }
+
+    /// A bin that keeps the file, the built-in theme and a theme no file holds change nothing.
+    #[test]
+    fn a_delete_that_is_refused_changes_nothing() {
+        let scratch = Scratch::new("refused");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        std::fs::write(scratch.0.join("a.json"), br#"{"name": "Mine"}"#).unwrap();
+        let settings: BTreeMap<String, JsonValue> =
+            [(key::THEME.to_owned(), JsonValue::string("Mine"))].into();
+        let kept = delete_theme(&scratch.0, &scratch.shelf(), &settings, "Mine", |_| {
+            Err(ErrorKind::Interrupted.into())
+        });
+        assert!(matches!(kept.error, Some(EditError::Disk(_))), "{kept:?}");
+        assert!(kept.writes.is_empty());
+        assert!(scratch.0.join("a.json").exists());
+        for name in ["Default", "Nobody"] {
+            let refused = delete_theme(&scratch.0, &scratch.shelf(), &settings, name, |_| {
+                panic!("nothing is discarded for {name}")
+            });
+            assert!(
+                matches!(
+                    refused.error,
+                    Some(EditError::Problem(ThemeProblem::BuiltIn))
+                ),
+                "{name}: {refused:?}"
+            );
+        }
+    }
+
+    /// The real bin: the file leaves the folder. Whether it is in the bin is checked by
+    /// `settings-check.ps1` in Windows Sandbox; on a desktop of a person this puts a file into
+    /// their bin, so it runs by hand.
+    #[test]
+    #[ignore = "puts a file into this account's Recycle Bin"]
+    fn the_recycle_bin_takes_the_file() {
+        let scratch = Scratch::new("bin");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        let file = scratch.0.join("AgentWatch bin probe.json");
+        std::fs::write(&file, b"{}").unwrap();
+        move_to_recycle_bin(&file).unwrap();
+        assert!(!file.exists());
+    }
+
+    fn select_named(name: &str) -> SettingWrite {
+        SettingWrite {
+            key: key::THEME,
+            value: JsonValue::string(name),
+        }
     }
 }

@@ -7,7 +7,7 @@ use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::{ActivityKind, SessionAttention};
 use agent_watch_core::settings_pages::{
-    SIDEBAR, SettingsHistory, SettingsPage, appearance, general, menu_bar, order, rows,
+    SIDEBAR, SettingsHistory, SettingsPage, appearance, general, menu_bar, order, rows, themes,
     waiting_beacon, widget,
 };
 use agent_watch_core::settings_window::{
@@ -17,7 +17,7 @@ use agent_watch_core::settings_window::{
     variant_index,
 };
 use agent_watch_core::theme::{DotTiming, Theme, ThemeMode, ThemeRefusal, TimingField};
-use agent_watch_core::theme_editor::{corner_title, corner_written, themes_note};
+use agent_watch_core::theme_editor::{FOLDER_NOTE, corner_title, corner_written, themes_note};
 use agent_watch_core::theme_store;
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
@@ -33,14 +33,16 @@ use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
 use crate::ui::{
-    BeaconField, KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, StateLine, VariantSet,
+    BeaconField, KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, StateLine, ThemeLine,
+    VariantSet,
 };
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 7] = [
+const DRAWN: [SettingsPage; 8] = [
     SettingsPage::General,
     SettingsPage::Appearance,
+    SettingsPage::Themes,
     SettingsPage::MenuBar,
     SettingsPage::WaitingBeacon,
     SettingsPage::Widget,
@@ -85,6 +87,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::WaitingBeacon => 4,
         SettingsPage::MenuBar => 5,
         SettingsPage::Appearance => 6,
+        SettingsPage::Themes => 7,
         _ => 0,
     }
 }
@@ -557,6 +560,37 @@ fn label_appearance(window: &SettingsWindow) {
     window.set_edit_enabled(is_drawn(SettingsPage::Theme));
     window.set_kept_title(SettingsPage::Themes.title().into());
     window.set_kept_enabled(is_drawn(SettingsPage::Themes));
+    window.set_themes_heading(themes::YOUR_THEMES.into());
+    window.set_none_yet(themes::NONE_YET.into());
+    window.set_in_use_text(themes::IN_USE.into());
+    window.set_theme_edit_text(themes::EDIT.into());
+    window.set_duplicate_text(themes::DUPLICATE.into());
+    window.set_export_text(themes::EXPORT.into());
+    window.set_delete_text(themes::DELETE.into());
+    window.set_import_text(themes::IMPORT.into());
+    window.set_new_theme_text(themes::NEW_THEME.into());
+    window.set_folder_text(themes::SHOW_FOLDER.into());
+    window.set_question_message(DELETE_MESSAGE.into());
+    window.set_question_confirm(DELETE_CONFIRM.into());
+    window.set_question_cancel(CANCEL.into());
+}
+
+/// The question before a theme goes to the bin, in Windows' words: Swift's names the Trash.
+const DELETE_MESSAGE: &str = "Its file goes to the Recycle Bin, where it can be restored. If it is in use, the built-in theme takes over.";
+const DELETE_CONFIRM: &str = "Move to Recycle Bin";
+const CANCEL: &str = "Cancel";
+
+/// The question's first line for the theme called `name`.
+pub fn delete_question(name: &str) -> String {
+    format!("Move “{name}” to the Recycle Bin?")
+}
+
+/// The custom theme at `index` of the Your Themes list, which lists them in the shelf's order.
+pub fn kept_theme(settings: &Settings, index: i32) -> Option<&Theme> {
+    settings
+        .shelf
+        .custom_themes()
+        .nth(usize::try_from(index).ok()?)
 }
 
 /// What the window shows of the app as it now is: the page, and every control as the settings
@@ -657,6 +691,28 @@ fn fill_appearance(window: &SettingsWindow, settings: &Settings, problem: &str) 
     let kept = settings.shelf.custom_themes().count().to_string();
     window.set_kept_label(widget::link_label(SettingsPage::Themes.title(), &kept).into());
     window.set_kept_detail(kept.into());
+    let lines: Vec<ThemeLine> = settings
+        .shelf
+        .custom_themes()
+        .map(|theme| ThemeLine {
+            name: theme.name.as_str().into(),
+            in_use: theme.name == settings.theme.name,
+        })
+        .collect();
+    if let Some(lines) = refreshed(&window.get_theme_lines(), lines) {
+        window.set_theme_lines(lines);
+    }
+    window.set_kept_note(kept_note(problem).into());
+}
+
+/// The note under the Your Themes list: why the last change was refused, or where themes are,
+/// as Swift's `themeProblem ?? themeFolderNote`.
+pub fn kept_note(problem: &str) -> &str {
+    if problem.is_empty() {
+        FOLDER_NOTE
+    } else {
+        problem
+    }
 }
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
@@ -886,7 +942,7 @@ mod tests {
         // one is not walked to.
         assert_eq!(link_target(3), Some(SettingsPage::Theme));
         assert_eq!(link_target(4), Some(SettingsPage::Themes));
-        assert!(!is_drawn(SettingsPage::Theme) && !is_drawn(SettingsPage::Themes));
+        assert!(!is_drawn(SettingsPage::Theme) && is_drawn(SettingsPage::Themes));
         assert_eq!(link_target(5), None);
         assert_eq!(page_shown(SettingsPage::General), 0);
         assert_eq!(page_shown(SettingsPage::Widget), 1);
@@ -900,6 +956,27 @@ mod tests {
         assert_eq!(page_shown(SettingsPage::MenuBar), 5);
         assert!(is_drawn(SettingsPage::Appearance));
         assert_eq!(page_shown(SettingsPage::Appearance), 6);
+        assert_eq!(page_shown(SettingsPage::Themes), 7);
+    }
+
+    /// The Your Themes list is the themes of the folder in the shelf's order, the built-in one
+    /// left out; its note is the folder's until a change is refused; the question names the
+    /// theme and the Recycle Bin.
+    #[test]
+    fn the_your_themes_page_lists_the_folders_themes_and_asks_before_a_delete() {
+        let mut settings = Settings::standard();
+        settings.shelf = agent_watch_core::theme_store::ThemeShelf::load([
+            ("b.json", br#"{"name": "Night"}"#.as_slice()),
+            ("a.json", br#"{"name": "Mine"}"#.as_slice()),
+        ]);
+        let names: Vec<_> = (0..3)
+            .map(|index| kept_theme(&settings, index).map(|theme| theme.name.as_str()))
+            .collect();
+        assert_eq!(names, [Some("Mine"), Some("Night"), None]);
+        assert_eq!(kept_theme(&settings, -1), None);
+        assert_eq!(kept_note(""), FOLDER_NOTE);
+        assert_eq!(kept_note("No."), "No.");
+        assert_eq!(delete_question("Mine"), "Move “Mine” to the Recycle Bin?");
     }
 
     /// The Appearance page writes the theme chosen by its name and the mode by its word, and

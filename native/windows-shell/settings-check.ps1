@@ -172,7 +172,8 @@ function Get-Text($start) {
 function Get-Title {
     # Menu Bar before Waiting Beacon: its link to that page has the page's name as its title.
     # Appearance before Widget: its group of the widget's size is headed Widget.
-    foreach ($name in 'General', 'Appearance', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon') {
+    # Appearance before Your Themes: its link to that page has the page's name as its title.
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -197,7 +198,13 @@ function Get-Marked {
 # A sidebar entry chosen as a screen reader chooses it: a selectable entry offers Select, not
 # Invoke.
 function Open-Page($name) {
-    $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+    # Waited for a few seconds: once an Explorer window had come and gone, the window's tree had
+    # no sidebar for a moment.
+    $entry = $null
+    for ($try = 0; $try -lt 20 -and -not $entry; $try++) {
+        $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+        if (-not $entry) { Start-Sleep -Milliseconds 250 }
+    }
     $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Start-Sleep -Milliseconds 800
 }
@@ -785,10 +792,10 @@ try {
     $editLink = Find-Element 'Edit Theme, Default copy' ([System.Windows.Automation.ControlType]::Button)
     $keptLink = Find-Element 'Your Themes, 1' ([System.Windows.Automation.ControlType]::Button)
     $plainNote = "A theme holds every colour and animation, the widget's panel included, for light and dark."
-    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, both links greyed, without the buttons: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
+    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, Edit Theme greyed and Your Themes open, without the buttons: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
         (Get-Title) -eq 'Appearance' -and (Get-Marked) -eq 'Appearance' -and
         (Get-Choice 'Theme') -eq 'Default copy' -and (Get-Mode) -eq 'Auto' -and
-        $editLink -and -not $editLink.Current.IsEnabled -and $keptLink -and -not $keptLink.Current.IsEnabled -and
+        $editLink -and -not $editLink.Current.IsEnabled -and $keptLink -and $keptLink.Current.IsEnabled -and
         (Get-Text $plainNote) -ne $null -and (Get-Choice 'Size') -eq '100%' -and
         $null -eq (Find-Element 'New Theme' ([System.Windows.Automation.ControlType]::Button)) -and
         $null -eq (Find-Element "Import$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)))
@@ -821,6 +828,102 @@ try {
     Test-That "the copy chosen again is written, and the file taken away leaves the note: theme $((Read-Settings).theme), note $($null -ne (Get-Text $plainNote))" (
         (Read-Settings).theme -eq 'Default copy' -and (Get-Choice 'Theme') -eq 'Default copy' -and
         (Get-Text $plainNote) -ne $null)
+
+    # The Your Themes page, from Appearance's link: the folder's themes, each with its buttons,
+    # the one in use marked. Edit, Export and Import wait for pages and dialogs Windows does not
+    # have yet, so they stand greyed.
+    function Get-Button($name) { Find-Element $name ([System.Windows.Automation.ControlType]::Button) }
+    function Get-ThemeLines {
+        @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Button))) |
+            Where-Object { $_.Current.Name -like 'Duplicate *' } |
+            Sort-Object { $_.Current.BoundingRectangle.Y } |
+            ForEach-Object { $_.Current.Name.Substring('Duplicate '.Length) })
+    }
+    $folderNote = 'Themes are JSON files in the Themes folder, so they can also be shared and edited by hand.'
+    Press 'Your Themes, 1'
+    Test-That "Appearance's link opens Your Themes under Appearance: title $(Get-Title), marked $(Get-Marked), themes $((Get-ThemeLines) -join ','), in use $($null -ne (Get-Text 'In use')), note $($null -ne (Get-Text $folderNote))" (
+        (Get-Title) -eq 'Your Themes' -and (Get-Marked) -eq 'Appearance' -and
+        (Get-ThemeLines) -join ',' -eq 'Default copy' -and $null -ne (Get-Text 'In use') -and $null -ne (Get-Text $folderNote))
+    $greyed = @('Edit Default copy', "Export$([char]0x2026) Default copy", "Import$([char]0x2026)") |
+        Where-Object { $button = Get-Button $_; -not $button -or $button.Current.IsEnabled }
+    $open = @("Delete$([char]0x2026) Default copy", 'New Theme', 'Show Theme Folder') |
+        Where-Object { $button = Get-Button $_; -not $button -or -not $button.Current.IsEnabled }
+    Test-That "Edit, Export and Import stand greyed, Delete, New Theme and Show Theme Folder open: wrong $(@($greyed) + @($open) -join ', ')" (
+        @($greyed).Count -eq 0 -and @($open).Count -eq 0)
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-themes.png'))
+    "picture of the Your Themes page: $($Picture -replace '\.png$', '-themes.png')"
+    # The list is in the order of the files' names, as Swift's: a space sorts before the dot, so
+    # `Default copy copy.json` comes first.
+    Press 'Duplicate Default copy'
+    Test-That "Duplicate writes the copy into a file of its own and puts it in use: theme $((Read-Settings).theme), themes $((Get-ThemeLines) -join ','), file $(Test-Path (Join-Path $themes 'Default copy copy.json'))" (
+        (Read-Settings).theme -eq 'Default copy copy' -and (Get-ThemeLines) -join ',' -eq 'Default copy copy,Default copy' -and
+        (Test-Path (Join-Path $themes 'Default copy copy.json')))
+    Press 'New Theme'
+    Test-That "New Theme writes the built-in colours under the name on offer and puts it in use: theme $((Read-Settings).theme), file $(Test-Path (Join-Path $themes 'New Theme.json'))" (
+        (Read-Settings).theme -eq 'New Theme' -and (Test-Path (Join-Path $themes 'New Theme.json')) -and
+        (Get-ThemeLines) -contains 'New Theme')
+    # The delete asks first, in the window, naming the Recycle Bin; Cancel keeps everything.
+    $question = "Move $([char]0x201C)New Theme$([char]0x201D) to the Recycle Bin?"
+    Press "Delete$([char]0x2026) New Theme"
+    Test-That "Delete asks first, naming the theme and the Recycle Bin: '$(Get-Text 'Move ')', answers $($null -ne (Get-Button 'Cancel'))/$($null -ne (Get-Button 'Move to Recycle Bin'))" (
+        (Get-Text 'Move ') -eq $question -and $null -ne (Get-Button 'Cancel') -and $null -ne (Get-Button 'Move to Recycle Bin'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-delete.png'))
+    "picture of the delete question: $($Picture -replace '\.png$', '-delete.png')"
+    Press 'Cancel'
+    Test-That "Cancel puts the question away and keeps the theme: question $($null -ne (Get-Text 'Move ')), file $(Test-Path (Join-Path $themes 'New Theme.json')), theme $((Read-Settings).theme)" (
+        $null -eq (Get-Text 'Move ') -and (Test-Path (Join-Path $themes 'New Theme.json')) -and (Read-Settings).theme -eq 'New Theme')
+    # The answer moves the file to the Recycle Bin; the theme in use was it, so the built-in one
+    # takes over. The bin keeps each file beside an `$I` record that names where it was, in
+    # UTF-16: the records naming this file are counted.
+    function Get-Binned($file) {
+        Get-ChildItem -Force -Recurse 'C:\$Recycle.Bin' -Filter '$I*' -ErrorAction SilentlyContinue |
+            Where-Object { [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($_.FullName)).IndexOf($file, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+    }
+    # The bin records the long path, and the folder may be named by its short one
+    # (`WDAGUT~1`): the run's own folder and what follows it are what is looked for.
+    $binnedFile = "$(Split-Path $support -Leaf)\AgentWatch\Themes\New Theme.json"
+    $binnedBefore = @(Get-Binned $binnedFile).Count
+    Press "Delete$([char]0x2026) New Theme"
+    Press 'Move to Recycle Bin'
+    $binned = @(Get-Binned $binnedFile).Count
+    if ($binned -ne $binnedBefore + 1) {
+        # What the bin holds instead, for the reader of a failure: each record's path.
+        Get-ChildItem -Force -Recurse 'C:\$Recycle.Bin' -ErrorAction SilentlyContinue | ForEach-Object {
+            $script:notes += "bin: $($_.FullName)"
+            if ($_.Name -like '$I*') {
+                $script:notes += "  names: $([Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($_.FullName)) -replace '[^\x20-\x7e]', '')"
+            }
+        }
+        $script:notes += "looked for: $binnedFile"
+        $script:notes += "shell bin items: $(@((New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Name }) -join ', ')"
+    }
+    Test-That "Move to Recycle Bin puts the file into the bin and the built-in theme in use: in folder $(Test-Path (Join-Path $themes 'New Theme.json')), in bin $binnedBefore then $binned, theme $((Read-Settings).theme), themes $((Get-ThemeLines) -join ',')" (
+        -not (Test-Path (Join-Path $themes 'New Theme.json')) -and $binned -eq $binnedBefore + 1 -and
+        (Read-Settings).theme -eq 'Default' -and (Get-ThemeLines) -join ',' -eq 'Default copy copy,Default copy')
+    Press "Delete$([char]0x2026) Default copy copy"
+    Press 'Move to Recycle Bin'
+    Test-That "a theme not in use deleted leaves the theme in use: theme $((Read-Settings).theme), themes $((Get-ThemeLines) -join ',')" (
+        (Read-Settings).theme -eq 'Default' -and (Get-ThemeLines) -join ',' -eq 'Default copy' -and
+        -not (Test-Path (Join-Path $themes 'Default copy copy.json')))
+    # Show Theme Folder opens the folder in Explorer: one more Explorer window, at the folder.
+    function Get-Explorers { (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -like 'file:*' } }
+    $before = @(Get-Explorers).Count
+    Press 'Show Theme Folder'
+    $shown = $null
+    for ($wait = 0; $wait -lt 20 -and -not $shown; $wait++) {
+        Start-Sleep -Milliseconds 300
+        $shown = Get-Explorers | Where-Object { [uri]::UnescapeDataString($_.LocationURL) -like '*/AgentWatch*/Themes' } | Select-Object -First 1
+    }
+    Test-That "Show Theme Folder opens the themes folder in Explorer: windows $before then $(@(Get-Explorers).Count), at the folder $($null -ne $shown)" ($null -ne $shown)
+    if ($shown) { $shown.Quit() }
+    # Appearance is marked on Your Themes, and choosing a marked entry opens nothing.
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    Choose 'Theme' 'Default copy'
+    Start-Sleep -Milliseconds 600
 
     # The widget's size: 200% from the list writes the scale, and the widget shown is drawn anew at
     # once, its row twice as tall; the size the file names by hand stays, being over the new

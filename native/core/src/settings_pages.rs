@@ -288,6 +288,23 @@ pub mod appearance {
     }
 }
 
+/// The Your Themes page: the themes of the person's own, each with what can be done to it, and
+/// the buttons that add one or open the folder. The note under them is
+/// `theme_editor::FOLDER_NOTE` until a change is refused; the question before a delete is the
+/// shell's, since it names the system's bin.
+pub mod themes {
+    pub const YOUR_THEMES: &str = "Your themes";
+    pub const NONE_YET: &str = "No themes of your own yet.";
+    pub const IN_USE: &str = "In use";
+    pub const EDIT: &str = "Edit";
+    pub const DUPLICATE: &str = "Duplicate";
+    pub const EXPORT: &str = "Export…";
+    pub const DELETE: &str = "Delete…";
+    pub const IMPORT: &str = "Import…";
+    pub const NEW_THEME: &str = "New Theme";
+    pub const SHOW_FOLDER: &str = "Show Theme Folder";
+}
+
 /// The Menu Bar page: which states the icon shows, which sessions the menu lists, and what else
 /// the menu says. The states' names are `menu::attention_name`, the styles'
 /// `MenuBarIconStyle::title`.

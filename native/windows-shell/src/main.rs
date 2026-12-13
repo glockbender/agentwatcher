@@ -57,6 +57,7 @@ use agent_watch_core::settings_window::{
 };
 use agent_watch_core::theme::{LampMotion, Look, Theme};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
+use agent_watch_core::theme_store::{NEW_NAME, ThemeShelf};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
 use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
 use agent_watch_core::widget_row::{RowLayout, RowPart};
@@ -151,6 +152,8 @@ struct App {
     demo_timer: Timer,
     /// Why the last change to the theme from the settings window was not made, or nothing.
     theme_problem: String,
+    /// The theme the settings window asks about deleting, while it asks.
+    deleting: Option<String>,
     /// The Waiting Beacon page's slider a hand holds, and where: the page keeps it there through
     /// the clock's refresh until it is let go.
     moving_beacon: Option<(i32, f32)>,
@@ -371,6 +374,79 @@ fn hide_widget() {
 /// write the disk refused changes nothing, and the window shows the file as it is.
 /// The Waiting Beacon page's theme controls: the corner and the sliders, which change the theme
 /// in use; a slider is held where the hand has it until it is let go.
+/// The Your Themes page: a theme added under a free name and put in use, as Swift's `ThemeStore`
+/// does; a delete asked first, then the file handed to the Recycle Bin; the folder opened in
+/// Explorer.
+fn wire_themes_page(window: &SettingsWindow) {
+    window.on_new_theme(|| {
+        act_on_themes(|themes, shelf, _| {
+            theme_files::add_theme(themes, shelf, shelf.new_theme(&Theme::standard(), NEW_NAME))
+        });
+    });
+    window.on_theme_duplicated(|index| {
+        act_on_kept_theme(index, |themes, shelf, theme| {
+            theme_files::add_theme(themes, shelf, shelf.duplicate(&theme))
+        });
+    });
+    window.on_theme_delete_asked(|index| {
+        APP.with(|app| {
+            let mut app = app.borrow_mut();
+            let Some(app) = app.as_mut() else { return };
+            let Some(name) =
+                settings_window::kept_theme(&app.settings, index).map(|theme| theme.name.clone())
+            else {
+                return;
+            };
+            if let Some(window) = app.settings_window.as_ref() {
+                window.set_question_title(settings_window::delete_question(&name).into());
+                window.set_asking(true);
+            }
+            app.deleting = Some(name);
+        });
+    });
+    window.on_delete_cancelled(|| {
+        let _ = end_question();
+    });
+    window.on_delete_confirmed(|| {
+        let Some(name) = end_question() else { return };
+        act_on_themes(|themes, shelf, values| {
+            theme_files::delete_theme(
+                themes,
+                shelf,
+                values,
+                &name,
+                theme_files::move_to_recycle_bin,
+            )
+        });
+    });
+    window.on_show_folder(|| {
+        let Some(folder) =
+            APP.with(|app| app.borrow().as_ref().and_then(|app| app.support.clone()))
+        else {
+            return;
+        };
+        let themes = folder.join("Themes");
+        // The folder made first, as Swift's `showThemeFolder` does, so there is one to open.
+        if std::fs::create_dir_all(&themes).is_ok() {
+            let _ = std::process::Command::new("explorer.exe")
+                .arg(&themes)
+                .spawn();
+        }
+    });
+}
+
+/// The question put away; the theme it asked about, when it still asked.
+fn end_question() -> Option<String> {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        if let Some(window) = app.settings_window.as_ref() {
+            window.set_asking(false);
+        }
+        app.deleting.take()
+    })
+}
+
 fn wire_beacon_page(window: &SettingsWindow) {
     window.on_corner_chosen(|index| {
         if let Some(change) = settings_window::corner_change(index) {
@@ -405,6 +481,34 @@ fn set_moving_beacon(moving: Option<(i32, f32)>) {
 /// first when the theme in use is the built-in one — from the folder as it is now, and the app
 /// read again. Why it was not made stays on the page until the next change.
 fn change_theme(change: impl Fn(&mut Theme)) {
+    act_on_themes(|themes, shelf, values| theme_files::edit_theme(themes, shelf, values, change));
+}
+
+/// A theme of the Your Themes list, by its place there, acted on from the folder as it is now:
+/// nothing when the list has changed under the hand.
+fn act_on_kept_theme(
+    index: i32,
+    act: impl FnOnce(&std::path::Path, &ThemeShelf, Theme) -> theme_files::Edited,
+) {
+    let Some(theme) = APP.with(|app| {
+        let app = app.borrow();
+        settings_window::kept_theme(&app.as_ref()?.settings, index).cloned()
+    }) else {
+        return;
+    };
+    act_on_themes(|themes, shelf, _| act(themes, shelf, theme));
+}
+
+/// What a page does to the themes folder — a change, an addition, a delete — done from the
+/// folder and the settings file as they are now, then the app read again. Why it was not done
+/// stays on the page until the next change.
+fn act_on_themes(
+    act: impl FnOnce(
+        &std::path::Path,
+        &ThemeShelf,
+        &std::collections::BTreeMap<String, agent_watch_core::JsonValue>,
+    ) -> theme_files::Edited,
+) {
     let Some(folder) = APP.with(|app| app.borrow().as_ref().and_then(|app| app.support.clone()))
     else {
         return;
@@ -416,7 +520,7 @@ fn change_theme(change: impl Fn(&mut Theme)) {
     let (problem, writes) = if let Ok(kept) = kept {
         note_kept(kept.as_deref());
         let (values, shelf) = Settings::read(&folder);
-        let edited = theme_files::edit_theme(&folder.join("Themes"), &shelf, &values, change);
+        let edited = act(&folder.join("Themes"), &shelf, &values);
         let problem = edited
             .error
             .as_ref()
@@ -661,6 +765,7 @@ fn wire_settings(window: &SettingsWindow) {
         }
     });
     wire_beacon_page(window);
+    wire_themes_page(window);
     window.on_retention_chosen(|index| {
         if let Some(write) = settings_window::retention_write(index) {
             write_settings(&[write]);
@@ -968,6 +1073,7 @@ fn main() -> Result<(), slint::PlatformError> {
             demo_for: (SessionOrder::Arrival, Vec::new()),
             demo_timer: Timer::default(),
             theme_problem: String::new(),
+            deleting: None,
             moving_beacon: None,
             question: None,
         });

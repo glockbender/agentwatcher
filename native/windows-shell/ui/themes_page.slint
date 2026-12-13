@@ -1,0 +1,183 @@
+// The Your Themes page: the themes of the person's own, each with what can be done to it, and
+// the buttons that add one or open the folder. The words are the core's; each button goes back
+// through `src/settings_window.rs`, and a delete asks first in the window's own question.
+
+import { Button, Palette } from "std-widgets.slint";
+import { Group } from "form.slint";
+
+// One theme of the folder: its name and whether it is the one in use.
+export struct ThemeLine {
+    name: string,
+    in-use: bool,
+}
+
+export component ThemesPage inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> none-yet;
+    in property <string> in-use-text;
+    in property <string> edit-text;
+    in property <bool> edit-enabled;
+    in property <string> duplicate-text;
+    in property <string> export-text;
+    in property <bool> export-enabled;
+    in property <string> delete-text;
+    in property <string> import-text;
+    in property <bool> import-enabled;
+    in property <string> new-text;
+    in property <string> folder-text;
+    in property <string> note;
+    // Whether there is a folder to write themes into: without one, nothing that writes is open.
+    in property <bool> writable;
+    in property <[ThemeLine]> lines;
+    callback edit(int);
+    callback duplicate(int);
+    callback export(int);
+    callback delete(int);
+    callback import();
+    callback new-theme();
+    callback show-folder();
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+
+    Group {
+        heading: root.heading;
+        if root.lines.length == 0: Text {
+            text: root.none-yet;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+        for line[i] in root.lines: HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: line.name;
+                vertical-alignment: center;
+                overflow: elide;
+                color: Palette.foreground;
+            }
+            if line.in-use: Text {
+                text: root.in-use-text;
+                font-size: 11px;
+                vertical-alignment: center;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: root.edit-text;
+                enabled: root.edit-enabled;
+                accessible-label: root.edit-text + " " + line.name;
+                clicked => { root.edit(i); }
+            }
+            Button {
+                text: root.duplicate-text;
+                enabled: root.writable;
+                accessible-label: root.duplicate-text + " " + line.name;
+                clicked => { root.duplicate(i); }
+            }
+            Button {
+                text: root.export-text;
+                enabled: root.export-enabled;
+                accessible-label: root.export-text + " " + line.name;
+                clicked => { root.export(i); }
+            }
+            Button {
+                text: root.delete-text;
+                enabled: root.writable;
+                accessible-label: root.delete-text + " " + line.name;
+                clicked => { root.delete(i); }
+            }
+        }
+    }
+    // Under the list, as Swift's section footer: the note on the left, the buttons on the right.
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.note;
+            font-size: 11px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+        // At their own height beside a note of several lines, as Swift's buttons are.
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: root.import-text;
+                    enabled: root.import-enabled && root.writable;
+                    clicked => { root.import(); }
+                }
+                Button {
+                    text: root.new-text;
+                    enabled: root.writable;
+                    clicked => { root.new-theme(); }
+                }
+                Button {
+                    text: root.folder-text;
+                    enabled: root.writable;
+                    clicked => { root.show-folder(); }
+                }
+            }
+        }
+    }
+}
+
+// The question before a theme goes to the bin, over the whole window as Swift's confirmation
+// dialog is over its page: what goes, what that means, and the two answers.
+export component Question inherits Rectangle {
+    in property <string> title;
+    in property <string> message;
+    in property <string> confirm-text;
+    in property <string> cancel-text;
+    callback confirmed();
+    callback cancelled();
+    background: #00000060;
+    // Nothing under the question takes the pointer while it is asked.
+    TouchArea { }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(420px, parent.width - 32px);
+        height: panel.preferred-height;
+        background: Palette.background;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Palette.border;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000060;
+        accessible-role: groupbox;
+        accessible-label: root.title;
+        panel := VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            Text {
+                text: root.title;
+                font-size: 14px;
+                font-weight: 600;
+                wrap: word-wrap;
+                color: Palette.foreground;
+            }
+            Text {
+                text: root.message;
+                wrap: word-wrap;
+                color: Palette.foreground.with-alpha(0.8);
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Button {
+                    text: root.cancel-text;
+                    clicked => { root.cancelled(); }
+                }
+                Button {
+                    text: root.confirm-text;
+                    primary: true;
+                    clicked => { root.confirmed(); }
+                }
+            }
+        }
+    }
+}
