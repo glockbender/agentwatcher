@@ -394,11 +394,11 @@ impl Git {
         if args.delete && old.is_empty() {
             return Err("The ref to delete does not exist.".into());
         }
+        if !old.is_empty() && old == new {
+            return Err("The destination already points at this object; no push is needed.".into());
+        }
         if old.is_empty() || args.delete {
             return Ok(());
-        }
-        if old == new {
-            return Err("The destination already points at this object; no push is needed.".into());
         }
         if args.force {
             return Ok(());

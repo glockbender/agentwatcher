@@ -848,9 +848,9 @@ impl<'a> Push<'a> {
             // will see, so only a lone `git push` of plain options may skip the window.
             allow: sole && !self.unusual && context.switched.is_empty() && !context.unsure,
             remote,
-            push: types.rules(Operation::Push, common.as_deref()),
-            force: types.rules(Operation::ForcePush, common.as_deref()),
-            delete: types.rules(Operation::Delete, common.as_deref()),
+            push_rules: types.rules(Operation::Push, common.as_deref()),
+            force_rules: types.rules(Operation::ForcePush, common.as_deref()),
+            delete_rules: types.rules(Operation::Delete, common.as_deref()),
         };
         let implicit = refspecs.is_empty() && !self.tags_only && !self.all;
         if overrides {
@@ -926,7 +926,7 @@ impl<'a> Push<'a> {
                 let decided = if tag {
                     Outcome::Checked
                 } else {
-                    deleted(to.repo, to.delete, to.allow, to.remote, name)?
+                    deleted(to.repo, to.delete_rules, to.allow, to.remote, name)?
                 };
                 verdict.delete(decided, || deletion(to.repo, to.context, name, tag))?;
             } else if reference == ":" || reference.contains('*') {
@@ -986,10 +986,10 @@ impl<'a> Push<'a> {
             return Ok(Some(if tag {
                 Outcome::Checked
             } else {
-                rewrite(to.force, Operation::ForcePush)?
+                rewrite(to.force_rules, Operation::ForcePush)?
             }));
         }
-        if to.push.customized() {
+        if to.push_rules.customized() {
             if !(to.allow
                 && to
                     .repo
@@ -998,7 +998,7 @@ impl<'a> Push<'a> {
                 let decided = if tag {
                     Outcome::Checked
                 } else {
-                    rewrite(to.push, Operation::Push)?
+                    rewrite(to.push_rules, Operation::Push)?
                 };
                 verdict.push(decided);
             }
@@ -1052,7 +1052,7 @@ impl<'a> Push<'a> {
         }
         let branch = to.repo.branch(to.context)?;
         let force = self.force || self.lease_matches(&format!("refs/heads/{branch}"));
-        let rules = if force { to.force } else { to.push };
+        let rules = if force { to.force_rules } else { to.push_rules };
         if !force
             && !rules.customized()
             && let Some(reason) = self.unshown(to.repo, to.context, to.remote, None)?
@@ -1071,9 +1071,9 @@ struct Destinations<'a> {
     context: &'a Context,
     allow: bool,
     remote: Option<&'a str>,
-    push: BranchRules<'a>,
-    force: BranchRules<'a>,
-    delete: BranchRules<'a>,
+    push_rules: BranchRules<'a>,
+    force_rules: BranchRules<'a>,
+    delete_rules: BranchRules<'a>,
 }
 
 impl Destinations<'_> {
