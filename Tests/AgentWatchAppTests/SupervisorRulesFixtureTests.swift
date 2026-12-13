@@ -235,10 +235,12 @@ final class SupervisorRulesFixtureTests: XCTestCase {
     }
 
     private func recording(swiftRules: Bool) throws -> Data {
-        let cases = SupervisorRules.$usesSwiftRules.withValue(swiftRules) { cases() }
+        // Not `let cases`: a closure naming the method its own constant shadows crashed the
+        // Swift type checker on the GitHub runner (failed to produce diagnostic).
+        let recorded: [Case] = SupervisorRules.$usesSwiftRules.withValue(swiftRules) { self.cases() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(cases)
+        return try encoder.encode(recorded)
     }
 
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.

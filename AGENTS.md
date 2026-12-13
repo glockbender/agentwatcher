@@ -8,8 +8,9 @@
 - Lifecycle facts are deterministic; LLM output must never become the source of session state.
 - Monitoring failures are fail-open and must not block an agent.
 - Avoid polling while there are no active sessions.
-- `AgentWatchLookup` asks the machine and answers; `AgentWatchSender` builds a request and
-  sends it. Neither does the other's job — that is what the two targets are for.
+- `AgentWatchLookup` and `native/lookup` ask the machine and answer; `native/sender` builds a
+  request and sends it, as `AgentWatchSender` sends the app's own reveal request. Neither side
+  does the other's job — that is what the separate targets are for.
 - `native/core` holds the logic macOS and Windows share (ADR-0030). Its library names no operating
   system, opens no file or socket, reads no clock and never panics; Clippy holds it to that — see
   "Rust packages".
@@ -83,8 +84,9 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 - **Xcode and `swift build` build no hook sender:** it is Rust (`native/sender`), and only
   `devtool build-app` puts it in a bundle. A copy run from Xcode leaves the sender link where
   the installed bundle set it — unless an older build left a Swift `AgentWatchSend` in its build
-  folder, which it would link to: `swift package clean` removes it. `task build-sender` builds
-  the debug one the Swift tests run.
+  folder, which it would link to: trash `.build/arm64-apple-macosx/debug/AgentWatchSend`, and in
+  Xcode use Product → Clean Build Folder. `task build-sender` builds the debug one the Swift
+  tests run.
 - When Xcode is installed but `xcode-select -p` still points at the Command Line Tools:
   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer task verify`.
 - **A click on the widget is checked with a real mouse event, not by calling `mouseDown`:** one
