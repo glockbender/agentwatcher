@@ -136,43 +136,6 @@ pub enum FileNameRules {
     Restricted,
 }
 
-/// The device names a restricted file name may not begin with, compared without regard to
-/// letter case: Windows' list, the superscript digits included. Windows 10.0.22621 writes
-/// `CON.json` and the rest as files (Measured on Windows 10.0.22621); Microsoft's naming rules
-/// reserve them with any extension on earlier Windows, and a themes folder may travel.
-const DEVICE_NAMES: [&str; 30] = [
-    "CON",
-    "PRN",
-    "AUX",
-    "NUL",
-    "COM0",
-    "COM1",
-    "COM2",
-    "COM3",
-    "COM4",
-    "COM5",
-    "COM6",
-    "COM7",
-    "COM8",
-    "COM9",
-    "COM\u{b9}",
-    "COM\u{b2}",
-    "COM\u{b3}",
-    "LPT0",
-    "LPT1",
-    "LPT2",
-    "LPT3",
-    "LPT4",
-    "LPT5",
-    "LPT6",
-    "LPT7",
-    "LPT8",
-    "LPT9",
-    "LPT\u{b9}",
-    "LPT\u{b2}",
-    "LPT\u{b3}",
-];
-
 /// A theme's name as a file can carry it: `/` and `:`, which a macOS file name cannot hold,
 /// become `-`. The name inside the file stays as it was.
 pub fn file_stem(name: &str) -> String {
@@ -192,10 +155,7 @@ pub fn file_stem_under(name: &str, rules: FileNameRules) -> String {
                 return "-".to_owned();
             }
             let base = stem.split('.').next().unwrap_or(stem).trim_end_matches(' ');
-            if DEVICE_NAMES
-                .iter()
-                .any(|device| device.eq_ignore_ascii_case(base))
-            {
+            if crate::file_names::is_device_name(base) {
                 format!("{base}-{}", stem.get(base.len()..).unwrap_or_default())
             } else {
                 stem.to_owned()

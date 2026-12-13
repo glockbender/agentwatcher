@@ -513,7 +513,7 @@ pub fn pipe_descriptor(name: &str) -> Option<String> {
 /// data as the shell names it. With `debug`, `AGENT_WATCH_SUPPORT_DIR` stands in for that roaming
 /// folder, as it does for the sender (ADR-0036); a release build reads no environment for it.
 pub fn support_folder(debug: bool) -> Option<PathBuf> {
-    crate::channel::support_folder_in(app_variable, debug).map(PathBuf::from)
+    agent_watch_core::support_folder::support_folder_in(app_variable, debug).map(PathBuf::from)
 }
 
 /// The pipe the app listens on: the sender's own function, given what the app knows in place of

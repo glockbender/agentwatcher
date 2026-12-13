@@ -264,6 +264,25 @@ impl ClaudeSessionRecord {
             .map(crate::capture::label_for_raw_identifier)
     }
 
+    /// The folder, under the one Claude Code was started with, that holds its records.
+    pub const FOLDER: &str = "sessions";
+
+    /// The name of the record of process `process_id` in `FOLDER`. A record is read by this name,
+    /// never found by listing the folder.
+    pub fn file_name(process_id: i32) -> String {
+        format!("{process_id}.json")
+    }
+
+    /// The record these bytes spell when it is the one of the live process `process_id`, as
+    /// `ClaudeSessionRegistry` reads it: naming that process, with a start the system's
+    /// (`system_start`) agrees with. A record left by a process that went, under a number the
+    /// system has since handed on, is `None`.
+    pub fn live(record: &[u8], process_id: i32, system_start: Option<Moment>) -> Option<Self> {
+        let record = Self::from_bytes(record)?;
+        (record.process_id == process_id && Self::starts_match(record.started_at?, system_start?))
+            .then_some(record)
+    }
+
     /// Whether a record's start and the system's are one process's, rather than a number the
     /// system handed to somebody else after the recorded process went.
     pub fn starts_match(recorded: Moment, system: Moment) -> bool {

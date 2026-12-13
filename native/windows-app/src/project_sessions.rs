@@ -47,12 +47,11 @@ fn record_in(
     process_id: i32,
     start_time: &impl Fn(i32) -> Option<Moment>,
 ) -> Option<ClaudeSessionRecord> {
-    let file = folder.join("sessions").join(format!("{process_id}.json"));
-    let record = ClaudeSessionRecord::from_bytes(&std::fs::read(file).ok()?)?;
-    let system = start_time(process_id)?;
-    (record.process_id == process_id
-        && ClaudeSessionRecord::starts_match(record.started_at?, system))
-    .then_some(record)
+    let file = folder
+        .join(ClaudeSessionRecord::FOLDER)
+        .join(ClaudeSessionRecord::file_name(process_id));
+    let bytes = std::fs::read(file).ok()?;
+    ClaudeSessionRecord::live(&bytes, process_id, start_time(process_id))
 }
 
 /// The locations of the rows that may be open chats in a desktop client, by row identifier.

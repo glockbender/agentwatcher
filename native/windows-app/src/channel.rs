@@ -75,21 +75,6 @@ impl Reading {
     }
 }
 
-/// The app's support folder, from the values `variable` gives: `AgentWatch` in `APPDATA`, or in
-/// `AGENT_WATCH_SUPPORT_DIR` when `debug`. Spelled as the sender spells it before it hashes the
-/// name (`windows_endpoint`), so the folder and the pipe go together.
-pub fn support_folder_in(variable: impl Fn(&str) -> Option<String>, debug: bool) -> Option<String> {
-    let set = |name: &str| variable(name).filter(|value| !value.is_empty());
-    let enclosing = debug
-        .then(|| set("AGENT_WATCH_SUPPORT_DIR"))
-        .flatten()
-        .or_else(|| set("APPDATA"))?;
-    Some(format!(
-        r"{}\AgentWatch",
-        enclosing.trim_end_matches(['\\', '/'])
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,9 +111,11 @@ mod tests {
     }
 
     /// The app listens where the sender sends for every spelling of the enclosing folder, and its
-    /// own files are in the folder the pipe is named after.
+    /// own files are in the folder the pipe is named after. Until the sender spells its folder
+    /// with the core's `support_folder_in` too, this keeps the two spellings in step.
     #[test]
     fn the_folder_and_the_senders_pipe_go_together() {
+        use agent_watch_core::support_folder::support_folder_in;
         use agent_watch_sender::channel::{pipe_name, windows_endpoint};
         for (appdata, support) in [
             (r"C:\Users\Me\AppData\Roaming", None),

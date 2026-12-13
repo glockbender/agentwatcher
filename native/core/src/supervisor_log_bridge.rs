@@ -12,7 +12,7 @@ use crate::capture::HookCaptureError;
 use crate::engine::{EventIngestionError, Withholding};
 use crate::engine_bridge::Fact;
 use crate::event::{EventEnvelope, EventKind, EventNormalizationError, HookIngressError};
-use crate::memory_files::Fault;
+use crate::memory_files::Swift;
 use crate::session::{MonitoringFault, SessionSnapshot};
 use crate::supervisor_log::{
     UNREADABLE, continued_note, fault_note, ingestion_refusal, label_of_id, refusal,
@@ -75,7 +75,7 @@ pub(crate) enum Note {
     Fault {
         id: String,
         #[serde(default)]
-        fault: Option<Fault>,
+        fault: Option<Swift<MonitoringFault>>,
         #[serde(default)]
         detail: Option<String>,
     },
@@ -187,11 +187,9 @@ pub(crate) fn note(note: Note) -> Option<Value> {
         Note::Refused { source, refusal } => refused_note(source, &refusal.words()),
         Note::TranscriptFact { id, fact } => transcript_fact_note(&session(&id), &fact.fact()?),
         Note::RefusedFact { session_id, fact } => refused_fact_note(&session_id, &fact.fact()?),
-        Note::Fault { id, fault, detail } => fault_note(
-            &session(&id),
-            fault.map(MonitoringFault::from),
-            detail.as_deref(),
-        ),
+        Note::Fault { id, fault, detail } => {
+            fault_note(&session(&id), fault.map(|fault| fault.0), detail.as_deref())
+        }
     };
     Some(json!(line))
 }

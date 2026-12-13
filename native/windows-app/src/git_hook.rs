@@ -18,6 +18,7 @@ use agent_watch_core::git_hook_profile::{
 };
 
 use crate::agent_install::replace_file;
+use crate::disk_usage::plain;
 use crate::system::{LockRefused, ProfileLock};
 
 /// Why a profile was not changed. Nothing was written when one is returned.
@@ -167,22 +168,6 @@ fn apply_rule(
             }
             _ => Ok(state),
         },
-    }
-}
-
-/// The path without the `\\?\` that `canonicalize` puts before it on Windows, so that a refusal
-/// names the file as the person writes it. The standard library adds the prefix again itself to
-/// a path too long to open without it.
-fn plain(path: PathBuf) -> PathBuf {
-    let Some(text) = path.to_str() else {
-        return path;
-    };
-    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
-        return PathBuf::from(format!(r"\\{share}"));
-    }
-    match text.strip_prefix(r"\\?\") {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
-        _ => path,
     }
 }
 
