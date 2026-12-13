@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agents_heard::HeardFolder;
+use crate::end_agent_question::may_terminate;
 use crate::engine_bridge::moment;
 use crate::memory_files::SessionRecord;
 use crate::session::{SessionPhase, SessionSnapshot};
@@ -36,6 +37,14 @@ pub(crate) enum Rule {
     ClaudeIsWorking { sessions: Vec<Value> },
     #[serde(rename = "endAgentQuestion")]
     EndAgentQuestion { session: Value },
+    /// Whether an ending may reach this process (`end_agent_question::may_terminate`).
+    #[serde(rename = "mayTerminate")]
+    MayTerminate {
+        #[serde(rename = "processId")]
+        process_id: i32,
+        #[serde(rename = "ownProcessId")]
+        own_process_id: i32,
+    },
     /// The label the request carries, and the default folder's canonical path.
     #[serde(rename = "reportingFolder")]
     ReportingFolder {
@@ -79,6 +88,10 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             };
             json!({ "reason": reason, "name": end_agent_name(&session) })
         }
+        Rule::MayTerminate {
+            process_id,
+            own_process_id,
+        } => json!(may_terminate(process_id, own_process_id)),
         Rule::ReportingFolder {
             label,
             default_folder,

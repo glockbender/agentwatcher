@@ -46,6 +46,12 @@ public enum SupervisorCore {
     }
 
     /// `label` as the request carries it; `defaultFolder` is the default folder's canonical path.
+    /// Whether an ending may reach `processID`: never zero, one or a negative number, which
+    /// `kill` reads as a group or as everything, and never the app itself.
+    public static func mayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool? {
+        ask(.mayTerminate(processID: processID, ownProcessID: ownProcessID), Bool.self)
+    }
+
     public static func reportingFolder(label: String?, defaultFolder: String) -> Folder? {
         ask(.reportingFolder(label: label, defaultFolder: defaultFolder), Folder.self)
     }
@@ -71,12 +77,13 @@ public enum SupervisorCore {
         case hasMaintenanceWork(phases: [SessionPhase], keepClosedFor: TimeInterval?)
         case claudeIsWorking(sessions: [SessionSnapshot])
         case endAgentQuestion(session: SessionSnapshot)
+        case mayTerminate(processID: Int32, ownProcessID: Int32)
         case reportingFolder(label: String?, defaultFolder: String)
         case isHostAlive(session: SessionSnapshot, startedAt: Date?, desktopAppRunning: Bool?)
 
         private enum Keys: String, CodingKey {
             case rule, phases, keepClosedFor, sessions, session, label, defaultFolder, startedAt
-            case desktopAppRunning
+            case desktopAppRunning, processId, ownProcessId
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -92,6 +99,10 @@ public enum SupervisorCore {
             case let .endAgentQuestion(session):
                 try container.encode("endAgentQuestion", forKey: .rule)
                 try container.encode(session, forKey: .session)
+            case let .mayTerminate(processID, ownProcessID):
+                try container.encode("mayTerminate", forKey: .rule)
+                try container.encode(processID, forKey: .processId)
+                try container.encode(ownProcessID, forKey: .ownProcessId)
             case let .reportingFolder(label, defaultFolder):
                 try container.encode("reportingFolder", forKey: .rule)
                 try container.encode(label, forKey: .label)

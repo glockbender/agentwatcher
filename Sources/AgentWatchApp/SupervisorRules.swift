@@ -37,6 +37,14 @@ enum SupervisorRules {
         return (Swift.endAgentReason(for: session), Swift.endAgentName(of: session))
     }
 
+    /// Whether an ending may reach `processID` (`HeadlessRun.mayTerminate`).
+    static func mayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool {
+        if !usesSwiftRules, let answer = SupervisorCore.mayTerminate(processID, ownProcessID: ownProcessID) {
+            return answer
+        }
+        return HeadlessRun.unansweredMayTerminate(processID, ownProcessID: ownProcessID)
+    }
+
     /// `defaultFolder` is the request's agent's default folder.
     static func reportingFolder(of request: HookIngressRequest, defaultFolder: URL) -> HeardFolder {
         if !usesSwiftRules,
