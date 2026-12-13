@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// The sessions the last launch knew about, so a restart does not start from an empty widget.
@@ -18,9 +19,12 @@ final class SessionHistoryStore {
     /// The age moves on nearly every event, several times a minute, and what it costs to be
     /// behind on it is a minute of apparent silence on a row nobody is looking at yet. Which
     /// sessions exist is a different matter and waits for nothing: see `update`.
-    private static let resolution: TimeInterval = 60
+    private nonisolated static let resolution: TimeInterval = 60
 
     private let fileURL: URL?
+    /// What the core last wrote with (`MemoryFilesCore`), handed back with each list.
+    private var coreWritten: MemoryFilesCore.Written?
+    /// What the Swift copy below last wrote with, for the lists the core does not answer.
     private var lastWriteAt: Date?
     private var writtenIdentities: Set<String>
 
@@ -64,27 +68,64 @@ final class SessionHistoryStore {
     /// - Parameter agentProcesses: which session each live agent process is. A pairing
     ///   appearing or being forgotten is the first kind of change too — it is about a process
     ///   that is running right now, and quitting a second later must not lose it.
+    ///
+    /// The core decides and spells the file (`MemoryFilesCore`); the Swift copy below answers
+    /// when it is silent. Neither keeps the other's record of the last write, so each side
+    /// forgets its own whenever the other answers, and the first list after a switch is written,
+    /// as a launch's first list is.
     func update(
         _ sessions: [SessionSnapshot],
         awaiting: [String: SessionHistory.RememberedWait] = [:],
         agentProcesses: [RememberedAgentProcess] = [],
         at moment: Date
     ) {
+        if let answer = MemoryFilesCore.sessionMemoryWrite(
+            sessions: sessions, awaiting: awaiting, agentProcesses: agentProcesses, at: moment, written: coreWritten)
+        {
+            coreWritten = answer.written
+            lastWriteAt = nil
+            if let file = answer.file {
+                write(Data(file.utf8))
+            }
+            return
+        }
+        coreWritten = nil
         let records = SessionHistory.records(of: sessions, awaiting: awaiting)
         let identities = Self.identities(of: records, pairedWith: agentProcesses)
-        if identities == writtenIdentities, let lastWriteAt,
-            moment >= lastWriteAt, moment.timeIntervalSince(lastWriteAt) < Self.resolution
-        {
+        guard
+            Self.unansweredShouldWrite(
+                identities, written: writtenIdentities, lastWriteAt: lastWriteAt, at: moment)
+        else {
             return
         }
         writtenIdentities = identities
         lastWriteAt = moment
-        write(records, agentProcesses: agentProcesses)
+        if let data = Self.unansweredFile(records, agentProcesses: agentProcesses) {
+            write(data)
+        }
+    }
+
+    /// The Swift copy of the rule: a list goes to disk when what has to be there changed, or
+    /// when the last write is a minute old or later than now.
+    nonisolated static func unansweredShouldWrite(
+        _ identities: Set<String>, written: Set<String>, lastWriteAt: Date?, at moment: Date
+    ) -> Bool {
+        guard identities == written, let lastWriteAt, moment >= lastWriteAt else {
+            return true
+        }
+        return moment.timeIntervalSince(lastWriteAt) >= resolution
+    }
+
+    /// The Swift copy of the file's bytes, or nil when they cannot be made.
+    nonisolated static func unansweredFile(
+        _ records: [SessionSnapshot], agentProcesses: [RememberedAgentProcess]
+    ) -> Data? {
+        try? JSONEncoder().encode(Document(sessions: records, agentProcesses: agentProcesses))
     }
 
     /// What has to be on disk the moment it changes: which sessions there are, which of
     /// them is waiting for what, and which process is which session.
-    private static func identities(
+    nonisolated static func identities(
         of records: [SessionSnapshot],
         pairedWith agentProcesses: [RememberedAgentProcess]
     ) -> Set<String> {
@@ -92,7 +133,7 @@ final class SessionHistoryStore {
             .union(agentProcesses.map { "process\u{1}" + $0.processLabel + "\u{1}" + $0.sessionLabel })
     }
 
-    private static func identity(of record: SessionSnapshot) -> String {
+    private nonisolated static func identity(of record: SessionSnapshot) -> String {
         // Every dialog, and each by its owner as well as its call: two subagents can be
         // asked at once, and both questions can name a call this app never heard of. Told
         // apart by the call alone, the second dialog opening would look like no change and
@@ -103,19 +144,12 @@ final class SessionHistoryStore {
             .joined(separator: "\u{1}")
     }
 
-    private func write(_ records: [SessionSnapshot], agentProcesses: [RememberedAgentProcess]) {
+    private func write(_ data: Data) {
         guard let fileURL else {
             return
         }
         // Fail open like every other write here: losing this costs an empty widget for one
         // restart, and it must never cost an event.
-        guard
-            let data = try? JSONEncoder().encode(
-                Document(sessions: records, agentProcesses: agentProcesses)
-            )
-        else {
-            return
-        }
         try? data.write(to: fileURL, options: .atomic)
     }
 
@@ -131,19 +165,23 @@ final class SessionHistoryStore {
     ///
     /// A property default does not do this: Swift's synthesized decoder still demands the
     /// key. It has to be an optional, read through `??`.
-    private struct Document: Codable {
+    struct Document: Codable, Equatable {
         var sessions: [SessionSnapshot]
         var agentProcesses: [RememberedAgentProcess]?
     }
 
     private static func read(_ fileURL: URL?, fileManager: FileManager) -> Document {
-        guard
-            let fileURL,
-            let data = fileManager.contents(atPath: fileURL.path),
-            let document = try? JSONDecoder().decode(Document.self, from: data)
-        else {
+        guard let fileURL, let data = fileManager.contents(atPath: fileURL.path) else {
             return Document(sessions: [], agentProcesses: nil)
         }
-        return document
+        if let memory = MemoryFilesCore.readSessionMemory(data) {
+            return Document(sessions: memory.sessions, agentProcesses: memory.agentProcesses)
+        }
+        return unansweredRead(data)
+    }
+
+    /// The Swift copy of reading the file: nothing, when the bytes are not one.
+    nonisolated static func unansweredRead(_ data: Data) -> Document {
+        (try? JSONDecoder().decode(Document.self, from: data)) ?? Document(sessions: [], agentProcesses: nil)
     }
 }

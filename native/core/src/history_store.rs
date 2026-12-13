@@ -29,6 +29,26 @@ pub struct HistoryWrites {
 }
 
 impl HistoryWrites {
+    /// What a caller that keeps this between calls hands back: when the file was last written
+    /// and the identities it was written with.
+    pub const fn resumed(
+        last_write_at: Option<Moment>,
+        written_identities: BTreeSet<String>,
+    ) -> Self {
+        Self {
+            last_write_at,
+            written_identities,
+        }
+    }
+
+    pub const fn last_write_at(&self) -> Option<Moment> {
+        self.last_write_at
+    }
+
+    pub const fn written_identities(&self) -> &BTreeSet<String> {
+        &self.written_identities
+    }
+
     /// Whether this session list goes to disk now, remembering that it did. The first list of
     /// a launch is always written, and so is one from a clock set back.
     ///

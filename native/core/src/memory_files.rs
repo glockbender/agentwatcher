@@ -632,7 +632,7 @@ impl DiscoveredProcess {
 
 /// `RememberedAgentProcess`.
 #[derive(Serialize, Deserialize)]
-struct ProcessPairing {
+pub(crate) struct ProcessPairing {
     #[serde(rename = "source")]
     source: AgentSource,
     #[serde(rename = "processID", deserialize_with = "whole_number::required")]
@@ -644,7 +644,7 @@ struct ProcessPairing {
 }
 
 impl ProcessPairing {
-    fn of(pairing: &RememberedAgentProcess) -> Option<Self> {
+    pub(crate) fn of(pairing: &RememberedAgentProcess) -> Option<Self> {
         Some(Self {
             source: pairing.source,
             process_id: pairing.process_id,
@@ -653,7 +653,7 @@ impl ProcessPairing {
         })
     }
 
-    fn pairing(self) -> Option<RememberedAgentProcess> {
+    pub(crate) fn pairing(self) -> Option<RememberedAgentProcess> {
         Some(RememberedAgentProcess {
             source: self.source,
             process_id: self.process_id,
@@ -748,7 +748,7 @@ struct ResourceDocument {
 
 /// `SessionResourceRecord`.
 #[derive(Serialize, Deserialize)]
-struct ResourceRecord {
+pub(crate) struct ResourceRecord {
     #[serde(rename = "peakFootprint", deserialize_with = "whole_number::required")]
     peak_footprint: u64,
     #[serde(rename = "cpuTime")]
@@ -758,7 +758,7 @@ struct ResourceRecord {
 }
 
 impl ResourceRecord {
-    fn of(record: &SessionResourceRecord) -> Option<Self> {
+    pub(crate) fn of(record: &SessionResourceRecord) -> Option<Self> {
         Some(Self {
             peak_footprint: record.peak_footprint,
             cpu_time: finite(record.cpu_time)?,
@@ -766,7 +766,7 @@ impl ResourceRecord {
         })
     }
 
-    fn record(self) -> Option<SessionResourceRecord> {
+    pub(crate) fn record(self) -> Option<SessionResourceRecord> {
         Some(SessionResourceRecord {
             peak_footprint: self.peak_footprint,
             cpu_time: self.cpu_time,
