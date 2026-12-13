@@ -747,17 +747,9 @@ final class TranscriptWatcher {
         for wait: SessionHistory.RememberedWait,
         source: AgentSource
     ) -> SessionHistory.RememberedWaitEvidence? {
-        guard
-            let tail,
-            let increment = try? TranscriptReader.read(
-                increment: tail,
-                source: source,
-                observedAt: .distantPast
-            )
-        else {
-            return nil
-        }
-        return SessionHistory.RememberedWaitEvidence(facts: increment.facts, dialogs: wait.dialogs)
+        guard let tail else { return nil }
+        return TranscriptWatchCore.tailWaitEvidence(tail, source: source, dialogs: wait.dialogs)
+            ?? WatchRules.tailWaitEvidence(tail, source: source, dialogs: wait.dialogs)
     }
 
     /// What the session calls itself right now, and where the two agents differ most.
@@ -820,32 +812,24 @@ final class TranscriptWatcher {
             let handle = try step("open") { try FileHandle(forReadingFrom: url) }
             defer { try? handle.close() }
             let end = try step("size") { try handle.seekToEnd() }
-            let start =
-                end > UInt64(TranscriptReader.maximumIncrementByteCount)
-                ? end - UInt64(TranscriptReader.maximumIncrementByteCount) : 0
+            let start = TranscriptWatchCore.firstReadStart(end: end) ?? WatchRules.firstReadStart(end: end)
             try step("seek") { try handle.seek(toOffset: start) }
-            var data = try step("read") { try handle.read(upToCount: Int(end - start)) ?? Data() }
-            var offset = start
-            if start > 0 {
-                // The cap can land inside a record. Never parse that fragment as a new line.
-                let skipped =
-                    data.firstIndex(of: 0x0A).map { data.distance(from: data.startIndex, to: $0) + 1 }
-                    ?? data.count
-                data = Data(data.dropFirst(skipped))
-                offset += UInt64(skipped)
-            }
-            let increment = try step("parse") {
-                try TranscriptReader.read(increment: data, source: job.source, observedAt: boundary)
+            let data = try step("read") { try handle.read(upToCount: Int(end - start)) ?? Data() }
+            // The cap can land inside a record: the read skips that fragment and everything
+            // dated before the watch began.
+            let found = try step("parse") {
+                try TranscriptWatchCore.firstRead(data, start: start, source: job.source, boundary: boundary)?.found()
+                    ?? WatchRules.firstRead(data, start: start, source: job.source, boundary: boundary)
             }
             result = ReadResult(
                 sessionID: job.sessionID, sessionLabel: job.sessionLabel,
                 url: url,
-                offset: offset + UInt64(increment.consumedByteCount),
-                facts: increment.facts.filter { $0.at > boundary },
+                offset: found.offset,
+                facts: found.facts,
                 fault: nil,
-                newestRecordAt: increment.newestRecordAt.flatMap { $0 > boundary ? $0 : nil },
-                signals: result.signals.merging(increment.signals),
-                codexUsage: job.codexUsage(from: data.prefix(increment.consumedByteCount), at: url)
+                newestRecordAt: found.newestRecordAt,
+                signals: result.signals.merging(found.signals),
+                codexUsage: job.codexUsage(from: WatchRules.parsed(data, by: found), at: url)
             )
         } catch {
             result = ReadResult(
@@ -918,16 +902,10 @@ final class TranscriptWatcher {
             // between two reads. Both are answered by moving to the end and saying so —
             // whatever was in between is genuinely lost, and parsing megabytes to discover
             // that would only spend the time as well.
-            guard end >= job.offset else {
-                return ReadResult(
-                    sessionID: job.sessionID, sessionLabel: job.sessionLabel,
-                    url: url,
-                    offset: end,
-                    facts: [],
-                    fault: .transcriptResynchronized
-                )
-            }
-            guard end - job.offset <= UInt64(TranscriptReader.maximumIncrementByteCount) else {
+            guard
+                !(TranscriptWatchCore.resynchronizes(offset: job.offset, end: end)
+                    ?? WatchRules.resynchronizes(offset: job.offset, end: end))
+            else {
                 return ReadResult(
                     sessionID: job.sessionID, sessionLabel: job.sessionLabel,
                     url: url,
@@ -939,22 +917,23 @@ final class TranscriptWatcher {
 
             try step("seek") { try handle.seek(toOffset: job.offset) }
             let data = try step("read") { try handle.readToEnd() ?? Data() }
-            let increment = try step("parse") {
-                try TranscriptReader.read(increment: data, source: job.source, observedAt: observedAt)
+            // The read moment stands in only for lines that carried no timestamp of their own.
+            // It is later than the truth by up to one interval, which is why it is the fallback
+            // and not the rule.
+            let found = try step("parse") {
+                try TranscriptWatchCore.ordinary(data, offset: job.offset, source: job.source, observedAt: observedAt)?
+                    .found()
+                    ?? WatchRules.ordinary(data, offset: job.offset, source: job.source, observedAt: observedAt)
             }
             return ReadResult(
                 sessionID: job.sessionID, sessionLabel: job.sessionLabel,
                 url: url,
-                offset: job.offset + UInt64(increment.consumedByteCount),
-                facts: increment.facts,
+                offset: found.offset,
+                facts: found.facts,
                 fault: nil,
-                // The read moment stands in only for lines that carried no timestamp of their
-                // own. It is later than the truth by up to one interval, which is why it is
-                // the fallback and not the rule.
-                newestRecordAt: increment.consumedByteCount > 0
-                    ? (increment.newestRecordAt ?? observedAt) : nil,
-                signals: increment.signals,
-                codexUsage: job.codexUsage(from: data.prefix(increment.consumedByteCount), at: url)
+                newestRecordAt: found.newestRecordAt,
+                signals: found.signals,
+                codexUsage: job.codexUsage(from: WatchRules.parsed(data, by: found), at: url)
             )
         } catch {
             // The file is dropped along with the fault, so the next attempt locates again: a
@@ -963,6 +942,60 @@ final class TranscriptWatcher {
             return ReadResult(
                 sessionID: job.sessionID, sessionLabel: job.sessionLabel, url: nil, offset: 0, facts: [],
                 fault: .transcriptUnreadable, faultDetail: detail(of: error))
+        }
+    }
+
+    /// Where a watched transcript is read from and what one read found, as Swift had it, for
+    /// when the core is silent; `TranscriptWatchRulesTests` holds it equal to the core's.
+    enum WatchRules {
+        static func resynchronizes(offset: UInt64, end: UInt64) -> Bool {
+            end < offset || end - offset > UInt64(TranscriptReader.maximumIncrementByteCount)
+        }
+
+        static func firstReadStart(end: UInt64) -> UInt64 {
+            end > UInt64(TranscriptReader.maximumIncrementByteCount)
+                ? end - UInt64(TranscriptReader.maximumIncrementByteCount) : 0
+        }
+
+        static func ordinary(
+            _ data: Data, offset: UInt64, source: AgentSource, observedAt: Date
+        ) throws -> TranscriptWatchCore.Read {
+            let increment = try TranscriptReader.read(increment: data, source: source, observedAt: observedAt)
+            return TranscriptWatchCore.Read(
+                offset: offset + UInt64(increment.consumedByteCount), facts: increment.facts,
+                newestRecordAt: increment.consumedByteCount > 0 ? (increment.newestRecordAt ?? observedAt) : nil,
+                signals: increment.signals, parsedFrom: 0, parsedTo: increment.consumedByteCount)
+        }
+
+        static func firstRead(
+            _ data: Data, start: UInt64, source: AgentSource, boundary: Date
+        ) throws -> TranscriptWatchCore.Read {
+            let skipped =
+                start > 0
+                ? data.firstIndex(of: 0x0A).map { data.distance(from: data.startIndex, to: $0) + 1 } ?? data.count
+                : 0
+            let increment = try TranscriptReader.read(
+                increment: Data(data.dropFirst(skipped)), source: source, observedAt: boundary)
+            return TranscriptWatchCore.Read(
+                offset: start + UInt64(skipped) + UInt64(increment.consumedByteCount),
+                facts: increment.facts.filter { $0.at > boundary },
+                newestRecordAt: increment.newestRecordAt.flatMap { $0 > boundary ? $0 : nil },
+                signals: increment.signals, parsedFrom: skipped, parsedTo: skipped + increment.consumedByteCount)
+        }
+
+        static func tailWaitEvidence(
+            _ tail: Data, source: AgentSource, dialogs: [AwaitedDialog]
+        ) -> SessionHistory.RememberedWaitEvidence? {
+            guard let increment = try? TranscriptReader.read(increment: tail, source: source, observedAt: .distantPast)
+            else { return nil }
+            return SessionHistory.RememberedWaitEvidence(facts: increment.facts, dialogs: dialogs)
+        }
+
+        /// The bytes of `data` a read took as complete lines.
+        static func parsed(_ data: Data, by read: TranscriptWatchCore.Read) -> Data {
+            let from = min(max(read.parsedFrom, 0), data.count)
+            let to = min(max(read.parsedTo, from), data.count)
+            return data.subdata(in: data.startIndex + from..<data.startIndex + to)
         }
     }
 

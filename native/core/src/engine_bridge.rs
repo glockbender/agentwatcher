@@ -65,6 +65,7 @@ use crate::tooling_bridge;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_locator_bridge;
 use crate::transcript_reader::{self, TranscriptReadError};
+use crate::transcript_watch_bridge;
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::waiting_bridge;
 use crate::window_bridge;
@@ -759,6 +760,9 @@ enum RuleQuery {
     /// The files the app remembers between launches (`memory_bridge`).
     #[serde(rename = "memoryFilesRule")]
     MemoryFiles { rule: memory_bridge::Rule },
+    /// Where a watched transcript is read from (`transcript_watch_bridge`).
+    #[serde(rename = "transcriptWatchRule")]
+    TranscriptWatch { rule: transcript_watch_bridge::Rule },
     /// When Claude Code's record of a process is read (`record_watch_bridge`).
     #[serde(rename = "recordWatchRule")]
     RecordWatch { rule: record_watch_bridge::Rule },
@@ -795,6 +799,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
         RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
         RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
+        RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(&rule),
         RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
@@ -844,6 +849,19 @@ enum Reading {
     /// `session-resources.json` read back (`memory_bridge`).
     #[serde(rename = "readResourceHistory")]
     ReadResourceHistory,
+    /// One read of a watched transcript, ordinary or first (`transcript_watch_bridge`).
+    #[serde(rename = "watchTranscript")]
+    WatchTranscript {
+        source: AgentSource,
+        read: transcript_watch_bridge::Read,
+    },
+    /// What a tail read while catching up says about a remembered wait
+    /// (`transcript_watch_bridge`).
+    #[serde(rename = "tailWaitEvidence")]
+    TailWaitEvidence {
+        source: AgentSource,
+        dialogs: Vec<crate::memory_files::Dialog>,
+    },
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -875,6 +893,12 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
         Reading::ReadSessionMemory => memory_bridge::read_sessions(bytes)?,
         Reading::ReadResourceHistory => memory_bridge::read_resources(bytes)?,
+        Reading::WatchTranscript { source, read } => {
+            transcript_watch_bridge::read(read, source, bytes)?
+        }
+        Reading::TailWaitEvidence { source, dialogs } => {
+            transcript_watch_bridge::tail_wait_evidence(bytes, source, dialogs)?
+        }
         Reading::ReadClaudeUsage { now } => {
             if foreign_json::value(bytes).is_none() {
                 json!({ "notJson": true })
@@ -1189,7 +1213,7 @@ pub(crate) enum Fact {
 }
 
 impl Fact {
-    fn of(fact: &TranscriptFact) -> Option<Self> {
+    pub(crate) fn of(fact: &TranscriptFact) -> Option<Self> {
         Some(match fact {
             TranscriptFact::CallReturned { activity_id, at } => Self::CallReturned {
                 activity_id: activity_id.clone(),
@@ -1274,7 +1298,7 @@ impl Fact {
 
 /// `TranscriptSignals`.
 #[derive(Serialize, Deserialize)]
-struct Signals {
+pub(crate) struct Signals {
     #[serde(rename = "modelName", default)]
     model_name: Option<String>,
     #[serde(rename = "reasoningEffort", default)]
@@ -1292,7 +1316,7 @@ struct Signals {
 }
 
 impl Signals {
-    fn of(signals: &TranscriptSignals) -> Self {
+    pub(crate) fn of(signals: &TranscriptSignals) -> Self {
         Self {
             model_name: signals.model_name.clone(),
             reasoning_effort: signals.reasoning_effort.clone(),
@@ -1397,7 +1421,7 @@ pub(crate) fn moment(seconds: f64) -> Option<Moment> {
 
 /// `convert` applied to a value that may be absent: `Unconverted` when the value is there and does
 /// not convert, `Ok(None)` when there was nothing to convert.
-fn optional<T, U>(
+pub(crate) fn optional<T, U>(
     value: Option<T>,
     convert: impl FnOnce(T) -> Option<U>,
 ) -> Result<Option<U>, Unconverted> {
@@ -1408,7 +1432,7 @@ fn optional<T, U>(
 }
 
 /// A value that is there and does not convert.
-struct Unconverted;
+pub(crate) struct Unconverted;
 
 /// Kept for the tests: a moment as the bridge writes it.
 #[cfg(test)]
