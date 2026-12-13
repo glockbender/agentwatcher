@@ -5,11 +5,11 @@
 //! What a change is and which file it goes into are the core's. This only writes and removes
 //! files, each whole or not at all, as `SettingsModel.changeTheme` has `ThemeStore` do on macOS.
 //!
-//! The core makes a file's name from the theme's by replacing `/` and `:`, as macOS needs. On
-//! Windows `\\` divides a path too, so a theme called `..\\x` would be written outside the
-//! folder: a file name that is not one plain name is refused here, before anything is written or
-//! removed. What to call such a theme's file instead is the owner's to decide (step 5.2 of the
-//! Windows plan).
+//! The core makes a file's name from the theme's under Windows' rules (`FileNameRules::
+//! Restricted`, ADR-0052): what Windows refuses becomes `-`, the dots at the end go, a device's
+//! name gets `-`. A file name that is still not one plain name is refused here, before anything
+//! is written or removed: no rule of the core should give one, and a theme written outside the
+//! folder is worse than one not written.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
@@ -18,7 +18,9 @@ use std::path::{Component, Path, PathBuf};
 use agent_watch_core::JsonValue;
 use agent_watch_core::theme::{Theme, theme_file};
 use agent_watch_core::theme_editor::edited;
-use agent_watch_core::theme_store::{ThemeProblem, ThemeShelf, available_file, write_target};
+use agent_watch_core::theme_store::{
+    FileNameRules, ThemeProblem, ThemeShelf, available_file_under, write_target_under,
+};
 use agent_watch_core::widget_settings::SettingWrite;
 
 use crate::agent_install::replace_file;
@@ -28,7 +30,8 @@ use crate::agent_install::replace_file;
 pub enum EditError {
     /// The core refused it, in its words.
     Problem(ThemeProblem),
-    /// The theme's file would not be a plain name in the folder (see the module's opening).
+    /// The theme's file would not be a plain name in the folder: a backstop no rule of the
+    /// core reaches (see the module's opening).
     FileName(String),
     /// The disk said no; the system's words, as Swift shows Foundation's.
     Disk(std::io::Error),
@@ -75,7 +78,7 @@ fn edit_into(
     let mut settings = settings.clone();
     let exists = |file: &str| folder.join(file).exists();
     if let Some(copy) = edit.copy {
-        let file = available_file(&copy.name, exists);
+        let file = available_file_under(&copy.name, FileNameRules::Restricted, exists);
         write(folder, &file, &copy)?;
         let write = shelf.added(copy, &file);
         settings.insert(write.key.to_owned(), write.value.clone());
@@ -87,7 +90,12 @@ fn edit_into(
     else {
         return Ok(());
     };
-    let target = write_target(shelf.file(&edit.previous), &theme.name, exists);
+    let target = write_target_under(
+        shelf.file(&edit.previous),
+        &theme.name,
+        FileNameRules::Restricted,
+        exists,
+    );
     let old = target
         .removes
         .as_deref()
@@ -126,7 +134,7 @@ mod tests {
     use std::path::PathBuf;
 
     use agent_watch_core::theme::{TOP_LEFT, read_theme};
-    use agent_watch_core::theme_store::key;
+    use agent_watch_core::theme_store::{is_theme_file, key};
 
     use super::*;
 
@@ -229,10 +237,10 @@ mod tests {
         assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 1);
     }
 
-    /// A name with `\\` in it reads as a path on Windows; its file is refused, and nothing is
-    /// written or removed anywhere.
+    /// A name with `\\` in it would read as a path on Windows: its file is named under Windows'
+    /// rules, in the folder, and nothing is written outside it.
     #[test]
-    fn a_theme_whose_file_would_leave_the_folder_is_not_written() {
+    fn a_theme_whose_name_reads_as_a_path_stays_in_the_folder() {
         let scratch = Scratch::new("escape");
         let themes = scratch.0.join("Themes");
         std::fs::create_dir_all(&themes).unwrap();
@@ -243,14 +251,51 @@ mod tests {
         let result = edit_theme(&themes, &shelf, &settings, |theme| {
             theme.timing.dot.inset = 40.0;
         });
-        assert!(
-            matches!(&result.error, Some(EditError::FileName(file)) if file == "..\\Outside.json"),
-            "{result:?}"
-        );
-        assert!(result.writes.is_empty());
-        assert!(themes.join("Mine.json").exists());
+        assert!(result.error.is_none(), "{result:?}");
+        let theme = read_theme(&std::fs::read(themes.join("..-Outside.json")).unwrap()).unwrap();
+        assert_eq!(theme.name, "..\\Outside");
+        assert!(!themes.join("Mine.json").exists());
         assert!(!scratch.0.join("Outside.json").exists());
         assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 1);
+        assert_eq!(std::fs::read_dir(&themes).unwrap().count(), 1);
+    }
+
+    /// Every name Windows refuses or reserves, saved on a real disk: a file of the folder that
+    /// is read back as a theme file under the name it was given.
+    #[test]
+    fn a_hard_name_is_written_and_read_back_under_its_own_name() {
+        let scratch = Scratch::new("hard-names");
+        for (index, name) in [
+            r#"A\\B*C?D"E<F>G|H"#,
+            "Mine.",
+            "...",
+            "CON",
+            "nul.backup",
+            "COM1",
+            "LPT\u{b9}",
+            "a/b:c",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let themes = scratch.0.join(index.to_string());
+            std::fs::create_dir_all(&themes).unwrap();
+            std::fs::write(themes.join("Mine.json"), format!(r#"{{"name": {name:?}}}"#)).unwrap();
+            let settings: BTreeMap<String, JsonValue> =
+                [(key::THEME.to_owned(), JsonValue::string(name))].into();
+            let result = edit_theme(&themes, &shelf_of(&themes), &settings, |theme| {
+                theme.timing.dot.inset = 40.0;
+            });
+            assert!(result.error.is_none(), "{name}: {result:?}");
+            let files: Vec<String> = std::fs::read_dir(&themes)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            assert_eq!(files.len(), 1, "{name}: {files:?}");
+            assert!(is_theme_file(&files[0]), "{name}: {files:?}");
+            let shelf = shelf_of(&themes);
+            assert_eq!(shelf.file(name), Some(files[0].as_str()), "{name}");
+        }
     }
 
     #[test]

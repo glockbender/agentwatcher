@@ -10,8 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use agent_watch_core::json::JsonValue;
 use agent_watch_core::theme::{Theme, ThemeMode, ThemeRefusal};
 use agent_watch_core::theme_store::{
-    Editable, NEW_NAME, ThemeProblem, ThemeShelf, WriteTarget, available_file, default_values,
-    file_stem, is_dark, is_theme_file, key, mode, select, set_mode, unique_name, write_target,
+    Editable, FileNameRules, NEW_NAME, ThemeProblem, ThemeShelf, WriteTarget, available_file,
+    available_file_under, default_values, file_stem, file_stem_under, is_dark, is_theme_file, key,
+    mode, select, set_mode, unique_name, write_target, write_target_under,
 };
 use agent_watch_core::widget_settings::{SettingWrite, WidgetSetting, announced_setting};
 
@@ -503,6 +504,78 @@ fn a_new_theme_takes_the_first_free_file() {
     assert_eq!(
         available_file("A/B", |file| file == "A-B.json" || file == "A-B 2.json"),
         "A-B 3.json"
+    );
+}
+
+/// Under Windows' rules what Windows refuses becomes `-` as `/` and `:` do, the dots at the end
+/// go, and a device's name before the first dot gets `-` after it; under macOS's nothing of it
+/// changes. ADR-0052.
+#[test]
+fn a_restricted_file_name_holds_nothing_windows_refuses() {
+    let restricted = |name| file_stem_under(name, FileNameRules::Restricted);
+    for (name, stem) in [
+        (r#"A\B*C?D"E<F>G|H/I:J"#, "A-B-C-D-E-F-G-H-I-J"),
+        ("Mine.", "Mine"),
+        ("Mine...", "Mine"),
+        ("a.b", "a.b"),
+        (".", "-"),
+        ("...", "-"),
+        ("..", "-"),
+        ("CON", "CON-"),
+        ("con", "con-"),
+        ("Nul.backup", "Nul-.backup"),
+        ("con .x", "con- .x"),
+        ("COM1", "COM1-"),
+        ("LPT\u{b9}", "LPT\u{b9}-"),
+        ("CONSOLE", "CONSOLE"),
+        ("COM10", "COM10"),
+        ("my CON", "my CON"),
+        ("Default copy", "Default copy"),
+    ] {
+        assert_eq!(restricted(name), stem, "{name}");
+    }
+    for name in [r"A\B*C", "Mine.", "CON", "a:b"] {
+        assert_eq!(
+            file_stem_under(name, FileNameRules::Ordinary),
+            file_stem(name),
+            "{name}"
+        );
+    }
+    assert_eq!(file_stem(r"A\B*C."), r"A\B*C.");
+    for name in ["", ".", "...", "CON", r"..\x", "a/b", "?"] {
+        let file = available_file_under(name, FileNameRules::Restricted, |_| false);
+        assert!(is_theme_file(&file), "{name}: {file}");
+        assert!(!file.contains(['/', '\\']), "{name}: {file}");
+    }
+}
+
+/// Under Windows' rules a file named as macOS would name it moves on its next save, as a renamed
+/// theme's does; one already named by the rules is kept.
+#[test]
+fn a_restricted_save_moves_a_file_the_rules_would_not_name() {
+    let restricted = |old, name: &str, exists: &dyn Fn(&str) -> bool| {
+        write_target_under(old, name, FileNameRules::Restricted, exists)
+    };
+    assert_eq!(
+        restricted(Some("A*B.json"), "A*B", &|file| file == "A*B.json"),
+        WriteTarget {
+            file: "A-B.json".to_owned(),
+            removes: Some("A*B.json".to_owned())
+        }
+    );
+    assert_eq!(
+        restricted(Some("CON-.json"), "CON", &|file| file == "CON-.json"),
+        WriteTarget {
+            file: "CON-.json".to_owned(),
+            removes: None
+        }
+    );
+    assert_eq!(
+        restricted(None, "A?B", &|file| file == "A-B.json"),
+        WriteTarget {
+            file: "A-B 2.json".to_owned(),
+            removes: None
+        }
     );
 }
 

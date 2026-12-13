@@ -123,19 +123,101 @@ pub fn is_theme_file(file_name: &str) -> bool {
 /// The name a new theme is offered under when the person gives none.
 pub const NEW_NAME: &str = "New Theme";
 
+/// What a file name may hold on the system that keeps the themes folder. The system itself is
+/// never named here; the shell says which rules its file system has. ADR-0052.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FileNameRules {
+    /// Only `/` and `:` are out, as on macOS: what `file_stem` and the rest do.
+    #[default]
+    Ordinary,
+    /// Besides, none of `\ * ? " < > |`, no dot at the end, and not a device's name before the
+    /// first dot (`CON`, `NUL`, `COM1`…) — the names Windows refuses or reserves. Control
+    /// characters are not replaced: the owner's rule names none, and the disk refuses them.
+    Restricted,
+}
+
+/// The device names a restricted file name may not begin with, compared without regard to
+/// letter case: Windows' list, the superscript digits included. Windows 10.0.22621 writes
+/// `CON.json` and the rest as files (Measured on Windows 10.0.22621); Microsoft's naming rules
+/// reserve them with any extension on earlier Windows, and a themes folder may travel.
+const DEVICE_NAMES: [&str; 30] = [
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "COM0",
+    "COM1",
+    "COM2",
+    "COM3",
+    "COM4",
+    "COM5",
+    "COM6",
+    "COM7",
+    "COM8",
+    "COM9",
+    "COM\u{b9}",
+    "COM\u{b2}",
+    "COM\u{b3}",
+    "LPT0",
+    "LPT1",
+    "LPT2",
+    "LPT3",
+    "LPT4",
+    "LPT5",
+    "LPT6",
+    "LPT7",
+    "LPT8",
+    "LPT9",
+    "LPT\u{b9}",
+    "LPT\u{b2}",
+    "LPT\u{b3}",
+];
+
 /// A theme's name as a file can carry it: `/` and `:`, which a macOS file name cannot hold,
-/// become `-`. What else a Windows file name refuses — `\ * ? " < > |`, a trailing dot, the
-/// device names — has to be replaced here too, since the old file is matched against this; that
-/// waits for the owner (step 5.2).
+/// become `-`. The name inside the file stays as it was.
 pub fn file_stem(name: &str) -> String {
-    name.replace(['/', ':'], "-")
+    file_stem_under(name, FileNameRules::Ordinary)
+}
+
+/// `file_stem` under the file system's rules. Restricted, the characters Windows refuses become
+/// `-` as `/` and `:` do, dots at the end go — a stem of dots alone becomes `-`, since `.json`
+/// is no theme file — and a device's name before the first dot gets `-` after it.
+pub fn file_stem_under(name: &str, rules: FileNameRules) -> String {
+    match rules {
+        FileNameRules::Ordinary => name.replace(['/', ':'], "-"),
+        FileNameRules::Restricted => {
+            let replaced = name.replace(['/', ':', '\\', '*', '?', '"', '<', '>', '|'], "-");
+            let stem = replaced.trim_end_matches('.');
+            if stem.is_empty() {
+                return "-".to_owned();
+            }
+            let base = stem.split('.').next().unwrap_or(stem).trim_end_matches(' ');
+            if DEVICE_NAMES
+                .iter()
+                .any(|device| device.eq_ignore_ascii_case(base))
+            {
+                format!("{base}-{}", stem.get(base.len()..).unwrap_or_default())
+            } else {
+                stem.to_owned()
+            }
+        }
+    }
 }
 
 /// The file a theme of this name goes into: `<name>.json`, or `<name> 2.json` and on — the first
 /// the folder does not hold. Whether it holds one is the file system's to say, case and all, so
 /// the shell answers `exists`.
 pub fn available_file(name: &str, exists: impl Fn(&str) -> bool) -> String {
-    let stem = file_stem(name);
+    available_file_under(name, FileNameRules::Ordinary, exists)
+}
+
+/// `available_file` under the file system's rules.
+pub fn available_file_under(
+    name: &str,
+    rules: FileNameRules,
+    exists: impl Fn(&str) -> bool,
+) -> String {
+    let stem = file_stem_under(name, rules);
     let mut candidate = format!("{stem}.json");
     let mut number = 2_u64;
     while exists(&candidate) {
@@ -159,12 +241,23 @@ pub fn write_target(
     name: &str,
     exists: impl Fn(&str) -> bool,
 ) -> WriteTarget {
-    let stem = file_stem(name);
+    write_target_under(old_file, name, FileNameRules::Ordinary, exists)
+}
+
+/// `write_target` under the file system's rules: an old file whose name the rules would not
+/// give the theme is replaced, as a renamed theme's is.
+pub fn write_target_under(
+    old_file: Option<&str>,
+    name: &str,
+    rules: FileNameRules,
+    exists: impl Fn(&str) -> bool,
+) -> WriteTarget {
+    let stem = file_stem_under(name, rules);
     let kept = old_file.filter(|old| {
         old.strip_suffix(".json")
             .is_some_and(|old| canonically_equal(old, &stem))
     });
-    let file = kept.map_or_else(|| available_file(name, exists), str::to_owned);
+    let file = kept.map_or_else(|| available_file_under(name, rules, exists), str::to_owned);
     WriteTarget {
         removes: old_file.filter(|old| *old != file).map(str::to_owned),
         file,
