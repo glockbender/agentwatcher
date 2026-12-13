@@ -224,14 +224,6 @@ impl HoverCardState {
     }
 }
 
-/// The agent's name, as the card and the agent's picture say it.
-pub const fn agent_name(source: AgentSource) -> &'static str {
-    match source {
-        AgentSource::Claude => "Claude Code",
-        AgentSource::Codex => "Codex",
-    }
-}
-
 /// The lamp's outline, the half of its look a person cannot change. It is what keeps the dot
 /// from depending on its colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -393,7 +385,7 @@ pub fn hover_card_text(
     resources: Option<&CardResources>,
 ) -> String {
     let identity = [
-        Some(agent_name(snapshot.source()).to_owned()),
+        Some(snapshot.source().shown_name().to_owned()),
         // Where the session is read rather than where it runs: a background session on screen
         // in a terminal says `CLI`, because that terminal is what a click reaches.
         snapshot

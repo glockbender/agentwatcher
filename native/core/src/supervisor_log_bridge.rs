@@ -82,7 +82,7 @@ pub(crate) enum Note {
 }
 
 /// Why an event was refused, in the form the core's refused answer spells it
-/// (`core-ffi/src/event.rs`), plus `ingestion` for the engine's own refusal. Any other kind is an
+/// (`event_bridge`), plus `ingestion` for the engine's own refusal. Any other kind is an
 /// error neither side can name.
 #[derive(Deserialize)]
 pub(crate) struct Refusal {
@@ -96,7 +96,7 @@ pub(crate) struct Refusal {
 }
 
 impl Refusal {
-    fn words(self) -> String {
+    pub(crate) fn words(self) -> String {
         let error = match (self.kind.as_str(), self.version, self.source) {
             ("unsupportedSchemaVersion", Some(version), _) => {
                 HookIngressError::UnsupportedSchemaVersion(version)

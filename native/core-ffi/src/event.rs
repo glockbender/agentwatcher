@@ -1,25 +1,23 @@
 //! A hook request read as the event it reports, written as JSON for the Swift app.
 //!
 //! The answer is one object: `{"event": {...}}` with the keys of Swift's `EventEnvelope`, or
-//! `{"refused": {"kind": ...}}` with the reason no event came out. The time an event was heard
-//! is left out: the core only carries it through, and the app keeps its own reading of the
-//! clock rather than one rounded to nanoseconds and back.
+//! `{"refused": {"kind": ...}}` with the reason no event came out, both written by the core's
+//! `event_bridge`. The time an event was heard is left out: the core only carries it through,
+//! and the app keeps its own reading of the clock rather than one rounded to nanoseconds and
+//! back.
 
-use agent_watch_core::HookCaptureError;
-use agent_watch_core::event::{
-    self, EventEnvelope, EventNormalizationError, HookIngressError, RequestFacts,
-};
-use agent_watch_core::session::{ActivityKind, SessionMode, UserInputRequestKind};
+use agent_watch_core::event::{self, RequestFacts};
+use agent_watch_core::event_bridge::{event_fields, normalization_refusal_fields, refusal_fields};
 use agent_watch_core::time::Moment;
 use agent_watch_core::wire::HookIngressRequest;
-use serde_json::{Map, Value, json};
+use serde_json::json;
 
 /// The event a request off the socket reports, as `event::normalize_request` reads it.
 pub fn from_request(message: &[u8]) -> Option<Vec<u8>> {
     let request = HookIngressRequest::from_message(message).ok()?;
     let answer = match event::normalize_request(&request, Moment::from_unix_nanoseconds(0)) {
         Ok(event) => json!({ "event": event_fields(&event) }),
-        Err(error) => json!({ "refused": refusal(&error) }),
+        Err(error) => json!({ "refused": refusal_fields(&error) }),
     };
     serde_json::to_vec(&answer).ok()
 }
@@ -43,83 +41,15 @@ pub fn from_payload(message: &[u8]) -> Option<Vec<u8>> {
         facts,
     ) {
         Ok(event) => json!({ "event": event_fields(&event) }),
-        Err(error) => json!({ "refused": normalization_refusal(&error) }),
+        Err(error) => json!({ "refused": normalization_refusal_fields(&error) }),
     };
     serde_json::to_vec(&answer).ok()
-}
-
-/// The event under the keys Swift's synthesized `Codable` gives `EventEnvelope`. A key whose
-/// value is absent is left out, as Swift leaves out a `nil`.
-fn event_fields(event: &EventEnvelope) -> Value {
-    let mut fields = Map::new();
-    let mut put = |key: &str, value: Value| {
-        if !value.is_null() {
-            fields.insert(key.to_owned(), value);
-        }
-    };
-    put("schemaVersion", json!(event.schema_version));
-    put("source", json!(event.source));
-    put("sessionID", json!(event.session_id));
-    put("description", json!(event.description));
-    put("activityID", json!(event.activity_id));
-    put("kind", json!(event.kind.name()));
-    put("mode", json!(event.mode.map(SessionMode::name)));
-    put(
-        "activityKind",
-        json!(event.activity_kind.map(ActivityKind::name)),
-    );
-    put("activityOutlivesTurn", json!(event.activity_outlives_turn));
-    put(
-        "activityOutlivesItsCall",
-        json!(event.activity_outlives_its_call),
-    );
-    put(
-        "userInputRequestKind",
-        json!(
-            event
-                .user_input_request_kind
-                .map(UserInputRequestKind::name)
-        ),
-    );
-    put("agentID", json!(event.agent_id));
-    put("agentProcessID", json!(event.agent_process_id));
-    put("clientKind", json!(event.client_kind));
-    put("forkedFromSessionID", json!(event.forked_from_session_id));
-    put("startedAsCopy", json!(event.started_as_copy));
-    put("backgroundWork", json!(event.background_work));
-    Value::Object(fields)
-}
-
-fn refusal(error: &HookIngressError) -> Value {
-    match error {
-        HookIngressError::UnsupportedSchemaVersion(version) => {
-            json!({ "kind": "unsupportedSchemaVersion", "version": version })
-        }
-        HookIngressError::Capture(HookCaptureError::ExpectedJsonObject) => {
-            json!({ "kind": "expectedJSONObject" })
-        }
-        HookIngressError::Capture(HookCaptureError::UnsupportedDeclaredEvent) => {
-            json!({ "kind": "unsupportedDeclaredEvent" })
-        }
-        HookIngressError::Normalization(error) => normalization_refusal(error),
-    }
-}
-
-/// The name an unsupported event declared goes back raw: the app sanitises it where it writes
-/// it, as it always has.
-fn normalization_refusal(error: &EventNormalizationError) -> Value {
-    match error {
-        EventNormalizationError::UnsupportedEvent { source, name } => {
-            json!({ "kind": "unsupportedEvent", "source": source, "name": name })
-        }
-        EventNormalizationError::MissingSessionId => json!({ "kind": "missingSessionID" }),
-        EventNormalizationError::MissingActivityId => json!({ "kind": "missingActivityID" }),
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn answer(bytes: &[u8]) -> Value {
         serde_json::from_slice(bytes).unwrap()

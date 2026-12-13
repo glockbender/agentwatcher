@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use agent_watch_core::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER};
 use agent_watch_core::widget_card::{
-    LampShape, WidgetState, agent_name, dismiss_hint, hover_card_text, lamp_shape, lamp_word,
+    LampShape, WidgetState, dismiss_hint, hover_card_text, lamp_shape, lamp_word,
     monitoring_fault_summary, monitoring_fault_text, no_name_text, transcript_interval_title,
     transcript_reading_summary,
 };
@@ -645,8 +645,8 @@ fn the_interval_is_cut_to_whole_seconds_and_a_problem_is_counted_in_the_singular
 
 #[test]
 fn each_agent_is_named_as_its_picture_names_it() {
-    assert_eq!(agent_name(AgentSource::Claude), "Claude Code");
-    assert_eq!(agent_name(AgentSource::Codex), "Codex");
+    assert_eq!(AgentSource::Claude.shown_name(), "Claude Code");
+    assert_eq!(AgentSource::Codex.shown_name(), "Codex");
     assert!(standard_card(&codex_snapshot()).contains("Codex · Desktop · working"));
 }
 

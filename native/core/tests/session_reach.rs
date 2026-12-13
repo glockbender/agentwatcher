@@ -15,7 +15,7 @@ use agent_watch_core::session_reach::{
     AgentEnding, AgentProcessFacts, AgentProcessPairs, EndAgentReason, MAINTENANCE_INTERVAL,
     SessionReach, TerminalState, claude_is_working, closed_terminal_ending, end_agent_name,
     end_agent_question_holds, has_lost_its_terminal, has_maintenance_work, headless_run_ending,
-    is_host_alive, is_still_the_agent, reach, reporting_folder, verified_agent, watched_process,
+    heard_folder, is_host_alive, is_still_the_agent, reach, verified_agent, watched_process,
 };
 use agent_watch_core::widget_settings::ClosedSessionRetention;
 use agent_watch_core::{
@@ -897,11 +897,11 @@ fn an_event_is_heard_for_the_folder_it_came_from() {
     let work = folder_label("/Users/person/.codex-work");
 
     assert_eq!(
-        reporting_folder(&request_from(Some(&work)), home),
+        heard_folder(&request_from(Some(&work)), home),
         HeardFolder::Listed { label: work }
     );
     assert_eq!(
-        reporting_folder(&request_from(Some(&folder_label(home))), home),
+        heard_folder(&request_from(Some(&folder_label(home))), home),
         HeardFolder::Default
     );
 }
@@ -912,11 +912,11 @@ fn an_event_is_heard_for_the_folder_it_came_from() {
 fn an_event_without_a_label_a_sender_writes_is_the_default_folders() {
     let default_folder = "/Users/person/.claude";
     assert_eq!(
-        reporting_folder(&request_from(None), default_folder),
+        heard_folder(&request_from(None), default_folder),
         HeardFolder::Default
     );
     assert_eq!(
-        reporting_folder(&request_from(Some("id_0123456789ABCDEF")), default_folder),
+        heard_folder(&request_from(Some("id_0123456789ABCDEF")), default_folder),
         HeardFolder::Default,
         "no label a sender writes"
     );

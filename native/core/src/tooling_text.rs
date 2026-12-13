@@ -6,7 +6,6 @@
 
 use crate::agent_folders::variable_name;
 use crate::agent_install::InstallationState;
-use crate::widget_card::agent_name;
 use crate::wire::AgentSource;
 
 /// How far Agent Watch got into one agent's hooks, in one line.
@@ -117,7 +116,7 @@ pub fn other_folders_text(source: AgentSource) -> String {
     format!(
         "{} started with {}=<folder> reads hooks from that folder only. Add the folder to \
          install them there too.",
-        agent_name(source),
+        source.shown_name(),
         variable_name(source)
     )
 }

@@ -125,6 +125,7 @@ pub mod end_agent_question;
 pub mod engine;
 pub mod engine_bridge;
 pub mod event;
+pub mod event_bridge;
 pub mod event_log;
 mod event_log_bridge;
 pub mod file_names;
