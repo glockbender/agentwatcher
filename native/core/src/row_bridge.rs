@@ -383,7 +383,10 @@ pub(crate) fn dismissals(sessions: Vec<Value>, now: Moment) -> Value {
 
 /// `answer` for each session in its own place, `null` where the session cannot be read or
 /// answered.
-fn each_session(sessions: Vec<Value>, answer: impl Fn(&SessionSnapshot) -> Option<Value>) -> Value {
+pub(crate) fn each_session(
+    sessions: Vec<Value>,
+    answer: impl Fn(&SessionSnapshot) -> Option<Value>,
+) -> Value {
     Value::Array(
         sessions
             .into_iter()

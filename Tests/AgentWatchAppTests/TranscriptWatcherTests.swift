@@ -684,6 +684,33 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertEqual(watcher.nextReadAt, start.addingTimeInterval(6))
     }
 
+    /// An update can call back into the watcher before the answer that carried it has been run:
+    /// the supervisor hands the rows it changed straight back. The timer that call arms is the
+    /// one the core expects to hear from, so it has to be the one left running — a timer of the
+    /// older answer armed over it would fire unheard, and reading would stop.
+    func testACallBackFromAnUpdateKeepsTheTimerItArmed() async throws {
+        try write(toolResult(id: "call-old"))
+        let reported = expectation(description: "a poll reported back")
+        reported.assertForOverFulfill = false
+        var reentered: TranscriptWatcher?
+        let watcher = TranscriptWatcher(
+            settings: try makeSettings(), home: home, now: { [weak self] in self?.clock ?? Date() },
+            onUpdates: { [weak self] _ in
+                reentered?.noteHook(at: self?.clock ?? Date())
+                reported.fulfill()
+            })
+        reentered = watcher
+        addTeardownBlock { await MainActor.run { watcher.stop() } }
+        watcher.update(sessions: [working()])
+
+        watcher.poll()
+        await fulfillment(of: [reported], timeout: 2)
+        reentered = nil
+        watcher.timerFired()
+
+        XCTAssertNotNil(watcher.readTask, "the timer left running is the one the core asked for")
+    }
+
     /// The point of the schedule: a read lands just after something happened, instead of
     /// wherever a fixed timer's phase put it.
     func testAHookBringsTheNextReadForwardOfTheIdleDeadline() throws {

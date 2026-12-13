@@ -192,6 +192,7 @@ pub mod transcript_reader;
 pub mod transcript_watch;
 mod transcript_watch_bridge;
 pub mod transcript_watcher;
+mod transcript_watcher_bridge;
 pub mod usage;
 pub mod usage_profiles;
 pub mod waiting_beacon;
