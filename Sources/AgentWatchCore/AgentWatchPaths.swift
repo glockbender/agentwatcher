@@ -11,22 +11,9 @@ import Foundation
 public enum AgentWatchPaths {
     public static let developmentBundleIdentifier = "com.glockbender.agentwatch.dev"
 
-    public static let isDevelopmentBuild = identifiesDevelopmentBuild(
-        bundleIdentifier: Bundle.main.bundleIdentifier,
-        executable: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
-
-    static func identifiesDevelopmentBuild(bundleIdentifier: String?, executable: URL) -> Bool {
-        if bundleIdentifier == developmentBundleIdentifier { return true }
-        // A hook launches the helper through its stable symlink. The helper has no Info.plist
-        // of its own, so identify the app that physically contains its executable.
-        let binary = executable.resolvingSymlinksInPath()
-        guard binary.lastPathComponent == "AgentWatchSend" else { return false }
-        let macOS = binary.deletingLastPathComponent()
-        let contents = macOS.deletingLastPathComponent()
-        let app = contents.deletingLastPathComponent()
-        return macOS.lastPathComponent == "MacOS" && contents.lastPathComponent == "Contents"
-            && app.pathExtension == "app" && Bundle(url: app)?.bundleIdentifier == developmentBundleIdentifier
-    }
+    /// The hook sender, which has no bundle identifier, learns the same thing when it is built
+    /// (`AGENT_WATCH_SENDER_BUNDLE`, `native/sender`).
+    public static let isDevelopmentBuild = Bundle.main.bundleIdentifier == developmentBundleIdentifier
 
     /// Everything the app keeps lives under this one folder.
     ///

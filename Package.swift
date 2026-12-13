@@ -9,7 +9,6 @@ let package = Package(
     ],
     products: [
         .executable(name: "AgentWatch", targets: ["AgentWatchApp"]),
-        .executable(name: "AgentWatchSend", targets: ["AgentWatchSend"]),
         .library(name: "AgentWatchCore", targets: ["AgentWatchCore"]),
         .library(name: "AgentWatchIngress", targets: ["AgentWatchIngress"]),
         .library(name: "AgentWatchSender", targets: ["AgentWatchSender"]),
@@ -43,19 +42,14 @@ let package = Package(
                 ])
             ]
         ),
-        .executableTarget(
-            name: "AgentWatchSend",
-            dependencies: ["AgentWatchCore", "AgentWatchSender", "AgentWatchLookup"]
-        ),
-        // What the hook process says, and how it says it: building a request out of the
-        // payload on stdin and handing it to the socket.
+        // How a second copy of the app wakes the first through its socket. The hook sender
+        // itself is Rust (native/sender).
         .target(
             name: "AgentWatchSender",
             dependencies: ["AgentWatchCore"]
         ),
-        // What the machine says: which agent processes are running, which one launched this
-        // hook, and what a session calls itself in its own files. Both the app and the hook
-        // command ask these questions; neither of them sends anything to answer one.
+        // What the machine says: which agent processes are running and what a session calls
+        // itself in its own files. The app asks; nothing here sends anything to answer.
         .target(
             name: "AgentWatchLookup",
             dependencies: ["AgentWatchCore", "AgentWatchGit"]
@@ -92,15 +86,11 @@ let package = Package(
             name: "AgentWatchCoreTests",
             dependencies: ["AgentWatchCore", "AgentWatchCoreBridge", "AgentWatchTestSupport"]
         ),
-        // Keeps the sender: the socket is checked end to end, from a real send to a
-        // decoded request, rather than against a message this test wrote itself.
+        // Runs the real sender (`task build-sender`): the socket is checked end to end, from a
+        // real send to a decoded request, rather than against a message this test wrote itself.
         .testTarget(
             name: "AgentWatchIngressTests",
             dependencies: ["AgentWatchIngress", "AgentWatchSender"]
-        ),
-        .testTarget(
-            name: "AgentWatchSenderTests",
-            dependencies: ["AgentWatchSender"]
         ),
         .testTarget(
             name: "AgentWatchLookupTests",

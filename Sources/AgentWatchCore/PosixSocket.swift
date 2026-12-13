@@ -70,26 +70,3 @@ public enum PosixSocket {
         }
     }
 }
-
-/// The `--key value` command line both hook executables take.
-///
-/// Deliberately strict: an odd number of arguments, or a value where a `--key` was expected,
-/// is a mistake in a hook configuration, and a hook that half-understands its arguments is
-/// worse than one that does nothing.
-public enum CommandLineOptions {
-    public static func parse(_ arguments: [String]) -> [String: String]? {
-        var values: [String: String] = [:]
-        var index = 0
-
-        while index < arguments.count {
-            let key = arguments[index]
-            let valueIndex = index + 1
-            guard key.hasPrefix("--"), valueIndex < arguments.count else {
-                return nil
-            }
-            values[key] = arguments[valueIndex]
-            index += 2
-        }
-        return values
-    }
-}
