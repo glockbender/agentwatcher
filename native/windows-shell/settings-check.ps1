@@ -1,5 +1,5 @@
 # Checks the settings window end to end, by hand: a debug shell started with `--settings` opens
-# it in a scratch support folder, the script presses each control of the General page through
+# it in a scratch support folder, the script presses each control of the General and Rows pages through
 # UI Automation, or with a real click where Slint takes no program's choice (the lists), and
 # asks the settings file what was written and the widget whether it followed. It saves a picture
 # of the settings window's own window, never of the screen.
@@ -14,6 +14,7 @@
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-settings.png'),
     [string]$WidgetPicture = (Join-Path $env:TEMP 'agent-watch-settings-widget.png'),
+    [string]$RowsPicture = (Join-Path $env:TEMP 'agent-watch-settings-rows.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -143,7 +144,7 @@ function Get-Text($start) {
 }
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
-    foreach ($name in 'General', 'Widget') {
+    foreach ($name in 'General', 'Widget', 'Rows') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -172,6 +173,46 @@ function Open-Page($name) {
     $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Start-Sleep -Milliseconds 800
 }
+# The Rows page's switches, top to bottom: the ones UI Automation finds are the ones in view.
+function Get-Parts {
+    @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::CheckBox))) |
+        Sort-Object { $_.Current.BoundingRectangle.Y })
+}
+function Get-Part($name) { Get-Parts | Where-Object { $_.Current.Name -eq $name } | Select-Object -First 1 }
+function Test-Part($name) {
+    (Get-Part $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
+}
+function Switch-Part($name) {
+    (Get-Part $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Milliseconds 600
+}
+# A real turn of the wheel over the page: Slint 1.19.1's scroll view offers UI Automation no
+# scrolling, and an element out of view is not in its tree.
+function Send-Wheel($x, $y, $notches) {
+    [SettingsCheck]::SetCursorPos($x, $y) | Out-Null
+    Start-Sleep -Milliseconds 200
+    $delta = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int](120 * $notches)), 0)
+    [SettingsCheck]::mouse_event(0x800, 0, 0, $delta, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 800
+}
+# Turns the wheel over the page until the element is in view and in the tree, which lags. The
+# pointer stands over the parts' notes: a list under it would take the wheel itself.
+function Show-Element($name, $type, $notches) {
+    $page = [System.Windows.Automation.AutomationElement]::FromHandle($settings).Current.BoundingRectangle
+    for ($turn = 0; $turn -lt 4; $turn++) {
+        Send-Wheel ([int]($page.X + 330)) ([int]($page.Y + $page.Height / 2)) $notches
+        for ($wait = 0; $wait -lt 10; $wait++) {
+            $element = Find-Element $name $type
+            if ($element) { return $element }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    $null
+}
+
 # A real click: Slint 1.19.1's lists take no choice from UI Automation, neither Select on an
 # entry nor SetValue on the list.
 function Send-Click($x, $y) {
@@ -183,6 +224,7 @@ function Send-Click($x, $y) {
 }
 function Choose($list, $item) {
     $element = Find-Element $list ([System.Windows.Automation.ControlType]::ComboBox)
+    if ($null -eq $element) { return }
     $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     Start-Sleep -Milliseconds 600
     $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
@@ -250,8 +292,8 @@ try {
     # The file names three parts and the order by state: the links say what the file says.
     $rows = Find-Element 'Rows, 3 parts' ([System.Windows.Automation.ControlType]::Button)
     $order = Find-Element 'Order, By state' ([System.Windows.Automation.ControlType]::Button)
-    Test-That "the links name the file's parts and order, greyed while their pages are not drawn: $($null -ne $rows) $($null -ne $order)" (
-        $null -ne $rows -and $null -ne $order -and -not $rows.Current.IsEnabled -and -not $order.Current.IsEnabled)
+    Test-That "the links name the file's parts and order, Order greyed while its page is not drawn: $($null -ne $rows) $($null -ne $order)" (
+        $null -ne $rows -and $null -ne $order -and $rows.Current.IsEnabled -and -not $order.Current.IsEnabled)
     $items = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
         (New-Object System.Windows.Automation.PropertyCondition(
             [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -269,6 +311,80 @@ try {
     Press 'Back'
     Test-That "back returns to General with forward to Widget, and forward goes there again: $wentBack $wentForward, now $(Get-Title)" (
         $wentBack -and $wentForward -and (Get-Title) -eq 'General')
+
+    # The Rows page, from the Widget page's link. The file names three parts: they come first,
+    # the rest after them in the core's order.
+    Open-Page 'Widget'
+    Press 'Rows, 3 parts'
+    Test-That "the link opens the Rows page, and the sidebar still marks Widget: title $(Get-Title), marked $(Get-Marked)" (
+        (Get-Title) -eq 'Rows' -and (Get-Marked) -eq 'Widget')
+    $names = (Get-Parts | ForEach-Object { $_.Current.Name }) -join ','
+    $on = (Get-Parts | Where-Object { Test-Part $_.Current.Name } | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "the list puts the row's own parts first, switched on: $names; on: $on" (
+        $names -eq 'Lamp,Name,Elapsed,Agent,Problem,Project,Branch,Model,Runs in,Thread,Counters,Context,Memory & CPU' -and
+        $on -eq 'Lamp,Name,Elapsed')
+    Test-That "the gap has its line and no switch, and Memory & CPU says why it draws nothing" (
+        (Get-Text "Gap $([char]0x2014) parts below it sit at the right end") -ne $null -and
+        (Get-Text 'off: turn on watching in Resources') -ne $null)
+    $box = (Get-Part 'Branch').Current.BoundingRectangle
+    [SettingsCheck]::SetCursorPos([int]($box.X + 30), [int]($box.Y + $box.Height / 2)) | Out-Null
+    Start-Sleep -Milliseconds 1500
+    $tip = Get-Text 'Branch: '
+    Test-That "the pointer resting on a part shows when it appears: $tip" ($tip -eq 'Branch: Only in a git repository.')
+    [SettingsCheck]::SetCursorPos([int]($box.X - 150), [int]($box.Y)) | Out-Null
+    Start-Sleep -Milliseconds 400
+    Switch-Part 'Branch'
+    Test-That "Branch switched on joins the row where the list has it, the sample shows it: $((Read-Settings).'rowLayout.parts')" (
+        (Read-Settings).'rowLayout.parts' -eq 'lamp,name,timer,gap,branch' -and (Get-Text 'row-format') -ne $null)
+    Choose 'Name' 'Name only'
+    Test-That "Name only writes the name style: $((Read-Settings).'rowLayout.nameStyle'), shown $(Get-Choice 'Name')" (
+        (Read-Settings).'rowLayout.nameStyle' -eq 'title' -and (Get-Choice 'Name') -eq 'Name only')
+    $kinds = Find-Element 'All kinds' ([System.Windows.Automation.ControlType]::Button)
+    $greyed = $null -ne $kinds -and -not $kinds.Current.IsEnabled
+    Switch-Part 'Counters'
+    [SettingsCheck]::Shot($settings, $RowsPicture)
+    "picture of the Rows page: $RowsPicture"
+    Press 'All kinds'
+    $tool = Find-Element 'Tool calls' ([System.Windows.Automation.ControlType]::CheckBox)
+    if ($tool) {
+        $tool.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 600
+    }
+    $counted = (Read-Settings).'rowLayout.counterKinds'
+    # A click beside the panel closes it, on the page's title, which does nothing.
+    $title = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Text))) |
+        Where-Object { $_.Current.Name -eq 'Rows' } | Select-Object -First 1
+    $box = $title.Current.BoundingRectangle
+    Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+    Test-That "the kinds wait for Counters, and Tool calls off is written and counted in the title: greyed $greyed, $counted" (
+        $greyed -and $counted -notmatch 'tool' -and $counted.Split(',').Count -eq 6 -and
+        $null -ne (Find-Element '6 of 7 kinds' ([System.Windows.Automation.ControlType]::Button)))
+    $shown = $null -ne (Show-Element 'When the widget is narrow, shorten' ([System.Windows.Automation.ControlType]::ComboBox) -5)
+    "the wheel brought the bottom of the page into view: $shown"
+    [SettingsCheck]::Shot($settings, ($RowsPicture -replace '\.png$', '-bottom.png'))
+    Choose 'When the widget is narrow, shorten' 'Branch'
+    Test-That "the part that gives way is chosen among the row's: $((Read-Settings).'rowLayout.flexible')" (
+        (Read-Settings).'rowLayout.flexible' -eq 'branch')
+    Switch-Over "Keep the $([char]0xD7) column on every row"
+    Test-That "Keep the x column writes it: $((Read-Settings).'rowLayout.reservesDismissColumn')" (
+        (Read-Settings).'rowLayout.reservesDismissColumn' -eq $true)
+    Press 'Restore Defaults'
+    $values = Read-Settings
+    Show-Element 'Elapsed' ([System.Windows.Automation.ControlType]::CheckBox) 5 | Out-Null
+    $names = (Get-Parts | Select-Object -First 3 | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "Restore Defaults writes the fresh template whole and the list starts over: $($values.'rowLayout.parts'), $($values.'rowLayout.nameStyle'), kept $($values.'rowLayout.reservesDismissColumn'); $names" (
+        $values.'rowLayout.parts' -eq 'timer,lamp,agent,fault,name,gap,counters,context' -and
+        $values.'rowLayout.nameStyle' -eq 'fallback' -and $values.'rowLayout.reservesDismissColumn' -eq $false -and
+        $values.'rowLayout.counterKinds'.Split(',').Count -eq 7 -and $names -eq 'Elapsed,Lamp,Agent')
+    foreach ($part in 'Elapsed', 'Lamp', 'Agent', 'Problem', 'Counters', 'Context') { Switch-Part $part }
+    $name = Get-Part 'Name'
+    Test-That "the last part cannot be switched off and says why: $((Read-Settings).'rowLayout.parts'), enabled $($name.Current.IsEnabled)" (
+        (Read-Settings).'rowLayout.parts' -eq 'name,gap' -and -not $name.Current.IsEnabled -and
+        (Get-Text 'stays: a row has to draw something') -ne $null)
+    Open-Page 'General'
 
     # A session, so the widget has a row to show.
     $id = '44444444-4444-4444-8444-444444444444'
