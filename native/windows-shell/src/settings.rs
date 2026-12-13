@@ -51,6 +51,13 @@ impl Settings {
     /// The settings of the support folder `folder`; any file missing or unreadable counts as
     /// none, so the app starts as a fresh install would.
     pub fn load(folder: &Path) -> Self {
+        let (values, shelf) = Self::read(folder);
+        Self::from_values(values, &shelf)
+    }
+
+    /// The settings file's values and the themes on offer, as the support folder `folder` holds
+    /// them now: what a change to the theme starts from.
+    pub fn read(folder: &Path) -> (BTreeMap<String, JsonValue>, ThemeShelf) {
         let values = std::fs::read(folder.join("settings.json"))
             .ok()
             .and_then(|bytes| read_settings(&bytes))
@@ -72,7 +79,7 @@ impl Settings {
                 .iter()
                 .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
         );
-        Self::from_values(values, &shelf)
+        (values, shelf)
     }
 
     /// A fresh install's: no file and only the built-in theme.

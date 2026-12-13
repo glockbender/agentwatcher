@@ -54,7 +54,7 @@ use agent_watch_core::settings_pages::SettingsHistory;
 use agent_watch_core::settings_window::{
     OrderDemo, listed_parts, row_layout_writes, synced_listed_parts,
 };
-use agent_watch_core::theme::{LampMotion, Look};
+use agent_watch_core::theme::{LampMotion, Look, Theme};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
 use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
@@ -68,6 +68,7 @@ use agent_watch_windows::channel::{
 };
 use agent_watch_windows::home_folder;
 use agent_watch_windows::run_ending::{RunEnding, end_run};
+use agent_watch_windows::theme_files;
 use agent_watch_windows::transcript_files::TranscriptRoots;
 use slint::winit_030::{WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
@@ -144,6 +145,8 @@ struct App {
     demo_ordering: SessionOrdering,
     demo_for: (SessionOrder, Vec<SessionBlock>),
     demo_timer: Timer,
+    /// Why the last change to the theme from the settings window was not made, or nothing.
+    theme_problem: String,
     /// The question over the rows, while it is open.
     question: Option<Question>,
 }
@@ -359,12 +362,39 @@ fn hide_widget() {
 /// Puts `writes` into the settings file, reads it again and lets the app follow: the locks, the
 /// transcript reading, and through `refresh` the rows, the retention and the settings window. A
 /// write the disk refused changes nothing, and the window shows the file as it is.
+/// A change to the theme in use from the settings window: written into the themes folder — a copy
+/// first when the theme in use is the built-in one — from the folder as it is now, and the app
+/// read again. Why it was not made stays on the page until the next change.
+fn change_theme(change: impl Fn(&mut Theme)) {
+    let Some(folder) = APP.with(|app| app.borrow().as_ref().and_then(|app| app.support.clone()))
+    else {
+        return;
+    };
+    let (values, shelf) = Settings::read(&folder);
+    let edited = theme_files::edit_theme(&folder.join("Themes"), &shelf, &values, change);
+    let problem = edited
+        .error
+        .as_ref()
+        .map(settings_window::theme_problem_text)
+        .unwrap_or_default();
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            app.theme_problem = problem;
+        }
+    });
+    write_settings(&edited.writes);
+}
+
+/// `writes` put into the settings file, when there are any, and the app read again from the
+/// support folder: the settings file and the themes.
 fn write_settings(writes: &[SettingWrite]) {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let app = app.as_mut()?;
         let folder = app.support.clone()?;
-        let _ = agent_watch_windows::settings_file::save(&folder.join("settings.json"), writes);
+        if !writes.is_empty() {
+            let _ = agent_watch_windows::settings_file::save(&folder.join("settings.json"), writes);
+        }
         let settings = Settings::load(&folder);
         app.widget.set_locks_size(settings.locks_size);
         app.widget.set_locks_position(settings.locks_position);
@@ -499,6 +529,8 @@ fn fill_settings_window(app: &mut App) {
             widget_on: !app.hidden,
             is_reading: app.transcripts.is_polling(),
             faulted_sessions,
+            themes_writable: app.support.is_some(),
+            theme_problem: &app.theme_problem,
         },
     );
 }
@@ -548,6 +580,22 @@ fn wire_settings(window: &SettingsWindow) {
     window.on_scope_chosen(|index| {
         if let Some(write) = settings_window::scope_write(index) {
             write_settings(&[write]);
+        }
+    });
+    window.on_corner_chosen(|index| {
+        if let Some(change) = settings_window::corner_change(index) {
+            change_theme(change);
+        }
+    });
+    let moved = window.as_weak();
+    window.on_beacon_field_moved(move |index, value| {
+        if let Some(window) = moved.upgrade() {
+            settings_window::beacon_field_moved(&window, index, value);
+        }
+    });
+    window.on_beacon_field_released(|index, value| {
+        if let Some(change) = settings_window::beacon_number_change(index, value) {
+            change_theme(change);
         }
     });
     window.on_retention_chosen(|index| {
@@ -819,6 +867,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // Nothing yet: the first fill starts the list for the settings' order.
             demo_for: (SessionOrder::Arrival, Vec::new()),
             demo_timer: Timer::default(),
+            theme_problem: String::new(),
             question: None,
         });
     });

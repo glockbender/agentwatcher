@@ -91,6 +91,11 @@ public static class SettingsCheck {
     }, IntPtr.Zero);
     return found;
   }
+  public static RECT PrimaryBounds() {
+    var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
+    GetMonitorInfo(MonitorFromPoint(new POINT(0, 0), 1), ref info);
+    return info.Monitor;
+  }
   public static RECT PrimaryWork() {
     var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
     GetMonitorInfo(MonitorFromPoint(new POINT(0, 0), 1), ref info);
@@ -584,17 +589,19 @@ try {
     $switch = Find-Element 'Show waiting beacon' ([System.Windows.Automation.ControlType]::Button)
     $off = $switch -and $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off'
     $corner = Find-Element 'Corner' ([System.Windows.Automation.ControlType]::ComboBox)
-    $sliders = @('Ring diameter', 'Distance from the side' | ForEach-Object {
-        $slider = Find-Element $_ ([System.Windows.Automation.ControlType]::Slider)
-        if ($slider -and -not $slider.Current.IsEnabled) {
+    function Get-Slider($name) {
+        $slider = Find-Element $name ([System.Windows.Automation.ControlType]::Slider)
+        if ($slider -and $slider.Current.IsEnabled) {
             $slider.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).Current.Value
         }
-    })
-    Test-That "the sidebar opens Waiting Beacon as the file and the theme say, the theme's controls greyed: title $(Get-Title), marked $(Get-Marked), off $off, $(Get-Shown 'Show in'), $(Get-Shown 'Corner') enabled $($corner.Current.IsEnabled), sliders $($sliders -join ',')" (
+    }
+    $sliders = @('Ring diameter', 'Distance from the side' | ForEach-Object { Get-Slider $_ })
+    $themes = Join-Path $appFolder 'Themes'
+    Test-That "the sidebar opens Waiting Beacon as the file and the theme say, the theme's controls open: title $(Get-Title), marked $(Get-Marked), off $off, $(Get-Shown 'Show in'), $(Get-Shown 'Corner') enabled $($corner.Current.IsEnabled), sliders $($sliders -join ',')" (
         (Get-Title) -eq 'Waiting Beacon' -and (Get-Marked) -eq 'Waiting Beacon' -and $off -and
         (Get-Shown 'Show in') -eq 'Full screen only' -and (Get-Shown 'Corner') -eq 'Top right' -and
-        -not $corner.Current.IsEnabled -and ($sliders -join ',') -eq '24,28' -and
-        (Get-Text '24 pt') -ne $null -and (Get-Text '28 pt') -ne $null)
+        $corner.Current.IsEnabled -and ($sliders -join ',') -eq '24,28' -and
+        (Get-Text '24 pt') -ne $null -and (Get-Text '28 pt') -ne $null -and -not (Test-Path $themes))
     [SettingsCheck]::Shot($settings, $BeaconPagePicture)
     "picture of the Waiting Beacon page: $BeaconPagePicture"
     Switch-Over 'Show waiting beacon'
@@ -604,6 +611,57 @@ try {
     Start-Sleep -Milliseconds 600
     Test-That "All modes from the list writes the scope: $((Read-Settings).waitingBeaconScope), shown $(Get-Shown 'Show in')" (
         (Read-Settings).waitingBeaconScope -eq 'allModes' -and (Get-Shown 'Show in') -eq 'All modes')
+
+    # The theme's numbers: the theme in use is the built-in one, so the first change writes a
+    # copy of it, puts the copy in use and changes that from then on.
+    function Read-Theme { Get-Content -Raw (Join-Path $themes 'Default copy.json') | ConvertFrom-Json }
+    function Get-Themes { @(Get-ChildItem $themes -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ',' }
+    $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
+    if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(31.6) }
+    Start-Sleep -Milliseconds 800
+    Test-That "Ring diameter from a screen reader writes a copy of the built-in theme in whole points and puts it in use: files $(Get-Themes), theme $((Read-Settings).theme), ring $((Read-Theme).timing.dot.ringDiameter), shown $(Get-Slider 'Ring diameter')" (
+        (Get-Themes) -eq 'Default copy.json' -and (Read-Settings).theme -eq 'Default copy' -and
+        (Read-Theme).timing.dot.ringDiameter -eq 32 -and (Get-Slider 'Ring diameter') -eq 32 -and
+        (Get-Text '32 pt') -ne $null)
+
+    # A chat waiting for a reply brings the beacon, on every screen in All modes; it follows the
+    # theme's corner and distance as they are written.
+    $waiter = '55555555-5555-4555-8555-555555555555'
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    Start-Sleep -Milliseconds 2000
+    $screen = [SettingsCheck]::PrimaryBounds()
+    function Get-Beacon {
+        $beacon = [SettingsCheck]::Titled($process.Id, 'Agent Watch beacon')
+        if ($beacon -eq [IntPtr]::Zero) { return $null }
+        $b = New-Object SettingsCheck+RECT
+        [SettingsCheck]::GetWindowRect($beacon, [ref]$b) | Out-Null
+        $at = [SettingsCheck]::GetDpiForWindow($beacon) / 96
+        [pscustomobject]@{ Left = ($b.L - $screen.L) / $at; Right = ($screen.R - $b.R) / $at; Down = ($b.T - $screen.T) / $at }
+    }
+    $beacon = Get-Beacon
+    Test-That "a waiting chat brings the beacon to the top right, 28 in and 4 down: $beacon" (
+        $beacon -and [Math]::Abs($beacon.Right - 28) -le 1 -and [Math]::Abs($beacon.Down - 4) -le 1)
+    Choose 'Corner' 'Top left'
+    Start-Sleep -Milliseconds 800
+    $beacon = Get-Beacon
+    Test-That "Top left writes the corner into the same copy and the beacon crosses over: files $(Get-Themes), corner $((Read-Theme).timing.dot.corner), ring $((Read-Theme).timing.dot.ringDiameter), shown $(Get-Shown 'Corner'), beacon $beacon" (
+        (Get-Themes) -eq 'Default copy.json' -and (Read-Theme).timing.dot.corner -eq 'topLeft' -and
+        (Read-Theme).timing.dot.ringDiameter -eq 32 -and (Get-Shown 'Corner') -eq 'Top left' -and
+        $beacon -and [Math]::Abs($beacon.Left - 28) -le 1)
+    # A real press on the distance's track, three quarters along: the slider jumps there and
+    # writes once the button is up.
+    $distance = Find-Element 'Distance from the side' ([System.Windows.Automation.ControlType]::Slider)
+    if ($distance) {
+        $box = $distance.Current.BoundingRectangle
+        Send-Click ([int]($box.X + $box.Width * 0.75)) ([int]($box.Y + $box.Height / 2))
+    }
+    $inset = (Read-Theme).timing.dot.inset
+    $beacon = Get-Beacon
+    Test-That "a press on the distance's track writes a whole number and the beacon follows: inset $inset, shown $(Get-Slider 'Distance from the side'), files $(Get-Themes), beacon $beacon" (
+        $inset -gt 40 -and $inset -le 80 -and $inset -eq [Math]::Round($inset) -and
+        (Get-Slider 'Distance from the side') -eq $inset -and (Get-Text "$inset pt") -ne $null -and
+        (Get-Themes) -eq 'Default copy.json' -and $beacon -and [Math]::Abs($beacon.Left - $inset) -le 1)
+    Send-Hook 'Stop' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"Stop`"}"
     Open-Page 'General'
 
     $widget = Get-Widget
