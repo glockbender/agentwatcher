@@ -15,6 +15,19 @@ enum SettingsWords {
     static var waitingBeacon: SettingsWindowCore.WaitingBeacon { current.waitingBeacon }
     static var widget: SettingsWindowCore.Widget { current.widget }
     static var menuBar: SettingsWindowCore.MenuBar { current.menuBar }
+    static var appearance: SettingsWindowCore.Appearance { current.appearance }
+
+    /// A size on offer as the Appearance page's list names it. The sizes on offer never change,
+    /// so their names are asked once.
+    static func scaleTitle(_ scale: CGFloat) -> String {
+        offeredScaleTitles[scale] ?? SettingsWindowCore.scaleTitle(Double(scale)) ?? unansweredScaleTitle(scale)
+    }
+
+    private static let offeredScaleTitles = Dictionary(
+        WidgetSettingsStore.offeredScales.map {
+            ($0, SettingsWindowCore.scaleTitle(Double($0)) ?? unansweredScaleTitle($0))
+        },
+        uniquingKeysWith: { first, _ in first })
 
     /// The Menu Bar page's stepper line for `count` sessions.
     static func sessionsBeforeScrolling(_ count: Int) -> String {
@@ -124,6 +137,9 @@ enum SettingsWords {
             machineResources: "Mac memory and CPU",
             resourcesDetail: "Turn on resource monitoring",
             beaconDetail: "When and where to show it"),
+        appearance: .init(
+            theme: "Theme", mode: "Mode", import: "Import…", export: "Export…", newTheme: "New Theme",
+            widget: "Widget", size: "Size"),
         parts: Dictionary(uniqueKeysWithValues: RowPart.allCases.map { ($0.rawValue, unansweredPart($0)) }),
         activityKinds: Dictionary(
             uniqueKeysWithValues: ActivityKind.allCases.map { ($0.rawValue, $0.unansweredSettingsName) }),
@@ -150,6 +166,10 @@ enum SettingsWords {
             appearsWhenBriefly: part.unansweredAppearsWhenBriefly,
             help: "\(part.unansweredSettingsName): \(part.unansweredAppearsWhen)",
             variantTitles: part.unansweredVariantTitles)
+    }
+
+    static func unansweredScaleTitle(_ scale: CGFloat) -> String {
+        "\(Int((scale * 100).rounded()))%"
     }
 
     static func unansweredSessionsBeforeScrolling(_ count: Int) -> String {

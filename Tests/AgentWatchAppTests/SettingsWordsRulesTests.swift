@@ -19,6 +19,7 @@ final class SettingsWordsRulesTests: XCTestCase {
         XCTAssertEqual(core.waitingBeacon, swift.waitingBeacon)
         XCTAssertEqual(core.widget, swift.widget)
         XCTAssertEqual(core.menuBar, swift.menuBar)
+        XCTAssertEqual(core.appearance, swift.appearance)
         for part in RowPart.allCases {
             XCTAssertEqual(core.parts[part.rawValue], swift.parts[part.rawValue], part.rawValue)
         }
@@ -65,6 +66,31 @@ final class SettingsWordsRulesTests: XCTestCase {
             }
         }
         XCTAssertEqual(greyed, counted.count, "one greyed switch for each one-state set")
+    }
+
+    /// Every size on offer, and some between them: a half percent rounds away from zero, as
+    /// `rounded()` does.
+    func testTheCoreNamesEachSizeAsTheAppDid() throws {
+        for scale in WidgetSettingsStore.offeredScales + [0.005, 0.875, 1.004, 1.005, 1.115, 2.5] {
+            let core = try XCTUnwrap(SettingsWindowCore.scaleTitle(Double(scale)))
+            XCTAssertEqual(core, SettingsWords.unansweredScaleTitle(scale), "\(scale)")
+        }
+    }
+
+    /// The Appearance page's samples: the same sessions in the same order, and the `×` on the
+    /// same rows.
+    @MainActor
+    func testTheCoreShowsTheSamplesTheAppShowed() throws {
+        let core = try XCTUnwrap(SettingsWindowCore.samplePhases())
+        let swift = SampleRowsPreview.unansweredPhases
+        XCTAssertEqual(core.map(\.session), swift.map(\.session))
+        XCTAssertEqual(core.map(\.offersDismiss), swift.map { $0.dismissal == .now })
+        XCTAssertEqual(core.filter(\.offersDismiss).map(\.session.phase), [.completed])
+        XCTAssertEqual(SampleRowsPreview.phases.map(\.session), core.map(\.session))
+        XCTAssertEqual(SampleRowsPreview.phases.map(\.dismissal), swift.map(\.dismissal))
+        for scale in WidgetSettingsStore.offeredScales {
+            XCTAssertEqual(SettingsWords.scaleTitle(scale), SettingsWords.unansweredScaleTitle(scale), "\(scale)")
+        }
     }
 
     /// The window reads the core's words, not the copies.
@@ -117,6 +143,7 @@ final class SettingsWordsRulesTests: XCTestCase {
         SettingsWindowCore.Words(
             pages: pages ?? base.pages, sidebar: sidebar ?? base.sidebar, general: base.general, rows: base.rows,
             order: base.order, waitingBeacon: base.waitingBeacon, widget: base.widget, menuBar: base.menuBar,
+            appearance: base.appearance,
             parts: parts ?? base.parts,
             activityKinds: base.activityKinds, orders: base.orders, blocks: base.blocks,
             beaconScopes: beaconScopes ?? base.beaconScopes, corners: corners ?? base.corners)

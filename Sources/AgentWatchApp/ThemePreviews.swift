@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
 
@@ -52,11 +53,20 @@ struct SampleRowsPreview: NSViewRepresentable {
         Sample(session: SampleSession.make(id: "codex:sample-finished", phase: .completed), dismissal: .now),
     ]
     static let pairHeight: CGFloat = 64
-    /// A lamp of each kind a person meets most: waiting, working, done.
-    static let phases = ThemeEditorRules.samplePhases.map { phase in
-        Sample(
-            session: SampleSession.make(id: "theme:\(phase.rawValue)", phase: phase),
-            dismissal: phase == .completed ? .now : .notOffered(until: .distantFuture))
+    /// A lamp of each kind a person meets most: waiting, working, done. The core's
+    /// (`SettingsWindowCore.samplePhases`), else the copy below; `SettingsWordsRulesTests` holds
+    /// the two equal.
+    static let phases =
+        SettingsWindowCore.samplePhases()?.map {
+            Sample(session: $0.session, dismissal: $0.offersDismiss ? .now : .notOffered(until: .distantFuture))
+        } ?? unansweredPhases
+
+    static var unansweredPhases: [Sample] {
+        [SessionPhase.waitingForUser, .executing, .completed].map { phase in
+            Sample(
+                session: SampleSession.unanswered(id: "theme:\(phase.rawValue)", phase: phase),
+                dismissal: phase == .completed ? .now : .notOffered(until: .distantFuture))
+        }
     }
     static let phasesHeight: CGFloat = 86
 
