@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::Moment;
-use crate::memory_files::{SessionRecord, file_seconds, moment_at};
+use crate::memory_files::{SessionRecord, clamped_moment, file_seconds, moment_at};
 use crate::ordering::{SessionBlock, SessionOrder};
 use crate::row_bridge::Template;
 use crate::session::ActivityKind;
@@ -192,7 +192,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             )?)
         }
         Rule::Moving { .. } => return None,
-        Rule::OrderDemoStart { now } => demo_value(&OrderDemo::new(moment_at(now)?))?,
+        Rule::OrderDemoStart { now } => demo_value(&OrderDemo::new(clamped_moment(now)?))?,
         Rule::OrderDemoAdvance { demo, step_seconds } => advanced(demo, step_seconds)?,
         Rule::OrderDemoPlays { order } => json!(OrderDemo::plays(SessionOrder::named(&order)?)),
         Rule::OrderDefaults => {

@@ -30,7 +30,7 @@ impl Entry {
     /// The entry as the catalog keeps it, or `None` when its session cannot be read.
     pub(crate) fn catalog_entry(self) -> Option<CatalogEntry> {
         Some(CatalogEntry {
-            session: SessionRecord::deserialize(&self.session).ok()?.snapshot()?,
+            session: SessionRecord::snapshot_of(&self.session)?,
             copy: self.copy.map(|copy| GitWorkingCopy {
                 common_directory: copy.common_directory,
                 root: copy.root,
@@ -48,10 +48,7 @@ pub(crate) fn catalog_entries(entries: Vec<Entry>) -> Option<Vec<CatalogEntry>> 
 /// The sessions, or `None` when any of them cannot be read: a list short of one chat would be
 /// a wrong answer, not a smaller one.
 fn sessions(records: &[Value]) -> Option<Vec<SessionSnapshot>> {
-    records
-        .iter()
-        .map(|record| SessionRecord::deserialize(record).ok()?.snapshot())
-        .collect()
+    records.iter().map(SessionRecord::snapshot_of).collect()
 }
 
 fn listed(records: &[Value]) -> Option<WaitingChats> {

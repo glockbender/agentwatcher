@@ -174,9 +174,7 @@ pub(crate) struct Reading {
 /// What the card over the session says of memory and processor (`WidgetResources::card`):
 /// `null` for nothing. `None` when the session cannot be read.
 pub(crate) fn card_resources_of(reading: Reading) -> Option<Value> {
-    let snapshot = SessionRecord::deserialize(&reading.snapshot)
-        .ok()?
-        .snapshot()?;
+    let snapshot = SessionRecord::snapshot_of(&reading.snapshot)?;
     let held = reading.held.map(SessionCost::resources);
     let card = card_resources(
         &snapshot,
@@ -189,9 +187,7 @@ pub(crate) fn card_resources_of(reading: Reading) -> Option<Value> {
 
 /// The card's text, or `None` when the session, the template or the moment cannot be read.
 pub(crate) fn hover_card(question: CardQuestion) -> Option<Value> {
-    let snapshot = SessionRecord::deserialize(&question.session)
-        .ok()?
-        .snapshot()?;
+    let snapshot = SessionRecord::snapshot_of(&question.session)?;
     let layout = question.template.layout()?;
     let now = moment(question.now)?;
     let reach = question.reach.as_ref().map(Reach::reach);

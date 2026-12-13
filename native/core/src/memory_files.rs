@@ -56,7 +56,7 @@ pub fn read_session_memory(bytes: &[u8]) -> SessionMemory {
     let sessions = document
         .sessions
         .into_iter()
-        .map(SessionRecord::snapshot)
+        .map(|record| record.snapshot_by(moment_at))
         .collect();
     let agent_processes = document
         .agent_processes
@@ -160,6 +160,25 @@ pub(crate) fn file_seconds(moment: Moment) -> Option<f64> {
         seconds = seconds.next_down();
     }
     None
+}
+
+/// The moment a number of seconds since 2001 names, as every value the Swift app hands in is
+/// read. A moment past either end of what `Moment`
+/// holds — about the years 1678 and 2262 — is taken as that end, as `Moment::from_unix_seconds`
+/// takes one: a reset time a transcript puts in the year 9999, or one session's stray time, must not
+/// refuse the whole command or the whole list.
+pub(crate) fn clamped_moment(seconds: f64) -> Option<Moment> {
+    /// The ends in whole seconds, so that the moment crosses back to Swift as a number too.
+    const LAST: i64 = i64::MAX / 1_000_000_000;
+    const FIRST: i64 = i64::MIN / 1_000_000_000;
+    if !seconds.is_finite() {
+        return None;
+    }
+    moment_at(seconds).or(Some(Moment::from_unix_seconds(if seconds < 0.0 {
+        FIRST
+    } else {
+        LAST
+    })))
 }
 
 /// The moment a number of seconds since 2001 names, or `None` when no moment holds it.
@@ -413,14 +432,29 @@ impl SessionRecord {
         })
     }
 
+    /// The snapshot a record the app hands in describes, or `None` when the value is not a record
+    /// this core reads. What a call does with a `None` — refuse, write null for the row, or pass
+    /// the row over — is each call's own, and its bridge says which.
+    pub(crate) fn snapshot_of(record: &serde_json::Value) -> Option<SessionSnapshot> {
+        Self::deserialize(record).ok()?.snapshot()
+    }
+
+    /// The snapshot this record describes, every moment in it read as the bridge reads one
+    /// (`clamped_moment`): one session's stray time does not refuse the whole call.
     pub(crate) fn snapshot(self) -> Option<SessionSnapshot> {
+        self.snapshot_by(clamped_moment)
+    }
+
+    /// The snapshot, each moment read by `moment_of`. The file reader passes `moment_at`: the
+    /// Swift decoder refuses a row whose time is out of range (`Fixtures/`).
+    fn snapshot_by(self, moment_of: fn(f64) -> Option<Moment>) -> Option<SessionSnapshot> {
         let moment =
-            |seconds: Option<f64>| seconds.map(moment_at).map_or(Some(None), |at| at.map(Some));
+            |seconds: Option<f64>| seconds.map(moment_of).map_or(Some(None), |at| at.map(Some));
         let mut snapshot = SessionSnapshot::new(
             &self.id,
             self.source,
             self.arrival_index,
-            moment_at(self.last_observed_at)?,
+            moment_of(self.last_observed_at)?,
         );
         snapshot.title = self.title;
         snapshot.project_name = self.project_name;
@@ -436,7 +470,7 @@ impl SessionRecord {
             .map(|questions| {
                 questions
                     .into_iter()
-                    .map(|(question, asked_at)| Some((question, moment_at(asked_at)?)))
+                    .map(|(question, asked_at)| Some((question, moment_of(asked_at)?)))
                     .collect::<Option<_>>()
             })
             .map_or(Some(None), |questions| questions.map(Some))?;
@@ -446,7 +480,7 @@ impl SessionRecord {
         snapshot.activities = self
             .activities
             .into_iter()
-            .map(Activity::activity)
+            .map(|activity| activity.activity(moment_of))
             .collect::<Option<_>>()?;
         snapshot.agent_process_id = self.agent_process_id;
         snapshot.client_kind = self.client_kind;
@@ -459,7 +493,7 @@ impl SessionRecord {
         snapshot.worked_once = self.worked_once;
         snapshot.discovered_process = self
             .discovered_process
-            .map(DiscoveredProcess::process)
+            .map(|process| process.process_by(moment_of))
             .map_or(Some(None), |process| process.map(Some))?;
         snapshot.continued_by = self.continued_by;
         snapshot.released_copies = self.released_copies;
@@ -531,11 +565,11 @@ impl Activity {
         })
     }
 
-    fn activity(self) -> Option<SessionActivity> {
+    fn activity(self, moment_of: fn(f64) -> Option<Moment>) -> Option<SessionActivity> {
         Some(SessionActivity {
             id: self.id,
             kind: self.kind.0,
-            started_at: moment_at(self.started_at)?,
+            started_at: moment_of(self.started_at)?,
             parent_id: self.parent_id,
             outlives_turn: self.outlives_turn,
             outlives_its_call: self.outlives_its_call,
@@ -620,10 +654,14 @@ impl DiscoveredProcess {
     }
 
     pub(crate) fn process(self) -> Option<DiscoveredAgentProcess> {
+        self.process_by(clamped_moment)
+    }
+
+    fn process_by(self, moment_of: fn(f64) -> Option<Moment>) -> Option<DiscoveredAgentProcess> {
         Some(DiscoveredAgentProcess {
             source: self.source,
             process_id: self.process_id,
-            started_at: moment_at(self.started_at)?,
+            started_at: moment_of(self.started_at)?,
             project_name: self.project_name,
             known_session_label: self.known_session_label,
             client_kind: self.client_kind,

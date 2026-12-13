@@ -100,7 +100,7 @@ fn terminal_state(name: &str) -> Option<TerminalState> {
 }
 
 fn session(record: &Value) -> Option<SessionSnapshot> {
-    SessionRecord::deserialize(record).ok()?.snapshot()
+    SessionRecord::snapshot_of(record)
 }
 
 /// A `ClickHost` that answers from the steps taken, in order. The first question past them is
