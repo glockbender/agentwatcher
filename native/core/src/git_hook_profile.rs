@@ -457,7 +457,7 @@ pub fn edit_git_hook_written_as(
 /// written in another form than the file has it (`123456789012345678901` as
 /// `1.2345678901234568e+20`), where the Swift app keeps every digit. A profile is somebody
 /// else's file and comes back with every number it had, or is not written.
-fn holds_a_number_that_would_change(value: &Value) -> bool {
+pub(crate) fn holds_a_number_that_would_change(value: &Value) -> bool {
     /// 2⁶⁴: every whole number below it, down to −2⁶³, is read as an integer.
     const PAST_EVERY_INTEGER: f64 = 18_446_744_073_709_551_616.0;
     match value {

@@ -34,6 +34,7 @@ use crate::engine::{
 use crate::event::{EventEnvelope, EventKind};
 use crate::event_log_bridge;
 use crate::foreign_json;
+use crate::git_hook_bridge;
 use crate::heard_bridge;
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
@@ -808,6 +809,9 @@ enum Reading {
     /// nesting deeper than this one does (`foreign_json`).
     #[serde(rename = "readClaudeUsage")]
     ReadClaudeUsage { now: f64 },
+    /// Git protection's hook in an agent's profile (`git_hook_bridge`).
+    #[serde(rename = "gitHookProfile")]
+    GitHookProfile { reading: git_hook_bridge::Reading },
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -836,6 +840,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         }
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
+        Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
         Reading::ReadClaudeUsage { now } => {
             if foreign_json::value(bytes).is_none() {
                 json!({ "notJson": true })

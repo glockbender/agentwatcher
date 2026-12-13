@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchGit
 import Darwin
 import Foundation
@@ -15,6 +16,9 @@ struct GitHookInstaller {
     }
 
     let bundle: URL
+    /// Whether the profile's edit is asked of the core (`git_hook_profile`) first. Off, the
+    /// Swift edit decides alone: the tests record their fixtures this way and hold the core to it.
+    var asksTheCore = true
 
     private static let hookSuffix = "/Contents/Resources/GitProtection/hooks/git-guard.sh"
     private static let failedHook =
@@ -103,6 +107,29 @@ struct GitHookInstaller {
         }
         let original = try read()
         let invalid = Failure("Cannot safely edit the hooks in \(url.path).")
+        let customized = Failure(
+            "A Git hook was customized in \(url.path). Put it in its own Bash group before editing it here.")
+        let changed = Failure("The profile changed during editing. Try again.")
+        let (command, isOurCommandText) = hookCommand(for: source)
+        let entry: [String: Any] = ["type": "command", "command": command, "timeout": 10]
+        let owned: [String: Any] = ["matcher": "Bash", "hooks": [entry]]
+        func isOurCommand(_ value: [String: Any]) -> Bool {
+            guard value["type"] as? String == "command", let command = value["command"] as? String
+            else { return false }
+            return isOurCommandText(command)
+        }
+        if asksTheCore, let answer = askTheCore(original, action: action, source: source) {
+            switch answer {
+            case .leave(let state): return State(state)
+            case .write(let data, let state):
+                guard try read() == original else { throw changed }
+                try data.write(to: url, options: .atomic)
+                return State(state)
+            case .refused(.invalid): throw invalid
+            case .refused(.customized): throw customized
+            case .notRead: break
+            }
+        }
         var root: [String: Any] = [:]
         if let original {
             guard let value = try JSONSerialization.jsonObject(with: original) as? [String: Any] else { throw invalid }
@@ -112,29 +139,6 @@ struct GitHookInstaller {
         guard root["hooks"] == nil || root["hooks"] is [String: Any] else { throw invalid }
         let old = events["PreToolUse"] as? [[String: Any]] ?? []
         guard events["PreToolUse"] == nil || events["PreToolUse"] is [[String: Any]] else { throw invalid }
-
-        let hook = bundle.path + Self.hookSuffix
-        let legacyPrefix = "/bin/bash "
-        let prefix = legacyPrefix + "-c " + ShellWord.quoted(Self.hookLauncher) + " agent-watch-git "
-        let hostArgument = source == .codex ? " --host codex" : ""
-        let fallback = " || /usr/bin/printf '%s\\n' " + ShellWord.quoted(Self.failedHook)
-        // The client can still receive a denial while the installed bundle is absent.
-        let command = prefix + ShellWord.quoted(hook) + hostArgument + fallback
-        let entry: [String: Any] = ["type": "command", "command": command, "timeout": 10]
-        let owned: [String: Any] = ["matcher": "Bash", "hooks": [entry]]
-        func isOurCommand(_ value: [String: Any]) -> Bool {
-            guard value["type"] as? String == "command", let command = value["command"] as? String
-            else { return false }
-            let currentFormat = command.hasPrefix(prefix) && command.hasSuffix(fallback)
-            let text = currentFormat ? String(command.dropLast(fallback.count)) : command
-            let start = currentFormat ? prefix : legacyPrefix
-            guard text.hasPrefix(start), text.hasSuffix(hostArgument) else { return false }
-            let word = String(text.dropFirst(start.count).dropLast(hostArgument.count))
-            let script = ShellWord.unquoted(word)
-            guard ShellWord.quoted(script) == word else { return false }
-            let movedBundleSuffix = (currentFormat ? ".app" : "/AgentWatch.app") + Self.hookSuffix
-            return script == hook || (script.hasPrefix("/") && script.hasSuffix(movedBundleSuffix))
-        }
         var ourIndexes: [Int] = []
         for (index, group) in old.enumerated() {
             guard let list = group["hooks"] as? [[String: Any]] else { throw invalid }
@@ -143,8 +147,7 @@ struct GitHookInstaller {
                 Set(list[0].keys).isSubset(of: ["command", "type", "timeout"])
             else {
                 if action == .status { return .needsRepair }
-                throw Failure(
-                    "A Git hook was customized in \(url.path). Put it in its own Bash group before editing it here.")
+                throw customized
             }
             ourIndexes.append(index)
         }
@@ -176,9 +179,60 @@ struct GitHookInstaller {
         if events.isEmpty { root.removeValue(forKey: "hooks") } else { root["hooks"] = events }
         let data = try JSONSerialization.data(
             withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        guard try read() == original else { throw Failure("The profile changed during editing. Try again.") }
+        guard try read() == original else { throw changed }
         try data.write(to: url, options: .atomic)
         return action == .install ? .registered : .absent
+    }
+}
+
+extension GitHookInstaller {
+    /// The command the app writes into `source`'s profile, and its test for a command of its
+    /// own: this bundle's, one from a bundle that moved, and the older form of either.
+    func hookCommand(for source: AgentSource) -> (command: String, isOurs: (String) -> Bool) {
+        let hook = bundle.path + Self.hookSuffix
+        let legacyPrefix = "/bin/bash "
+        let prefix = legacyPrefix + "-c " + ShellWord.quoted(Self.hookLauncher) + " agent-watch-git "
+        let hostArgument = source == .codex ? " --host codex" : ""
+        let fallback = " || /usr/bin/printf '%s\\n' " + ShellWord.quoted(Self.failedHook)
+        // The client can still receive a denial while the installed bundle is absent.
+        let command = prefix + ShellWord.quoted(hook) + hostArgument + fallback
+        func isOurCommandText(_ command: String) -> Bool {
+            let currentFormat = command.hasPrefix(prefix) && command.hasSuffix(fallback)
+            let text = currentFormat ? String(command.dropLast(fallback.count)) : command
+            let start = currentFormat ? prefix : legacyPrefix
+            guard text.hasPrefix(start), text.hasSuffix(hostArgument) else { return false }
+            let word = String(text.dropFirst(start.count).dropLast(hostArgument.count))
+            let script = ShellWord.unquoted(word)
+            guard ShellWord.quoted(script) == word else { return false }
+            let movedBundleSuffix = (currentFormat ? ".app" : "/AgentWatch.app") + Self.hookSuffix
+            return script == hook || (script.hasPrefix("/") && script.hasSuffix(movedBundleSuffix))
+        }
+        return (command, isOurCommandText)
+    }
+
+    /// The core's edit, `nil` when it does not answer. The core cannot run the app's test for
+    /// its own command, so it first names every command the profile holds.
+    func askTheCore(_ original: Data?, action: Action, source: AgentSource) -> GitHookProfileCore.Answer? {
+        let (command, isOurCommand) = hookCommand(for: source)
+        guard let commands = GitHookProfileCore.commands(in: original) else { return nil }
+        let coreAction: GitHookProfileCore.Action =
+            switch action {
+            case .status: .status
+            case .install: .install
+            case .remove: .remove
+            }
+        return GitHookProfileCore.edit(
+            original, action: coreAction, source: source, command: command, ours: commands.filter(isOurCommand))
+    }
+}
+
+extension GitHookInstaller.State {
+    fileprivate init(_ state: GitHookProfileCore.State) {
+        switch state {
+        case .absent: self = .absent
+        case .registered: self = .registered
+        case .needsRepair: self = .needsRepair
+        }
     }
 }
 

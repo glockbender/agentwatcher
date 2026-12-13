@@ -147,8 +147,8 @@ Windows](windows-plan.md) он уходит. Это шаг 3.0 того план
 - `SessionSupervisor` (1427 строк) и `SessionHostRegistry` сплетают решения с таймерами и
   вызовами системы через замыкания: до переноса их надо разделить на решение и исполнение.
 - Уже перенесённое повторено в приложении, а не в `AgentWatchCore`: решение о профиле защиты
-  Git (`GitHookInstaller`, в ядре — `git_hook_profile`) и решения установщика агентов
-  (`ToolingInstaller`, в ядре — `agent_install`). Их заменяет этап 4.
+  Git (`GitHookInstaller`, в ядре — `git_hook_profile`; приложение спрашивает ядро первым) и
+  решения установщика агентов (`ToolingInstaller`, в ядре — `agent_install`). Их заменяет этап 4.
 
 ## Опись по файлам
 
