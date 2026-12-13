@@ -135,6 +135,18 @@ fn cargo(command: &str, package: &str, rest: &[&str]) -> Vec<String> {
 /// builds on Windows, the tests of the packages the Windows CI job tests, and the document
 /// checks. The push gate adds nothing: the plugin check needs a JetBrains IDE 2026.1 and the
 /// release probe is Unix only.
+/// The packages Clippy checks on Windows, as the Windows job of `.github/workflows/verify.yml`
+/// lists them.
+#[cfg(any(windows, test))]
+const WINDOWS_CLIPPY: [&str; 6] = [
+    "core",
+    "sender",
+    "lookup",
+    "windows-app",
+    "windows-shell",
+    "git-protection",
+];
+
 #[cfg(any(windows, test))]
 fn windows_checks() -> Vec<Vec<String>> {
     let mut checks: Vec<_> = PACKAGES
@@ -142,7 +154,7 @@ fn windows_checks() -> Vec<Vec<String>> {
         .map(|package| cargo("fmt", package, &["--check"]))
         .collect();
     // `windows-shell` only here: it builds on Windows alone, and macOS only formats it.
-    for package in ["core", "sender", "lookup", "windows-app", "windows-shell"] {
+    for package in WINDOWS_CLIPPY {
         checks.push(cargo(
             "clippy",
             package,
@@ -267,6 +279,30 @@ mod tests {
                 .success()
         );
     }
+    #[test]
+    fn the_windows_gate_lints_what_the_windows_job_lints() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let workflow = std::fs::read_to_string(root.join(".github/workflows/verify.yml")).unwrap();
+        let lines: Vec<&str> = workflow.lines().collect();
+        let clippy = lines
+            .iter()
+            .position(|line| line.contains("cargo clippy"))
+            .expect("the workflow runs Clippy");
+        let loop_line = lines[..clippy]
+            .iter()
+            .rev()
+            .find(|line| line.contains("for package in"))
+            .expect("Clippy runs in a loop over packages");
+        let in_job: Vec<&str> = loop_line
+            .split("for package in")
+            .nth(1)
+            .and_then(|rest| rest.split(';').next())
+            .unwrap_or_default()
+            .split_whitespace()
+            .collect();
+        assert_eq!(in_job, WINDOWS_CLIPPY);
+    }
+
     #[test]
     fn the_windows_gate_formats_every_rust_package_task_formats() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
