@@ -26,20 +26,30 @@ const TABLE_FILE: &str = "git-branch-types.json";
 fn settings_path() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     if let Some((folder, configuration)) =
-        option_env!("AGENT_WATCH_GIT_BUNDLE_POLICY").and_then(|value| value.split_once('/'))
+        option_env!("AGENT_WATCH_BUNDLE").and_then(|value| value.split_once('/'))
     {
         // A profile can use a different HOME. A packaged helper follows the same account
-        // Application Support folder as the app, even when the app is closed.
+        // Application Support folder as the app, even when the app is closed: the account's
+        // home, or an absolute `CFFIXED_USER_HOME`, which Foundation gives the app in its place
+        // (the sender's `app_folder::foundation_home`, measured on macOS 27.2).
         let support = if let Some(path) = (configuration == "debug")
             .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))
             .flatten()
         {
             PathBuf::from(path)
         } else {
-            nix::unistd::User::from_uid(nix::unistd::getuid())
-                .ok()??
-                .dir
-                .join("Library/Application Support")
+            let fixed = std::env::var_os("CFFIXED_USER_HOME")
+                .map(PathBuf::from)
+                .filter(|home| home.is_absolute());
+            let home = match fixed {
+                Some(home) => home,
+                None => {
+                    nix::unistd::User::from_uid(nix::unistd::getuid())
+                        .ok()??
+                        .dir
+                }
+            };
+            home.join("Library/Application Support")
         };
         return Some(support.join(folder).join(TABLE_FILE));
     }
@@ -48,7 +58,7 @@ fn settings_path() -> Option<PathBuf> {
     // and only a debug build reads the scratch folder from the environment.
     #[cfg(windows)]
     if let Some((folder, configuration)) =
-        option_env!("AGENT_WATCH_GIT_BUNDLE_POLICY").and_then(|value| value.split_once('/'))
+        option_env!("AGENT_WATCH_BUNDLE").and_then(|value| value.split_once('/'))
     {
         let support = if let Some(path) = (configuration == "debug")
             .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))

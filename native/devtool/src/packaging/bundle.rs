@@ -123,7 +123,7 @@ impl Settings {
         cargo_release(
             &root.join("native/sender/Cargo.toml"),
             &target,
-            ("AGENT_WATCH_SENDER_BUNDLE", &bundle),
+            Some(("AGENT_WATCH_BUNDLE", &bundle)),
             &[],
         )?;
         copy(
@@ -214,7 +214,7 @@ impl Settings {
             cargo_release(
                 &root.join("native/git-protection/Cargo.toml"),
                 &target,
-                ("AGENT_WATCH_GIT_BUNDLE_POLICY", &bundle),
+                Some(("AGENT_WATCH_BUNDLE", &bundle)),
                 &["--no-default-features"],
             )?;
             copy(
@@ -253,20 +253,6 @@ impl Settings {
         )?;
         run_cmd(sign().arg(app))
     }
-}
-
-/// Builds the Rust package at `manifest` for release into `target`, with `variable` set for it.
-fn cargo_release(manifest: &Path, target: &Path, variable: (&str, &str), extra: &[&str]) -> Result {
-    run_cmd(
-        cmd("rustup")
-            .env(variable.0, variable.1)
-            .args(["run", "1.98.1", "cargo", "build", "--release", "--locked"])
-            .args(extra)
-            .arg("--manifest-path")
-            .arg(manifest)
-            .arg("--target-dir")
-            .arg(target),
-    )
 }
 
 fn replace_string(path: &Path, key: &str, value: &str) -> Result {
@@ -309,8 +295,9 @@ while (Number(running().count) > 0) {
     {
         return Err("unexpected development bundle identifier".into());
     }
-    let support = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is missing")?)
-        .join("Library/Application Support");
+    // The account's home, as the app and its sender read it, not `HOME`: with `HOME` moved the
+    // app would listen in one folder while this prepared another.
+    let support = account_home()?.join("Library/Application Support");
     let home = if git {
         scratch(&std::env::temp_dir())?
     } else {

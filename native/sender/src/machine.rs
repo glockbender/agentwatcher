@@ -77,8 +77,10 @@ pub struct System {
 impl System {
     /// The process's own home folder, environment and processes.
     pub fn current() -> Self {
-        let development =
-            cfg!(target_os = "macos") && crate::app_folder::Build::current().development;
+        #[cfg(target_os = "macos")]
+        let development = crate::app_folder::Build::current().development;
+        #[cfg(not(target_os = "macos"))]
+        let development = false;
         Self::new(home_folder(), |name| std::env::var_os(name))
             .with_processes(Processes::current())
             .following_codex_home(!development)
@@ -123,12 +125,12 @@ impl System {
         let variable = (self.variable)(variable_name(source))
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
-            .map(|path| components(&path.to_string_lossy()));
+            .map(components);
         // Without a home folder there is no default one: an empty path stands in and names none.
         let default = self
             .home
             .as_ref()
-            .map(|home| components(&home.join(default_folder_name(source)).to_string_lossy()))
+            .map(|home| components(home.join(default_folder_name(source))))
             .unwrap_or_default();
         let folder = reporting_folder(source, transcript.as_deref(), variable.as_deref(), &default);
         (!folder.is_empty()).then(|| folder.iter().collect())
@@ -147,7 +149,7 @@ impl System {
             .agent_folder(AgentSource::Claude, None)?
             .join("sessions")
             .join(format!("{process_id}.json"));
-        let record = ClaudeSessionRecord::from_bytes(&std::fs::read(file).ok()?)?;
+        let record = ClaudeSessionRecord::from_bytes(&read_head(file, MAXIMUM_RECORD_BYTE_COUNT)?)?;
         let system = (self.processes.start_time)(process_id)?;
         (record.process_id == process_id
             && ClaudeSessionRecord::starts_match(record.started_at?, system))
@@ -179,8 +181,8 @@ impl System {
         payload: &JsonValue,
     ) -> Option<(Option<SessionDescription>, bool)> {
         let files = TitleFiles {
-            read_tail: &read_tail,
-            read_head: &read_head,
+            read_tail: &|path: &str, byte_count| read_tail(path, byte_count),
+            read_head: &|path: &str, byte_count| read_head(path, byte_count),
         };
         let index = self
             .codex_index_path()
@@ -260,8 +262,13 @@ impl Machine for System {
     }
 }
 
+/// The most of a Claude Code session record read. A record is a few hundred bytes; the cap keeps
+/// a stray large file from holding up the hook, which reads it before its delivery deadline
+/// starts.
+const MAXIMUM_RECORD_BYTE_COUNT: usize = 64 * 1024;
+
 /// At most `byte_count` bytes from the end of a file: all of it when it is shorter.
-fn read_tail(path: &str, byte_count: usize) -> Option<Vec<u8>> {
+fn read_tail(path: impl AsRef<Path>, byte_count: usize) -> Option<Vec<u8>> {
     if byte_count == 0 {
         return None;
     }
@@ -275,7 +282,7 @@ fn read_tail(path: &str, byte_count: usize) -> Option<Vec<u8>> {
 }
 
 /// At most `byte_count` bytes from the start of a file.
-fn read_head(path: &str, byte_count: usize) -> Option<Vec<u8>> {
+fn read_head(path: impl AsRef<Path>, byte_count: usize) -> Option<Vec<u8>> {
     if byte_count == 0 {
         return None;
     }
@@ -296,8 +303,8 @@ fn string<'p>(key: &str, payload: &'p JsonValue) -> Option<&'p str> {
 }
 
 /// The parts of a path, the root first, as `agent_folders` counts them.
-fn components(path: &str) -> Vec<String> {
-    Path::new(path)
+fn components(path: impl AsRef<Path>) -> Vec<String> {
+    path.as_ref()
         .components()
         .filter(|part| !matches!(part, Component::CurDir))
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
@@ -355,26 +362,39 @@ pub(crate) fn tidied(path: &Path) -> PathBuf {
     tidied
 }
 
-/// The home whose agents a hook reports on. A debug build takes `AGENT_WATCH_HOME_DIR` first,
-/// as the app's debug copy does (AGENTS.md, "Local development"). On macOS the rest is the app's
+/// The home a debug build takes from `AGENT_WATCH_HOME_DIR`, as the app's debug copy does
+/// (AGENTS.md, "Local development"). Only an absolute one: a hook runs in the agent's folder, so
+/// a relative value would name another folder than it names to the app.
+pub(crate) fn debug_home(
+    variable: impl Fn(&str) -> Option<String>,
+    debug: bool,
+) -> Option<PathBuf> {
+    debug
+        .then(|| variable("AGENT_WATCH_HOME_DIR"))
+        .flatten()
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute())
+}
+
+/// The home whose agents a hook reports on: `debug_home` first. On macOS the rest is the app's
 /// rule too (`app_folder::home`): the home Foundation gives, whatever `HOME` says, or the
 /// development build's own.
 fn home_folder() -> Option<PathBuf> {
-    if cfg!(target_os = "macos") {
-        let variable = |name: &str| std::env::var_os(name)?.into_string().ok();
+    let variable = |name: &str| std::env::var_os(name)?.into_string().ok();
+    #[cfg(target_os = "macos")]
+    {
         let home = crate::app_folder::machine_home(variable);
-        return crate::app_folder::home(
+        crate::app_folder::home(
             variable,
             crate::app_folder::Build::current(),
             home.as_deref(),
-        );
+        )
     }
-    if cfg!(debug_assertions)
-        && let Some(home) = std::env::var_os("AGENT_WATCH_HOME_DIR").filter(|home| !home.is_empty())
+    #[cfg(not(target_os = "macos"))]
     {
-        return Some(PathBuf::from(home));
+        debug_home(variable, cfg!(debug_assertions))
+            .or_else(|| std::env::home_dir().filter(|home| home.is_absolute()))
     }
-    std::env::home_dir().filter(|home| home.is_absolute())
 }
 
 #[cfg(test)]
@@ -686,6 +706,22 @@ mod tests {
             Some(home.join(".codex").join("session_index.jsonl")),
             "a development build reads its own home's index"
         );
+    }
+
+    /// Only a debug build reads the home it is given, and only an absolute one: the hook runs in
+    /// the agent's folder, where a relative value names another folder than it does to the app.
+    #[test]
+    fn a_debug_home_is_taken_only_when_absolute() {
+        let given = |value: &'static str| {
+            move |name: &str| (name == "AGENT_WATCH_HOME_DIR").then(|| value.to_owned())
+        };
+        assert_eq!(
+            debug_home(given("/tmp/home"), true),
+            Some(PathBuf::from("/tmp/home"))
+        );
+        assert_eq!(debug_home(given("/tmp/home"), false), None);
+        assert_eq!(debug_home(given("../home"), true), None);
+        assert_eq!(debug_home(given(""), true), None);
     }
 
     /// The real reads: the end of a long file, a short file whole, nothing from an empty window

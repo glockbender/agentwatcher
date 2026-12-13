@@ -79,14 +79,50 @@ fn trash(path: &Path) -> Result {
 /// Builds the Rust core's C library where `Package.swift` links it from. Neither SwiftPM nor
 /// Xcode builds Rust, and without the library the app does not link (ADR-0032).
 fn build_core_ffi(root: &Path) -> Result {
+    cargo_release(
+        &root.join("native/core-ffi/Cargo.toml"),
+        &root.join(".build/core-ffi"),
+        None,
+        &[],
+    )
+}
+
+/// Builds the Rust package at `manifest` for release into `target`, with `variable` set for it
+/// when there is one: the bundle a helper ships in, `<the app's folder>/<configuration>`.
+fn cargo_release(
+    manifest: &Path,
+    target: &Path,
+    variable: Option<(&str, &str)>,
+    extra: &[&str],
+) -> Result {
     run_cmd(
         cmd("rustup")
+            .envs(variable)
             .args(["run", "1.98.1", "cargo", "build", "--release", "--locked"])
+            .args(extra)
             .arg("--manifest-path")
-            .arg(root.join("native/core-ffi/Cargo.toml"))
+            .arg(manifest)
             .arg("--target-dir")
-            .arg(root.join(".build/core-ffi")),
+            .arg(target),
     )
+}
+
+/// The account's home folder as the directory service has it, whatever `HOME` says: the home
+/// the app and its sender read.
+fn account_home() -> Result<PathBuf> {
+    let user = output(cmd("id").arg("-un"))?;
+    let record = output(
+        cmd("dscl")
+            .args([".", "-read"])
+            .arg(format!("/Users/{}", user.trim()))
+            .arg("NFSHomeDirectory"),
+    )?;
+    record
+        .trim()
+        .strip_prefix("NFSHomeDirectory:")
+        .map(|home| PathBuf::from(home.trim()))
+        .filter(|home| home.is_absolute())
+        .ok_or_else(|| format!("no home folder in {record:?}"))
 }
 
 pub fn run(command: &str, args: &[String]) -> Result {

@@ -20,6 +20,7 @@
     )
 )]
 
+#[cfg(target_os = "macos")]
 pub mod app_folder;
 pub mod channel;
 pub mod input;
