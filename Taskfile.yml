@@ -120,9 +120,8 @@ tasks:
   build-app:
     desc: Assemble the local app bundle, signed with the local development certificate
     cmds:
-      # Release, because this bundle is the one a person installs and runs, and the debug
-      # configuration defines AGENT_WATCH_DEBUG_CAPTURE — the menu items that write raw hook
-      # payloads to disk. For a bundle that has them: ./scripts/build-app.sh debug
+      # Release, because this bundle is the one a person installs and runs: a debug one follows
+      # AGENT_WATCH_SUPPORT_DIR and AGENT_WATCH_HOME_DIR. For one: ./scripts/devtool build-app debug
       - ./scripts/devtool build-app release
 
   release:

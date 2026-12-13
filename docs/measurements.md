@@ -441,6 +441,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| 27.2 | Файл весит 0,6 МБ против 2,7 МБ у отправителя Swift, а динамическая библиотека добавила бы каждому хуку загрузку ещё одного подписанного файла. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Когда пересмотреть»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#когда-пересмотреть) |
 | 27.2 | Без этого паника, вышедшая из функции `extern "C"`, завершает весь процесс вместе с приложением, а мониторинг обязан пропускать агента дальше при сбое. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Решение»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#решение) |
 | 27.2 | Все замеры — на одной машине arm64 с Xcode 27.2, Swift 6.4.2 и Rust 1.98.1, профиль release с `lto = true` и `codegen-units = 1`. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Что показала проба»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#что-показала-проба) |
 | 27.2 | В хук свой инструмент он называет `Bash` и на macOS, и на Windows. | [0033-git-protection-reads-powershell-as-windows-powershell-does.md, «На каком языке читать»](adr/0033-git-protection-reads-powershell-as-windows-powershell-does.md#на-каком-языке-читать) |

@@ -300,41 +300,6 @@ struct DiagnosticsPane: View {
             } footer: {
                 Footnote("Every hook event Agent Watch receives, as it arrives.")
             }
-            #if AGENT_WATCH_DEBUG_CAPTURE
-                Section {
-                    Toggle("Record raw hook payloads for 30 minutes", isOn: recording)
-                    LabeledContent("Recorded") {
-                        HStack {
-                            Text(
-                                ByteCountFormatter.string(
-                                    fromByteCount: Int64(model.recordedPayloadBytes), countStyle: .file))
-                            Button("Delete") { model.deleteRawHookRecordings() }
-                                .disabled(model.recordedPayloadBytes == 0)
-                        }
-                    }
-                } header: {
-                    Text("Raw hook payloads")
-                } footer: {
-                    Footnote(recordingNote)
-                }
-            #endif
         }
     }
-
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        private var recording: Binding<Bool> {
-            Binding(
-                get: { (model.rawCaptureExpiry ?? .distantPast) > .now },
-                set: { _ in model.toggleRawHookCapture() }
-            )
-        }
-
-        private var recordingNote: String {
-            guard let expiry = model.rawCaptureExpiry, expiry > .now else {
-                return "Debug builds only. Payloads are saved locally, never sent anywhere."
-            }
-            let minutes = max(1, Int(ceil(expiry.timeIntervalSince(.now) / 60)))
-            return "Recording stops in \(minutes) min. Payloads are saved locally, never sent anywhere."
-        }
-    #endif
 }
