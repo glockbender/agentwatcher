@@ -2,9 +2,9 @@ import Darwin
 import Dispatch
 import Foundation
 
-/// The three pieces of socket plumbing the app's listener and its reveal request both need,
-/// written once: building a `sockaddr_un` from a path, turning a millisecond timeout into a
-/// deadline, and waiting on a descriptor without overrunning it.
+/// Socket plumbing written once for the app's listener and its reveal request: building a
+/// `sockaddr_un` from a path and waiting on a descriptor without overrunning a deadline, which
+/// both use, and turning a millisecond timeout into that deadline, which the listener uses.
 ///
 /// The hook sender is Rust (`native/sender`) and has its own. Nothing here decides anything —
 /// each caller still owns its own error type and what a timeout means to it.

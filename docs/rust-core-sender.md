@@ -96,7 +96,8 @@ Claude (`isAgentProcess`), Rust — какой процесс назван (`age
 Описание сессии — название, папку проекта и ветку — отправитель читает из файлов самой сессии
 правилами ядра `session_description`; файлы читает он сам, ядро получает их байты. У приложения на
 Swift из этих правил остались только имя и ветка из конца транскрипта Claude
-(`SessionDescriptionResolver.claudeDescription(inTranscriptTail:)`). Claude: конец транскрипта, 256 КБ, имя, данное человеком, важнее
+(`SessionDescriptionResolver.claudeDescription(inTranscriptTail:)`); имя потока Codex приложение
+по-прежнему читает само, из индекса рядом с транскриптом (`CodexThreadIndex`). Claude: конец транскрипта, 256 КБ, имя, данное человеком, важнее
 названия Claude. Codex: имя потока из `session_index.jsonl` в `CODEX_HOME` или `~/.codex`, а если
 поток там ещё не записан — первая запись транскрипта, которая говорит, начал ли поток человек и
 не `codex exec` ли это. Хук о потоке, который человек не начинал, — служебный сеанс ChatGPT.app,

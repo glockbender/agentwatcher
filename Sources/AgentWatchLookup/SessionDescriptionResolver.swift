@@ -4,9 +4,9 @@ import Foundation
 /// Reads what a session says about itself in its own files, as the app reads them.
 ///
 /// The hook sender is Rust (`native/sender`) and reads the same files by the twin rules in
-/// `native/core/src/session_description.rs`. The app never receives a path: it finds the
-/// transcript itself through `TranscriptLocator` and reads it here, so the name a session shows
-/// does not depend on which side looked.
+/// `native/core/src/session_description.rs`; tests of the same names on both sides keep the two
+/// agreeing. The app never receives a path: it finds the transcript itself through
+/// `TranscriptLocator` and reads it here.
 ///
 /// Every step is fail-open. The on-disk shapes below are undocumented internals of Claude
 /// Code and Codex — they have changed before — so a missing file or an unfamiliar layout
@@ -20,11 +20,11 @@ public enum SessionDescriptionResolver {
     /// have pushed it out of a 64 KB window, and the session would then have shown the
     /// generic fallback name with nothing to explain it.
     ///
-    /// Reading it costs nothing worth protecting: a sender invocation that reads the tail of
-    /// an 85 MB transcript and one that opens no file at all both take 0.77 s, which is
-    /// process start-up and nothing else. So the hook sender reads it on every event rather
-    /// than only on turn boundaries — a session already running when the widget starts would
-    /// otherwise keep a placeholder name until its next turn ended.
+    /// Reading it costs nothing worth protecting: with the Swift sender this replaced, an
+    /// invocation that read the tail of an 85 MB transcript and one that opened no file at all
+    /// both took 0.77 s, which was process start-up and nothing else. So the hook sender reads
+    /// it on every event rather than only on turn boundaries — a session already running when
+    /// the widget starts would otherwise keep a placeholder name until its next turn ended.
     public static let transcriptTailByteCount = 256 * 1024
     /// Measured on Codex 0.162.0-alpha.2: a transcript opens with `session_meta`, which carries
     /// the instructions the thread started with, 23 KB on this machine. A window that ends

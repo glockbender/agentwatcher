@@ -99,9 +99,8 @@ impl System {
     }
 
     /// The same machine, finding Codex's index of named threads by `CODEX_HOME` or not. A
-    /// development build on macOS does not: its Codex lives in its own home, and the app's
-    /// development build reads the index from there whatever `CODEX_HOME` says
-    /// (`SessionDescriptionResolver.codexSessionIndexPath`).
+    /// development build on macOS does not: its Codex lives in its own home, under which the
+    /// index is found whatever `CODEX_HOME` says.
     #[must_use]
     pub fn following_codex_home(self, follows: bool) -> Self {
         Self {

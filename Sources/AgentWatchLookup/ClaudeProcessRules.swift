@@ -182,8 +182,9 @@ public struct ClaudeProcessRules: AgentProcessRules {
 
     /// Whether this process is the Claude CLI itself, by its path or by its record.
     ///
-    /// Every rule here asks it, of every process on the machine and of a session's ancestors:
-    /// two answers to "what is a Claude process" would drift apart.
+    /// The answer to "what is a Claude process" for a session's ancestors; the scans of every
+    /// process on the machine test the same path and record inline, and the two must not drift
+    /// apart.
     func isAgentProcess(_ snapshot: ProcessSnapshot) -> Bool {
         Self.isClaudeProcess(snapshot) || registry.recordsLiveProcess(snapshot.processID)
     }
