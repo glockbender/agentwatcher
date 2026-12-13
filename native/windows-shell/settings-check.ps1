@@ -171,7 +171,7 @@ function Get-Text($start) {
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
     # Menu Bar before Waiting Beacon: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon') {
+    foreach ($name in 'General', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon', 'Appearance') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -341,9 +341,9 @@ try {
             [System.Windows.Automation.ControlType]::ListItem))))
     $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
-    Test-That "the sidebar lists the core's pages in order, General, Menu Bar, Waiting Beacon and Widget open: $titles; open: $enabled" (
+    Test-That "the sidebar lists the core's pages in order, General, Appearance, Menu Bar, Waiting Beacon and Widget open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Menu Bar,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Menu Bar,Waiting Beacon,Widget')
+        $enabled -eq 'General,Appearance,Menu Bar,Waiting Beacon,Widget')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -759,6 +759,67 @@ try {
         $held -lt $inset - 5 -and $heldText -ne $null -and $during -eq $inset -and
         $written -eq [Math]::Round($held) -and [Math]::Abs((Get-Beacon).Left - $written) -le 1)
     Send-Hook 'Stop' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"Stop`"}"
+    Open-Page 'General'
+
+    # The Appearance page, after the beacon's cases: the theme in use is their copy, so the list
+    # has two themes to choose between. The Rows cases left the row only its name; a template
+    # with a lamp, written into the file by hand, is read when the page opens, so the samples
+    # show the theme's lamps.
+    $byHand = Read-Settings
+    $byHand | Add-Member -Force -NotePropertyName 'rowLayout.parts' -NotePropertyValue 'lamp,name,timer,gap'
+    [IO.File]::WriteAllText($file, ($byHand | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'Appearance'
+    function Get-Mode {
+        foreach ($name in 'Auto', 'Light', 'Dark') {
+            $line = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+            if ($line -and $line.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
+        }
+        $null
+    }
+    function Set-Mode($name) {
+        $line = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+        if ($line) { $line.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+        Start-Sleep -Milliseconds 800
+    }
+    $editLink = Find-Element 'Edit Theme, Default copy' ([System.Windows.Automation.ControlType]::Button)
+    $keptLink = Find-Element 'Your Themes, 1' ([System.Windows.Automation.ControlType]::Button)
+    $plainNote = "A theme holds every colour and animation, the widget's panel included, for light and dark."
+    Test-That "the sidebar opens Appearance with the theme in use and Auto, both links greyed, without the size and the buttons: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), links $($null -ne $editLink)/$($null -ne $keptLink)" (
+        (Get-Title) -eq 'Appearance' -and (Get-Marked) -eq 'Appearance' -and
+        (Get-Choice 'Theme') -eq 'Default copy' -and (Get-Mode) -eq 'Auto' -and
+        $editLink -and -not $editLink.Current.IsEnabled -and $keptLink -and -not $keptLink.Current.IsEnabled -and
+        (Get-Text $plainNote) -ne $null -and $null -eq (Get-Text 'Size') -and
+        $null -eq (Find-Element 'New Theme' ([System.Windows.Automation.ControlType]::Button)) -and
+        $null -eq (Find-Element "Import$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-appearance.png'))
+    "picture of the Appearance page: $($Picture -replace '\.png$', '-appearance.png')"
+    Choose 'Theme' 'Default'
+    Start-Sleep -Milliseconds 600
+    Test-That "Default from the list writes the theme, and the link names it: theme $((Read-Settings).theme), shown $(Get-Choice 'Theme')" (
+        (Read-Settings).theme -eq 'Default' -and (Get-Choice 'Theme') -eq 'Default' -and
+        $null -ne (Find-Element 'Edit Theme, Default' ([System.Windows.Automation.ControlType]::Button)))
+    Set-Mode 'Dark'
+    Test-That "Dark chosen as a screen reader chooses it writes the mode: themeMode $((Read-Settings).themeMode), marked $(Get-Mode)" (
+        (Read-Settings).themeMode -eq 'dark' -and (Get-Mode) -eq 'Dark')
+    Set-Mode 'Auto'
+    Test-That "Auto writes the mode back: themeMode $((Read-Settings).themeMode), marked $(Get-Mode)" (
+        (Read-Settings).themeMode -eq 'auto' -and (Get-Mode) -eq 'Auto')
+    # A file dropped into the folder by hand is read when a page that shows themes opens.
+    $broken = Join-Path $themes 'broken.json'
+    [IO.File]::WriteAllText($broken, '{not json', (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    $brokenNote = Get-Text 'Some theme files could not be read'
+    Test-That "a file in the folder that is not a theme is named under the themes when the page opens: '$brokenNote'" (
+        $brokenNote -eq 'Some theme files could not be read: broken.json: it is not JSON')
+    Remove-Item $broken
+    Choose 'Theme' 'Default copy'
+    Start-Sleep -Milliseconds 600
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    Test-That "the copy chosen again is written, and the file taken away leaves the note: theme $((Read-Settings).theme), note $($null -ne (Get-Text $plainNote))" (
+        (Read-Settings).theme -eq 'Default copy' -and (Get-Choice 'Theme') -eq 'Default copy' -and
+        (Get-Text $plainNote) -ne $null)
     Open-Page 'General'
 
     $widget = Get-Widget

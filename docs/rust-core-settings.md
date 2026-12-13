@@ -256,7 +256,12 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
   переключатель, «Show in», сноска, заголовок «Size and position» с подсказкой и «Corner»
   (`settings_pages::waiting_beacon`), названия выбора, где показывать (`WaitingBeaconScope::title`),
   и углов (`theme_editor::corner_title`); что показано на свежем файле;
-- на Appearance — виды темы (`theme`);
+- на Appearance — виды темы (`theme`); заголовки «Theme» и «Widget», «Theme», «Mode», «Size»,
+  тема в ходу и размер 100% на свежем файле, ссылки `Edit Theme, Default` и `Your Themes, 0`,
+  заметка о теме (`theme_editor::themes_note`), кнопки «Import…», «Export…», «New Theme» и все
+  размеры на выбор в целых процентах (`settings_pages::appearance`). Образцы страницы — сессия в
+  трёх фазах с `×` только у готовой (`settings_window::sample_phases`) — сверяет случай рядом.
+  Swift эти слова и образцы пока держит сам; Windows берёт их у ядра;
 - на Rows — каждая часть на своём месте в списке, зазор тоже: имя, подсказка при наведении,
   включена ли и заметка рядом, в том числе почему последнюю не выключить; варианты частей, пять
   частей, которые сжимаются, и заголовок меню счётчиков (`settings_window`); заголовок «Parts» с
@@ -328,8 +333,7 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
 | General | сочетание клавиш и сноска о нём | шаг 5.7 |
-| Appearance | заголовки, сноска о теме, кнопки, подписи ссылок | `settings_pages` |
-| Appearance | размеры «N%» | `widget_settings`, к `offered_scales` |
+| Appearance | всё: ядро их уже держит (`settings_pages::appearance`, `sample_phases`), Swift ещё не спрашивает | мост |
 
 ## Что осталось
 

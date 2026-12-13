@@ -1,0 +1,118 @@
+// The Appearance page: three sample rows in the theme on screen, the theme in use and its mode,
+// and links to the pages that edit and keep themes. The words are the core's; each choice goes
+// back through `src/settings_window.rs` to be written.
+
+import { ComboBox, Palette } from "std-widgets.slint";
+import { Row, SamplePanel } from "row.slint";
+import { Group, PageLink } from "form.slint";
+
+export component AppearancePage inherits VerticalLayout {
+    in property <[Row]> phase-rows;
+    in property <color> sample-surface;
+    in property <color> sample-secondary;
+    in property <string> theme-heading;
+    in property <string> theme-text;
+    in property <[string]> theme-names;
+    in-out property <int> theme-index;
+    in property <string> mode-text;
+    in property <[string]> mode-titles;
+    in property <int> mode-index;
+    in property <string> themes-note;
+    in property <string> edit-title;
+    in property <string> edit-detail;
+    in property <string> edit-label;
+    in property <bool> edit-enabled;
+    in property <string> kept-title;
+    in property <string> kept-detail;
+    in property <string> kept-label;
+    in property <bool> kept-enabled;
+    pure callback lamp-trip(duration, float) -> float;
+    callback theme-chosen(int);
+    callback mode-chosen(int);
+    callback link-chosen(int);
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+
+    SamplePanel {
+        rows: phase-rows;
+        surface: sample-surface;
+        secondary: sample-secondary;
+        lamp-trip(tick, cycle) => {
+            return root.lamp-trip(tick, cycle);
+        }
+    }
+    Group {
+        heading: theme-heading;
+        footnote: themes-note;
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: theme-text;
+                vertical-alignment: center;
+                color: Palette.foreground;
+            }
+            ComboBox {
+                model: theme-names;
+                current-index <=> root.theme-index;
+                accessible-label: theme-text;
+                selected => { root.theme-chosen(self.current-index); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: mode-text;
+                vertical-alignment: center;
+                color: Palette.foreground;
+            }
+            // One choice of three side by side, as Swift's segmented picker. Selectable list
+            // items: a screen reader hears which one is chosen, and chooses one.
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 28px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Palette.border;
+                HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    for title[i] in mode-titles: Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 4px;
+                        background: i == root.mode-index ? Palette.accent-background
+                            : touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+                        accessible-role: list-item;
+                        accessible-label: title;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: i == root.mode-index;
+                        accessible-action-default => { root.mode-chosen(i); }
+                        touch := TouchArea {
+                            clicked => { root.mode-chosen(i); }
+                        }
+                        Text {
+                            text: title;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            color: i == root.mode-index ? Palette.accent-foreground : Palette.foreground;
+                        }
+                    }
+                }
+            }
+        }
+        PageLink {
+            title: edit-title;
+            detail: edit-detail;
+            label: edit-label;
+            enabled: edit-enabled;
+            chosen => { root.link-chosen(3); }
+        }
+        PageLink {
+            title: kept-title;
+            detail: kept-detail;
+            label: kept-label;
+            enabled: kept-enabled;
+            chosen => { root.link-chosen(4); }
+        }
+    }
+}

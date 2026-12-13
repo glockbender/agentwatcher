@@ -8,6 +8,7 @@ import { NamedLine, OrderPage } from "order_page.slint";
 import { BeaconField, BeaconPage } from "beacon_page.slint";
 import { Explained, Group, PageLink } from "form.slint";
 import { MenuBarPage, StateLine } from "menu_bar_page.slint";
+import { AppearancePage } from "appearance_page.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 
 export struct SidebarEntry {
@@ -33,7 +34,7 @@ export component SettingsWindow inherits Window {
     callback go-back();
     callback go-forward();
     // Which page the right side shows: 0 General, 1 Widget, 2 Rows, 3 Order, 4 Waiting Beacon,
-    // 5 Menu Bar.
+    // 5 Menu Bar, 6 Appearance.
     in property <int> page-shown;
 
     // The General page. The words are the core's.
@@ -104,6 +105,27 @@ export component SettingsWindow inherits Window {
     in property <bool> beacon-enabled;
     callback icon-state-switched(int, bool);
     callback menu-state-switched(int, bool);
+
+    // The Appearance page. Its links are `link-chosen`'s 3, Edit Theme, and 4, Your Themes.
+    in property <[Row]> phase-rows;
+    in property <string> theme-heading;
+    in property <string> theme-text;
+    in property <[string]> theme-names;
+    in-out property <int> theme-index;
+    in property <string> mode-text;
+    in property <[string]> mode-titles;
+    in property <int> mode-index;
+    in property <string> themes-note;
+    in property <string> edit-title;
+    in property <string> edit-detail;
+    in property <string> edit-label;
+    in property <bool> edit-enabled;
+    in property <string> kept-title;
+    in property <string> kept-detail;
+    in property <string> kept-label;
+    in property <bool> kept-enabled;
+    callback theme-chosen(int);
+    callback mode-chosen(int);
 
     // The Widget page: the sample rows in the widget's own colours, and the links to the pages
     // that shape the list. 0 opens Rows, 1 Order; 2, Waiting Beacon, is the Menu Bar page's.
@@ -403,6 +425,37 @@ export component SettingsWindow inherits Window {
                                 tip-delay.running = false;
                             }
                         }
+                    }
+                }
+            }
+            if root.page-shown == 6: ScrollView {
+                VerticalLayout {
+                    AppearancePage {
+                        phase-rows: root.phase-rows;
+                        sample-surface: root.sample-surface;
+                        sample-secondary: root.sample-secondary;
+                        theme-heading: root.theme-heading;
+                        theme-text: root.theme-text;
+                        theme-names: root.theme-names;
+                        theme-index <=> root.theme-index;
+                        mode-text: root.mode-text;
+                        mode-titles: root.mode-titles;
+                        mode-index: root.mode-index;
+                        themes-note: root.themes-note;
+                        edit-title: root.edit-title;
+                        edit-detail: root.edit-detail;
+                        edit-label: root.edit-label;
+                        edit-enabled: root.edit-enabled;
+                        kept-title: root.kept-title;
+                        kept-detail: root.kept-detail;
+                        kept-label: root.kept-label;
+                        kept-enabled: root.kept-enabled;
+                        lamp-trip(tick, cycle) => {
+                            return root.lamp-trip(tick, cycle);
+                        }
+                        theme-chosen(index) => { root.theme-chosen(index); }
+                        mode-chosen(index) => { root.mode-chosen(index); }
+                        link-chosen(index) => { root.link-chosen(index); }
                     }
                 }
             }

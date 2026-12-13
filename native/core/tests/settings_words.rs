@@ -12,9 +12,9 @@ use agent_watch_core::ResourceFigure;
 use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::SessionSnapshot;
-use agent_watch_core::session::{ActivityKind, SessionAttention};
+use agent_watch_core::session::{ActivityKind, SessionAttention, SessionPhase};
 use agent_watch_core::settings_pages::{
-    SettingsPage, general, menu_bar, order, rows, waiting_beacon, widget,
+    SettingsPage, appearance, general, menu_bar, order, rows, waiting_beacon, widget,
 };
 use agent_watch_core::settings_window::{
     SAMPLE_SHOWN_AFTER, block_explanation, block_title, counter_kinds_title, listed_parts,
@@ -203,6 +203,82 @@ fn the_appearance_page_names_the_modes() {
         .map(|word| word.label.clone().expect("a label"))
         .collect();
     assert_eq!(modes, ThemeMode::ALL.map(|mode| mode.title().to_owned()));
+}
+
+/// The rest of the Appearance page as Swift says it on a fresh file: the headings and labels,
+/// the theme in use, both links with what each says after its title, the note under the themes,
+/// the three buttons, and every size on offer named in whole percents.
+#[test]
+fn the_appearance_page_says_its_themes_buttons_and_sizes() {
+    let words = words("appearance", "a fresh file");
+    for heading in [appearance::THEME, appearance::WIDGET] {
+        assert!(
+            with_role(&words, "heading").any(|word| word.label.as_deref() == Some(heading)),
+            "{heading}"
+        );
+    }
+    for said in [appearance::THEME, appearance::MODE, appearance::SIZE] {
+        assert!(says(&words, said), "{said}");
+    }
+    assert!(says(
+        &words,
+        &agent_watch_core::theme_editor::themes_note(None, &[])
+    ));
+    let standard = agent_watch_core::theme::Theme::standard();
+    for link in [
+        widget::link_label(SettingsPage::Theme.title(), &standard.name),
+        widget::link_label(SettingsPage::Themes.title(), "0"),
+    ] {
+        assert!(appears(&words, &link), "{link}");
+    }
+    let buttons: Vec<&str> = with_role(&words, "button")
+        .filter_map(|word| word.label.as_deref())
+        .filter(|label| !label.contains(", "))
+        .collect();
+    assert_eq!(
+        buttons,
+        [
+            appearance::IMPORT,
+            appearance::EXPORT,
+            appearance::NEW_THEME
+        ]
+    );
+    let shown: Vec<&str> = with_role(&words, "popUpButton")
+        .filter_map(|word| word.value.as_deref())
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            standard.name.as_str(),
+            appearance::scale_title(1.0).as_str()
+        ]
+    );
+    assert_eq!(
+        choices("appearance", "Size"),
+        agent_watch_core::widget_settings::offered_scales()
+            .into_iter()
+            .map(appearance::scale_title)
+            .collect::<Vec<_>>()
+    );
+}
+
+/// The Appearance page's sample rows: one in each phase a person meets most, under ids of their
+/// own, and only the finished one offers the ×.
+#[test]
+fn the_appearance_pages_samples_are_waiting_working_and_done() {
+    let samples = agent_watch_core::settings_window::sample_phases();
+    let shown: Vec<(&str, SessionPhase, bool)> = samples
+        .iter()
+        .map(|(session, dismissable)| (session.id(), session.phase, *dismissable))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("theme:waitingForUser", SessionPhase::WaitingForUser, false),
+            ("theme:executing", SessionPhase::Executing, false),
+            ("theme:completed", SessionPhase::Completed, true),
+        ]
+    );
 }
 
 /// Each part in the order the list shows it: a switch named for it, what the pointer reads on

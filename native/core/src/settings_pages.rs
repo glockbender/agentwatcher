@@ -268,6 +268,26 @@ pub mod waiting_beacon {
     pub const CORNER: &str = "Corner";
 }
 
+/// The Appearance page: the theme and its mode, links to the pages that edit and keep themes,
+/// the buttons that bring one in, send one out or start one, and the widget's size. The modes'
+/// names are `ThemeMode::title`, the note under the themes `theme_editor::themes_note`, the
+/// links' titles `SettingsPage::Theme` and `SettingsPage::Themes`.
+pub mod appearance {
+    pub const THEME: &str = "Theme";
+    pub const MODE: &str = "Mode";
+    pub const IMPORT: &str = "Import…";
+    pub const EXPORT: &str = "Export…";
+    pub const NEW_THEME: &str = "New Theme";
+    pub const WIDGET: &str = "Widget";
+    pub const SIZE: &str = "Size";
+
+    /// A size on offer as the list names it: whole percents, as Swift's
+    /// `Int((scale * 100).rounded())`.
+    pub fn scale_title(scale: f64) -> String {
+        format!("{:.0}%", (scale * 100.0).round())
+    }
+}
+
 /// The Menu Bar page: which states the icon shows, which sessions the menu lists, and what else
 /// the menu says. The states' names are `menu::attention_name`, the styles'
 /// `MenuBarIconStyle::title`.
