@@ -1,5 +1,5 @@
 //! The row's template (`widget_row`), its words (`widget_text`) and what it decides
-//! (`presence`, `widget_row`) for the Swift app, over JSON (ADR-0032).
+//! (`presence`, `widget_row`, `widget_row_parts`) for the Swift app, over JSON (ADR-0032).
 //!
 //! A template crosses as its spelling, the words the settings file uses, so the app keeps its
 //! own typed value and the core keeps the rules: how a template is repaired, how it is read
@@ -12,15 +12,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::freshness::{DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER, tracks_freshness};
 use crate::json::JsonValue;
 use crate::memory_files::{SessionRecord, file_seconds};
 use crate::presence::{RowDismissal, dismissal};
-use crate::session::{ActivityKind, SessionSnapshot};
+use crate::resource_figures::ResourceFigure;
+use crate::session::{ActivityKind, SessionPhase, SessionSnapshot};
 use crate::time::Moment;
 use crate::widget_card::no_name_text;
 use crate::widget_row::{
     ContextStyle, ModelStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
     can_measure_resources, row_layout_from_settings, row_layout_settings, row_list_update,
+};
+use crate::widget_row_parts::{
+    DismissColumn, WIDEST_MEMORY, accessible_row_name, dismiss_column, drawn_parts, flexible_index,
+    widest_load,
 };
 use crate::widget_text::{
     activities_text, activity_counts, background_work_text, compact_elapsed, counter_text,
@@ -206,8 +212,10 @@ pub(crate) fn rows(
                     .and_then(SessionRecord::snapshot)
                     .and_then(|snapshot| {
                         let mut row = row_texts(&snapshot, &layout);
-                        let dismissal = dismissal_json(dismissal(&snapshot, now))?;
+                        let offered = dismissal(&snapshot, now);
+                        let dismissal = dismissal_json(offered)?;
                         let shows = draws_resources && can_measure_resources(&snapshot);
+                        row.extend(row_decisions(&snapshot, &layout, offered, shows));
                         row.insert(
                             "fingerprint".to_owned(),
                             json!(fingerprint(&json!([session, template, dismissal, shows]))),
@@ -222,6 +230,108 @@ pub(crate) fn rows(
             })
             .collect(),
     ))
+}
+
+/// What the row puts on screen before any view is made (`widget_row_parts`): the parts it draws
+/// and where the part that gives way goes among them, what the dismiss column holds, the name it
+/// is read aloud by, and when its timer changes tone. All of it follows from what the row's
+/// fingerprint names, so a row rebuilt only when that changes never holds a stale one.
+fn row_decisions(
+    snapshot: &SessionSnapshot,
+    layout: &RowLayout,
+    offered: RowDismissal,
+    shows_resources: bool,
+) -> serde_json::Map<String, Value> {
+    let drawn = drawn_parts(snapshot, layout, shows_resources);
+    let column = match dismiss_column(offered, layout) {
+        DismissColumn::None => json!({ "kind": "none" }),
+        DismissColumn::HeldOpen => json!({ "kind": "heldOpen" }),
+        DismissColumn::Button { enabled } => json!({ "kind": "button", "enabled": enabled }),
+    };
+    // A moment the app's count cannot hold leaves the timer to the app, not the row unread.
+    let timer = match timer_moments(snapshot) {
+        TimerMoments::NoSignal => Some(json!({ "noSignal": true })),
+        TimerMoments::Never => Some(json!({})),
+        TimerMoments::At { quiet, stale } => file_seconds(quiet)
+            .zip(file_seconds(stale))
+            .map(|(quiet, stale)| json!({ "quietAt": quiet, "staleAt": stale })),
+    };
+    let mut decisions = serde_json::Map::from_iter([
+        (
+            "drawn".to_owned(),
+            json!(drawn.iter().map(|part| part.name()).collect::<Vec<_>>()),
+        ),
+        (
+            "flexibleIndex".to_owned(),
+            json!(flexible_index(&drawn, layout.flexible())),
+        ),
+        ("dismissColumn".to_owned(), column),
+        (
+            "accessibleName".to_owned(),
+            json!(accessible_row_name(snapshot, layout)),
+        ),
+    ]);
+    if let Some(timer) = timer {
+        decisions.insert("timer".to_owned(), timer);
+    }
+    decisions
+}
+
+/// A session's latest figure as the app holds it.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Figure {
+    footprint: u64,
+    cpu_load: Option<f64>,
+}
+
+/// `rowResourceTexts`: what each row's resources part reads under the template's resource
+/// style (`widget_row_parts::resource_texts`), memory before processor; `None` for a style the
+/// core does not know.
+pub(crate) fn resource_texts(style: &str, figures: &[Option<Figure>]) -> Option<Value> {
+    let style = ResourceStyle::named(style)?;
+    Some(json!(
+        figures
+            .iter()
+            .map(|figure| crate::widget_row_parts::resource_texts(
+                style,
+                figure.map(|figure| ResourceFigure {
+                    footprint: figure.footprint,
+                    cpu_load: figure.cpu_load,
+                }),
+            ))
+            .collect::<Vec<_>>()
+    ))
+}
+
+/// `rowWidestFigures`: the widest memory and load a row keeps room for.
+pub(crate) fn widest_figures(cores: u32) -> Value {
+    json!({ "memory": WIDEST_MEMORY, "load": widest_load(cores) })
+}
+
+/// When a row's timer changes tone, so that the shell can colour it every second without asking:
+/// the tone `widget_row_parts::timer_tone` gives at any moment follows from these alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TimerMoments {
+    /// `no signal`, in the lamp's colour, whatever the moment.
+    NoSignal,
+    /// Current whatever the moment: the phase explains its own quiet.
+    Never,
+    /// Current before `quiet`, quiet from it, stale from `stale`.
+    At { quiet: Moment, stale: Moment },
+}
+
+fn timer_moments(snapshot: &SessionSnapshot) -> TimerMoments {
+    if snapshot.phase == SessionPhase::Disconnected {
+        TimerMoments::NoSignal
+    } else if !tracks_freshness(snapshot.phase) {
+        TimerMoments::Never
+    } else {
+        TimerMoments::At {
+            quiet: snapshot.last_observed_at.after(DEFAULT_QUIET_AFTER),
+            stale: snapshot.last_observed_at.after(DEFAULT_STALE_AFTER),
+        }
+    }
 }
 
 /// A short name for a value: the same value, the same name. The value's text is canonical —
@@ -438,6 +548,81 @@ mod tests {
         );
     }
 
+    /// The timer's moments give the tone `timer_tone` gives at every moment around them,
+    /// for every phase.
+    #[test]
+    fn the_timers_moments_give_the_tone_at_any_moment() {
+        use crate::memory_files::SessionRecord;
+        use crate::widget_row_parts::{TimerTone, timer_tone};
+        use std::time::Duration;
+
+        let phases = [
+            "idle",
+            "planning",
+            "executing",
+            "waitingForUser",
+            "waitingForChildren",
+            "completed",
+            "failed",
+            "rateLimited",
+            "terminalClosed",
+            "disconnected",
+            "sessionClosed",
+        ];
+        for phase in phases {
+            let mut session = busy();
+            session["phase"] = json!(phase);
+            let snapshot = serde_json::from_value::<SessionRecord>(session)
+                .unwrap()
+                .snapshot()
+                .unwrap();
+            let moments = super::timer_moments(&snapshot);
+            let last = snapshot.last_observed_at;
+            for millis in [
+                -1_000_i64, 0, 1, 14_999, 15_000, 15_001, 59_999, 60_000, 60_001, 3_600_000,
+            ] {
+                let now = if millis < 0 {
+                    last.before(Duration::from_millis(1_000))
+                } else {
+                    last.after(Duration::from_millis(millis.unsigned_abs()))
+                };
+                let tone = match moments {
+                    super::TimerMoments::NoSignal => TimerTone::NoSignal,
+                    super::TimerMoments::At { stale, .. } if now >= stale => TimerTone::Stale,
+                    super::TimerMoments::At { quiet, .. } if now >= quiet => TimerTone::Quiet,
+                    super::TimerMoments::Never | super::TimerMoments::At { .. } => {
+                        TimerTone::Current
+                    }
+                };
+                assert_eq!(tone, timer_tone(&snapshot, now), "{phase} {millis}");
+            }
+        }
+    }
+
+    /// Memory before processor, as the template's style asks, a dash where no reading gave
+    /// a figure; the widest figures, the load capped at `999%`.
+    #[test]
+    fn resource_texts_and_the_widest_figures() {
+        let figures = json!([{ "footprint": 1_073_741_823_u64, "cpuLoad": 0.5 },
+            { "footprint": 1_073_741_824_u64, "cpuLoad": null }, null]);
+        assert_eq!(
+            ask(&json!({ "op": "rowResourceTexts", "style": "both", "figures": figures })),
+            Some(json!([["1024 MB", "50%"], ["1.0 GB", "–"], ["–", "–"]]))
+        );
+        assert_eq!(
+            ask(&json!({ "op": "rowResourceTexts", "style": "processor", "figures": figures })),
+            Some(json!([["50%"], ["–"], ["–"]]))
+        );
+        assert_eq!(
+            ask(&json!({ "op": "rowResourceTexts", "style": "neither", "figures": [] })),
+            None
+        );
+        assert_eq!(
+            ask(&json!({ "op": "rowWidestFigures", "cores": 14 })),
+            Some(json!({ "memory": ["1023 MB", "99.9 GB"], "load": "999%" }))
+        );
+    }
+
     fn busy() -> Value {
         json!({ "id": "claude:busy", "source": "claude", "arrivalIndex": 0, "mode": "unknown",
             "phase": "executing", "lastObservedAt": 800_000_000, "title": "Port the widget",
@@ -478,8 +663,16 @@ mod tests {
                 "counters": [{ "kind": "shell", "count": 2, "text": "2" }],
                 "context": "123k",
                 "dismissal": { "kind": "notOffered", "at": 800_001_800.0 },
-                "showsResources": false })
+                "showsResources": false,
+                "drawn": ["name", "counters", "context", "gap"],
+                "flexibleIndex": 0,
+                "dismissColumn": { "kind": "heldOpen" },
+                "accessibleName": "Port the widget",
+                "timer": { "quietAt": 800_000_015.0, "staleAt": 800_000_060.0 } })
         );
+        assert_eq!(answer[1]["accessibleName"], json!("Session"));
+        assert_eq!(answer[1]["timer"], json!({}));
+        assert_eq!(answer[1]["drawn"], json!(["name", "gap"]));
         assert_eq!(
             answer[1]["parts"],
             json!({ "project": "plata" }),

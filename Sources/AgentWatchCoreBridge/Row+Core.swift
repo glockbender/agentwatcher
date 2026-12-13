@@ -33,11 +33,29 @@ public enum RowCore {
         /// Whether the core read the session. A row it could not read carries its fingerprint
         /// and the answers of `init`'s defaults: no words, no memory column, a working `×`.
         public let isRead: Bool
+        /// The template's parts the row draws, in order, the one that gives way included, by
+        /// their spelling (`widget_row_parts::drawn_parts`). `nil` when the core gave none.
+        public let drawn: [String]?
+        /// Where the part that gives way goes among `drawn`, counted in parts.
+        public let flexibleIndex: Int?
+        /// What stands where the `×` goes; `nil` when the core gave none.
+        public let dismissColumn: DismissColumn?
+        /// What assistive technology hears the row called; `nil` when the core gave none.
+        public let accessibleName: String?
+        /// When the timer changes tone; `nil` when the core gave none.
+        public let timer: TimerMoments?
 
         public init(
             parts: [String: String], unmarkedName: String?, counters: [Counter], context: String?,
-            dismissal: RowDismissal, showsResources: Bool, fingerprint: String? = nil, isRead: Bool = true
+            dismissal: RowDismissal, showsResources: Bool, fingerprint: String? = nil, isRead: Bool = true,
+            drawn: [String]? = nil, flexibleIndex: Int? = nil, dismissColumn: DismissColumn? = nil,
+            accessibleName: String? = nil, timer: TimerMoments? = nil
         ) {
+            self.drawn = drawn
+            self.flexibleIndex = flexibleIndex
+            self.dismissColumn = dismissColumn
+            self.accessibleName = accessibleName
+            self.timer = timer
             self.parts = parts
             self.unmarkedName = unmarkedName
             self.counters = counters
@@ -54,8 +72,16 @@ public enum RowCore {
             if try container.decodeIfPresent(Bool.self, forKey: .unread) == true {
                 (parts, unmarkedName, counters, context) = ([:], nil, [], nil)
                 (dismissal, showsResources, isRead) = (.now, false, false)
+                (drawn, flexibleIndex, dismissColumn, accessibleName, timer) = (nil, nil, nil, nil, nil)
                 return
             }
+            drawn = try container.decodeIfPresent([String].self, forKey: .drawn)
+            flexibleIndex = try container.decodeIfPresent(Int.self, forKey: .flexibleIndex)
+            // A column or timer this app cannot read leaves that one decision to the app, not
+            // the whole list unanswered.
+            dismissColumn = (try? container.decodeIfPresent(Column.self, forKey: .dismissColumn))?.value
+            accessibleName = try container.decodeIfPresent(String.self, forKey: .accessibleName)
+            timer = (try? container.decodeIfPresent(Timer.self, forKey: .timer))?.value
             isRead = true
             parts = try container.decode([String: String].self, forKey: .parts)
             unmarkedName = try container.decodeIfPresent(String.self, forKey: .unmarkedName)
@@ -67,7 +93,68 @@ public enum RowCore {
 
         private enum Keys: String, CodingKey {
             case parts, unmarkedName, counters, context, dismissal, showsResources, fingerprint, unread
+            case drawn, flexibleIndex, dismissColumn, accessibleName, timer
         }
+    }
+
+    /// What stands at the row's end, where the `×` goes (`widget_row_parts::DismissColumn`).
+    public enum DismissColumn: Equatable, Sendable {
+        /// Nothing: the session is at work or waiting, and the template gives the column up.
+        case none
+        /// An empty box the button's size, so that what rows end with stands in one place.
+        case heldOpen
+        /// The button, greyed until the row may go.
+        case button(enabled: Bool)
+    }
+
+    /// When a row's timer changes tone, so that a tick colours it without asking the core.
+    public enum TimerMoments: Equatable, Sendable {
+        /// `no signal`, in the lamp's colour, whatever the moment.
+        case noSignal
+        /// Plain whatever the moment: the phase explains its own quiet.
+        case never
+        /// Plain before `quiet`, quiet from it, stale from `stale`.
+        case at(quiet: Date, stale: Date)
+    }
+
+    private struct Column: Decodable {
+        let value: DismissColumn
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            value =
+                switch try container.decode(String.self, forKey: .kind) {
+                case "none": .none
+                case "heldOpen": .heldOpen
+                case "button": .button(enabled: try container.decode(Bool.self, forKey: .enabled))
+                case let kind:
+                    throw DecodingError.dataCorruptedError(
+                        forKey: .kind, in: container, debugDescription: "No dismiss column \(kind)")
+                }
+        }
+
+        private enum Keys: String, CodingKey { case kind, enabled }
+    }
+
+    private struct Timer: Decodable {
+        let value: TimerMoments
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            if try container.decodeIfPresent(Bool.self, forKey: .noSignal) == true {
+                value = .noSignal
+            } else if let quiet = try container.decodeIfPresent(Double.self, forKey: .quietAt),
+                let stale = try container.decodeIfPresent(Double.self, forKey: .staleAt)
+            {
+                value = .at(
+                    quiet: Date(timeIntervalSinceReferenceDate: quiet),
+                    stale: Date(timeIntervalSinceReferenceDate: stale))
+            } else {
+                value = .never
+            }
+        }
+
+        private enum Keys: String, CodingKey { case noSignal, quietAt, staleAt }
     }
 
     /// A dismissal as the core spells it: `now`, or `notYet` and `notOffered` with their moment
@@ -192,6 +279,49 @@ public enum RowCore {
             return []
         }
         return RustCore.ask(Elapsed(seconds: seconds), answering: [String].self)
+    }
+
+    /// What each row's resources part reads, memory before processor, under the template's
+    /// resource style (`memory`, `processor`, `both`): one question for the whole list.
+    public static func resourceTexts(style: String, figures: [ResourceFigure?]) -> [[String]]? {
+        guard !figures.isEmpty else {
+            return []
+        }
+        return RustCore.ask(
+            ResourceTexts(style: style, figures: figures.map { $0.map(Figure.init) }), answering: [[String]].self)
+    }
+
+    /// The widest memory and load a row keeps room for on a machine of `cores` cores.
+    public static func widestFigures(cores: Int) -> (memory: [String], load: String)? {
+        RustCore.ask(WidestFigures(cores: cores), answering: Widest.self).map { ($0.memory, $0.load) }
+    }
+
+    private struct ResourceTexts: Encodable {
+        let op = "rowResourceTexts"
+        let style: String
+        let figures: [Figure?]
+
+        private enum CodingKeys: String, CodingKey { case op, style, figures }
+    }
+
+    private struct Figure: Encodable {
+        let footprint: UInt64
+        let cpuLoad: Double?
+
+        init(_ figure: ResourceFigure) {
+            footprint = figure.footprint
+            cpuLoad = figure.cpuLoad
+        }
+    }
+
+    private struct WidestFigures: Encodable {
+        let op = "rowWidestFigures"
+        let cores: Int
+    }
+
+    private struct Widest: Decodable {
+        let memory: [String]
+        let load: String
     }
 
     // MARK: - Commands, under the labels the core reads

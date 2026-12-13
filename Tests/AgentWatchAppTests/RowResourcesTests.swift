@@ -60,9 +60,9 @@ final class RowResourcesTests: XCTestCase {
     /// Room for every core of a large Mac is a digit in every row that few readings use. The
     /// column keeps room for three digits, and a load past them is written whole.
     func testTheLoadColumnKeepsRoomForThreeDigitsAndALargerLoadIsNotCut() throws {
-        XCTAssertEqual(HUDSessionRowView.widestLoad(cores: 14), "999%")
-        XCTAssertEqual(HUDSessionRowView.widestLoad(cores: 10), "999%")
-        XCTAssertEqual(HUDSessionRowView.widestLoad(cores: 8), "800%")
+        XCTAssertEqual(RowDecisions.Swift.widestLoad(cores: 14), "999%")
+        XCTAssertEqual(RowDecisions.Swift.widestLoad(cores: 10), "999%")
+        XCTAssertEqual(RowDecisions.Swift.widestLoad(cores: 8), "800%")
 
         let row = HUDSessionRowView(
             snapshot: measuredSession(processID: 100), now: now, background: .graphite, lampScheme: LampScheme(),
