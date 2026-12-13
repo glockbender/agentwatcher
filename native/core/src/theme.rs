@@ -842,6 +842,27 @@ pub enum ThemeRefusal {
     WrongKind { at: String },
 }
 
+impl ThemeRefusal {
+    /// The refusal in words, as Swift says it where Foundation has no sentence of its own for
+    /// the file (`ThemeStoreCore.Refusal.sentence`): Windows, which has none, says it always.
+    pub fn sentence(&self) -> String {
+        let place = |at: &str| {
+            if at.is_empty() {
+                "A value".to_owned()
+            } else {
+                at.to_owned()
+            }
+        };
+        match self {
+            Self::NotJson => "The file is not JSON.".to_owned(),
+            Self::Missing { at } => format!("{} is missing.", place(at)),
+            Self::WrongKind { at } => {
+                format!("{} is not the kind of value a theme has there.", place(at))
+            }
+        }
+    }
+}
+
 type Read<T> = Result<T, ThemeRefusal>;
 
 /// One object of the file, and where in the file it is, for the refusal that names it.
