@@ -13,17 +13,23 @@ use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::{ActivityKind, SessionAttention};
 use agent_watch_core::settings_pages::{SettingsPage, general, widget};
 use agent_watch_core::settings_window::{
-    block_explanation, block_title, counter_kinds_title, listed_parts, order_explanation,
-    order_title, part_appears_when, part_note, part_settings_name, part_variant_titles,
-    sample_pair, synced_listed_parts,
+    SAMPLE_SHOWN_AFTER, block_explanation, block_title, counter_kinds_title, listed_parts,
+    order_explanation, order_title, part_appears_when, part_note, part_settings_name,
+    part_variant_titles, sample_pair, synced_listed_parts,
 };
 use agent_watch_core::theme::{DotTiming, ThemeMode};
-use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
+use agent_watch_core::widget_card::{
+    monitoring_fault_summary, transcript_interval_title, transcript_reading_summary,
+};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_row_parts::drawn_parts;
 use agent_watch_core::widget_settings::{
     ClosedSessionRetention, MenuBarIconStyle, OFFERED_CLOSED_SESSION_RETENTIONS,
     OFFERED_TRANSCRIPT_POLL_INTERVALS,
+};
+use agent_watch_core::widget_text::{
+    activity_counts, activity_name, compact_elapsed, counter_text, row_part_text,
+    widget_context_text,
 };
 use serde_json::Value;
 
@@ -466,6 +472,96 @@ fn the_sample_rows_draw_the_parts_swift_drew() {
                 .collect();
             assert_eq!(drawn, swift, "{} {state}", recorded["page"]);
             assert_eq!(row["label"], sample.title.as_deref().expect("a title"));
+        }
+    }
+}
+
+/// The words a sample row shows under `layout`, part by part as the core gives them, left to
+/// right. Three are Swift's own so far: what the context and memory symbols are called, and the
+/// made-up memory figure.
+fn sample_words(
+    sample: &agent_watch_core::session::SessionSnapshot,
+    offers_dismissal: bool,
+    layout: &RowLayout,
+    shows_resources: bool,
+) -> Vec<String> {
+    let mut words = Vec::new();
+    for part in drawn_parts(sample, layout, shows_resources) {
+        match part {
+            RowPart::Timer => words.push(compact_elapsed(SAMPLE_SHOWN_AFTER.as_secs_f64())),
+            RowPart::Fault => words.extend(
+                sample
+                    .monitoring_fault
+                    .map(|fault| monitoring_fault_summary(fault).to_owned()),
+            ),
+            RowPart::Counters => {
+                for (kind, count) in activity_counts(sample) {
+                    if layout.counter_kinds().contains(&kind) {
+                        // The symbol is named for one of its kind, whatever the count.
+                        words.push(activity_name(kind, 1));
+                        words.extend(counter_text(kind, count));
+                    }
+                }
+            }
+            RowPart::Context => {
+                words.push("Context window".to_owned());
+                words.extend(widget_context_text(sample, layout.context_style()));
+            }
+            RowPart::Resources => words.extend(["Memory".to_owned(), "612 MB".to_owned()]),
+            RowPart::Lamp | RowPart::Agent | RowPart::Gap => {}
+            text => words.extend(row_part_text(text, sample, layout)),
+        }
+    }
+    if offers_dismissal {
+        words.push("×".to_owned());
+    }
+    words
+}
+
+#[test]
+fn the_sample_rows_say_the_cores_words() {
+    let standard = RowLayout::standard();
+    let one_part = standard.changing(RowLayoutChange {
+        parts: Some(vec![RowPart::Name, RowPart::Gap]),
+        ..RowLayoutChange::default()
+    });
+    let with_resources = standard.changing(RowLayoutChange {
+        parts: Some(
+            standard
+                .parts()
+                .iter()
+                .copied()
+                .chain([RowPart::Resources])
+                .collect(),
+        ),
+        ..RowLayoutChange::default()
+    });
+    for recorded in fixture()["samples"].as_array().expect("samples") {
+        let state = recorded["state"].as_str().expect("a state");
+        let (layout, shows_resources) = match state {
+            "one part" => (&one_part, false),
+            "resource monitoring on, its part shown" => (&with_resources, true),
+            _ => (&standard, false),
+        };
+        let rows = recorded["rows"].as_array().expect("rows");
+        for ((sample, offers_dismissal), row) in sample_pair().iter().zip(rows) {
+            let swift: Vec<&str> = row["words"]
+                .as_array()
+                .expect("words")
+                .iter()
+                .map(|word| {
+                    word["label"]
+                        .as_str()
+                        .or_else(|| word["value"].as_str())
+                        .expect("a word")
+                })
+                .collect();
+            assert_eq!(
+                sample_words(sample, *offers_dismissal, layout, shows_resources),
+                swift,
+                "{} {state}",
+                recorded["page"]
+            );
         }
     }
 }
