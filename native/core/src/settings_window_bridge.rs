@@ -9,17 +9,23 @@
 //! question that needs them.
 
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
 use serde_json::{Map, Value, json};
 
+use crate::Moment;
+use crate::memory_files::{SessionRecord, file_seconds, moment_at};
 use crate::ordering::{SessionBlock, SessionOrder};
 use crate::row_bridge::Template;
 use crate::session::ActivityKind;
+use crate::session::SessionPhase;
 use crate::settings_pages::{self, SIDEBAR, SettingsHistory, SettingsPage};
 use crate::settings_window::{
-    activity_settings_name, block_explanation, block_title, choosing_variant, counter_kinds_title,
-    counting, is_last_part, order_explanation, order_title, part_appears_when,
-    part_appears_when_briefly, part_note, part_settings_name, part_variant_titles,
-    parts_from_listed, parts_switching, synced_listed_parts, variant_index,
+    ORDER_DEMO_SCRIPT, OrderDemo, activity_settings_name, block_explanation, block_title,
+    choosing_variant, counter_kinds_title, counting, is_last_part, order_explanation, order_title,
+    part_appears_when, part_appears_when_briefly, part_note, part_settings_name,
+    part_variant_titles, parts_from_listed, parts_switching, sample_session, synced_listed_parts,
+    variant_index,
 };
 use crate::theme_editor::corner_title;
 use crate::widget_row::RowLayout;
@@ -63,6 +69,17 @@ pub(crate) enum Rule {
         part: String,
         index: i64,
     },
+    /// The Order page's made-up list as it starts at `now`, seconds since 2001.
+    OrderDemoStart { now: f64 },
+    /// The made-up list one step on, the step `stepSeconds` long.
+    #[serde(rename_all = "camelCase")]
+    OrderDemoAdvance { demo: Demo, step_seconds: f64 },
+    /// Whether the window plays the made-up list for `order`.
+    OrderDemoPlays { order: String },
+    /// What Restore Defaults on the Order page sets: the order and the blocks in their order.
+    OrderDefaults,
+    /// The session the sample rows show, in `phase`, under `id`.
+    SampleSession { id: String, phase: String },
     /// Where the window goes: `go` to a page, or `back` or `forward` one step.
     History {
         history: History,
@@ -76,6 +93,24 @@ pub(crate) enum Rule {
 pub(crate) struct Switch {
     part: String,
     on: bool,
+}
+
+/// The made-up list as the app keeps it: its sessions as the memory file writes them, its clock
+/// in seconds since 2001, and how many steps it has played. `exact` holds the clock and each
+/// session's moment in nanoseconds: seconds in a double, read back and written again on every
+/// step, would round the list's clock a little earlier each time.
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Demo {
+    sessions: Vec<Value>,
+    now: f64,
+    step: usize,
+    exact: Exact,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Exact {
+    now: i64,
+    heard: Vec<i64>,
 }
 
 /// A window's history as the app keeps it, by page name; back and forward each nearest last.
@@ -127,6 +162,54 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             RowPart::named(&part)?
         ))),
         Rule::History { history, step, to } => walked(&history, &step, to.as_deref())?,
+        Rule::OrderDemoStart { now } => demo_value(&OrderDemo::new(moment_at(now)?))?,
+        Rule::OrderDemoAdvance { demo, step_seconds } => {
+            // A list the script cannot play, or an exact count that does not belong to it, is
+            // refused: the shell then plays its own copy instead of a list the core made up.
+            let plays_every_step = ORDER_DEMO_SCRIPT
+                .iter()
+                .all(|(index, _)| *index < demo.sessions.len());
+            if demo.exact.heard.len() != demo.sessions.len()
+                || !plays_every_step
+                || !near(moment_at(demo.now)?, demo.exact.now)
+            {
+                return None;
+            }
+            let sessions = demo
+                .sessions
+                .into_iter()
+                .zip(demo.exact.heard)
+                .map(|(session, heard)| {
+                    let mut snapshot = serde_json::from_value::<SessionRecord>(session)
+                        .ok()?
+                        .snapshot()?;
+                    if !near(snapshot.last_observed_at, heard) {
+                        return None;
+                    }
+                    snapshot.last_observed_at = Moment::from_unix_nanoseconds(heard);
+                    Some(snapshot)
+                })
+                .collect::<Option<Vec<_>>>()?;
+            let mut demo = OrderDemo::resumed(
+                sessions,
+                Moment::from_unix_nanoseconds(demo.exact.now),
+                demo.step,
+            );
+            demo.advance(Duration::try_from_secs_f64(step_seconds).ok()?);
+            demo_value(&demo)?
+        }
+        Rule::OrderDemoPlays { order } => json!(OrderDemo::plays(SessionOrder::named(&order)?)),
+        Rule::OrderDefaults => {
+            let [order, blocks] = crate::settings_window::restore_order_defaults();
+            json!({
+                "order": serde_json::to_value(&order.value).ok()?,
+                "blocks": serde_json::to_value(&blocks.value).ok()?,
+            })
+        }
+        Rule::SampleSession { id, phase } => serde_json::to_value(SessionRecord::of(
+            &sample_session(&id, SessionPhase::named(&phase)?),
+        )?)
+        .ok()?,
         Rule::Caption {
             order,
             step_seconds,
@@ -135,6 +218,34 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             step_seconds
         )),
     })
+}
+
+/// Whether a moment read from seconds in a double is the one counted in nanoseconds: within a
+/// microsecond, far wider than a double's step today and far narrower than any step of the list.
+fn near(read: Moment, counted: i64) -> bool {
+    (i128::from(read.unix_nanoseconds()) - i128::from(counted)).abs() <= 1_000
+}
+
+fn demo_value(demo: &OrderDemo) -> Option<Value> {
+    let sessions = demo
+        .sessions()
+        .iter()
+        .map(|session| serde_json::to_value(SessionRecord::of(session)?).ok())
+        .collect::<Option<Vec<_>>>()?;
+    serde_json::to_value(Demo {
+        sessions,
+        now: file_seconds(demo.now())?,
+        step: demo.step(),
+        exact: Exact {
+            now: demo.now().unix_nanoseconds(),
+            heard: demo
+                .sessions()
+                .iter()
+                .map(|session| session.last_observed_at.unix_nanoseconds())
+                .collect(),
+        },
+    })
+    .ok()
 }
 
 fn parts_named(names: &[String]) -> Option<Vec<RowPart>> {
@@ -568,6 +679,128 @@ mod tests {
                 to: None
             })
             .is_none()
+        );
+    }
+
+    #[test]
+    fn the_made_up_list_played_over_the_bridge_is_the_one_played_in_the_core() {
+        let start = 123.0;
+        let mut kept = answer(Rule::OrderDemoStart { now: start }).unwrap_or_default();
+        let mut direct = OrderDemo::new(moment_at(start).unwrap_or(Moment::from_unix_seconds(0)));
+        for (index, step) in [2.0, 1.5, 6.0, 1.0, 1.1, 2.3]
+            .iter()
+            .cycle()
+            .take(600)
+            .enumerate()
+        {
+            let demo: Demo = serde_json::from_value(kept).unwrap_or(Demo {
+                sessions: vec![],
+                now: 0.0,
+                step: 0,
+                exact: Exact {
+                    now: 0,
+                    heard: vec![],
+                },
+            });
+            kept = answer(Rule::OrderDemoAdvance {
+                demo,
+                step_seconds: *step,
+            })
+            .unwrap_or_default();
+            direct.advance(Duration::from_secs_f64(*step));
+            assert_eq!(
+                kept,
+                demo_value(&direct).unwrap_or_default(),
+                "step {index}"
+            );
+        }
+        assert_eq!(kept["step"], 600);
+        assert_eq!(
+            answer(Rule::OrderDemoPlays {
+                order: "attention".to_owned()
+            }),
+            Some(json!(true))
+        );
+        assert_eq!(
+            answer(Rule::OrderDemoPlays {
+                order: "arrival".to_owned()
+            }),
+            Some(json!(false))
+        );
+        assert!(answer(Rule::OrderDemoStart { now: f64::NAN }).is_none());
+    }
+
+    #[test]
+    fn a_list_the_core_did_not_count_is_refused() {
+        let start = || -> Demo {
+            serde_json::from_value(answer(Rule::OrderDemoStart { now: 0.0 }).unwrap_or_default())
+                .unwrap_or(Demo {
+                    sessions: vec![],
+                    now: 0.0,
+                    step: 0,
+                    exact: Exact {
+                        now: 0,
+                        heard: vec![],
+                    },
+                })
+        };
+        let advance =
+            |demo: Demo, step_seconds: f64| answer(Rule::OrderDemoAdvance { demo, step_seconds });
+        assert!(advance(start(), 2.0).is_some());
+        for step in [-1.0, f64::NAN, f64::INFINITY] {
+            assert!(advance(start(), step).is_none(), "{step}");
+        }
+        let mut short = start();
+        short.exact.heard.pop();
+        assert!(
+            advance(short, 2.0).is_none(),
+            "one moment fewer than sessions"
+        );
+        let mut few = start();
+        few.sessions.truncate(4);
+        few.exact.heard.truncate(4);
+        assert!(
+            advance(few, 2.0).is_none(),
+            "the script changes the fifth session"
+        );
+        let mut moved = start();
+        moved.now += 1.0;
+        assert!(
+            advance(moved, 2.0).is_none(),
+            "the clock moved without its count"
+        );
+        let mut heard = start();
+        heard.exact.heard[0] += 5_000;
+        assert!(
+            advance(heard, 2.0).is_none(),
+            "a moment moved without its count"
+        );
+        let mut unreadable = start();
+        unreadable.sessions[0] = json!({ "id": "x" });
+        assert!(advance(unreadable, 2.0).is_none());
+    }
+
+    #[test]
+    fn the_sample_and_the_order_defaults_come_as_the_app_writes_them() {
+        let sample = answer(Rule::SampleSession {
+            id: "codex:sample".to_owned(),
+            phase: "completed".to_owned(),
+        })
+        .unwrap_or_default();
+        assert_eq!(sample["id"], "codex:sample");
+        assert_eq!(sample["phase"], "completed");
+        assert_eq!(sample["lastObservedAt"], 0.0);
+        assert!(
+            answer(Rule::SampleSession {
+                id: "x".to_owned(),
+                phase: "sideways".to_owned()
+            })
+            .is_none()
+        );
+        let defaults = answer(Rule::OrderDefaults).unwrap_or_default();
+        assert_eq!(
+            defaults,
+            json!({ "order": "arrival", "blocks": ["active", "inactive", "broken", "closed"] })
         );
     }
 

@@ -457,8 +457,23 @@ impl OrderDemo {
         }
     }
 
+    /// A list that was at `step` with `sessions` at `now`: a shell that keeps the list itself
+    /// hands it back this way.
+    pub const fn resumed(sessions: Vec<SessionSnapshot>, now: Moment, step: usize) -> Self {
+        Self {
+            sessions,
+            now,
+            step,
+        }
+    }
+
     pub fn sessions(&self) -> &[SessionSnapshot] {
         &self.sessions
+    }
+
+    /// How many steps the list has played.
+    pub const fn step(&self) -> usize {
+        self.step
     }
 
     pub const fn now(&self) -> Moment {

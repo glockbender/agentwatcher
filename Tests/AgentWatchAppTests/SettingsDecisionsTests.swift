@@ -139,4 +139,111 @@ final class SettingsDecisionsTests: XCTestCase {
         XCTAssertEqual(RowPartText.rowsDetail(of: layout), page.rowsDetail)
         XCTAssertEqual(RowPartText.counterKindsTitle(of: layout), page.counterKindsTitle)
     }
+
+    /// The made-up list started at three moments and played for twenty steps of lengths a
+    /// theme allows, the length changed between steps, against the Swift list.
+    func testTheMadeUpListPlaysAsTheAppPlayedIt() throws {
+        let starts = [
+            Date(timeIntervalSince1970: 1_000_000), Date(timeIntervalSinceReferenceDate: 0),
+            Date(
+                timeIntervalSinceReferenceDate: 123.5),
+        ]
+        for start in starts {
+            let core = try XCTUnwrap(SettingsWindowCore.orderDemoStart(now: start))
+            var swift = SessionOrderDemo(unansweredAt: start)
+            XCTAssertEqual(core.sessions, swift.sessions, "\(start)")
+            XCTAssertEqual(core.now, swift.now.timeIntervalSinceReferenceDate)
+            XCTAssertEqual(core.exact, swift.asked.exact, "a list the core starts counts what Swift would")
+            var played = core
+            for (index, step) in [2.0, 1.5, 6.0, 1.0, 4.25].cycle(20).enumerated() {
+                played = try XCTUnwrap(SettingsWindowCore.orderDemoAdvance(played, step: step))
+                swift.unansweredAdvance(by: step)
+                XCTAssertEqual(played.sessions, swift.sessions, "step \(index) from \(start)")
+                XCTAssertEqual(played.now, swift.now.timeIntervalSinceReferenceDate, "step \(index)")
+                XCTAssertEqual(played.step, swift.step)
+            }
+        }
+    }
+
+    /// A step no binary fraction holds: the core counts nanoseconds where Swift added doubles and
+    /// let their rounding pile up, so after 40 steps the moments differ by less than ten
+    /// microseconds, and nothing a person sees does — the phases, the step, and which session
+    /// was heard from last.
+    func testAStepNoBinaryFractionHoldsMovesTheListAsTheAppDid() throws {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var played = try XCTUnwrap(SettingsWindowCore.orderDemoStart(now: start))
+        var swift = SessionOrderDemo(unansweredAt: start)
+        for (index, step) in [1.1, 2.3, 1.7, 5.9].cycle(40).enumerated() {
+            played = try XCTUnwrap(SettingsWindowCore.orderDemoAdvance(played, step: step))
+            swift.unansweredAdvance(by: step)
+            let label = "step \(index)"
+            XCTAssertEqual(played.step, swift.step, label)
+            XCTAssertEqual(played.now, swift.now.timeIntervalSinceReferenceDate, accuracy: 1e-5, label)
+            XCTAssertEqual(played.sessions.map(\.phase), swift.sessions.map(\.phase), label)
+            for (core, app) in zip(played.sessions, swift.sessions) {
+                XCTAssertEqual(
+                    core.lastObservedAt.timeIntervalSinceReferenceDate,
+                    app.lastObservedAt.timeIntervalSinceReferenceDate, accuracy: 1e-5, label)
+            }
+            let heardLast = { (sessions: [SessionSnapshot]) in
+                sessions.sorted { $0.lastObservedAt > $1.lastObservedAt }.map(\.id)
+            }
+            XCTAssertEqual(heardLast(played.sessions), heardLast(swift.sessions), label)
+        }
+        for order in SessionOrder.allCases {
+            XCTAssertEqual(
+                try XCTUnwrap(SettingsWindowCore.orderDemoPlays(order: order.rawValue)),
+                SessionOrderDemo.unansweredPlays(order), "\(order)")
+        }
+    }
+
+    /// The list as the window plays it: forty steps of 1.1 s through the core leave its clock
+    /// exactly 44 s on, which only the core's own count handed back unread can give, and a list
+    /// the Swift rules played for a while goes on through the core as if Swift had played it all.
+    func testTheWindowsListKeepsTheCoresCountAndTakesOverFromSwift() throws {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var demo = SessionOrderDemo(now: start)
+        for _ in 0..<40 {
+            demo.advance(by: 1.1)
+        }
+        XCTAssertEqual(demo.step, 40)
+        XCTAssertEqual(demo.asked.exact.now, 1_000_044_000_000_000)
+
+        var mixed = SessionOrderDemo(unansweredAt: start)
+        var swift = SessionOrderDemo(unansweredAt: start)
+        for index in 0..<13 {
+            if index < 3 {
+                mixed.unansweredAdvance(by: 1.1)
+            } else {
+                let before = mixed.step
+                mixed.advance(by: 1.1)
+                XCTAssertNotNil(SettingsWindowCore.orderDemoAdvance(mixed.asked, step: 1.1), "step \(index)")
+                XCTAssertEqual(mixed.step, before + 1)
+            }
+            swift.unansweredAdvance(by: 1.1)
+            XCTAssertEqual(mixed.sessions.map(\.phase), swift.sessions.map(\.phase), "step \(index)")
+            XCTAssertEqual(
+                mixed.now.timeIntervalSinceReferenceDate, swift.now.timeIntervalSinceReferenceDate, accuracy: 1e-5)
+        }
+        XCTAssertEqual(mixed.step, swift.step)
+    }
+
+    /// The sample session in every phase, and what Restore Defaults on the Order page sets.
+    func testTheSampleAndTheOrderDefaultsAreTheAppsOwn() throws {
+        for phase in SessionPhase.allCases {
+            XCTAssertEqual(
+                try XCTUnwrap(SettingsWindowCore.sampleSession(id: "codex:sample", phase: phase.rawValue)),
+                SampleSession.unanswered(id: "codex:sample", phase: phase), "\(phase)")
+        }
+        let defaults = try XCTUnwrap(SettingsWindowCore.orderDefaults())
+        XCTAssertEqual(defaults.order, SettingsModel.unansweredOrderDefaults.order.rawValue)
+        XCTAssertEqual(defaults.blocks, SettingsModel.unansweredOrderDefaults.blocks.map(\.rawValue))
+    }
+}
+
+extension Array {
+    /// The elements again and again, `count` of them in all.
+    fileprivate func cycle(_ count: Int) -> [Element] {
+        (0..<count).map { self[$0 % self.count] }
+    }
 }
