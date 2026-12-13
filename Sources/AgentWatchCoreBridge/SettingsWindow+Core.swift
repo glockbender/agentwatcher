@@ -264,6 +264,12 @@ public enum SettingsWindowCore {
         ask(Rule(rule: "choosingVariant", template: template, part: part, index: index))
     }
 
+    /// A list of `count` items with the one at `from` dragged to `to`: each item's place before
+    /// the drag, in the new order.
+    public static func moving(count: Int, from: Int, to: Int) -> [Int]? {
+        ask(Rule(rule: "moving", count: count, from: from, at: to))
+    }
+
     /// The history after one step: `go` to `to`, or `back` or `forward`.
     public static func history(_ history: History, step: String, to page: String? = nil) -> History? {
         ask(Rule(rule: "history", history: history, step: step, to: page))
@@ -357,6 +363,9 @@ public enum SettingsWindowCore {
         var step: String?
         var to: String?
         var now: Double?
+        var count: Int?
+        var from: Int?
+        var at: Int?
         var demo: Demo?
         var id: String?
         var phase: String?
