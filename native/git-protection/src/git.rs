@@ -363,6 +363,61 @@ impl Git {
         Ok(())
     }
 
+    /// The object the remote's `destination` points at now, or an empty text when it has none.
+    fn remote_object(&self, root: &str, url: &str, destination: &str) -> Result<String, String> {
+        let listing = self.read(root, &["ls-remote", "--refs", "--", url, destination])?;
+        if listing.is_empty() {
+            return Ok(String::new());
+        }
+        let refs: Vec<_> = listing.lines().collect();
+        if refs.len() != 1 {
+            return Err("The destination returned more than the requested ref.".into());
+        }
+        let (oid, reference) = refs[0]
+            .split_once('\t')
+            .ok_or("Invalid remote ref listing.")?;
+        if reference != destination || !valid_oid(oid) {
+            return Err("The destination returned an invalid ref or object identifier.".into());
+        }
+        Ok(oid.into())
+    }
+
+    /// Refuses a change from `old` to `new` that the arguments do not ask for: deleting what is
+    /// not there, pushing what is already there, or replacing a tag or history without force.
+    fn check_change(
+        &self,
+        root: &str,
+        args: &Arguments,
+        old: &str,
+        new: &str,
+    ) -> Result<(), String> {
+        if args.delete && old.is_empty() {
+            return Err("The ref to delete does not exist.".into());
+        }
+        if old.is_empty() || args.delete {
+            return Ok(());
+        }
+        if old == new {
+            return Err("The destination already points at this object; no push is needed.".into());
+        }
+        if args.force {
+            return Ok(());
+        }
+        if args.destination.starts_with("refs/tags/") {
+            return Err(
+                "Replacing an existing tag requires force=true and explicit confirmation.".into(),
+            );
+        }
+        if !self
+            .run(root, &["merge-base", "--is-ancestor", old, new])?
+            .status
+            .success()
+        {
+            return Err("A normal push must preserve existing history. Fetch the remote ref first; if rewriting it is intended, request force=true.".into());
+        }
+        Ok(())
+    }
+
     pub fn prepare(&self, args: &Arguments) -> Result<Plan, String> {
         self.validate(args)?;
         if let Some(reason) = &args.reason
@@ -386,45 +441,8 @@ impl Git {
         } else {
             self.object(&root, source, &args.destination)?
         };
-        let listing = self.read(
-            &root,
-            &["ls-remote", "--refs", "--", &url, &args.destination],
-        )?;
-        let mut old = String::new();
-        if !listing.is_empty() {
-            let refs: Vec<_> = listing.lines().collect();
-            if refs.len() != 1 {
-                return Err("The destination returned more than the requested ref.".into());
-            }
-            let (oid, reference) = refs[0]
-                .split_once('\t')
-                .ok_or("Invalid remote ref listing.")?;
-            if reference != args.destination || !valid_oid(oid) {
-                return Err("The destination returned an invalid ref or object identifier.".into());
-            }
-            old = oid.into();
-        }
-        if args.delete && old.is_empty() {
-            return Err("The ref to delete does not exist.".into());
-        }
-        if !old.is_empty() && old == new {
-            return Err("The destination already points at this object; no push is needed.".into());
-        }
-        if !old.is_empty() && !args.delete && !args.force {
-            if args.destination.starts_with("refs/tags/") {
-                return Err(
-                    "Replacing an existing tag requires force=true and explicit confirmation."
-                        .into(),
-                );
-            }
-            if !self
-                .run(&root, &["merge-base", "--is-ancestor", &old, &new])?
-                .status
-                .success()
-            {
-                return Err("A normal push must preserve existing history. Fetch the remote ref first; if rewriting it is intended, request force=true.".into());
-            }
-        }
+        let old = self.remote_object(&root, &url, &args.destination)?;
+        self.check_change(&root, args, &old, &new)?;
         let operation = if args.delete {
             Operation::Delete
         } else if args.force {

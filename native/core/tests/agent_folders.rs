@@ -2,7 +2,8 @@
 //! which one an event came from without a path ever crossing it.
 //!
 //! The cases of `AgentFoldersTests` on the Swift side, under the same names, and after them the
-//! cases only this side has. The paths are a Mac's, split into components here the way the
+//! cases only this side has. `a_listed_folder_is_found_by_its_label` is here alone: Swift keeps
+//! only its half about the default folder, as `testAListedFolderIsNotTheDefault`. The paths are a Mac's, split into components here the way the
 //! caller's system would split them, the root first.
 
 use agent_watch_core::agent_folders::{
