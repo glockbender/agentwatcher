@@ -15,41 +15,37 @@ final class ResourceSettings: PreferenceDefaults {
         static let showsInCard = "resources.showsInCard"
     }
 
-    private let preferences: PreferenceFile
+    private let reading: SettingsReading
 
     init(preferences: PreferenceFile) {
-        self.preferences = preferences
+        reading = SettingsReading(preferences: preferences)
     }
 
+    /// Reading and writing are the Rust core's (`WidgetSettingsCore`); a core that does not
+    /// answer seeds nothing.
     var defaultValues: [String: JSONValue] {
-        [Key.enabled: .bool(false), Key.showsInMenu: .bool(true), Key.showsInCard: .bool(true)]
+        WidgetSettingsCore.resourceDefaults() ?? [:]
     }
 
-    var isEnabled: Bool {
-        preferences.flag(forKey: Key.enabled) ?? false
-    }
+    var isEnabled: Bool { reading.values.watchesResources }
 
     /// The agents' figure beside the menu's summary. Read only while `isEnabled` holds.
-    var showsInMenu: Bool {
-        preferences.flag(forKey: Key.showsInMenu) ?? true
-    }
+    var showsInMenu: Bool { reading.values.showsResourcesInMenu }
 
     /// The session's figures in the widget row's hover card. Read only while `isEnabled` holds.
     /// The row itself carries them as a part of its template, switched in `Rows`.
-    var showsInCard: Bool {
-        preferences.flag(forKey: Key.showsInCard) ?? true
-    }
+    var showsInCard: Bool { reading.values.showsResourcesInCard }
 
     func setEnabled(_ enabled: Bool) {
-        preferences.set(enabled, forKey: Key.enabled)
+        reading.apply(.flag(key: Key.enabled, isOn: enabled))
     }
 
     func setShowsInMenu(_ shows: Bool) {
-        preferences.set(shows, forKey: Key.showsInMenu)
+        reading.apply(.flag(key: Key.showsInMenu, isOn: shows))
     }
 
     func setShowsInCard(_ shows: Bool) {
-        preferences.set(shows, forKey: Key.showsInCard)
+        reading.apply(.flag(key: Key.showsInCard, isOn: shows))
     }
 }
 

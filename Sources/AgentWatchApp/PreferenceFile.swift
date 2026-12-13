@@ -29,6 +29,9 @@ final class PreferenceFile {
     /// Read by whoever says things out loud: a file kept aside in silence is a person's
     /// settings apparently reset for no reason.
     private(set) var unreadableFileKeptAt: URL?
+    /// Counts the changes to the values, so a store that keeps what the core made of them can
+    /// tell when that has gone stale without comparing the values themselves.
+    private(set) var revision = 0
 
     /// - Parameter directoryURL: where the file lives. Given only by tests, which must not
     ///   write into the running person's Application Support.
@@ -106,6 +109,17 @@ final class PreferenceFile {
         write(.bool(value), forKey: key)
     }
 
+    /// A value of whatever type the caller judged it to be: for a store whose values the core
+    /// writes.
+    func set(_ value: JSONValue, forKey key: String) {
+        write(value, forKey: key)
+    }
+
+    /// Every value the file holds, for a store to hand to the core.
+    var allValues: [String: JSONValue] {
+        values
+    }
+
     func removeValue(forKey key: String) {
         values.removeValue(forKey: key)
         flush()
@@ -141,6 +155,7 @@ final class PreferenceFile {
     /// comes from a person operating a control, so the cost is invisible — and one write of a
     /// complete document cannot leave the file half updated.
     private func flush() {
+        revision += 1
         guard let fileURL else {
             return
         }

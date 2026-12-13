@@ -46,6 +46,7 @@ use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
 use crate::row_bridge;
 use crate::session::{ActivityKind, SessionSnapshot};
+use crate::settings_bridge;
 use crate::supervisor_bridge;
 use crate::supervisor_log_bridge;
 use crate::theme_bridge;
@@ -416,6 +417,9 @@ enum Query {
     #[serde(rename = "rowLayout")]
     RowLayout { template: row_bridge::Template },
     /// The row's template the settings file's values hold.
+    /// One rule of the settings file's widget keys (`settings_bridge`).
+    #[serde(rename = "widgetSettingRule")]
+    WidgetSettingRule { rule: settings_bridge::Rule },
     #[serde(rename = "rowLayoutRead")]
     RowLayoutRead {
         settings: BTreeMap<String, JsonValue>,
@@ -650,6 +654,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             milliseconds,
         } => monitor_bridge::summary_line(&report, milliseconds)?,
         Query::RowLayout { template } => row_bridge::repaired(&template)?,
+        Query::WidgetSettingRule { rule } => settings_bridge::answer(rule)?,
         Query::RowLayoutRead { settings } => row_bridge::read(&settings)?,
         Query::RowLayoutValues { template } => row_bridge::values(&template)?,
         Query::RowPartsGivingWay => row_bridge::giving_way(),
