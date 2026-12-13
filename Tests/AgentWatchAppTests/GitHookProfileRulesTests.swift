@@ -77,10 +77,11 @@ final class GitHookProfileRulesTests: XCTestCase {
         #"{\#(besides)"hooks": {"PostToolUse": [], "PreToolUse": [\#(groups.joined(separator: ", "))]}}"#
     }
 
-    /// Foreign content the write has to carry as Foundation writes it.
+    /// Foreign content the core writes as Foundation does. Keys outside ASCII and a minus zero
+    /// are cases of their own: the core leaves them to Foundation.
     private static let foreign = #"""
-        "b":1,"B":2,"a10":5,"a2":6,"é":9,"Z":11,"путь":26,"a/b":17,"a\"b":31,
-        "numbers":[1.0, 0.5, 1e-5, 1e-7, 1e16, 1e17, -0.0, 12345678901234567, -42, 2.5e-308, true, null],
+        "b":1,"B":2,"a10":5,"a2":6,"Z":11,"a/b":17,"a\"b":31,
+        "numbers":[1.0, 0.5, 1e-5, 1e-7, 1e16, 1e17, 12345678901234567, -42, 2.5e-308, true, null],
         "strings":["\u0001\b\f\t\r\n", "\u007f", "😀", "a\"b\\c/d", "\u000b\u001f"],
         """#
 
@@ -136,6 +137,83 @@ final class GitHookProfileRulesTests: XCTestCase {
                 "a line nested deeper than the core reads",
                 Self.profile([Self.group(c.legacy)], besides: #""deep": \#(deep), "#)
             ),
+            ("null alone", "null"), ("a number alone", "7"), ("text alone", #""x""#), ("true alone", "true"),
+            ("UTF-16", Self.profile([Self.group(c.legacy)])),
+            ("an empty PreToolUse", #"{"hooks": {"PreToolUse": []}}"#),
+            ("PreToolUse as null", #"{"hooks": {"PreToolUse": null}}"#),
+            (
+                "ours beside a number in the entries",
+                #"{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": \#(Self.quoted(c.current))}, 1]}]}}"#
+            ),
+            (
+                "a command as a number",
+                #"{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": 5}]}]}}"#
+            ),
+            (
+                "a type as true",
+                #"{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": true, "command": \#(Self.quoted(c.current))}]}]}}"#
+            ),
+            (
+                "a matcher as a number",
+                Self.profile([Self.group(c.current, matcher: "x").replacingOccurrences(of: #""x""#, with: "1")])
+            ),
+            (
+                "the command written twice in the entry",
+                Self.profile([Self.group(c.current, extra: #", "command": "other""#)])
+            ),
+            (
+                "the matcher written twice in the group",
+                Self.profile([
+                    Self.group(c.current).replacingOccurrences(
+                        of: #"{"matcher": "Bash", "#, with: #"{"matcher": "Bash", "matcher": "Write", "#)
+                ])
+            ),
+            (
+                "Czech and Polish keys",
+                Self.profile([mine], besides: #""čtečka": 1, "dom": 2, "łąka": 3, "lis": 4, "śnieg": 5, "sok": 6, "#)
+            ),
+            ("German keys", Self.profile([mine], besides: #""größe": 1, "grot": 2, "Straße": 3, "strasse": 4, "#)),
+            ("Russian keys with ё", Self.profile([mine], besides: #""ёлка": 1, "яблоко": 2, "ель": 3, "Ёж": 4, "#)),
+            (
+                "Greek, CJK and emoji keys",
+                Self.profile([mine], besides: #""αβ": 1, "ωμέγα": 2, "日本": 3, "中文": 4, "😀": 5, "ﬁle": 6, "file": 7, "#)
+            ),
+            ("é composed and decomposed", Self.profile([mine], besides: "\"\u{E9}\": 1, \"e\u{301}\": 2, ")),
+            ("minus zero as a whole number", Self.profile([mine], besides: #""z": -0, "#)),
+            ("a fraction longer than a double", Self.profile([mine], besides: #""f": 0.12345678901234567890123, "#)),
+            (
+                "ASCII keys in mixed case and signs",
+                Self.profile(
+                    [mine],
+                    besides:
+                        #""Aa": 1, "ab": 2, "aB": 3, "AB": 4, "a-b": 5, "ab-": 6, "a_b": 7, "a b": 8, "Ab1": 9, "ab10": 10, "AB2": 11, "#
+                )
+            ),
+            (
+                "fractions of 16 digits",
+                Self.profile([mine], besides: #""f": 0.1234567890123456, "g": 1.000000000000001, "#)
+            ),
+            (
+                "fractions of 17 digits",
+                Self.profile(
+                    [mine], besides: #""f": 0.12345678901234567, "g": 0.30000000000000004, "h": 1.0000000000000002, "#)
+            ),
+            (
+                "fractions of 18 digits",
+                Self.profile([mine], besides: #""f": 0.123456789012345678, "g": 123456789.123456789, "#)
+            ),
+            (
+                "a long fraction that is a short double",
+                Self.profile([mine], besides: #""f": 0.50000000000000000000, "g": 1.0e0, "h": 1E2, "#)
+            ),
+            (
+                "integers at the edges",
+                Self.profile(
+                    [mine],
+                    besides:
+                        #""a": 9223372036854775807, "b": 9223372036854775808, "c": 18446744073709551615, "d": -9223372036854775808, "e": -9223372036854775809, "#
+                )
+            ),
         ]
     }
 
@@ -144,28 +222,40 @@ final class GitHookProfileRulesTests: XCTestCase {
         "an empty file", "a file cut mid-write", "a whole number past every integer",
         "a whole number past every integer with an exponent",
         "a line nested deeper than the core reads",
+        "null alone", "a number alone", "text alone", "true alone", "UTF-16",
+        "Czech and Polish keys", "German keys", "Russian keys with ё", "Greek, CJK and emoji keys",
+        "é composed and decomposed", "minus zero as a whole number", "a fraction longer than a double",
+        "fractions of 18 digits", "integers at the edges",
     ]
 
     private enum Outcome: Equatable {
-        case done(GitHookInstaller.State, String?)
+        /// The state, the file after, and whether the file was written.
+        case done(GitHookInstaller.State, String?, Bool)
         case failed(String)
+    }
+
+    private static func bytes(_ text: String, utf16: Bool) -> Data {
+        utf16 ? text.data(using: .utf16) ?? Data() : Data(text.utf8)
     }
 
     private func run(
         _ installer: GitHookInstaller, _ action: GitHookInstaller.Action, _ source: AgentSource, on text: String?,
-        in name: String
-    )
-        throws -> Outcome
-    {
+        utf16: Bool, in name: String
+    ) throws -> Outcome {
         let profile = root.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
         let file = profile.appendingPathComponent(source == .claude ? "settings.json" : "hooks.json")
-        if let text { try Data(text.utf8).write(to: file) }
+        if let text { try Self.bytes(text, utf16: utf16).write(to: file) }
         defer { try? FileManager.default.removeItem(at: profile) }
+        // An atomic write replaces the file, so its number tells a rewrite from a file left alone.
+        func identity() -> Int? {
+            (try? FileManager.default.attributesOfItem(atPath: file.path))?[.systemFileNumber] as? Int
+        }
+        let before = identity()
         do {
             let state = try installer.apply(action, source: source, profile: profile)
             let after = (try? Data(contentsOf: file)).map { String(decoding: $0, as: UTF8.self) }
-            return .done(state, after?.replacingOccurrences(of: profile.path, with: "/PROFILE"))
+            return .done(state, after?.replacingOccurrences(of: profile.path, with: "/PROFILE"), identity() != before)
         } catch {
             return .failed(error.localizedDescription.replacingOccurrences(of: profile.path, with: "/PROFILE"))
         }
@@ -177,16 +267,18 @@ final class GitHookProfileRulesTests: XCTestCase {
         swift.asksTheCore = false
         for source in AgentSource.allCases {
             for (said, text) in try cases(source) {
+                let utf16 = said == "UTF-16"
                 for action in [GitHookInstaller.Action.status, .install, .remove] {
                     let label = "\(source) \(action) \(said)"
-                    let answer = GitHookInstaller.askTheCore(
-                        text.map { Data($0.utf8) }, action: action, source: source,
-                        command: try commands(source).current, isOurCommand: { _ in false })
+                    // The question the app sends, so that a run that fell back to Swift cannot
+                    // pass for the core's.
+                    let answer = core.askTheCore(
+                        text.map { Self.bytes($0, utf16: utf16) }, action: action, source: source)
                     XCTAssertNotNil(answer, label)
                     XCTAssertEqual(answer == .notRead, Self.notRead.contains(said), label)
                     XCTAssertEqual(
-                        try run(core, action, source, on: text, in: "core"),
-                        try run(swift, action, source, on: text, in: "swift"), label)
+                        try run(core, action, source, on: text, utf16: utf16, in: "core"),
+                        try run(swift, action, source, on: text, utf16: utf16, in: "swift"), label)
                 }
             }
         }
