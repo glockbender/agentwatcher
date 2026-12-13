@@ -415,13 +415,14 @@ extension SessionPhase {
     }
 }
 
-/// How the settings window talks about one part of a row.
+/// How the settings window talks about one part of a row, as this app wrote it before the core
+/// did (`SettingsWords`).
 ///
 /// Every switch here is exhaustive, so a part cannot be added without being named and without
 /// saying when it appears — which is the question the window exists to answer for somebody
 /// placing a part they have never seen in a row.
 extension RowPart {
-    var settingsName: String {
+    var unansweredSettingsName: String {
         switch self {
         case .timer: "Elapsed"
         case .lamp: "Lamp"
@@ -445,7 +446,7 @@ extension RowPart {
     /// Some parts are in every row and some are in almost none, and the name alone does not
     /// say which. Without this the fault marker is the trap: placed from a sample row it
     /// looks like an ordinary part, and then never appears again.
-    var appearsWhen: String {
+    var unansweredAppearsWhen: String {
         switch self {
         case .timer, .lamp, .agent:
             "In every row."
@@ -494,7 +495,7 @@ extension RowPart {
     /// Two lengths rather than one, and found by drawing the window: given the sentence, the
     /// column squeezed it to `Ir` and `C` — a column whose whole job is to warn that a part
     /// is rare, saying nothing at all. The sentence stays, one hover away.
-    var appearsWhenBriefly: String {
+    var unansweredAppearsWhenBriefly: String {
         switch self {
         case .timer, .lamp, .agent, .gap: "always"
         case .fault: "only with a problem"
@@ -513,7 +514,7 @@ extension RowPart {
     /// What this part can be asked to show, and what each choice is called. Empty where there
     /// is nothing to choose — the counter block is the exception with a list of its own, in
     /// `ActivityKind.settingsName`.
-    var variantTitles: [String] {
+    var unansweredVariantTitles: [String] {
         switch self {
         case .name: ["Name, else project", "Name only"]
         case .model: ["Name", "Name · effort"]
@@ -530,7 +531,7 @@ extension RowPart {
 /// what to count is choosing a kind, not looking at one session. Two spellings of one kind —
 /// `tool calls` here and `tool call` there — would read as two different things counted.
 extension ActivityKind {
-    var settingsName: String {
+    var unansweredSettingsName: String {
         switch self {
         case .shell: "Shell commands"
         case .subagent: "Subagents"

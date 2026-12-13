@@ -35,30 +35,30 @@ struct WaitingBeaconPane: View {
         Form {
             Section {
                 Toggle(
-                    "Show waiting beacon",
+                    SettingsWords.waitingBeacon.showWaitingBeacon,
                     isOn: Binding(
                         get: { model.settings.showsFullScreenDot },
                         set: { on in model.update { model.settings.setShowsFullScreenDot(on) } }))
                 Picker(
-                    "Show in",
+                    SettingsWords.waitingBeacon.showIn,
                     selection: Binding(
                         get: { model.settings.waitingBeaconScope },
                         set: { scope in model.update { model.settings.setWaitingBeaconScope(scope) } }
                     )
                 ) {
-                    Text("Full screen only").tag(WaitingBeaconScope.fullScreenOnly)
-                    Text("All modes").tag(WaitingBeaconScope.allModes)
+                    Text(SettingsWords.scopeTitle(.fullScreenOnly)).tag(WaitingBeaconScope.fullScreenOnly)
+                    Text(SettingsWords.scopeTitle(.allModes)).tag(WaitingBeaconScope.allModes)
                 }
             } footer: {
-                Footnote("The orange ring appears when chats need a reply. Click it to open those chats.")
+                Footnote(SettingsWords.waitingBeacon.footnote)
             }
             ThemeTimingSection(
-                title: "Size and position", hint: "Saved with the current theme.",
+                title: SettingsWords.waitingBeacon.sizeAndPosition, hint: SettingsWords.waitingBeacon.sizeHint,
                 fields: WidgetTheme.Timing.Dot.fields, group: \.dot, model: model
             ) {
-                Picker("Corner", selection: corner) {
-                    Text("Top left").tag(false)
-                    Text("Top right").tag(true)
+                Picker(SettingsWords.waitingBeacon.corner, selection: corner) {
+                    Text(SettingsWords.cornerTitle(onTheRight: false)).tag(false)
+                    Text(SettingsWords.cornerTitle(onTheRight: true)).tag(true)
                 }
             }
             if let problem = model.themeProblem {

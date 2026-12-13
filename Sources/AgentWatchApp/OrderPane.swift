@@ -16,8 +16,8 @@ struct OrderPane: View {
             } footer: {
                 Footnote(OrderPreview.caption(for: order))
             }
-            Section("Order rows by") {
-                Picker("Order rows by", selection: sessionOrder) {
+            Section(SettingsWords.order.orderBy) {
+                Picker(SettingsWords.order.orderBy, selection: sessionOrder) {
                     ForEach(SessionOrder.allCases, id: \.self) { order in
                         VStack(alignment: .leading, spacing: 1) {
                             Text(order.settingsTitle)
@@ -45,10 +45,10 @@ struct OrderPane: View {
                 }
                 .disabled(order != .blocks)
             } header: {
-                Heading(title: "Blocks", hint: "Used by “By blocks”. Drag a row to reorder.")
+                Heading(title: SettingsWords.order.blocks, hint: SettingsWords.order.blocksHint)
             } footer: {
-                SectionButtons(note: "Every block is always there, so no session drops out of the widget.") {
-                    Button("Restore Defaults") {
+                SectionButtons(note: SettingsWords.order.blocksNote) {
+                    Button(SettingsWords.order.restoreDefaults) {
                         model.restoreOrderDefaults()
                         blocks = model.settings.sessionBlockOrder
                     }
@@ -72,14 +72,9 @@ struct OrderPreview: NSViewRepresentable {
     let model: SettingsModel
     let revision: Int
 
+    @MainActor
     static func caption(for order: SessionOrder) -> String {
-        let held = "Rows hold their places while the pointer is over the widget."
-        switch order {
-        case .arrival: return "A made-up list. A session keeps its place until it closes. \(held)"
-        case .recentActivity, .attention:
-            return "A made-up list, one change every \(Int(SessionOrderDemo.stepInterval)) seconds. \(held)"
-        case .blocks: return "A made-up list, grouped by the blocks below. \(held)"
-        }
+        SettingsWords.caption(for: order, step: SessionOrderDemo.stepInterval)
     }
 
     func makeCoordinator() -> OrderPreviewPlayer {

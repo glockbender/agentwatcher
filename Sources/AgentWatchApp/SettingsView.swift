@@ -9,7 +9,13 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The sidebar entry a page sits under; a sub-page highlights its parent.
-    var parent: SettingsPage {
+    var parent: SettingsPage { SettingsWords.parent(of: self) }
+
+    var title: String { SettingsWords.title(of: self) }
+
+    static let sidebar: [SettingsPage] = SettingsWords.sidebar
+
+    var unansweredParent: SettingsPage {
         switch self {
         case .rows, .order: .widget
         case .theme, .timing, .themes: .appearance
@@ -17,12 +23,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         }
     }
 
-    static let sidebar: [SettingsPage] = [
+    static let unansweredSidebar: [SettingsPage] = [
         .general, .tooling, .gitProtection, .worktreeDisk, .appearance, .menuBar, .waitingBeacon, .widget, .resources,
         .diagnostics,
     ]
 
-    var title: String {
+    var unansweredTitle: String {
         switch self {
         case .widget: "Widget"
         case .rows: "Rows"

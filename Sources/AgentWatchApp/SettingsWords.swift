@@ -1,0 +1,174 @@
+import AgentWatchCore
+import AgentWatchCoreBridge
+import Foundation
+
+/// The settings window's words, asked of the core once and kept (`SettingsWindowCore`). If the
+/// core does not answer, a release build keeps the words this app wrote before (`unanswered`,
+/// from the `unanswered…` copies beside each type), and a debug build stops, as on any refusal
+/// of the bridge; `SettingsWordsRulesTests` holds the two equal.
+enum SettingsWords {
+    static let current = SettingsWindowCore.words() ?? unanswered
+
+    static var general: SettingsWindowCore.General { current.general }
+    static var rows: SettingsWindowCore.Rows { current.rows }
+    static var order: SettingsWindowCore.Order { current.order }
+    static var waitingBeacon: SettingsWindowCore.WaitingBeacon { current.waitingBeacon }
+    static var widget: SettingsWindowCore.Widget { current.widget }
+
+    static func title(of page: SettingsPage, in words: SettingsWindowCore.Words = current) -> String {
+        words.pages.first { $0.name == page.rawValue }?.title ?? page.unansweredTitle
+    }
+
+    static func parent(of page: SettingsPage, in words: SettingsWindowCore.Words = current) -> SettingsPage {
+        words.pages.first { $0.name == page.rawValue }.flatMap { SettingsPage(rawValue: $0.parent) }
+            ?? page.unansweredParent
+    }
+
+    static var sidebar: [SettingsPage] { sidebar(in: current) }
+
+    /// A sidebar naming a page this app does not have, or one page twice, is not one to draw.
+    static func sidebar(in words: SettingsWindowCore.Words) -> [SettingsPage] {
+        let pages = words.sidebar.compactMap(SettingsPage.init(rawValue:))
+        guard pages.count == words.sidebar.count, !pages.isEmpty, Set(pages).count == pages.count else {
+            return SettingsPage.unansweredSidebar
+        }
+        return pages
+    }
+
+    static func part(_ part: RowPart, in words: SettingsWindowCore.Words = current) -> SettingsWindowCore.Part {
+        words.parts[part.rawValue] ?? unansweredPart(part)
+    }
+
+    static func scopeTitle(_ scope: WaitingBeaconScope, in words: SettingsWindowCore.Words = current) -> String {
+        words.beaconScopes[scope.rawValue] ?? unansweredScopeTitle(scope)
+    }
+
+    static func cornerTitle(onTheRight: Bool, in words: SettingsWindowCore.Words = current) -> String {
+        words.corners[onTheRight ? "right" : "left"]
+            ?? unansweredCornerTitle(onTheRight: onTheRight)
+    }
+
+    /// The footnote under the made-up list for `order`, which plays one change every `step`.
+    static func caption(for order: SessionOrder, step: TimeInterval) -> String {
+        SettingsWindowCore.caption(order: order.rawValue, stepSeconds: step)
+            ?? unansweredCaption(for: order, step: step)
+    }
+
+    // MARK: - Without the core
+
+    static let unanswered = SettingsWindowCore.Words(
+        pages: SettingsPage.allCases.map {
+            .init(name: $0.rawValue, title: $0.unansweredTitle, parent: $0.unansweredParent.rawValue)
+        },
+        sidebar: SettingsPage.unansweredSidebar.map(\.rawValue),
+        general: .init(
+            showWidget: "Show widget",
+            lockPosition: "Lock position",
+            lockPositionHelp: "Stops an accidental drag from moving the widget",
+            lockSize: "Lock size",
+            lockSizeHelp: "Stops an accidental drag on an edge from resizing the widget",
+            resetPosition: "Reset Position",
+            resetSize: "Reset Size",
+            headlessRuns: "Headless runs",
+            showHeadlessRuns: "Show headless runs",
+            headlessRunsFootnote: "claude -p, Agent SDK runs and codex exec: a program starts them, and they have no "
+                + "window. Shown, a click on one offers to end it.",
+            closedSessions: "Closed sessions",
+            transcripts: "Transcripts",
+            readTranscripts: "Read transcripts"),
+        rows: .init(
+            parts: "Parts",
+            partsHint: "Drag a row to reorder. Hover a part to read more about when it appears.",
+            gap: "Gap — parts below it sit at the right end",
+            shorten: "When the widget is narrow, shorten",
+            keepDismissColumn: "Keep the × column on every row",
+            restoreDefaults: "Restore Defaults"),
+        order: .init(
+            orderBy: "Order rows by",
+            blocks: "Blocks",
+            blocksHint: "Used by “By blocks”. Drag a row to reorder.",
+            blocksNote: "Every block is always there, so no session drops out of the widget.",
+            restoreDefaults: "Restore Defaults"),
+        waitingBeacon: .init(
+            showWaitingBeacon: "Show waiting beacon",
+            showIn: "Show in",
+            footnote: "The orange ring appears when chats need a reply. Click it to open those chats.",
+            sizeAndPosition: "Size and position",
+            sizeHint: "Saved with the current theme.",
+            corner: "Corner"),
+        widget: .init(sampleFootnote: "The same session at work and finished. Only a finished row has a ×."),
+        parts: Dictionary(uniqueKeysWithValues: RowPart.allCases.map { ($0.rawValue, unansweredPart($0)) }),
+        activityKinds: Dictionary(
+            uniqueKeysWithValues: ActivityKind.allCases.map { ($0.rawValue, $0.unansweredSettingsName) }),
+        orders: Dictionary(
+            uniqueKeysWithValues: SessionOrder.allCases.map {
+                ($0.rawValue, .init(title: $0.unansweredSettingsTitle, explanation: $0.unansweredSettingsExplanation))
+            }),
+        blocks: Dictionary(
+            uniqueKeysWithValues: SessionBlock.allCases.map {
+                ($0.rawValue, .init(title: $0.unansweredSettingsTitle, explanation: $0.unansweredSettingsExplanation))
+            }),
+        beaconScopes: Dictionary(
+            uniqueKeysWithValues: [WaitingBeaconScope.fullScreenOnly, .allModes].map {
+                ($0.rawValue, unansweredScopeTitle($0))
+            }),
+        corners: Dictionary(
+            uniqueKeysWithValues: [false, true].map {
+                ($0 ? "right" : "left", unansweredCornerTitle(onTheRight: $0))
+            }))
+
+    static func unansweredPart(_ part: RowPart) -> SettingsWindowCore.Part {
+        .init(
+            settingsName: part.unansweredSettingsName, appearsWhen: part.unansweredAppearsWhen,
+            appearsWhenBriefly: part.unansweredAppearsWhenBriefly,
+            help: "\(part.unansweredSettingsName): \(part.unansweredAppearsWhen)",
+            variantTitles: part.unansweredVariantTitles)
+    }
+
+    static func unansweredScopeTitle(_ scope: WaitingBeaconScope) -> String {
+        switch scope {
+        case .fullScreenOnly: "Full screen only"
+        case .allModes: "All modes"
+        }
+    }
+
+    static func unansweredCornerTitle(onTheRight: Bool) -> String {
+        onTheRight ? "Top right" : "Top left"
+    }
+
+    static func unansweredCaption(for order: SessionOrder, step: TimeInterval) -> String {
+        let held = "Rows hold their places while the pointer is over the widget."
+        switch order {
+        case .arrival: return "A made-up list. A session keeps its place until it closes. \(held)"
+        case .recentActivity, .attention:
+            return "A made-up list, one change every \(Int(step)) seconds. \(held)"
+        case .blocks: return "A made-up list, grouped by the blocks below. \(held)"
+        }
+    }
+}
+
+extension RowPart {
+    var settingsName: String { SettingsWords.part(self).settingsName }
+    var appearsWhenBriefly: String { SettingsWords.part(self).appearsWhenBriefly }
+    /// What hovering the part's switch says: its name, and when it appears.
+    var settingsHelp: String { SettingsWords.part(self).help }
+    var variantTitles: [String] { SettingsWords.part(self).variantTitles }
+}
+
+extension ActivityKind {
+    var settingsName: String { SettingsWords.current.activityKinds[rawValue] ?? unansweredSettingsName }
+}
+
+extension SessionOrder {
+    var settingsTitle: String { SettingsWords.current.orders[rawValue]?.title ?? unansweredSettingsTitle }
+    var settingsExplanation: String {
+        SettingsWords.current.orders[rawValue]?.explanation ?? unansweredSettingsExplanation
+    }
+}
+
+extension SessionBlock {
+    var settingsTitle: String { SettingsWords.current.blocks[rawValue]?.title ?? unansweredSettingsTitle }
+    var settingsExplanation: String {
+        SettingsWords.current.blocks[rawValue]?.explanation ?? unansweredSettingsExplanation
+    }
+}

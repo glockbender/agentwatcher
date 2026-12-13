@@ -17,7 +17,7 @@ struct WidgetPane: View {
                 .frame(height: SampleRowsPreview.pairHeight)
                 .listRowInsets(EdgeInsets())
             } footer: {
-                Footnote("The same session at work and finished. Only a finished row has a ×.")
+                Footnote(SettingsWords.widget.sampleFootnote)
             }
             Section {
                 PageLink(title: "Rows", detail: "\(model.layout.parts.filter { $0 != .gap }.count) parts") {
