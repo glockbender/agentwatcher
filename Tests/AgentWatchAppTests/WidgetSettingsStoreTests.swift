@@ -1,10 +1,33 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import XCTest
 
 @testable import AgentWatchApp
 
 @MainActor
 final class WidgetSettingsStoreTests: XCTestCase {
+    /// The copy Swift keeps for a core that answers nothing must say what the core says about an
+    /// empty file, or a broken core would quietly change the settings.
+    func testTheFallbackForASilentCoreIsTheCoresFreshFile() {
+        for isDevelopmentBuild in [false, true] {
+            XCTAssertEqual(
+                WidgetSettingsCore.Values.unanswered(isDevelopmentBuild: isDevelopmentBuild),
+                WidgetSettingsCore.read(settings: [:], isDevelopmentBuild: isDevelopmentBuild))
+        }
+    }
+
+    /// One past either end of the range is that end; a number that is no number writes nothing.
+    func testAScaleBeyondTheRangeIsTheNearestEnd() throws {
+        let store = try makeStore()
+
+        store.setScale(.infinity)
+        XCTAssertEqual(store.scale, WidgetSettingsStore.maximumScale)
+        store.setScale(-.infinity)
+        XCTAssertEqual(store.scale, WidgetSettingsStore.minimumScale)
+        store.setScale(.nan)
+        XCTAssertEqual(store.scale, WidgetSettingsStore.minimumScale)
+    }
+
     func testNothingIsLockedUntilItIsAskedFor() throws {
         let store = try makeStore()
 
