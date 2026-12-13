@@ -48,6 +48,7 @@ use crate::monitor_bridge;
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::page_words_bridge;
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
+use crate::record_watch_bridge;
 use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
 use crate::row_bridge;
@@ -758,6 +759,9 @@ enum RuleQuery {
     /// The files the app remembers between launches (`memory_bridge`).
     #[serde(rename = "memoryFilesRule")]
     MemoryFiles { rule: memory_bridge::Rule },
+    /// When Claude Code's record of a process is read (`record_watch_bridge`).
+    #[serde(rename = "recordWatchRule")]
+    RecordWatch { rule: record_watch_bridge::Rule },
     /// The settings window's words and the Order page's footnote (`settings_window_bridge`).
     #[serde(rename = "settingsWindowRule")]
     SettingsWindow { rule: settings_window_bridge::Rule },
@@ -790,6 +794,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
         RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
         RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
+        RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
         RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
@@ -1082,14 +1087,14 @@ impl Limits {
 
 /// `ClaudeSessionStatus`.
 #[derive(Deserialize)]
-struct Status {
+pub(crate) struct Status {
     state: String,
     #[serde(rename = "updatedAt")]
     updated_at: f64,
 }
 
 impl Status {
-    fn status(self) -> Option<ClaudeSessionStatus> {
+    pub(crate) fn status(self) -> Option<ClaudeSessionStatus> {
         let state = match self.state.as_str() {
             "busy" => ClaudeSessionState::Busy,
             "idle" => ClaudeSessionState::Idle,

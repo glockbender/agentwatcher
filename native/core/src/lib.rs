@@ -148,6 +148,7 @@ pub mod process;
 pub mod project_catalog;
 pub mod read_schedule;
 pub mod record_watch;
+mod record_watch_bridge;
 pub mod reducer;
 pub mod request;
 pub mod resource_attribution;

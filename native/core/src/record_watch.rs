@@ -59,6 +59,37 @@ struct Watched {
 }
 
 impl RecordWatch {
+    /// What a caller that keeps the watch between calls hands back: each watched row with its
+    /// process and the reading last announced for it, and whether the timer runs.
+    pub fn resumed(
+        entries: impl IntoIterator<Item = (String, i32, Option<ClaudeSessionStatus>)>,
+        running: bool,
+    ) -> Self {
+        Self {
+            watched: entries
+                .into_iter()
+                .map(|(id, process_id, announced)| {
+                    (
+                        id,
+                        Watched {
+                            process_id,
+                            announced,
+                        },
+                    )
+                })
+                .collect(),
+            running,
+        }
+    }
+
+    /// Each watched row with its process and the reading last announced for it.
+    pub fn entries(&self) -> Vec<(&str, i32, Option<ClaudeSessionStatus>)> {
+        self.watched
+            .iter()
+            .map(|(id, entry)| (id.as_str(), entry.process_id, entry.announced))
+            .collect()
+    }
+
     /// Takes the current session list. A row keeps its last announced reading only while it
     /// runs on the same process; of two rows with one identifier, the first counts.
     pub fn update(&mut self, sessions: &[SessionSnapshot]) -> RecordWatchChange {
