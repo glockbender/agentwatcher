@@ -235,8 +235,8 @@ final class SupervisorRulesFixtureTests: XCTestCase {
     }
 
     private func recording(swiftRules: Bool) throws -> Data {
-        // Not `let cases`: a closure naming the method its own constant shadows crashed the
-        // Swift type checker on the GitHub runner (failed to produce diagnostic).
+        // Not `let cases`: the GitHub runner's Swift crashed on that line (failed to produce
+        // diagnostic), probably over a closure naming the method its own constant shadows.
         let recorded: [Case] = SupervisorRules.$usesSwiftRules.withValue(swiftRules) { self.cases() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

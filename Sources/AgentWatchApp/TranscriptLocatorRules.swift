@@ -5,8 +5,8 @@ import Foundation
 /// Which file is a session's transcript, for this app's own searches, asked of the core
 /// (`TranscriptLocatorCore`). If the core refuses, a release build falls back on
 /// `TranscriptLocator`, and a debug build stops, as on any refusal of the bridge.
-/// `AgentWatchLookup` keeps `TranscriptLocator`, in the hook's binary, which does not link the
-/// core, and in this app's project window alike.
+/// `AgentWatchLookup` keeps `TranscriptLocator` for the project window and Codex profile limits,
+/// which do not ask the core yet.
 ///
 /// The walk stays here: the files under a root are listed as `TranscriptLocator` lists them,
 /// asked about one root at a time, and only a file whose name matched is resolved and placed.

@@ -6,7 +6,7 @@
 //! wrong, it ends the same way — quietly and successfully: monitoring is fail-open and must
 //! never hold up an agent or put words into its terminal.
 //!
-//! The only sender: the bundle ships it as `AgentWatchSend` on macOS. What it does differently
+//! The only hook sender: the bundle ships it as `AgentWatchSend` on macOS. What it does differently
 //! from the Swift one it replaced: `docs/rust-core-sender.md`.
 
 // A panic would end the hook with an error and a message; nothing here may be able to.
