@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import XCTest
 
@@ -98,9 +99,25 @@ final class ThemeFixtureTests: XCTestCase {
     /// The `.sortedKeys` order and the numbers as `JSONEncoder` writes them: what a core that
     /// writes theme files has to produce, byte for byte.
     func testWrittenThemesAreWhatWasRecorded() throws {
-        try compare(try ThemeStore.encode(.standard), with: "written-standard.json")
         let custom = try ThemeStore.decode(Data(Self.customForWriting.utf8))
-        try compare(try ThemeStore.encode(custom), with: "written-custom.json")
+        for encode in [ThemeStore.encodedBySwift, ThemeStore.encode] {
+            try compare(try encode(.standard), with: "written-standard.json")
+            try compare(try encode(custom), with: "written-custom.json")
+        }
+    }
+
+    /// A file the core writes is the file Swift writes, and Swift reads it back as the theme it
+    /// came from: what lets either side write the themes folder the other reads.
+    func testTheCoreWritesTheFileSwiftWritesAndReads() throws {
+        let custom = try ThemeStore.decode(Data(Self.customForWriting.utf8))
+        for theme in [WidgetTheme.standard, custom] {
+            let written = try XCTUnwrap(ThemeStoreCore.file(of: theme), theme.name)
+            XCTAssertEqual(
+                String(decoding: written, as: UTF8.self),
+                String(decoding: try ThemeStore.encodedBySwift(theme), as: UTF8.self),
+                theme.name)
+            XCTAssertEqual(try ThemeStore.decode(written), theme, theme.name)
+        }
     }
 
     private func swiftRules<Result>(_ body: () throws -> Result) rethrows -> Result {
@@ -153,7 +170,7 @@ final class ThemeFixtureTests: XCTestCase {
     private static let files: [(name: String, text: String)] = [
         ("empty", "{}"),
         ("name-only", #"{"name": "Mine"}"#),
-        ("standard-written", String(decoding: (try? ThemeStore.encode(.standard)) ?? Data(), as: UTF8.self)),
+        ("standard-written", String(decoding: (try? ThemeStore.encodedBySwift(.standard)) ?? Data(), as: UTF8.self)),
         (
             "lower-case-and-alpha",
             #"""

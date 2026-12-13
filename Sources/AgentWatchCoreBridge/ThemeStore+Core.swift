@@ -151,6 +151,12 @@ public enum ThemeStoreCore {
         ask(Rule(rule: "deleted", settings: settings, shelf: shelf, name: name), answering: Write?.self)
     }
 
+    /// The bytes of `theme`'s file as the core writes it: every key, sorted, numbers as
+    /// `JSONEncoder` writes them. `nil` for a theme the core does not read, or no answer.
+    public static func file<Theme: Encodable>(of theme: Theme) -> Data? {
+        ask(Rule(rule: "file", theme: theme), answering: [UInt8].self).map { Data($0) }
+    }
+
     public static func select(_ name: String) -> Write? {
         ask(Rule<Never>(rule: "select", name: name), answering: Write.self)
     }
