@@ -268,6 +268,46 @@ pub mod waiting_beacon {
     pub const CORNER: &str = "Corner";
 }
 
+/// The Menu Bar page: which states the icon shows, which sessions the menu lists, and what else
+/// the menu says. The states' names are `menu::attention_name`, the styles'
+/// `MenuBarIconStyle::title`.
+pub mod menu_bar {
+    use crate::session::SessionAttention;
+
+    pub const ICON: &str = "Icon";
+    pub const STYLE: &str = "Style";
+    pub const ICON_FOOTNOTE: &str = "At least one state stays in the icon.";
+    pub const MENU: &str = "Menu";
+    pub const LIST_SESSIONS: &str = "List sessions in the menu";
+    /// The menu group's footnote a sentence at a time, joined with a space where it is said
+    /// whole. The last two are about a list that scrolls and that the arrow keys pass over: a
+    /// menu that does neither says only the first.
+    pub const MENU_FOOTNOTE: [&str; 3] = [
+        "Listed sessions appear under the summary line; clicking one brings its window forward.",
+        "Past the number above, the list scrolls.",
+        "Arrow keys skip the list, so a session is chosen with the pointer.",
+    ];
+    pub const MENU_DETAILS: &str = "Menu details";
+    pub const ACCOUNT_LIMITS: &str = "Account limits";
+    pub const AGENT_RESOURCES: &str = "Agents’ memory and CPU";
+    pub const MACHINE_RESOURCES: &str = "Mac memory and CPU";
+    /// What the link to the Resources page says while resources are not watched.
+    pub const RESOURCES_DETAIL: &str = "Turn on resource monitoring";
+    /// What the link to the Waiting Beacon page says.
+    pub const BEACON_DETAIL: &str = "When and where to show it";
+
+    /// The stepper's line: how many sessions the menu lists before its list scrolls.
+    pub fn sessions_before_scrolling(count: usize) -> String {
+        format!("Sessions before scrolling: {count}")
+    }
+
+    /// Whether `attention` is the one state the icon still shows: its switch is greyed, so the
+    /// icon never shows none.
+    pub fn last_icon_state(shown: &[SessionAttention], attention: SessionAttention) -> bool {
+        shown.contains(&attention) && shown.len() == 1
+    }
+}
+
 /// The Widget page: the sample rows, and links to the two pages that shape the list.
 pub mod widget {
     use crate::widget_row::{RowLayout, RowPart};

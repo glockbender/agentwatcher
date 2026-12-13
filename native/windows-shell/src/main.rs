@@ -707,6 +707,25 @@ fn wire_settings(window: &SettingsWindow) {
         }
     });
     window.on_restore_order(|| write_settings(&settings_window::restore_order_writes()));
+    window.on_icon_state_switched(|index, is_on| {
+        write_from_settings(|settings| settings_window::icon_state_write(settings, index, is_on));
+    });
+    window.on_menu_state_switched(|index, is_on| {
+        write_from_settings(|settings| settings_window::menu_state_write(settings, index, is_on));
+    });
+}
+
+/// Writes what `write` makes of the settings as the app now holds them; with nothing to write,
+/// the window is filled again, so a switch that wrote nothing goes back.
+fn write_from_settings(write: impl FnOnce(&Settings) -> Option<SettingWrite>) {
+    let write = APP.with(|app| {
+        let app = app.borrow();
+        write(&app.as_ref()?.settings)
+    });
+    match write {
+        Some(write) => write_settings(&[write]),
+        None => refresh(),
+    }
 }
 
 /// The Rows page: each change writes the whole template, as Swift does.

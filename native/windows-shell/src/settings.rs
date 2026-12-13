@@ -17,9 +17,9 @@ use agent_watch_core::theme_store::{self, ThemeShelf};
 use agent_watch_core::widget_frame::{key as frame_key, saved_origin, size, size_follows_sessions};
 use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
-    ClosedSessionRetention, WaitingBeaconScope, closed_session_retention, locks_position,
-    locks_size, menu_bar_icon_attentions, menu_session_attentions, session_block_order,
-    session_order, shows_full_screen_dot, shows_headless_runs, shows_widget,
+    ClosedSessionRetention, WaitingBeaconScope, closed_session_retention, lists_sessions_in_menu,
+    locks_position, locks_size, menu_bar_icon_attentions, menu_session_attentions,
+    session_block_order, session_order, shows_full_screen_dot, shows_headless_runs, shows_widget,
     transcript_poll_interval, waiting_beacon_scope,
 };
 use agent_watch_core::{JsonValue, SessionBlock, SessionOrder};
@@ -110,6 +110,17 @@ impl Settings {
             beacon: shows_full_screen_dot(&values).then(|| waiting_beacon_scope(&values)),
             values,
         }
+    }
+
+    /// The file's values as they were read: what a write that changes a list starts from, as the
+    /// core's setters take it.
+    pub const fn values(&self) -> &BTreeMap<String, JsonValue> {
+        &self.values
+    }
+
+    /// `listsSessionsInMenu`: the icon's menu lists sessions at all.
+    pub fn lists_sessions(&self) -> bool {
+        lists_sessions_in_menu(&self.values)
     }
 
     /// `showsHeadlessRuns`: headless runs have rows, lines and counts (ADR-0021).

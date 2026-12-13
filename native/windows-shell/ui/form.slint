@@ -1,5 +1,5 @@
 // The parts of a settings page that several pages share: a group with its heading and
-// footnote, and a switch with a line under it.
+// footnote, a switch with a line under it, and a line that opens another page.
 
 import { Switch, Palette } from "std-widgets.slint";
 
@@ -52,5 +52,51 @@ export component Explained inherits VerticalLayout {
         font-size: 11px;
         wrap: word-wrap;
         color: Palette.foreground.with-alpha(0.65);
+    }
+}
+
+// A line that opens another page: its title, what it says after it, and a chevron, as Swift's
+// `PageLink`. A screen reader hears one button, "Rows, 7 parts".
+export component PageLink inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback chosen();
+    height: 30px;
+    border-radius: 4px;
+    background: touch.has-hover && enabled ? Palette.foreground.with-alpha(0.06) : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if (enabled) {
+            root.chosen();
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.chosen(); }
+    }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 8px;
+        Text {
+            text: title;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            color: enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+        }
+        Text {
+            text: detail;
+            vertical-alignment: center;
+            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
+        }
+        Text {
+            text: "›";
+            vertical-alignment: center;
+            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
+        }
     }
 }

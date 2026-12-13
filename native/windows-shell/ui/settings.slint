@@ -6,59 +6,14 @@ import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint
 import { PlacedRow, Row, SamplePanel } from "row.slint";
 import { NamedLine, OrderPage } from "order_page.slint";
 import { BeaconField, BeaconPage } from "beacon_page.slint";
-import { Explained, Group } from "form.slint";
+import { Explained, Group, PageLink } from "form.slint";
+import { MenuBarPage, StateLine } from "menu_bar_page.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 
 export struct SidebarEntry {
     title: string,
     // A page Windows does not have yet: greyed, but in its place.
     enabled: bool,
-}
-
-// A line that opens another page: its title, what it says after it, and a chevron, as Swift's
-// `PageLink`. A screen reader hears one button, "Rows, 7 parts".
-component PageLink inherits Rectangle {
-    in property <string> title;
-    in property <string> detail;
-    in property <string> label;
-    in property <bool> enabled: true;
-    callback chosen();
-    height: 30px;
-    border-radius: 4px;
-    background: touch.has-hover && enabled ? Palette.foreground.with-alpha(0.06) : transparent;
-    accessible-role: button;
-    accessible-label: label;
-    accessible-enabled: enabled;
-    accessible-action-default => {
-        if (enabled) {
-            root.chosen();
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => { root.chosen(); }
-    }
-    HorizontalLayout {
-        padding-left: 4px;
-        padding-right: 4px;
-        spacing: 8px;
-        Text {
-            text: title;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            color: enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
-        }
-        Text {
-            text: detail;
-            vertical-alignment: center;
-            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
-        }
-        Text {
-            text: "›";
-            vertical-alignment: center;
-            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
-        }
-    }
 }
 
 export component SettingsWindow inherits Window {
@@ -77,7 +32,8 @@ export component SettingsWindow inherits Window {
     callback page-chosen(int);
     callback go-back();
     callback go-forward();
-    // Which page the right side shows: 0 General, 1 Widget, 2 Rows, 3 Order, 4 Waiting Beacon.
+    // Which page the right side shows: 0 General, 1 Widget, 2 Rows, 3 Order, 4 Waiting Beacon,
+    // 5 Menu Bar.
     in property <int> page-shown;
 
     // The General page. The words are the core's.
@@ -105,7 +61,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> transcript-index;
     in property <string> read-transcripts-text;
     // A switch turned, and to what: 0 the widget shown, 1 the position locked, 2 the size
-    // locked, 3 headless runs shown.
+    // locked, 3 headless runs shown, 4 the beacon shown, 5 sessions listed in the icon's menu.
     callback switched(int, bool);
 
     // The Waiting Beacon page. Its switch is `switched`'s 4; the size and place are the theme's.
@@ -133,8 +89,24 @@ export component SettingsWindow inherits Window {
     callback retention-chosen(int);
     callback transcript-chosen(int);
 
+    // The Menu Bar page. Its list switch is `switched`'s 5; its link is `link-chosen`'s 2.
+    in property <string> icon-heading;
+    in property <string> icon-footnote;
+    in property <[StateLine]> icon-states;
+    in property <string> menu-heading;
+    in property <string> menu-footnote;
+    in property <string> list-sessions-text;
+    in-out property <bool> lists-sessions;
+    in property <[StateLine]> menu-states;
+    in property <string> beacon-title;
+    in property <string> beacon-detail;
+    in property <string> beacon-label;
+    in property <bool> beacon-enabled;
+    callback icon-state-switched(int, bool);
+    callback menu-state-switched(int, bool);
+
     // The Widget page: the sample rows in the widget's own colours, and the links to the pages
-    // that shape the list. 0 opens Rows, 1 Order.
+    // that shape the list. 0 opens Rows, 1 Order; 2, Waiting Beacon, is the Menu Bar page's.
     in property <[Row]> sample-rows;
     in property <color> sample-surface: #006996d1;
     in property <color> sample-secondary: #B8C4CF;
@@ -431,6 +403,28 @@ export component SettingsWindow inherits Window {
                                 tip-delay.running = false;
                             }
                         }
+                    }
+                }
+            }
+            if root.page-shown == 5: ScrollView {
+                VerticalLayout {
+                    MenuBarPage {
+                        icon-heading: root.icon-heading;
+                        icon-footnote: root.icon-footnote;
+                        icon-states: root.icon-states;
+                        menu-heading: root.menu-heading;
+                        menu-footnote: root.menu-footnote;
+                        list-sessions-text: root.list-sessions-text;
+                        lists-sessions <=> root.lists-sessions;
+                        menu-states: root.menu-states;
+                        beacon-title: root.beacon-title;
+                        beacon-detail: root.beacon-detail;
+                        beacon-label: root.beacon-label;
+                        beacon-enabled: root.beacon-enabled;
+                        icon-state-switched(index, on) => { root.icon-state-switched(index, on); }
+                        lists-switched(on) => { root.switched(5, on); }
+                        menu-state-switched(index, on) => { root.menu-state-switched(index, on); }
+                        beacon-chosen => { root.link-chosen(2); }
                     }
                 }
             }

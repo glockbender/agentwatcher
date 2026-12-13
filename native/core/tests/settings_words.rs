@@ -14,7 +14,7 @@ use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::session::{ActivityKind, SessionAttention};
 use agent_watch_core::settings_pages::{
-    SettingsPage, general, order, rows, waiting_beacon, widget,
+    SettingsPage, general, menu_bar, order, rows, waiting_beacon, widget,
 };
 use agent_watch_core::settings_window::{
     SAMPLE_SHOWN_AFTER, block_explanation, block_title, counter_kinds_title, listed_parts,
@@ -29,8 +29,8 @@ use agent_watch_core::widget_card::{
 use agent_watch_core::widget_row::{ResourceStyle, RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_row_parts::{drawn_parts, resource_texts, row_counters};
 use agent_watch_core::widget_settings::{
-    ClosedSessionRetention, MenuBarIconStyle, OFFERED_CLOSED_SESSION_RETENTIONS,
-    OFFERED_TRANSCRIPT_POLL_INTERVALS, WaitingBeaconScope,
+    ClosedSessionRetention, DEFAULT_MENU_SESSIONS_BEFORE_SCROLLING, MenuBarIconStyle,
+    OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, WaitingBeaconScope,
 };
 use agent_watch_core::widget_text::{
     activity_name, compact_elapsed, counter_text, row_part_text, widget_context_text,
@@ -406,6 +406,78 @@ fn the_order_page_names_each_order_and_block() {
             SessionBlock::Active,
         ],
     );
+}
+
+/// The Menu Bar page as Swift says it: its headings, switches and footnotes, the stepper's line,
+/// and the links to Resources and Waiting Beacon with what each says after its title.
+#[test]
+fn the_menu_bar_page_says_its_groups_and_links() {
+    for state in ["a fresh file", "resource monitoring on"] {
+        let words = words("menuBar", state);
+        for heading in [menu_bar::ICON, menu_bar::MENU, menu_bar::MENU_DETAILS] {
+            assert!(
+                with_role(&words, "heading").any(|word| word.label.as_deref() == Some(heading)),
+                "{heading} in {state}"
+            );
+        }
+        for said in [
+            menu_bar::STYLE,
+            menu_bar::ICON_FOOTNOTE,
+            menu_bar::LIST_SESSIONS,
+            menu_bar::ACCOUNT_LIMITS,
+            menu_bar::AGENT_RESOURCES,
+            menu_bar::MACHINE_RESOURCES,
+            menu_bar::MENU_FOOTNOTE.join(" ").as_str(),
+            menu_bar::sessions_before_scrolling(DEFAULT_MENU_SESSIONS_BEFORE_SCROLLING).as_str(),
+        ] {
+            assert!(says(&words, said), "{said} in {state}");
+        }
+        // Each counted state twice, in the core's order: once for the icon, once for the menu.
+        let names: Vec<&str> = with_role(&words, "staticText")
+            .filter_map(|word| word.value.as_deref())
+            .filter(|value| {
+                SessionAttention::COUNTED
+                    .iter()
+                    .any(|attention| attention_name(*attention) == *value)
+            })
+            .collect();
+        let once = SessionAttention::COUNTED.map(attention_name);
+        assert_eq!(names, [once, once].concat(), "{state}");
+        let styles: Vec<&str> = with_role(&words, "radioButton")
+            .filter_map(|word| word.label.as_deref())
+            .collect();
+        assert_eq!(
+            styles,
+            MenuBarIconStyle::ALL.map(MenuBarIconStyle::title),
+            "{state}"
+        );
+        let beacon =
+            widget::link_label(SettingsPage::WaitingBeacon.title(), menu_bar::BEACON_DETAIL);
+        assert!(appears(&words, &beacon), "{beacon} in {state}");
+    }
+    // The link to Resources stands only while resources are not watched.
+    let resources = widget::link_label(SettingsPage::Resources.title(), menu_bar::RESOURCES_DETAIL);
+    assert!(appears(&words("menuBar", "a fresh file"), &resources));
+    assert!(!appears(
+        &words("menuBar", "resource monitoring on"),
+        &resources
+    ));
+}
+
+/// The icon's last state cannot be switched off, as Swift greys its switch; with more than one
+/// shown, every switch turns.
+#[test]
+fn the_last_state_the_icon_shows_stays() {
+    use menu_bar::last_icon_state;
+    let all = SessionAttention::COUNTED;
+    assert!(
+        all.iter()
+            .all(|attention| !last_icon_state(&all, *attention))
+    );
+    let one = [SessionAttention::Working];
+    assert!(last_icon_state(&one, SessionAttention::Working));
+    assert!(!last_icon_state(&one, SessionAttention::Done));
+    assert!(!last_icon_state(&[], SessionAttention::Working));
 }
 
 /// Each of the beacon's fields: its name, and its number in its unit with the name on hover.
