@@ -229,4 +229,5 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
 Картинки окна сценарий сохраняет: `General` (`-Picture`) и `Widget` (`-WidgetPicture`), обе
 владелец принял, `Rows` (`-RowsPicture`, а прокрученный низ страницы — рядом, с `-bottom` в
 имени) `Order` (`-OrderPicture`, а прокрученные блоки после перетаскивания — с `-blocks` в имени) и
-`Waiting Beacon` (`-BeaconPagePicture`); эти три владелец ещё не принимал.
+`Waiting Beacon` (`-BeaconPagePicture`); эти три владелец ещё не принимал. Рядом с картинкой
+`General` — она же с подписью об отложенном нечитаемом файле, с `-kept` в имени.
