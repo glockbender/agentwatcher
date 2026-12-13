@@ -35,6 +35,7 @@ use crate::session::{
     ActivityKind, AwaitedDialog, MonitoringFault, SessionActivity, SessionContextTelemetry,
     SessionMode, SessionPhase, SessionSnapshot, SessionThreadKind, UserInputRequestKind,
 };
+pub(crate) use crate::spelling::Swift;
 use crate::time::Moment;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind};
 
@@ -219,15 +220,15 @@ pub(crate) struct SessionRecord {
     #[serde(rename = "gitBranch", default, skip_serializing_if = "Option::is_none")]
     git_branch: Option<String>,
     #[serde(rename = "mode")]
-    mode: Mode,
+    mode: Swift<SessionMode>,
     #[serde(rename = "phase")]
-    phase: Phase,
+    phase: Swift<SessionPhase>,
     #[serde(
         rename = "userInputRequestKind",
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    user_input_request_kind: Option<RequestKind>,
+    user_input_request_kind: Option<Swift<UserInputRequestKind>>,
     #[serde(
         rename = "awaitedDialogs",
         default,
@@ -294,7 +295,7 @@ pub(crate) struct SessionRecord {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    thread_kind: Option<ThreadKind>,
+    thread_kind: Option<Swift<SessionThreadKind>>,
     #[serde(
         rename = "threadNickname",
         default,
@@ -306,7 +307,7 @@ pub(crate) struct SessionRecord {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    monitoring_fault: Option<Fault>,
+    monitoring_fault: Option<Swift<MonitoringFault>>,
     #[serde(
         rename = "workedOnce",
         default,
@@ -360,9 +361,9 @@ impl SessionRecord {
             title: snapshot.title.clone(),
             project_name: snapshot.project_name.clone(),
             git_branch: snapshot.git_branch.clone(),
-            mode: Mode::from(snapshot.mode),
-            phase: Phase::from(snapshot.phase),
-            user_input_request_kind: snapshot.user_input_request_kind.map(RequestKind::from),
+            mode: Swift(snapshot.mode),
+            phase: Swift(snapshot.phase),
+            user_input_request_kind: snapshot.user_input_request_kind.map(Swift),
             awaited_dialogs: snapshot
                 .awaited_dialogs
                 .as_ref()
@@ -396,9 +397,9 @@ impl SessionRecord {
                 .map_or(Some(None), |value| value.map(Some))?,
             model_name: snapshot.model_name.clone(),
             reasoning_effort: snapshot.reasoning_effort.clone(),
-            thread_kind: snapshot.thread_kind.map(ThreadKind::from),
+            thread_kind: snapshot.thread_kind.map(Swift),
             thread_nickname: snapshot.thread_nickname.clone(),
-            monitoring_fault: snapshot.monitoring_fault.map(Fault::from),
+            monitoring_fault: snapshot.monitoring_fault.map(Swift),
             worked_once: snapshot.worked_once,
             discovered_process: snapshot
                 .discovered_process
@@ -424,9 +425,9 @@ impl SessionRecord {
         snapshot.title = self.title;
         snapshot.project_name = self.project_name;
         snapshot.git_branch = self.git_branch;
-        snapshot.mode = self.mode.into();
-        snapshot.phase = self.phase.into();
-        snapshot.user_input_request_kind = self.user_input_request_kind.map(Into::into);
+        snapshot.mode = self.mode.0;
+        snapshot.phase = self.phase.0;
+        snapshot.user_input_request_kind = self.user_input_request_kind.map(|value| value.0);
         snapshot.awaited_dialogs = self
             .awaited_dialogs
             .map(|dialogs| dialogs.into_iter().map(Dialog::dialog).collect());
@@ -452,9 +453,9 @@ impl SessionRecord {
         snapshot.context_telemetry = self.context_telemetry.map(Telemetry::telemetry);
         snapshot.model_name = self.model_name;
         snapshot.reasoning_effort = self.reasoning_effort;
-        snapshot.thread_kind = self.thread_kind.map(Into::into);
+        snapshot.thread_kind = self.thread_kind.map(|value| value.0);
         snapshot.thread_nickname = self.thread_nickname;
-        snapshot.monitoring_fault = self.monitoring_fault.map(Into::into);
+        snapshot.monitoring_fault = self.monitoring_fault.map(|value| value.0);
         snapshot.worked_once = self.worked_once;
         snapshot.discovered_process = self
             .discovered_process
@@ -480,7 +481,7 @@ pub(crate) struct Dialog {
     )]
     activity_id: Option<String>,
     #[serde(rename = "kind", default, skip_serializing_if = "Option::is_none")]
-    kind: Option<RequestKind>,
+    kind: Option<Swift<UserInputRequestKind>>,
 }
 
 impl Dialog {
@@ -488,7 +489,7 @@ impl Dialog {
         Self {
             agent_id: dialog.agent_id.clone(),
             activity_id: dialog.activity_id.clone(),
-            kind: dialog.kind.map(RequestKind::from),
+            kind: dialog.kind.map(Swift),
         }
     }
 
@@ -496,7 +497,7 @@ impl Dialog {
         AwaitedDialog {
             agent_id: self.agent_id,
             activity_id: self.activity_id,
-            kind: self.kind.map(Into::into),
+            kind: self.kind.map(|kind| kind.0),
         }
     }
 }
@@ -507,7 +508,7 @@ struct Activity {
     #[serde(rename = "id")]
     id: String,
     #[serde(rename = "kind")]
-    kind: Kind,
+    kind: Swift<ActivityKind>,
     #[serde(rename = "startedAt")]
     started_at: f64,
     #[serde(rename = "parentID", default, skip_serializing_if = "Option::is_none")]
@@ -522,7 +523,7 @@ impl Activity {
     fn of(activity: &SessionActivity) -> Option<Self> {
         Some(Self {
             id: activity.id.clone(),
-            kind: Kind::from(activity.kind),
+            kind: Swift(activity.kind),
             started_at: file_seconds(activity.started_at)?,
             parent_id: activity.parent_id.clone(),
             outlives_turn: activity.outlives_turn,
@@ -533,7 +534,7 @@ impl Activity {
     fn activity(self) -> Option<SessionActivity> {
         Some(SessionActivity {
             id: self.id,
-            kind: self.kind.into(),
+            kind: self.kind.0,
             started_at: moment_at(self.started_at)?,
             parent_id: self.parent_id,
             outlives_turn: self.outlives_turn,
@@ -663,81 +664,6 @@ impl ProcessPairing {
     }
 }
 
-/// Each enumeration by the words its Swift type is spelled with: the names of its cases.
-macro_rules! spelled_as_swift {
-    ($file:ident for $type:ident { $($value:ident = $word:literal,)+ }) => {
-        #[derive(Clone, Copy, Serialize, Deserialize)]
-        pub(crate) enum $file {
-            $(#[serde(rename = $word)] $value,)+
-        }
-
-        impl From<$type> for $file {
-            fn from(value: $type) -> Self {
-                match value {
-                    $($type::$value => Self::$value,)+
-                }
-            }
-        }
-
-        impl From<$file> for $type {
-            fn from(value: $file) -> Self {
-                match value {
-                    $($file::$value => Self::$value,)+
-                }
-            }
-        }
-    };
-}
-
-spelled_as_swift!(Mode for SessionMode {
-    Standard = "standard",
-    Plan = "plan",
-    Unknown = "unknown",
-});
-
-spelled_as_swift!(Phase for SessionPhase {
-    Idle = "idle",
-    Planning = "planning",
-    Executing = "executing",
-    WaitingForUser = "waitingForUser",
-    WaitingForChildren = "waitingForChildren",
-    Completed = "completed",
-    Failed = "failed",
-    RateLimited = "rateLimited",
-    TerminalClosed = "terminalClosed",
-    Disconnected = "disconnected",
-    SessionClosed = "sessionClosed",
-});
-
-spelled_as_swift!(RequestKind for UserInputRequestKind {
-    Approval = "approval",
-    Selection = "selection",
-    Elicitation = "elicitation",
-});
-
-spelled_as_swift!(Kind for ActivityKind {
-    Shell = "shell",
-    Subagent = "subagent",
-    BackgroundTask = "backgroundTask",
-    Compaction = "compaction",
-    Advisor = "advisor",
-    Elicitation = "elicitation",
-    Tool = "tool",
-});
-
-spelled_as_swift!(ThreadKind for SessionThreadKind {
-    User = "user",
-    Subagent = "subagent",
-    Review = "review",
-});
-
-spelled_as_swift!(Fault for MonitoringFault {
-    TranscriptNotFound = "transcriptNotFound",
-    TranscriptUnreadable = "transcriptUnreadable",
-    TranscriptResynchronized = "transcriptResynchronized",
-    UnexplainedSilence = "unexplainedSilence",
-});
-
 // MARK: - The resource history
 
 #[derive(Serialize, Deserialize)]
@@ -779,13 +705,16 @@ impl ResourceRecord {
 mod tests {
     use super::*;
 
-    /// The remembered sessions and the settings file spell a kind of work the same way; this
-    /// file's own list is the one serde reads, and it must not drift from `ActivityKind::name`.
+    /// The remembered sessions and the settings file spell a kind of work the same way, and a
+    /// word no kind has refuses the file.
     #[test]
     fn a_kind_of_work_is_spelled_here_as_everywhere_else() {
         for kind in ActivityKind::ALL {
-            let written = serde_json::to_string(&Kind::from(kind)).expect("a spelling");
+            let written = serde_json::to_string(&Swift(kind)).expect("a spelling");
             assert_eq!(written, format!("\"{}\"", kind.name()));
+            let read: Swift<ActivityKind> = serde_json::from_str(&written).expect("a kind");
+            assert_eq!(read.0, kind);
         }
+        assert!(serde_json::from_str::<Swift<ActivityKind>>("\"Shell\"").is_err());
     }
 }

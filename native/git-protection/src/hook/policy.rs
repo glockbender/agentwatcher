@@ -979,7 +979,7 @@ impl<'a> Push<'a> {
             {
                 verdict.risks.push(reason);
             }
-            let decided = self.current_branch(repo, branch, force, rules, allow, &mut verdict)?;
+            let decided = self.current_branch(repo, &branch, force, rules, allow, &mut verdict)?;
             if let Some(decided) = decided {
                 forced.push(decided);
             }
@@ -1112,14 +1112,14 @@ impl Push<'_> {
     fn current_branch(
         &self,
         repo: &Repository,
-        branch: String,
+        branch: &str,
         force: bool,
         rules: BranchRules<'_>,
         allow: bool,
         verdict: &mut Verdict,
     ) -> Result<Option<Outcome>, String> {
         if !force && !rules.customized() {
-            if matches!(branch.as_str(), "main" | "master") {
+            if matches!(branch, "main" | "master") {
                 verdict
                     .risks
                     .push(format!("current branch is '{branch}' (protected)"));
@@ -1138,7 +1138,7 @@ impl Push<'_> {
         let decided = outcome(
             rules,
             allow,
-            Some(&branch),
+            Some(branch),
             || {
                 let Some(branch) = repo.local_ref("HEAD", "refs/heads/")? else {
                     return Ok(None);

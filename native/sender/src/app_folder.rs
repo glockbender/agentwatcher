@@ -11,7 +11,7 @@ const DEVELOPMENT_FOLDER: &str = "AgentWatch Dev";
 /// Which build of the app this sender ships in: whether it reads the debug variables and whether
 /// it is a development build's. Swift learns both from how it was compiled and from the bundle
 /// around it; this sender is told when it is built, as `AgentWatchGit` is: `devtool` sets
-/// `AGENT_WATCH_SENDER_BUNDLE` to `<the app's folder>/<configuration>`, `AgentWatch Dev/debug`
+/// `AGENT_WATCH_BUNDLE` to `<the app's folder>/<configuration>`, `AgentWatch Dev/debug`
 /// for instance, so a debug bundle reads the debug variables whatever profile built the sender.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Build {
@@ -25,10 +25,7 @@ impl Build {
     /// What the build said; a sender built without it (by hand, or in a test) is a production
     /// one, debug when its profile is.
     pub fn current() -> Self {
-        Self::from(
-            option_env!("AGENT_WATCH_SENDER_BUNDLE"),
-            cfg!(debug_assertions),
-        )
+        Self::from(option_env!("AGENT_WATCH_BUNDLE"), cfg!(debug_assertions))
     }
 
     fn from(bundle: Option<&str>, debug_profile: bool) -> Self {
@@ -97,17 +94,16 @@ pub fn socket(support_folder: &Path) -> PathBuf {
 }
 
 /// The home whose agents a hook reports on, as `AgentWatchPaths.homeDirectory`: in a debug
-/// build, a non-empty `AGENT_WATCH_HOME_DIR`; in a development build, `Home` in the app's folder;
+/// build, an absolute `AGENT_WATCH_HOME_DIR` (`machine::debug_home`); in a development build,
+/// `Home` in the app's folder;
 /// else the account's home, whatever `HOME` says.
 pub fn home(
     variable: impl Fn(&str) -> Option<String>,
     build: Build,
     account_home: Option<&Path>,
 ) -> Option<PathBuf> {
-    if build.debug
-        && let Some(home) = variable("AGENT_WATCH_HOME_DIR").filter(|value| !value.is_empty())
-    {
-        return Some(PathBuf::from(home));
+    if let Some(home) = crate::machine::debug_home(&variable, build.debug) {
+        return Some(home);
     }
     if build.development {
         return Some(support_folder(variable, build, account_home)?.join("Home"));

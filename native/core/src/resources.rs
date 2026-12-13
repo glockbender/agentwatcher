@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::spelling::spelled;
 use crate::time::Moment;
 use crate::wire::AgentSource;
 
@@ -110,12 +111,15 @@ pub struct ProcessorTicks {
     pub cores: u32,
 }
 
-/// How hard the system is pressed for memory, as it says itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MemoryPressure {
-    Normal,
-    Warning,
-    Critical,
+spelled! {
+    /// How hard the system is pressed for memory, as it says itself. Spelled as the Swift app
+    /// spells `MemoryPressure` on the bridge.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum MemoryPressure {
+        Normal = "normal",
+        Warning = "warning",
+        Critical = "critical",
+    }
 }
 
 /// The machine's memory, beside which the agents' share is read.

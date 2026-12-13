@@ -53,7 +53,53 @@ macro_rules! spelled {
                 Self::ALL.into_iter().find(|value| value.name() == name)
             }
         }
+
+        impl From<$crate::spelling::Swift<$name>> for $name {
+            fn from(value: $crate::spelling::Swift<$name>) -> Self {
+                value.0
+            }
+        }
+
+        impl $crate::spelling::Spelled for $name {
+            fn name(self) -> &'static str {
+                $name::name(self)
+            }
+
+            fn named(name: &str) -> Option<Self> {
+                $name::named(name)
+            }
+        }
     };
+}
+
+/// What `spelled!` gives an enum, for code that writes or reads any of them: a file's fields
+/// and the bridge's wire are spelled through it rather than by a list of their own.
+pub(crate) trait Spelled: Copy + Sized {
+    /// This value as it is spelled.
+    fn name(self) -> &'static str;
+    /// The value a spelling names, when there is one.
+    fn named(name: &str) -> Option<Self>;
+}
+
+/// A value of a `spelled!` enumeration, written and read by its spelling — the words its Swift
+/// type's cases are named with. A word no value has refuses the file, as an unknown case does
+/// Swift's decoder.
+#[derive(Clone, Copy)]
+pub(crate) struct Swift<T>(pub(crate) T);
+
+impl<T: Spelled> serde::Serialize for Swift<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.0.name())
+    }
+}
+
+impl<'de, T: Spelled> serde::Deserialize<'de> for Swift<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = <std::borrow::Cow<'de, str> as serde::Deserialize>::deserialize(deserializer)?;
+        T::named(&word)
+            .map(Self)
+            .ok_or_else(|| serde::de::Error::custom(format!("no case is spelled `{word}`")))
+    }
 }
 
 pub(crate) use {listed, spelled};

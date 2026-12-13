@@ -1,7 +1,8 @@
 //! How the bytes reach the app.
 //!
-//! Everything in this crate that differs between systems is in this file: a Unix socket where
-//! there is one, a named pipe on Windows. The rest of the sender names neither.
+//! How the bytes travel differs between systems, and all of that is in this file: a Unix socket
+//! where there is one, a named pipe on Windows. Where the app's folder and the agents' home are
+//! differs too: `app_folder` (macOS only) and `machine`.
 //!
 //! There is no retry when the app is not there: hooks are fail-open and never wait behind an
 //! app that is closed or updating. The one exception is not a hook: a second copy of the app
@@ -83,29 +84,22 @@ pub fn pipe_name(support_folder: &str) -> Option<String> {
 /// environment says otherwise sends to a pipe nobody listens on, which only loses its own
 /// events (ADR-0036).
 ///
-/// With `debug`, `AGENT_WATCH_SUPPORT_DIR` stands in for `APPDATA`, as it stands in for
-/// Application Support in a debug build of the Swift app: it names the folder that holds
-/// `AgentWatch`, not that folder itself. A release build ignores it, for the Swift app's reason:
-/// a stray value in somebody's environment would send every hook somewhere nobody listens.
+/// The folder is the core's `support_folder_in`, which the app spells too; with `debug`,
+/// `AGENT_WATCH_SUPPORT_DIR` stands in for `APPDATA`.
 pub fn windows_endpoint(variable: impl Fn(&str) -> Option<String>, debug: bool) -> Option<String> {
-    let set = |name: &str| variable(name).filter(|value| !value.is_empty());
-    let enclosing = debug
-        .then(|| set("AGENT_WATCH_SUPPORT_DIR"))
-        .flatten()
-        .or_else(|| set("APPDATA"))?;
-    pipe_name(&format!(
-        r"{}\AgentWatch",
-        enclosing.trim_end_matches(['\\', '/'])
-    ))
+    pipe_name(&agent_watch_core::support_folder::support_folder_in(
+        variable, debug,
+    )?)
 }
 
 /// Where the app listens when the command line does not say: the pipe of ADR-0036 on Windows,
 /// the socket in the app's folder on macOS (`app_folder`). Elsewhere this sender has no default,
 /// and nothing is sent without `--socket`.
 pub fn default_endpoint(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
-    if cfg!(windows) {
-        windows_endpoint(variable, cfg!(debug_assertions))
-    } else if cfg!(target_os = "macos") {
+    #[cfg(windows)]
+    let endpoint = windows_endpoint(variable, cfg!(debug_assertions));
+    #[cfg(target_os = "macos")]
+    let endpoint = {
         let home = crate::app_folder::machine_home(&variable);
         let folder = crate::app_folder::support_folder(
             &variable,
@@ -116,9 +110,13 @@ pub fn default_endpoint(variable: impl Fn(&str) -> Option<String>) -> Option<Str
             .into_os_string()
             .into_string()
             .ok()
-    } else {
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let endpoint = {
+        let _ = variable;
         None
-    }
+    };
+    endpoint
 }
 
 /// Sends one request to the app listening at `endpoint` and waits no longer than `timeout`.

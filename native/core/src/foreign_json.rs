@@ -15,7 +15,7 @@
 
 use serde_json::Value;
 
-use crate::json::FirstValueWins;
+use crate::json::{FirstValueWins, without_byte_order_mark};
 
 pub(crate) type Object = serde_json::Map<String, Value>;
 
@@ -23,9 +23,7 @@ pub(crate) type Object = serde_json::Map<String, Value>;
 /// Swift app's parser passes over a byte order mark, keeps the first value of a key written
 /// twice at any depth, and reads a value nested 512 levels deep.
 pub(crate) fn value(bytes: &[u8]) -> Option<Value> {
-    const BYTE_ORDER_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
-    let text = bytes.strip_prefix(BYTE_ORDER_MARK).unwrap_or(bytes);
-    serde_json::from_slice(text)
+    serde_json::from_slice(without_byte_order_mark(bytes))
         .ok()
         .map(|FirstValueWins(value)| value)
 }

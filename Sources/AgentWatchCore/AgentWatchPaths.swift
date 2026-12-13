@@ -12,7 +12,7 @@ public enum AgentWatchPaths {
     public static let developmentBundleIdentifier = "com.glockbender.agentwatch.dev"
 
     /// The hook sender, which has no bundle identifier, learns the same thing when it is built
-    /// (`AGENT_WATCH_SENDER_BUNDLE`, `native/sender`).
+    /// (`AGENT_WATCH_BUNDLE`, `native/sender`).
     public static let isDevelopmentBuild = Bundle.main.bundleIdentifier == developmentBundleIdentifier
 
     /// Everything the app keeps lives under this one folder.

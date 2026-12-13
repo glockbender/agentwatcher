@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::claude_usage::ClaudeUsageProbePolicy;
-use crate::engine_bridge::moment;
+use crate::engine_bridge::{moment, optional};
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(tag = "rule", rename_all = "camelCase")]
@@ -37,10 +37,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             if stopped {
                 policy.stop();
             }
-            let known = match known_limits_observed_at {
-                Some(seconds) => Some(moment(seconds)?),
-                None => None,
-            };
+            let known = optional(known_limits_observed_at, moment).ok()?;
             Some(json!(policy.should_probe(
                 moment(now)?,
                 known,

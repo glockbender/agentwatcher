@@ -135,3 +135,43 @@ fn starts_a_minute_apart_are_two_processes() {
     assert!(ClaudeSessionRecord::starts_match(within, at));
     assert!(!ClaudeSessionRecord::starts_match(at, apart));
 }
+
+/// A record is the live process's only when it names that process and its start agrees with the
+/// system's; one left by a process that went, under a number since handed on, is not. Both
+/// shells and the sender read a record this way, by its file name and never by a listing.
+#[test]
+fn a_record_is_the_live_processes_only_when_its_number_and_start_agree() {
+    let record = br#"{"pid":4242,"startedAt":1789206871829}"#;
+    let at = Moment::from_unix_milliseconds(1_789_206_871_829.0).expect("a moment");
+    let later = Moment::from_unix_seconds(1_789_206_871 + 3600);
+    assert_eq!(
+        ClaudeSessionRecord::live(record, 4242, Some(at)).map(|record| record.process_id),
+        Some(4242)
+    );
+    assert!(ClaudeSessionRecord::live(record, 4243, Some(at)).is_none());
+    assert!(ClaudeSessionRecord::live(record, 4242, Some(later)).is_none());
+    assert!(ClaudeSessionRecord::live(record, 4242, None).is_none());
+    assert!(ClaudeSessionRecord::live(br#"{"pid":4242}"#, 4242, Some(at)).is_none());
+    assert_eq!(ClaudeSessionRecord::file_name(4242), "4242.json");
+    assert_eq!(ClaudeSessionRecord::FOLDER, "sessions");
+}
+
+/// A Windows file time is one moment wherever it is read: the record's `procStart`, the lookup's
+/// answer and the ending of a run all count hundreds of nanoseconds since 1601 through
+/// `Moment::from_windows_file_time`.
+#[test]
+fn a_windows_file_time_is_read_by_one_rule() {
+    let ticks: u64 = 134_051_808_000_000_000;
+    let record = format!(r#"{{"pid":7,"procStart":"{ticks}"}}"#);
+    assert_eq!(
+        ClaudeSessionRecord::from_bytes(record.as_bytes())
+            .expect("a record")
+            .started_at,
+        Moment::from_windows_file_time(ticks)
+    );
+    assert_eq!(
+        Moment::from_windows_file_time(116_444_736_000_000_000),
+        Some(Moment::from_unix_seconds(0))
+    );
+    assert_eq!(Moment::from_windows_file_time(u64::MAX), None);
+}

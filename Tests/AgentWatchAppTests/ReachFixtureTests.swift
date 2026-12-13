@@ -14,7 +14,8 @@ import XCTest
 /// the shell's and not the core's. The core asks the same steps in the same order
 /// (`engine_bridge`, `every_reach_and_end_asks_for_the_steps_swift_took_in_order`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter ReachFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=ReachFixtureTests swift test --filter ReachFixtureTests`
+/// writes it again.
 @MainActor
 final class ReachFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -305,7 +306,7 @@ final class ReachFixtureTests: XCTestCase {
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testEveryReachAndYesIsWhatWasRecorded() throws {
         let swift = try recording(swiftRules: true)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try swift.write(to: Self.fixture)
             return
         }

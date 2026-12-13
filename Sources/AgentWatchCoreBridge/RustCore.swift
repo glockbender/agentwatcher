@@ -1,5 +1,6 @@
 import CAgentWatchCore
 import Foundation
+import os
 
 /// The shared core in Rust, called inside this process through `native/core-ffi`.
 public enum RustCore {
@@ -48,10 +49,27 @@ public enum RustCore {
             }
             return try JSONDecoder().decode(Answer<Result>.self, from: self.bytes(status, out)).result
         } catch {
-            assertionFailure("The core refused a \(type(of: question)): \(error)")
+            refused(type(of: question), error)
             return nil
         }
     }
+
+    /// Reports a question the core did not answer. A release build has nothing else to say it:
+    /// the caller goes on as if the core were silent. Only the question's type is named; the
+    /// error stays private in the log, because a question about a transcript carries what a
+    /// person wrote. Each type once a launch: an engine that refuses everything would otherwise
+    /// write a line for every hook.
+    static func refused(_ question: Any.Type, _ error: any Error) {
+        let name = String(describing: question)
+        if reported.withLock({ $0.insert(name).inserted }) {
+            log.error("The core refused a \(name, privacy: .public): \(String(describing: error), privacy: .private)")
+        }
+        assertionFailure("The core refused a \(question): \(error)")
+    }
+
+    private static let log = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.glockbender.agentwatch", category: "core")
+    private static let reported = OSAllocatedUnfairLock(initialState: Set<String>())
 
     /// The bytes a call wrote, released on the Rust side, or the failure its status names.
     static func bytes(_ status: Int32, _ out: AWBytes) throws(Failure) -> Data {

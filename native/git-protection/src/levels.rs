@@ -26,10 +26,13 @@ const TABLE_FILE: &str = "git-branch-types.json";
 fn settings_path() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     if let Some((folder, configuration)) =
-        option_env!("AGENT_WATCH_GIT_BUNDLE_POLICY").and_then(|value| value.split_once('/'))
+        option_env!("AGENT_WATCH_BUNDLE").and_then(|value| value.split_once('/'))
     {
         // A profile can use a different HOME. A packaged helper follows the same account
-        // Application Support folder as the app, even when the app is closed.
+        // Application Support folder as the app, even when the app is closed. Unlike the hook
+        // sender it does not follow `CFFIXED_USER_HOME`, which Foundation would: the agent starts
+        // this helper and chooses its environment, and a table in a folder of the agent's
+        // choosing could switch the protection off.
         let support = if let Some(path) = (configuration == "debug")
             .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))
             .flatten()
@@ -48,7 +51,7 @@ fn settings_path() -> Option<PathBuf> {
     // and only a debug build reads the scratch folder from the environment.
     #[cfg(windows)]
     if let Some((folder, configuration)) =
-        option_env!("AGENT_WATCH_GIT_BUNDLE_POLICY").and_then(|value| value.split_once('/'))
+        option_env!("AGENT_WATCH_BUNDLE").and_then(|value| value.split_once('/'))
     {
         let support = if let Some(path) = (configuration == "debug")
             .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))

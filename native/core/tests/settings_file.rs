@@ -247,6 +247,17 @@ fn bytes_that_are_not_one_object_are_not_a_settings_file() {
     assert_eq!(read_settings(b"{}"), Some(Settings::new()));
 }
 
+/// A byte order mark before the text is passed over, as Swift's `JSONDecoder` passes it over
+/// (measured on macOS 27.2): a file Notepad saved is read, not moved aside.
+#[test]
+fn a_byte_order_mark_before_the_settings_is_passed_over() {
+    assert_eq!(
+        read_settings(b"\xEF\xBB\xBF{\"lockWidgetSize\": true}"),
+        read_settings(b"{\"lockWidgetSize\": true}")
+    );
+    assert!(read_settings(b"\xEF\xBB\xBF{}").is_some());
+}
+
 /// A key written twice keeps its first value, as every JSON the Swift app decodes does.
 #[test]
 fn a_key_written_twice_keeps_its_first_value() {

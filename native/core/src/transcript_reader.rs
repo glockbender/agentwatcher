@@ -650,8 +650,11 @@ pub(crate) fn timestamp(text: &str) -> Option<Moment> {
 
     let offset = offset_seconds(rest.trim_start())?;
     // Plain arithmetic past the end of a month or a day is what carries into the next one.
-    let seconds =
-        days_from_1970(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second - offset;
+    let seconds = crate::calendar::days_from_civil(year, month, day) * 86_400
+        + hour * 3_600
+        + minute * 60
+        + second
+        - offset;
     seconds
         .checked_mul(1_000_000_000)?
         .checked_add(milliseconds * 1_000_000)
@@ -734,18 +737,6 @@ fn digit_count(text: &str) -> usize {
 
 fn digit(byte: u8) -> i64 {
     i64::from(byte - b'0')
-}
-
-/// Days from the first of January 1970 to a date of the Gregorian calendar.
-const fn days_from_1970(year: i64, month: i64, day: i64) -> i64 {
-    // Counted in years that begin in March, so the day a leap year adds comes last.
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year.rem_euclid(400);
-    let month_from_march = (month + 9) % 12;
-    let day_of_year = (153 * month_from_march + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
 }
 
 #[cfg(test)]

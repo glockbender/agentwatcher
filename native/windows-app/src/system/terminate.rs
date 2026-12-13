@@ -43,7 +43,6 @@ pub fn terminate(process_id: u32, not_started_after: Moment) -> RunEnding {
 
 /// When the handle's process started, counted as `agent_watch_lookup::start_time` counts it.
 fn started(handle: &OwnedHandle) -> Option<Moment> {
-    const AT_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
     let zero = FILETIME {
         dwLowDateTime: 0,
         dwHighDateTime: 0,
@@ -63,6 +62,5 @@ fn started(handle: &OwnedHandle) -> Option<Moment> {
         return None;
     }
     let count = (u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime);
-    let since_unix = i64::try_from(count).ok()?.checked_sub(AT_UNIX_EPOCH)?;
-    Some(Moment::from_unix_nanoseconds(since_unix.checked_mul(100)?))
+    Moment::from_windows_file_time(count)
 }

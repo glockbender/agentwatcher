@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -10,7 +11,8 @@ import XCTest
 /// files.
 ///
 /// Recorded on macOS 27.2 by the Swift texts before they moved to the core (step 3.1 of the
-/// Windows plan). `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter WidgetTextFixtureTests`
+/// Windows plan).
+/// `AGENT_WATCH_RECORD_FIXTURES=WidgetTextFixtureTests swift test --filter WidgetTextFixtureTests`
 /// writes them again; after the move that records the core, which is no longer a check.
 ///
 /// Dates are whole seconds, and the usage line's clock is written in `en_GB` at UTC, so the
@@ -629,7 +631,7 @@ final class WidgetTextFixtureTests: XCTestCase {
 
     private func compare(_ bytes: Data, with name: String) throws {
         let url = Self.fixtures.appendingPathComponent(name)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
             try bytes.write(to: url)
             return

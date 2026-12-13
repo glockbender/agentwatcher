@@ -64,6 +64,15 @@ impl JsonValue {
     pub fn string(text: &str) -> Self {
         Self::String(text.to_owned())
     }
+
+    /// The object these bytes spell, a byte order mark before them passed over as Swift's
+    /// `JSONDecoder` does, or `None` for anything that is not a JSON object: how a hook's payload
+    /// is read.
+    pub fn object_from_bytes(bytes: &[u8]) -> Option<Self> {
+        serde_json::from_slice::<Self>(without_byte_order_mark(bytes))
+            .ok()
+            .filter(|value| value.as_object().is_some())
+    }
 }
 
 /// 2^53: up to it every whole double is also a whole number an `i64` holds exactly.
@@ -141,6 +150,12 @@ impl JsonValue {
             serde_json::Value::Null => Self::Null,
         }
     }
+}
+
+/// `bytes` without the UTF-8 byte order mark before them, which every reader here passes over, as
+/// Swift's decoders do.
+pub(crate) fn without_byte_order_mark(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)
 }
 
 /// A message's JSON as the Swift decoder holds it before it reads a request out of it.

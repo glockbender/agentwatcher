@@ -63,7 +63,7 @@ fn event_fields(event: &EventEnvelope) -> Value {
     put("description", json!(event.description));
     put("activityID", json!(event.activity_id));
     put("kind", json!(event.kind.name()));
-    put("mode", json!(event.mode.map(mode_name)));
+    put("mode", json!(event.mode.map(SessionMode::name)));
     put(
         "activityKind",
         json!(event.activity_kind.map(ActivityKind::name)),
@@ -75,7 +75,11 @@ fn event_fields(event: &EventEnvelope) -> Value {
     );
     put(
         "userInputRequestKind",
-        json!(event.user_input_request_kind.map(request_kind_name)),
+        json!(
+            event
+                .user_input_request_kind
+                .map(UserInputRequestKind::name)
+        ),
     );
     put("agentID", json!(event.agent_id));
     put("agentProcessID", json!(event.agent_process_id));
@@ -84,24 +88,6 @@ fn event_fields(event: &EventEnvelope) -> Value {
     put("startedAsCopy", json!(event.started_as_copy));
     put("backgroundWork", json!(event.background_work));
     Value::Object(fields)
-}
-
-/// Spelled here because the core has no spelling of its own for these two; a value added there
-/// breaks this match rather than crossing unnamed.
-fn mode_name(mode: SessionMode) -> &'static str {
-    match mode {
-        SessionMode::Standard => "standard",
-        SessionMode::Plan => "plan",
-        SessionMode::Unknown => "unknown",
-    }
-}
-
-fn request_kind_name(kind: UserInputRequestKind) -> &'static str {
-    match kind {
-        UserInputRequestKind::Approval => "approval",
-        UserInputRequestKind::Selection => "selection",
-        UserInputRequestKind::Elicitation => "elicitation",
-    }
 }
 
 fn refusal(error: &HookIngressError) -> Value {
