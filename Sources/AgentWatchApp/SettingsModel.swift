@@ -256,13 +256,7 @@ final class SettingsModel: ObservableObject {
     enum ThemeScope: String, CaseIterable {
         case both, light, dark
 
-        var name: String {
-            switch self {
-            case .both: "Light and Dark"
-            case .light: "Light"
-            case .dark: "Dark"
-            }
-        }
+        @MainActor var name: String { ThemeEditorRules.scope(self).title }
     }
 
     @Published var themeScope: ThemeScope = .both
@@ -272,31 +266,22 @@ final class SettingsModel: ObservableObject {
     /// The look the editor shows: the one it writes into, or the one on screen when it writes
     /// into both.
     var editedLook: WidgetTheme.Look {
-        switch themeScope {
-        case .both: themes.look
-        case .light: themes.theme.light
-        case .dark: themes.theme.dark
-        }
+        editedLookIsDark ? themes.theme.dark : themes.theme.light
     }
 
     var editedLookIsDark: Bool {
-        switch themeScope {
-        case .both: themes.isDark
-        case .light: false
-        case .dark: true
-        }
+        let scope = ThemeEditorRules.scope(themeScope)
+        return themes.isDark ? scope.showsDarkOnDark : scope.showsDarkOnLight
     }
 
     /// Changes the theme in use — a copy of it first, when it is the built-in one.
     func editTheme(_ change: (inout WidgetTheme.Look) -> Void) {
+        let scope = ThemeEditorRules.scope(themeScope)
         changeTheme { theme in
-            switch themeScope {
-            case .both:
+            if scope.writesLight {
                 change(&theme.light)
-                change(&theme.dark)
-            case .light:
-                change(&theme.light)
-            case .dark:
+            }
+            if scope.writesDark {
                 change(&theme.dark)
             }
         }
@@ -366,9 +351,7 @@ final class SettingsModel: ObservableObject {
         attempt { try themes.export(theme, to: url) }
     }
 
-    var themeFolderNote: String {
-        "Themes are JSON files in the Themes folder, so they can also be shared and edited by hand."
-    }
+    var themeFolderNote: String { ThemeEditorRules.vocabulary.folderNote }
 
     /// Runs a change to the themes, and keeps what it was refused for to show.
     @discardableResult

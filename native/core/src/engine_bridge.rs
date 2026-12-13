@@ -50,6 +50,7 @@ use crate::settings_bridge;
 use crate::supervisor_bridge;
 use crate::supervisor_log_bridge;
 use crate::theme_bridge;
+use crate::theme_editor_bridge;
 use crate::theme_store_bridge;
 use crate::time::Moment;
 use crate::tooling_bridge;
@@ -733,6 +734,9 @@ enum RuleQuery {
     /// One rule of the themes folder (`theme_store_bridge`).
     #[serde(rename = "themeStoreRule")]
     ThemeStore { rule: theme_store_bridge::Rule },
+    /// One rule of the theme editor (`theme_editor_bridge`).
+    #[serde(rename = "themeEditorRule")]
+    ThemeEditor { rule: theme_editor_bridge::Rule },
     /// One rule of finding a session's transcript (`transcript_locator_bridge`).
     #[serde(rename = "transcriptLocatorRule")]
     TranscriptLocator {
@@ -753,6 +757,7 @@ fn rule(command: &[u8]) -> Option<Value> {
     Some(match serde_json::from_slice(command).ok()? {
         RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
         RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
+        RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
         RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
