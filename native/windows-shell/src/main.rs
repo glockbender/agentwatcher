@@ -460,6 +460,22 @@ fn advance_demo() {
     refresh();
 }
 
+/// The widget on the screen or off it, as `shows` says.
+fn show_widget(app: &mut App, shows: bool) {
+    if !shows {
+        let _ = app.widget.hide();
+        // A widget hidden under the pointer hears no leave: let its rows go now.
+        app.held = None;
+        return;
+    }
+    if !app.widget.window().is_visible() {
+        let _ = app.widget.show();
+    }
+    if !app.styled {
+        app.styled = system::never_activate(app.widget.window());
+    }
+}
+
 /// The settings window, when it has been made, as the app now is.
 fn fill_settings_window(app: &mut App) {
     // The list read again when the row was changed from somewhere else, the file by hand
@@ -507,6 +523,9 @@ fn open_settings() {
             window.set_minimized(false);
             window.focus_window();
         });
+        // Once more, now that the window is on the screen: the made-up list of the Order page
+        // plays only then, and with no session nothing else would refresh it.
+        refresh();
     }
 }
 
@@ -1141,16 +1160,7 @@ fn refresh() {
         sync_card(app, now, shows);
         app.tray.set_widget_line(widget_line_title(shows).into());
         fill_settings_window(app);
-        if !shows {
-            let _ = app.widget.hide();
-            return steps;
-        }
-        if !app.widget.window().is_visible() {
-            let _ = app.widget.show();
-        }
-        if !app.styled {
-            app.styled = system::never_activate(app.widget.window());
-        }
+        show_widget(app, shows);
         steps
     });
     run_transcript_steps(steps);

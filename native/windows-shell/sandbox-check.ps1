@@ -74,14 +74,14 @@ $checkRun = if ($SettingsOnly) { '$check = 0' } else { @"
 # front, and it stays so for the whole run. Such a run is told apart before the checks start.
 Add-Type -Namespace Probe -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool GetCursorPos(out long p);'
 `$clock = [Diagnostics.Stopwatch]::StartNew(); `$reached = `$false
-while (-not `$reached -and `$clock.Elapsed.TotalSeconds -lt 90) {
+while (-not `$reached -and `$clock.Elapsed.TotalSeconds -lt 20) {
     [Probe.Win]::SetCursorPos(200, 200) | Out-Null
     `$p = 0L; [Probe.Win]::GetCursorPos([ref]`$p) | Out-Null
     `$reached = (`$p -band 0xffffffffL) -eq 200 -and (`$p -shr 32) -eq 200
     if (-not `$reached) { Start-Sleep -Milliseconds 500 }
 }
 if (-not `$reached) {
-    "input lost before the checks: the pointer stays away for 90 s" | Out-File -Encoding ascii "`$out\input.txt"
+    "input lost before the checks: the pointer stays away for 20 s" | Out-File -Encoding ascii "`$out\input.txt"
     "settings 99 check 99" | Out-File -Encoding ascii "`$out\done.txt"
     exit
 }
