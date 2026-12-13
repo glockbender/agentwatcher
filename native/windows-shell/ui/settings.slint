@@ -198,6 +198,7 @@ export component SettingsWindow inherits Window {
     callback shorten-chosen(int);
     callback keep-column-switched(bool);
     callback restore-rows();
+    callback part-moved(int, int);
 
     // The help of the part the pointer rests on, drawn over the page as a tooltip.
     property <bool> tip-shown;
@@ -424,6 +425,7 @@ export component SettingsWindow inherits Window {
                         shorten-chosen(index) => { root.shorten-chosen(index); }
                         keep-column-switched(on) => { root.keep-column-switched(on); }
                         restore => { root.restore-rows(); }
+                        part-moved(from, to) => { root.part-moved(from, to); }
                         hovered(on, text, x, y) => {
                             root.tip-shown = false;
                             if (on) {

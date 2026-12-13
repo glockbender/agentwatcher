@@ -13,10 +13,10 @@ use std::time::Duration;
 
 use agent_watch_core::settings_window::{
     ORDER_DEMO_SCRIPT, OrderDemo, activity_settings_name, block_explanation, block_title,
-    choosing_variant, counter_kinds_title, counting, is_last_part, listed_parts, order_explanation,
-    order_title, part_appears_when, part_appears_when_briefly, part_note, part_settings_name,
-    part_variant_titles, parts_from_listed, parts_switching, restore_order_defaults,
-    row_layout_writes, sample_pair, synced_listed_parts, variant_index,
+    choosing_variant, counter_kinds_title, counting, is_last_part, listed_parts, moving,
+    order_explanation, order_title, part_appears_when, part_appears_when_briefly, part_note,
+    part_settings_name, part_variant_titles, parts_from_listed, parts_switching, reordered,
+    restore_order_defaults, row_layout_writes, sample_pair, synced_listed_parts, variant_index,
 };
 use agent_watch_core::widget_row::{
     ContextStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
@@ -578,4 +578,40 @@ fn the_template_is_written_whole_and_reads_back() {
         .map(|write| (write.key.to_owned(), write.value))
         .collect();
     assert_eq!(row_layout_from_settings(&file), layout);
+}
+
+/// A drag takes the item out and puts it back where it was dropped, down the list or up it; a
+/// drop past the end is the end, and a drag from nowhere changes nothing.
+#[test]
+fn a_drag_moves_one_item_down_or_up() {
+    let list = ['a', 'b', 'c', 'd'];
+    assert_eq!(moving(&list, 0, 2), Some(vec!['b', 'c', 'a', 'd']));
+    assert_eq!(moving(&list, 3, 1), Some(vec!['a', 'd', 'b', 'c']));
+    assert_eq!(moving(&list, 1, 1), Some(list.to_vec()));
+    assert_eq!(moving(&list, 1, 9), Some(vec!['a', 'c', 'd', 'b']));
+    assert_eq!(moving(&list, 4, 0), None);
+}
+
+/// Dragging a part reorders the row as the list now reads, the parts switched off left out.
+#[test]
+fn a_dragged_part_reorders_the_row() {
+    let layout = RowLayout::standard();
+    let listed = listed_parts(&layout);
+    let from = listed
+        .iter()
+        .position(|part| *part == RowPart::Context)
+        .expect("listed");
+    let listed = moving(&listed, from, 0).expect("moved");
+    assert_eq!(
+        reordered(&listed, &layout).parts().first(),
+        Some(&RowPart::Context)
+    );
+    let branch = listed
+        .iter()
+        .position(|part| *part == RowPart::Branch)
+        .expect("listed");
+    let listed = moving(&listed, branch, 1).expect("moved");
+    let row = reordered(&listed, &layout);
+    assert!(!row.shows(RowPart::Branch), "a part switched off stays off");
+    assert_eq!(row.parts().first(), Some(&RowPart::Context));
 }
