@@ -41,6 +41,18 @@ const fn is_space_or_line_break(character: char) -> bool {
     )
 }
 
+/// Whether two texts are one text once both are decomposed, as Swift's `String ==` holds them.
+pub(crate) fn canonically_equal(left: &str, right: &str) -> bool {
+    left == right || left.nfd().eq(right.nfd())
+}
+
+/// What orders texts as Swift's `String <` does: by the code points of their composed form,
+/// so canonically equal spellings sort as one (measured on macOS 27.2: `Cafez` < `Caféa` <
+/// `Cafe\u{301}z`, `e\u{301}` < `éb`).
+pub(crate) fn canonical_order_key(text: &str) -> String {
+    text.nfc().collect()
+}
+
 /// `text` without the spaces and line breaks around it, as Swift's
 /// `trimmingCharacters(in: .whitespacesAndNewlines)` leaves it.
 pub(crate) fn trimmed(text: &str) -> &str {

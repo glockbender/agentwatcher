@@ -172,6 +172,7 @@ mod theme_bridge;
 pub mod theme_editor;
 pub mod theme_look;
 pub mod theme_store;
+mod theme_store_bridge;
 pub mod time;
 mod tooling_bridge;
 pub mod tooling_page;
