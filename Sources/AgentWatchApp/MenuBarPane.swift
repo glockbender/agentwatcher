@@ -8,9 +8,10 @@ struct MenuBarPane: View {
     var body: some View {
         let settings = model.settings
         let iconShows = settings.menuBarIconAttentions
+        let words = SettingsWords.menuBar
         Form {
             Section {
-                Picker("Style", selection: iconStyle) {
+                Picker(words.style, selection: iconStyle) {
                     ForEach(MenuBarIconStyle.allCases, id: \.self) { style in
                         Text(style.name).tag(style)
                     }
@@ -18,48 +19,48 @@ struct MenuBarPane: View {
                 .pickerStyle(.segmented)
                 ForEach(SessionAttention.counted, id: \.self) { attention in
                     Toggle(attention.name, isOn: iconShowing(attention))
-                        .disabled(iconShows.contains(attention) && iconShows.count == 1)
+                        .disabled(SettingsWords.isLastIconState(attention, shown: iconShows))
                 }
             } header: {
-                Text("Icon")
+                Text(words.icon)
             } footer: {
-                Footnote("At least one state stays in the icon.")
+                Footnote(words.iconFootnote)
             }
             Section {
-                Toggle("List sessions in the menu", isOn: listsSessions)
+                Toggle(words.listSessions, isOn: listsSessions)
                 ForEach(SessionAttention.counted, id: \.self) { attention in
                     Toggle(attention.name, isOn: menuListing(attention))
                         .disabled(!settings.listsSessionsInMenu)
                 }
                 Stepper(
-                    "Sessions before scrolling: \(settings.menuSessionsBeforeScrolling)",
+                    SettingsWords.sessionsBeforeScrolling(settings.menuSessionsBeforeScrolling),
                     value: sessionsBeforeScrolling,
                     in: WidgetSettingsStore.menuSessionsBeforeScrollingRange
                 )
                 .disabled(!settings.listsSessionsInMenu)
             } header: {
-                Text("Menu")
+                Text(words.menu)
             } footer: {
-                Footnote(
-                    "Listed sessions appear under the summary line; clicking one brings its window forward. "
-                        + "Past the number above, the list scrolls. Arrow keys skip the list, "
-                        + "so a session is chosen with the pointer."
-                )
+                Footnote(words.menuFootnote)
             }
             Section {
-                Toggle("Account limits", isOn: showsUsageLimits)
-                Toggle("Agents’ memory and CPU", isOn: showsAgentResources)
+                Toggle(words.accountLimits, isOn: showsUsageLimits)
+                Toggle(words.agentResources, isOn: showsAgentResources)
                     .disabled(!model.watchesResources)
-                Toggle("Mac memory and CPU", isOn: showsMachineResources)
+                Toggle(words.machineResources, isOn: showsMachineResources)
                     .disabled(!model.watchesResources)
                 if !model.watchesResources {
-                    PageLink(title: "Resources", detail: "Turn on resource monitoring") { model.go(.resources) }
+                    PageLink(title: SettingsWords.title(of: .resources), detail: words.resourcesDetail) {
+                        model.go(.resources)
+                    }
                 }
             } header: {
-                Text("Menu details")
+                Text(words.menuDetails)
             }
             Section {
-                PageLink(title: "Waiting Beacon", detail: "When and where to show it") { model.go(.waitingBeacon) }
+                PageLink(title: SettingsWords.title(of: .waitingBeacon), detail: words.beaconDetail) {
+                    model.go(.waitingBeacon)
+                }
             }
         }
     }

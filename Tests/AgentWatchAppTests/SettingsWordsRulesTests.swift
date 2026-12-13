@@ -18,6 +18,7 @@ final class SettingsWordsRulesTests: XCTestCase {
         XCTAssertEqual(core.order, swift.order)
         XCTAssertEqual(core.waitingBeacon, swift.waitingBeacon)
         XCTAssertEqual(core.widget, swift.widget)
+        XCTAssertEqual(core.menuBar, swift.menuBar)
         for part in RowPart.allCases {
             XCTAssertEqual(core.parts[part.rawValue], swift.parts[part.rawValue], part.rawValue)
         }
@@ -39,6 +40,31 @@ final class SettingsWordsRulesTests: XCTestCase {
                 XCTAssertEqual(core, SettingsWords.unansweredCaption(for: order, step: step), "\(order) \(step)")
             }
         }
+    }
+
+    /// Every count the stepper allows, and a few outside it.
+    func testTheCoreWritesTheStepperLineAsTheAppDid() throws {
+        for count in [0, 1, 2, 21, 100] + Array(WidgetSettingsStore.menuSessionsBeforeScrollingRange) {
+            let core = try XCTUnwrap(SettingsWindowCore.sessionsBeforeScrolling(count: count))
+            XCTAssertEqual(core, SettingsWords.unansweredSessionsBeforeScrolling(count), "\(count)")
+        }
+    }
+
+    /// Every set of states the icon can show, the empty one included, against every state.
+    func testTheCoreGreysTheIconSwitchTheAppGreyed() throws {
+        let counted = SessionAttention.counted
+        var greyed = 0
+        for mask in 0..<(1 << counted.count) {
+            let shown = Set(counted.indices.filter { mask & (1 << $0) != 0 }.map { counted[$0] })
+            for attention in counted {
+                let core = try XCTUnwrap(
+                    SettingsWindowCore.isLastIconState(attention.rawValue, shown: shown.map(\.rawValue).sorted()))
+                let swift = SettingsWords.unansweredIsLastIconState(attention, shown: shown)
+                XCTAssertEqual(core, swift, "\(attention) in \(shown)")
+                if core { greyed += 1 }
+            }
+        }
+        XCTAssertEqual(greyed, counted.count, "one greyed switch for each one-state set")
     }
 
     /// The window reads the core's words, not the copies.
@@ -90,7 +116,8 @@ final class SettingsWordsRulesTests: XCTestCase {
     ) -> SettingsWindowCore.Words {
         SettingsWindowCore.Words(
             pages: pages ?? base.pages, sidebar: sidebar ?? base.sidebar, general: base.general, rows: base.rows,
-            order: base.order, waitingBeacon: base.waitingBeacon, widget: base.widget, parts: parts ?? base.parts,
+            order: base.order, waitingBeacon: base.waitingBeacon, widget: base.widget, menuBar: base.menuBar,
+            parts: parts ?? base.parts,
             activityKinds: base.activityKinds, orders: base.orders, blocks: base.blocks,
             beaconScopes: beaconScopes ?? base.beaconScopes, corners: corners ?? base.corners)
     }
