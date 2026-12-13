@@ -769,6 +769,8 @@ try {
         (Get-Content -Raw $kept[0].FullName) -eq $junk -and $wasLocked -and
         (Read-Settings).lockWidgetPosition -eq $false -and (Get-Switch 'Lock position') -eq $false -and
         $note -ne $null -and $note.Contains($kept[0].Name))
+    # The note under the page title, for a person to see how the long name wraps.
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-kept.png'))
     # The theme in use is named in that file: a change to the theme moves it aside first, and
     # starts from what a new file says, the built-in theme, as Swift does.
     [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
