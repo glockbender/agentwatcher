@@ -35,7 +35,7 @@ pub(crate) enum Rule {
         in_use_name: String,
     },
     /// The opacity slider's help.
-    Opacity { opacity: f64 },
+    OpacityText { opacity: f64 },
 }
 
 const UNITS: [(&str, TimingUnit); 3] = [
@@ -61,7 +61,7 @@ pub(crate) fn answer(rule: Rule) -> Value {
                 "themes": themes_note(problem.as_deref(), &unreadable),
             })
         }
-        Rule::Opacity { opacity } => json!(opacity_text(opacity)),
+        Rule::OpacityText { opacity } => json!(opacity_text(opacity)),
     }
 }
 
@@ -69,11 +69,11 @@ fn vocabulary(system_has_liquid_glass: bool) -> Value {
     let scopes: Map<String, Value> = ThemeScope::ALL
         .into_iter()
         .map(|scope| {
-            let mut writes = (false, false);
+            // Which looks a scope writes, read from the change it makes: a mark only an edit
+            // puts there.
             let mut theme = Theme::standard();
             scope.apply(&mut theme, |look| look.opacity = -1.0);
-            writes.0 = theme.light.opacity < 0.0;
-            writes.1 = theme.dark.opacity < 0.0;
+            let writes = (theme.light.opacity < 0.0, theme.dark.opacity < 0.0);
             (
                 scope.name().to_owned(),
                 json!({
@@ -128,6 +128,7 @@ fn vocabulary(system_has_liquid_glass: bool) -> Value {
                 json!({
                     "decimals": unit.decimals(),
                     "suffix": unit.suffix(),
+                    // Points are written whole; the app rounds as `written` does, half away from zero.
                     "whole": (unit.written(0.4) - 0.4).abs() > f64::EPSILON,
                 }),
             )
@@ -193,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn glass_the_system_cannot_draw_says_so_and_solid_takes_no_opacity() {
+    fn the_vocabulary_names_every_material_motion_unit_and_example() {
         let without = ask(&json!({ "rule": "vocabulary", "systemHasLiquidGlass": false })).unwrap();
         assert!(
             without["materials"]["glass"]["note"]
@@ -210,10 +211,43 @@ mod tests {
             without["stateColourHelp"]["own"],
             "This state's own colour."
         );
+        assert_eq!(without["units"]["fraction"]["decimals"], 2);
+        assert_eq!(
+            without["corners"],
+            json!({ "right": "topRight", "left": "topLeft" })
+        );
+        assert_eq!(
+            without["samplePhases"],
+            json!(["waitingForUser", "executing", "completed"])
+        );
+        assert_eq!(
+            without["previewCounts"][0],
+            json!({ "needsPerson": 1, "working": 3, "done": 1, "quiet": 6 })
+        );
+        assert_eq!(without["previewCountsSeconds"], 3.0);
+        assert_eq!(
+            without["previewLines"][1],
+            json!({ "title": "Port the probe", "phase": "failed" })
+        );
+        let note = |answer: &Value, material: &str| {
+            answer["materials"][material]["note"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let with = ask(&json!({ "rule": "vocabulary", "systemHasLiquidGlass": true })).unwrap();
+        assert!(note(&with, "glass").starts_with("Glass is recommended"));
+        assert!(note(&with, "clearGlass").starts_with("Clear glass shows more"));
+        assert!(note(&without, "clearGlass").starts_with("Glass needs macOS 26."));
+        assert_eq!(
+            note(&with, "frosted"),
+            "Frosted blurs what is behind the widget."
+        );
+        assert_eq!(with["materials"]["clearGlass"]["opacityApplies"], true);
     }
 
     #[test]
-    fn a_refusal_comes_before_what_a_change_does() {
+    fn a_note_says_the_refusal_first_then_what_a_change_does() {
         let refused =
             ask(&json!({ "rule": "notes", "problem": "No.", "inUseName": "Default" })).unwrap();
         assert_eq!(refused, json!({ "name": "No.", "themes": "No." }));
@@ -230,9 +264,29 @@ mod tests {
             built_in["themes"],
             "Some theme files could not be read: a.json: bad"
         );
+        let own = ask(&json!({ "rule": "notes", "inUseName": "Mine" })).unwrap();
+        assert!(
+            own["name"]
+                .as_str()
+                .unwrap()
+                .starts_with("Every change is used")
+        );
         assert_eq!(
-            ask(&json!({ "rule": "opacity", "opacity": 0.735 })),
+            ask(&json!({ "rule": "notes" })),
+            None,
+            "a question without the theme in use"
+        );
+    }
+
+    #[test]
+    fn the_opacity_is_a_whole_percentage() {
+        assert_eq!(
+            ask(&json!({ "rule": "opacityText", "opacity": 0.735 })),
             Some(json!("74%"))
+        );
+        assert_eq!(
+            ask(&json!({ "rule": "opacityText", "opacity": 0.125 })),
+            Some(json!("13%"))
         );
     }
 }

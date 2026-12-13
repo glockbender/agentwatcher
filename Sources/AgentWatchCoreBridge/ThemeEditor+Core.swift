@@ -154,7 +154,7 @@ public enum ThemeEditorCore {
 
     /// The opacity slider's help: a whole percentage.
     public static func opacityText(_ opacity: Double) -> String? {
-        RustCore.ask(Envelope(rule: Rule(rule: "opacity", opacity: opacity)), answering: String.self)
+        RustCore.ask(Envelope(rule: Rule(rule: "opacityText", opacity: opacity)), answering: String.self)
     }
 
     private struct Envelope: Encodable {

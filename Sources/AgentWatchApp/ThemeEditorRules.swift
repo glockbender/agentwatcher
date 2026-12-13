@@ -46,12 +46,20 @@ enum ThemeEditorRules {
         vocabulary.corners[onTheRight ? "right" : "left"] ?? (onTheRight ? "topRight" : "topLeft")
     }
 
-    static var samplePhases: [SessionPhase] { vocabulary.samplePhases.compactMap(SessionPhase.init(rawValue:)) }
+    static var samplePhases: [SessionPhase] { vocabulary.samplePhases.compactMap(phase(named:)) }
 
     static var previewCounts: [SessionAttentionCounts] { vocabulary.previewCounts.map(\.counts) }
 
     static var previewLines: [(String, SessionPhase)] {
-        vocabulary.previewLines.compactMap { line in SessionPhase(rawValue: line.phase).map { (line.title, $0) } }
+        vocabulary.previewLines.compactMap { line in phase(named: line.phase).map { (line.title, $0) } }
+    }
+
+    private static func phase(named name: String) -> SessionPhase? {
+        guard let phase = SessionPhase(rawValue: name) else {
+            assertionFailure("the core named a phase this app does not know: \(name)")
+            return nil
+        }
+        return phase
     }
 
     private struct NotesKey: Equatable {
@@ -90,8 +98,6 @@ enum ThemeEditorRules {
 
     // MARK: - Without the core
 
-    /// The editor's words and rules as this app wrote them before the core said them, for a core
-    /// that does not answer.
     /// The Timing page's units, as the core names them.
     enum TimingUnit: String, CaseIterable {
         case seconds, fraction, points

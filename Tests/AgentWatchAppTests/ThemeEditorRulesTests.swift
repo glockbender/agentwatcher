@@ -6,8 +6,8 @@ import XCTest
 
 /// The editor's rules come from the core; a core that does not answer leaves the words this app
 /// wrote before (`ThemeEditorRules.unanswered`). The two must say the same, so that a release
-/// build shows nothing different either way — and every answer here is the core's own, not the
-/// fallback.
+/// build shows nothing different either way. The comparisons ask `ThemeEditorCore` itself, not
+/// the app's wrapper, which would take the fallback silently.
 @MainActor
 final class ThemeEditorRulesTests: XCTestCase {
     func testTheCoreSaysWhatTheEditorSaidWithAndWithoutGlass() throws {
@@ -54,20 +54,41 @@ final class ThemeEditorRulesTests: XCTestCase {
         }
     }
 
-    func testATimingNumberIsShownAndWrittenAsBefore() {
-        let fields: [(String, ClosedRange<Double>, Double, String)] = [
-            ("seconds", 0...10, 0.05, "%.1f"), ("fraction", 0...1, 0.005, "%.2f"), ("points", 0...200, 0.5, "%.0f"),
-        ]
-        for (name, range, step, format) in fields {
-            let unit = ThemeEditorRules.vocabulary.units[name]
-            XCTAssertEqual("%.\(unit?.decimals ?? -1)f", format, name)
-            var value = range.lowerBound
-            while value <= range.upperBound {
-                let written = unit?.whole == true ? value.rounded() : value
-                XCTAssertEqual(written, name == "points" ? value.rounded() : value, "\(name) \(value)")
-                value += step
+    func testEveryTimingFieldIsShownAndWrittenAsBefore() {
+        // What the page wrote before the core said it: format, unit and whether the value is
+        // written whole.
+        func before<Group>(_ field: WidgetTheme.Timing.Field<Group>) -> (String, String, Bool) {
+            switch field.unit {
+            case .seconds: ("%.1f", "s", false)
+            case .fraction: ("%.2f", "", false)
+            case .points: ("%.0f", "pt", true)
             }
         }
+        func check<Group>(_ fields: [WidgetTheme.Timing.Field<Group>]) {
+            for field in fields {
+                let unit = ThemeEditorRules.unit(of: field)
+                let (format, suffix, whole) = before(field)
+                XCTAssertEqual("%.\(unit.decimals)f", format, field.title)
+                XCTAssertEqual(unit.suffix, suffix, field.title)
+                XCTAssertEqual(unit.whole, whole, field.title)
+            }
+        }
+        check(WidgetTheme.Timing.Widget.fields)
+        check(WidgetTheme.Timing.MenuBar.fields)
+        check(WidgetTheme.Timing.Dot.fields)
+        XCTAssertEqual(
+            ThemeEditorRules.vocabulary,
+            ThemeEditorCore.vocabulary(systemHasLiquidGlass: WidgetMaterial.systemHasLiquidGlass))
+    }
+
+    func testTheKeptNotesAndOpacityFollowTheirInput() {
+        let first = ThemeEditorRules.notes(problem: nil, unreadable: [], inUseName: "Default")
+        let second = ThemeEditorRules.notes(problem: nil, unreadable: ["a.json: bad"], inUseName: "Mine")
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(ThemeEditorRules.notes(problem: nil, unreadable: [], inUseName: "Default"), first)
+        XCTAssertEqual(ThemeEditorRules.opacityText(0.5), "50%")
+        XCTAssertEqual(ThemeEditorRules.opacityText(0.25), "25%")
+        XCTAssertEqual(ThemeEditorRules.opacityText(0.5), "50%")
     }
 
     func testAScopeShowsTheLookItWritesAndTheOneOnScreenForBoth() throws {
@@ -79,15 +100,20 @@ final class ThemeEditorRulesTests: XCTestCase {
             themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
             rowLayouts: RowLayoutStore(preferences: preferences),
             shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil)
-        for scope in SettingsModel.ThemeScope.allCases {
-            model.themeScope = scope
-            let expectedDark =
-                switch scope {
-                case .both: model.themes.isDark
-                case .light: false
-                case .dark: true
-                }
-            XCTAssertEqual(model.editedLookIsDark, expectedDark, "\(scope)")
+        for mode in [ThemeMode.light, .dark] {
+            model.themes.select(mode)
+            XCTAssertEqual(model.themes.isDark, mode == .dark)
+            for scope in SettingsModel.ThemeScope.allCases {
+                model.themeScope = scope
+                let dark =
+                    switch scope {
+                    case .both: mode == .dark
+                    case .light: false
+                    case .dark: true
+                    }
+                XCTAssertEqual(model.editedLookIsDark, dark, "\(mode) \(scope)")
+                XCTAssertEqual(model.editedLook, dark ? model.themes.theme.dark : model.themes.theme.light)
+            }
         }
     }
 }
