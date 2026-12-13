@@ -107,22 +107,13 @@ fn cargo_release(
     )
 }
 
-/// The account's home folder as the directory service has it, whatever `HOME` says: the home
-/// the app and its sender read.
+/// The account's home folder, whatever `HOME` says: `getpwuid_r`, as the app and its sender
+/// read it.
 fn account_home() -> Result<PathBuf> {
-    let user = output(cmd("id").arg("-un"))?;
-    let record = output(
-        cmd("dscl")
-            .args([".", "-read"])
-            .arg(format!("/Users/{}", user.trim()))
-            .arg("NFSHomeDirectory"),
-    )?;
-    record
-        .trim()
-        .strip_prefix("NFSHomeDirectory:")
-        .map(|home| PathBuf::from(home.trim()))
-        .filter(|home| home.is_absolute())
-        .ok_or_else(|| format!("no home folder in {record:?}"))
+    nix::unistd::User::from_uid(nix::unistd::getuid())
+        .map_err(|e| e.to_string())?
+        .map(|user| user.dir)
+        .ok_or_else(|| "this account has no record".to_owned())
 }
 
 pub fn run(command: &str, args: &[String]) -> Result {

@@ -1,3 +1,4 @@
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -7,7 +8,7 @@ import XCTest
 ///
 /// Recorded on macOS 27.2 with English as the system language. The answer follows the language
 /// (Turkish folds `I` otherwise), so the file names it, and the test checks nothing under another.
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter SearchFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=SearchFixtureTests swift test --filter SearchFixtureTests` writes it again.
 final class SearchFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -67,7 +68,7 @@ final class SearchFixtureTests: XCTestCase {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let bytes = try encoder.encode(recording)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(
                 at: Self.fixture.deletingLastPathComponent(), withIntermediateDirectories: true)
             try bytes.write(to: Self.fixture)

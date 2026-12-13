@@ -1,6 +1,5 @@
 //! Asks the machine about processes, and about the account's home, and answers: the twin of
-//! `AgentWatchLookup` in Swift. It holds
-//! no rule about agents — which process is an agent's is `agent_watch_core::process` — and it
+//! `AgentWatchLookup` in Swift. It holds no rule about agents — which process is an agent's is `agent_watch_core::process` — and it
 //! never fails loudly: a question the system will not answer is answered with nothing.
 //!
 //! Windows and macOS are asked (ADR-0039), each in its own module of `system`, the only places of

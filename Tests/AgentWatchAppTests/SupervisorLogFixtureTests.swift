@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -12,7 +13,7 @@ import XCTest
 /// Recorded on macOS 27.2 by the app's own rules (`SupervisorLogRules.Swift`), those it had before
 /// the lines moved to the core in step 3.6 of the Windows plan. The test checks both: the app's
 /// rules, and the core as the app asks it through the bridge, which differs from Swift only where
-/// `knownDifferences` says. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
+/// `knownDifferences` says. `AGENT_WATCH_RECORD_FIXTURES=SupervisorLogFixtureTests swift test --filter
 /// SupervisorLogFixtureTests` writes it again from the app's rules.
 @MainActor
 final class SupervisorLogFixtureTests: XCTestCase {
@@ -25,7 +26,7 @@ final class SupervisorLogFixtureTests: XCTestCase {
     func testEveryLineIsWhatWasRecorded() throws {
         let url = Self.fixtures.appendingPathComponent("notes.json")
         let swift = try SupervisorLogRules.$usesSwiftRules.withValue(true) { try Self.encoder.encode(Notes()) }
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
             try swift.write(to: url)
             return

@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -7,7 +8,7 @@ import XCTest
 /// a Claude.app session identifier and for a Codex transcript, as text, or none. The Rust core's
 /// `desktop_session_link` checks itself against it (`native/core/tests/desktop_link_fixture.rs`).
 ///
-/// The threads here are invented. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
+/// The threads here are invented. `AGENT_WATCH_RECORD_FIXTURES=DesktopLinkFixtureTests swift test --filter
 /// DesktopLinkFixtureTests` writes the file again.
 final class DesktopLinkFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -145,7 +146,7 @@ final class DesktopLinkFixtureTests: XCTestCase {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let bytes = try encoder.encode(recording)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(
                 at: Self.fixture.deletingLastPathComponent(), withIntermediateDirectories: true)
             try bytes.write(to: Self.fixture)

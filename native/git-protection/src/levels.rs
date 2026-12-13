@@ -29,27 +29,20 @@ fn settings_path() -> Option<PathBuf> {
         option_env!("AGENT_WATCH_BUNDLE").and_then(|value| value.split_once('/'))
     {
         // A profile can use a different HOME. A packaged helper follows the same account
-        // Application Support folder as the app, even when the app is closed: the account's
-        // home, or an absolute `CFFIXED_USER_HOME`, which Foundation gives the app in its place
-        // (the sender's `app_folder::foundation_home`, measured on macOS 27.2).
+        // Application Support folder as the app, even when the app is closed. Unlike the hook
+        // sender it does not follow `CFFIXED_USER_HOME`, which Foundation would: the agent starts
+        // this helper and chooses its environment, and a table in a folder of the agent's
+        // choosing could switch the protection off.
         let support = if let Some(path) = (configuration == "debug")
             .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))
             .flatten()
         {
             PathBuf::from(path)
         } else {
-            let fixed = std::env::var_os("CFFIXED_USER_HOME")
-                .map(PathBuf::from)
-                .filter(|home| home.is_absolute());
-            let home = match fixed {
-                Some(home) => home,
-                None => {
-                    nix::unistd::User::from_uid(nix::unistd::getuid())
-                        .ok()??
-                        .dir
-                }
-            };
-            home.join("Library/Application Support")
+            nix::unistd::User::from_uid(nix::unistd::getuid())
+                .ok()??
+                .dir
+                .join("Library/Application Support")
         };
         return Some(support.join(folder).join(TABLE_FILE));
     }

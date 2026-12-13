@@ -131,23 +131,11 @@ private struct MachineForm: Codable {
         used = memory.used
         swapUsed = memory.swapUsed
         swapTotal = memory.swapTotal
-        pressure = memory.pressure.map { pressure in
-            switch pressure {
-            case .normal: "normal"
-            case .warning: "warning"
-            case .critical: "critical"
-            }
-        }
+        pressure = memory.pressure?.coreName
     }
 
     var memory: MachineMemory {
-        let pressure: MemoryPressure? =
-            switch self.pressure {
-            case "normal": .normal
-            case "warning": .warning
-            case "critical": .critical
-            default: nil
-            }
+        let pressure = self.pressure.flatMap(MemoryPressure.init(coreName:))
         return MachineMemory(
             physical: physical, used: used, swapUsed: swapUsed, swapTotal: swapTotal, pressure: pressure)
     }

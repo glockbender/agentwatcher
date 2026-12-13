@@ -295,8 +295,8 @@ while (Number(running().count) > 0) {
     {
         return Err("unexpected development bundle identifier".into());
     }
-    // The account's home, as the app and its sender read it, not `HOME`: with `HOME` moved the
-    // app would listen in one folder while this prepared another.
+    // The account's home, as the sender reads it, not `HOME`: with `HOME` moved the app, told
+    // this folder, would listen in one place while the sender sent to another.
     let support = account_home()?.join("Library/Application Support");
     let home = if git {
         scratch(&std::env::temp_dir())?

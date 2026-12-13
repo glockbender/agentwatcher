@@ -13,7 +13,7 @@ import XCTest
 /// Each case is the question as the core gets it and the answer. The Rust core checks itself
 /// against it (`engine_bridge`, `every_supervisor_rule_answers_as_swift_did`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter SupervisorRulesFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=SupervisorRulesFixtureTests swift test --filter SupervisorRulesFixtureTests` writes it again.
 @MainActor
 final class SupervisorRulesFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -246,7 +246,7 @@ final class SupervisorRulesFixtureTests: XCTestCase {
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testEveryRuleAnswersWhatWasRecorded() throws {
         let swift = try recording(swiftRules: true)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try swift.write(to: Self.fixture)
             return
         }

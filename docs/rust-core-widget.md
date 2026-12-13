@@ -88,7 +88,7 @@ Mac их берёт у ядра `HUDSessionRowView`, как сказано ни�
 проходят на Swift.
 
 С тем, что Swift записал сам, Rust сверяется по `Fixtures/RowLayout/`
-(`RowLayoutFixtureTests` пишет их заново с `AGENT_WATCH_RECORD_FIXTURES=1`): файл настроек
+(`RowLayoutFixtureTests` пишет их заново с `AGENT_WATCH_RECORD_FIXTURES=RowLayoutFixtureTests`): файл настроек
 первого запуска и тот же файл после выбора шаблона на странице Rows, двадцать файлов, написанных
 вручную, с шаблоном, который Swift из каждого прочитал, и все символы Юникода, которые Swift
 обрезает у куска (замер: macOS 27.2). Обрезаются табуляция, разделители-пробелы Юникода (Zs) и

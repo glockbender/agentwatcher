@@ -12,7 +12,7 @@ import XCTest
 /// on the profile page, and which page an `agentwatch://` link names. The Rust core's
 /// `project_catalog` checks itself against it (`native/core/tests/catalog_fixture.rs`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter CatalogFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=CatalogFixtureTests swift test --filter CatalogFixtureTests` writes it again.
 @MainActor
 final class CatalogFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -198,7 +198,7 @@ final class CatalogFixtureTests: XCTestCase {
     /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
     func testTheCatalogIsWhatWasRecorded() throws {
         let swift = try recording(swiftRules: true)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try swift.write(to: Self.fixture)
             return
         }

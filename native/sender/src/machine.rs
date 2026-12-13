@@ -715,11 +715,16 @@ mod tests {
         let given = |value: &'static str| {
             move |name: &str| (name == "AGENT_WATCH_HOME_DIR").then(|| value.to_owned())
         };
+        let absolute = if cfg!(windows) {
+            r"C:\home"
+        } else {
+            "/tmp/home"
+        };
         assert_eq!(
-            debug_home(given("/tmp/home"), true),
-            Some(PathBuf::from("/tmp/home"))
+            debug_home(given(absolute), true),
+            Some(PathBuf::from(absolute))
         );
-        assert_eq!(debug_home(given("/tmp/home"), false), None);
+        assert_eq!(debug_home(given(absolute), false), None);
         assert_eq!(debug_home(given("../home"), true), None);
         assert_eq!(debug_home(given(""), true), None);
     }

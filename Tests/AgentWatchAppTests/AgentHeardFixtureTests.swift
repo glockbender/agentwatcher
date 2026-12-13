@@ -1,3 +1,4 @@
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -10,7 +11,7 @@ import XCTest
 /// it wrote. The Rust core reads the same file and answers the same steps
 /// (`engine_bridge`, `every_heard_step_answers_as_swift_did`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter AgentHeardFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=AgentHeardFixtureTests swift test --filter AgentHeardFixtureTests` writes it again.
 @MainActor
 final class AgentHeardFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -188,7 +189,7 @@ final class AgentHeardFixtureTests: XCTestCase {
     /// The Swift rules write the fixture; the store asking the core must hold and write the same.
     func testEveryStepIsWhatWasRecorded() throws {
         let swift = try recording(swiftRules: true)
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try swift.write(to: Self.fixture)
             return
         }

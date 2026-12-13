@@ -206,12 +206,20 @@ public enum MenuCore {
 }
 
 extension MemoryPressure {
-    /// The name the core reads.
-    fileprivate var coreName: String {
+    /// The name the core reads and writes (`resource_bridge::Pressure`).
+    var coreName: String {
         switch self {
         case .normal: "normal"
         case .warning: "warning"
         case .critical: "critical"
         }
+    }
+
+    /// The pressure the core names, or `nil` for a name this version does not know.
+    init?(coreName: String) {
+        guard let pressure = [Self.normal, .warning, .critical].first(where: { $0.coreName == coreName }) else {
+            return nil
+        }
+        self = pressure
     }
 }
