@@ -1,9 +1,8 @@
 //! The request a sender builds from one hook: what is lifted out of the payload before the
 //! redaction closes over it, and what the machine adds beside it.
 //!
-//! The cases are the ones `BackgroundWorkReportTests` and the sender half of
-//! `UnixSocketIngressTests` hold on the Swift side, without the socket between: what arrives is
-//! read back out of the message a sender would write.
+//! The cases the Swift sender's tests held before it was removed, without the socket between:
+//! what arrives is read back out of the message a sender would write.
 
 use agent_watch_core::{
     AgentSource, BackgroundWorkKind, HookIngressRequest, JsonValue, RedactedRequest,
