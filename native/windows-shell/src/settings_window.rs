@@ -14,7 +14,7 @@ use agent_watch_core::settings_window::{
     part_settings_name, part_variant_titles, parts_switching, reordered, restore_order_defaults,
     variant_index,
 };
-use agent_watch_core::theme::{DotTiming, Theme};
+use agent_watch_core::theme::{DotTiming, Theme, TimingField};
 use agent_watch_core::theme_editor::{corner_title, corner_written};
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
@@ -143,19 +143,19 @@ pub fn beacon_number_change(index: i32, value: f32) -> Option<impl Fn(&mut Theme
 /// A beacon slider moving: its number said beside it as it will be written, before anything is.
 pub fn beacon_field_moved(window: &SettingsWindow, index: i32, value: f32) {
     let model = window.get_beacon_fields();
-    let (Ok(row), Some(field)) = (
-        usize::try_from(index),
-        usize::try_from(index)
-            .ok()
-            .and_then(|at| DotTiming::fields().into_iter().nth(at)),
-    ) else {
+    let Ok(row) = usize::try_from(index) else {
         return;
     };
-    if let Some(mut line) = model.row_data(row) {
+    if let (Some(mut line), Some(field)) = (model.row_data(row), DotTiming::fields().get(row)) {
+        line.text = moving_text(field, value).into();
         line.value = value;
-        line.text = field.unit.text(field.unit.written(f64::from(value))).into();
         model.set_row_data(row, line);
     }
+}
+
+/// What a moving slider says beside it: the number it will write.
+fn moving_text(field: &TimingField<DotTiming>, value: f32) -> String {
+    field.unit.text(field.unit.written(f64::from(value)))
 }
 
 /// Why a change to the theme was not made, as the page says it. The core's words for what it
@@ -170,6 +170,11 @@ pub fn theme_problem_text(error: &EditError) -> String {
         EditError::Disk(error) => error.to_string(),
     }
 }
+
+/// Why a change to the theme is not made while the settings file is somebody else's: the theme
+/// in use is named there, and a change made without it would copy the built-in theme again.
+pub const UNREADABLE_SETTINGS: &str =
+    "The settings file is not one Agent Watch can read, so the theme is left as it is.";
 
 /// The interval chosen at `index` of the offered ones.
 pub fn transcript_write(index: i32) -> Option<SettingWrite> {
@@ -427,6 +432,8 @@ pub struct Shown<'a> {
     pub themes_writable: bool,
     /// Why the last change to the theme was not made, or nothing.
     pub theme_problem: &'a str,
+    /// The beacon slider a hand holds, and where, until it is let go.
+    pub moving_beacon: Option<(i32, f32)>,
 }
 
 pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
@@ -458,14 +465,14 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_order_detail(order.into());
     fill_rows(window, shown.listed, &settings.layout);
     fill_order(window, settings);
-    fill_beacon(window, settings);
+    fill_beacon(window, settings, shown.moving_beacon);
     window.set_theme_editable(shown.themes_writable);
     window.set_theme_problem(shown.theme_problem.into());
 }
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
 /// to their ranges, as the beacon draws them.
-fn fill_beacon(window: &SettingsWindow, settings: &Settings) {
+fn fill_beacon(window: &SettingsWindow, settings: &Settings, moving: Option<(i32, f32)>) {
     window.set_shows_beacon(settings.beacon.is_some());
     window.set_scope_index(index_of(
         &WaitingBeaconScope::ALL,
@@ -475,25 +482,37 @@ fn fill_beacon(window: &SettingsWindow, settings: &Settings) {
     ));
     let dot = settings.theme.timing.clamped().dot;
     window.set_corner_index(i32::from(dot.is_on_the_right()));
-    if let Some(model) = refreshed(&window.get_beacon_fields(), beacon_fields(&dot)) {
+    if let Some(model) = refreshed(&window.get_beacon_fields(), beacon_fields(&dot, moving)) {
         window.set_beacon_fields(model);
     }
 }
 
-/// Each of the theme's beacon numbers, as the page shows it.
+/// Each of the theme's beacon numbers, as the page shows it; the slider still held, at `moving`,
+/// where the hand has it — the clock's refresh would otherwise pull it back under the pointer.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a slider's number, a few dozen points, in the window's float"
 )]
-fn beacon_fields(dot: &DotTiming) -> Vec<BeaconField> {
+fn beacon_fields(dot: &DotTiming, moving: Option<(i32, f32)>) -> Vec<BeaconField> {
     DotTiming::fields()
         .iter()
-        .map(|field| BeaconField {
-            title: field.title.into(),
-            value: (field.get)(dot) as f32,
-            minimum: *field.range.start() as f32,
-            maximum: *field.range.end() as f32,
-            text: field.unit.text((field.get)(dot)).into(),
+        .enumerate()
+        .map(|(index, field)| {
+            let held = moving
+                .filter(|(at, _)| usize::try_from(*at).ok() == Some(index))
+                .map(|(_, value)| value);
+            BeaconField {
+                title: field.title.into(),
+                value: held.unwrap_or((field.get)(dot) as f32),
+                minimum: *field.range.start() as f32,
+                maximum: *field.range.end() as f32,
+                text: held
+                    .map_or_else(
+                        || field.unit.text((field.get)(dot)),
+                        |value| moving_text(field, value),
+                    )
+                    .into(),
+            }
         })
         .collect()
 }
@@ -735,9 +754,14 @@ mod tests {
             Some(JsonValue::string("allModes"))
         );
         assert_eq!(scope_write(2), None);
-        let fields = beacon_fields(&DotTiming::default());
+        let fields = beacon_fields(&DotTiming::default(), None);
         let texts: Vec<&str> = fields.iter().map(|field| field.text.as_str()).collect();
         assert_eq!(texts, ["24 pt", "28 pt"]);
+        // A slider still held stays where the hand has it, said as it will be written.
+        let held = beacon_fields(&DotTiming::default(), Some((1, 40.4)));
+        assert!((held[1].value - 40.4).abs() < f32::EPSILON);
+        assert_eq!(held[1].text.as_str(), "40 pt");
+        assert_eq!(held[0].text.as_str(), "24 pt");
     }
 
     #[test]

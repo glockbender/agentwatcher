@@ -147,6 +147,9 @@ struct App {
     demo_timer: Timer,
     /// Why the last change to the theme from the settings window was not made, or nothing.
     theme_problem: String,
+    /// The Waiting Beacon page's slider a hand holds, and where: the page keeps it there through
+    /// the clock's refresh until it is let go.
+    moving_beacon: Option<(i32, f32)>,
     /// The question over the rows, while it is open.
     question: Option<Question>,
 }
@@ -362,6 +365,38 @@ fn hide_widget() {
 /// Puts `writes` into the settings file, reads it again and lets the app follow: the locks, the
 /// transcript reading, and through `refresh` the rows, the retention and the settings window. A
 /// write the disk refused changes nothing, and the window shows the file as it is.
+/// The Waiting Beacon page's theme controls: the corner and the sliders, which change the theme
+/// in use; a slider is held where the hand has it until it is let go.
+fn wire_beacon_page(window: &SettingsWindow) {
+    window.on_corner_chosen(|index| {
+        if let Some(change) = settings_window::corner_change(index) {
+            change_theme(change);
+        }
+    });
+    let moved = window.as_weak();
+    window.on_beacon_field_moved(move |index, value| {
+        set_moving_beacon(Some((index, value)));
+        if let Some(window) = moved.upgrade() {
+            settings_window::beacon_field_moved(&window, index, value);
+        }
+    });
+    window.on_beacon_field_released(|index, value| {
+        set_moving_beacon(None);
+        match settings_window::beacon_number_change(index, value) {
+            Some(change) => change_theme(change),
+            None => refresh(),
+        }
+    });
+}
+
+fn set_moving_beacon(moving: Option<(i32, f32)>) {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            app.moving_beacon = moving;
+        }
+    });
+}
+
 /// A change to the theme in use from the settings window: written into the themes folder — a copy
 /// first when the theme in use is the built-in one — from the folder as it is now, and the app
 /// read again. Why it was not made stays on the page until the next change.
@@ -370,19 +405,24 @@ fn change_theme(change: impl Fn(&mut Theme)) {
     else {
         return;
     };
-    let (values, shelf) = Settings::read(&folder);
-    let edited = theme_files::edit_theme(&folder.join("Themes"), &shelf, &values, change);
-    let problem = edited
-        .error
-        .as_ref()
-        .map(settings_window::theme_problem_text)
-        .unwrap_or_default();
+    let (problem, writes) = if Settings::reads(&folder) {
+        let (values, shelf) = Settings::read(&folder);
+        let edited = theme_files::edit_theme(&folder.join("Themes"), &shelf, &values, change);
+        let problem = edited
+            .error
+            .as_ref()
+            .map(settings_window::theme_problem_text)
+            .unwrap_or_default();
+        (problem, edited.writes)
+    } else {
+        (settings_window::UNREADABLE_SETTINGS.to_owned(), Vec::new())
+    };
     APP.with(|app| {
         if let Some(app) = app.borrow_mut().as_mut() {
             app.theme_problem = problem;
         }
     });
-    write_settings(&edited.writes);
+    write_settings(&writes);
 }
 
 /// `writes` put into the settings file, when there are any, and the app read again from the
@@ -531,6 +571,7 @@ fn fill_settings_window(app: &mut App) {
             faulted_sessions,
             themes_writable: app.support.is_some(),
             theme_problem: &app.theme_problem,
+            moving_beacon: app.moving_beacon,
         },
     );
 }
@@ -582,22 +623,7 @@ fn wire_settings(window: &SettingsWindow) {
             write_settings(&[write]);
         }
     });
-    window.on_corner_chosen(|index| {
-        if let Some(change) = settings_window::corner_change(index) {
-            change_theme(change);
-        }
-    });
-    let moved = window.as_weak();
-    window.on_beacon_field_moved(move |index, value| {
-        if let Some(window) = moved.upgrade() {
-            settings_window::beacon_field_moved(&window, index, value);
-        }
-    });
-    window.on_beacon_field_released(|index, value| {
-        if let Some(change) = settings_window::beacon_number_change(index, value) {
-            change_theme(change);
-        }
-    });
+    wire_beacon_page(window);
     window.on_retention_chosen(|index| {
         if let Some(write) = settings_window::retention_write(index) {
             write_settings(&[write]);
@@ -868,6 +894,7 @@ fn main() -> Result<(), slint::PlatformError> {
             demo_for: (SessionOrder::Arrival, Vec::new()),
             demo_timer: Timer::default(),
             theme_problem: String::new(),
+            moving_beacon: None,
             question: None,
         });
     });

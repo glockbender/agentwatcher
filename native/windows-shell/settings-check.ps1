@@ -661,6 +661,28 @@ try {
         $inset -gt 40 -and $inset -le 80 -and $inset -eq [Math]::Round($inset) -and
         (Get-Slider 'Distance from the side') -eq $inset -and (Get-Text "$inset pt") -ne $null -and
         (Get-Themes) -eq 'Default copy.json' -and $beacon -and [Math]::Abs($beacon.Left - $inset) -le 1)
+    # A slow drag of the same slider, held past the window's refresh each second: the thumb stays
+    # under the pointer, and the number written is where it was let go.
+    if ($distance) {
+        $box = $distance.Current.BoundingRectangle
+        $at = [SettingsCheck]::GetDpiForWindow($settings) / 96
+        $x = [int]($box.X + 10 * $at + ($inset / 80) * ($box.Width - 20 * $at)); $y = [int]($box.Y + $box.Height / 2)
+        Set-Pointer $x $y
+        Start-Sleep -Milliseconds 300
+        [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 150
+        foreach ($step in 1..6) { Set-Pointer ($x - [int](8 * $at) * $step) $y; Start-Sleep -Milliseconds 60 }
+        Start-Sleep -Milliseconds 2500
+        $held = Get-Slider 'Distance from the side'
+        $heldText = Get-Text "$([Math]::Round($held)) pt"
+        $during = (Read-Theme).timing.dot.inset
+        [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+    }
+    $written = (Read-Theme).timing.dot.inset
+    Test-That "a slow drag holds through the window's refresh and writes where it was let go: held $held, said $($heldText -ne $null), file while held $during, written $written, beacon $(Get-Beacon)" (
+        $held -lt $inset - 5 -and $heldText -ne $null -and $during -eq $inset -and
+        $written -eq [Math]::Round($held) -and [Math]::Abs((Get-Beacon).Left - $written) -le 1)
     Send-Hook 'Stop' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"Stop`"}"
     Open-Page 'General'
 
@@ -736,6 +758,15 @@ try {
     Switch-Over 'Lock position'
     Test-That "an unreadable file is left as it is and the switch shows what was read: $((Get-Content -Raw $file).Trim())" (
         (Get-Content -Raw $file).Trim() -eq 'not a settings file' -and (Get-Switch 'Lock position') -eq $false -and $wasLocked)
+    # The theme in use is named in that file: a change to the theme without it would copy the
+    # built-in theme again, so it is refused and the page says why.
+    Open-Page 'Waiting Beacon'
+    $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
+    if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(26) }
+    Start-Sleep -Milliseconds 800
+    Test-That "with an unreadable file a change to the theme writes nothing and says why: files $(Get-Themes), ring $((Read-Theme).timing.dot.ringDiameter), said $((Get-Text 'The settings file is not') -ne $null)" (
+        (Get-Themes) -eq 'Default copy.json' -and (Read-Theme).timing.dot.ringDiameter -eq 32 -and
+        (Get-Content -Raw $file).Trim() -eq 'not a settings file' -and (Get-Text 'The settings file is not') -ne $null)
 
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
