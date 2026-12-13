@@ -54,11 +54,14 @@ enum RowDecisions {
 
     /// What a row's resources part reads, memory before processor, for each figure.
     static func resourceTexts(_ style: RowLayout.ResourceStyle, figures: [ResourceFigure?]) -> [[String]] {
-        guard let texts = RowCore.resourceTexts(style: style.rawValue, figures: figures), texts.count == figures.count
-        else {
-            return figures.map { Swift.resourceTexts(style, figure: $0) }
+        let core = RowCore.resourceTexts(style: style.rawValue, figures: figures)
+        let perRow = style == .both ? 2 : 1
+        return figures.indices.map { index in
+            guard let core, core.count == figures.count, core[index].count == perRow else {
+                return Swift.resourceTexts(style, figure: figures[index])
+            }
+            return core[index]
         }
-        return texts
     }
 
     /// The widest memory a row writes, and the widest load it keeps room for on this machine.

@@ -215,7 +215,7 @@ pub(crate) fn rows(
                         let offered = dismissal(&snapshot, now);
                         let dismissal = dismissal_json(offered)?;
                         let shows = draws_resources && can_measure_resources(&snapshot);
-                        row.extend(row_decisions(&snapshot, &layout, offered, shows)?);
+                        row.extend(row_decisions(&snapshot, &layout, offered, shows));
                         row.insert(
                             "fingerprint".to_owned(),
                             json!(fingerprint(&json!([session, template, dismissal, shows]))),
@@ -241,21 +241,22 @@ fn row_decisions(
     layout: &RowLayout,
     offered: RowDismissal,
     shows_resources: bool,
-) -> Option<serde_json::Map<String, Value>> {
+) -> serde_json::Map<String, Value> {
     let drawn = drawn_parts(snapshot, layout, shows_resources);
     let column = match dismiss_column(offered, layout) {
         DismissColumn::None => json!({ "kind": "none" }),
         DismissColumn::HeldOpen => json!({ "kind": "heldOpen" }),
         DismissColumn::Button { enabled } => json!({ "kind": "button", "enabled": enabled }),
     };
+    // A moment the app's count cannot hold leaves the timer to the app, not the row unread.
     let timer = match timer_moments(snapshot) {
-        TimerMoments::NoSignal => json!({ "noSignal": true }),
-        TimerMoments::Never => json!({}),
-        TimerMoments::At { quiet, stale } => {
-            json!({ "quietAt": file_seconds(quiet)?, "staleAt": file_seconds(stale)? })
-        }
+        TimerMoments::NoSignal => Some(json!({ "noSignal": true })),
+        TimerMoments::Never => Some(json!({})),
+        TimerMoments::At { quiet, stale } => file_seconds(quiet)
+            .zip(file_seconds(stale))
+            .map(|(quiet, stale)| json!({ "quietAt": quiet, "staleAt": stale })),
     };
-    Some(serde_json::Map::from_iter([
+    let mut decisions = serde_json::Map::from_iter([
         (
             "drawn".to_owned(),
             json!(drawn.iter().map(|part| part.name()).collect::<Vec<_>>()),
@@ -269,8 +270,11 @@ fn row_decisions(
             "accessibleName".to_owned(),
             json!(accessible_row_name(snapshot, layout)),
         ),
-        ("timer".to_owned(), timer),
-    ]))
+    ]);
+    if let Some(timer) = timer {
+        decisions.insert("timer".to_owned(), timer);
+    }
+    decisions
 }
 
 /// A session's latest figure as the app holds it.

@@ -136,6 +136,14 @@ final class HUDSessionRowView: NSStackView {
     /// is what tells `setFlexibleText` where to insert — counting the parts before the
     /// flexible one that really became views.
     private(set) var drawnParts: [RowPart] = []
+    /// Whether the core's answer decided which parts this row drew, and so where the part that
+    /// gives way goes: the parts came from it and every one of them became a view.
+    private(set) var partsDecidedByCore = false
+    /// Where the part that gives way goes, as the core counted it; read only when
+    /// `partsDecidedByCore`.
+    private var coreFlexibleIndex: Int?
+    /// What stands where the `×` goes.
+    private(set) var dismissColumn: RowCore.DismissColumn = .none
     /// The part this row leaves out while it is measured, kept so `setFlexibleText` can find
     /// where to put it back.
     private var layoutFlexible: RowPart?
@@ -224,12 +232,15 @@ final class HUDSessionRowView: NSStackView {
         }
         drawnParts = drawn
         layoutFlexible = layout.flexible
+        partsDecidedByCore = toDraw.fromCore && drawn == toDraw.parts
+        coreFlexibleIndex = texts.flexibleIndex
 
         // A row that has stopped keeps its button whether or not it works yet, greyed until
         // it does. Taking the button away instead answered "is there a button?" when the
         // question a person asks is "why can I not close this?" — and the hover card is
         // where that one is answered, in words, with the moment it starts working.
-        switch RowDecisions.dismissColumn(texts, dismissal: dismissal, layout: layout) {
+        dismissColumn = RowDecisions.dismissColumn(texts, dismissal: dismissal, layout: layout)
+        switch dismissColumn {
         case .none:
             break
         case .heldOpen:
@@ -400,6 +411,9 @@ final class HUDSessionRowView: NSStackView {
         return zip(labels, texts).reduce(false) { wrote, pair in Self.write(pair.1, to: pair.0) || wrote }
     }
 
+    /// The colour the timer is drawn in now, for a test.
+    var timerColor: NSColor? { timerLabel.textColor }
+
     /// What the row's resources part reads now, for a test: memory, then CPU.
     var shownResources: [String] {
         [memoryLabel, processorLabel].compactMap { $0?.stringValue }
@@ -473,6 +487,9 @@ final class HUDSessionRowView: NSStackView {
     /// part is wherever the template puts it, which may be on either side of the gap, and
     /// the parts before it are only those the session could actually fill.
     private var flexibleIndex: Int? {
+        if partsDecidedByCore {
+            return coreFlexibleIndex
+        }
         guard let flexible = drawnParts.first(where: { $0 == layoutFlexible }) else {
             return nil
         }
