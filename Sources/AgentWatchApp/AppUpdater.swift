@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import Sparkle
 
@@ -22,11 +23,7 @@ import Sparkle
 /// build and cannot be what proves the update came from here.
 @MainActor
 final class AppUpdater: NSObject, PreferenceDefaults {
-    private enum Key {
-        static let checksOnLaunch = "checkForUpdatesOnLaunch"
-    }
-
-    private let preferences: PreferenceFile
+    private let reading: SettingsReading
     private let development: Bool
     private var controller: SPUStandardUpdaterController?
     private var launchCheck: Task<Void, Never>?
@@ -38,8 +35,8 @@ final class AppUpdater: NSObject, PreferenceDefaults {
     let ownVersion: String?
 
     init(preferences: PreferenceFile, bundle: Bundle = .main) {
-        self.preferences = preferences
         development = bundle.bundleIdentifier == AgentWatchPaths.developmentBundleIdentifier
+        reading = SettingsReading(preferences: preferences, isDevelopmentBuild: development)
         ownVersion =
             bundle.bundleURL.pathExtension == "app"
             ? bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -47,15 +44,17 @@ final class AppUpdater: NSObject, PreferenceDefaults {
         super.init()
     }
 
+    /// Off in a build that is never updated. The rule is the Rust core's (`WidgetSettingsCore`);
+    /// a core that does not answer seeds nothing.
     nonisolated var defaultValues: [String: JSONValue] {
-        [Key.checksOnLaunch: .bool(!development)]
+        WidgetSettingsCore.updateDefaults(isDevelopmentBuild: development) ?? [:]
     }
 
     var checksOnLaunch: Bool {
-        get { !development && (preferences.flag(forKey: Key.checksOnLaunch) ?? true) }
+        get { reading.values.checksForUpdatesOnLaunch }
         set {
-            guard !development else { return }
-            preferences.set(newValue, forKey: Key.checksOnLaunch)
+            guard reading.apply(.checksForUpdatesOnLaunch(isOn: newValue, isDevelopmentBuild: development)).written
+            else { return }
             controller?.updater.automaticallyChecksForUpdates = newValue
             if !newValue {
                 launchCheck?.cancel()
