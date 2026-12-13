@@ -63,6 +63,31 @@ pub fn parts_switching(
         .collect()
 }
 
+/// `items` with the one at `from` dragged to `to`: it lands in the place the item at `to` held,
+/// the rest shifting to make room, as Swift's `Reorder.moving` puts an item onto another; the
+/// end when `to` is past it. None for a `from` outside the list. One rule for the Rows page and
+/// the Order page.
+pub fn moving<T: Copy>(items: &[T], from: usize, to: usize) -> Option<Vec<T>> {
+    let item = *items.get(from)?;
+    let mut rest: Vec<T> = items
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index != from)
+        .map(|(_, item)| *item)
+        .collect();
+    rest.insert(to.min(rest.len()), item);
+    Some(rest)
+}
+
+/// The template once the list is reordered: the row's parts in the list's new order, the ones
+/// switched off left out.
+pub fn reordered(listed: &[RowPart], layout: &RowLayout) -> RowLayout {
+    layout.changing(RowLayoutChange {
+        parts: Some(parts_from_listed(listed, layout)),
+        ..RowLayoutChange::default()
+    })
+}
+
 /// The list read again from the row when the two disagree — the row was changed from somewhere
 /// else — and kept when they agree, which keeps the switched-off parts where a drag put them.
 pub fn synced_listed_parts(listed: &[RowPart], layout: &RowLayout) -> Vec<RowPart> {

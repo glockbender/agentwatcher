@@ -8,8 +8,8 @@ use agent_watch_core::settings_pages::{
     SIDEBAR, SettingsHistory, SettingsPage, general, rows, widget,
 };
 use agent_watch_core::settings_window::{
-    activity_settings_name, choosing_variant, counter_kinds_title, counting, is_last_part,
-    order_title, part_note, part_settings_name, part_variant_titles, parts_switching,
+    activity_settings_name, choosing_variant, counter_kinds_title, counting, is_last_part, moving,
+    order_title, part_note, part_settings_name, part_variant_titles, parts_switching, reordered,
     variant_index,
 };
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
@@ -162,6 +162,19 @@ pub fn edited_layout(edit: RowsEdit, listed: &[RowPart], layout: &RowLayout) -> 
             ..RowLayoutChange::default()
         }),
     }
+}
+
+/// The list and the template once the line at `from` is dragged to `to`; none when it lands
+/// where it was or there is no such line.
+pub fn moved_rows(
+    listed: &[RowPart],
+    layout: &RowLayout,
+    from: usize,
+    to: usize,
+) -> Option<(Vec<RowPart>, RowLayout)> {
+    let moved = moving(listed, from, to).filter(|moved| moved != listed)?;
+    let layout = reordered(&moved, layout);
+    Some((moved, layout))
 }
 
 /// The lines of the Rows page's list, in the list's order.
@@ -487,6 +500,30 @@ mod tests {
             None,
             "the gap has no switch"
         );
+    }
+
+    #[test]
+    fn a_dragged_line_moves_the_list_and_a_part_shown_moves_the_row() {
+        let layout = RowLayout::new(&[RowPart::Lamp, RowPart::Name, RowPart::Timer, RowPart::Gap]);
+        let listed = agent_watch_core::settings_window::listed_parts(&layout);
+        let (listed, layout) = moved_rows(&listed, &layout, 0, 2).expect("moved down");
+        assert_eq!(
+            layout.parts(),
+            [RowPart::Name, RowPart::Timer, RowPart::Lamp, RowPart::Gap]
+        );
+        let branch = listed
+            .iter()
+            .position(|part| *part == RowPart::Branch)
+            .expect("listed");
+        let (listed, moved) = moved_rows(&listed, &layout, branch, 0).expect("moved up");
+        assert_eq!(listed.first(), Some(&RowPart::Branch));
+        assert_eq!(
+            moved.parts(),
+            layout.parts(),
+            "a part switched off moves no row"
+        );
+        assert_eq!(moved_rows(&listed, &layout, 3, 3), None);
+        assert_eq!(moved_rows(&listed, &layout, 99, 0), None);
     }
 
     #[test]

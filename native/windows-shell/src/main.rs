@@ -504,6 +504,25 @@ fn wire_rows_page(window: &SettingsWindow) {
         }
     });
     window.on_keep_column_switched(|is_kept| edit_rows(RowsEdit::KeepColumn(is_kept)));
+    window.on_part_moved(move |from, to| {
+        let (Some(from), Some(to)) = (line(from), line(to)) else {
+            return;
+        };
+        let writes = APP.with(|app| {
+            let mut app = app.borrow_mut();
+            let app = app.as_mut()?;
+            let (listed, layout) =
+                settings_window::moved_rows(&app.listed_parts, &app.settings.layout, from, to)?;
+            // The list keeps the drop even where the row does not change: a part switched off
+            // keeps the place it was dragged to.
+            app.listed_parts = listed;
+            Some(row_layout_writes(&layout))
+        });
+        match writes {
+            Some(writes) => write_settings(&writes),
+            None => refresh(),
+        }
+    });
     window.on_restore_rows(|| {
         let standard = RowLayout::standard();
         APP.with(|app| {

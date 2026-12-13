@@ -55,6 +55,19 @@ public static class SettingsCheck {
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  public static bool PointerIs(int x, int y) { POINT p; return GetCursorPos(out p) && p.X == x && p.Y == y; }
+  // Where the pointer is, the top window under it, whether the left button is down and which
+  // window is in front: what a case of a real pointer needs said when it fails.
+  public static string Pointer() {
+    POINT p; GetCursorPos(out p);
+    return p.X + "," + p.Y + " over " + GetAncestor(WindowFromPoint(p), 2) + " button " +
+      ((GetAsyncKeyState(1) & 0x8000) != 0) + " front " + GetForegroundWindow();
+  }
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
@@ -93,7 +106,11 @@ public static class SettingsCheck {
 '@
 
 $failed = 0
+# What the helpers had to wait for, said before the next case: a helper's own output would
+# become part of what it returns.
+$script:notes = @()
 function Test-That($name, $passed) {
+    $script:notes; $script:notes = @()
     if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
 }
 function Read-Settings {
@@ -192,11 +209,50 @@ function Switch-Part($name) {
 # A real turn of the wheel over the page: Slint 1.19.1's scroll view offers UI Automation no
 # scrolling, and an element out of view is not in its tree.
 function Send-Wheel($x, $y, $notches) {
-    [SettingsCheck]::SetCursorPos($x, $y) | Out-Null
+    Set-Pointer ($x) ($y)
     Start-Sleep -Milliseconds 200
     $delta = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int](120 * $notches)), 0)
     [SettingsCheck]::mouse_event(0x800, 0, 0, $delta, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 800
+}
+# Puts the real pointer at x, y. In some runs Windows Sandbox gives the session no input desktop
+# (Measured on Windows 10.0.22621): the pointer reads 0,0, no window is in front, and a press
+# reaches nothing. Why is not known. A case of a real pointer waits up to 30 s for it, and says
+# how long it waited or that it gave up.
+function Set-Pointer($x, $y) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        [SettingsCheck]::SetCursorPos($x, $y) | Out-Null
+        if ([SettingsCheck]::PointerIs($x, $y)) { break }
+        if ($clock.Elapsed.TotalSeconds -gt 30) {
+            $script:notes += "the pointer did not come back in 30 s: $([SettingsCheck]::Pointer())"
+            return
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    if ($clock.Elapsed.TotalSeconds -gt 0.5) {
+        $script:notes += "the pointer came back after $([int]$clock.Elapsed.TotalSeconds) s"
+    }
+}
+# A real drag of a part's line by its note, where no control is, a number of lines down (or up,
+# below zero), in small steps, as a hand moves.
+function Move-Part($name, $lines) {
+    $box = (Get-Part $name).Current.BoundingRectangle
+    $x = [int]($box.X + $box.Width + 30); $y = [int]($box.Y + $box.Height / 2)
+    Set-Pointer ($x) ($y)
+    Start-Sleep -Milliseconds 200
+    $before = [SettingsCheck]::Pointer()
+    [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 150
+    for ($step = 1; $step -le 15; $step++) {
+        [SettingsCheck]::SetCursorPos($x, [int]($y + 30 * $lines * $step / 15)) | Out-Null
+        Start-Sleep -Milliseconds 40
+    }
+    Start-Sleep -Milliseconds 300
+    [SettingsCheck]::Shot($settings, ($RowsPicture -replace '\.png$', "-drag-$name.png"))
+    "drag of $name from $x,$y by $lines lines; part box $box, lifted to $((Get-Part $name).Current.BoundingRectangle.Y); settings window $settings; pointer before the press $before, before the release $([SettingsCheck]::Pointer())"
+    [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 900
 }
 # Turns the wheel over the page until the element is in view and in the tree, which lags.
 function Show-Element($name, $type, $notches) {
@@ -215,7 +271,7 @@ function Show-Element($name, $type, $notches) {
 # A real click: Slint 1.19.1's lists take no choice from UI Automation, neither Select on an
 # entry nor SetValue on the list.
 function Send-Click($x, $y) {
-    [SettingsCheck]::SetCursorPos($x, $y) | Out-Null
+    Set-Pointer ($x) ($y)
     Start-Sleep -Milliseconds 300
     [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
     [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
@@ -331,16 +387,44 @@ try {
     Test-That "the gap has its line and no switch, and Memory & CPU says why it draws nothing" (
         (Get-Text "Gap $([char]0x2014) parts below it sit at the right end") -ne $null -and
         (Get-Text 'off: turn on watching in Resources') -ne $null)
+    # A drag down the list and one up it: a part shown moves the row with its line, a part
+    # switched off moves only its line, and keeps the place when it is switched on below.
+    # The first drag starts in a window behind another, as a hand often finds it: the press
+    # that brings the window forward has to drag the line as well. A small window of the check's
+    # own, away from the list, takes the front.
+    Add-Type -AssemblyName System.Windows.Forms
+    $front = New-Object System.Windows.Forms.Form
+    $front.Text = 'Agent Watch check: in front'
+    $front.StartPosition = 'Manual'
+    $front.Size = New-Object System.Drawing.Size(240, 120)
+    $work = [SettingsCheck]::PrimaryWork()
+    $front.Location = New-Object System.Drawing.Point(($work.R - 260), ($work.B - 140))
+    $front.Show(); $front.Activate(); [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 500
+    Test-That "another window is in front before the first drag: $([SettingsCheck]::GetForegroundWindow()) is not $settings" (
+        [SettingsCheck]::GetForegroundWindow() -eq $front.Handle)
+    Move-Part 'Lamp' 2
+    $front.Close(); $front.Dispose()
+    $names = (Get-Parts | Select-Object -First 4 | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "Lamp dragged two lines down in a window behind another stands after Elapsed, in the list and in the row: $names; $((Read-Settings).'rowLayout.parts')" (
+        $names -eq 'Name,Elapsed,Lamp,Agent' -and (Read-Settings).'rowLayout.parts' -eq 'name,timer,lamp,gap')
+    Move-Part 'Branch' -7
+    $names = (Get-Parts | Select-Object -First 4 | ForEach-Object { $_.Current.Name }) -join ','
+    # A line keeps its place on the page and takes another part: its list has to follow.
+    Test-That "Branch, switched off, dragged to the top takes the first line and leaves the row; the moved lines show their own choices: $names; $((Read-Settings).'rowLayout.parts'); $(Get-Choice 'Name'), $(Get-Choice 'Context')" (
+        $names -eq 'Branch,Name,Elapsed,Lamp' -and (Read-Settings).'rowLayout.parts' -eq 'name,timer,lamp,gap' -and
+        (Get-Choice 'Name') -eq 'Name, else project' -and (Get-Choice 'Context') -eq 'Percent' -and
+        $null -eq (Find-Element 'Branch' ([System.Windows.Automation.ControlType]::ComboBox)))
     $box = (Get-Part 'Branch').Current.BoundingRectangle
-    [SettingsCheck]::SetCursorPos([int]($box.X + 30), [int]($box.Y + $box.Height / 2)) | Out-Null
+    Set-Pointer ([int]($box.X + 30)) ([int]($box.Y + $box.Height / 2))
     Start-Sleep -Milliseconds 1500
     $tip = Get-Text 'Branch: '
-    Test-That "the pointer resting on a part shows when it appears: $tip" ($tip -eq 'Branch: Only in a git repository.')
-    [SettingsCheck]::SetCursorPos([int]($box.X - 150), [int]($box.Y)) | Out-Null
+    Test-That "the pointer resting on a part shows when it appears: $tip; pointer $([SettingsCheck]::Pointer())" ($tip -eq 'Branch: Only in a git repository.')
+    Set-Pointer ([int]($box.X - 150)) ([int]($box.Y))
     Start-Sleep -Milliseconds 400
     Switch-Part 'Branch'
     Test-That "Branch switched on joins the row where the list has it, the sample shows it: $((Read-Settings).'rowLayout.parts')" (
-        (Read-Settings).'rowLayout.parts' -eq 'lamp,name,timer,gap,branch' -and (Get-Text 'row-format') -ne $null)
+        (Read-Settings).'rowLayout.parts' -eq 'branch,name,timer,lamp,gap' -and (Get-Text 'row-format') -ne $null)
     Choose 'Name' 'Name only'
     Test-That "Name only writes the name style: $((Read-Settings).'rowLayout.nameStyle'), shown $(Get-Choice 'Name')" (
         (Read-Settings).'rowLayout.nameStyle' -eq 'title' -and (Get-Choice 'Name') -eq 'Name only')
@@ -414,13 +498,13 @@ try {
     # into a window just shown is not always told, and the edge's cursor comes a pixel after the
     # pointer reaches it.
     function Test-Edge {
-        [SettingsCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Set-Pointer ($r.L - [int](60 * $scale)) ($r.B + [int](60 * $scale))
         Start-Sleep -Milliseconds 300
-        [SettingsCheck]::SetCursorPos([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) | Out-Null
+        Set-Pointer ([int](($r.L + $r.R) / 2)) ([int](($r.T + $r.B) / 2))
         Start-Sleep -Milliseconds 300
-        [SettingsCheck]::SetCursorPos($r.L + 2, $r.T + [int](23 * $scale)) | Out-Null
+        Set-Pointer ($r.L + 2) ($r.T + [int](23 * $scale))
         Start-Sleep -Milliseconds 200
-        [SettingsCheck]::SetCursorPos($r.L + 3, $r.T + [int](23 * $scale)) | Out-Null
+        Set-Pointer ($r.L + 3) ($r.T + [int](23 * $scale))
         Start-Sleep -Milliseconds 400
         [SettingsCheck]::CursorIs(32644)
     }
