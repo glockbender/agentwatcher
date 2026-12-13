@@ -32,6 +32,7 @@ pub(crate) enum Rule {
     #[serde(rename_all = "camelCase")]
     Reading {
         watched: Vec<Entry>,
+        #[serde(rename = "sessionID")]
         session_id: String,
         #[serde(rename = "processID")]
         process_id: i32,
@@ -155,15 +156,15 @@ mod tests {
         // A moment that comes back from nanoseconds as another number of seconds.
         let reading = json!({ "state": "waiting", "updatedAt": 0.123_456_789_1 });
         let stale = ask(&json!({ "rule": "reading", "watched": started["watched"],
-            "sessionId": "a", "processID": 6, "status": reading }));
+            "sessionID": "a", "processID": 6, "status": reading }));
         assert_eq!(stale["news"], false);
         assert_eq!(stale["watched"], started["watched"]);
         let first = ask(&json!({ "rule": "reading", "watched": started["watched"],
-            "sessionId": "a", "processID": 7, "status": reading }));
+            "sessionID": "a", "processID": 7, "status": reading }));
         assert_eq!(first["news"], true);
         assert_eq!(first["watched"][0]["announced"], reading);
         let again = ask(&json!({ "rule": "reading", "watched": first["watched"],
-            "sessionId": "a", "processID": 7, "status": reading }));
+            "sessionID": "a", "processID": 7, "status": reading }));
         assert_eq!(again["news"], false);
         let kept = ask(&json!({ "rule": "update", "sessions": [waiting("a", 7)],
             "watched": again["watched"], "running": true }));
@@ -177,7 +178,7 @@ mod tests {
         assert_eq!(stopped["change"], "stop");
         assert!(
             serde_json::from_value(json!({ "rule": "reading", "watched": [],
-                "sessionId": "a", "processID": 7,
+                "sessionID": "a", "processID": 7,
                 "status": { "state": "asleep", "updatedAt": 1.0 } }))
             .ok()
             .and_then(answer)

@@ -5,7 +5,8 @@ import os
 /// The shared core in Rust, called inside this process through `native/core-ffi`.
 public enum RustCore {
     public enum Failure: Error, Equatable {
-        case notARequest
+        /// The core read the question and gave no answer: not a request, or an op it refused.
+        case refused
         /// The core panicked. Caught on the Rust side: unwinding into Swift is undefined.
         case panicked
         case badArgument
@@ -78,7 +79,7 @@ public enum RustCore {
             defer { aw_bytes_free(out) }
             guard let pointer = out.ptr else { return Data() }
             return Data(bytes: pointer, count: out.len)
-        case AW_NOT_A_REQUEST: throw .notARequest
+        case AW_REFUSED: throw .refused
         case AW_PANIC: throw .panicked
         case AW_BAD_ARGUMENT: throw .badArgument
         default: throw .unknown(status)

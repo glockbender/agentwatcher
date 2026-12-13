@@ -28,10 +28,10 @@ final class RustCoreTests: XCTestCase {
 
     func testWhatIsNotARequestSaysSo() {
         XCTAssertThrowsError(try RustCore.normalizedRequest(Data("{".utf8))) {
-            XCTAssertEqual($0 as? RustCore.Failure, .notARequest)
+            XCTAssertEqual($0 as? RustCore.Failure, .refused)
         }
         XCTAssertThrowsError(try RustCore.normalizedRequest(Data())) {
-            XCTAssertEqual($0 as? RustCore.Failure, .notARequest)
+            XCTAssertEqual($0 as? RustCore.Failure, .refused)
         }
     }
 }

@@ -684,8 +684,8 @@
     "answer" : true,
     "name" : "may terminate: an agent",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : 7220,
+      "ownProcessID" : 100,
+      "processID" : 7220,
       "rule" : "mayTerminate"
     }
   },
@@ -693,8 +693,8 @@
     "answer" : true,
     "name" : "may terminate: the lowest it may reach",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : 2,
+      "ownProcessID" : 100,
+      "processID" : 2,
       "rule" : "mayTerminate"
     }
   },
@@ -702,8 +702,8 @@
     "answer" : false,
     "name" : "may terminate: zero, the app's group",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : 0,
+      "ownProcessID" : 100,
+      "processID" : 0,
       "rule" : "mayTerminate"
     }
   },
@@ -711,8 +711,8 @@
     "answer" : false,
     "name" : "may terminate: launchd",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : 1,
+      "ownProcessID" : 100,
+      "processID" : 1,
       "rule" : "mayTerminate"
     }
   },
@@ -720,8 +720,8 @@
     "answer" : false,
     "name" : "may terminate: a negative number, a group",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : -7220,
+      "ownProcessID" : 100,
+      "processID" : -7220,
       "rule" : "mayTerminate"
     }
   },
@@ -729,8 +729,8 @@
     "answer" : false,
     "name" : "may terminate: the app itself",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : 100,
+      "ownProcessID" : 100,
+      "processID" : 100,
       "rule" : "mayTerminate"
     }
   },
@@ -738,8 +738,8 @@
     "answer" : true,
     "name" : "may terminate: the largest number",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : 2147483647,
+      "ownProcessID" : 100,
+      "processID" : 2147483647,
       "rule" : "mayTerminate"
     }
   },
@@ -747,8 +747,8 @@
     "answer" : false,
     "name" : "may terminate: the smallest number",
     "rule" : {
-      "ownProcessId" : 100,
-      "processId" : -2147483648,
+      "ownProcessID" : 100,
+      "processID" : -2147483648,
       "rule" : "mayTerminate"
     }
   },
