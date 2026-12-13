@@ -305,7 +305,7 @@ final class SessionSupervisor {
     /// When the transcript is next due to be read.
     ///
     /// Exposed only so a test can see that an event actually moved the schedule. The rule
-    /// lives in `TranscriptReadSchedule`; what this proves is that the reader is told.
+    /// lives in the core (`read_schedule`); what this proves is that the reader is told.
     var nextTranscriptReadAt: Date? {
         transcripts.nextReadAt
     }

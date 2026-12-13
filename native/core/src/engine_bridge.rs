@@ -67,18 +67,21 @@ use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_locator_bridge;
 use crate::transcript_reader::{self, TranscriptReadError};
 use crate::transcript_watch_bridge;
+use crate::transcript_watcher::TranscriptWatcher;
+use crate::transcript_watcher_bridge;
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::waiting_bridge;
 use crate::window_bridge;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind, SessionDescription};
 
-/// An engine, the order of the lists it is shown in, the resource monitor's schedule, and the
-/// commands that drive them.
+/// An engine, the order of the lists it is shown in, the resource monitor's schedule, the
+/// transcript watcher's bookkeeping, and the commands that drive them.
 #[derive(Debug, Clone)]
 pub struct EngineBridge {
     engine: SessionStateEngine,
     ordering: SessionOrdering,
     monitor: ResourceMonitor,
+    transcripts: TranscriptWatcher<String>,
 }
 
 impl Default for EngineBridge {
@@ -87,6 +90,7 @@ impl Default for EngineBridge {
             engine: SessionStateEngine::default(),
             ordering: SessionOrdering::default(),
             monitor: ResourceMonitor::new(false, DEFAULT_INTERVAL),
+            transcripts: TranscriptWatcher::new(None),
         }
     }
 }
@@ -103,7 +107,8 @@ impl EngineBridge {
         let mut engine = self.engine.clone();
         let mut ordering = self.ordering.clone();
         let mut monitor = self.monitor.clone();
-        let result = command.run(&mut engine, &mut ordering, &mut monitor)?;
+        let mut transcripts = self.transcripts.clone();
+        let result = command.run(&mut engine, &mut ordering, &mut monitor, &mut transcripts)?;
         let mut answer = rows_changed(&self.engine, &engine)?;
         answer.insert("result".to_owned(), result);
         if let Some(limits) = usage_limits_changed(&self.engine, &engine).ok()? {
@@ -113,6 +118,7 @@ impl EngineBridge {
         self.engine = engine;
         self.ordering = ordering;
         self.monitor = monitor;
+        self.transcripts = transcripts;
         Some(bytes)
     }
 
@@ -250,6 +256,10 @@ enum Command {
     /// changes.
     #[serde(rename = "monitor")]
     Monitor(monitor_bridge::Call),
+    /// One method of the transcript watcher (`transcript_watcher_bridge`); only the watcher
+    /// changes.
+    #[serde(rename = "transcripts")]
+    Transcripts(transcript_watcher_bridge::Call),
 }
 
 /// The arguments of `order`.
@@ -283,11 +293,13 @@ impl Order {
 impl Command {
     /// The method's result as Swift reads it, or `None` when an argument is not a value the
     /// engine can take.
+    #[expect(clippy::too_many_lines, reason = "one arm for each command")]
     fn run(
         self,
         engine: &mut SessionStateEngine,
         ordering: &mut SessionOrdering,
         monitor: &mut ResourceMonitor,
+        transcripts: &mut TranscriptWatcher<String>,
     ) -> Option<Value> {
         let row =
             |row: Option<SessionSnapshot>| row.as_ref().map_or(Some(Value::Null), snapshot_value);
@@ -388,6 +400,7 @@ impl Command {
             }
             Self::Order(order) => order.run(ordering),
             Self::Monitor(call) => call.run(monitor),
+            Self::Transcripts(call) => call.run(transcripts),
         }
     }
 }
@@ -803,7 +816,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
         RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
         RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
-        RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(&rule),
+        RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(rule)?,
         RuleQuery::CodexRecovery { rule } => codex_recovery_bridge::answer(rule)?,
         RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
@@ -1101,7 +1114,7 @@ impl Window {
 }
 
 impl Limits {
-    fn of(limits: &AgentUsageLimits) -> Option<Self> {
+    pub(crate) fn of(limits: &AgentUsageLimits) -> Option<Self> {
         Some(Self {
             source: limits.source,
             five_hour: optional(limits.five_hour.as_ref(), Window::of).ok()?,
@@ -1339,7 +1352,7 @@ impl Signals {
         }
     }
 
-    fn signals(self) -> TranscriptSignals {
+    pub(crate) fn signals(self) -> TranscriptSignals {
         TranscriptSignals {
             model_name: self.model_name,
             reasoning_effort: self.reasoning_effort,
@@ -1353,8 +1366,8 @@ impl Signals {
 }
 
 /// `SessionHistory.RememberedWait`.
-#[derive(Serialize)]
-struct Wait {
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Wait {
     dialogs: Vec<Dialog>,
     #[serde(rename = "observedAt")]
     observed_at: f64,
@@ -1363,7 +1376,7 @@ struct Wait {
 }
 
 impl Wait {
-    fn of(wait: &RememberedWait) -> Option<Self> {
+    pub(crate) fn of(wait: &RememberedWait) -> Option<Self> {
         Some(Self {
             dialogs: wait.dialogs.iter().map(Dialog::of).collect(),
             observed_at: file_seconds(wait.observed_at)?,
@@ -1374,11 +1387,23 @@ impl Wait {
                 .collect::<Option<_>>()?,
         })
     }
+
+    pub(crate) fn wait(self) -> Option<RememberedWait> {
+        Some(RememberedWait {
+            dialogs: self.dialogs.into_iter().map(Dialog::dialog).collect(),
+            observed_at: moment(self.observed_at)?,
+            codex_questions: self
+                .codex_questions
+                .into_iter()
+                .map(|(id, at)| Some((id, moment(at)?)))
+                .collect::<Option<_>>()?,
+        })
+    }
 }
 
 /// `SessionHistory.RememberedWaitEvidence`.
 #[derive(Deserialize)]
-struct Evidence {
+pub(crate) struct Evidence {
     dialogs: Vec<DialogProof>,
     #[serde(rename = "newestInterruptionAt", default)]
     newest_interruption_at: Option<f64>,
@@ -1395,7 +1420,7 @@ struct DialogProof {
 }
 
 impl Evidence {
-    fn evidence(self) -> Option<RememberedWaitEvidence> {
+    pub(crate) fn evidence(self) -> Option<RememberedWaitEvidence> {
         Some(RememberedWaitEvidence {
             dialogs: self
                 .dialogs
