@@ -45,13 +45,13 @@ public enum SupervisorCore {
         ask(.endAgentQuestion(session: session), EndAgentQuestion.self)
     }
 
-    /// `label` as the request carries it; `defaultFolder` is the default folder's canonical path.
     /// Whether an ending may reach `processID`: never zero, one or a negative number, which
     /// `kill` reads as a group or as everything, and never the app itself.
     public static func mayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool? {
         ask(.mayTerminate(processID: processID, ownProcessID: ownProcessID), Bool.self)
     }
 
+    /// `label` as the request carries it; `defaultFolder` is the default folder's canonical path.
     public static func reportingFolder(label: String?, defaultFolder: String) -> Folder? {
         ask(.reportingFolder(label: label, defaultFolder: defaultFolder), Folder.self)
     }

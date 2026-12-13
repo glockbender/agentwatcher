@@ -1924,6 +1924,11 @@ mod tests {
                 "session": cases.iter().find(|c| c["rule"]["rule"] == "isHostAlive")
                     .expect("a liveness case")["rule"]["session"],
                 "startedAt": "soon", "desktopAppRunning": null } }),
+            // A number no process has is refused, never read as some other one.
+            json!({ "op": "supervisorRule", "rule": { "rule": "mayTerminate",
+                "processId": 2_147_483_648_i64, "ownProcessId": 100 } }),
+            json!({ "op": "supervisorRule", "rule": { "rule": "mayTerminate",
+                "processId": 7220.5, "ownProcessId": 100 } }),
         ] {
             assert!(
                 super::query(refused.to_string().as_bytes()).is_none(),

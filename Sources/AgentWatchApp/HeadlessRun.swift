@@ -20,13 +20,8 @@ enum HeadlessRun {
     }
 
     /// Never zero, one or a negative number, which `kill` reads as a whole group of processes
-    /// or all of them, and never this app. The core decides (`end_agent_question`); if it does
-    /// not answer, the same rule here does.
+    /// or all of them, and never this app (`SupervisorRules.mayTerminate`).
     static func mayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool {
         SupervisorRules.mayTerminate(processID, ownProcessID: ownProcessID)
-    }
-
-    static func unansweredMayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool {
-        processID > 1 && processID != ownProcessID
     }
 }

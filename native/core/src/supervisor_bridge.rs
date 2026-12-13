@@ -1,10 +1,11 @@
 //! The supervisor's small rules, for a shell that asks through the bridge (`session_reach`):
 //! whether the sweep has work, whether a person's Claude is working, what the question to end an
-//! agent says, which folder an event came from, and whether a remembered session still has its
-//! agent.
+//! agent says and which process an ending may reach, which folder an event came from, and
+//! whether a remembered session still has its agent.
 //!
 //! The two asked often carry only what their rule reads — the rows' phases, a folder label — and
-//! the three asked rarely carry whole sessions. The facts about processes are sent with the
+//! the three asked rarely carry whole sessions; which process an ending may reach carries its
+//! two process numbers. The facts about processes are sent with the
 //! question: none of these rules asks twice or in an order, so nothing here replays (ADR-0050 is
 //! for the rules that do).
 

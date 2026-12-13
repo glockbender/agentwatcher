@@ -259,8 +259,12 @@ final class SupervisorRulesFixtureTests: XCTestCase {
         XCTAssertEqual(SupervisorCore.hasMaintenanceWork(phases: [.executing], keepClosedFor: nil), true)
         XCTAssertEqual(SupervisorCore.claudeIsWorking([session]), false)
         XCTAssertEqual(SupervisorCore.endAgentQuestion(session)?.reason, .headlessRun)
-        XCTAssertEqual(SupervisorCore.mayTerminate(7_220, ownProcessID: 100), true)
-        XCTAssertEqual(SupervisorCore.mayTerminate(1, ownProcessID: 100), false)
+        for (process, may) in [
+            (7_220, true), (2, true), (.max, true), (0, false), (1, false), (-7_220, false),
+            (100, false), (.min, false),
+        ] as [(Int32, Bool)] {
+            XCTAssertEqual(SupervisorCore.mayTerminate(process, ownProcessID: 100), may, "\(process)")
+        }
         XCTAssertEqual(SupervisorCore.reportingFolder(label: nil, defaultFolder: "/var/empty/.claude"), .default)
         XCTAssertEqual(SupervisorCore.isHostAlive(session, startedAt: nil, desktopAppRunning: nil), false)
     }
