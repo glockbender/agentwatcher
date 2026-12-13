@@ -249,7 +249,7 @@ fn write(settings: &BTreeMap<String, JsonValue>, change: Change) -> Option<Value
     Some(written.map_or(Value::Null, |write| written_json(&write)))
 }
 
-fn written_json(write: &SettingWrite) -> Value {
+pub(crate) fn written_json(write: &SettingWrite) -> Value {
     json!({
         "key": write.key,
         "value": write.value,

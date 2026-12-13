@@ -6,15 +6,9 @@
 
 use crate::project_catalog::CatalogEntry;
 use crate::session::SessionSnapshot;
+use crate::text::canonically_equal;
 use crate::text::{contains_ignoring_case, trimmed};
 use crate::wire::AgentSource;
-
-use unicode_normalization::UnicodeNormalization;
-
-/// Whether two texts are one text once both are decomposed, as Swift's `String ==` holds them.
-fn canonically_equal(left: &str, right: &str) -> bool {
-    left == right || left.nfd().eq(right.nfd())
-}
 
 /// What the list says when no chat waits.
 pub const NOTHING_WAITING: &str = "All caught up. No chats are waiting for a reply.";

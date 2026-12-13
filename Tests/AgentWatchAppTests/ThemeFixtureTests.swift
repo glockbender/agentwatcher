@@ -513,6 +513,10 @@ final class ThemeFixtureTests: XCTestCase {
 
     // MARK: - Folders
 
+    // `folders.json` was recorded by Swift's own store rules, before the store asked the core;
+    // it is kept as their record. `ThemeStore` now asks the core, so recording it again records
+    // the core's answers and stops checking them against Swift's.
+
     private struct FolderCase: Encodable {
         let name: String
         let files: [FolderFile]

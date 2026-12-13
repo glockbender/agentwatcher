@@ -50,6 +50,7 @@ use crate::settings_bridge;
 use crate::supervisor_bridge;
 use crate::supervisor_log_bridge;
 use crate::theme_bridge;
+use crate::theme_store_bridge;
 use crate::time::Moment;
 use crate::tooling_bridge;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
@@ -419,6 +420,9 @@ enum Query {
     /// One rule of the settings file's widget keys (`settings_bridge`).
     #[serde(rename = "widgetSettingRule")]
     WidgetSettingRule { rule: settings_bridge::Rule },
+    /// One rule of the themes folder (`theme_store_bridge`).
+    #[serde(rename = "themeStoreRule")]
+    ThemeStoreRule { rule: theme_store_bridge::Rule },
     /// The row's template the settings file's values hold.
     #[serde(rename = "rowLayoutRead")]
     RowLayoutRead {
@@ -655,6 +659,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         } => monitor_bridge::summary_line(&report, milliseconds)?,
         Query::RowLayout { template } => row_bridge::repaired(&template)?,
         Query::WidgetSettingRule { rule } => settings_bridge::answer(rule)?,
+        Query::ThemeStoreRule { rule } => theme_store_bridge::answer(rule)?,
         Query::RowLayoutRead { settings } => row_bridge::read(&settings)?,
         Query::RowLayoutValues { template } => row_bridge::values(&template)?,
         Query::RowPartsGivingWay => row_bridge::giving_way(),
