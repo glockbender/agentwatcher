@@ -25,7 +25,7 @@ use agent_watch_core::widget_settings::{
     WidgetSetting, announced_setting, checks_for_updates_on_launch, closed_session_retention,
     default_values, extra_agent_folders, key, lists_sessions_in_menu, locks_position, locks_size,
     menu_bar_icon_attentions, menu_bar_icon_style, menu_session_attentions,
-    menu_sessions_before_scrolling, offered_scales, resource_default_values, scale,
+    menu_sessions_before_scrolling, offered_scales, points, resource_default_values, scale,
     session_block_order, session_order, set_checks_for_updates_on_launch,
     set_closed_session_retention, set_extra_folders, set_flag, set_menu_bar_icon_shows,
     set_menu_bar_icon_style, set_menu_lists, set_menu_sessions_before_scrolling, set_scale,
@@ -881,4 +881,17 @@ fn a_closed_session_is_never_stored_as_listed_or_counted() {
         strings(&store.settings, key::MENU_BAR_ICON_ATTENTIONS),
         Some(vec!["needsPerson", "working", "done", "quiet"])
     );
+}
+
+/// A length at a size on offer is a whole point, rounded half away from zero as Swift's
+/// `rounded()`: at 125% a 19-point row is 24, not 23.75, and at 50% an odd 9 is 5.
+#[test]
+fn a_length_at_a_size_is_a_whole_point() {
+    assert_eq!(points(19.0, 1.25), 24.0);
+    assert_eq!(points(9.0, 0.5), 5.0);
+    assert_eq!(points(26.0, 1.0), 26.0);
+    for scale in offered_scales() {
+        let row = points(26.0, scale);
+        assert_eq!(row.fract(), 0.0, "{scale}");
+    }
 }

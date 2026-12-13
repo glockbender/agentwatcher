@@ -26,6 +26,7 @@ mod settings;
 mod settings_window;
 mod silence;
 mod sphere;
+mod style;
 mod system;
 mod transcripts;
 
@@ -465,7 +466,13 @@ fn write_settings(writes: &[SettingWrite]) {
         app.widget.set_locks_position(settings.locks_position);
         let poll = settings.transcript_poll;
         let poll_changed = poll != app.settings.transcript_poll;
+        let resized = settings.style() != app.settings.style();
         app.settings = settings;
+        // A new size is drawn at once, rows, floor and all, as Swift's `setScale` does: a hand-
+        // chosen size under the new floor is drawn at the floor and kept in the file as chosen.
+        if resized {
+            fit_size(&app.widget, &app.settings);
+        }
         poll_changed.then(|| app.transcripts.set_poll(poll, now()))
     });
     refresh();
@@ -719,6 +726,9 @@ fn wire_settings(window: &SettingsWindow) {
     });
     window.on_theme_chosen(|index| {
         write_from_settings(|settings| settings_window::theme_write(settings, index));
+    });
+    window.on_scale_chosen(|index| {
+        write_from_settings(|settings| settings_window::scale_write(settings, index));
     });
     window.on_mode_chosen(|index| {
         if let Some(write) = settings_window::mode_write(index) {
@@ -1058,7 +1068,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         }
     });
     widget.on_lamp_trip(rows::lamp_trip);
-    widget.on_badges_of(|rows, offset, view| badges_of(&rows, offset, view));
+    widget.on_badges_of(|rows, row, offset, view| badges_of(&rows, row, offset, view));
     Ok(widget)
 }
 
@@ -1242,13 +1252,10 @@ fn refresh() {
         .collect();
         let colours = paint_widget(&app.widget, &look, &app.settings, &snapshots);
         let dark = app.settings.is_dark(taskbar_dark);
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a logo of fifteen logical pixels at a screen's scale"
-        )]
-        let pixels =
-            (agent_icons::LOGICAL_SIZE * app.widget.window().scale_factor()).round() as u32;
+        // The widget's logos at its size, the settings window's samples at the standard one.
+        let screen = app.widget.window().scale_factor();
+        let pixels = agent_icons::pixels(screen, app.settings.style().scale());
+        let sample_pixels = agent_icons::pixels(screen, style::WidgetStyle::STANDARD.scale());
         let views = rows::rows(
             &snapshots,
             &mut app.ordering,
@@ -1261,7 +1268,7 @@ fn refresh() {
         app.tray.set_summary(rows::summary(&snapshots).into());
         app.widget
             .set_rows(row_model(&views, &mut app.agent_icons, dark, pixels));
-        fill_samples(app, &look, &colours, dark, pixels);
+        fill_samples(app, &look, &colours, dark, sample_pixels);
         app.ids = views.iter().map(|view| view.id.clone()).collect();
         if app.held.is_some() {
             app.held = Some(app.ids.clone());
@@ -1400,23 +1407,30 @@ fn present_card(app: &mut App, session_id: &str, now: Moment) {
     let text = hover_card_text(snapshot, now, &app.settings.layout, hint.as_deref(), None);
     let window = app.widget.window();
     let scale = f64::from(window.scale_factor());
+    let style = widget_style(&app.widget);
+    let (padding, step, inset) = (style.list_padding(), style.row(), style.row_inset());
     let at = window.position();
     // The row where the scroll has put it, cut to the part of the list in sight: a row scrolled
     // half away has its card against the half that shows.
-    let list_bottom = f64::from(window.size().height) / scale - 10.0;
-    let row_top = 10.0 + overflow::ROW * f64::from(u32::try_from(index).unwrap_or(0))
+    let list_bottom = f64::from(window.size().height) / scale - padding;
+    let row_top = padding + step * f64::from(u32::try_from(index).unwrap_or(0))
         - f64::from(app.widget.get_offset());
-    let top = row_top.max(10.0);
-    let bottom = (row_top + overflow::ROW).min(list_bottom).max(top);
+    let top = row_top.max(padding);
+    let bottom = (row_top + step).min(list_bottom).max(top);
     let row = card::ScreenRect {
-        left: f64::from(at.x) + 4.0 * scale,
+        left: f64::from(at.x) + inset * scale,
         top: f64::from(at.y) + top * scale,
-        width: (f64::from(window.size().width) - 8.0 * scale).max(0.0),
+        width: (f64::from(window.size().width) - 2.0 * inset * scale).max(0.0),
         height: (bottom - top) * scale,
     };
     let card = app.card.window();
     card.set_surface(app.widget.get_surface());
     card.set_ink(app.widget.get_text());
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a size on offer, between a half and two"
+    )]
+    card.set_scale(style.scale() as f32);
     app.card.show(session_id, &text, index, row, scale);
 }
 
@@ -1499,18 +1513,19 @@ fn paint_widget(
 
 /// The counters above and below the list for these rows, scrolled by `offset` with `view` of
 /// them in sight: the core's rule and words (`overflow::badges`).
-fn badges_of(rows: &ModelRc<Row>, offset: f32, view: f32) -> ModelRc<Badge> {
+fn badges_of(rows: &ModelRc<Row>, row: f32, offset: f32, view: f32) -> ModelRc<Badge> {
     use slint::Model as _;
     let urgent: Vec<bool> = rows.iter().map(|row| row.urgent).collect();
-    let badges: Vec<Badge> = overflow::badges(&urgent, f64::from(offset), f64::from(view))
-        .into_iter()
-        .map(|badge| {
-            badge.map_or_else(Badge::default, |badge| Badge {
-                count: badge.count.into(),
-                needing: badge.needing_you.unwrap_or_default().into(),
+    let badges: Vec<Badge> =
+        overflow::badges(&urgent, f64::from(row), f64::from(offset), f64::from(view))
+            .into_iter()
+            .map(|badge| {
+                badge.map_or_else(Badge::default, |badge| Badge {
+                    count: badge.count.into(),
+                    needing: badge.needing_you.unwrap_or_default().into(),
+                })
             })
-        })
-        .collect();
+            .collect();
     ModelRc::new(VecModel::from(badges))
 }
 
@@ -1687,12 +1702,18 @@ fn size_widget(
 /// The size a hand chose, or the standard width with the height following the rows; and the
 /// locks. Answers the size and whether the height follows.
 fn fit_size(widget: &Widget, settings: &Settings) -> (Size, bool) {
-    let (size, follows) = settings.widget_size(edges::STANDARD_WIDTH, edges::MINIMUM);
+    let style = settings.style();
+    let (size, follows) = settings.widget_size(style);
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "a size on screen in logical pixels"
+        reason = "a size on screen and a widget's lengths in logical pixels, and a size on offer"
     )]
     {
+        widget.set_scale(style.scale() as f32);
+        widget.set_row_height(style.row() as f32);
+        widget.set_list_padding(style.list_padding() as f32);
+        widget.set_row_inset(style.row_inset() as f32);
+        widget.set_dismiss_width(style.dismiss_width() as f32);
         widget.set_fixed_width(size.width as f32);
         widget.set_fixed_height(size.height as f32);
     }
@@ -1700,6 +1721,12 @@ fn fit_size(widget: &Widget, settings: &Settings) -> (Size, bool) {
     widget.set_locks_size(settings.locks_size);
     widget.set_locks_position(settings.locks_position);
     (size, follows)
+}
+
+/// The widget's measures at the size it is drawn at: the window holds the size in force, set by
+/// `fit_size`, so a drag, a resize and a card measure as the rows were laid out.
+fn widget_style(widget: &Widget) -> style::WidgetStyle {
+    style::WidgetStyle::from_window(widget.get_scale())
 }
 
 /// Where the window and the pointer were on the screen when a resize began, on which edge, and
@@ -1752,7 +1779,8 @@ fn resize_step(widget: &Widget) -> Option<card::ScreenRect> {
     let (x, y) = system::cursor()?;
     let window = widget.window();
     let scale = f64::from(window.scale_factor());
-    let minimum = Size::new(edges::MINIMUM.width * scale, edges::MINIMUM.height * scale);
+    let floor = widget_style(widget).minimum();
+    let minimum = Size::new(floor.width * scale, floor.height * scale);
     let frame = edges::resized(
         initial,
         edge,
@@ -1806,7 +1834,7 @@ fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
     let top_left = (frame.left.round() as i32, frame.top.round() as i32);
     let mut writes = save_size(
         Size::new(frame.width / scale, frame.height / scale),
-        edges::MINIMUM,
+        widget_style(widget).minimum(),
     )
     .to_vec();
     writes.extend(place::moved_to(top_left));
@@ -1828,7 +1856,7 @@ fn place_widget(
     // 10.0.22621). The widget's width, and the height a hand chose or, while the height follows
     // the rows, the least it is.
     let height = if follows {
-        edges::MINIMUM.height
+        widget_style(widget).minimum().height
     } else {
         size.height
     };

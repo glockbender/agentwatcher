@@ -1,5 +1,5 @@
 // The Appearance page: three sample rows in the theme on screen, the theme in use and its mode,
-// and links to the pages that edit and keep themes. The words are the core's; each choice goes
+// links to the pages that edit and keep themes, and the size the widget is drawn at. The words are the core's; each choice goes
 // back through `src/settings_window.rs` to be written.
 
 import { ComboBox, Palette } from "std-widgets.slint";
@@ -26,9 +26,14 @@ export component AppearancePage inherits VerticalLayout {
     in property <string> kept-detail;
     in property <string> kept-label;
     in property <bool> kept-enabled;
+    in property <string> scale-heading;
+    in property <string> scale-text;
+    in property <[string]> scale-titles;
+    in-out property <int> scale-index;
     pure callback lamp-trip(duration, float) -> float;
     callback theme-chosen(int);
     callback mode-chosen(int);
+    callback scale-chosen(int);
     callback link-chosen(int);
     alignment: start;
     spacing: 18px;
@@ -113,6 +118,25 @@ export component AppearancePage inherits VerticalLayout {
             label: kept-label;
             enabled: kept-enabled;
             chosen => { root.link-chosen(4); }
+        }
+    }
+    // The widget's size, every size on offer in whole percents; the samples above stay at the
+    // standard size, as Swift's do.
+    Group {
+        heading: scale-heading;
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: scale-text;
+                vertical-alignment: center;
+                color: Palette.foreground;
+            }
+            ComboBox {
+                model: scale-titles;
+                current-index <=> root.scale-index;
+                accessible-label: scale-text;
+                selected => { root.scale-chosen(self.current-index); }
+            }
         }
     }
 }

@@ -315,6 +315,13 @@ pub fn normalized_scale(scale: f64) -> f64 {
     (clamped * 100.0 / step).round() * step / 100.0
 }
 
+/// A length tuned at the standard size, drawn at `scale`: rounded to a whole point, as Swift's
+/// `WidgetStyle.points`, because half a point is a blurred edge — at 125% a 19-point row is
+/// 23.75, and a layout places a label on that half point rather than snap it.
+pub fn points(base: f64, scale: f64) -> f64 {
+    (base * scale).round()
+}
+
 /// The shortcut's text as the file holds it, `NO_TOGGLE_SHORTCUT` when a person cleared it, or
 /// `None` when the file holds none — which the caller reads as its own default. What the text
 /// means is the caller's: the Swift app's names a macOS key code.
