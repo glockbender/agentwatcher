@@ -197,8 +197,9 @@ pub fn kind_lines(layout: &RowLayout) -> Vec<KindLine> {
         .collect()
 }
 
-/// `lines` put into the window's list: row by row where the list keeps its length, so a menu
-/// or a tooltip open on it stays; or a new list, which the caller sets.
+/// `lines` put into the window's list: row by row where the list keeps its length, so a list,
+/// a panel or a tooltip open on it stays through the clock's refresh each second; or a new list,
+/// which the caller sets.
 fn refreshed<T: Clone + PartialEq + 'static>(
     current: &ModelRc<T>,
     lines: Vec<T>,
@@ -352,11 +353,13 @@ fn fill_rows(window: &SettingsWindow, listed: &[RowPart], layout: &RowLayout) {
     }
     window.set_counters_title(counter_kinds_title(layout.counter_kinds()).into());
     let shortenable = rows::shortenable_parts(layout);
-    window.set_shorten_titles(strings(
-        shortenable
-            .iter()
-            .map(|part| part_settings_name(*part).to_owned()),
-    ));
+    let titles = shortenable
+        .iter()
+        .map(|part| SharedString::from(part_settings_name(*part)))
+        .collect();
+    if let Some(model) = refreshed(&window.get_shorten_titles(), titles) {
+        window.set_shorten_titles(model);
+    }
     window.set_shorten_index(match layout.flexible() {
         Some(part) => index_of(&shortenable, &part),
         None => -1,

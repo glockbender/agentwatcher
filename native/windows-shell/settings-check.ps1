@@ -198,8 +198,7 @@ function Send-Wheel($x, $y, $notches) {
     [SettingsCheck]::mouse_event(0x800, 0, 0, $delta, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 800
 }
-# Turns the wheel over the page until the element is in view and in the tree, which lags. The
-# pointer stands over the parts' notes: a list under it would take the wheel itself.
+# Turns the wheel over the page until the element is in view and in the tree, which lags.
 function Show-Element($name, $type, $notches) {
     $page = [System.Windows.Automation.AutomationElement]::FromHandle($settings).Current.BoundingRectangle
     for ($turn = 0; $turn -lt 4; $turn++) {
@@ -222,11 +221,11 @@ function Send-Click($x, $y) {
     [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 800
 }
-function Choose($list, $item) {
+function Choose($list, $item, $open = 600) {
     $element = Find-Element $list ([System.Windows.Automation.ControlType]::ComboBox)
     if ($null -eq $element) { return }
     $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-    Start-Sleep -Milliseconds 600
+    Start-Sleep -Milliseconds $open
     $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
     if ($null -eq $entry) { return }
     $box = $entry.Current.BoundingRectangle
@@ -312,6 +311,12 @@ try {
     Test-That "back returns to General with forward to Widget, and forward goes there again: $wentBack $wentForward, now $(Get-Title)" (
         $wentBack -and $wentForward -and (Get-Title) -eq 'General')
 
+    # A session, so the widget has a row to show, and the clock ticks the window's refresh once a
+    # second through the Rows page's cases: a list open on a tick has to stay open.
+    $id = '44444444-4444-4444-8444-444444444444'
+    Send-Hook 'Stop' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"Stop`"}"
+    Start-Sleep -Milliseconds 1500
+
     # The Rows page, from the Widget page's link. The file names three parts: they come first,
     # the rest after them in the core's order.
     Open-Page 'Widget'
@@ -365,8 +370,9 @@ try {
     $shown = $null -ne (Show-Element 'When the widget is narrow, shorten' ([System.Windows.Automation.ControlType]::ComboBox) -5)
     "the wheel brought the bottom of the page into view: $shown"
     [SettingsCheck]::Shot($settings, ($RowsPicture -replace '\.png$', '-bottom.png'))
-    Choose 'When the widget is narrow, shorten' 'Branch'
-    Test-That "the part that gives way is chosen among the row's: $((Read-Settings).'rowLayout.flexible')" (
+    # Open over two ticks of the clock before the click.
+    Choose 'When the widget is narrow, shorten' 'Branch' 2500
+    Test-That "the part that gives way is chosen among the row's, its list open over two ticks: $((Read-Settings).'rowLayout.flexible')" (
         (Read-Settings).'rowLayout.flexible' -eq 'branch')
     Switch-Over "Keep the $([char]0xD7) column on every row"
     Test-That "Keep the x column writes it: $((Read-Settings).'rowLayout.reservesDismissColumn')" (
@@ -386,10 +392,6 @@ try {
         (Get-Text 'stays: a row has to draw something') -ne $null)
     Open-Page 'General'
 
-    # A session, so the widget has a row to show.
-    $id = '44444444-4444-4444-8444-444444444444'
-    Send-Hook 'Stop' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"Stop`"}"
-    Start-Sleep -Milliseconds 1500
     $widget = Get-Widget
     Test-That 'the widget shows the session' ($widget -ne [IntPtr]::Zero)
     $r = New-Object SettingsCheck+RECT
