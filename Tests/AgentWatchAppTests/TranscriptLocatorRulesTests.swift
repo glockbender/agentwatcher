@@ -4,7 +4,7 @@ import XCTest
 
 @testable import AgentWatchApp
 
-/// The app's searches ask the core (`TranscriptLocatorRules`), the hook's binary keeps
+/// The app's searches ask the core (`TranscriptLocatorRules`), `AgentWatchLookup` keeps
 /// `TranscriptLocator`: on real folders the two must find the same file and place it under the
 /// same root. The temporary folder lies under `/var`, a link to `/private/var`, so every case
 /// also crosses a resolved link.

@@ -98,7 +98,8 @@ struct SenderLink {
 
     /// The sender belonging to a running Agent Watch: the file beside it.
     ///
-    /// Only a bundle has one; a build directory has none. Any bundle's will do: the sender only
+    /// Only a bundle has one; a build directory has none, unless a build from before the sender
+    /// was Rust left a Swift one there (AGENTS.md). Any bundle's will do: the sender only
     /// delivers an event to a socket, so nothing downstream cares which copy did it.
     private static func senderURL(besideExecutableAt executable: URL) -> URL {
         executable.deletingLastPathComponent().appendingPathComponent("AgentWatchSend")

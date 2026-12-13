@@ -66,7 +66,7 @@ public enum AgentProcessLocator {
     }
 
     /// A process and its ancestors, nearest first.
-    static func ancestorSnapshots(startingAt first: Int32 = getppid()) -> [ProcessSnapshot] {
+    static func ancestorSnapshots(startingAt first: Int32) -> [ProcessSnapshot] {
         ancestorSnapshots(startingAt: first, snapshotOf: snapshot(of:), parentOf: parentProcessID(of:))
     }
 

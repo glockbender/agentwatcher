@@ -1,7 +1,6 @@
 import AgentWatchCore
 import AgentWatchIngress
 import AgentWatchLookup
-import AgentWatchSender
 import AppKit
 
 @MainActor
