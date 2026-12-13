@@ -42,12 +42,56 @@ final class SettingsWordsRulesTests: XCTestCase {
     }
 
     /// The window reads the core's words, not the copies.
-    func testTheWindowTakesTheCoresWords() throws {
+    func testTheWindowKeepsTheCoresWords() throws {
         XCTAssertEqual(SettingsWords.current, try XCTUnwrap(SettingsWindowCore.words()))
-        XCTAssertEqual(SettingsPage.sidebar, SettingsPage.unansweredSidebar)
+    }
+
+    /// Each lookup finds its word under the key the core gives it: words unlike the copies come
+    /// back as given, so a lookup that missed and fell back would show.
+    func testEachWordIsFoundUnderItsKey() {
+        let copies = SettingsWords.unanswered
+        let marked = Self.words(
+            copies,
+            pages: copies.pages.map { .init(name: $0.name, title: "§" + $0.title, parent: "general") },
+            sidebar: copies.sidebar.reversed(),
+            parts: copies.parts.mapValues {
+                .init(
+                    settingsName: "§" + $0.settingsName, appearsWhen: $0.appearsWhen,
+                    appearsWhenBriefly: $0.appearsWhenBriefly, help: "§" + $0.help, variantTitles: ["§"])
+            },
+            beaconScopes: copies.beaconScopes.mapValues { "§" + $0 }, corners: copies.corners.mapValues { "§" + $0 })
         for page in SettingsPage.allCases {
-            XCTAssertEqual(page.title, page.unansweredTitle)
-            XCTAssertEqual(page.parent, page.unansweredParent)
+            XCTAssertEqual(SettingsWords.title(of: page, in: marked), "§" + page.unansweredTitle)
+            XCTAssertEqual(SettingsWords.parent(of: page, in: marked), .general)
         }
+        XCTAssertEqual(SettingsWords.sidebar(in: marked), SettingsPage.unansweredSidebar.reversed())
+        for part in RowPart.allCases {
+            XCTAssertEqual(SettingsWords.part(part, in: marked).settingsName, "§" + part.unansweredSettingsName)
+            XCTAssertEqual(SettingsWords.part(part, in: marked).variantTitles, ["§"])
+        }
+        XCTAssertEqual(SettingsWords.scopeTitle(.allModes, in: marked), "§All modes")
+        XCTAssertEqual(SettingsWords.scopeTitle(.fullScreenOnly, in: marked), "§Full screen only")
+        XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: true, in: marked), "§Top right")
+        XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: false, in: marked), "§Top left")
+    }
+
+    /// A sidebar the app cannot draw falls back whole.
+    func testASidebarWithAnUnknownOrRepeatedPageFallsBack() {
+        for sidebar in [[], ["general", "general"], ["general", "sideways"]] {
+            let words = Self.words(SettingsWords.unanswered, sidebar: sidebar)
+            XCTAssertEqual(SettingsWords.sidebar(in: words), SettingsPage.unansweredSidebar, "\(sidebar)")
+        }
+    }
+
+    private static func words(
+        _ base: SettingsWindowCore.Words, pages: [SettingsWindowCore.Page]? = nil, sidebar: [String]? = nil,
+        parts: [String: SettingsWindowCore.Part]? = nil, beaconScopes: [String: String]? = nil,
+        corners: [String: String]? = nil
+    ) -> SettingsWindowCore.Words {
+        SettingsWindowCore.Words(
+            pages: pages ?? base.pages, sidebar: sidebar ?? base.sidebar, general: base.general, rows: base.rows,
+            order: base.order, waitingBeacon: base.waitingBeacon, widget: base.widget, parts: parts ?? base.parts,
+            activityKinds: base.activityKinds, orders: base.orders, blocks: base.blocks,
+            beaconScopes: beaconScopes ?? base.beaconScopes, corners: corners ?? base.corners)
     }
 }

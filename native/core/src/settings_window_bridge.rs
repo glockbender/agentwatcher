@@ -220,7 +220,10 @@ mod tests {
         for (page, name) in PAGES {
             assert_eq!(page_name(page), name);
         }
-        for page in SIDEBAR {
+        for page in SIDEBAR
+            .into_iter()
+            .chain(PAGES.map(|(page, _)| page.parent()))
+        {
             assert!(PAGES.iter().any(|&(listed, _)| listed == page));
         }
     }

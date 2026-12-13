@@ -15,31 +15,36 @@ enum SettingsWords {
     static var waitingBeacon: SettingsWindowCore.WaitingBeacon { current.waitingBeacon }
     static var widget: SettingsWindowCore.Widget { current.widget }
 
-    static func title(of page: SettingsPage) -> String {
-        current.pages.first { $0.name == page.rawValue }?.title ?? page.unansweredTitle
+    static func title(of page: SettingsPage, in words: SettingsWindowCore.Words = current) -> String {
+        words.pages.first { $0.name == page.rawValue }?.title ?? page.unansweredTitle
     }
 
-    static func parent(of page: SettingsPage) -> SettingsPage {
-        current.pages.first { $0.name == page.rawValue }.flatMap { SettingsPage(rawValue: $0.parent) }
+    static func parent(of page: SettingsPage, in words: SettingsWindowCore.Words = current) -> SettingsPage {
+        words.pages.first { $0.name == page.rawValue }.flatMap { SettingsPage(rawValue: $0.parent) }
             ?? page.unansweredParent
     }
 
-    /// A sidebar naming a page this app does not have is not one to draw.
-    static var sidebar: [SettingsPage] {
-        let pages = current.sidebar.compactMap(SettingsPage.init(rawValue:))
-        return pages.count == current.sidebar.count && !pages.isEmpty ? pages : SettingsPage.unansweredSidebar
+    static var sidebar: [SettingsPage] { sidebar(in: current) }
+
+    /// A sidebar naming a page this app does not have, or one page twice, is not one to draw.
+    static func sidebar(in words: SettingsWindowCore.Words) -> [SettingsPage] {
+        let pages = words.sidebar.compactMap(SettingsPage.init(rawValue:))
+        guard pages.count == words.sidebar.count, !pages.isEmpty, Set(pages).count == pages.count else {
+            return SettingsPage.unansweredSidebar
+        }
+        return pages
     }
 
-    static func part(_ part: RowPart) -> SettingsWindowCore.Part {
-        current.parts[part.rawValue] ?? unansweredPart(part)
+    static func part(_ part: RowPart, in words: SettingsWindowCore.Words = current) -> SettingsWindowCore.Part {
+        words.parts[part.rawValue] ?? unansweredPart(part)
     }
 
-    static func scopeTitle(_ scope: WaitingBeaconScope) -> String {
-        current.beaconScopes[scope.rawValue] ?? unansweredScopeTitle(scope)
+    static func scopeTitle(_ scope: WaitingBeaconScope, in words: SettingsWindowCore.Words = current) -> String {
+        words.beaconScopes[scope.rawValue] ?? unansweredScopeTitle(scope)
     }
 
-    static func cornerTitle(onTheRight: Bool) -> String {
-        current.corners[onTheRight ? "right" : "left"]
+    static func cornerTitle(onTheRight: Bool, in words: SettingsWindowCore.Words = current) -> String {
+        words.corners[onTheRight ? "right" : "left"]
             ?? unansweredCornerTitle(onTheRight: onTheRight)
     }
 
@@ -144,7 +149,6 @@ enum SettingsWords {
 
 extension RowPart {
     var settingsName: String { SettingsWords.part(self).settingsName }
-    var appearsWhen: String { SettingsWords.part(self).appearsWhen }
     var appearsWhenBriefly: String { SettingsWords.part(self).appearsWhenBriefly }
     /// What hovering the part's switch says: its name, and when it appears.
     var settingsHelp: String { SettingsWords.part(self).help }
