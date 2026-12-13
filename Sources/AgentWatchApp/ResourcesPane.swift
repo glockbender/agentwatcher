@@ -53,7 +53,10 @@ struct ResourcesPane: View {
     /// arrives. With no row open nothing is read, by design: no timer runs while there is
     /// nothing to watch. The core counts them from the report's own basis (`resources_page`).
     static func lines(report: ResourceReport?, isOn: Bool, isReading: Bool = true) -> [Line] {
-        guard let lines = PageWordsCore.resourcesLines(report: report, isOn: isOn, isReading: isReading) else {
+        // Off, every line says so whatever the report holds: it is not sent.
+        guard
+            let lines = PageWordsCore.resourcesLines(report: isOn ? report : nil, isOn: isOn, isReading: isReading)
+        else {
             return unansweredLines(report: report, isOn: isOn, isReading: isReading)
         }
         return lines.map { Line(title: $0.title, value: $0.value) }

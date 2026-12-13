@@ -62,6 +62,15 @@ final class PageWordsRulesTests: XCTestCase {
         }
     }
 
+    func testAReportTheCoreDidNotCountKeepsTheAppsLines() {
+        let report = ResourceReport(sampledAt: Date(timeIntervalSince1970: 1_000_000))
+        XCTAssertNil(PageWordsCore.resourcesLines(report: report, isOn: true, isReading: true), "no basis to send")
+        XCTAssertEqual(
+            ResourcesPane.lines(report: report, isOn: true),
+            ResourcesPane.unansweredLines(report: report, isOn: true))
+        XCTAssertEqual(Set(ResourcesPane.lines(report: report, isOn: false).map(\.value)), ["Off"])
+    }
+
     func testAFolderShowsWhatTheAppShowed() throws {
         for reads in [true, false] {
             for has in [true, false] {
@@ -83,7 +92,7 @@ final class PageWordsRulesTests: XCTestCase {
 
     func testTheQuestionBeforeEndingAnAgentIsTheOneTheAppAsked() throws {
         for reason in [EndAgentReason.closedTerminal, .headlessRun] {
-            for name in [nil, "Nightly check", "Документация проекта"] {
+            for name in [nil, "", "Nightly check", "Документация проекта", "a \"quoted\" \\ name\nover 2 lines 🙂"] {
                 XCTAssertEqual(
                     try XCTUnwrap(PageWordsCore.endAgent(reason: reason.spelling, name: name)),
                     PageWordsRules.unansweredEndAgent(reason: reason, name: name), "\(reason) \(name ?? "-")")

@@ -25,12 +25,20 @@ struct UsageProfilesView: View {
         let status =
             PageWordsCore.codexStatus(readsTranscripts: readsTranscripts, hasUsage: usage != nil, loading: loading)
             ?? unansweredCodexStatus(readsTranscripts: readsTranscripts, hasUsage: usage != nil, loading: loading)
-        return switch (status, usage) {
-        case ("transcriptsOff", _): .transcriptsOff
-        case ("found", let usage?): .found(usage)
-        case ("reading", _): .reading
-        default: .none
+        switch (status, usage) {
+        case ("transcriptsOff", _): return .transcriptsOff
+        case ("found", let usage?): return .found(usage)
+        case ("reading", _): return .reading
+        case ("none", _): return .none
+        default:
+            assertionFailure("the core gave a status this page does not know: \(status)")
+            return .none
         }
+    }
+
+    /// The note a Codex folder shows for `status` in place of a reading.
+    private func codexNote(_ status: String) -> String {
+        PageWordsRules.usage.codexNotes[status] ?? PageWordsRules.unansweredUsage.codexNotes[status] ?? ""
     }
 
     static func unansweredCodexStatus(readsTranscripts: Bool, hasUsage: Bool, loading: Bool) -> String {
@@ -74,8 +82,6 @@ struct UsageProfilesView: View {
                         ForEach(folders.folders(for: source), id: \.self) { folder in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(folder.path).font(.headline).textSelection(.enabled)
-                                let status = Self.codexStatus(
-                                    readsTranscripts: readsTranscripts, usage: codex[folder], loading: loading)
                                 if source == .claude {
                                     if let note = Self.claudeNote(
                                         isDefaultFolder: folder == folders.defaultFolder(for: .claude),
@@ -85,27 +91,31 @@ struct UsageProfilesView: View {
                                     } else if let defaultClaudeUsage {
                                         reading(defaultClaudeUsage)
                                     }
-                                } else if status == .transcriptsOff {
-                                    Text(PageWordsRules.usage.codexNotes["transcriptsOff"] ?? "")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                } else if status == .reading {
-                                    Text(PageWordsRules.usage.codexNotes["reading"] ?? "")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                } else if case .found(let usage) = status {
-                                    reading(usage.limits)
-                                    if let count = usage.chatTokens,
-                                        let session = sessions.first(where: {
-                                            $0.source == .codex && $0.transcriptLabel == usage.sessionLabel
-                                        })
-                                    {
-                                        Text(
-                                            "Tokens in \(session.title ?? "the observed chat") at this reading: \(count.formatted())"
-                                        )
-                                        .font(.caption)
-                                    }
                                 } else {
-                                    Text(PageWordsRules.usage.codexNotes["none"] ?? "")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                    let status = Self.codexStatus(
+                                        readsTranscripts: readsTranscripts, usage: codex[folder], loading: loading)
+                                    if status == .transcriptsOff {
+                                        Text(codexNote("transcriptsOff"))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    } else if status == .reading {
+                                        Text(codexNote("reading"))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    } else if case .found(let usage) = status {
+                                        reading(usage.limits)
+                                        if let count = usage.chatTokens,
+                                            let session = sessions.first(where: {
+                                                $0.source == .codex && $0.transcriptLabel == usage.sessionLabel
+                                            })
+                                        {
+                                            Text(
+                                                "Tokens in \(session.title ?? "the observed chat") at this reading: \(count.formatted())"
+                                            )
+                                            .font(.caption)
+                                        }
+                                    } else {
+                                        Text(codexNote("none"))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             }.padding(.vertical, 4)
                         }

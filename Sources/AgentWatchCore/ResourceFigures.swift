@@ -126,8 +126,8 @@ public struct MachineFigure: Equatable, Sendable {
     }
 }
 
-/// How a figure is written wherever it is shown, so the menu, the settings and the debug log
-/// agree.
+/// How a figure is written in the menu, the widget's rows and the debug log. The Resources page
+/// takes its lines from the core (`resources_page`), which writes them the same way.
 public enum ResourceFormat {
     /// Binary units, as Activity Monitor counts them: «830 MB», «3.4 GB».
     public static func memory(_ bytes: UInt64) -> String {

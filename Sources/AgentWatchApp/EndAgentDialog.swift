@@ -36,9 +36,10 @@ final class EndAgentDialog: NSView {
     ) {
         self.sessionID = sessionID
         self.style = style
-        heading = NSTextField(labelWithString: Self.heading(for: reason))
-        explanation = NSTextField(wrappingLabelWithString: Self.explanation(naming: sessionName, reason: reason))
-        shortQuestion = NSTextField(labelWithString: reason.words(naming: nil).shortQuestion)
+        let words = reason.words(naming: sessionName)
+        heading = NSTextField(labelWithString: words.heading)
+        explanation = NSTextField(wrappingLabelWithString: words.explanation)
+        shortQuestion = NSTextField(labelWithString: words.shortQuestion)
         // One answer to a question: its buttons stay on screen while it fades, and a second
         // press on End would end the agent twice.
         let answer = OneAnswer()
