@@ -1373,7 +1373,8 @@ pub(crate) struct Wait {
     dialogs: Vec<Dialog>,
     #[serde(rename = "observedAt")]
     observed_at: f64,
-    #[serde(rename = "codexQuestions")]
+    /// Swift always writes it; an older caller that leaves it out has asked no question.
+    #[serde(rename = "codexQuestions", default)]
     codex_questions: BTreeMap<String, f64>,
 }
 

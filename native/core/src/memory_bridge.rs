@@ -13,11 +13,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::history::RememberedWait;
+use crate::engine_bridge::{self, Wait};
 use crate::history_store::HistoryWrites;
 use crate::memory_files::{
-    Dialog, ProcessPairing, ResourceRecord, SessionRecord, moment_at, read_resource_history,
-    read_session_memory, resource_history_file, session_memory_file,
+    ProcessPairing, ResourceRecord, SessionRecord, read_resource_history, read_session_memory,
+    resource_history_file, session_memory_file,
 };
 use crate::time::Moment;
 
@@ -51,30 +51,6 @@ pub(crate) struct Written {
     identities: BTreeSet<String>,
 }
 
-/// `SessionHistory.RememberedWait`, as the app hands one in.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Wait {
-    dialogs: Vec<Dialog>,
-    observed_at: f64,
-    #[serde(default)]
-    codex_questions: BTreeMap<String, f64>,
-}
-
-impl Wait {
-    fn wait(self) -> Option<RememberedWait> {
-        Some(RememberedWait {
-            dialogs: self.dialogs.into_iter().map(Dialog::dialog).collect(),
-            observed_at: moment_at(self.observed_at)?,
-            codex_questions: self
-                .codex_questions
-                .into_iter()
-                .map(|(id, at)| Some((id, moment_at(at)?)))
-                .collect::<Option<_>>()?,
-        })
-    }
-}
-
 /// The answer to one rule, or `None` when a value in it is not one this core reads.
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
     Some(match rule {
@@ -103,7 +79,12 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 written.identities,
             );
             let file = writes
-                .should_write(&sessions, &awaiting, &agent_processes, moment_at(moment)?)
+                .should_write(
+                    &sessions,
+                    &awaiting,
+                    &agent_processes,
+                    engine_bridge::moment(moment)?,
+                )
                 .then(|| session_memory_file(&sessions, &awaiting, &agent_processes))
                 .flatten()
                 .and_then(|bytes| String::from_utf8(bytes).ok());
@@ -169,6 +150,21 @@ mod tests {
             "{answer:?}"
         );
         answer.unwrap_or_default()
+    }
+
+    /// A wait is read as the engine reads it: a moment past what this core holds stops at its
+    /// end rather than refusing the whole list, so the file is still written.
+    #[test]
+    fn a_wait_out_of_range_is_clamped_and_the_file_still_written() {
+        let rule = json!({ "rule": "sessionMemoryWrite",
+            "sessions": [session("a", "waitingForUser", 1.0)],
+            "awaiting": { "a": { "dialogs": [], "observedAt": 1.0e300 } },
+            "agentProcesses": [], "moment": 100.0, "written": null });
+        let answer = serde_json::from_value(rule).ok().and_then(answer);
+        assert!(
+            answer.as_ref().is_some_and(|it| it["file"].is_string()),
+            "{answer:?}"
+        );
     }
 
     #[test]
