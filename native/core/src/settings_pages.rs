@@ -100,6 +100,31 @@ impl SettingsHistory {
         }
     }
 
+    /// A window that was at `page`, with `back` behind it and `forward` ahead, each walked from
+    /// its end: a shell that keeps the history itself hands it back this way.
+    #[must_use]
+    pub const fn resumed(
+        page: SettingsPage,
+        back: Vec<SettingsPage>,
+        forward: Vec<SettingsPage>,
+    ) -> Self {
+        Self {
+            page,
+            back,
+            forward,
+        }
+    }
+
+    /// The pages back leads to, the nearest last.
+    pub fn back_pages(&self) -> &[SettingsPage] {
+        &self.back
+    }
+
+    /// The pages forward leads to, the nearest last.
+    pub fn forward_pages(&self) -> &[SettingsPage] {
+        &self.forward
+    }
+
     pub const fn page(&self) -> SettingsPage {
         self.page
     }

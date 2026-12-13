@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
 
@@ -84,24 +85,73 @@ final class SettingsModel: ObservableObject {
     var canGoForward: Bool { !forward.isEmpty }
 
     /// Where the window goes next, remembered as System Settings does: back and forward walk
-    /// the pages in the order they were opened.
-    func go(_ page: SettingsPage) {
-        guard page != self.page else { return }
-        back.append(self.page)
-        forward.removeAll()
-        self.page = page
+    /// the pages in the order they were opened. The core walks the history
+    /// (`SettingsWindowCore.history`); the Swift walk below answers when it does not.
+    func go(_ page: SettingsPage) { walk("go", to: page) }
+
+    func goBack() { walk("back") }
+
+    func goForward() { walk("forward") }
+
+    /// The window's history as the core is asked about it.
+    struct History: Equatable, Sendable {
+        var page: SettingsPage
+        var back: [SettingsPage]
+        var forward: [SettingsPage]
     }
 
-    func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(page)
-        page = previous
+    /// One step of the history: the core's, else the Swift walk's. The page is set only when it
+    /// moves, as before: setting it ends a shortcut recording and may read the themes again.
+    private func walk(_ step: String, to target: SettingsPage? = nil) {
+        let now = History(page: page, back: back, forward: forward)
+        let walked = Self.walked(now, step: step, to: target) ?? Self.swiftWalked(now, step: step, to: target)
+        back = walked.back
+        forward = walked.forward
+        if walked.page != page {
+            page = walked.page
+        }
     }
 
-    func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(page)
-        page = next
+    /// The walk as the app took it before the core did.
+    nonisolated static func swiftWalked(_ history: History, step: String, to target: SettingsPage? = nil) -> History {
+        var walked = history
+        switch step {
+        case "go":
+            guard let target, target != walked.page else { break }
+            walked.back.append(walked.page)
+            walked.forward.removeAll()
+            walked.page = target
+        case "back":
+            guard let previous = walked.back.popLast() else { break }
+            walked.forward.append(walked.page)
+            walked.page = previous
+        case "forward":
+            guard let next = walked.forward.popLast() else { break }
+            walked.back.append(walked.page)
+            walked.page = next
+        default:
+            break
+        }
+        return walked
+    }
+
+    /// The history after one step as the core walks it; `nil` when it does not answer, or
+    /// answers with a page this app does not have.
+    nonisolated static func walked(_ history: History, step: String, to target: SettingsPage? = nil) -> History? {
+        let asked = SettingsWindowCore.History(
+            page: history.page.rawValue, back: history.back.map(\.rawValue),
+            forward: history.forward.map(\.rawValue))
+        guard let answer = SettingsWindowCore.history(asked, step: step, to: target?.rawValue),
+            let page = SettingsPage(rawValue: answer.page)
+        else {
+            return nil
+        }
+        let back = answer.back.compactMap(SettingsPage.init(rawValue:))
+        let forward = answer.forward.compactMap(SettingsPage.init(rawValue:))
+        guard back.count == answer.back.count, forward.count == answer.forward.count else {
+            return nil
+        }
+        return History(page: page, back: back, forward: forward)
     }
     /// What the last key press was refused for, shown in place of the status until something
     /// else happens.
@@ -163,9 +213,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func countActivity(_ kind: ActivityKind, _ counted: Bool) {
-        var kinds = layout.counterKinds
-        if counted { kinds.insert(kind) } else { kinds.remove(kind) }
-        setLayout(layout.changing(counterKinds: kinds))
+        setLayout(RowPartText.layout(layout, counting: kind, counted))
     }
 
     func restoreOrderDefaults() {
@@ -184,8 +232,9 @@ final class SettingsModel: ObservableObject {
     /// somewhere else — and left alone when they agree, which keeps the switched-off parts
     /// where a drag put them.
     private func syncListedParts() {
-        if listedParts.isEmpty || RowPartList.parts(from: listedParts, in: layout) != layout.parts {
-            listedParts = RowPartList.listed(for: layout)
+        let synced = RowPartList.synced(listedParts, in: layout)
+        if synced != listedParts {
+            listedParts = synced
         }
     }
 

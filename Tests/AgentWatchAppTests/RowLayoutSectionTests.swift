@@ -117,9 +117,10 @@ final class RowLayoutSectionTests: XCTestCase {
     }
 
     func testTheCounterMenuSaysHowManyKindsItCounts() {
-        XCTAssertEqual(RowPartText.counterKindsTitle(Set(ActivityKind.allCases)), "All kinds")
+        XCTAssertEqual(RowPartText.counterKindsTitle(of: .standard), "All kinds")
         XCTAssertEqual(
-            RowPartText.counterKindsTitle([.shell]), "1 of \(ActivityKind.allCases.count) kinds")
+            RowPartText.counterKindsTitle(of: RowLayout.standard.changing(counterKinds: [.shell])),
+            "1 of \(ActivityKind.allCases.count) kinds")
     }
 
     private func makeModel() throws -> SettingsModel {
