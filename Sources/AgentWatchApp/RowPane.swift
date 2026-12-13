@@ -1,6 +1,8 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
+import os
 
 /// The parts, in one list that never reorders itself: switching a part off leaves it where it
 /// is, and only a drag moves anything.
@@ -29,11 +31,11 @@ struct RowPane: View {
             }
             Section {
                 Picker(SettingsWords.rows.shorten, selection: flexible(layout)) {
-                    ForEach(layout.parts.filter(\.canGiveWay), id: \.self) { part in
+                    ForEach(RowPartList.shortenable(in: layout), id: \.self) { part in
                         Text(part.settingsName).tag(Optional(part))
                     }
                 }
-                .disabled(!layout.parts.contains(where: \.canGiveWay))
+                .disabled(RowPartList.shortenable(in: layout).isEmpty)
                 Toggle(SettingsWords.rows.keepDismissColumn, isOn: keepsDismissColumn(layout))
             } footer: {
                 SectionButtons {
@@ -59,24 +61,36 @@ struct RowPane: View {
 }
 
 /// Every part in the order a person arranged them, the ones left out included, and how a
-/// switch turns that list back into the row's parts.
+/// switch turns that list back into the row's parts. Asked of the core (`SettingsWindowCore`);
+/// the Swift rules (`RowPartList.Swift`) answer when it does not, and `SettingsDecisionsTests`
+/// holds the two equal.
 enum RowPartList {
     static func listed(for layout: RowLayout) -> [RowPart] {
-        layout.parts + RowPart.allCases.filter { !layout.parts.contains($0) }
+        parts(SettingsWindowCore.syncedList(layout.spelling, listed: [])) ?? Swift.listed(for: layout)
+    }
+
+    /// The list kept, or read again from the row when the two disagree.
+    static func synced(_ listed: [RowPart], in layout: RowLayout) -> [RowPart] {
+        parts(SettingsWindowCore.syncedList(layout.spelling, listed: listed.map(\.rawValue)))
+            ?? Swift.synced(listed, in: layout)
     }
 
     /// The row's parts in the list's order: a part switched on takes its place in the list.
     static func parts(from listed: [RowPart], in layout: RowLayout) -> [RowPart] {
-        listed.filter(layout.shows)
+        parts(SettingsWindowCore.rowParts(layout.spelling, listed: listed.map(\.rawValue)))
+            ?? Swift.parts(from: listed, in: layout)
     }
 
     static func parts(from listed: [RowPart], in layout: RowLayout, switching part: RowPart, on: Bool) -> [RowPart] {
-        listed.filter { $0 == part ? on : layout.shows($0) }
+        parts(
+            SettingsWindowCore.rowParts(
+                layout.spelling, listed: listed.map(\.rawValue), switching: (part.rawValue, on)))
+            ?? Swift.parts(from: listed, in: layout, switching: part, on: on)
     }
 
     /// A row has to draw something, so the last part in it stays.
     static func isLast(_ part: RowPart, in layout: RowLayout) -> Bool {
-        layout.shows(part) && layout.parts.filter { $0 != .gap }.count == 1
+        RowsPageDecisions.of(layout).parts[part.rawValue]?.isLast ?? Swift.isLast(part, in: layout)
     }
 
     /// What is said beside a part's switch, where it can be read without hovering: when the
@@ -85,13 +99,83 @@ enum RowPartList {
     /// The resources part stays switchable while watching is off — it is the template, and a
     /// person may arrange it first — but a row then draws nothing there, and this says why.
     static func note(for part: RowPart, in layout: RowLayout, watchesResources: Bool = true) -> String {
-        if isLast(part, in: layout) {
-            return "stays: a row has to draw something"
+        RowsPageDecisions.of(layout, watchesResources: watchesResources).parts[part.rawValue]?.note
+            ?? Swift.note(for: part, in: layout, watchesResources: watchesResources)
+    }
+
+    /// The parts the row may shorten when the widget is narrow, in the row's order.
+    static func shortenable(in layout: RowLayout) -> [RowPart] {
+        parts(RowsPageDecisions.of(layout).shortenable) ?? layout.parts.filter(\.canGiveWay)
+    }
+
+    /// A list naming a part this app does not have is not one to use.
+    private static func parts(_ names: [String]?) -> [RowPart]? {
+        guard let names else {
+            return nil
         }
-        if part == .resources, !watchesResources {
-            return "off: turn on watching in Resources"
+        let parts = names.compactMap(RowPart.init(rawValue:))
+        return parts.count == names.count ? parts : nil
+    }
+
+    /// The rules as the app took them before the core did.
+    enum Swift {
+        static func listed(for layout: RowLayout) -> [RowPart] {
+            layout.parts + RowPart.allCases.filter { !layout.parts.contains($0) }
         }
-        return part.appearsWhenBriefly
+
+        static func synced(_ listed: [RowPart], in layout: RowLayout) -> [RowPart] {
+            listed.isEmpty || parts(from: listed, in: layout) != layout.parts ? self.listed(for: layout) : listed
+        }
+
+        static func parts(from listed: [RowPart], in layout: RowLayout) -> [RowPart] {
+            listed.filter(layout.shows)
+        }
+
+        static func parts(from listed: [RowPart], in layout: RowLayout, switching part: RowPart, on: Bool)
+            -> [RowPart]
+        {
+            listed.filter { $0 == part ? on : layout.shows($0) }
+        }
+
+        static func isLast(_ part: RowPart, in layout: RowLayout) -> Bool {
+            layout.shows(part) && layout.parts.filter { $0 != .gap }.count == 1
+        }
+
+        static func note(for part: RowPart, in layout: RowLayout, watchesResources: Bool) -> String {
+            if isLast(part, in: layout) {
+                return "stays: a row has to draw something"
+            }
+            if part == .resources, !watchesResources {
+                return "off: turn on watching in Resources"
+            }
+            return part.appearsWhenBriefly
+        }
+    }
+}
+
+/// The Rows page's decisions for one template, asked of the core once while the template and
+/// the watching stay the same: the page draws every part's switch on each redraw.
+enum RowsPageDecisions {
+    private struct Asked: Equatable {
+        let template: RowTemplateCore.Spelling
+        let watchesResources: Bool
+    }
+
+    private static let last = OSAllocatedUnfairLock<(asked: Asked, page: SettingsWindowCore.RowsPage)?>(
+        initialState: nil)
+
+    /// What the core decided, or an empty page when it did not answer: each rule then falls
+    /// back to its Swift copy.
+    static func of(_ layout: RowLayout, watchesResources: Bool = true) -> SettingsWindowCore.RowsPage {
+        let asked = Asked(template: layout.spelling, watchesResources: watchesResources)
+        if let kept = last.withLock({ $0?.asked == asked ? $0?.page : nil }) {
+            return kept
+        }
+        guard let page = SettingsWindowCore.rowsPage(asked.template, watchesResources: watchesResources) else {
+            return SettingsWindowCore.RowsPage(parts: [:], counterKindsTitle: "", shortenable: [], rowsDetail: "")
+        }
+        last.withLock { $0 = (asked, page) }
+        return page
     }
 }
 
@@ -123,7 +207,7 @@ private struct PartRow: View {
 
     @ViewBuilder private var options: some View {
         if part == .counters {
-            Menu(RowPartText.counterKindsTitle(layout.counterKinds)) {
+            Menu(RowPartText.counterKindsTitle(of: layout)) {
                 ForEach(ActivityKind.allCases, id: \.self) { kind in
                     Toggle(kind.settingsName, isOn: counts(kind))
                 }
@@ -163,41 +247,81 @@ private struct PartRow: View {
 }
 
 enum RowPartText {
-    static func counterKindsTitle(_ kinds: Set<ActivityKind>) -> String {
-        kinds.count == ActivityKind.allCases.count
-            ? "All kinds"
-            : "\(kinds.count) of \(ActivityKind.allCases.count) kinds"
+    static func counterKindsTitle(of layout: RowLayout) -> String {
+        let title = RowsPageDecisions.of(layout).counterKindsTitle
+        return title.isEmpty ? Swift.counterKindsTitle(layout.counterKinds) : title
     }
 
     static func variantIndex(of part: RowPart, in layout: RowLayout) -> Int {
-        switch part {
-        case .name: layout.nameStyle == .title ? 1 : 0
-        case .model: layout.modelStyle == .effort ? 1 : 0
-        case .context:
-            switch layout.contextStyle {
-            case .percent: 0
-            case .tokens: 1
-            case .both: 2
-            }
-        case .resources:
-            switch layout.resourceStyle {
-            case .memory: 0
-            case .processor: 1
-            case .both: 2
-            }
-        default: 0
-        }
+        RowsPageDecisions.of(layout).parts[part.rawValue]?.variantIndex ?? Swift.variantIndex(of: part, in: layout)
     }
 
     static func layout(_ layout: RowLayout, choosing index: Int, for part: RowPart) -> RowLayout {
-        let contextStyles: [RowLayout.ContextStyle] = [.percent, .tokens, .both]
-        let resourceStyles: [RowLayout.ResourceStyle] = [.memory, .processor, .both]
-        return layout.changing(
-            nameStyle: part == .name ? (index == 1 ? .title : .fallback) : nil,
-            modelStyle: part == .model ? (index == 1 ? .effort : .plain) : nil,
-            contextStyle: part == .context ? contextStyles[min(max(index, 0), contextStyles.count - 1)] : nil,
-            resourceStyle: part == .resources ? resourceStyles[min(max(index, 0), resourceStyles.count - 1)] : nil
-        )
+        SettingsWindowCore.choosingVariant(layout.spelling, part: part.rawValue, index: index)
+            .flatMap(RowLayout.init(spelling:)) ?? Swift.layout(layout, choosing: index, for: part)
+    }
+
+    /// The Widget page's link to Rows: how many parts the row shows, the gap not counted.
+    static func rowsDetail(of layout: RowLayout) -> String {
+        let detail = RowsPageDecisions.of(layout).rowsDetail
+        return detail.isEmpty ? Swift.rowsDetail(of: layout) : detail
+    }
+
+    /// The template with `kind` counted or not.
+    static func layout(_ layout: RowLayout, counting kind: ActivityKind, _ counted: Bool) -> RowLayout {
+        SettingsWindowCore.counting(layout.spelling, kind: kind.rawValue, counted: counted)
+            .flatMap(RowLayout.init(spelling:)) ?? Swift.layout(layout, counting: kind, counted)
+    }
+
+    /// The rules as the app took them before the core did.
+    enum Swift {
+        static func counterKindsTitle(_ kinds: Set<ActivityKind>) -> String {
+            kinds.count == ActivityKind.allCases.count
+                ? "All kinds"
+                : "\(kinds.count) of \(ActivityKind.allCases.count) kinds"
+        }
+
+        static func variantIndex(of part: RowPart, in layout: RowLayout) -> Int {
+            switch part {
+            case .name: layout.nameStyle == .title ? 1 : 0
+            case .model: layout.modelStyle == .effort ? 1 : 0
+            case .context:
+                switch layout.contextStyle {
+                case .percent: 0
+                case .tokens: 1
+                case .both: 2
+                }
+            case .resources:
+                switch layout.resourceStyle {
+                case .memory: 0
+                case .processor: 1
+                case .both: 2
+                }
+            default: 0
+            }
+        }
+
+        static func layout(_ layout: RowLayout, choosing index: Int, for part: RowPart) -> RowLayout {
+            let contextStyles: [RowLayout.ContextStyle] = [.percent, .tokens, .both]
+            let resourceStyles: [RowLayout.ResourceStyle] = [.memory, .processor, .both]
+            return layout.changing(
+                nameStyle: part == .name ? (index == 1 ? .title : .fallback) : nil,
+                modelStyle: part == .model ? (index == 1 ? .effort : .plain) : nil,
+                contextStyle: part == .context ? contextStyles[min(max(index, 0), contextStyles.count - 1)] : nil,
+                resourceStyle: part == .resources
+                    ? resourceStyles[min(max(index, 0), resourceStyles.count - 1)] : nil
+            )
+        }
+
+        static func rowsDetail(of layout: RowLayout) -> String {
+            "\(layout.parts.filter { $0 != .gap }.count) parts"
+        }
+
+        static func layout(_ layout: RowLayout, counting kind: ActivityKind, _ counted: Bool) -> RowLayout {
+            var kinds = layout.counterKinds
+            if counted { kinds.insert(kind) } else { kinds.remove(kind) }
+            return layout.changing(counterKinds: kinds)
+        }
     }
 }
 

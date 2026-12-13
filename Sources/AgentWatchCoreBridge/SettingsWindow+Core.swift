@@ -182,14 +182,118 @@ public enum SettingsWindowCore {
             Envelope(rule: Rule(rule: "caption", order: order, stepSeconds: stepSeconds)), answering: String.self)
     }
 
+    // MARK: - The Rows page and the window's history
+
+    /// What the Rows page decides for one template.
+    public struct RowsPage: Codable, Equatable, Sendable {
+        public let parts: [String: PartSwitch]
+        public let counterKindsTitle: String
+        /// The parts the row may shorten when the widget is narrow, in the row's order.
+        public let shortenable: [String]
+        /// What the Widget page's link to Rows says after its title.
+        public let rowsDetail: String
+
+        public init(parts: [String: PartSwitch], counterKindsTitle: String, shortenable: [String], rowsDetail: String) {
+            self.parts = parts
+            self.counterKindsTitle = counterKindsTitle
+            self.shortenable = shortenable
+            self.rowsDetail = rowsDetail
+        }
+    }
+
+    public struct PartSwitch: Codable, Equatable, Sendable {
+        /// The last part a row draws, which cannot be switched off.
+        public let isLast: Bool
+        /// What is said beside the part's switch.
+        public let note: String
+        /// Which of the part's variants the template has chosen.
+        public let variantIndex: Int
+
+        public init(isLast: Bool, note: String, variantIndex: Int) {
+            self.isLast = isLast
+            self.note = note
+            self.variantIndex = variantIndex
+        }
+    }
+
+    /// The window's history by page name; back and forward each nearest last.
+    public struct History: Codable, Equatable, Sendable {
+        public var page: String
+        public var back: [String]
+        public var forward: [String]
+
+        public init(page: String, back: [String], forward: [String]) {
+            self.page = page
+            self.back = back
+            self.forward = forward
+        }
+    }
+
+    public static func rowsPage(_ template: RowTemplateCore.Spelling, watchesResources: Bool) -> RowsPage? {
+        ask(Rule(rule: "rowsPage", template: template, watchesResources: watchesResources))
+    }
+
+    /// The page's list kept, or read again from the row when the two disagree; an empty list is
+    /// every part, the row's own first.
+    public static func syncedList(_ template: RowTemplateCore.Spelling, listed: [String]) -> [String]? {
+        ask(Rule(rule: "syncedList", template: template, listed: listed))
+    }
+
+    /// The row's parts in the list's order, with `switching` turned on or off when it is named.
+    public static func rowParts(
+        _ template: RowTemplateCore.Spelling, listed: [String], switching: (part: String, on: Bool)? = nil
+    ) -> [String]? {
+        ask(
+            Rule(
+                rule: "rowParts", template: template, listed: listed,
+                switching: switching.map { Switch(part: $0.part, on: $0.on) }))
+    }
+
+    public static func counting(_ template: RowTemplateCore.Spelling, kind: String, counted: Bool)
+        -> RowTemplateCore.Spelling?
+    {
+        ask(Rule(rule: "counting", template: template, kind: kind, counted: counted))
+    }
+
+    public static func choosingVariant(_ template: RowTemplateCore.Spelling, part: String, index: Int)
+        -> RowTemplateCore.Spelling?
+    {
+        ask(Rule(rule: "choosingVariant", template: template, part: part, index: index))
+    }
+
+    /// The history after one step: `go` to `to`, or `back` or `forward`.
+    public static func history(_ history: History, step: String, to page: String? = nil) -> History? {
+        ask(Rule(rule: "history", history: history, step: step, to: page))
+    }
+
+    private static func ask<Answer: Decodable>(_ rule: Rule) -> Answer? {
+        RustCore.ask(Envelope(rule: rule), answering: Answer.self)
+    }
+
     private struct Envelope: Encodable {
         let op = "settingsWindowRule"
         let rule: Rule
+    }
+
+    private struct Switch: Encodable {
+        let part: String
+        let on: Bool
     }
 
     private struct Rule: Encodable {
         let rule: String
         var order: String?
         var stepSeconds: Double?
+        var template: RowTemplateCore.Spelling?
+        var watchesResources: Bool?
+        var listed: [String]?
+        var switching: Switch?
+        var kind: String?
+        var counted: Bool?
+        var part: String?
+        var index: Int?
+        var history: History?
+        var step: String?
+        var to: String?
     }
 }

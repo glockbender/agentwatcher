@@ -8,17 +8,21 @@
 //! spelling of its own, because no file names a page; the names live here, beside the one
 //! question that needs them.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::ordering::{SessionBlock, SessionOrder};
+use crate::row_bridge::Template;
 use crate::session::ActivityKind;
-use crate::settings_pages::{self, SIDEBAR, SettingsPage};
+use crate::settings_pages::{self, SIDEBAR, SettingsHistory, SettingsPage};
 use crate::settings_window::{
-    activity_settings_name, block_explanation, block_title, order_explanation, order_title,
-    part_appears_when, part_appears_when_briefly, part_settings_name, part_variant_titles,
+    activity_settings_name, block_explanation, block_title, choosing_variant, counter_kinds_title,
+    counting, is_last_part, order_explanation, order_title, part_appears_when,
+    part_appears_when_briefly, part_note, part_settings_name, part_variant_titles,
+    parts_from_listed, parts_switching, synced_listed_parts, variant_index,
 };
 use crate::theme_editor::corner_title;
+use crate::widget_row::RowLayout;
 use crate::widget_row::RowPart;
 use crate::widget_settings::WaitingBeaconScope;
 
@@ -31,11 +35,104 @@ pub(crate) enum Rule {
     /// `stepSeconds`.
     #[serde(rename_all = "camelCase")]
     Caption { order: String, step_seconds: f64 },
+    /// What the Rows page decides for `template`: each part's switch and note, the chosen
+    /// variants, the counter menu's title, the parts that may shorten, the Widget link's count.
+    #[serde(rename_all = "camelCase")]
+    RowsPage {
+        template: Template,
+        watches_resources: bool,
+    },
+    /// The page's list kept, or read again from the row when the two disagree.
+    SyncedList {
+        template: Template,
+        listed: Vec<String>,
+    },
+    /// The row's parts in the list's order, with `part` switched `on` when it is named.
+    RowParts {
+        template: Template,
+        listed: Vec<String>,
+        #[serde(default)]
+        switching: Option<Switch>,
+    },
+    /// The template with `kind` counted or not.
+    Counting {
+        template: Template,
+        kind: String,
+        counted: bool,
+    },
+    /// The template with the `index`th variant of `part` chosen; below 0 is the first.
+    ChoosingVariant {
+        template: Template,
+        part: String,
+        index: i64,
+    },
+    /// Where the window goes: `go` to a page, or `back` or `forward` one step.
+    History {
+        history: History,
+        step: String,
+        #[serde(default)]
+        to: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Switch {
+    part: String,
+    on: bool,
+}
+
+/// A window's history as the app keeps it, by page name; back and forward each nearest last.
+#[derive(Deserialize, Serialize)]
+pub(crate) struct History {
+    page: String,
+    back: Vec<String>,
+    forward: Vec<String>,
 }
 
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
     Some(match rule {
         Rule::Words => words(),
+        Rule::RowsPage {
+            template,
+            watches_resources,
+        } => rows_page(&template.layout()?, watches_resources),
+        Rule::SyncedList { template, listed } => names(&synced_listed_parts(
+            &parts_named(&listed)?,
+            &template.layout()?,
+        )),
+        Rule::RowParts {
+            template,
+            listed,
+            switching,
+        } => {
+            let layout = template.layout()?;
+            let listed = parts_named(&listed)?;
+            names(&match switching {
+                Some(Switch { part, on }) => {
+                    parts_switching(&listed, &layout, RowPart::named(&part)?, on)
+                }
+                None => parts_from_listed(&listed, &layout),
+            })
+        }
+        Rule::Counting {
+            template,
+            kind,
+            counted,
+        } => json!(Template::of(&counting(
+            &template.layout()?,
+            ActivityKind::named(&kind)?,
+            counted
+        ))),
+        Rule::ChoosingVariant {
+            template,
+            part,
+            index,
+        } => json!(Template::of(&choosing_variant(
+            &template.layout()?,
+            usize::try_from(index.max(0)).unwrap_or(usize::MAX),
+            RowPart::named(&part)?
+        ))),
+        Rule::History { history, step, to } => walked(&history, &step, to.as_deref())?,
         Rule::Caption {
             order,
             step_seconds,
@@ -44,6 +141,74 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             step_seconds
         )),
     })
+}
+
+fn parts_named(names: &[String]) -> Option<Vec<RowPart>> {
+    names.iter().map(|name| RowPart::named(name)).collect()
+}
+
+fn names(parts: &[RowPart]) -> Value {
+    json!(parts.iter().map(|part| part.name()).collect::<Vec<_>>())
+}
+
+fn rows_page(layout: &RowLayout, watches_resources: bool) -> Value {
+    let parts: Map<String, Value> = RowPart::ALL
+        .into_iter()
+        .map(|part| {
+            (
+                part.name().to_owned(),
+                json!({
+                    "isLast": is_last_part(part, layout),
+                    "note": part_note(part, layout, watches_resources),
+                    "variantIndex": variant_index(part, layout),
+                }),
+            )
+        })
+        .collect();
+    json!({
+        "parts": parts,
+        "counterKindsTitle": counter_kinds_title(layout.counter_kinds()),
+        "shortenable": names(&settings_pages::rows::shortenable_parts(layout)),
+        "rowsDetail": settings_pages::widget::rows_detail(layout),
+    })
+}
+
+fn page_named(name: &str) -> Option<SettingsPage> {
+    PAGES
+        .iter()
+        .find(|&&(_, listed)| listed == name)
+        .map(|&(page, _)| page)
+}
+
+fn pages_named(names: &[String]) -> Option<Vec<SettingsPage>> {
+    names.iter().map(|name| page_named(name)).collect()
+}
+
+/// The history after one step, by page name.
+fn walked(history: &History, step: &str, to: Option<&str>) -> Option<Value> {
+    let mut walked = SettingsHistory::resumed(
+        page_named(&history.page)?,
+        pages_named(&history.back)?,
+        pages_named(&history.forward)?,
+    );
+    match step {
+        "go" => walked.go(page_named(to?)?),
+        "back" => walked.go_back(),
+        "forward" => walked.go_forward(),
+        _ => return None,
+    }
+    let spelled = |pages: &[SettingsPage]| {
+        pages
+            .iter()
+            .map(|page| page_name(*page).to_owned())
+            .collect()
+    };
+    serde_json::to_value(History {
+        page: page_name(walked.page()).to_owned(),
+        back: spelled(walked.back_pages()),
+        forward: spelled(walked.forward_pages()),
+    })
+    .ok()
 }
 
 /// Every page, in the order Swift's `SettingsPage` lists them, under its name there.
@@ -250,6 +415,124 @@ mod tests {
         assert_eq!(words["blocks"]["closed"]["title"], "Closed");
         assert_eq!(words["beaconScopes"]["allModes"], "All modes");
         assert_eq!(words["corners"]["right"], "Top right");
+    }
+
+    fn template(layout: &RowLayout) -> Template {
+        Template::of(layout)
+    }
+
+    #[test]
+    fn the_rows_page_decides_for_the_template_it_is_sent() {
+        let lone = RowLayout::new(&[RowPart::Name, RowPart::Gap]);
+        let page = answer(Rule::RowsPage {
+            template: template(&lone),
+            watches_resources: false,
+        })
+        .unwrap_or_default();
+        assert_eq!(page["parts"]["name"]["isLast"], true);
+        assert_eq!(
+            page["parts"]["name"]["note"],
+            "stays: a row has to draw something"
+        );
+        assert_eq!(
+            page["parts"]["resources"]["note"],
+            "off: turn on watching in Resources"
+        );
+        assert_eq!(page["parts"]["branch"]["note"], "only in a git repo");
+        assert_eq!(page["counterKindsTitle"], "All kinds");
+        assert_eq!(page["rowsDetail"], "1 parts");
+        assert_eq!(page["shortenable"], json!(["name"]));
+    }
+
+    #[test]
+    fn a_switch_and_a_variant_change_only_what_they_name() {
+        let standard = RowLayout::standard();
+        let listed: Vec<String> = crate::settings_window::listed_parts(&standard)
+            .iter()
+            .map(|part| part.name().to_owned())
+            .collect();
+        let switched = answer(Rule::RowParts {
+            template: template(&standard),
+            listed: listed.clone(),
+            switching: Some(Switch {
+                part: "branch".to_owned(),
+                on: true,
+            }),
+        });
+        assert!(switched.is_some_and(|parts| {
+            parts
+                .as_array()
+                .is_some_and(|parts| parts.contains(&json!("branch")))
+        }));
+        let first = answer(Rule::ChoosingVariant {
+            template: template(&standard),
+            part: "context".to_owned(),
+            index: -3,
+        });
+        assert_eq!(
+            first.map(|template| template["contextStyle"].clone()),
+            Some(json!("percent"))
+        );
+        let last = answer(Rule::ChoosingVariant {
+            template: template(&standard),
+            part: "context".to_owned(),
+            index: 99,
+        });
+        assert_eq!(
+            last.map(|template| template["contextStyle"].clone()),
+            Some(json!("both"))
+        );
+        assert!(
+            answer(Rule::SyncedList {
+                template: template(&standard),
+                listed: vec!["sideways".to_owned()]
+            })
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn the_history_walks_as_settings_pages_walks_it() {
+        let start = History {
+            page: "general".to_owned(),
+            back: vec![],
+            forward: vec![],
+        };
+        let went = answer(Rule::History {
+            history: start,
+            step: "go".to_owned(),
+            to: Some("rows".to_owned()),
+        });
+        assert_eq!(
+            went,
+            Some(json!({ "page": "rows", "back": ["general"], "forward": [] }))
+        );
+        let back = answer(Rule::History {
+            history: History {
+                page: "rows".to_owned(),
+                back: vec!["general".to_owned()],
+                forward: vec![],
+            },
+            step: "back".to_owned(),
+            to: None,
+        });
+        assert_eq!(
+            back,
+            Some(json!({ "page": "general", "back": [], "forward": ["rows"] }))
+        );
+        let nowhere = History {
+            page: "general".to_owned(),
+            back: vec![],
+            forward: vec![],
+        };
+        assert!(
+            answer(Rule::History {
+                history: nowhere,
+                step: "sideways".to_owned(),
+                to: None
+            })
+            .is_none()
+        );
     }
 
     #[test]

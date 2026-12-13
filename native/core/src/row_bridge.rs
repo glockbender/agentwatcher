@@ -48,7 +48,7 @@ pub(crate) struct Template {
 }
 
 impl Template {
-    fn of(layout: &RowLayout) -> Self {
+    pub(crate) fn of(layout: &RowLayout) -> Self {
         Self {
             parts: layout
                 .parts()
