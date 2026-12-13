@@ -217,10 +217,26 @@ final class SettingsModel: ObservableObject {
     }
 
     func restoreOrderDefaults() {
+        let defaults = Self.orderDefaults
         update {
-            settings.setSessionOrder(.arrival)
-            settings.setSessionBlockOrder(SessionBlock.defaultOrder)
+            settings.setSessionOrder(defaults.order)
+            settings.setSessionBlockOrder(defaults.blocks)
         }
+    }
+
+    /// What Restore Defaults on the Order page sets: the core's, else the arrival order and the
+    /// blocks' first order.
+    nonisolated static var orderDefaults: (order: SessionOrder, blocks: [SessionBlock]) {
+        guard let answer = SettingsWindowCore.orderDefaults(), let order = SessionOrder(rawValue: answer.order)
+        else {
+            return unansweredOrderDefaults
+        }
+        let blocks = answer.blocks.compactMap(SessionBlock.init(rawValue:))
+        return blocks.count == answer.blocks.count ? (order, blocks) : unansweredOrderDefaults
+    }
+
+    nonisolated static var unansweredOrderDefaults: (order: SessionOrder, blocks: [SessionBlock]) {
+        (.arrival, SessionBlock.defaultOrder)
     }
 
     func restoreRowDefaults() {

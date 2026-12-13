@@ -269,6 +269,65 @@ public enum SettingsWindowCore {
         ask(Rule(rule: "history", history: history, step: step, to: page))
     }
 
+    // MARK: - The Order page's made-up list and the sample rows
+
+    /// The made-up list as the app keeps it: its sessions, its clock in seconds since 2001, and
+    /// how many steps it has played. `exact` is the core's own count of the clock and of each
+    /// session's moment, in nanoseconds since 1970, handed back unread: a double read back and
+    /// written again on every step would round the clock a little earlier each time.
+    public struct Demo: Codable, Equatable, Sendable {
+        public let sessions: [SessionSnapshot]
+        public let now: Double
+        public let step: Int
+        public let exact: Exact
+
+        public struct Exact: Codable, Equatable, Sendable {
+            public let now: Int64
+            public let heard: [Int64]
+
+            public init(now: Int64, heard: [Int64]) {
+                self.now = now
+                self.heard = heard
+            }
+        }
+
+        public init(sessions: [SessionSnapshot], now: Double, step: Int, exact: Exact) {
+            self.sessions = sessions
+            self.now = now
+            self.step = step
+            self.exact = exact
+        }
+    }
+
+    /// What Restore Defaults on the Order page sets, by name.
+    public struct OrderDefaults: Codable, Equatable, Sendable {
+        public let order: String
+        public let blocks: [String]
+    }
+
+    public static func orderDemoStart(now: Date) -> Demo? {
+        ask(Rule(rule: "orderDemoStart", now: now.timeIntervalSinceReferenceDate))
+    }
+
+    /// The list one step on, the step `step` long.
+    public static func orderDemoAdvance(_ demo: Demo, step: TimeInterval) -> Demo? {
+        ask(Rule(rule: "orderDemoAdvance", stepSeconds: step, demo: demo))
+    }
+
+    /// Whether the window plays the made-up list for `order` (its `rawValue`).
+    public static func orderDemoPlays(order: String) -> Bool? {
+        ask(Rule(rule: "orderDemoPlays", order: order))
+    }
+
+    public static func orderDefaults() -> OrderDefaults? {
+        ask(Rule(rule: "orderDefaults"))
+    }
+
+    /// The session the sample rows show, in `phase` (its `rawValue`), under `id`.
+    public static func sampleSession(id: String, phase: String) -> SessionSnapshot? {
+        ask(Rule(rule: "sampleSession", id: id, phase: phase))
+    }
+
     private static func ask<Answer: Decodable>(_ rule: Rule) -> Answer? {
         RustCore.ask(Envelope(rule: rule), answering: Answer.self)
     }
@@ -297,5 +356,9 @@ public enum SettingsWindowCore {
         var history: History?
         var step: String?
         var to: String?
+        var now: Double?
+        var demo: Demo?
+        var id: String?
+        var phase: String?
     }
 }

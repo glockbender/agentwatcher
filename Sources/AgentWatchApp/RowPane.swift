@@ -328,7 +328,13 @@ enum SampleSession {
     /// outside that span.
     private static let longAgo = Date(timeIntervalSinceReferenceDate: 0)
 
+    /// The core's sample (`SettingsWindowCore.sampleSession`), else the one below;
+    /// `SettingsDecisionsTests` holds the two equal.
     static func make(id: String, phase: SessionPhase) -> SessionSnapshot {
+        SettingsWindowCore.sampleSession(id: id, phase: phase.rawValue) ?? unanswered(id: id, phase: phase)
+    }
+
+    static func unanswered(id: String, phase: SessionPhase) -> SessionSnapshot {
         var sample = SessionSnapshot(
             id: id,
             source: .codex,
