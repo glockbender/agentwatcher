@@ -215,9 +215,10 @@ function Send-Wheel($x, $y, $notches) {
     [SettingsCheck]::mouse_event(0x800, 0, 0, $delta, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 800
 }
-# Puts the real pointer at x, y. Windows Sandbox sometimes has no input desktop for some seconds
-# (Measured on Windows 10.0.22621): the pointer then reads 0,0, no window is in front, and a
-# press reaches nothing. A case of a real pointer waits for it to come back, and says how long.
+# Puts the real pointer at x, y. In some runs Windows Sandbox gives the session no input desktop
+# (Measured on Windows 10.0.22621): the pointer reads 0,0, no window is in front, and a press
+# reaches nothing. Why is not known. A case of a real pointer waits up to 30 s for it, and says
+# how long it waited or that it gave up.
 function Set-Pointer($x, $y) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while ($true) {
