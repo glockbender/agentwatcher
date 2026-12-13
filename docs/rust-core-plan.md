@@ -415,7 +415,9 @@ Claude (`process`). Время приходит от вызывающего ка
 - Записать `Fixtures/Themes/`: файлы тем, которые Swift прочитал и отверг, с тем, что он из
   каждого прочитал, и словами отказов; что нужно, перечислено в [темах](rust-core-themes.md).
 - Шаг 4.5: релиз с отправителем на Rust; после него — копии `unanswered…` по решению владельца
-  2026-12-13 ([отправитель](rust-core-sender.md), [копии](rust-core-settings.md)).
+  2026-12-13 ([отправитель](rust-core-sender.md), [копии](rust-core-settings.md)). Там же, по
+  решению 2026-12-14: сканер процессов спрашивает правила агентов у ядра, а не у
+  `ClaudeProcessRules`; `ClosedTerminal.mayHangUp` сводится к `SupervisorRules.mayTerminate` с тестом.
 
 ## Чем проверяется код на Rust
 

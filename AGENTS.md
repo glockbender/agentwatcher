@@ -10,7 +10,7 @@
 - Avoid polling while there are no active sessions.
 - `AgentWatchLookup` and `native/lookup` ask the machine and answer; they send nothing.
   `native/sender` builds a request — asking `native/lookup` about processes and reading the
-  agent's own files by the core's rules — and sends it, as `AgentWatchSender` sends the app's own
+  agent's own files by the core's rules — and sends it, as `AgentWatchIngress` sends the app's own
   reveal request. No lookup sends, and no sender keeps a lookup of its own beside those.
 - `native/core` holds the logic macOS and Windows share (ADR-0030). Its library names no operating
   system, opens no file or socket, reads no clock and never panics; Clippy holds it to that — see
