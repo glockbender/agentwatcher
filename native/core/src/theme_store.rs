@@ -6,12 +6,16 @@
 //!
 //! The built-in theme is never written: it lives in the code, so an update can improve it. A
 //! person who changes it gets a copy of their own first.
+//!
+//! A name is kept as it is written and compared as Swift's `String` compares it: canonically
+//! equal spellings — `é` composed and `e` with a combining accent — are one name, and files are
+//! read in the order of their composed spelling.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::json::JsonValue;
 use crate::settings_file;
-use crate::text::trimmed;
+use crate::text::{canonical_order_key, canonically_equal, trimmed};
 use crate::theme::{STANDARD_NAME, Theme, ThemeMode, ThemeRefusal, UNTITLED_NAME, read_theme};
 use crate::widget_settings::SettingWrite;
 
@@ -102,7 +106,7 @@ pub fn unique_name(name: &str, taken: &BTreeSet<&str>) -> String {
     }
     let mut candidate = base.clone();
     let mut number = 2_u64;
-    while taken.contains(candidate.as_str()) {
+    while taken.iter().any(|name| canonically_equal(name, &candidate)) {
         candidate = format!("{base} {number}");
         number += 1;
     }
@@ -156,7 +160,10 @@ pub fn write_target(
     exists: impl Fn(&str) -> bool,
 ) -> WriteTarget {
     let stem = file_stem(name);
-    let kept = old_file.filter(|old| old.strip_suffix(".json") == Some(stem.as_str()));
+    let kept = old_file.filter(|old| {
+        old.strip_suffix(".json")
+            .is_some_and(|old| canonically_equal(old, &stem))
+    });
     let file = kept.map_or_else(|| available_file(name, exists), str::to_owned);
     WriteTarget {
         removes: old_file.filter(|old| *old != file).map(str::to_owned),
@@ -208,7 +215,7 @@ impl ThemeShelf {
             .into_iter()
             .filter(|(name, _)| is_theme_file(name))
             .collect();
-        listed.sort_by(|one, other| one.0.cmp(other.0));
+        listed.sort_by_cached_key(|(name, _)| canonical_order_key(name));
         let mut shelf = Self::default();
         for (file, bytes) in listed {
             match read_theme(bytes) {
@@ -242,7 +249,9 @@ impl ThemeShelf {
 
     /// The file a custom theme is kept in.
     pub fn file(&self, name: &str) -> Option<&str> {
-        self.files.get(name).map(String::as_str)
+        self.files
+            .get(&canonical_order_key(name))
+            .map(String::as_str)
     }
 
     /// Every theme but the built-in one: the ones a person can edit, rename and delete.
@@ -255,7 +264,7 @@ impl ThemeShelf {
         let name = settings_file::string(settings, key::THEME);
         self.themes
             .iter()
-            .find(|theme| Some(theme.name.as_str()) == name)
+            .find(|theme| name.is_some_and(|name| canonically_equal(&theme.name, name)))
             .cloned()
             .unwrap_or_else(Theme::standard)
     }
@@ -270,8 +279,16 @@ impl ThemeShelf {
     /// A theme just read or written, under a name no other has.
     fn add(&mut self, mut theme: Theme, file: &str) {
         theme.name = unique_name(&theme.name, &self.names());
-        self.files.insert(theme.name.clone(), file.to_owned());
+        self.files
+            .insert(canonical_order_key(&theme.name), file.to_owned());
         self.themes.push(theme);
+    }
+
+    /// The theme of this name, spelled either way.
+    fn named(&self, name: &str) -> Option<&Theme> {
+        self.themes
+            .iter()
+            .find(|theme| canonically_equal(&theme.name, name))
     }
 
     /// A copy of `source` under a free name, for the caller to write and then `added`.
@@ -291,7 +308,8 @@ impl ThemeShelf {
     /// selection to write.
     pub fn added(&mut self, theme: Theme, file: &str) -> SettingWrite {
         let write = select(&theme);
-        self.files.insert(theme.name.clone(), file.to_owned());
+        self.files
+            .insert(canonical_order_key(&theme.name), file.to_owned());
         self.themes.push(theme);
         write
     }
@@ -327,21 +345,24 @@ impl ThemeShelf {
     /// name of nothing but spaces, `NameTaken` for another theme's name.
     pub fn save(&self, theme: &Theme, previous_name: &str) -> Result<Option<Theme>, ThemeProblem> {
         let Some(previous) = self
-            .themes
-            .iter()
-            .find(|candidate| candidate.name == previous_name)
+            .named(previous_name)
             .filter(|previous| !is_built_in(previous))
         else {
             return Err(ThemeProblem::BuiltIn);
         };
-        if theme == previous {
+        if canonically_equal(&theme.name, &previous.name)
+            && (Theme {
+                name: previous.name.clone(),
+                ..theme.clone()
+            }) == *previous
+        {
             return Ok(None);
         }
         let name = trimmed(&theme.name);
         if name.is_empty() {
             return Err(ThemeProblem::EmptyName);
         }
-        if name != previous_name && self.themes.iter().any(|other| other.name == name) {
+        if !canonically_equal(name, previous_name) && self.named(name).is_some() {
             return Err(ThemeProblem::NameTaken(name.to_owned()));
         }
         Ok(Some(Theme {
@@ -359,11 +380,16 @@ impl ThemeShelf {
         file: &str,
         settings: &BTreeMap<String, JsonValue>,
     ) -> Option<SettingWrite> {
-        let was_in_use = self.theme(settings).name == previous_name;
-        self.files.remove(previous_name);
-        self.files.insert(theme.name.clone(), file.to_owned());
+        let was_in_use = canonically_equal(&self.theme(settings).name, previous_name);
+        self.files.remove(&canonical_order_key(previous_name));
+        self.files
+            .insert(canonical_order_key(&theme.name), file.to_owned());
         let write = was_in_use.then(|| select(&theme));
-        match self.themes.iter_mut().find(|old| old.name == previous_name) {
+        match self
+            .themes
+            .iter_mut()
+            .find(|old| canonically_equal(&old.name, previous_name))
+        {
             Some(old) => *old = theme,
             None => self.themes.push(theme),
         }
@@ -389,9 +415,10 @@ impl ThemeShelf {
         theme: &Theme,
         settings: &BTreeMap<String, JsonValue>,
     ) -> Option<SettingWrite> {
-        let was_in_use = self.theme(settings).name == theme.name;
-        self.files.remove(&theme.name);
-        self.themes.retain(|kept| kept.name != theme.name);
+        let was_in_use = canonically_equal(&self.theme(settings).name, &theme.name);
+        self.files.remove(&canonical_order_key(&theme.name));
+        self.themes
+            .retain(|kept| !canonically_equal(&kept.name, &theme.name));
         was_in_use.then(|| select(&Theme::standard()))
     }
 }

@@ -567,3 +567,85 @@ fn each_problem_is_worded_as_the_window_shows_it() {
     }
     assert_eq!(NEW_NAME, "New Theme");
 }
+
+/// `été` composed and `e` with a combining accent: one name to Swift's `String`.
+const COMPOSED: &str = "\u{E9}t\u{E9}";
+const DECOMPOSED: &str = "e\u{301}te\u{301}";
+
+fn named(name: &str) -> String {
+    serde_json::json!({ "name": name }).to_string()
+}
+
+#[test]
+fn a_name_spelled_either_way_is_one_name() {
+    let composed = named(COMPOSED);
+    let decomposed = named(DECOMPOSED);
+    let themes = shelf(&[("a.json", &composed), ("b.json", &decomposed)]);
+
+    let names: Vec<_> = themes
+        .themes()
+        .iter()
+        .map(|theme| theme.name.as_str())
+        .collect();
+    assert_eq!(names, ["Default", COMPOSED, &format!("{DECOMPOSED} 2")]);
+    assert_eq!(themes.file(DECOMPOSED), Some("a.json"));
+    assert_eq!(
+        unique_name(DECOMPOSED, &BTreeSet::from([COMPOSED])),
+        format!("{DECOMPOSED} 2")
+    );
+
+    let mut settings = Settings::default();
+    settings.write(SettingWrite {
+        key: key::THEME,
+        value: JsonValue::string(DECOMPOSED),
+    });
+    assert_eq!(settings.in_use(&themes), COMPOSED);
+}
+
+#[test]
+fn files_are_read_in_the_order_of_their_composed_spelling() {
+    let files = [
+        ("Cafe\u{301}z.json", named("Third")),
+        ("Caf\u{E9}a.json", named("Second")),
+        ("Cafez.json", named("First")),
+    ];
+    let themes = ThemeShelf::load(files.iter().map(|(file, text)| (*file, text.as_bytes())));
+
+    let names: Vec<_> = themes
+        .themes()
+        .iter()
+        .map(|theme| theme.name.as_str())
+        .collect();
+    assert_eq!(names, ["Default", "First", "Second", "Third"]);
+}
+
+#[test]
+fn renaming_to_another_spelling_of_a_taken_name_is_refused() {
+    let composed = named(COMPOSED);
+    let mine = named("Mine");
+    let themes = shelf(&[("a.json", &composed), ("b.json", &mine)]);
+    let mut renamed = themes.themes()[2].clone();
+    renamed.name = DECOMPOSED.to_owned();
+
+    assert_eq!(
+        themes.save(&renamed, "Mine"),
+        Err(ThemeProblem::NameTaken(DECOMPOSED.to_owned()))
+    );
+}
+
+#[test]
+fn respelling_a_name_alone_changes_nothing_and_keeps_the_file() {
+    let composed = named(COMPOSED);
+    let themes = shelf(&[("a.json", &composed)]);
+    let mut respelled = themes.themes()[1].clone();
+    respelled.name = DECOMPOSED.to_owned();
+
+    assert_eq!(themes.save(&respelled, DECOMPOSED), Ok(None));
+    assert_eq!(
+        write_target(Some(&format!("{COMPOSED}.json")), DECOMPOSED, |_| true),
+        WriteTarget {
+            file: format!("{COMPOSED}.json"),
+            removes: None,
+        }
+    );
+}

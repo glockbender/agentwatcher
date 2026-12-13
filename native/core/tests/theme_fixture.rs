@@ -55,15 +55,6 @@ const KNOWN: &[(&str, &str, &str, Option<&str>, &str)] = &[
          negative number; the core reads only hexadecimal digits",
     ),
     ("text", "text", "#-FFFFF.drawn", None, "as signed-digits"),
-    (
-        "folders",
-        "names",
-        "fileOf.19.json",
-        None,
-        "Swift compares names with Unicode's canonical equivalence, so `été` in NFC and in NFD is one \
-         name; the core compares bytes",
-    ),
-    ("folders", "names", "themes.19", None, "as fileOf.19.json"),
 ];
 
 /// `NSColor.gray`, what Swift's look answers for a state it has no colour for, as JSON.
