@@ -51,6 +51,10 @@ final class HUDStatusTextTests: XCTestCase {
         XCTAssertEqual(ActivityIcon.name(for: .shell, count: 2), "2 shell commands")
         XCTAssertEqual(ActivityIcon.name(for: .backgroundTask, count: 1), "1 background task")
         XCTAssertEqual(ActivityIcon.name(for: .tool, count: 4), "4 tool calls")
+        // The symbol beside the number is made from the kind alone, so a screen reader hears it
+        // named for one, whatever the number says.
+        XCTAssertEqual(ActivityIcon.image(for: .shell)?.accessibilityDescription, "1 shell command")
+        XCTAssertEqual(ActivityIcon.image(for: .tool)?.accessibilityDescription, "1 tool call")
 
         // Said once in front of the whole list, and "waiting on" rather than "running": a
         // command sent to the background returns its result at once and keeps running, so it
