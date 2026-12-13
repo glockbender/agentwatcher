@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
 
@@ -192,8 +193,42 @@ struct Heading: View {
 // MARK: - Reordering
 
 /// Where a dragged item lands: in the dropped-on item's place, the rest shifting to make room.
+/// The core's rule (`SettingsWindowCore.moving`), else the Swift copies below;
+/// `SettingsDecisionsTests` holds them equal.
 enum Reorder {
     static func moving<Item: Equatable>(_ item: Item, onto target: Item, in items: [Item]) -> [Item] {
+        guard item != target, let from = items.firstIndex(of: item), let to = items.firstIndex(of: target) else {
+            return items
+        }
+        return moved(items, from: from, to: to) ?? unansweredMoving(item, onto: target, in: items)
+    }
+
+    /// A drag as SwiftUI reports it: the offsets taken out, put back before `destination` as
+    /// counted before they left. One item goes through the core, which counts its place after it
+    /// left; several, which the window's lists never drag, stay with SwiftUI.
+    static func moving<Item>(_ items: [Item], fromOffsets source: IndexSet, toOffset destination: Int) -> [Item] {
+        if source.count == 1, let from = source.first,
+            let answer = moved(items, from: from, to: destination > from ? destination - 1 : destination)
+        {
+            return answer
+        }
+        var swiftUI = items
+        swiftUI.move(fromOffsets: source, toOffset: destination)
+        return swiftUI
+    }
+
+    /// `items` in the core's new order, or nil when it is silent or answers something that is
+    /// not the same items rearranged.
+    static func moved<Item>(_ items: [Item], from: Int, to: Int) -> [Item]? {
+        guard let order = SettingsWindowCore.moving(count: items.count, from: from, to: to),
+            order.sorted() == Array(items.indices)
+        else {
+            return nil
+        }
+        return order.map { items[$0] }
+    }
+
+    static func unansweredMoving<Item: Equatable>(_ item: Item, onto target: Item, in items: [Item]) -> [Item] {
         guard item != target, let from = items.firstIndex(of: item), let to = items.firstIndex(of: target) else {
             return items
         }
@@ -218,7 +253,7 @@ struct ReorderTable<Item: Hashable, Row: View>: View {
                 row(item).frame(height: Self.rowHeight - 8)
             }
             .onMove { source, destination in
-                items.move(fromOffsets: source, toOffset: destination)
+                items = Reorder.moving(items, fromOffsets: source, toOffset: destination)
                 moved(items)
             }
         }

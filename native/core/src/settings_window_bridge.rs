@@ -80,6 +80,13 @@ pub(crate) enum Rule {
     OrderDefaults,
     /// The session the sample rows show, in `phase`, under `id`.
     SampleSession { id: String, phase: String },
+    /// A list of `count` items with the one at `from` dragged to `at`, as the items' places in
+    /// the list before the drag: one rule for the Rows page and the Order page.
+    Moving {
+        count: usize,
+        from: usize,
+        at: usize,
+    },
     /// Where the window goes: `go` to a page, or `back` or `forward` one step.
     History {
         history: History,
@@ -162,42 +169,18 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             RowPart::named(&part)?
         ))),
         Rule::History { history, step, to } => walked(&history, &step, to.as_deref())?,
-        Rule::OrderDemoStart { now } => demo_value(&OrderDemo::new(moment_at(now)?))?,
-        Rule::OrderDemoAdvance { demo, step_seconds } => {
-            // A list the script cannot play, or an exact count that does not belong to it, is
-            // refused: the shell then plays its own copy instead of a list the core made up.
-            let plays_every_step = ORDER_DEMO_SCRIPT
-                .iter()
-                .all(|(index, _)| *index < demo.sessions.len());
-            if demo.exact.heard.len() != demo.sessions.len()
-                || !plays_every_step
-                || !near(moment_at(demo.now)?, demo.exact.now)
-            {
-                return None;
-            }
-            let sessions = demo
-                .sessions
-                .into_iter()
-                .zip(demo.exact.heard)
-                .map(|(session, heard)| {
-                    let mut snapshot = serde_json::from_value::<SessionRecord>(session)
-                        .ok()?
-                        .snapshot()?;
-                    if !near(snapshot.last_observed_at, heard) {
-                        return None;
-                    }
-                    snapshot.last_observed_at = Moment::from_unix_nanoseconds(heard);
-                    Some(snapshot)
-                })
-                .collect::<Option<Vec<_>>>()?;
-            let mut demo = OrderDemo::resumed(
-                sessions,
-                Moment::from_unix_nanoseconds(demo.exact.now),
-                demo.step,
-            );
-            demo.advance(Duration::try_from_secs_f64(step_seconds).ok()?);
-            demo_value(&demo)?
+        // A list in the window holds at most a part per row part or a block per block; a count
+        // far past that is not one of its lists.
+        Rule::Moving { count, from, at } if count <= 1_000 => {
+            json!(crate::settings_window::moving(
+                &(0..count).collect::<Vec<_>>(),
+                from,
+                at
+            )?)
         }
+        Rule::Moving { .. } => return None,
+        Rule::OrderDemoStart { now } => demo_value(&OrderDemo::new(moment_at(now)?))?,
+        Rule::OrderDemoAdvance { demo, step_seconds } => advanced(demo, step_seconds)?,
         Rule::OrderDemoPlays { order } => json!(OrderDemo::plays(SessionOrder::named(&order)?)),
         Rule::OrderDefaults => {
             let [order, blocks] = crate::settings_window::restore_order_defaults();
@@ -218,6 +201,43 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             step_seconds
         )),
     })
+}
+
+/// The made-up list one step on, `step_seconds` long; `None` for a list the core did not count.
+fn advanced(demo: Demo, step_seconds: f64) -> Option<Value> {
+    // A list the script cannot play, or an exact count that does not belong to it, is
+    // refused: the shell then plays its own copy instead of a list the core made up.
+    let plays_every_step = ORDER_DEMO_SCRIPT
+        .iter()
+        .all(|(index, _)| *index < demo.sessions.len());
+    if demo.exact.heard.len() != demo.sessions.len()
+        || !plays_every_step
+        || !near(moment_at(demo.now)?, demo.exact.now)
+    {
+        return None;
+    }
+    let sessions = demo
+        .sessions
+        .into_iter()
+        .zip(demo.exact.heard)
+        .map(|(session, heard)| {
+            let mut snapshot = serde_json::from_value::<SessionRecord>(session)
+                .ok()?
+                .snapshot()?;
+            if !near(snapshot.last_observed_at, heard) {
+                return None;
+            }
+            snapshot.last_observed_at = Moment::from_unix_nanoseconds(heard);
+            Some(snapshot)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let mut demo = OrderDemo::resumed(
+        sessions,
+        Moment::from_unix_nanoseconds(demo.exact.now),
+        demo.step,
+    );
+    demo.advance(Duration::try_from_secs_f64(step_seconds).ok()?);
+    demo_value(&demo)
 }
 
 /// Whether a moment read from seconds in a double is the one counted in nanoseconds: within a
@@ -802,6 +822,66 @@ mod tests {
             defaults,
             json!({ "order": "arrival", "blocks": ["active", "inactive", "broken", "closed"] })
         );
+    }
+
+    #[test]
+    fn a_drag_answers_the_places_before_it() {
+        assert_eq!(
+            answer(Rule::Moving {
+                count: 4,
+                from: 3,
+                at: 0
+            }),
+            Some(json!([3, 0, 1, 2]))
+        );
+        assert_eq!(
+            answer(Rule::Moving {
+                count: 4,
+                from: 0,
+                at: 9
+            }),
+            Some(json!([1, 2, 3, 0]))
+        );
+        assert!(
+            answer(Rule::Moving {
+                count: 4,
+                from: 4,
+                at: 0
+            })
+            .is_none()
+        );
+        assert!(
+            answer(Rule::Moving {
+                count: 1_001,
+                from: 0,
+                at: 1
+            })
+            .is_none()
+        );
+    }
+
+    /// The window writes a template with what `rowLayoutValues` answers; that is every key
+    /// `row_layout_writes` writes, with the same value.
+    #[test]
+    fn the_template_the_window_writes_is_the_one_write() {
+        for parts in [
+            vec![RowPart::Lamp],
+            vec![RowPart::Timer, RowPart::Name, RowPart::Context],
+        ] {
+            let layout = RowLayout::standard().changing(crate::widget_row::RowLayoutChange {
+                parts: Some(parts),
+                ..Default::default()
+            });
+            let asked = crate::row_bridge::values(&Template::of(&layout)).unwrap_or_default();
+            let writes: Map<String, Value> = crate::settings_window::row_layout_writes(&layout)
+                .into_iter()
+                .map(|write| {
+                    let value = serde_json::to_value(&write.value).unwrap_or_default();
+                    (write.key.to_owned(), value)
+                })
+                .collect();
+            assert_eq!(asked, Value::Object(writes));
+        }
     }
 
     #[test]

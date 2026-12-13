@@ -228,6 +228,33 @@ final class SettingsDecisionsTests: XCTestCase {
         XCTAssertEqual(mixed.step, swift.step)
     }
 
+    /// Every drag in lists of one to seven: dropped on an item, as the Swift rule put it, and as
+    /// SwiftUI reports it, as `Array.move` put it.
+    func testEveryDragLandsWhereTheAppPutIt() throws {
+        for count in 1...7 {
+            let items = Array(0..<count)
+            for from in items {
+                for target in items {
+                    let to = try XCTUnwrap(items.firstIndex(of: target))
+                    let order = try XCTUnwrap(SettingsWindowCore.moving(count: count, from: from, to: to))
+                    XCTAssertEqual(
+                        order, Reorder.unansweredMoving(from, onto: target, in: items),
+                        "\(from) onto \(target) of \(count)")
+                }
+                for destination in 0...count {
+                    var swiftUI = items
+                    swiftUI.move(fromOffsets: [from], toOffset: destination)
+                    let to = destination > from ? destination - 1 : destination
+                    let order = try XCTUnwrap(SettingsWindowCore.moving(count: count, from: from, to: to))
+                    XCTAssertEqual(order, swiftUI, "\(from) before \(destination) of \(count)")
+                    XCTAssertEqual(
+                        Reorder.moving(items, fromOffsets: [from], toOffset: destination), swiftUI)
+                }
+            }
+        }
+        XCTAssertEqual(Reorder.moving([0, 1, 2, 3], fromOffsets: [0, 2], toOffset: 4), [1, 3, 0, 2])
+    }
+
     /// The sample session in every phase, and what Restore Defaults on the Order page sets.
     func testTheSampleAndTheOrderDefaultsAreTheAppsOwn() throws {
         for phase in SessionPhase.allCases {
