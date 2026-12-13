@@ -155,6 +155,36 @@ fn executable_path(process_id: c_int) -> Option<String> {
     (!path.is_empty()).then(|| String::from_utf8_lossy(path).into_owned())
 }
 
+/// The home folder the account database keeps for this process's user, whatever `HOME` says:
+/// Foundation's `homeDirectoryForCurrentUser`, which the app reads its folders from.
+pub(crate) fn account_home() -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    // SAFETY: `getuid` takes nothing and cannot fail.
+    let user = unsafe { libc::getuid() };
+    let mut buffer = vec![0_u8; 16_384];
+    // SAFETY: `passwd` is plain data, and all zeroes is a value of it; the call fills it in.
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    // SAFETY: `entry` and `found` are live for the call, and `buffer` holds the length given;
+    // the strings the call points `entry` at are written inside `buffer`.
+    let status = unsafe {
+        libc::getpwuid_r(
+            user,
+            &raw mut entry,
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+            &raw mut found,
+        )
+    };
+    if status != 0 || found.is_null() || entry.pw_dir.is_null() {
+        return None;
+    }
+    // SAFETY: `pw_dir` is a terminated string inside `buffer`, which outlives this read.
+    let folder = unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) };
+    let folder = std::path::PathBuf::from(std::ffi::OsStr::from_bytes(folder.to_bytes()));
+    folder.is_absolute().then_some(folder)
+}
+
 /// The name the process runs under, at most 16 bytes, as Swift reads `p_comm`.
 fn command_name(name: &[c_char]) -> Option<String> {
     let bytes: Vec<u8> = name
@@ -167,7 +197,45 @@ fn command_name(name: &[c_char]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bsd_info, process};
+    use super::{account_home, bsd_info, process};
+
+    #[test]
+    fn the_account_home_is_an_absolute_folder_that_exists() {
+        let home = account_home().expect("the account database names a home");
+        assert!(home.is_absolute());
+        assert!(home.is_dir(), "{}", home.display());
+    }
+
+    /// The account's home stays put when `HOME` moves, as the app's does. The test runs itself
+    /// again with `HOME` moved — changing it here would race the other tests — and the copy
+    /// prints what it found.
+    #[test]
+    fn the_account_home_stays_put_when_home_moves() {
+        const MARK: &str = "account home: ";
+        if std::env::var_os("AGENT_WATCH_PRINT_ACCOUNT_HOME").is_some() {
+            println!("{MARK}{}", account_home().unwrap_or_default().display());
+            return;
+        }
+        let copy = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "system::macos::tests::the_account_home_stays_put_when_home_moves",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env("HOME", "/nonexistent")
+            .env("AGENT_WATCH_PRINT_ACCOUNT_HOME", "1")
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&copy.stdout);
+        let found = printed
+            .lines()
+            // The harness prints the test's name first, on the same line.
+            .find_map(|line| Some(line.split_once(MARK)?.1))
+            .unwrap_or_else(|| panic!("the copy printed no home: {printed}"));
+        assert_eq!(Some(std::path::Path::new(found)), account_home().as_deref());
+        assert_ne!(found, "/nonexistent");
+    }
 
     /// `launchd` is process 1 and root's, so a test run by anybody else asks about another
     /// account's process. It prints which record answered, for the Mac session to report.

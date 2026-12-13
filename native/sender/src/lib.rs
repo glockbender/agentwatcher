@@ -6,9 +6,8 @@
 //! wrong, it ends the same way — quietly and successfully: monitoring is fail-open and must
 //! never hold up an agent or put words into its terminal.
 //!
-//! This is the sender on its way over from Swift, not yet the one hooks point at. Of what the
-//! machine says about a session (`Machine`) only the agent's folder is ported (`machine`), and
-//! outside Windows nothing is sent unless the command line names where: `docs/rust-core-sender.md`.
+//! This is the sender on its way over from Swift, not yet the one hooks point at on macOS. What
+//! is ported and what still differs: `docs/rust-core-sender.md`.
 
 // A panic would end the hook with an error and a message; nothing here may be able to.
 #![cfg_attr(
@@ -21,6 +20,7 @@
     )
 )]
 
+pub mod app_folder;
 pub mod channel;
 pub mod input;
 pub mod machine;
@@ -110,6 +110,8 @@ where
 }
 
 fn object(input: &[u8]) -> Option<JsonValue> {
+    // Swift's `JSONDecoder` reads past a UTF-8 byte-order mark; so does this sender.
+    let input = input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input);
     serde_json::from_slice::<JsonValue>(input)
         .ok()
         .filter(|payload| payload.as_object().is_some())
@@ -128,12 +130,16 @@ mod tests {
     fn the_input_is_one_json_object_and_nothing_else() {
         assert!(object(br#"{"session_id":"s"}"#).is_some());
         assert!(object(b" {}\n").is_some());
+        assert!(
+            object(b"\xEF\xBB\xBF{}").is_some(),
+            "a byte-order mark, as Swift reads it"
+        );
         for not_one in [
             b"".as_slice(),
             b"[]",
             b"7",
             br#"{"a":1} {"b":2}"#,
-            b"\xEF\xBB\xBF{}",
+            b"\xEF\xBB\xBF\xEF\xBB\xBF{}",
         ] {
             assert!(object(not_one).is_none(), "{not_one:?}");
         }

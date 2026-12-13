@@ -71,12 +71,17 @@ pub struct System {
     home: Option<PathBuf>,
     variable: Environment,
     processes: Processes,
+    follows_codex_home: bool,
 }
 
 impl System {
     /// The process's own home folder, environment and processes.
     pub fn current() -> Self {
-        Self::new(home_folder(), |name| std::env::var_os(name)).with_processes(Processes::current())
+        let development =
+            cfg!(target_os = "macos") && crate::app_folder::Build::current().development;
+        Self::new(home_folder(), |name| std::env::var_os(name))
+            .with_processes(Processes::current())
+            .following_codex_home(!development)
     }
 
     /// A machine whose home folder is `home`, whose environment answers `variable`, and which
@@ -89,6 +94,19 @@ impl System {
             home,
             variable: Box::new(variable),
             processes: Processes::none(),
+            follows_codex_home: true,
+        }
+    }
+
+    /// The same machine, finding Codex's index of named threads by `CODEX_HOME` or not. A
+    /// development build on macOS does not: its Codex lives in its own home, and the app's
+    /// development build reads the index from there whatever `CODEX_HOME` says
+    /// (`SessionDescriptionResolver.codexSessionIndexPath`).
+    #[must_use]
+    pub fn following_codex_home(self, follows: bool) -> Self {
+        Self {
+            follows_codex_home: follows,
+            ..self
         }
     }
 
@@ -137,10 +155,14 @@ impl System {
     }
 
     /// Codex's index of named threads. It follows `CODEX_HOME` whatever it says, as Codex and the
-    /// Swift sender do — a relative value is relative to where the hook runs — and is otherwise
-    /// in the default folder; with neither there is none.
+    /// Swift sender do — a relative value is relative to where the hook runs — unless told not to
+    /// (`following_codex_home`), and is otherwise in the default folder; with neither there is
+    /// none.
     fn codex_index_path(&self) -> Option<PathBuf> {
-        let folder = (self.variable)(variable_name(AgentSource::Codex))
+        let folder = self
+            .follows_codex_home
+            .then(|| (self.variable)(variable_name(AgentSource::Codex)))
+            .flatten()
             .map(PathBuf::from)
             .or_else(|| {
                 let home = self.home.as_ref()?;
@@ -286,12 +308,26 @@ fn components(path: &str) -> Vec<String> {
 /// `\\?\` the system puts in front of a resolved path. A folder that does not exist keeps the
 /// spelling it was given.
 ///
-/// On macOS the app hashes what Foundation's `resolvingSymlinksInPath` gives, which may differ
-/// from the system's resolved path for a folder under `/private`; a probe on a Mac settles it
-/// before this sender replaces the Swift one there.
+/// On macOS the app hashes what Foundation's `resolvingSymlinksInPath` and
+/// `standardizedFileURL` give, measured on macOS 27.2 against the Swift sender. A folder that does
+/// not exist is only tidied: `.` and `..` are worked out from the spelling, and no link is
+/// resolved, even when the tidied path exists. Either way `/private` goes from the front when the
+/// rest names an existing file: `/private/tmp/x` is `/tmp/x` to the app.
 pub fn canonical_path(folder: &Path) -> String {
-    let resolved = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    let resolved = std::fs::canonicalize(folder).unwrap_or_else(|_| {
+        if cfg!(target_os = "macos") {
+            tidied(folder)
+        } else {
+            folder.to_owned()
+        }
+    });
     let spelled = resolved.to_string_lossy().into_owned();
+    if cfg!(target_os = "macos")
+        && let Some(rest) = spelled.strip_prefix("/private/")
+        && Path::new("/").join(rest).exists()
+    {
+        return format!("/{rest}");
+    }
     if cfg!(windows) {
         if let Some(rest) = spelled.strip_prefix(r"\\?\UNC\") {
             return format!(r"\\{rest}");
@@ -303,9 +339,36 @@ pub fn canonical_path(folder: &Path) -> String {
     spelled
 }
 
-/// The account's home folder. A debug build takes `AGENT_WATCH_HOME_DIR` first, as the app's
-/// debug copy does (AGENTS.md, "Local development").
+/// `path` with `.` dropped and each `..` taking away the part before it, from the spelling alone,
+/// as Foundation's `standardizedFileURL` does; `..` at the root stays at the root.
+pub(crate) fn tidied(path: &Path) -> PathBuf {
+    let mut tidied = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                tidied.pop();
+            }
+            other => tidied.push(other),
+        }
+    }
+    tidied
+}
+
+/// The home whose agents a hook reports on. A debug build takes `AGENT_WATCH_HOME_DIR` first,
+/// as the app's debug copy does (AGENTS.md, "Local development"). On macOS the rest is the app's
+/// rule too (`app_folder::home`): the home Foundation gives, whatever `HOME` says, or the
+/// development build's own.
 fn home_folder() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        let variable = |name: &str| std::env::var_os(name)?.into_string().ok();
+        let home = crate::app_folder::machine_home(variable);
+        return crate::app_folder::home(
+            variable,
+            crate::app_folder::Build::current(),
+            home.as_deref(),
+        );
+    }
     if cfg!(debug_assertions)
         && let Some(home) = std::env::var_os("AGENT_WATCH_HOME_DIR").filter(|home| !home.is_empty())
     {
@@ -618,6 +681,11 @@ mod tests {
             Some(home.join(".codex").join("session_index.jsonl"))
         );
         assert_eq!(System::new(None, |_| None).codex_index_path(), None);
+        assert_eq!(
+            with_variable.following_codex_home(false).codex_index_path(),
+            Some(home.join(".codex").join("session_index.jsonl")),
+            "a development build reads its own home's index"
+        );
     }
 
     /// The real reads: the end of a long file, a short file whole, nothing from an empty window
@@ -661,5 +729,55 @@ mod tests {
         assert!(!canonical_path(&folder).starts_with(r"\\?\"));
         let missing = root.join("missing");
         assert_eq!(canonical_path(&missing), missing.to_string_lossy());
+    }
+
+    /// Foundation's spelling on macOS: `/private` goes when the rest names an existing file.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_folder_under_private_is_spelled_without_it_as_foundation_does() {
+        let root = temporary("private");
+        std::fs::create_dir_all(&root).unwrap();
+        let resolved = std::fs::canonicalize(&root).unwrap();
+        let spelled = canonical_path(&root);
+        if let Some(rest) = resolved.to_string_lossy().strip_prefix("/private") {
+            assert_eq!(spelled, rest, "{}", resolved.display());
+        }
+        assert_eq!(canonical_path(Path::new("/private/tmp")), "/tmp");
+        assert_eq!(canonical_path(Path::new("/tmp")), "/tmp");
+        assert_eq!(canonical_path(Path::new("/private")), "/private");
+    }
+
+    /// A folder that does not exist is tidied from its spelling alone, as Foundation does.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_missing_folder_is_tidied_from_its_spelling() {
+        assert_eq!(
+            canonical_path(Path::new("/nowhere/a/..//b/./c/")),
+            "/nowhere/b/c"
+        );
+        assert_eq!(canonical_path(Path::new("/../../nowhere")), "/nowhere");
+        assert_eq!(canonical_path(Path::new("/nowhere/../tmp")), "/tmp");
+        assert_eq!(
+            canonical_path(Path::new("/private/nowhere/../tmp/missing")),
+            "/private/tmp/missing"
+        );
+    }
+
+    /// Even when the tidied path exists, a link in it stays: Foundation does not resolve a path
+    /// that did not exist as it was spelled.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_link_in_a_missing_folder_is_not_resolved() {
+        let root = temporary("missing-link");
+        std::fs::create_dir_all(&root).unwrap();
+        let link = root.join("link");
+        if !link.exists() {
+            std::os::unix::fs::symlink("/usr", &link).unwrap();
+        }
+        assert_eq!(
+            canonical_path(&root.join("missing/../link/lib")),
+            format!("{}/link/lib", canonical_path(&root))
+        );
+        assert_eq!(canonical_path(&link.join("lib")), "/usr/lib");
     }
 }
