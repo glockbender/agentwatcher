@@ -829,8 +829,8 @@ impl Timing {
 
 // MARK: - Reading a theme file
 
-/// Why a theme file is not read. Swift shows Foundation's sentence for the reason, which is
-/// the shell's to word.
+/// Why a theme file is not read. In words it is `sentence`; Swift shows Foundation's sentence
+/// instead where its own reading of the file refuses it too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThemeRefusal {
     /// The bytes are not JSON.
@@ -843,8 +843,9 @@ pub enum ThemeRefusal {
 }
 
 impl ThemeRefusal {
-    /// The refusal in words, as Swift says it where Foundation has no sentence of its own for
-    /// the file (`ThemeStoreCore.Refusal.sentence`): Windows, which has none, says it always.
+    /// The refusal in words: both shells show it, Swift where Foundation has no sentence of its
+    /// own for the file (`theme_store_bridge` sends it beside the kind and the place), Windows,
+    /// which has none, always.
     pub fn sentence(&self) -> String {
         let place = |at: &str| {
             if at.is_empty() {
