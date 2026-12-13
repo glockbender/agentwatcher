@@ -102,7 +102,10 @@ final class GitHookProfileFixtureTests: XCTestCase {
 
     func testTheInstallerWritesTheRecordedBytes() throws {
         let record = ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1"
-        let installer = GitHookInstaller(bundle: app)
+        var installer = GitHookInstaller(bundle: app)
+        // Recorded from the Swift edit alone, so that the core is held to Swift's bytes and
+        // never to its own; compared through the core, which the app asks first.
+        installer.asksTheCore = !record
         for source in AgentSource.allCases {
             for fixture in Self.cases {
                 let folder = Self.fixtures.appendingPathComponent(source.rawValue)

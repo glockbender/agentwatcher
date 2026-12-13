@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchGit
 import Darwin
 import Foundation
@@ -15,6 +16,9 @@ struct GitHookInstaller {
     }
 
     let bundle: URL
+    /// Whether the profile's edit is asked of the core (`git_hook_profile`) first. Off, the
+    /// Swift edit decides alone — what `GitHookProfileFixtureTests` records and compares with.
+    var asksTheCore = true
 
     private static let hookSuffix = "/Contents/Resources/GitProtection/hooks/git-guard.sh"
     private static let failedHook =
@@ -103,16 +107,9 @@ struct GitHookInstaller {
         }
         let original = try read()
         let invalid = Failure("Cannot safely edit the hooks in \(url.path).")
-        var root: [String: Any] = [:]
-        if let original {
-            guard let value = try JSONSerialization.jsonObject(with: original) as? [String: Any] else { throw invalid }
-            root = value
-        }
-        var events = root["hooks"] as? [String: Any] ?? [:]
-        guard root["hooks"] == nil || root["hooks"] is [String: Any] else { throw invalid }
-        let old = events["PreToolUse"] as? [[String: Any]] ?? []
-        guard events["PreToolUse"] == nil || events["PreToolUse"] is [[String: Any]] else { throw invalid }
-
+        let customized = Failure(
+            "A Git hook was customized in \(url.path). Put it in its own Bash group before editing it here.")
+        let changed = Failure("The profile changed during editing. Try again.")
         let hook = bundle.path + Self.hookSuffix
         let legacyPrefix = "/bin/bash "
         let prefix = legacyPrefix + "-c " + ShellWord.quoted(Self.hookLauncher) + " agent-watch-git "
@@ -125,6 +122,9 @@ struct GitHookInstaller {
         func isOurCommand(_ value: [String: Any]) -> Bool {
             guard value["type"] as? String == "command", let command = value["command"] as? String
             else { return false }
+            return isOurCommandText(command)
+        }
+        func isOurCommandText(_ command: String) -> Bool {
             let currentFormat = command.hasPrefix(prefix) && command.hasSuffix(fallback)
             let text = currentFormat ? String(command.dropLast(fallback.count)) : command
             let start = currentFormat ? prefix : legacyPrefix
@@ -135,6 +135,30 @@ struct GitHookInstaller {
             let movedBundleSuffix = (currentFormat ? ".app" : "/AgentWatch.app") + Self.hookSuffix
             return script == hook || (script.hasPrefix("/") && script.hasSuffix(movedBundleSuffix))
         }
+        if asksTheCore,
+            let answer = Self.askTheCore(
+                original, action: action, source: source, command: command, isOurCommand: isOurCommandText)
+        {
+            switch answer {
+            case .leave(let state): return State(state)
+            case .write(let data, let state):
+                guard try read() == original else { throw changed }
+                try data.write(to: url, options: .atomic)
+                return State(state)
+            case .refused(.invalid): throw invalid
+            case .refused(.customized): throw customized
+            case .notRead: break
+            }
+        }
+        var root: [String: Any] = [:]
+        if let original {
+            guard let value = try JSONSerialization.jsonObject(with: original) as? [String: Any] else { throw invalid }
+            root = value
+        }
+        var events = root["hooks"] as? [String: Any] ?? [:]
+        guard root["hooks"] == nil || root["hooks"] is [String: Any] else { throw invalid }
+        let old = events["PreToolUse"] as? [[String: Any]] ?? []
+        guard events["PreToolUse"] == nil || events["PreToolUse"] is [[String: Any]] else { throw invalid }
         var ourIndexes: [Int] = []
         for (index, group) in old.enumerated() {
             guard let list = group["hooks"] as? [[String: Any]] else { throw invalid }
@@ -143,8 +167,7 @@ struct GitHookInstaller {
                 Set(list[0].keys).isSubset(of: ["command", "type", "timeout"])
             else {
                 if action == .status { return .needsRepair }
-                throw Failure(
-                    "A Git hook was customized in \(url.path). Put it in its own Bash group before editing it here.")
+                throw customized
             }
             ourIndexes.append(index)
         }
@@ -176,9 +199,38 @@ struct GitHookInstaller {
         if events.isEmpty { root.removeValue(forKey: "hooks") } else { root["hooks"] = events }
         let data = try JSONSerialization.data(
             withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        guard try read() == original else { throw Failure("The profile changed during editing. Try again.") }
+        guard try read() == original else { throw changed }
         try data.write(to: url, options: .atomic)
         return action == .install ? .registered : .absent
+    }
+}
+
+extension GitHookInstaller {
+    /// The core's edit, `nil` when it does not answer. The core cannot run the app's test for
+    /// its own command, so it first names every command the profile holds.
+    static func askTheCore(
+        _ original: Data?, action: Action, source: AgentSource, command: String,
+        isOurCommand: (String) -> Bool
+    ) -> GitHookProfileCore.Answer? {
+        guard let commands = GitHookProfileCore.commands(in: original) else { return nil }
+        let coreAction: GitHookProfileCore.Action =
+            switch action {
+            case .status: .status
+            case .install: .install
+            case .remove: .remove
+            }
+        return GitHookProfileCore.edit(
+            original, action: coreAction, source: source, command: command, ours: commands.filter(isOurCommand))
+    }
+}
+
+extension GitHookInstaller.State {
+    fileprivate init(_ state: GitHookProfileCore.State) {
+        switch state {
+        case .absent: self = .absent
+        case .registered: self = .registered
+        case .needsRepair: self = .needsRepair
+        }
     }
 }
 
