@@ -90,8 +90,9 @@ pub(crate) fn read(reading: Reading, bytes: &[u8]) -> Option<Value> {
 /// - a fraction of more than 17 significant digits, which Foundation keeps as written;
 /// - a minus zero: Foundation writes `-0` as `0` and `-0.0` as `-0`, and the parsed value does
 ///   not tell them apart;
-/// - a key outside ASCII: `.sortedKeys` orders keys by Unicode's root collation, which the core
-///   follows only for the ASCII it was measured on.
+/// - a key with anything but printable ASCII: `.sortedKeys` orders keys by Unicode's root
+///   collation, which the core follows only for the space and printable ASCII it was measured
+///   on.
 fn read_as_foundation(bytes: &[u8]) -> bool {
     foreign_json::value(bytes).is_some_and(|value| {
         (value.is_object() || value.is_array())
@@ -101,12 +102,12 @@ fn read_as_foundation(bytes: &[u8]) -> bool {
     })
 }
 
-/// No key outside ASCII and no minus zero anywhere in `value`.
+/// No key with anything but printable ASCII and no minus zero anywhere in `value`.
 fn written_alike(value: &Value) -> bool {
     match value {
-        Value::Object(fields) => fields
-            .iter()
-            .all(|(key, value)| key.is_ascii() && written_alike(value)),
+        Value::Object(fields) => fields.iter().all(|(key, value)| {
+            key.bytes().all(|byte| matches!(byte, b' '..=b'~')) && written_alike(value)
+        }),
         Value::Array(items) => items.iter().all(written_alike),
         Value::Number(number) => !number
             .as_f64()
@@ -246,7 +247,9 @@ mod tests {
         // a file nested deeper than it reads and a number it would write otherwise.
         let deep = format!("{{\"a\": {}{}}}", "[".repeat(200), "]".repeat(200));
         let huge = br#"{"n": 123456789012345678901}"#;
-        let unread: [&[u8]; 10] = [
+        let unread: [&[u8]; 12] = [
+            br#"{"a\u0001": 1}"#,
+            "{\"a\u{7f}\": 1}".as_bytes(),
             b"",
             b"{",
             deep.as_bytes(),

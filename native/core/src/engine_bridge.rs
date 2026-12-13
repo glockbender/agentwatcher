@@ -435,6 +435,15 @@ enum Query {
     /// The parts of a row that narrow when the widget does.
     #[serde(rename = "rowPartsGivingWay")]
     RowPartsGivingWay,
+    /// What each row's resources part reads, from the latest figure of its session.
+    #[serde(rename = "rowResourceTexts")]
+    RowResourceTexts {
+        style: String,
+        figures: Vec<Option<row_bridge::Figure>>,
+    },
+    /// The widest figures a row keeps room for on a machine of `cores` cores.
+    #[serde(rename = "rowWidestFigures")]
+    RowWidestFigures { cores: u32 },
     /// What each session's row says and decides under one template at one moment.
     #[serde(rename = "rows")]
     Rows {
@@ -656,6 +665,8 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::RowLayoutRead { settings } => row_bridge::read(&settings)?,
         Query::RowLayoutValues { template } => row_bridge::values(&template)?,
         Query::RowPartsGivingWay => row_bridge::giving_way(),
+        Query::RowResourceTexts { style, figures } => row_bridge::resource_texts(&style, &figures)?,
+        Query::RowWidestFigures { cores } => row_bridge::widest_figures(cores),
         Query::Rows {
             sessions,
             template,

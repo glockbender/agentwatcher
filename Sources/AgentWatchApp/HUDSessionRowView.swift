@@ -108,6 +108,9 @@ final class HUDSessionRowView: NSStackView {
     /// What the timer currently reads, so a tick that changes nothing writes nothing.
     private var shownElapsed: String
     private var shownColor: NSColor?
+    /// When the timer changes tone, as the core answered with the row's words; `nil` leaves the
+    /// tone to the Swift rule.
+    private let timerMoments: RowCore.TimerMoments?
 
     private let onFocus: () -> Void
     /// What assistive technology hears the row called: the session's name as given to
@@ -171,29 +174,33 @@ final class HUDSessionRowView: NSStackView {
         self.style = style
         self.onFocus = onFocus
         self.onHoverChanged = onHoverChanged
+        timerMoments = texts.timer
         timerLabel = Self.makeTimer(
-            for: snapshot, now: now, elapsed: elapsed, background: background, lampScheme: lampScheme, style: style)
+            for: snapshot, now: now, elapsed: elapsed, moments: texts.timer, background: background,
+            lampScheme: lampScheme, style: style)
         shownElapsed = timerLabel.stringValue
         shownColor = timerLabel.textColor
         // The session's own name, whatever the template does with it and whatever the width
         // leaves room for. It used to be taken from the part that gives way, which is the
         // same string until somebody moves that job elsewhere — and then the row announced
         // itself as `feature/probe` with the name drawn right beside it.
-        accessibleName = texts.unmarkedName?.nonEmpty
+        accessibleName = RowDecisions.accessibleName(texts)
         super.init(frame: .zero)
 
         var views: [NSView] = []
         var drawn: [RowPart] = []
-        for part in layout.parts {
+        // A part the session has nothing to put in draws nothing rather than an empty box.
+        // Most rows have no fault to show, and a reserved gap for one would spend width on the
+        // absence of news. Which parts those are is the core's answer (`RowDecisions`).
+        let toDraw = RowDecisions.drawnParts(
+            texts, snapshot: snapshot, layout: layout, showsResources: showsResources)
+        for part in toDraw.parts {
             // The part that gives way is left out here and inserted by `setFlexibleText`:
             // its width is decided from `furnitureWidth`, which is everything *but* it.
             guard part != layout.flexible else {
                 drawn.append(part)
                 continue
             }
-            // A part the session has nothing to put in draws nothing rather than an empty
-            // box. Most rows have no fault to show, and a reserved gap for one would spend
-            // width on the absence of news.
             guard
                 let view = makePart(
                     part,
@@ -207,6 +214,9 @@ final class HUDSessionRowView: NSStackView {
                     resourceFigure: resourceFigure
                 )
             else {
+                // The core listed a part the row has no view for: the list and the views would
+                // no longer count alike, and the part that gives way would land a place off.
+                assert(!toDraw.fromCore, "the core listed \(part), which the row cannot draw")
                 continue
             }
             views.append(view)
@@ -219,19 +229,20 @@ final class HUDSessionRowView: NSStackView {
         // it does. Taking the button away instead answered "is there a button?" when the
         // question a person asks is "why can I not close this?" — and the hover card is
         // where that one is answered, in words, with the moment it starts working.
-        if case .notOffered = dismissal {
+        switch RowDecisions.dismissColumn(texts, dismissal: dismissal, layout: layout) {
+        case .none:
+            break
+        case .heldOpen:
             // Nothing to dismiss: the session is at work, or waiting for a person. The
             // column can still be held open, so that what a row ends with — a counter, a
             // percentage — stands in the same place whether or not the session has stopped.
             // Empty rather than a disabled button: there is no action here to explain, and a
             // button nobody can ever press is a question the hover card would have to answer.
-            if layout.reservesDismissColumn {
-                let heldOpen = NSView()
-                heldOpen.translatesAutoresizingMaskIntoConstraints = false
-                heldOpen.pinSize(to: style.buttonSize)
-                views.append(heldOpen)
-            }
-        } else {
+            let heldOpen = NSView()
+            heldOpen.translatesAutoresizingMaskIntoConstraints = false
+            heldOpen.pinSize(to: style.buttonSize)
+            views.append(heldOpen)
+        case .button(let enabled):
             let removeButton = RowDismissButton(
                 font: style.buttonFont,
                 controlSize: style.buttonControlSize,
@@ -239,7 +250,7 @@ final class HUDSessionRowView: NSStackView {
                 color: background.secondaryForegroundColor,
                 perform: onRemove
             )
-            removeButton.isEnabled = dismissal == .now
+            removeButton.isEnabled = enabled
             removeButton.pinSize(to: style.buttonSize)
             views.append(removeButton)
         }
@@ -348,16 +359,19 @@ final class HUDSessionRowView: NSStackView {
     ) -> NSView {
         var pairs: [NSView] = []
         if resourceStyle != .processor {
-            let label = Self.makeFigureLabel(widest: Self.widestMemory, background: background, style: style)
+            let label = Self.makeFigureLabel(
+                widest: RowDecisions.widestFigures.memory, background: background, style: style)
             memoryLabel = label
             pairs.append(Self.makePair(Self.makeSymbol(Self.memoryImage, background: background, style: style), label))
         }
         if resourceStyle != .memory {
-            let label = Self.makeFigureLabel(widest: Self.widestLoad, background: background, style: style)
+            let label = Self.makeFigureLabel(
+                widest: [RowDecisions.widestFigures.load], background: background, style: style)
             processorLabel = label
             pairs.append(
                 Self.makePair(Self.makeSymbol(Self.processorImage, background: background, style: style), label))
         }
+        self.resourceStyle = resourceStyle
         refreshResources(figure)
         let block = NSStackView(views: pairs)
         block.orientation = .horizontal
@@ -366,19 +380,24 @@ final class HUDSessionRowView: NSStackView {
         return block
     }
 
+    /// The style the resources part was drawn in; `nil` when the row draws none.
+    private(set) var resourceStyle: RowLayout.ResourceStyle?
+
     /// Restates the memory and CPU numbers, and only where they read differently. Answers
-    /// whether it wrote anything. A dash stands for a number no reading has given yet.
+    /// whether it wrote anything. `texts` is what the list asked the core for every row at
+    /// once (`RowDecisions.resourceTexts`); without it the row asks for its own.
     @discardableResult
-    func refreshResources(_ figure: ResourceFigure?) -> Bool {
-        var wrote = false
-        if let memoryLabel {
-            wrote = Self.write(figure.map { ResourceFormat.memory($0.footprint) } ?? Self.noFigure, to: memoryLabel)
+    func refreshResources(_ figure: ResourceFigure?, texts: [String]? = nil) -> Bool {
+        guard let resourceStyle else {
+            return false
         }
-        if let processorLabel {
-            let load = figure?.cpuLoad.map(ResourceFormat.percent) ?? Self.noFigure
-            wrote = Self.write(load, to: processorLabel) || wrote
+        let texts = texts ?? RowDecisions.resourceTexts(resourceStyle, figures: [figure])[0]
+        let labels = [memoryLabel, processorLabel].compactMap { $0 }
+        guard labels.count == texts.count else {
+            assertionFailure("\(texts.count) figures for \(labels.count) labels")
+            return false
         }
-        return wrote
+        return zip(labels, texts).reduce(false) { wrote, pair in Self.write(pair.1, to: pair.0) || wrote }
     }
 
     /// What the row's resources part reads now, for a test: memory, then CPU.
@@ -392,22 +411,6 @@ final class HUDSessionRowView: NSStackView {
         }
         label.stringValue = text
         return true
-    }
-
-    private static let noFigure = "–"
-
-    /// The widest memory a row writes: below 1024 MB it counts megabytes, above it gigabytes
-    /// with one decimal, and a session past 100 GB is not one this widget will meet.
-    private static let widestMemory = ["1023 MB", "99.9 GB"]
-
-    private static let widestLoad = [widestLoad(cores: ProcessInfo.processInfo.activeProcessorCount)]
-
-    /// The widest load a row keeps room for: every core busy, but no more than `999%`. Room
-    /// for every core of a large Mac — `1400%` on fourteen — took one more digit in every row,
-    /// and a narrow widget had to scroll sideways for it. A load past it widens its label into
-    /// the gap rather than being cut.
-    static func widestLoad(cores: Int) -> String {
-        ResourceFormat.percent(min(Double(cores), 9.99))
     }
 
     private static let memoryImage = symbol("memorychip", described: "Memory")
@@ -424,7 +427,7 @@ final class HUDSessionRowView: NSStackView {
         background: WidgetBackground,
         style: WidgetStyle
     ) -> NSTextField {
-        let label = NSTextField(labelWithString: noFigure)
+        let label = NSTextField(labelWithString: RowDecisions.Swift.noFigure)
         label.font = style.figuresFont
         label.textColor = background.foregroundColor
         label.alignment = .right
@@ -702,7 +705,8 @@ final class HUDSessionRowView: NSStackView {
             wrote = true
         }
 
-        let color = Self.timerColor(for: snapshot, now: now, background: background, lampScheme: lampScheme)
+        let color = Self.timerColor(
+            for: snapshot, now: now, moments: timerMoments, background: background, lampScheme: lampScheme)
         if color != shownColor {
             shownColor = color
             timerLabel.textColor = color
@@ -725,6 +729,7 @@ final class HUDSessionRowView: NSStackView {
         for snapshot: SessionSnapshot,
         now: Date,
         elapsed: String?,
+        moments: RowCore.TimerMoments?,
         background: WidgetBackground,
         lampScheme: LampScheme,
         style: WidgetStyle
@@ -733,7 +738,8 @@ final class HUDSessionRowView: NSStackView {
         let label = NSTextField(labelWithString: elapsed)
         label.font = style.timerFont
         label.alignment = .right
-        label.textColor = timerColor(for: snapshot, now: now, background: background, lampScheme: lampScheme)
+        label.textColor = timerColor(
+            for: snapshot, now: now, moments: moments, background: background, lampScheme: lampScheme)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         label.setContentHuggingPriority(.required, for: .horizontal)
         let insets = label.alignmentRectInsets
@@ -753,19 +759,18 @@ final class HUDSessionRowView: NSStackView {
     private static func timerColor(
         for snapshot: SessionSnapshot,
         now: Date,
+        moments: RowCore.TimerMoments?,
         background: WidgetBackground,
         lampScheme: LampScheme
     ) -> NSColor {
+        switch RowDecisions.timerTone(moments, snapshot: snapshot, now: now) {
         // The lamp's own colour, from the scheme a person can change. `no signal` is a phase,
         // and the lamp two points to the right is already drawing it; a second colour for the
         // same fact meant recolouring that lamp left this number the colour it used to be.
-        guard snapshot.phase != .disconnected else {
-            return lampScheme.style(for: .disconnected).color
-        }
-        return switch SessionFreshnessEvaluator.evaluate(snapshot, now: now) {
+        case .noSignal: lampScheme.style(for: .disconnected).color
         case .current: background.secondaryForegroundColor
         case .quiet: ThemeInUse.look.color(.timerQuiet)
-        case .noRecentActivity: ThemeInUse.look.color(.timerStale)
+        case .stale: ThemeInUse.look.color(.timerStale)
         }
     }
 

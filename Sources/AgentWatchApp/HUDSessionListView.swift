@@ -378,9 +378,18 @@ class HUDSessionListView: NSView {
     /// answers how many rows read differently.
     @discardableResult
     func refreshResources() -> Int {
-        rows.reduce(into: 0) { total, row in
-            total += row.refreshResources(resourceFigure(row.snapshot)) ? 1 : 0
+        // One question to the core for every row of a style, not one a row.
+        let drawing = rows.filter { $0.resourceStyle != nil }
+        var total = 0
+        for style in Set(drawing.compactMap(\.resourceStyle)) {
+            let rows = drawing.filter { $0.resourceStyle == style }
+            let figures = rows.map { resourceFigure($0.snapshot) }
+            let texts = RowDecisions.resourceTexts(style, figures: figures)
+            for (index, row) in rows.enumerated() {
+                total += row.refreshResources(figures[index], texts: texts[index]) ? 1 : 0
+            }
         }
+        return total
     }
 
     @objc private func rowsResized() {
