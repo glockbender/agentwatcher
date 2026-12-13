@@ -5,6 +5,8 @@
 //! for the length of a call, and a result is a buffer Rust allocated, which only
 //! `aw_bytes_free` may release.
 
+#![cfg_attr(not(test), deny(clippy::undocumented_unsafe_blocks))]
+
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use agent_watch_core::engine_bridge::{self, EngineBridge};
@@ -215,7 +217,8 @@ unsafe fn answer(
 
 /// Runs the work of one call and turns its outcome into the status the caller reads. A panic
 /// escaping an `extern "C"` function aborts the whole process, the app included (measured on
-/// macOS 27.2 with Rust 1.98.1), so every exported function goes through here (ADR-0032).
+/// macOS 27.2 with Rust 1.98.1), so every exported function that runs core work goes through
+/// here (ADR-0032); `aw_engine_new` catches its own, and the two that only free memory run none.
 fn guarded(work: impl FnOnce() -> Option<Vec<u8>>) -> Result<Vec<u8>, i32> {
     match catch_unwind(AssertUnwindSafe(work)) {
         Ok(Some(bytes)) => Ok(bytes),

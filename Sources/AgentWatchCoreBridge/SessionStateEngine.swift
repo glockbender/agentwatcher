@@ -188,7 +188,7 @@ final class Engine {
         do {
             return try call(command, answering: Result.self)
         } catch {
-            assertionFailure("The session engine refused \(command): \(error)")
+            RustCore.refused(type(of: command), error)
             return nil
         }
     }

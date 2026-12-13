@@ -1,3 +1,4 @@
+import AgentWatchTestSupport
 import AppKit
 import XCTest
 
@@ -9,7 +10,8 @@ import XCTest
 /// give. The core path must give the same answer to the same question; the Rust core replays the
 /// file (`engine_bridge`, `every_window_rule_answers_as_swift_did`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter WindowRulesFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=WindowRulesFixtureTests swift test --filter WindowRulesFixtureTests`
+/// writes it again.
 @MainActor
 final class WindowRulesFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
@@ -357,7 +359,7 @@ final class WindowRulesFixtureTests: XCTestCase {
         let (swift, core) = try recorded()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(
                 at: Self.fixture.deletingLastPathComponent(), withIntermediateDirectories: true)
             try encoder.encode(swift).write(to: Self.fixture)

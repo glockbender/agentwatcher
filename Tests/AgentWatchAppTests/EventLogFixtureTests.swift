@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -13,7 +14,8 @@ import XCTest
 /// Recorded on macOS 27.2 by `HookIngressController` and `EventDebugLog` on a real file, with the
 /// app's own rules (`EventLogRules.Swift`) — the rules the log had before it moved to the core in
 /// step 3.6 of the Windows plan. Each test checks both: the app's rules, and the core as the app
-/// asks it through the bridge. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
+/// asks it through the bridge.
+/// `AGENT_WATCH_RECORD_FIXTURES=EventLogFixtureTests swift test --filter
 /// EventLogFixtureTests` writes them again from the app's rules.
 @MainActor
 final class EventLogFixtureTests: XCTestCase {
@@ -419,7 +421,7 @@ final class EventLogFixtureTests: XCTestCase {
     private func check(_ name: String, _ make: () throws -> Data) throws {
         let url = Self.fixtures.appendingPathComponent(name)
         let swift = try EventLogRules.$usesSwiftRules.withValue(true) { try make() }
-        if ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1" {
+        if recordsFixtures(of: Self.self) {
             try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
             try swift.write(to: url)
             return

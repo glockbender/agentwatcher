@@ -192,7 +192,7 @@ Swift проверяет страницу Rows через `SettingsModel`, ко�
 проверено, под какой страницей стоит каждая подстраница.
 
 С тем, что Swift записал и прочитал сам, ядро сверяется по `Fixtures/Settings/`
-(`SettingsFileFixtureTests` пишет их заново с `AGENT_WATCH_RECORD_FIXTURES=1`; здесь —
+(`SettingsFileFixtureTests` пишет их заново с `AGENT_WATCH_RECORD_FIXTURES=SettingsFileFixtureTests`; здесь —
 `tests/settings_fixtures.rs`), замер: macOS 27.2:
 
 - файл первого запуска, засеянный всеми хозяевами настроек, как их засевает `AppDelegate`: каждый

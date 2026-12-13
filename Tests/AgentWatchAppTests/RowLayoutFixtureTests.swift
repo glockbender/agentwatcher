@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -11,7 +12,8 @@ import XCTest
 ///
 /// Recorded on macOS 27.2 by the Swift reader and writer, before they moved to the core (step
 /// 3.1 of the Windows plan): since then the app reads and writes through the core, and the
-/// fixtures say what it did on its own. `AGENT_WATCH_RECORD_FIXTURES=1 swift test --filter
+/// fixtures say what it did on its own.
+/// `AGENT_WATCH_RECORD_FIXTURES=RowLayoutFixtureTests swift test --filter
 /// RowLayoutFixtureTests` writes them again — from the core now, which is no longer a check.
 final class RowLayoutFixtureTests: XCTestCase {
     private static let fixtures = URL(fileURLWithPath: #filePath)
@@ -19,7 +21,7 @@ final class RowLayoutFixtureTests: XCTestCase {
         .appendingPathComponent("Fixtures/RowLayout")
 
     private var record: Bool {
-        ProcessInfo.processInfo.environment["AGENT_WATCH_RECORD_FIXTURES"] == "1"
+        recordsFixtures(of: Self.self)
     }
 
     /// The settings file of a first launch, then the same file after the Rows page chose a
