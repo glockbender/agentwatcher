@@ -16,6 +16,7 @@ public enum SettingsWindowCore {
         public let order: Order
         public let waitingBeacon: WaitingBeacon
         public let widget: Widget
+        public let menuBar: MenuBar
         public let parts: [String: Part]
         public let activityKinds: [String: String]
         public let orders: [String: Titled]
@@ -26,7 +27,8 @@ public enum SettingsWindowCore {
 
         public init(
             pages: [Page], sidebar: [String], general: General, rows: Rows, order: Order,
-            waitingBeacon: WaitingBeacon, widget: Widget, parts: [String: Part], activityKinds: [String: String],
+            waitingBeacon: WaitingBeacon, widget: Widget, menuBar: MenuBar, parts: [String: Part],
+            activityKinds: [String: String],
             orders: [String: Titled], blocks: [String: Titled], beaconScopes: [String: String],
             corners: [String: String]
         ) {
@@ -37,6 +39,7 @@ public enum SettingsWindowCore {
             self.order = order
             self.waitingBeacon = waitingBeacon
             self.widget = widget
+            self.menuBar = menuBar
             self.parts = parts
             self.activityKinds = activityKinds
             self.orders = orders
@@ -138,6 +141,34 @@ public enum SettingsWindowCore {
         }
     }
 
+    public struct MenuBar: Codable, Equatable, Sendable {
+        public let icon, style, iconFootnote, menu, listSessions, menuFootnote, menuDetails: String
+        public let accountLimits, agentResources, machineResources: String
+        /// What the link to the Resources page says while resources are not watched.
+        public let resourcesDetail: String
+        /// What the link to the Waiting Beacon page says.
+        public let beaconDetail: String
+
+        public init(
+            icon: String, style: String, iconFootnote: String, menu: String, listSessions: String,
+            menuFootnote: String, menuDetails: String, accountLimits: String, agentResources: String,
+            machineResources: String, resourcesDetail: String, beaconDetail: String
+        ) {
+            self.icon = icon
+            self.style = style
+            self.iconFootnote = iconFootnote
+            self.menu = menu
+            self.listSessions = listSessions
+            self.menuFootnote = menuFootnote
+            self.menuDetails = menuDetails
+            self.accountLimits = accountLimits
+            self.agentResources = agentResources
+            self.machineResources = machineResources
+            self.resourcesDetail = resourcesDetail
+            self.beaconDetail = beaconDetail
+        }
+    }
+
     /// How the window talks about one part of a row.
     public struct Part: Codable, Equatable, Sendable {
         public let settingsName: String
@@ -180,6 +211,18 @@ public enum SettingsWindowCore {
     public static func caption(order: String, stepSeconds: Double) -> String? {
         RustCore.ask(
             Envelope(rule: Rule(rule: "caption", order: order, stepSeconds: stepSeconds)), answering: String.self)
+    }
+
+    /// The Menu Bar page's stepper line for `count` sessions.
+    public static func sessionsBeforeScrolling(count: Int) -> String? {
+        RustCore.ask(Envelope(rule: Rule(rule: "sessionsBeforeScrolling", count: count)), answering: String.self)
+    }
+
+    /// Whether the icon's switch for `attention` is greyed: the one state the icon still shows.
+    /// States by their `rawValue`.
+    public static func isLastIconState(_ attention: String, shown: [String]) -> Bool? {
+        RustCore.ask(
+            Envelope(rule: Rule(rule: "lastIconState", shown: shown, attention: attention)), answering: Bool.self)
     }
 
     // MARK: - The Rows page and the window's history
@@ -369,5 +412,7 @@ public enum SettingsWindowCore {
         var demo: Demo?
         var id: String?
         var phase: String?
+        var shown: [String]?
+        var attention: String?
     }
 }

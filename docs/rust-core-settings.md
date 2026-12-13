@@ -251,7 +251,7 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
   (`MENU_FOOTNOTE`, у Swift — одна строка через пробел), каждое состояние дважды — для значка и для
   меню — и ссылки на Resources и Waiting Beacon, первая — только пока ресурсы не отслеживаются
   (`settings_pages::menu_bar`). Какой переключатель значка серый (`last_icon_state`), сверяет
-  случай рядом. Swift эти слова и правило пока держит сам; Windows берёт их у ядра;
+  случай рядом;
 - на Waiting Beacon — имена полей и их числа в единицах (`theme::DotTiming`, `theme_editor`);
   переключатель, «Show in», сноска, заголовок «Size and position» с подсказкой и «Corner»
   (`settings_pages::waiting_beacon`), названия выбора, где показывать (`WaitingBeaconScope::title`),
@@ -279,8 +279,9 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 заново, сверяет ядро с ним самим. Через мост приходят:
 - имена состояний на Menu Bar (`menu::attention_name`);
 - какие части сжимаются и шаблон строки после починки (`RowTemplateCore`);
-- названия страниц и их место в боковой панели; слова General, Rows, Order, Waiting Beacon и
-  Widget из `settings_pages`; имена частей, когда каждая появляется, подсказка при наведении и
+- названия страниц и их место в боковой панели; слова General, Menu Bar, Rows, Order, Waiting
+  Beacon и Widget из `settings_pages`; строка «Sessions before scrolling: N» — вопросом при
+  каждом показе, как и какой переключатель значка серый; имена частей, когда каждая появляется, подсказка при наведении и
   варианты; виды работы для счётчиков; имена и объяснения порядков и блоков; где показывать
   маячок и названия углов.
 
@@ -332,7 +333,6 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
 | General | сочетание клавиш и сноска о нём | шаг 5.7 |
-| Menu Bar | всё: ядро их уже держит (`settings_pages::menu_bar`), Swift ещё не спрашивает | мост |
 | Appearance | всё: ядро их уже держит (`settings_pages::appearance`, `sample_phases`), Swift ещё не спрашивает | мост |
 
 ## Что осталось
