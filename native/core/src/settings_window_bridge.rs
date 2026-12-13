@@ -18,6 +18,7 @@ use crate::memory_files::{SessionRecord, file_seconds, moment_at};
 use crate::ordering::{SessionBlock, SessionOrder};
 use crate::row_bridge::Template;
 use crate::session::ActivityKind;
+use crate::session::SessionAttention;
 use crate::session::SessionPhase;
 use crate::settings_pages::{self, SIDEBAR, SettingsHistory, SettingsPage};
 use crate::settings_window::{
@@ -41,6 +42,14 @@ pub(crate) enum Rule {
     /// `stepSeconds`.
     #[serde(rename_all = "camelCase")]
     Caption { order: String, step_seconds: f64 },
+    /// The Menu Bar page's stepper line for `count` sessions.
+    SessionsBeforeScrolling { count: usize },
+    /// Whether the icon's switch for `attention` is greyed: the one state `shown` still holds.
+    /// A state twice in `shown` is one state.
+    LastIconState {
+        shown: Vec<String>,
+        attention: String,
+    },
     /// What the Rows page decides for `template`: each part's switch, its note while resources
     /// are watched and while they are not, the chosen variants, the counter menu's title, the
     /// parts that may shorten, the Widget link's count.
@@ -200,6 +209,22 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             SessionOrder::named(&order)?,
             step_seconds
         )),
+        Rule::SessionsBeforeScrolling { count } => {
+            json!(settings_pages::menu_bar::sessions_before_scrolling(count))
+        }
+        Rule::LastIconState { shown, attention } => {
+            let mut states = Vec::new();
+            for name in &shown {
+                let state = SessionAttention::named(name)?;
+                if !states.contains(&state) {
+                    states.push(state);
+                }
+            }
+            json!(settings_pages::menu_bar::last_icon_state(
+                &states,
+                SessionAttention::named(&attention)?
+            ))
+        }
     })
 }
 
@@ -454,7 +479,7 @@ fn words() -> Value {
 
 /// The words each page says beside its settings' own titles.
 fn page_words() -> Value {
-    use settings_pages::{general, order, rows, waiting_beacon, widget};
+    use settings_pages::{general, menu_bar, order, rows, waiting_beacon, widget};
     json!({
         "general": {
             "showWidget": general::SHOW_WIDGET,
@@ -495,6 +520,21 @@ fn page_words() -> Value {
             "corner": waiting_beacon::CORNER,
         },
         "widget": { "sampleFootnote": widget::SAMPLE_FOOTNOTE },
+        "menuBar": {
+            "icon": menu_bar::ICON,
+            "style": menu_bar::STYLE,
+            "iconFootnote": menu_bar::ICON_FOOTNOTE,
+            "menu": menu_bar::MENU,
+            "listSessions": menu_bar::LIST_SESSIONS,
+            // The Mac menu scrolls and its arrow keys pass over the list: it says all three.
+            "menuFootnote": menu_bar::MENU_FOOTNOTE.join(" "),
+            "menuDetails": menu_bar::MENU_DETAILS,
+            "accountLimits": menu_bar::ACCOUNT_LIMITS,
+            "agentResources": menu_bar::AGENT_RESOURCES,
+            "machineResources": menu_bar::MACHINE_RESOURCES,
+            "resourcesDetail": menu_bar::RESOURCES_DETAIL,
+            "beaconDetail": menu_bar::BEACON_DETAIL,
+        },
     })
 }
 
@@ -882,6 +922,31 @@ mod tests {
                 .collect();
             assert_eq!(asked, Value::Object(writes));
         }
+    }
+
+    #[test]
+    fn the_menu_bar_greys_the_last_state_and_counts_one_state_once() {
+        let last = |shown: &[&str], attention: &str| {
+            answer(Rule::LastIconState {
+                shown: shown.iter().map(|&name| name.to_owned()).collect(),
+                attention: attention.to_owned(),
+            })
+        };
+        assert_eq!(last(&["done"], "done"), Some(json!(true)));
+        assert_eq!(last(&["done", "done"], "done"), Some(json!(true)));
+        assert_eq!(last(&["done", "working"], "done"), Some(json!(false)));
+        assert_eq!(last(&["working"], "done"), Some(json!(false)));
+        assert_eq!(last(&["sideways"], "done"), None);
+        assert_eq!(
+            answer(Rule::SessionsBeforeScrolling { count: 7 }),
+            Some(json!("Sessions before scrolling: 7"))
+        );
+        assert_eq!(
+            words()["menuBar"]["menuFootnote"],
+            "Listed sessions appear under the summary line; clicking one brings its window forward. \
+             Past the number above, the list scrolls. Arrow keys skip the list, so a session is \
+             chosen with the pointer."
+        );
     }
 
     #[test]

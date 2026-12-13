@@ -14,6 +14,18 @@ enum SettingsWords {
     static var order: SettingsWindowCore.Order { current.order }
     static var waitingBeacon: SettingsWindowCore.WaitingBeacon { current.waitingBeacon }
     static var widget: SettingsWindowCore.Widget { current.widget }
+    static var menuBar: SettingsWindowCore.MenuBar { current.menuBar }
+
+    /// The Menu Bar page's stepper line for `count` sessions.
+    static func sessionsBeforeScrolling(_ count: Int) -> String {
+        SettingsWindowCore.sessionsBeforeScrolling(count: count) ?? unansweredSessionsBeforeScrolling(count)
+    }
+
+    /// Whether the icon's switch for `attention` is greyed, so that the icon never shows none.
+    static func isLastIconState(_ attention: SessionAttention, shown: Set<SessionAttention>) -> Bool {
+        SettingsWindowCore.isLastIconState(attention.rawValue, shown: shown.map(\.rawValue).sorted())
+            ?? unansweredIsLastIconState(attention, shown: shown)
+    }
 
     static func title(of page: SettingsPage, in words: SettingsWindowCore.Words = current) -> String {
         words.pages.first { $0.name == page.rawValue }?.title ?? page.unansweredTitle
@@ -97,6 +109,21 @@ enum SettingsWords {
             sizeHint: "Saved with the current theme.",
             corner: "Corner"),
         widget: .init(sampleFootnote: "The same session at work and finished. Only a finished row has a ×."),
+        menuBar: .init(
+            icon: "Icon",
+            style: "Style",
+            iconFootnote: "At least one state stays in the icon.",
+            menu: "Menu",
+            listSessions: "List sessions in the menu",
+            menuFootnote: "Listed sessions appear under the summary line; clicking one brings its window forward. "
+                + "Past the number above, the list scrolls. Arrow keys skip the list, "
+                + "so a session is chosen with the pointer.",
+            menuDetails: "Menu details",
+            accountLimits: "Account limits",
+            agentResources: "Agents’ memory and CPU",
+            machineResources: "Mac memory and CPU",
+            resourcesDetail: "Turn on resource monitoring",
+            beaconDetail: "When and where to show it"),
         parts: Dictionary(uniqueKeysWithValues: RowPart.allCases.map { ($0.rawValue, unansweredPart($0)) }),
         activityKinds: Dictionary(
             uniqueKeysWithValues: ActivityKind.allCases.map { ($0.rawValue, $0.unansweredSettingsName) }),
@@ -123,6 +150,14 @@ enum SettingsWords {
             appearsWhenBriefly: part.unansweredAppearsWhenBriefly,
             help: "\(part.unansweredSettingsName): \(part.unansweredAppearsWhen)",
             variantTitles: part.unansweredVariantTitles)
+    }
+
+    static func unansweredSessionsBeforeScrolling(_ count: Int) -> String {
+        "Sessions before scrolling: \(count)"
+    }
+
+    static func unansweredIsLastIconState(_ attention: SessionAttention, shown: Set<SessionAttention>) -> Bool {
+        shown.contains(attention) && shown.count == 1
     }
 
     static func unansweredScopeTitle(_ scope: WaitingBeaconScope) -> String {
