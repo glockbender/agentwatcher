@@ -8,7 +8,8 @@ import XCTest
 
 /// The Swift side of `Fixtures/SupervisorRules/rules.json`: the supervisor's small rules — whether
 /// the sweep has work, whether a person's Claude is working, what the question to end an agent
-/// says, which folder an event came from, and whether a remembered session still has its agent.
+/// says and which process an ending may reach, which folder an event came from, and whether a
+/// remembered session still has its agent.
 /// Each case is the question as the core gets it and the answer. The Rust core checks itself
 /// against it (`engine_bridge`, `every_supervisor_rule_answers_as_swift_did`).
 ///
@@ -141,6 +142,23 @@ final class SupervisorRulesFixtureTests: XCTestCase {
                     ])))
         }
 
+        let own: Int32 = 100
+        let processes: [(String, Int32)] = [
+            ("an agent", 7_220), ("the lowest it may reach", 2), ("zero, the app's group", 0), ("launchd", 1),
+            ("a negative number, a group", -7_220), ("the app itself", own), ("the largest number", .max),
+            ("the smallest number", .min),
+        ]
+        for (said, process) in processes {
+            cases.append(
+                Case(
+                    name: "may terminate: \(said)",
+                    rule: [
+                        "rule": .string("mayTerminate"), "processId": .number(Double(process)),
+                        "ownProcessId": .number(Double(own)),
+                    ],
+                    answer: .bool(SupervisorRules.mayTerminate(process, ownProcessID: own))))
+        }
+
         let defaultLabel = AgentFolders.label(of: Self.defaultFolder)
         let labels: [(String, String?)] = [
             ("no label", nil),
@@ -241,6 +259,12 @@ final class SupervisorRulesFixtureTests: XCTestCase {
         XCTAssertEqual(SupervisorCore.hasMaintenanceWork(phases: [.executing], keepClosedFor: nil), true)
         XCTAssertEqual(SupervisorCore.claudeIsWorking([session]), false)
         XCTAssertEqual(SupervisorCore.endAgentQuestion(session)?.reason, .headlessRun)
+        for (process, may) in [
+            (7_220, true), (2, true), (.max, true), (0, false), (1, false), (-7_220, false),
+            (100, false), (.min, false),
+        ] as [(Int32, Bool)] {
+            XCTAssertEqual(SupervisorCore.mayTerminate(process, ownProcessID: 100), may, "\(process)")
+        }
         XCTAssertEqual(SupervisorCore.reportingFolder(label: nil, defaultFolder: "/var/empty/.claude"), .default)
         XCTAssertEqual(SupervisorCore.isHostAlive(session, startedAt: nil, desktopAppRunning: nil), false)
     }

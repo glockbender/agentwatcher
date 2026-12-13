@@ -37,6 +37,14 @@ enum SupervisorRules {
         return (Swift.endAgentReason(for: session), Swift.endAgentName(of: session))
     }
 
+    /// Whether an ending may reach `processID` (`HeadlessRun.mayTerminate`).
+    static func mayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool {
+        if !usesSwiftRules, let answer = SupervisorCore.mayTerminate(processID, ownProcessID: ownProcessID) {
+            return answer
+        }
+        return Swift.mayTerminate(processID, ownProcessID: ownProcessID)
+    }
+
     /// `defaultFolder` is the request's agent's default folder.
     static func reportingFolder(of request: HookIngressRequest, defaultFolder: URL) -> HeardFolder {
         if !usesSwiftRules,
@@ -69,6 +77,12 @@ enum SupervisorRules {
 
     /// The rules as the app had them before the core: the fallback, and what the fixture records.
     enum Swift {
+        /// Never zero, one or a negative number, which `kill` reads as a whole group of
+        /// processes or all of them, and never this app.
+        static func mayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool {
+            processID > 1 && processID != ownProcessID
+        }
+
         /// Keyed on work, not on sessions: a finished session sitting in `completed`, or a
         /// closed one under "keep until dismissed", can never produce work, and waking every
         /// fifteen seconds for it would be polling in the resting state.
