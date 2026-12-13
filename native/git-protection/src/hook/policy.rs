@@ -443,6 +443,30 @@ impl Context {
         self.targets.push(target);
     }
 
+    /// What a `checkout`, `switch`, or a deletion of branches or tags leaves for a later push in
+    /// the same command. `exact` says the hook knows which Git runs it; a switch it cannot
+    /// follow leaves the current branch unknown.
+    fn follow(&mut self, subcommand: &str, args: &[String], exact: bool) {
+        match subcommand {
+            "checkout" | "switch" if exact => self.checkout(args),
+            "checkout" | "switch" => self.unsure = true,
+            "branch"
+                if exact
+                    && args
+                        .iter()
+                        .any(|w| matches!(w.as_str(), "-d" | "-D" | "--delete")) =>
+            {
+                self.deleted_branches
+                    .extend(args.iter().filter(|w| !w.starts_with('-')).cloned());
+            }
+            "tag" if exact && args.iter().any(|w| matches!(w.as_str(), "-d" | "--delete")) => {
+                self.deleted_tags
+                    .extend(args.iter().filter(|w| !w.starts_with('-')).cloned());
+            }
+            _ => {}
+        }
+    }
+
     /// What an earlier Git command may change for a later push: the branch it goes from, or
     /// where Git sends it. A command that only reads, records or fetches changes neither.
     fn note(&mut self, subcommand: &str, args: &[String], opaque: bool) {
@@ -806,51 +830,88 @@ impl<'a> Push<'a> {
         if self.dry {
             return Ok(verdict);
         }
-        // What the hook reads (HEAD, refs, configuration, the folder) must be what the push
-        // will see, so only a lone `git push` of plain options may skip the window.
-        let allow = sole && !self.unusual && context.switched.is_empty() && !context.unsure;
-        let risks = &mut verdict.risks;
         if self.prune {
-            risks.push("push --prune may delete remote branches or tags".into());
+            verdict
+                .risks
+                .push("push --prune may delete remote branches or tags".into());
         }
         if self.all {
-            risks.push("push --all includes main/master".into());
+            verdict.risks.push("push --all includes main/master".into());
         }
         let remote = self.operands.first().copied().or(self.remote_option);
         let refspecs = self.operands.get(1..).unwrap_or_default();
-        let customizable_push = types.has_push_rules();
-        let uses_branch_rules = customizable_push
+        let common = self.common_directory(repo, types, refspecs)?;
+        let destinations = Destinations {
+            repo,
+            context,
+            // What the hook reads (HEAD, refs, configuration, the folder) must be what the push
+            // will see, so only a lone `git push` of plain options may skip the window.
+            allow: sole && !self.unusual && context.switched.is_empty() && !context.unsure,
+            remote,
+            push_rules: types.rules(Operation::Push, common.as_deref()),
+            force_rules: types.rules(Operation::ForcePush, common.as_deref()),
+            delete_rules: types.rules(Operation::Delete, common.as_deref()),
+        };
+        let implicit = refspecs.is_empty() && !self.tags_only && !self.all;
+        if overrides {
+            verdict
+                .risks
+                .push("command-local Git configuration may override push routing".into());
+        }
+        verdict
+            .risks
+            .extend(repo.push_config_risks(remote, refspecs, implicit)?);
+        // A force push goes without a window only when every destination it rewrites is a
+        // branch whose type says `none`; anything unproven keeps the check.
+        let mut forced = self.refspec_outcomes(&destinations, refspecs, &mut verdict)?;
+        if implicit && let Some(decided) = self.implicit_outcome(&destinations, &mut verdict)? {
+            forced.push(decided);
+        }
+        if self.force || (self.tags_only && !self.leases.is_empty()) || !forced.is_empty() {
+            verdict.force(forced, usize::from(self.prune));
+        }
+        Ok(verdict)
+    }
+
+    /// The repository's common folder, read only when the branch rules ask for it: a type
+    /// limited to one repository needs to know which one this is.
+    fn common_directory(
+        &self,
+        repo: &Repository,
+        types: &BranchTypes,
+        refspecs: &[&str],
+    ) -> Result<Option<String>, String> {
+        let uses_branch_rules = types.has_push_rules()
             || self.force
             || !self.leases.is_empty()
             || self.delete
             || refspecs
                 .iter()
                 .any(|reference| reference.len() > 1 && reference.starts_with([':', '+']));
-        let common = if uses_branch_rules && types.has_repository_rules() {
-            let output = repo.query(levels::COMMON_DIRECTORY_ARGS)?;
-            if !output.status.success() {
-                return Err("Git could not identify the repository for the branch rules.".into());
-            }
-            let directory = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
-            Some(levels::canonical_directory(repo.path, directory)?)
-        } else {
-            None
-        };
-        let push_rules = types.rules(Operation::Push, common.as_deref());
-        let force_rules = types.rules(Operation::ForcePush, common.as_deref());
-        let delete_rules = types.rules(Operation::Delete, common.as_deref());
-        let implicit = refspecs.is_empty() && !self.tags_only && !self.all;
-        if overrides {
-            risks.push("command-local Git configuration may override push routing".into());
+        if !(uses_branch_rules && types.has_repository_rules()) {
+            return Ok(None);
         }
-        risks.extend(repo.push_config_risks(remote, refspecs, implicit)?);
-        // A force push goes without a window only when every destination it rewrites is a
-        // branch whose type says `none`; anything unproven keeps the check.
+        let output = repo.query(levels::COMMON_DIRECTORY_ARGS)?;
+        if !output.status.success() {
+            return Err("Git could not identify the repository for the branch rules.".into());
+        }
+        let directory = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
+        Ok(Some(levels::canonical_directory(repo.path, directory)?))
+    }
+
+    /// What each refspec named on the command line rewrites, in order. A `tag` word makes the
+    /// next refspec a tag's.
+    fn refspec_outcomes(
+        &self,
+        to: &Destinations,
+        refspecs: &[&str],
+        verdict: &mut Verdict,
+    ) -> Result<Vec<Outcome>, String> {
         let mut forced = Vec::new();
         let mut tag = false;
         for &reference in refspecs {
             let forced_ref = reference.strip_prefix('+');
-            let mut force = self.force || forced_ref.is_some();
+            let force = self.force || forced_ref.is_some();
             let reference = forced_ref.unwrap_or(reference);
             if reference == "tag" {
                 tag = true;
@@ -865,9 +926,9 @@ impl<'a> Push<'a> {
                 let decided = if tag {
                     Outcome::Checked
                 } else {
-                    deleted(repo, delete_rules, allow, remote, name)?
+                    deleted(to.repo, to.delete_rules, to.allow, to.remote, name)?
                 };
-                verdict.delete(decided, || deletion(repo, context, name, tag))?;
+                verdict.delete(decided, || deletion(to.repo, to.context, name, tag))?;
             } else if reference == ":" || reference.contains('*') {
                 verdict
                     .risks
@@ -875,119 +936,173 @@ impl<'a> Push<'a> {
                 if force {
                     forced.push(Outcome::Checked);
                 }
-            } else {
-                let destination = reference
-                    .split_once(':')
-                    .map_or(
-                        reference,
-                        |(source, dest)| {
-                            if dest.is_empty() { source } else { dest }
-                        },
-                    );
-                let local = !reference.contains(':');
-                if !force && !self.leases.is_empty() {
-                    let full = if !allow {
-                        None
-                    } else if tag && plain(destination) {
-                        Some(format!("refs/tags/{destination}"))
-                    } else if destination.starts_with("refs/") && plain(destination) && !local {
-                        Some(destination.to_owned())
-                    } else if local {
-                        if let Some(branch) = repo.local_ref(destination, "refs/heads/")? {
-                            Some(format!("refs/heads/{branch}"))
-                        } else {
-                            repo.local_ref(destination, "refs/tags/")?
-                                .map(|tag| format!("refs/tags/{tag}"))
-                        }
-                    } else {
-                        None
-                    };
-                    let Some(full) = full else {
-                        forced.push(Outcome::Checked);
-                        tag = false;
-                        continue;
-                    };
-                    force = self.lease_matches(&full);
-                }
-                if force && !self.delete {
-                    forced.push(if tag {
-                        Outcome::Checked
-                    } else {
-                        rewritten(
-                            repo,
-                            force_rules,
-                            allow,
-                            remote,
-                            local,
-                            destination,
-                            Operation::ForcePush,
-                        )?
-                    });
-                } else if push_rules.customized() {
-                    if !(allow && repo.tag_destination(remote, destination, tag, local)?) {
-                        let decided = if tag {
-                            Outcome::Checked
-                        } else {
-                            rewritten(
-                                repo,
-                                push_rules,
-                                allow,
-                                remote,
-                                local,
-                                destination,
-                                Operation::Push,
-                            )?
-                        };
-                        verdict.push(decided);
-                    }
-                } else if protected(destination) {
-                    verdict.risks.push("push targets main/master".into());
-                } else {
-                    if names_current_branch(destination)
-                        || destination.contains("$(")
-                        || destination.contains('`')
-                    {
-                        if context.unsure {
-                            verdict.risks.push(UNSURE.into());
-                        }
-                        let branch = repo.branch(context)?;
-                        if matches!(branch.as_str(), "main" | "master") {
-                            verdict
-                                .risks
-                                .push(format!("pushes the current branch '{branch}' (protected)"));
-                        }
-                    }
-                    if let Some(reason) = self.unshown(repo, context, remote, Some(destination))? {
-                        verdict.risks.push(reason);
-                    }
-                }
+            } else if let Some(decided) =
+                self.destination_outcome(to, reference, force, tag, verdict)?
+            {
+                forced.push(decided);
             }
             tag = false;
         }
-        if implicit && !self.leases.is_empty() && !allow {
-            forced.push(Outcome::Checked);
-        } else if implicit {
-            if context.unsure {
+        Ok(forced)
+    }
+
+    /// One refspec that pushes to a destination: the forced rewrite it makes, if it is one;
+    /// a plain push is decided into `verdict`.
+    fn destination_outcome(
+        &self,
+        to: &Destinations,
+        reference: &str,
+        mut force: bool,
+        tag: bool,
+        verdict: &mut Verdict,
+    ) -> Result<Option<Outcome>, String> {
+        let destination = reference
+            .split_once(':')
+            .map_or(
+                reference,
+                |(source, dest)| {
+                    if dest.is_empty() { source } else { dest }
+                },
+            );
+        let local = !reference.contains(':');
+        if !force && !self.leases.is_empty() {
+            let Some(full) = to.lease_destination(destination, tag, local)? else {
+                return Ok(Some(Outcome::Checked));
+            };
+            force = self.lease_matches(&full);
+        }
+        let rewrite = |rules: BranchRules<'_>, operation: Operation| {
+            rewritten(
+                to.repo,
+                rules,
+                to.allow,
+                to.remote,
+                local,
+                destination,
+                operation,
+            )
+        };
+        if force && !self.delete {
+            return Ok(Some(if tag {
+                Outcome::Checked
+            } else {
+                rewrite(to.force_rules, Operation::ForcePush)?
+            }));
+        }
+        if to.push_rules.customized() {
+            if !(to.allow
+                && to
+                    .repo
+                    .tag_destination(to.remote, destination, tag, local)?)
+            {
+                let decided = if tag {
+                    Outcome::Checked
+                } else {
+                    rewrite(to.push_rules, Operation::Push)?
+                };
+                verdict.push(decided);
+            }
+        } else if protected(destination) {
+            verdict.risks.push("push targets main/master".into());
+        } else {
+            self.plain_destination_risks(to, destination, verdict)?;
+        }
+        Ok(None)
+    }
+
+    /// A destination no branch rule decides: what it may reach that the command does not show.
+    fn plain_destination_risks(
+        &self,
+        to: &Destinations,
+        destination: &str,
+        verdict: &mut Verdict,
+    ) -> Result<(), String> {
+        if names_current_branch(destination)
+            || destination.contains("$(")
+            || destination.contains('`')
+        {
+            if to.context.unsure {
                 verdict.risks.push(UNSURE.into());
             }
-            let branch = repo.branch(context)?;
-            let force = self.force || self.lease_matches(&format!("refs/heads/{branch}"));
-            let rules = if force { force_rules } else { push_rules };
-            if !force
-                && !rules.customized()
-                && let Some(reason) = self.unshown(repo, context, remote, None)?
-            {
-                verdict.risks.push(reason);
-            }
-            let decided = self.current_branch(repo, &branch, force, rules, allow, &mut verdict)?;
-            if let Some(decided) = decided {
-                forced.push(decided);
+            let branch = to.repo.branch(to.context)?;
+            if matches!(branch.as_str(), "main" | "master") {
+                verdict
+                    .risks
+                    .push(format!("pushes the current branch '{branch}' (protected)"));
             }
         }
-        if self.force || (self.tags_only && !self.leases.is_empty()) || !forced.is_empty() {
-            verdict.force(forced, usize::from(self.prune));
+        if let Some(reason) = self.unshown(to.repo, to.context, to.remote, Some(destination))? {
+            verdict.risks.push(reason);
         }
-        Ok(verdict)
+        Ok(())
+    }
+
+    /// A push with no refspec, which goes from the current branch: the forced rewrite it
+    /// makes, if it is one.
+    fn implicit_outcome(
+        &self,
+        to: &Destinations,
+        verdict: &mut Verdict,
+    ) -> Result<Option<Outcome>, String> {
+        if !self.leases.is_empty() && !to.allow {
+            return Ok(Some(Outcome::Checked));
+        }
+        if to.context.unsure {
+            verdict.risks.push(UNSURE.into());
+        }
+        let branch = to.repo.branch(to.context)?;
+        let force = self.force || self.lease_matches(&format!("refs/heads/{branch}"));
+        let rules = if force { to.force_rules } else { to.push_rules };
+        if !force
+            && !rules.customized()
+            && let Some(reason) = self.unshown(to.repo, to.context, to.remote, None)?
+        {
+            verdict.risks.push(reason);
+        }
+        self.current_branch(to.repo, &branch, force, rules, to.allow, verdict)
+    }
+}
+
+/// What every destination of one push is checked against: where it runs, what the command
+/// before it left, whether a lone plain push may skip the window, and the rules of each kind
+/// of rewrite.
+struct Destinations<'a> {
+    repo: &'a Repository<'a>,
+    context: &'a Context,
+    allow: bool,
+    remote: Option<&'a str>,
+    push_rules: BranchRules<'a>,
+    force_rules: BranchRules<'a>,
+    delete_rules: BranchRules<'a>,
+}
+
+impl Destinations<'_> {
+    /// The full name a lease is compared with, or `None` when the hook cannot be sure of it.
+    fn lease_destination(
+        &self,
+        destination: &str,
+        tag: bool,
+        local: bool,
+    ) -> Result<Option<String>, String> {
+        if !self.allow {
+            return Ok(None);
+        }
+        if tag && plain(destination) {
+            return Ok(Some(format!("refs/tags/{destination}")));
+        }
+        if destination.starts_with("refs/") && plain(destination) && !local {
+            return Ok(Some(destination.to_owned()));
+        }
+        if !local {
+            return Ok(None);
+        }
+        if let Some(branch) = self.repo.local_ref(destination, "refs/heads/")? {
+            return Ok(Some(format!("refs/heads/{branch}")));
+        }
+        Ok(self
+            .repo
+            .local_ref(destination, "refs/tags/")?
+            .map(|tag| format!("refs/tags/{tag}")))
     }
 }
 
@@ -1234,6 +1349,20 @@ pub(super) struct Verdict {
 }
 
 impl Verdict {
+    /// Takes in what one push found, each reason once however many pushes give it.
+    fn absorb(&mut self, found: Verdict, seen: &mut HashSet<String>) {
+        for risk in found.risks {
+            if seen.insert(risk.clone()) {
+                self.risks.push(risk);
+            }
+        }
+        for refusal in found.forbidden {
+            if seen.insert(refusal.clone()) {
+                self.forbidden.push(refusal);
+            }
+        }
+    }
+
     /// Adds another reading's verdict, each reason once.
     pub(super) fn merge(&mut self, other: Self) {
         for (mine, theirs) in [
@@ -1504,23 +1633,6 @@ pub(super) fn check(
             configured(&args[..pos], &command.words[..i]) || (command.filled && !fixed_route(sub));
         context.note(sub, rest, opaque);
         match sub.as_str() {
-            "checkout" | "switch" if exact => context.checkout(rest),
-            "checkout" | "switch" => context.unsure = true,
-            "branch"
-                if exact
-                    && rest
-                        .iter()
-                        .any(|w| matches!(w.as_str(), "-d" | "-D" | "--delete")) =>
-            {
-                context
-                    .deleted_branches
-                    .extend(rest.iter().filter(|w| !w.starts_with('-')).cloned());
-            }
-            "tag" if exact && rest.iter().any(|w| matches!(w.as_str(), "-d" | "--delete")) => {
-                context
-                    .deleted_tags
-                    .extend(rest.iter().filter(|w| !w.starts_with('-')).cloned());
-            }
             "push" => {
                 let prefix = &command.words[..i];
                 let options = &args[..pos];
@@ -1549,18 +1661,9 @@ pub(super) fn check(
                     types,
                     alone && i == 0 && pos == 0 && command.words[0] == "git",
                 )?;
-                for risk in found.risks {
-                    if seen.insert(risk.clone()) {
-                        verdict.risks.push(risk);
-                    }
-                }
-                for refusal in found.forbidden {
-                    if seen.insert(refusal.clone()) {
-                        verdict.forbidden.push(refusal);
-                    }
-                }
+                verdict.absorb(found, &mut seen);
             }
-            _ => {}
+            _ => context.follow(sub, rest, exact),
         }
     }
     Ok(verdict)

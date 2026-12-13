@@ -91,6 +91,7 @@ tasks:
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/lookup/Cargo.toml -- -D warnings
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/windows-app/Cargo.toml -- -D warnings
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/core-ffi/Cargo.toml -- -D warnings
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/git-protection/Cargo.toml -- -D warnings
 
   measurements:
     desc: Rebuild docs/measurements.md from the version markers next to each measured fact

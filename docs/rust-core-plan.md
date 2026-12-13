@@ -428,7 +428,8 @@ Claude (`process`). Время приходит от вызывающего ка
 не распространяется: они читают `Fixtures/`. Исключение пишется как `#[expect]` с причиной.
 
 `task lint-rust` проверяет форматирование всех девяти пакетов и Clippy ядра, его C-библиотеки,
-отправителя, `native/lookup` и `native/windows-app`; он входит в `task lint` и в обе проверки.
+отправителя, `native/lookup`, `native/windows-app` и защиты Git; он входит в `task lint` и в обе
+проверки.
 Закреплённому Rust 1.98.1 для этого нужны компоненты `clippy` и `rustfmt`; CI ставит их сам.
 
 Под Windows собираются `native/core`, `native/sender`, `native/git-protection` и та половина
@@ -495,5 +496,5 @@ Claude (`process`). Время приходит от вызывающего ка
 - Проверки, которые не могут упасть, и случаи, которые повторяют друг друга, — список в отчёте
   ревью, в репозиторий он не внесён.
 
-Вне `task lint-rust`: у `native/devtool` и `native/git-protection-e2e` под Clippy замечаний нет, у
-`native/git-protection` три длинные функции: `Git::prepare`, `Push::risks` и `check`.
+Вне `task lint-rust` — `native/devtool` и `native/git-protection-e2e`: своей таблицы правил Clippy у
+них нет, и под общими правилами замечаний нет.
