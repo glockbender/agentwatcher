@@ -23,8 +23,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::engine_bridge::{Evidence, Fact, Limits, Signals, Unconverted, Wait, moment, optional};
-use crate::memory_files::{Fault, SessionRecord, file_seconds};
-use crate::session::SessionSnapshot;
+use crate::memory_files::{SessionRecord, Swift, file_seconds};
+use crate::session::{MonitoringFault, SessionSnapshot};
 use crate::transcript_watch_bridge::evidence_value;
 use crate::transcript_watcher::{
     ReadJob, ReadKind, ReadResult, TranscriptUpdate, TranscriptWatcher, WatcherStep,
@@ -209,7 +209,7 @@ fn update(update: &TranscriptUpdate) -> Option<Value> {
     Some(json!({
         "sessionID": update.session_id,
         "facts": update.facts.iter().map(Fact::of).collect::<Option<Vec<_>>>()?,
-        "fault": update.fault.map(Fault::from),
+        "fault": update.fault.map(Swift),
         "faultDetail": update.fault_detail,
         "newestRecordAt": optional(update.newest_record_at, file_seconds).ok()?,
         "signals": Signals::of(&update.signals),
@@ -229,7 +229,7 @@ struct ResultForm {
     offset: u64,
     facts: Vec<Fact>,
     #[serde(default)]
-    fault: Option<Fault>,
+    fault: Option<Swift<MonitoringFault>>,
     #[serde(default)]
     fault_detail: Option<String>,
     #[serde(default)]

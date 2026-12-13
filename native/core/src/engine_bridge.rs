@@ -41,8 +41,7 @@ use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
 use crate::memory_bridge;
 use crate::memory_files::{
-    Dialog, DiscoveredProcess, Fault, Kind, Mode, RequestKind, SessionRecord, ThreadKind,
-    file_seconds, moment_at,
+    Dialog, DiscoveredProcess, SessionRecord, Swift, file_seconds, moment_at,
 };
 use crate::menu_bridge;
 use crate::monitor_bridge;
@@ -53,7 +52,10 @@ use crate::record_watch_bridge;
 use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
 use crate::row_bridge;
-use crate::session::{ActivityKind, SessionSnapshot};
+use crate::session::{
+    ActivityKind, MonitoringFault, SessionMode, SessionSnapshot, SessionThreadKind,
+    UserInputRequestKind,
+};
 use crate::settings_bridge;
 use crate::settings_window_bridge;
 use crate::supervisor_bridge;
@@ -207,7 +209,7 @@ enum Command {
     SetMonitoringFault {
         id: String,
         #[serde(default)]
-        fault: Option<Fault>,
+        fault: Option<Swift<MonitoringFault>>,
     },
     #[serde(rename = "markSessionClosed")]
     MarkSessionClosed { id: String, at: f64 },
@@ -334,7 +336,7 @@ impl Command {
             }
             Self::MarkObserved { id, at } => row(engine.mark_observed(moment(at)?, &id)),
             Self::SetMonitoringFault { id, fault } => {
-                row(engine.set_monitoring_fault(fault.map(Into::into), &id))
+                row(engine.set_monitoring_fault(fault.map(|fault| fault.0), &id))
             }
             Self::MarkSessionClosed { id, at } => row(engine.mark_session_closed(&id, moment(at)?)),
             Self::Restore { sessions } => {
@@ -1025,7 +1027,7 @@ struct Event {
     observed_at: f64,
     kind: String,
     #[serde(default)]
-    mode: Option<Mode>,
+    mode: Option<Swift<SessionMode>>,
     #[serde(rename = "activityKind", default)]
     activity_kind: Option<String>,
     #[serde(rename = "activityOutlivesTurn")]
@@ -1033,7 +1035,7 @@ struct Event {
     #[serde(rename = "activityOutlivesItsCall")]
     activity_outlives_its_call: bool,
     #[serde(rename = "userInputRequestKind", default)]
-    user_input_request_kind: Option<RequestKind>,
+    user_input_request_kind: Option<Swift<UserInputRequestKind>>,
     #[serde(rename = "agentID", default)]
     agent_id: Option<String>,
     #[serde(rename = "agentProcessID", default)]
@@ -1058,14 +1060,14 @@ impl Event {
             activity_id: self.activity_id,
             observed_at: moment(self.observed_at)?,
             kind: EventKind::named(&self.kind)?,
-            mode: self.mode.map(Into::into),
+            mode: self.mode.map(|mode| mode.0),
             activity_kind: match self.activity_kind {
                 Some(name) => Some(ActivityKind::named(&name)?),
                 None => None,
             },
             activity_outlives_turn: self.activity_outlives_turn,
             activity_outlives_its_call: self.activity_outlives_its_call,
-            user_input_request_kind: self.user_input_request_kind.map(Into::into),
+            user_input_request_kind: self.user_input_request_kind.map(|kind| kind.0),
             agent_id: self.agent_id,
             agent_process_id: self.agent_process_id,
             client_kind: self.client_kind,
@@ -1215,7 +1217,7 @@ pub(crate) enum Fact {
     CallStarted {
         #[serde(rename = "activityID")]
         activity_id: String,
-        kind: Kind,
+        kind: Swift<ActivityKind>,
         at: f64,
     },
     #[serde(rename = "codexQuestionAsked")]
@@ -1257,7 +1259,7 @@ impl Fact {
                 at,
             } => Self::CallStarted {
                 activity_id: activity_id.clone(),
-                kind: Kind::from(*kind),
+                kind: Swift(*kind),
                 at: file_seconds(*at)?,
             },
             TranscriptFact::CodexQuestionAsked { activity_id, at } => Self::CodexQuestionAsked {
@@ -1334,7 +1336,7 @@ pub(crate) struct Signals {
     #[serde(rename = "gitBranch", default)]
     git_branch: Option<String>,
     #[serde(rename = "threadKind", default)]
-    thread_kind: Option<ThreadKind>,
+    thread_kind: Option<Swift<SessionThreadKind>>,
     #[serde(rename = "threadNickname", default)]
     thread_nickname: Option<String>,
 }
@@ -1347,7 +1349,7 @@ impl Signals {
             context_input_tokens: signals.context_input_tokens,
             context_window_tokens: signals.context_window_tokens,
             git_branch: signals.git_branch.clone(),
-            thread_kind: signals.thread_kind.map(ThreadKind::from),
+            thread_kind: signals.thread_kind.map(Swift),
             thread_nickname: signals.thread_nickname.clone(),
         }
     }

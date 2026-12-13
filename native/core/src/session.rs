@@ -11,15 +11,18 @@
 use std::collections::BTreeMap;
 
 use crate::process::DiscoveredAgentProcess;
-use crate::spelling::{listed, spelled};
+use crate::spelling::spelled;
 use crate::time::Moment;
 use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionMode {
-    Standard,
-    Plan,
-    Unknown,
+spelled! {
+    /// Spelled as the Swift app spells it — in the sessions it remembers and on the bridge.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SessionMode {
+        Standard = "standard",
+        Plan = "plan",
+        Unknown = "unknown",
+    }
 }
 
 spelled! {
@@ -121,13 +124,16 @@ impl SessionAttention {
     pub const COUNTED: [Self; 4] = [Self::NeedsPerson, Self::Working, Self::Done, Self::Quiet];
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum UserInputRequestKind {
-    Approval,
-    Selection,
-    /// An MCP server's question to the person. What it asks is the server's business and
-    /// does not cross the channel.
-    Elicitation,
+spelled! {
+    /// Spelled as the Swift app spells it — in the sessions it remembers and on the bridge.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum UserInputRequestKind {
+        Approval = "approval",
+        Selection = "selection",
+        /// An MCP server's question to the person. What it asks is the server's business and
+        /// does not cross the channel.
+        Elicitation = "elicitation",
+    }
 }
 
 /// One question a session is waiting for an answer to.
@@ -220,31 +226,35 @@ pub struct SessionContextTelemetry {
     pub used_percentage: Option<f64>,
 }
 
-/// Whether a row is a person's thread or one an agent started for itself. Codex only.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionThreadKind {
-    User,
-    Subagent,
-    Review,
+spelled! {
+    /// Whether a row is a person's thread or one an agent started for itself. Codex only.
+    /// Spelled as the Swift app spells it in the sessions it remembers.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SessionThreadKind {
+        User = "user",
+        Subagent = "subagent",
+        Review = "review",
+    }
 }
 
-listed! {
-    /// Why the app is not sure it still knows what a session is doing.
+spelled! {
+    /// Why the app is not sure it still knows what a session is doing. Spelled as the Swift
+    /// app spells it in the sessions it remembers.
     ///
     /// A fault never moves a phase. The phase says what the session is doing; the fault says
     /// how much of that is still known rather than remembered.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum MonitoringFault {
         /// Nothing under the agent's transcript root is named after this session.
-        TranscriptNotFound,
+        TranscriptNotFound = "transcriptNotFound",
         /// The file was found and could not be read.
-        TranscriptUnreadable,
+        TranscriptUnreadable = "transcriptUnreadable",
         /// More had been appended than a live session can produce between two reads, so the
         /// reader skipped to the end instead of parsing it. Whatever was in between is gone.
-        TranscriptResynchronized,
+        TranscriptResynchronized = "transcriptResynchronized",
         /// The session claims to be working, nothing is running under it, and neither source
         /// has said anything for a long time.
-        UnexplainedSilence,
+        UnexplainedSilence = "unexplainedSilence",
     }
 }
 
