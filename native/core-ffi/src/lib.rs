@@ -23,7 +23,9 @@ pub struct AWBytes {
 }
 
 pub const AW_OK: i32 = 0;
-pub const AW_NOT_A_REQUEST: i32 = 1;
+/// The core read the call and answered nothing: bytes that are not a request, or an argument it
+/// does not read. Every refusal of every entry point, not only of a request.
+pub const AW_REFUSED: i32 = 1;
 /// A panic is caught here rather than left to abort the process; the caller treats it like any
 /// other failure, so monitoring stays fail-open.
 pub const AW_PANIC: i32 = 2;
@@ -222,7 +224,7 @@ unsafe fn answer(
 fn guarded(work: impl FnOnce() -> Option<Vec<u8>>) -> Result<Vec<u8>, i32> {
     match catch_unwind(AssertUnwindSafe(work)) {
         Ok(Some(bytes)) => Ok(bytes),
-        Ok(None) => Err(AW_NOT_A_REQUEST),
+        Ok(None) => Err(AW_REFUSED),
         Err(_) => Err(AW_PANIC),
     }
 }
@@ -276,8 +278,8 @@ mod tests {
 
     #[test]
     fn what_is_not_a_request_says_so() {
-        assert_eq!(normalize(b"{").0, AW_NOT_A_REQUEST);
-        assert_eq!(normalize(b"").0, AW_NOT_A_REQUEST);
+        assert_eq!(normalize(b"{").0, AW_REFUSED);
+        assert_eq!(normalize(b"").0, AW_REFUSED);
     }
 
     #[test]
@@ -330,7 +332,7 @@ mod tests {
         };
         assert_eq!(
             unsafe { aw_engine_call(engine, unread.as_ptr(), unread.len(), &raw mut untouched) },
-            AW_NOT_A_REQUEST
+            AW_REFUSED
         );
         assert!(untouched.ptr.is_null(), "written only on AW_OK");
         unsafe { aw_engine_free(engine) };
@@ -359,7 +361,7 @@ mod tests {
         };
         assert_eq!(
             unsafe { aw_core_call(unread.as_ptr(), unread.len(), &raw mut untouched) },
-            AW_NOT_A_REQUEST
+            AW_REFUSED
         );
         assert!(untouched.ptr.is_null(), "written only on AW_OK");
     }

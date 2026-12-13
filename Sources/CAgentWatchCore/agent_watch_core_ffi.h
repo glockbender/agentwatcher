@@ -13,7 +13,7 @@ typedef struct AWBytes {
 } AWBytes;
 
 #define AW_OK 0
-#define AW_NOT_A_REQUEST 1
+#define AW_REFUSED 1
 #define AW_PANIC 2
 #define AW_BAD_ARGUMENT 3
 

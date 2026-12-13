@@ -83,7 +83,7 @@ public enum SupervisorCore {
 
         private enum Keys: String, CodingKey {
             case rule, phases, keepClosedFor, sessions, session, label, defaultFolder, startedAt
-            case desktopAppRunning, processId, ownProcessId
+            case desktopAppRunning, processID, ownProcessID
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -101,8 +101,8 @@ public enum SupervisorCore {
                 try container.encode(session, forKey: .session)
             case let .mayTerminate(processID, ownProcessID):
                 try container.encode("mayTerminate", forKey: .rule)
-                try container.encode(processID, forKey: .processId)
-                try container.encode(ownProcessID, forKey: .ownProcessId)
+                try container.encode(processID, forKey: .processID)
+                try container.encode(ownProcessID, forKey: .ownProcessID)
             case let .reportingFolder(label, defaultFolder):
                 try container.encode("reportingFolder", forKey: .rule)
                 try container.encode(label, forKey: .label)
