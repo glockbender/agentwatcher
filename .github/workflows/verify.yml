@@ -49,9 +49,9 @@ jobs:
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy
 
-      - name: Lint the core, the sender, the lookup, the Windows app and its shell
+      - name: Lint the core, the sender, the lookup, the Windows app and its shell, and Git protection
         run: |
-          for package in core sender lookup windows-app windows-shell; do
+          for package in core sender lookup windows-app windows-shell git-protection; do
             rustup run 1.98.1 cargo clippy --locked --all-targets \
               --manifest-path "native/$package/Cargo.toml" -- -D warnings
           done
