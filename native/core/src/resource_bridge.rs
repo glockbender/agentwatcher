@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::engine_bridge::{moment, snapshots};
+use crate::engine_bridge::{moment, optional, snapshots};
 use crate::memory_files::{SessionRecord, file_seconds, moment_at};
 use crate::resource_attribution;
 use crate::resources::{
@@ -25,6 +25,7 @@ use crate::resources::{
     ResourceTotals, ResourceUsage, SampledProcess, SessionMarker, SessionResources,
     SharedAgentHost,
 };
+use crate::spelling::Swift;
 use crate::wire::AgentSource;
 
 /// `resourceReport`: the report of `table` for `sessions`, counted from `previous`.
@@ -41,10 +42,7 @@ impl Question {
     pub(crate) fn answer(self) -> Option<Value> {
         let table = self.table.table()?;
         let sessions = snapshots(self.sessions)?;
-        let previous = match self.previous {
-            Some(text) => Some(kept_report(&text)?),
-            None => None,
-        };
+        let previous = optional(self.previous, |text| kept_report(&text)).ok()?;
         let report = resource_attribution::report(&table, &sessions, previous.as_ref());
         let shown = Report::of(&report, false)?;
         let kept = serde_json::to_string(&Report::of(&report, true)?).ok()?;
@@ -211,7 +209,7 @@ struct Machine {
     used: Option<u64>,
     swap_used: u64,
     swap_total: u64,
-    pressure: Option<Pressure>,
+    pressure: Option<Swift<MemoryPressure>>,
 }
 
 impl Machine {
@@ -221,7 +219,7 @@ impl Machine {
             used: memory.used,
             swap_used: memory.swap_used,
             swap_total: memory.swap_total,
-            pressure: memory.pressure.map(Pressure::of),
+            pressure: memory.pressure.map(Swift),
         }
     }
 
@@ -231,34 +229,7 @@ impl Machine {
             used: self.used,
             swap_used: self.swap_used,
             swap_total: self.swap_total,
-            pressure: self.pressure.map(Pressure::pressure),
-        }
-    }
-}
-
-/// `MemoryPressure`, by the case's name.
-#[derive(Serialize, Deserialize, Clone, Copy)]
-#[serde(rename_all = "lowercase")]
-enum Pressure {
-    Normal,
-    Warning,
-    Critical,
-}
-
-impl Pressure {
-    fn of(pressure: MemoryPressure) -> Self {
-        match pressure {
-            MemoryPressure::Normal => Self::Normal,
-            MemoryPressure::Warning => Self::Warning,
-            MemoryPressure::Critical => Self::Critical,
-        }
-    }
-
-    fn pressure(self) -> MemoryPressure {
-        match self {
-            Self::Normal => MemoryPressure::Normal,
-            Self::Warning => MemoryPressure::Warning,
-            Self::Critical => MemoryPressure::Critical,
+            pressure: self.pressure.map(|pressure| pressure.0),
         }
     }
 }

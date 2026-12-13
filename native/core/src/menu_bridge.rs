@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::engine_bridge::optional;
 use crate::memory_files::SessionRecord;
 use crate::menu::{
     attention_name, machine_line, menu_session_lines, summary_line, widget_line_title,
@@ -106,13 +107,7 @@ pub(crate) struct Machine {
 /// The machine line and its tooltip, `machine` naming the system. `None` for a pressure this
 /// core does not know.
 pub(crate) fn machine(machine: &str, figure: &Machine) -> Option<Value> {
-    let pressure = match figure.pressure.as_deref() {
-        None => None,
-        Some("normal") => Some(MemoryPressure::Normal),
-        Some("warning") => Some(MemoryPressure::Warning),
-        Some("critical") => Some(MemoryPressure::Critical),
-        Some(_) => return None,
-    };
+    let pressure = optional(figure.pressure.as_deref(), MemoryPressure::named).ok()?;
     // The line reads none of the shares of the machine: only its memory and load.
     let nothing = ResourceFigure {
         footprint: 0,

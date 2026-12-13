@@ -15,9 +15,11 @@ use crate::time::Moment;
 /// JSON, or JSON that is not one object. Such a file is somebody's, and is kept rather than
 /// written over; a missing file is no file at all, and is the caller's to tell apart.
 ///
-/// A key written twice keeps its first value, as every JSON the Swift app decodes does.
+/// A key written twice keeps its first value, as every JSON the Swift app decodes does, and a byte
+/// order mark before the text is passed over, as Swift's `JSONDecoder` does — measured on macOS
+/// 27.2, it reads `EF BB BF {"a": 1}` as `["a": 1]` — so a file Notepad saved is not moved aside.
 pub fn read_settings(bytes: &[u8]) -> Option<BTreeMap<String, JsonValue>> {
-    match serde_json::from_slice::<JsonValue>(bytes).ok()? {
+    match JsonValue::object_from_bytes(bytes)? {
         JsonValue::Object(values) => Some(values),
         _ => None,
     }

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::agents_heard::HeardFolder;
 use crate::end_agent_question::may_terminate;
-use crate::engine_bridge::moment;
+use crate::engine_bridge::{moment, optional};
 use crate::memory_files::SessionRecord;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::session_reach::{
@@ -106,10 +106,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             desktop_app_running,
         } => {
             let session = session_of(&session)?;
-            let started_at = match started_at {
-                Some(seconds) => Some(moment(seconds)?),
-                None => None,
-            };
+            let started_at = optional(started_at, moment).ok()?;
             json!(is_host_alive(
                 &session,
                 |_| started_at,

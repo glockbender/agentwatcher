@@ -560,6 +560,7 @@
 | 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/json.rs` |
 | 27.2 | Minus zero is not: Swift writes it `-0` (measured on macOS 27.2). | `native/core/src/json.rs` |
 | 27.2 | (measured on macOS 27.2 for the request, see `json`); ! | `native/core/src/memory_files.rs` |
+| 27.2 | A key written twice keeps its first value, as every JSON the Swift app decodes does, and a byte order mark before the text is passed over, as Swift's `JSONDecoder` does — measured on macOS 27.2, it reads `EF BB BF {"a": 1}` as `["a": 1]`… | `native/core/src/settings_file.rs` |
 | 27.2 | Measured on macOS 27.2 (`Fixtures/Search/contains.json`): | `native/core/src/text.rs` |
 | 27.2 | Measured on macOS 27.2 over every code point; the byte order mark, U+FEFF, is not in it. | `native/core/src/text.rs` |
 | 27.2 | Measured on macOS 27.2: the dotless `ı`, the narrow Cyrillic letters U+1C80–U+1C88 and the iota subscript are left as they are. | `native/core/src/text.rs` |
@@ -576,6 +577,7 @@
 | 27.2 | Measured on macOS 27.2 over every Unicode scalar (`Fixtures/RowLayout/whitespaces.json`); the zero-width space is not in Zs and the documentation does not name it. | `native/core/src/widget_row.rs` |
 | 27.2 | A fraction below `1e-4` and minus zero as `JSONEncoder` writes them (measured on macOS 27.2). | `native/core/tests/agent_install.rs` |
 | 27.2 | The Swift app's answers, measured on macOS 27.2 by the Mac session: four files its stores wrote, and how its decoder reads unusual input (`readings.jsonl`). | `native/core/tests/memory_files.rs` |
+| 27.2 | A byte order mark before the text is passed over, as Swift's `JSONDecoder` passes it over (measured on macOS 27.2): a file Notepad saved is read, not moved aside. | `native/core/tests/settings_file.rs` |
 | 27.2 | Foundation trims the zero width space too, and keeps the byte order mark (measured on macOS 27.2). | `native/core/tests/theme_store.rs` |
 | 27.2 | Measured on macOS 27.2 over every Unicode scalar. | `native/core/tests/widget_row.rs` |
 | 27.2 | Measured on macOS 27.2; `RowLayoutStoreTests` holds the same case. | `native/core/tests/widget_row.rs` |
