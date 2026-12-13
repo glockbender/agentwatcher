@@ -189,6 +189,7 @@ pub mod transcript_locator;
 mod transcript_locator_bridge;
 pub mod transcript_reader;
 pub mod transcript_watch;
+mod transcript_watch_bridge;
 pub mod transcript_watcher;
 pub mod usage;
 pub mod usage_profiles;
