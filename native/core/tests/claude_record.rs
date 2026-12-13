@@ -135,3 +135,23 @@ fn starts_a_minute_apart_are_two_processes() {
     assert!(ClaudeSessionRecord::starts_match(within, at));
     assert!(!ClaudeSessionRecord::starts_match(at, apart));
 }
+
+/// A record is the live process's only when it names that process and its start agrees with the
+/// system's; one left by a process that went, under a number since handed on, is not. Both
+/// shells and the sender read a record this way, by its file name and never by a listing.
+#[test]
+fn a_record_is_the_live_processes_only_when_its_number_and_start_agree() {
+    let record = br#"{"pid":4242,"startedAt":1789206871829}"#;
+    let at = Moment::from_unix_milliseconds(1_789_206_871_829.0).expect("a moment");
+    let later = Moment::from_unix_seconds(1_789_206_871 + 3600);
+    assert_eq!(
+        ClaudeSessionRecord::live(record, 4242, Some(at)).map(|record| record.process_id),
+        Some(4242)
+    );
+    assert!(ClaudeSessionRecord::live(record, 4243, Some(at)).is_none());
+    assert!(ClaudeSessionRecord::live(record, 4242, Some(later)).is_none());
+    assert!(ClaudeSessionRecord::live(record, 4242, None).is_none());
+    assert!(ClaudeSessionRecord::live(br#"{"pid":4242}"#, 4242, Some(at)).is_none());
+    assert_eq!(ClaudeSessionRecord::file_name(4242), "4242.json");
+    assert_eq!(ClaudeSessionRecord::FOLDER, "sessions");
+}

@@ -173,6 +173,7 @@ mod spelling;
 mod supervisor_bridge;
 pub mod supervisor_log;
 mod supervisor_log_bridge;
+pub mod support_folder;
 pub mod text;
 pub mod theme;
 mod theme_bridge;
