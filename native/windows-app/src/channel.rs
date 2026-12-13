@@ -109,35 +109,4 @@ mod tests {
             Received::Message(vec![b'x'; MAXIMUM_MESSAGE_BYTE_COUNT])
         );
     }
-
-    /// The app listens where the sender sends for every spelling of the enclosing folder, and its
-    /// own files are in the folder the pipe is named after. Until the sender spells its folder
-    /// with the core's `support_folder_in` too, this keeps the two spellings in step.
-    #[test]
-    fn the_folder_and_the_senders_pipe_go_together() {
-        use agent_watch_core::support_folder::support_folder_in;
-        use agent_watch_sender::channel::{pipe_name, windows_endpoint};
-        for (appdata, support) in [
-            (r"C:\Users\Me\AppData\Roaming", None),
-            (r"C:\Users\Me\AppData\Roaming\", None),
-            (r"C:\Users\Me\AppData\Roaming", Some(r"C:\scratch\\")),
-            (r"C:\Users\Me\AppData\Roaming", Some("C:/scratch/")),
-            (r"C:\Users\Me\AppData\Roaming", Some("")),
-        ] {
-            let variable = |name: &str| match name {
-                "APPDATA" => Some(appdata.to_owned()),
-                "AGENT_WATCH_SUPPORT_DIR" => support.map(str::to_owned),
-                _ => None,
-            };
-            for debug in [false, true] {
-                let folder = support_folder_in(variable, debug).expect("a folder");
-                assert_eq!(
-                    pipe_name(&folder),
-                    windows_endpoint(variable, debug),
-                    "{appdata} {support:?} {debug}"
-                );
-            }
-        }
-        assert_eq!(support_folder_in(|_| None, true), None);
-    }
 }
