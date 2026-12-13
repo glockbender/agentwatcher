@@ -18,7 +18,8 @@ import XCTest
 /// only when it opens, so its choices are read one at a time, each picked and the page read
 /// again. The made-up rows at the top of Widget and Rows are read apart, into `samples`.
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=SettingsWordsFixtureTests swift test --filter SettingsWordsFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=SettingsWordsFixtureTests swift test --filter SettingsWordsFixtureTests`
+/// writes it again.
 @MainActor
 final class SettingsWordsFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

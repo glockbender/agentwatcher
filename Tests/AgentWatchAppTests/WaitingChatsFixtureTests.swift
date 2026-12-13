@@ -11,7 +11,8 @@ import XCTest
 /// lists, in what order and with what words, and which of them a search leaves. The Rust core's
 /// `waiting_chats` checks itself against it (`native/core/tests/waiting_chats_fixture.rs`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=WaitingChatsFixtureTests swift test --filter WaitingChatsFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=WaitingChatsFixtureTests swift test --filter WaitingChatsFixtureTests`
+/// writes it again.
 @MainActor
 final class WaitingChatsFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

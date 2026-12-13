@@ -217,7 +217,7 @@ extension MemoryPressure {
 
     /// The pressure the core names, or `nil` for a name this version does not know.
     init?(coreName: String) {
-        guard let pressure = [Self.normal, .warning, .critical].first(where: { $0.coreName == coreName }) else {
+        guard let pressure = Self.allCases.first(where: { $0.coreName == coreName }) else {
             return nil
         }
         self = pressure

@@ -8,7 +8,8 @@ import XCTest
 /// a Claude.app session identifier and for a Codex transcript, as text, or none. The Rust core's
 /// `desktop_session_link` checks itself against it (`native/core/tests/desktop_link_fixture.rs`).
 ///
-/// The threads here are invented. `AGENT_WATCH_RECORD_FIXTURES=DesktopLinkFixtureTests swift test --filter
+/// The threads here are invented.
+/// `AGENT_WATCH_RECORD_FIXTURES=DesktopLinkFixtureTests swift test --filter
 /// DesktopLinkFixtureTests` writes the file again.
 final class DesktopLinkFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

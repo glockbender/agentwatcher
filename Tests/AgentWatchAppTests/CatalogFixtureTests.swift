@@ -12,7 +12,8 @@ import XCTest
 /// on the profile page, and which page an `agentwatch://` link names. The Rust core's
 /// `project_catalog` checks itself against it (`native/core/tests/catalog_fixture.rs`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=CatalogFixtureTests swift test --filter CatalogFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=CatalogFixtureTests swift test --filter CatalogFixtureTests`
+/// writes it again.
 @MainActor
 final class CatalogFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

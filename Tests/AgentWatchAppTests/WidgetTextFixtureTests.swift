@@ -11,7 +11,8 @@ import XCTest
 /// files.
 ///
 /// Recorded on macOS 27.2 by the Swift texts before they moved to the core (step 3.1 of the
-/// Windows plan). `AGENT_WATCH_RECORD_FIXTURES=WidgetTextFixtureTests swift test --filter WidgetTextFixtureTests`
+/// Windows plan).
+/// `AGENT_WATCH_RECORD_FIXTURES=WidgetTextFixtureTests swift test --filter WidgetTextFixtureTests`
 /// writes them again; after the move that records the core, which is no longer a check.
 ///
 /// Dates are whole seconds, and the usage line's clock is written in `en_GB` at UTC, so the

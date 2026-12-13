@@ -10,7 +10,8 @@ import XCTest
 /// give. The core path must give the same answer to the same question; the Rust core replays the
 /// file (`engine_bridge`, `every_window_rule_answers_as_swift_did`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=WindowRulesFixtureTests swift test --filter WindowRulesFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=WindowRulesFixtureTests swift test --filter WindowRulesFixtureTests`
+/// writes it again.
 @MainActor
 final class WindowRulesFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

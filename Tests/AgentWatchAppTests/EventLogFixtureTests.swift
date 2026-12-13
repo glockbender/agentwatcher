@@ -14,7 +14,8 @@ import XCTest
 /// Recorded on macOS 27.2 by `HookIngressController` and `EventDebugLog` on a real file, with the
 /// app's own rules (`EventLogRules.Swift`) — the rules the log had before it moved to the core in
 /// step 3.6 of the Windows plan. Each test checks both: the app's rules, and the core as the app
-/// asks it through the bridge. `AGENT_WATCH_RECORD_FIXTURES=EventLogFixtureTests swift test --filter
+/// asks it through the bridge.
+/// `AGENT_WATCH_RECORD_FIXTURES=EventLogFixtureTests swift test --filter
 /// EventLogFixtureTests` writes them again from the app's rules.
 @MainActor
 final class EventLogFixtureTests: XCTestCase {

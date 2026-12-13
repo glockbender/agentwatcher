@@ -15,7 +15,8 @@ import XCTest
 /// that record: the stores now ask the core, so these tests check the path through it against
 /// what Swift wrote on its own. Recording again records the core's own answers, after which
 /// `tests/settings_fixtures.rs` checks the core against itself — do it only for a deliberate
-/// change of the file. `AGENT_WATCH_RECORD_FIXTURES=SettingsFileFixtureTests swift test --filter SettingsFileFixtureTests`
+/// change of the file.
+/// `AGENT_WATCH_RECORD_FIXTURES=SettingsFileFixtureTests swift test --filter SettingsFileFixtureTests`
 /// writes them again.
 @MainActor
 final class SettingsFileFixtureTests: XCTestCase {

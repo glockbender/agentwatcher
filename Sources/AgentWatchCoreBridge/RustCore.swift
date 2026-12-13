@@ -57,15 +57,19 @@ public enum RustCore {
     /// Reports a question the core did not answer. A release build has nothing else to say it:
     /// the caller goes on as if the core were silent. Only the question's type is named; the
     /// error stays private in the log, because a question about a transcript carries what a
-    /// person wrote.
+    /// person wrote. Each type once a launch: an engine that refuses everything would otherwise
+    /// write a line for every hook.
     static func refused(_ question: Any.Type, _ error: any Error) {
-        log.error(
-            "The core refused a \(String(describing: question), privacy: .public): \(String(describing: error), privacy: .private)"
-        )
+        let name = String(describing: question)
+        if reported.withLock({ $0.insert(name).inserted }) {
+            log.error("The core refused a \(name, privacy: .public): \(String(describing: error), privacy: .private)")
+        }
         assertionFailure("The core refused a \(question): \(error)")
     }
 
-    private static let log = Logger(subsystem: "com.glockbender.agentwatch", category: "core")
+    private static let log = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "com.glockbender.agentwatch", category: "core")
+    private static let reported = OSAllocatedUnfairLock(initialState: Set<String>())
 
     /// The bytes a call wrote, released on the Rust side, or the failure its status names.
     static func bytes(_ status: Int32, _ out: AWBytes) throws(Failure) -> Data {

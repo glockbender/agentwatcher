@@ -13,7 +13,8 @@ import XCTest
 /// (`native/core/tests/theme_fixture.rs`).
 ///
 /// Recorded on macOS 27.2 by the Swift rules before they move to the core (step 3.4 of the
-/// Windows plan). `AGENT_WATCH_RECORD_FIXTURES=ThemeFixtureTests swift test --filter ThemeFixtureTests` writes
+/// Windows plan).
+/// `AGENT_WATCH_RECORD_FIXTURES=ThemeFixtureTests swift test --filter ThemeFixtureTests` writes
 /// them again.
 ///
 /// Every text a fixture holds that git or an editor might normalize — the NFC and NFD names, the

@@ -15,7 +15,8 @@ import XCTest
 ///
 /// Every process fact is invented, and nothing comes forward on the screen or is signalled.
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=ClickFixtureTests swift test --filter ClickFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=ClickFixtureTests swift test --filter ClickFixtureTests`
+/// writes it again.
 @MainActor
 final class ClickFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

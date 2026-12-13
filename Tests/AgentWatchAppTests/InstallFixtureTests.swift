@@ -44,9 +44,10 @@ final class InstallFixtureTests: XCTestCase {
                 try bytes.write(to: fixture)
                 continue
             }
+            let recorded = try Data(contentsOf: fixture)
             XCTAssertEqual(
-                String(decoding: bytes, as: UTF8.self), String(decoding: try Data(contentsOf: fixture), as: UTF8.self),
-                name)
+                bytes, recorded,
+                "\(name):\n\(String(decoding: bytes, as: UTF8.self))\n≠\n\(String(decoding: recorded, as: UTF8.self))")
         }
     }
 }

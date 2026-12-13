@@ -12,7 +12,8 @@ import XCTest
 ///
 /// Recorded on macOS 27.2 by the Swift reader and writer, before they moved to the core (step
 /// 3.1 of the Windows plan): since then the app reads and writes through the core, and the
-/// fixtures say what it did on its own. `AGENT_WATCH_RECORD_FIXTURES=RowLayoutFixtureTests swift test --filter
+/// fixtures say what it did on its own.
+/// `AGENT_WATCH_RECORD_FIXTURES=RowLayoutFixtureTests swift test --filter
 /// RowLayoutFixtureTests` writes them again — from the core now, which is no longer a check.
 final class RowLayoutFixtureTests: XCTestCase {
     private static let fixtures = URL(fileURLWithPath: #filePath)

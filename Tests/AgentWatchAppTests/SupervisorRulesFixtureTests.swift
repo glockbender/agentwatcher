@@ -13,7 +13,8 @@ import XCTest
 /// Each case is the question as the core gets it and the answer. The Rust core checks itself
 /// against it (`engine_bridge`, `every_supervisor_rule_answers_as_swift_did`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=SupervisorRulesFixtureTests swift test --filter SupervisorRulesFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=SupervisorRulesFixtureTests swift test --filter SupervisorRulesFixtureTests`
+/// writes it again.
 @MainActor
 final class SupervisorRulesFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

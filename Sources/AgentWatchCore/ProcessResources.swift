@@ -107,7 +107,7 @@ public struct ProcessorTicks: Equatable, Sendable {
 }
 
 /// How hard macOS is pressed for memory, as `kern.memorystatus_vm_pressure_level` says.
-public enum MemoryPressure: Equatable, Sendable {
+public enum MemoryPressure: Equatable, Sendable, CaseIterable {
     case normal
     case warning
     case critical

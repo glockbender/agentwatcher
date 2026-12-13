@@ -11,7 +11,8 @@ import XCTest
 /// it wrote. The Rust core reads the same file and answers the same steps
 /// (`engine_bridge`, `every_heard_step_answers_as_swift_did`).
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=AgentHeardFixtureTests swift test --filter AgentHeardFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=AgentHeardFixtureTests swift test --filter AgentHeardFixtureTests`
+/// writes it again.
 @MainActor
 final class AgentHeardFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)

@@ -10,7 +10,8 @@ import XCTest
 /// `menu_icon` check themselves against these files (`native/core/tests/menu_fixture.rs`).
 ///
 /// Recorded on macOS 27.2 by the Swift rules before they moved to the core (step 3.2 of the
-/// Windows plan). `AGENT_WATCH_RECORD_FIXTURES=MenuFixtureTests swift test --filter MenuFixtureTests` writes
+/// Windows plan).
+/// `AGENT_WATCH_RECORD_FIXTURES=MenuFixtureTests swift test --filter MenuFixtureTests` writes
 /// them again; after the move that records the core, which is no longer a check.
 @MainActor
 final class MenuFixtureTests: XCTestCase {

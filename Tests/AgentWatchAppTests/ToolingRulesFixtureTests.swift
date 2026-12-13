@@ -14,7 +14,8 @@ import XCTest
 /// No folder in the fixture is inside a home folder: Swift writes `~` from the account's home,
 /// which differs on every machine. `testFoldersInsideTheHomeAreTitledAlike` checks those live.
 ///
-/// `AGENT_WATCH_RECORD_FIXTURES=ToolingRulesFixtureTests swift test --filter ToolingRulesFixtureTests` writes it again.
+/// `AGENT_WATCH_RECORD_FIXTURES=ToolingRulesFixtureTests swift test --filter ToolingRulesFixtureTests`
+/// writes it again.
 @MainActor
 final class ToolingRulesFixtureTests: XCTestCase {
     private static let fixture = URL(fileURLWithPath: #filePath)
