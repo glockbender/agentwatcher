@@ -4,6 +4,7 @@
 //! Nothing here looks for a process or opens a record: the caller found the process, or read the
 //! record's bytes, and hands them over.
 
+use crate::calendar;
 use crate::foreign_json;
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::time::Moment;
@@ -325,16 +326,11 @@ fn record_start(proc_start: Option<&serde_json::Value>, started_at: Option<f64>)
         .or_else(|| started_at.and_then(Moment::from_unix_milliseconds))
 }
 
-/// Hundreds of nanoseconds between 1601-01-01 and 1970-01-01.
-const FILE_TIME_AT_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
-
 fn windows_file_time(text: &str) -> Option<Moment> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let ticks: i64 = text.parse().ok()?;
-    let since_epoch = ticks.checked_sub(FILE_TIME_AT_UNIX_EPOCH)?;
-    Some(Moment::from_unix_nanoseconds(since_epoch.checked_mul(100)?))
+    Moment::from_windows_file_time(text.parse().ok()?)
 }
 
 /// `Sat Sep 12 09:53:31 2026` in UTC, the spelling of `ps -o lstart`, with any run of spaces
@@ -369,10 +365,16 @@ fn ctime(text: &str) -> Option<Moment> {
         number_of_digits(minute, 2..=2)?,
         number_of_digits(second, 2..=2)?,
     );
-    if day < 1 || day > days_in_month(year, month) || hour > 23 || minute > 59 || second > 59 {
+    if day < 1
+        || day > calendar::days_in_month(year, month)
+        || hour > 23
+        || minute > 59
+        || second > 59
+    {
         return None;
     }
-    let seconds = days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
+    let seconds =
+        calendar::days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
     Some(Moment::from_unix_seconds(seconds))
 }
 
@@ -380,25 +382,4 @@ fn number_of_digits(text: &str, length: std::ops::RangeInclusive<usize>) -> Opti
     (length.contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit()))
         .then(|| text.parse().ok())
         .flatten()
-}
-
-fn days_in_month(year: i64, month: i64) -> i64 {
-    match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
-/// Days from 1970-01-01 to a date of the proleptic Gregorian calendar (Howard Hinnant's
-/// `days_from_civil`), for years of four digits.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let month_from_march = (month + 9) % 12;
-    let day_of_year = (153 * month_from_march + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
 }

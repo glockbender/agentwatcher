@@ -39,9 +39,7 @@ pub(crate) const PARENT_NUMBER_MAY_BE_STALE: bool = true;
 
 /// A process's start in hundreds of nanoseconds since 1601, as a moment.
 pub(crate) fn moment(created: u64) -> Option<Moment> {
-    const AT_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
-    let since_unix = i64::try_from(created).ok()?.checked_sub(AT_UNIX_EPOCH)?;
-    Some(Moment::from_unix_nanoseconds(since_unix.checked_mul(100)?))
+    Moment::from_windows_file_time(created)
 }
 
 pub(crate) fn process(process_id: u32) -> Option<Process> {

@@ -155,3 +155,23 @@ fn a_record_is_the_live_processes_only_when_its_number_and_start_agree() {
     assert_eq!(ClaudeSessionRecord::file_name(4242), "4242.json");
     assert_eq!(ClaudeSessionRecord::FOLDER, "sessions");
 }
+
+/// A Windows file time is one moment wherever it is read: the record's `procStart`, the lookup's
+/// answer and the ending of a run all count hundreds of nanoseconds since 1601 through
+/// `Moment::from_windows_file_time`.
+#[test]
+fn a_windows_file_time_is_read_by_one_rule() {
+    let ticks: u64 = 134_051_808_000_000_000;
+    let record = format!(r#"{{"pid":7,"procStart":"{ticks}"}}"#);
+    assert_eq!(
+        ClaudeSessionRecord::from_bytes(record.as_bytes())
+            .expect("a record")
+            .started_at,
+        Moment::from_windows_file_time(ticks)
+    );
+    assert_eq!(
+        Moment::from_windows_file_time(116_444_736_000_000_000),
+        Some(Moment::from_unix_seconds(0))
+    );
+    assert_eq!(Moment::from_windows_file_time(u64::MAX), None);
+}
