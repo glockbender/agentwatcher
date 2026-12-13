@@ -111,6 +111,7 @@
 pub mod agent_folders;
 pub mod agent_install;
 pub mod agents_heard;
+mod calendar;
 pub mod capture;
 mod card_bridge;
 mod catalog_bridge;

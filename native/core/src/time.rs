@@ -31,6 +31,16 @@ impl Moment {
         self.nanoseconds
     }
 
+    /// The moment a Windows file time names: hundreds of nanoseconds since the start of 1601 UTC,
+    /// as `GetProcessTimes` and Claude Code's `procStart` there count, or `None` past what a
+    /// moment holds.
+    pub fn from_windows_file_time(ticks: u64) -> Option<Self> {
+        /// Hundreds of nanoseconds from 1601-01-01 to 1970-01-01.
+        const AT_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
+        let since_unix = i64::try_from(ticks).ok()?.checked_sub(AT_UNIX_EPOCH)?;
+        Some(Self::from_unix_nanoseconds(since_unix.checked_mul(100)?))
+    }
+
     /// The moment a count of milliseconds from the start of 1970 names, fractions of one
     /// included, or `None` when no moment here can hold it.
     pub fn from_unix_milliseconds(milliseconds: f64) -> Option<Self> {

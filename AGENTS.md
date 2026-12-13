@@ -116,7 +116,8 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
 
 - `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
   differs from Swift.
-- `sender` — the hook sender over `core`, asking the machine through `lookup`. Not in the app yet.
+- `sender` — the hook sender over `core`, asking the machine through `lookup`. The macOS bundle
+  ships it as `AgentWatchSend`, and the Windows app writes the agents' hooks against it.
 - `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`
   (ADR-0039). Windows and macOS are asked; `src/system/windows.rs` with its submodules and
   `src/system/macos.rs` are the only places of the package allowed `unsafe`. The macOS half passed
