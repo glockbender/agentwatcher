@@ -28,6 +28,7 @@ use crate::catalog_bridge;
 use crate::claude_usage::limits_in_config_file;
 use crate::claude_usage_bridge;
 use crate::click_bridge;
+use crate::codex_recovery_bridge;
 use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
 };
@@ -760,6 +761,9 @@ enum RuleQuery {
     /// The files the app remembers between launches (`memory_bridge`).
     #[serde(rename = "memoryFilesRule")]
     MemoryFiles { rule: memory_bridge::Rule },
+    /// A read back of a Codex transcript after a restart (`codex_recovery_bridge`).
+    #[serde(rename = "codexRecoveryRule")]
+    CodexRecovery { rule: codex_recovery_bridge::Rule },
     /// Where a watched transcript is read from (`transcript_watch_bridge`).
     #[serde(rename = "transcriptWatchRule")]
     TranscriptWatch { rule: transcript_watch_bridge::Rule },
@@ -800,6 +804,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
         RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
         RuleQuery::TranscriptWatch { rule } => transcript_watch_bridge::answer(&rule),
+        RuleQuery::CodexRecovery { rule } => codex_recovery_bridge::answer(rule)?,
         RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
@@ -849,6 +854,11 @@ enum Reading {
     /// `session-resources.json` read back (`memory_bridge`).
     #[serde(rename = "readResourceHistory")]
     ReadResourceHistory,
+    /// The bytes a read back of a Codex transcript asked for (`codex_recovery_bridge`).
+    #[serde(rename = "codexRecoveryStep")]
+    CodexRecoveryStep {
+        state: crate::codex_recovery::Recovery,
+    },
     /// One read of a watched transcript, ordinary or first (`transcript_watch_bridge`).
     #[serde(rename = "watchTranscript")]
     WatchTranscript {
@@ -893,6 +903,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
         Reading::ReadSessionMemory => memory_bridge::read_sessions(bytes)?,
         Reading::ReadResourceHistory => memory_bridge::read_resources(bytes)?,
+        Reading::CodexRecoveryStep { state } => codex_recovery_bridge::take(state, bytes)?,
         Reading::WatchTranscript { source, read } => {
             transcript_watch_bridge::read(read, source, bytes)?
         }
