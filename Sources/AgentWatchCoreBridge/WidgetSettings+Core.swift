@@ -198,6 +198,15 @@ public enum WidgetSettingsCore {
         RustCore.ask(Envelope(Rule(rule: "write", settings: settings, change: change)), answering: Write?.self)
     }
 
+    /// The name a settings file that does not read is kept under, beside it: the moment as a
+    /// backup's and `id` as Foundation spells it.
+    public static func unreadableFileName(_ fileName: String, at moment: Date, id: UUID) -> String? {
+        let bytes = withUnsafeBytes(of: id.uuid) { Array($0) }
+        return RustCore.ask(
+            Envelope(Rule(rule: "unreadableFileName", fileName: fileName, at: moment, id: bytes)),
+            answering: String.self)
+    }
+
     private struct Envelope: Encodable {
         let op = "widgetSettingRule"
         let rule: Rule
@@ -214,5 +223,8 @@ public enum WidgetSettingsCore {
         var settings: [String: JSONValue]?
         var isDevelopmentBuild: Bool?
         var change: Change?
+        var fileName: String?
+        var at: Date?
+        var id: [UInt8]?
     }
 }

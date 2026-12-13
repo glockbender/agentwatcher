@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// Everything the app remembers about how it should look and behave, in one file it owns.
@@ -187,8 +188,11 @@ final class PreferenceFile {
     /// and nothing is written over it, which loses a setting rather than a file.
     private func keepAsideAFileThatCouldNotBeRead() -> Bool {
         guard let unreadableFile else { return true }
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let kept = unreadableFile.appendingPathExtension("unreadable-\(stamp)-\(UUID().uuidString)")
+        let (moment, id) = (Date(), UUID())
+        let name = unreadableFile.lastPathComponent
+        let kept = unreadableFile.deletingLastPathComponent().appendingPathComponent(
+            WidgetSettingsCore.unreadableFileName(name, at: moment, id: id)
+                ?? Self.unansweredUnreadableFileName(name, at: moment, id: id))
         do {
             try fileManager.moveItem(at: unreadableFile, to: kept)
             unreadableFileKeptAt = kept
@@ -205,6 +209,14 @@ final class PreferenceFile {
         }
         self.unreadableFile = nil
         return true
+    }
+
+    /// The name the core gives a file that does not read, as Swift gave it, for when the core
+    /// is silent: `<name>.unreadable-<moment>-<id>`, the moment as `ToolingInstaller` stamps a
+    /// backup.
+    static func unansweredUnreadableFileName(_ fileName: String, at moment: Date, id: UUID) -> String {
+        let stamp = ISO8601DateFormatter().string(from: moment).replacingOccurrences(of: ":", with: "-")
+        return "\(fileName).unreadable-\(stamp)-\(id.uuidString)"
     }
 
     /// What was found where the settings live.

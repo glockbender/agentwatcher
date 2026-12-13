@@ -5,7 +5,7 @@
 //! written; here the table is written to JSON text and read back, which is the part of a
 //! reopening this crate owns. Where the file lies, a folder that is not there yet, and moving
 //! aside a file that cannot be read are the caller's, and their Swift cases stay there; the name
-//! it is moved to is asked here. The cases after them exist only here.
+//! it is moved to is asked here, and named as in Swift too. The cases after them exist only here.
 
 use std::collections::BTreeMap;
 
@@ -208,6 +208,21 @@ fn a_template_in_the_file_survives_the_next_launchs_seeding() {
     );
 }
 
+#[test]
+fn an_unreadable_settings_file_is_kept_under_a_name_of_its_moment() {
+    // The moment as a backup's, rounded as `ISO8601DateFormatter` rounds it; the id as
+    // Foundation's `uuidString`.
+    let moment = Moment::from_unix_nanoseconds(1_796_610_449_900_000_000);
+    let id = [
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0xab, 0xcd, 0xef, 0x0d, 0x0e,
+        0xff,
+    ];
+    assert_eq!(
+        unreadable_file_name("settings.json", moment, id).as_deref(),
+        Some("settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF")
+    );
+}
+
 // MARK: - Only here
 
 /// A file this app cannot read is no table: not JSON at all, cut short, empty, or JSON that is
@@ -272,19 +287,4 @@ fn every_reader_reads_only_its_own_kind() {
     }
     assert_eq!(strings(&settings, "nothing"), None);
     assert_eq!(string(&settings, "text"), Some("1"));
-}
-
-#[test]
-fn an_unreadable_settings_file_is_kept_under_a_name_of_its_moment() {
-    // The moment as a backup's, rounded as `ISO8601DateFormatter` rounds it; the id as
-    // Foundation's `uuidString`.
-    let moment = Moment::from_unix_nanoseconds(1_796_610_449_900_000_000);
-    let id = [
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0xab, 0xcd, 0xef, 0x0d, 0x0e,
-        0xff,
-    ];
-    assert_eq!(
-        unreadable_file_name("settings.json", moment, id).as_deref(),
-        Some("settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF")
-    );
 }
