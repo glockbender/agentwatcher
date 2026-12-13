@@ -60,7 +60,7 @@ public enum RecordWatchCore {
     public static func reading(
         _ status: ClaudeSessionStatus, of id: String, processID: Int32, watched: [Watched]
     ) -> Read? {
-        ask(Rule(rule: "reading", watched: watched, sessionId: id, processID: processID, status: status))
+        ask(Rule(rule: "reading", watched: watched, sessionID: id, processID: processID, status: status))
     }
 
     private static func ask<Answer: Decodable>(_ rule: Rule) -> Answer? {
@@ -77,7 +77,7 @@ public enum RecordWatchCore {
         var sessions: [SessionSnapshot]?
         var watched: [Watched]
         var running: Bool?
-        var sessionId: String?
+        var sessionID: String?
         var processID: Int32?
         var status: ClaudeSessionStatus?
     }

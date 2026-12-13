@@ -154,8 +154,8 @@ final class SupervisorRulesFixtureTests: XCTestCase {
                 Case(
                     name: "may terminate: \(said)",
                     rule: [
-                        "rule": .string("mayTerminate"), "processId": .number(Double(process)),
-                        "ownProcessId": .number(Double(own)),
+                        "rule": .string("mayTerminate"), "processID": .number(Double(process)),
+                        "ownProcessID": .number(Double(own)),
                     ],
                     answer: .bool(SupervisorRules.mayTerminate(process, ownProcessID: own))))
         }
