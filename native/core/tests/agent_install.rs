@@ -1130,3 +1130,28 @@ fn a_windows_path_comes_back_out_of_the_written_file() {
         );
     }
 }
+
+/// A fraction below `1e-4` and minus zero as `JSONEncoder` writes them (measured on macOS 27.2).
+#[test]
+fn small_fractions_and_minus_zero_are_written_as_swift_writes_them() {
+    let cases = [
+        ("1e-05", 1e-5),
+        ("-2.5e-07", -2.5e-7),
+        ("5e-324", 5e-324),
+        ("9.999999999999999e-05", 9.999_999_999_999_999e-5),
+        ("0.0001", 1e-4),
+        ("0.00012", 1.2e-4),
+        ("-0", -0.0),
+        ("0", 0.0),
+        ("1e+21", 1e21),
+    ];
+    for (expected, number) in cases {
+        let written =
+            configuration_file(&JsonValue::Array(vec![JsonValue::Number(number)])).unwrap();
+        assert_eq!(
+            String::from_utf8(written).unwrap(),
+            format!("[\n  {expected}\n]"),
+            "{number:e}"
+        );
+    }
+}

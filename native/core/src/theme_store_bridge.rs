@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::json::JsonValue;
 use crate::settings_bridge::written_json;
-use crate::theme::{Theme, ThemeMode, ThemeRefusal, read_theme};
+use crate::theme::{Theme, ThemeMode, ThemeRefusal, read_theme, theme_file};
 use crate::theme_store::{
     self, Editable, ThemeProblem, ThemeShelf, default_values, select, set_mode, write_target,
 };
@@ -46,6 +46,8 @@ type Settings = BTreeMap<String, JsonValue>;
 pub(crate) enum Rule {
     /// The theme keys at the value a fresh file gets.
     Defaults,
+    /// The bytes of `theme`'s file, as Swift's `JSONEncoder` writes them.
+    File { theme: Value },
     /// The theme in use, by name, and the mode.
     Read {
         settings: Settings,
@@ -152,6 +154,7 @@ fn written(write: Option<SettingWrite>) -> Value {
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
     Some(match rule {
         Rule::Defaults => json!(default_values()),
+        Rule::File { theme } => json!(theme_file(&read_theme(theme.to_string().as_bytes()).ok()?)?),
         Rule::Read {
             settings,
             shelf: shelved,
@@ -186,15 +189,11 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
         Rule::NewName {
             shelf: shelved,
             name,
-        } => {
-            json!(shelf(shelved)?.new_theme(&Theme::standard(), &name).name)
-        }
+        } => json!(shelf(shelved)?.new_theme(&Theme::standard(), &name).name),
         Rule::DuplicateName {
             shelf: shelved,
             name,
-        } => {
-            json!(shelf(shelved)?.duplicate(&body(None, name)?).name)
-        }
+        } => json!(shelf(shelved)?.duplicate(&body(None, name)?).name),
         Rule::Import {
             shelf: shelved,
             bytes,
@@ -344,6 +343,20 @@ mod tests {
         assert_eq!(
             ask(&json!({ "rule": "read", "shelf": shelf, "settings": settings })),
             Some(json!({ "inUse": "Mine", "mode": "auto" }))
+        );
+    }
+
+    #[test]
+    fn a_theme_file_is_the_bytes_swift_writes() {
+        let written = include_str!("../../../Fixtures/Themes/written-standard.json");
+        let theme: Value = serde_json::from_str(written).unwrap();
+        let bytes: Vec<u8> =
+            serde_json::from_value(ask(&json!({ "rule": "file", "theme": theme })).unwrap())
+                .unwrap();
+        assert_eq!(String::from_utf8(bytes).unwrap(), written);
+        assert_eq!(
+            ask(&json!({ "rule": "file", "theme": "not a theme" })),
+            None
         );
     }
 }
