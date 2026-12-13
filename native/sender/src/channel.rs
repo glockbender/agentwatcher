@@ -84,20 +84,12 @@ pub fn pipe_name(support_folder: &str) -> Option<String> {
 /// environment says otherwise sends to a pipe nobody listens on, which only loses its own
 /// events (ADR-0036).
 ///
-/// With `debug`, `AGENT_WATCH_SUPPORT_DIR` stands in for `APPDATA`, as it stands in for
-/// Application Support in a debug build of the Swift app: it names the folder that holds
-/// `AgentWatch`, not that folder itself. A release build ignores it, for the Swift app's reason:
-/// a stray value in somebody's environment would send every hook somewhere nobody listens.
+/// The folder is the core's `support_folder_in`, which the app spells too; with `debug`,
+/// `AGENT_WATCH_SUPPORT_DIR` stands in for `APPDATA`.
 pub fn windows_endpoint(variable: impl Fn(&str) -> Option<String>, debug: bool) -> Option<String> {
-    let set = |name: &str| variable(name).filter(|value| !value.is_empty());
-    let enclosing = debug
-        .then(|| set("AGENT_WATCH_SUPPORT_DIR"))
-        .flatten()
-        .or_else(|| set("APPDATA"))?;
-    pipe_name(&format!(
-        r"{}\AgentWatch",
-        enclosing.trim_end_matches(['\\', '/'])
-    ))
+    pipe_name(&agent_watch_core::support_folder::support_folder_in(
+        variable, debug,
+    )?)
 }
 
 /// Where the app listens when the command line does not say: the pipe of ADR-0036 on Windows,

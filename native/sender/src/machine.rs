@@ -147,13 +147,13 @@ impl System {
     fn live_claude_record(&self, process_id: i32) -> Option<ClaudeSessionRecord> {
         let file = self
             .agent_folder(AgentSource::Claude, None)?
-            .join("sessions")
-            .join(format!("{process_id}.json"));
-        let record = ClaudeSessionRecord::from_bytes(&read_head(file, MAXIMUM_RECORD_BYTE_COUNT)?)?;
-        let system = (self.processes.start_time)(process_id)?;
-        (record.process_id == process_id
-            && ClaudeSessionRecord::starts_match(record.started_at?, system))
-        .then_some(record)
+            .join(ClaudeSessionRecord::FOLDER)
+            .join(ClaudeSessionRecord::file_name(process_id));
+        ClaudeSessionRecord::live(
+            &read_head(file, MAXIMUM_RECORD_BYTE_COUNT)?,
+            process_id,
+            (self.processes.start_time)(process_id),
+        )
     }
 
     /// Codex's index of named threads. It follows `CODEX_HOME` whatever it says, as Codex and the
@@ -311,9 +311,10 @@ fn components(path: impl AsRef<Path>) -> Vec<String> {
         .collect()
 }
 
-/// The one spelling of a folder both sides hash: links resolved, and on Windows without the
-/// `\\?\` the system puts in front of a resolved path. A folder that does not exist keeps the
-/// spelling it was given.
+/// The one spelling of a folder both sides hash: links resolved, and on Windows in the core's
+/// plain spelling (`file_names::plain_spelling`), which drops the `\\?\` the system puts in
+/// front of a resolved path where the plain form names the same folder. A folder that does not
+/// exist keeps the spelling it was given.
 ///
 /// On macOS the app hashes what Foundation's `resolvingSymlinksInPath` and
 /// `standardizedFileURL` give, measured on macOS 27.2 against the Swift sender. A folder that does
@@ -336,12 +337,7 @@ pub fn canonical_path(folder: &Path) -> String {
         return format!("/{rest}");
     }
     if cfg!(windows) {
-        if let Some(rest) = spelled.strip_prefix(r"\\?\UNC\") {
-            return format!(r"\\{rest}");
-        }
-        if let Some(rest) = spelled.strip_prefix(r"\\?\") {
-            return rest.to_owned();
-        }
+        return agent_watch_core::file_names::plain_spelling(&spelled).into_owned();
     }
     spelled
 }
