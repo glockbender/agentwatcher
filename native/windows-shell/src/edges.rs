@@ -5,18 +5,14 @@
 
 use agent_watch_core::geometry::{Point, Rect, Size};
 use agent_watch_core::widget_frame::{
-    CORNER_RUN, Edge, MINIMUM_SIZE, band_depth, highlight_rects, resized_frame, zone,
+    CORNER_RUN, Edge, band_depth, highlight_rects, resized_frame, zone,
 };
 
 use crate::card::ScreenRect;
 
-/// The widget's rounded corner in `ui/widget.slint`, which the lit band follows round.
+/// The widget's rounded corner in `ui/widget.slint`, which the lit band follows round: the same
+/// at every size, as Swift's `windowCornerRadius`.
 pub const CORNER_RADIUS: f64 = 12.0;
-/// The widget's width while no size was chosen by hand, in logical pixels.
-pub const STANDARD_WIDTH: f64 = 380.0;
-/// The smallest a hand may make the widget, in logical pixels: the core's width, and the height of
-/// the widget with no rows, which is what the core's floor stands for.
-pub const MINIMUM: Size = Size::new(MINIMUM_SIZE.width, 46.0);
 
 /// The strip of a `width` by `height` window that `(x, y)` is in, `y` from the window's top.
 pub fn edge_at(x: f64, y: f64, width: f64, height: f64) -> Option<Edge> {
@@ -96,6 +92,7 @@ pub const fn edge(number: i32) -> Option<Edge> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::style::WidgetStyle;
 
     const fn rect(left: f64, top: f64, width: f64, height: f64) -> ScreenRect {
         ScreenRect {
@@ -141,7 +138,12 @@ mod tests {
     fn dragging_the_bottom_down_grows_the_window_and_keeps_its_top() {
         let at = rect(1000.0, 100.0, 380.0, 98.0);
         assert_eq!(
-            resized(at, Edge::Bottom, (5.0, 40.0), MINIMUM),
+            resized(
+                at,
+                Edge::Bottom,
+                (5.0, 40.0),
+                WidgetStyle::STANDARD.minimum()
+            ),
             rect(1000.0, 100.0, 380.0, 138.0)
         );
     }
@@ -150,7 +152,7 @@ mod tests {
     fn dragging_the_top_up_grows_the_window_and_keeps_its_bottom() {
         let at = rect(1000.0, 100.0, 380.0, 98.0);
         assert_eq!(
-            resized(at, Edge::Top, (0.0, -30.0), MINIMUM),
+            resized(at, Edge::Top, (0.0, -30.0), WidgetStyle::STANDARD.minimum()),
             rect(1000.0, 70.0, 380.0, 128.0)
         );
     }
@@ -159,12 +161,22 @@ mod tests {
     fn a_corner_moves_both_of_its_sides_and_the_minimum_holds_the_far_edges() {
         let at = rect(1000.0, 100.0, 380.0, 98.0);
         assert_eq!(
-            resized(at, Edge::TopLeft, (-20.0, -10.0), MINIMUM),
+            resized(
+                at,
+                Edge::TopLeft,
+                (-20.0, -10.0),
+                WidgetStyle::STANDARD.minimum()
+            ),
             rect(980.0, 90.0, 400.0, 108.0)
         );
         // Far past the minimum: the right and bottom edges stay where they were.
         assert_eq!(
-            resized(at, Edge::TopLeft, (500.0, 500.0), MINIMUM),
+            resized(
+                at,
+                Edge::TopLeft,
+                (500.0, 500.0),
+                WidgetStyle::STANDARD.minimum()
+            ),
             rect(1180.0, 152.0, 200.0, 46.0)
         );
     }

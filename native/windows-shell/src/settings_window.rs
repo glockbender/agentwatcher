@@ -24,9 +24,9 @@ use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_settings::{
     OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, SettingWrite,
-    WaitingBeaconScope, key, set_closed_session_retention, set_flag, set_menu_bar_icon_shows,
-    set_menu_lists, set_session_block_order, set_session_order, set_transcript_poll_interval,
-    set_waiting_beacon_scope,
+    WaitingBeaconScope, key, offered_scales, set_closed_session_retention, set_flag,
+    set_menu_bar_icon_shows, set_menu_lists, set_scale, set_session_block_order, set_session_order,
+    set_transcript_poll_interval, set_waiting_beacon_scope,
 };
 use agent_watch_windows::theme_files::EditError;
 use slint::{Model, ModelRc, SharedString, VecModel};
@@ -245,6 +245,17 @@ pub fn theme_write(settings: &Settings, index: i32) -> Option<SettingWrite> {
     Some(theme_store::select(theme))
 }
 
+/// Where the size in force stands among the sizes on offer: the file's, moved to the nearest.
+fn size_index(settings: &Settings) -> i32 {
+    index_of(&offered_scales(), &settings.style().scale())
+}
+
+/// What the size chosen at `index` writes: nothing for the size in force, as Swift's `setScale`.
+pub fn scale_write(settings: &Settings, index: i32) -> Option<SettingWrite> {
+    let scale = *offered_scales().get(usize::try_from(index).ok()?)?;
+    set_scale(settings.values(), scale)
+}
+
 /// What the mode chosen at `index` writes.
 pub fn mode_write(index: i32) -> Option<SettingWrite> {
     let mode = ThemeMode::ALL.get(usize::try_from(index).ok()?)?;
@@ -291,7 +302,7 @@ pub fn reset_size_writes() -> [SettingWrite; 3] {
         if write.key == frame_key::WIDTH {
             SettingWrite {
                 key: frame_key::WIDTH,
-                value: JsonValue::Number(crate::edges::STANDARD_WIDTH),
+                value: JsonValue::Number(crate::style::STANDARD_WIDTH),
             }
         } else {
             write
@@ -528,10 +539,20 @@ pub fn label(window: &SettingsWindow) {
     window.set_beacon_detail(menu_bar::BEACON_DETAIL.into());
     window.set_beacon_label(widget::link_label(beacon, menu_bar::BEACON_DETAIL).into());
     window.set_beacon_enabled(is_drawn(SettingsPage::WaitingBeacon));
+    label_appearance(window);
+}
+
+/// The Appearance page's words, the core's.
+fn label_appearance(window: &SettingsWindow) {
     window.set_theme_heading(appearance::THEME.into());
     window.set_theme_text(appearance::THEME.into());
     window.set_mode_text(appearance::MODE.into());
     window.set_mode_titles(strings(ThemeMode::ALL.map(|mode| mode.title().to_owned())));
+    window.set_scale_heading(appearance::WIDGET.into());
+    window.set_scale_text(appearance::SIZE.into());
+    window.set_scale_titles(strings(
+        offered_scales().into_iter().map(appearance::scale_title),
+    ));
     window.set_edit_title(SettingsPage::Theme.title().into());
     window.set_edit_enabled(is_drawn(SettingsPage::Theme));
     window.set_kept_title(SettingsPage::Themes.title().into());
@@ -628,6 +649,7 @@ fn fill_appearance(window: &SettingsWindow, settings: &Settings, problem: &str) 
     }
     window.set_theme_index(index);
     window.set_mode_index(index_of(&ThemeMode::ALL, &settings.mode()));
+    window.set_scale_index(size_index(settings));
     window.set_themes_note(appearance_note(settings, problem).into());
     let name = settings.theme.name.as_str();
     window.set_edit_detail(name.into());
@@ -839,9 +861,8 @@ mod tests {
                 .map(|write| (write.key.to_owned(), write.value))
                 .collect(),
         );
-        let (size, follows) =
-            settings.widget_size(crate::edges::STANDARD_WIDTH, crate::edges::MINIMUM);
-        assert!((size.width - crate::edges::STANDARD_WIDTH).abs() < f64::EPSILON);
+        let (size, follows) = settings.widget_size(settings.style());
+        assert!((size.width - crate::style::STANDARD_WIDTH).abs() < f64::EPSILON);
         assert!(follows);
     }
 
@@ -902,6 +923,35 @@ mod tests {
         assert!(shows_themes(SettingsPage::Theme));
         assert!(shows_themes(SettingsPage::WaitingBeacon));
         assert!(!shows_themes(SettingsPage::Widget));
+    }
+
+    /// The size list holds every size on offer in whole percents, stands at the size in force,
+    /// and writes the size chosen, nothing for the one in force or for a place off the list.
+    #[test]
+    fn the_appearance_page_writes_the_widgets_size() {
+        let fresh = Settings::standard();
+        let offered = offered_scales();
+        assert_eq!(appearance::scale_title(offered[0]), "50%");
+        let standard = size_index(&fresh);
+        assert_eq!(
+            usize::try_from(standard).ok(),
+            offered.iter().position(|s| (*s - 1.0).abs() < f64::EPSILON)
+        );
+        assert_eq!(scale_write(&fresh, standard), None, "the size in force");
+        let last = i32::try_from(offered.len() - 1).unwrap();
+        let write = scale_write(&fresh, last).expect("200% is on offer");
+        assert_eq!(
+            (write.key, write.value),
+            (key::SCALE, JsonValue::Number(2.0))
+        );
+        assert_eq!(scale_write(&fresh, last + 1), None);
+        let larger = Settings::from_values_for_test(
+            [(key::SCALE.to_owned(), JsonValue::Number(1.5))].into(),
+        );
+        assert_eq!(
+            usize::try_from(size_index(&larger)).ok(),
+            offered.iter().position(|s| (*s - 1.5).abs() < f64::EPSILON)
+        );
     }
 
     /// The note under the themes: what a theme is, else the files that are not themes, each by

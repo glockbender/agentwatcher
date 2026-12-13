@@ -28,9 +28,10 @@ export struct Band {
 component QuestionButton inherits Rectangle {
     in property <string> label;
     in property <color> fill;
+    in property <float> scale: 1;
     callback pressed();
-    width: words.preferred-width + 24px;
-    height: 22px;
+    width: words.preferred-width + round(24 * scale) * 1px;
+    height: round(22 * scale) * 1px;
     border-radius: 5px;
     background: touch.pressed ? fill.darker(0.25) : fill;
     accessible-role: button;
@@ -41,7 +42,7 @@ component QuestionButton inherits Rectangle {
     words := Text {
         text: label;
         color: #FFFFFF;
-        font-size: 11px;
+        font-size: round(11 * scale) * 1px;
         font-weight: 500;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -55,6 +56,18 @@ component QuestionButton inherits Rectangle {
 
 export component Widget inherits Window {
     in property <[Row]> rows;
+    // The size the widget is drawn at (`widgetScale`), and the lengths the app measures with as
+    // well, worked out by `src/style.rs`; type and inner gaps scale here by the same rule, `pt`.
+    // Corners, hairlines and the lit edge stay as they are, as in Swift.
+    in property <float> scale: 1;
+    in property <length> row-height: 26px;
+    in property <length> list-padding: 10px;
+    in property <length> row-inset: 4px;
+    in property <length> dismiss-width: 32px;
+    // A length tuned at the standard size, at this one, in whole pixels: the core's `points`.
+    pure function pt(base: length) -> length {
+        round(base * scale / 1px) * 1px
+    }
     // What the widget says when it is shown with no rows.
     in property <string> empty-text;
     // The theme's colours, as the core picks them for its background (`text_colours`).
@@ -73,20 +86,20 @@ export component Widget inherits Window {
     // The list's scroll, as the wheel left it; `offset` is that held to what the rows can reach,
     // so a list that has grown shorter lands as far down as it now goes rather than on nothing.
     property <length> scroll: 0px;
-    property <length> view-height: root.height - 20px;
-    out property <length> offset: max(0px, min(scroll, 26px * rows.length - view-height));
+    property <length> view-height: root.height - 2 * list-padding;
+    out property <length> offset: max(0px, min(scroll, row-height * rows.length - view-height));
     // What the rows could not reach is given up, as a clip view gives it up: a list that shrank
     // to fit and grows again opens at its top, not scrolled down where it once was.
     changed offset => {
         scroll = offset;
     }
     // The counters above and below the list, worked out in Rust by the core's rule.
-    pure callback badges-of([Row], length, length) -> [Badge];
-    property <[Badge]> badges: root.badges-of(rows, offset, view-height);
+    pure callback badges-of([Row], length, length, length) -> [Badge];
+    property <[Badge]> badges: root.badges-of(rows, row-height, offset, view-height);
     // The row at a point `y` of the window, scrolled rows counted, or -1 off the list. Past the
     // last row it answers an index no row has.
     pure function row-at(y: length) -> int {
-        y >= 10px && y < root.height - 10px ? floor((y - 10px + offset) / 26px) : -1
+        y >= list-padding && y < root.height - list-padding ? floor((y - list-padding + offset) / row-height) : -1
     }
     in property <string> icon-font: "Segoe Fluent Icons";
     property <int> hover: -1;
@@ -105,11 +118,11 @@ export component Widget inherits Window {
     callback row-clicked(int);
     // The working `×` of the row at this index was clicked.
     callback row-dismissed(int);
-    // Whether a point of the window is on a row's `×`, greyed or not: the last 32 pixels of the
-    // row, which end 4 pixels in from the window's edge. Neither a click on the row nor a card
+    // Whether a point of the window is on a row's `×`, greyed or not: the row's last
+    // `dismiss-width`, which ends `row-inset` in from the window's edge. Neither a click on the row nor a card
     // starts there, as in Swift, where the button is not the row.
     pure function on-dismiss(x: length, y: length) -> bool {
-        row-at(y) >= 0 && row-at(y) < rows.length && rows[row-at(y)].dismiss >= 2 && x >= root.width - 36px && x < root.width - 4px
+        row-at(y) >= 0 && row-at(y) < rows.length && rows[row-at(y)].dismiss >= 2 && x >= root.width - row-inset - dismiss-width && x < root.width - row-inset
     }
     // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
     // asks the core whether a card opens (`HoverCardState`).
@@ -154,7 +167,7 @@ export component Widget inherits Window {
     background: transparent;
     width: fixed-width;
     // Up to eight rows, as Swift's `maximumAutoSizedRowCount`: past them the list scrolls.
-    height: follows ? 20px + 26px * min(max(rows.length, 1), 8) : fixed-height;
+    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) : fixed-height;
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
@@ -163,26 +176,26 @@ export component Widget inherits Window {
     }
 
     if rows.length == 0: Text {
-        x: 20px;
-        y: 10px;
-        width: parent.width - 40px;
-        height: 26px;
+        x: pt(20px);
+        y: list-padding;
+        width: parent.width - 2 * pt(20px);
+        height: row-height;
         text: empty-text;
         vertical-alignment: center;
-        font-size: 14px;
+        font-size: pt(14px);
         color: secondary;
     }
 
     // The rows, cut at the list's ends: a row scrolled half away shows its half.
     Rectangle {
-        y: 10px;
+        y: list-padding;
         height: view-height;
         clip: true;
     for row[i] in rows: Rectangle {
-        x: 4px;
-        y: 26px * i - offset;
-        width: parent.width - 8px;
-        height: 26px;
+        x: row-inset;
+        y: row-height * i - offset;
+        width: parent.width - 2 * row-inset;
+        height: row-height;
         border-radius: 6px;
         background: i == hover ? hover-wash : transparent;
 
@@ -190,13 +203,14 @@ export component Widget inherits Window {
         // of the accessibility tree a row wholly past the cut, so a row out of sight is found
         // through its stand-in below instead (Measured on Windows 10.0.22621). Both ask the same
         // question, so a row is never found twice or not at all.
-        if self.y < view-height && self.y + 26px > 0px: Rectangle {
+        if self.y < view-height && self.y + row-height > 0px: Rectangle {
             accessible-role: list-item;
             accessible-label: row.spoken;
         }
 
         RowLine {
             line: row;
+            scale: root.scale;
             icon-font: root.icon-font;
             secondary: root.secondary;
             lamp-trip(tick, cycle) => {
@@ -219,16 +233,16 @@ export component Widget inherits Window {
         y: 0px;
         width: 0px;
         height: 0px;
-        if 26px * i - offset >= view-height || 26px * i - offset + 26px <= 0px: Rectangle {
-            x: 4px;
-            y: 26px * i - offset < 0px ? 10px : root.height - 11px;
-            width: root.width - 8px;
+        if row-height * i - offset >= view-height || row-height * i - offset + row-height <= 0px: Rectangle {
+            x: row-inset;
+            y: row-height * i - offset < 0px ? list-padding : root.height - list-padding - 1px;
+            width: root.width - 2 * row-inset;
             height: 1px;
             accessible-role: list-item;
             accessible-label: row.spoken;
             accessible-action-default => {
                 if (!asking) {
-                    scroll = 26px * i - offset < 0px ? 26px * i : 26px * (i + 1) - view-height;
+                    scroll = row-height * i - offset < 0px ? row-height * i : row-height * (i + 1) - view-height;
                 }
             }
         }
@@ -238,8 +252,8 @@ export component Widget inherits Window {
     // `×` rather than all of it. Takes no clicks: the window's touch area lies over it.
     for badge[k] in badges: Rectangle {
         visible: badge.count != "";
-        x: root.width - self.width - 2px;
-        y: k == 0 ? 2px : root.height - self.height - 2px;
+        x: root.width - self.width - pt(2px);
+        y: k == 0 ? pt(2px) : root.height - self.height - pt(2px);
         width: line.preferred-width;
         height: line.preferred-height;
         // The widget's own colour, opaque, because what it covers is text.
@@ -250,21 +264,21 @@ export component Widget inherits Window {
         accessible-role: AccessibleRole.text;
         accessible-label: badge.count + badge.needing;
         line := HorizontalLayout {
-            padding-left: 4px;
-            padding-right: 4px;
+            padding-left: pt(4px);
+            padding-right: pt(4px);
             padding-top: 1px;
             padding-bottom: 1px;
             // Swift's 9 points beside its 11 for secondary text.
             Text {
                 text: badge.count;
                 color: secondary;
-                font-size: 11px;
+                font-size: pt(11px);
                 font-weight: 500;
             }
             if badge.needing != "": Text {
                 text: badge.needing;
                 color: urgent-ink;
-                font-size: 11px;
+                font-size: pt(11px);
                 font-weight: 500;
             }
         }
@@ -358,10 +372,10 @@ export component Widget inherits Window {
         // under the pointer, focus or not, unless "scroll inactive windows" is off. The row under
         // a still pointer changes with the list, so the hover is asked again.
         scroll-event(event) => {
-            if (asking || 26px * rows.length <= view-height || resizing || dragging) {
+            if (asking || row-height * rows.length <= view-height || resizing || dragging) {
                 return reject;
             }
-            scroll = max(0px, min(offset - event.delta-y, 26px * rows.length - view-height));
+            scroll = max(0px, min(offset - event.delta-y, row-height * rows.length - view-height));
             if (self.has-hover && edge == 0) {
                 hover = row-at(self.mouse-y);
                 if (hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
@@ -385,29 +399,29 @@ export component Widget inherits Window {
     // dims, and a press beside the buttons goes nowhere and moves nothing. A widget lower than
     // the heading, the sentence and the buttons need shows one line over the buttons instead.
     if asking: Rectangle {
-        property <bool> compact: root.height < 150px;
+        property <bool> compact: root.height < pt(150px);
         background: #0000008C;
         border-radius: 12px;
         // A press beside the buttons reaches the window's touch area, which neither clicks nor
         // drags while the question is open, and an edge still resizes.
         if compact: Rectangle {
-            x: 3px;
-            y: 3px;
-            width: parent.width - 6px;
-            height: parent.height - 6px;
+            x: pt(3px);
+            y: pt(3px);
+            width: parent.width - 2 * pt(3px);
+            height: parent.height - 2 * pt(3px);
             background: #1F1F1F;
             border-color: #FFFFFF1F;
             border-width: 1px;
             border-radius: 9px;
             VerticalLayout {
                 alignment: center;
-                spacing: 3px;
-                padding-left: 6px;
-                padding-right: 6px;
+                spacing: pt(3px);
+                padding-left: pt(6px);
+                padding-right: pt(6px);
                 Text {
                     text: question-short;
                     color: #FFFFFF;
-                    font-size: 11px;
+                    font-size: pt(11px);
                     font-weight: 500;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -416,8 +430,9 @@ export component Widget inherits Window {
                 }
                 HorizontalLayout {
                     alignment: center;
-                    spacing: 6px;
+                    spacing: pt(6px);
                     QuestionButton {
+                        scale: root.scale;
                         label: "Cancel";
                         fill: #FFFFFF2E;
                         pressed => {
@@ -425,6 +440,7 @@ export component Widget inherits Window {
                         }
                     }
                     QuestionButton {
+                        scale: root.scale;
                         label: "End";
                         fill: #FF453A;
                         pressed => {
@@ -435,7 +451,7 @@ export component Widget inherits Window {
             }
         }
         if !compact: Rectangle {
-            width: min(parent.width - 20px, 300px);
+            width: min(parent.width - pt(20px), pt(300px));
             height: full.preferred-height;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
@@ -444,12 +460,12 @@ export component Widget inherits Window {
             border-width: 1px;
             border-radius: 10px;
             full := VerticalLayout {
-                padding: 12px;
-                spacing: 6px;
+                padding: pt(12px);
+                spacing: pt(6px);
                 Text {
                     text: question-heading;
                     color: #FFFFFF;
-                    font-size: 12px;
+                    font-size: pt(12px);
                     font-weight: 600;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -459,19 +475,20 @@ export component Widget inherits Window {
                 Text {
                     text: question-text;
                     color: #FFFFFFCC;
-                    font-size: 12px;
+                    font-size: pt(12px);
                     horizontal-alignment: center;
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
                     accessible-label: question-text;
                 }
                 Rectangle {
-                    height: 6px;
+                    height: pt(6px);
                 }
                 HorizontalLayout {
                     alignment: center;
-                    spacing: 6px;
+                    spacing: pt(6px);
                     QuestionButton {
+                        scale: root.scale;
                         label: "Cancel";
                         fill: #FFFFFF2E;
                         pressed => {
@@ -479,6 +496,7 @@ export component Widget inherits Window {
                         }
                     }
                     QuestionButton {
+                        scale: root.scale;
                         label: "End";
                         fill: #FF453A;
                         pressed => {
@@ -493,15 +511,21 @@ export component Widget inherits Window {
 
 // The card under a hovered row: what the core says of the session (`hover_card_text`), in a
 // window of its own that takes neither focus nor the pointer, as Swift's `SessionHoverCard`. As
-// wide as its longest line, up to Swift's 340, with Swift's padding of 8.
+// wide as its longest line, up to Swift's 340, with Swift's padding of 8, both at the widget's
+// size.
 export component Card inherits Window {
     in property <string> text;
     in property <color> surface: #006996d1;
     in property <color> ink: #FFFFFF;
+    // The widget's size, which the card follows, as Swift's `hoverCard.style` does.
+    in property <float> scale: 1;
+    pure function pt(base: length) -> length {
+        round(base * scale / 1px) * 1px
+    }
     // The size the card wants for its text, read by Rust before it places the window: the
     // window's own size follows a frame later.
-    out property <length> want-width: min(measure.preferred-width, 340px - 16px) + 16px;
-    out property <length> want-height: label.preferred-height + 16px;
+    out property <length> want-width: min(measure.preferred-width, pt(340px) - 2 * pt(8px)) + 2 * pt(8px);
+    out property <length> want-height: label.preferred-height + 2 * pt(8px);
 
     title: "Agent Watch card";
     no-frame: true;
@@ -514,7 +538,7 @@ export component Card inherits Window {
     measure := Text {
         visible: false;
         text: root.text;
-        font-size: 12px;
+        font-size: pt(12px);
         wrap: no-wrap;
     }
 
@@ -524,11 +548,11 @@ export component Card inherits Window {
     }
 
     label := Text {
-        x: 8px;
-        y: 8px;
-        width: root.width - 16px;
+        x: pt(8px);
+        y: pt(8px);
+        width: root.width - 2 * pt(8px);
         text: root.text;
-        font-size: 12px;
+        font-size: pt(12px);
         wrap: word-wrap;
         color: ink;
     }

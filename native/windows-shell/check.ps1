@@ -1328,6 +1328,92 @@ $form.Add_Shown({
         Test-That 'the hand-sized copy shows its widget' $false
     }
 
+    # The widget at another size (`widgetScale`, `src/style.rs`): at 200% and at 50% a copy with
+    # ten sessions, the ninth waiting, is eight of its rows high and at least its floor wide; the
+    # counter names the rows out of sight; a resting pointer opens the card under the row it rests
+    # on, for that row's session; and once the sessions end, a click on a row's `x` takes that row
+    # and no other. Every length is the tuned one times the size, rounded, as `src/style.rs` says.
+    foreach ($size in 2.0, 0.5) {
+        $process.Kill(); $process.WaitForExit()
+        [IO.File]::WriteAllText($file, "{`"widgetScale`": $size}", (New-Object System.Text.UTF8Encoding $false))
+        $process = [System.Diagnostics.Process]::Start($start)
+        Start-Sleep -Milliseconds 1500
+        $sized = @()
+        foreach ($n in 1..10) {
+            $id = '9{1}9{1}9{1}{0:D2}-9{1}9{1}-49{1}9-89{1}9-9{1}9{1}9{1}9{1}9{1}{0:D2}' -f $n, [int]($size * 2)
+            $sized += $id
+            if ($n -eq 9) {
+                Send-Hook 'PermissionRequest' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\sized$n`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+            } else {
+                Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\sized$n`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task $n`"}"
+            }
+        }
+        Start-Sleep -Milliseconds 1500
+        $percent = [int]($size * 100)
+        $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+        if ($widget -eq [IntPtr]::Zero) {
+            Test-That "the copy at $percent% shows its widget" $false
+            continue
+        }
+        [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
+        # Rounded half away from zero, as the core's `points`.
+        $row = [Math]::Round(26 * $size, [MidpointRounding]::AwayFromZero)
+        $pad = [Math]::Round(10 * $size, [MidpointRounding]::AwayFromZero)
+        $inset = [Math]::Round(4 * $size, [MidpointRounding]::AwayFromZero)
+        $cross = [Math]::Round(32 * $size, [MidpointRounding]::AwayFromZero)
+        $wide = [Math]::Max(380, [Math]::Round(200 * $size, [MidpointRounding]::AwayFromZero))
+        $high = 2 * $pad + 8 * $row
+        Test-That "at $percent% ten rows make the widget eight of its rows high and its width: $($r.R - $r.L) by $($r.B - $r.T), expected $([int][Math]::Round($wide * $scale)) by $([int][Math]::Round($high * $scale))" (
+            [Math]::Abs($r.B - $r.T - $high * $scale) -le 1 -and [Math]::Abs($r.R - $r.L - $wide * $scale) -le 1)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $counters = Get-Counters $widget
+            if ($counters.below) { break }
+            Start-Sleep -Milliseconds 250
+        } while ($clock.Elapsed.TotalSeconds -lt 4)
+        Test-That "at $percent% the counter below names the two rows out of sight and the one that needs you: '$($counters.below)'" (
+            $counters.below -eq "+2 $dot 1 needs you" -and $counters.above -eq '')
+        [WidgetCheck]::Shot($widget, ($Picture -replace '\.png$', "-scale$percent.png"))
+        "picture of the widget at ${percent}%: $($Picture -replace '\.png$', "-scale$percent.png")"
+        $thirdY = $r.T + [int](($pad + $row * 3 + $row / 2) * $scale)
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::SetCursorPos($r.L + [int](($r.R - $r.L) / 3), $thirdY) | Out-Null
+        Start-Sleep -Milliseconds 1200
+        $card = [WidgetCheck]::CardOf($process.Id)
+        Test-That "at $percent% a resting pointer opens a card" ($card -ne [IntPtr]::Zero)
+        if ($card -ne [IntPtr]::Zero) {
+            $cardRect = New-Object WidgetCheck+RECT
+            [WidgetCheck]::GetWindowRect($card, [ref]$cardRect) | Out-Null
+            $rowBottom = $r.T + [int](($pad + $row * 4) * $scale)
+            $folder = [regex]::Match((Get-RowAt $widget $thirdY), 'sized\d+').Value
+            $said = ([System.Windows.Automation.AutomationElement]::FromHandle($card).FindAll(
+                [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+                ForEach-Object { $_.Current.Name }) -join ' '
+            Test-That "at $percent% the card stands under the row the pointer rests on, for its session ${folder}: $($cardRect.T - $rowBottom) pixels below it" (
+                $cardRect.T -ge $rowBottom -and $cardRect.T - $rowBottom -le [int](8 * $scale) -and
+                $folder -ne '' -and $said -match "\b$folder\b")
+        }
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 600
+        foreach ($n in 1..10) {
+            Send-Hook 'SessionEnd' "{`"session_id`":`"$($sized[$n - 1])`",`"cwd`":`"C:\\work\\sized$n`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
+        }
+        Start-Sleep -Milliseconds 1500
+        $shown = Get-RowAt $widget $thirdY
+        [WidgetCheck]::SetCursorPos($r.R - [int](($inset + $cross / 2) * $scale), $thirdY) | Out-Null
+        Start-Sleep -Milliseconds 400
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 400
+        $after = Get-RowNames $process.Id
+        Test-That "at $percent% a click on the fourth row's x takes that row, '$shown', and no other: $($after.Count) left" (
+            $shown -ne '' -and $after.Count -eq 9 -and $after -notcontains $shown)
+    }
+
     # Headless runs (ADR-0021): a `codex exec` run, as its transcript's first record says, from a
     # stand-in that is a copy of cmd.exe named as Codex's program, wherever it lies.
     $codexBin = Join-Path $support 'codex-bin'

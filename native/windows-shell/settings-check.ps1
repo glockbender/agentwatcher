@@ -171,7 +171,8 @@ function Get-Text($start) {
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
     # Menu Bar before Waiting Beacon: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon', 'Appearance') {
+    # Appearance before Widget: its group of the widget's size is headed Widget.
+    foreach ($name in 'General', 'Appearance', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -784,11 +785,11 @@ try {
     $editLink = Find-Element 'Edit Theme, Default copy' ([System.Windows.Automation.ControlType]::Button)
     $keptLink = Find-Element 'Your Themes, 1' ([System.Windows.Automation.ControlType]::Button)
     $plainNote = "A theme holds every colour and animation, the widget's panel included, for light and dark."
-    Test-That "the sidebar opens Appearance with the theme in use and Auto, both links greyed, without the size and the buttons: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), links $($null -ne $editLink)/$($null -ne $keptLink)" (
+    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, both links greyed, without the buttons: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
         (Get-Title) -eq 'Appearance' -and (Get-Marked) -eq 'Appearance' -and
         (Get-Choice 'Theme') -eq 'Default copy' -and (Get-Mode) -eq 'Auto' -and
         $editLink -and -not $editLink.Current.IsEnabled -and $keptLink -and -not $keptLink.Current.IsEnabled -and
-        (Get-Text $plainNote) -ne $null -and $null -eq (Get-Text 'Size') -and
+        (Get-Text $plainNote) -ne $null -and (Get-Choice 'Size') -eq '100%' -and
         $null -eq (Find-Element 'New Theme' ([System.Windows.Automation.ControlType]::Button)) -and
         $null -eq (Find-Element "Import$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)))
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-appearance.png'))
@@ -820,6 +821,53 @@ try {
     Test-That "the copy chosen again is written, and the file taken away leaves the note: theme $((Read-Settings).theme), note $($null -ne (Get-Text $plainNote))" (
         (Read-Settings).theme -eq 'Default copy' -and (Get-Choice 'Theme') -eq 'Default copy' -and
         (Get-Text $plainNote) -ne $null)
+
+    # The widget's size: 200% from the list writes the scale, and the widget shown is drawn anew at
+    # once, its row twice as tall; the size the file names by hand stays, being over the new
+    # floor. Back at 100% the row is as it was. The list holds every size on offer, and one out of
+    # its view is not in the tree: the wheel turns the list until it is.
+    function Get-RowHeight {
+        $item = [System.Windows.Automation.AutomationElement]::FromHandle((Get-Widget)).FindFirst(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem)))
+        if ($item) { [int]$item.Current.BoundingRectangle.Height } else { 0 }
+    }
+    function Choose-Size($item) {
+        $element = Find-Element 'Size' ([System.Windows.Automation.ControlType]::ComboBox)
+        if ($null -eq $element) { return }
+        $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        Start-Sleep -Milliseconds 600
+        # Where the list stands: the size in force is in view when it opens.
+        $open = Find-Element (Get-Choice 'Size') ([System.Windows.Automation.ControlType]::ListItem)
+        if ($null -eq $open) { return }
+        $at = $open.Current.BoundingRectangle
+        # Down the list towards a larger size, up towards a smaller one.
+        $notches = if ([int]$item.TrimEnd('%') -gt [int](Get-Choice 'Size').TrimEnd('%')) { -3 } else { 3 }
+        for ($turn = 0; $turn -lt 12; $turn++) {
+            $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
+            if ($entry) {
+                $box = $entry.Current.BoundingRectangle
+                Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+                return
+            }
+            Send-Wheel ([int]($at.X + $at.Width / 2)) ([int]($at.Y + $at.Height / 2)) $notches
+        }
+    }
+    $dpi = [SettingsCheck]::GetDpiForWindow((Get-Widget)) / 96
+    $standardRow = Get-RowHeight
+    Choose-Size '200%'
+    Start-Sleep -Milliseconds 800
+    $values = Read-Settings
+    $larger = Get-RowHeight
+    Test-That "200% from the list writes the scale and the widget's row is drawn twice as tall at once, the size by hand kept: widgetScale $($values.widgetScale), row $standardRow then $larger, size $($values.widgetWidth) by $($values.widgetHeight)" (
+        $values.widgetScale -eq 2 -and [Math]::Abs($standardRow - 26 * $dpi) -le 1 -and [Math]::Abs($larger - 52 * $dpi) -le 1 -and
+        $values.widgetWidth -eq 400 -and $values.widgetHeight -eq 200 -and (Get-Choice 'Size') -eq '200%')
+    Choose-Size '100%'
+    Start-Sleep -Milliseconds 800
+    Test-That "100% writes the scale back and the row is as it was: widgetScale $((Read-Settings).widgetScale), row $(Get-RowHeight)" (
+        (Read-Settings).widgetScale -eq 1 -and [Math]::Abs((Get-RowHeight) - 26 * $dpi) -le 1)
     Open-Page 'General'
 
     $widget = Get-Widget

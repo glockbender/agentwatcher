@@ -124,8 +124,13 @@ export component SettingsWindow inherits Window {
     in property <string> kept-detail;
     in property <string> kept-label;
     in property <bool> kept-enabled;
+    in property <string> scale-heading;
+    in property <string> scale-text;
+    in property <[string]> scale-titles;
+    in-out property <int> scale-index;
     callback theme-chosen(int);
     callback mode-chosen(int);
+    callback scale-chosen(int);
 
     // The Widget page: the sample rows in the widget's own colours, and the links to the pages
     // that shape the list. 0 opens Rows, 1 Order; 2, Waiting Beacon, is the Menu Bar page's.
@@ -450,11 +455,16 @@ export component SettingsWindow inherits Window {
                         kept-detail: root.kept-detail;
                         kept-label: root.kept-label;
                         kept-enabled: root.kept-enabled;
+                        scale-heading: root.scale-heading;
+                        scale-text: root.scale-text;
+                        scale-titles: root.scale-titles;
+                        scale-index <=> root.scale-index;
                         lamp-trip(tick, cycle) => {
                             return root.lamp-trip(tick, cycle);
                         }
                         theme-chosen(index) => { root.theme-chosen(index); }
                         mode-chosen(index) => { root.mode-chosen(index); }
+                        scale-chosen(index) => { root.scale-chosen(index); }
                         link-chosen(index) => { root.link-chosen(index); }
                     }
                 }

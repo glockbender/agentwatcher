@@ -10,6 +10,20 @@ use agent_watch_windows::agent_icon::logo_file;
 /// How wide the logo is drawn, in logical pixels: Swift's `agentIconSize`.
 pub const LOGICAL_SIZE: f32 = 15.0;
 
+/// How many pixels wide a logo is drawn on a screen of scale `screen` in a widget at size
+/// `size`: read anew from the package at that width, not stretched, so a larger widget's logo is
+/// as sharp as the standard one's.
+pub fn pixels(screen: f32, size: f64) -> u32 {
+    let logical = f64::from(LOGICAL_SIZE) * size * f64::from(screen);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a logo of fifteen logical pixels at a size on offer and a screen's scale"
+    )]
+    let pixels = logical.round().max(1.0) as u32;
+    pixels
+}
+
 #[derive(Default)]
 pub struct AgentIcons {
     /// `None` for an agent whose app is not installed, so a missing app is asked about once.
