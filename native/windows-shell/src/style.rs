@@ -11,7 +11,7 @@
 
 use agent_watch_core::geometry::Size;
 use agent_watch_core::widget_frame::MINIMUM_SIZE;
-use agent_watch_core::widget_settings::{DEFAULT_SCALE, points};
+use agent_watch_core::widget_settings::{DEFAULT_SCALE, normalized_scale, points};
 
 /// The widget's width while no size was chosen by hand, in logical pixels at every size: Swift's
 /// `Reset Size` writes the size a fresh install has whatever the scale, and the floor below then
@@ -34,6 +34,13 @@ impl WidgetStyle {
 
     pub const fn new(scale: f64) -> Self {
         Self { scale }
+    }
+
+    /// The size a window holds, which Slint keeps as `f32`: moved back to the size on offer it
+    /// stands for, as the core's `normalized_scale` does. Most sizes on offer are not exact in
+    /// `f32`, and 0.65 read back as such gave a padding of 6 where the window was laid out with 7.
+    pub fn from_window(scale: f32) -> Self {
+        Self::new(normalized_scale(f64::from(scale)))
     }
 
     pub const fn scale(self) -> f64 {
@@ -138,7 +145,26 @@ mod tests {
             assert!(style.standard_width() >= style.minimum().width, "{scale}");
         }
         assert_eq!(WidgetStyle::new(2.0).minimum(), Size::new(400.0, 92.0));
+        assert_eq!(WidgetStyle::new(0.65).list_padding(), 7.0);
         assert_eq!(WidgetStyle::new(2.0).standard_width(), 400.0);
         assert_eq!(WidgetStyle::new(0.5).minimum(), Size::new(100.0, 23.0));
+    }
+
+    /// Every size on offer handed to the window as `f32` and read back measures as the one the
+    /// window was laid out with.
+    #[test]
+    fn a_size_read_back_from_the_window_is_the_one_handed_to_it() {
+        for scale in offered_scales() {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "what the window holds, as `fit_size` hands it"
+            )]
+            let held = scale as f32;
+            assert_eq!(
+                WidgetStyle::from_window(held),
+                WidgetStyle::new(scale),
+                "{scale}"
+            );
+        }
     }
 }

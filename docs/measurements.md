@@ -806,7 +806,7 @@
 | 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
-| 10.0.22621 | 74 из 74 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows.md, «Проверка»](settings-windows.md#проверка) |
+| 10.0.22621 | 76 из 76 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows.md, «Проверка»](settings-windows.md#проверка) |
 | 10.0.22621 | Без этого свойства Slint 1.19.1 отдаёт пункту только `Invoke`, и выбранную страницу диктор не слышит. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Не меню Windows: родное меню Slint показывает галочки, но UI Automation не находит в нём ни одного пункта, и диктор не смог бы снять вид. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Прокрутка страницы не видна UI Automation: у `ScrollView` Slint 1.19.1 нет `Scroll`, а элемент вне вида не попадает в дерево. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |

@@ -1726,7 +1726,7 @@ fn fit_size(widget: &Widget, settings: &Settings) -> (Size, bool) {
 /// The widget's measures at the size it is drawn at: the window holds the size in force, set by
 /// `fit_size`, so a drag, a resize and a card measure as the rows were laid out.
 fn widget_style(widget: &Widget) -> style::WidgetStyle {
-    style::WidgetStyle::new(f64::from(widget.get_scale()))
+    style::WidgetStyle::from_window(widget.get_scale())
 }
 
 /// Where the window and the pointer were on the screen when a resize began, on which edge, and

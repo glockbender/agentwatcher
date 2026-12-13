@@ -834,7 +834,7 @@ try {
                 [System.Windows.Automation.ControlType]::ListItem)))
         if ($item) { [int]$item.Current.BoundingRectangle.Height } else { 0 }
     }
-    function Choose-Size($item) {
+    function Choose-Size-Once($item) {
         $element = Find-Element 'Size' ([System.Windows.Automation.ControlType]::ComboBox)
         if ($null -eq $element) { return }
         $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
@@ -853,6 +853,25 @@ try {
                 return
             }
             Send-Wheel ([int]($at.X + $at.Width / 2)) ([int]($at.Y + $at.Height / 2)) $notches
+        }
+    }
+    # The list turned up by the wheel from 200% missed 100% on the first try in two of four runs,
+    # the choice left as it was, why not measured: the size is chosen again, up to three times,
+    # and each retry noted. What the cases check is what a choice writes and draws, not the
+    # list's scrolling.
+    function Choose-Size($item) {
+        for ($try = 1; $try -le 3; $try++) {
+            Choose-Size-Once $item
+            Start-Sleep -Milliseconds 400
+            if ((Get-Choice 'Size') -eq $item) { return }
+            $script:notes += "the size list missed $item on try $try"
+            # A list still open is closed before the next try opens it.
+            $box = Find-Element 'Size' ([System.Windows.Automation.ControlType]::ComboBox)
+            if ($box) {
+                $pattern = $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+                if ($pattern.Current.ExpandCollapseState -ne 'Collapsed') { $pattern.Collapse() }
+            }
+            Start-Sleep -Milliseconds 400
         }
     }
     $dpi = [SettingsCheck]::GetDpiForWindow((Get-Widget)) / 96
@@ -935,6 +954,27 @@ try {
     $middle = [int](($work.L + $work.R) / 2)
     Test-That "Reset Position centres the widget on the main screen and writes the place: at $($r.L),$($r.T), written $($values.widgetOriginX),$($values.widgetOriginY)" (
         [math]::Abs(($r.L + $r.R) / 2 - $middle) -le 2 -and $values.widgetOriginX -eq $r.L -and $values.widgetOriginY -eq $r.T)
+
+    # A new size resizes the widget shown, now that its height follows the rows: at 200% the
+    # standard width meets the floor of 400 and the height of the rows doubles; back at 100% the
+    # widget is as it was. The file keeps the width Reset Size wrote; only the scale is written.
+    Open-Page 'Appearance'
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $standard = @(($r.R - $r.L), ($r.B - $r.T))
+    Choose-Size '200%'
+    Start-Sleep -Milliseconds 800
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $grown = @(($r.R - $r.L), ($r.B - $r.T))
+    $values = Read-Settings
+    Test-That "at 200% the following widget is drawn 400 wide and twice as high at once: $($standard -join ' by ') then $($grown -join ' by '), widgetWidth $($values.widgetWidth)" (
+        [math]::Abs($grown[0] - 400 * $scale) -le 2 -and [math]::Abs($grown[1] - 2 * $standard[1]) -le 2 -and
+        $values.widgetWidth -eq 380 -and $values.widgetSizeFollowsSessions -eq $true)
+    Choose-Size '100%'
+    Start-Sleep -Milliseconds 800
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    Test-That "at 100% again the widget is as it was: $($r.R - $r.L) by $($r.B - $r.T)" (
+        [math]::Abs(($r.R - $r.L) - $standard[0]) -le 1 -and [math]::Abs(($r.B - $r.T) - $standard[1]) -le 1)
+    Open-Page 'General'
 
     # A file that does not read is moved aside under a name of its moment, as Swift does, and
     # a new one is written; the window says where the old one went.
