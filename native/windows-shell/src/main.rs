@@ -49,7 +49,7 @@ use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{self, SessionAttention};
 use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason, SessionClick};
-use agent_watch_core::settings_pages::{SettingsHistory, SettingsPage};
+use agent_watch_core::settings_pages::SettingsHistory;
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
@@ -359,6 +359,17 @@ fn write_settings(writes: &[SettingWrite]) {
 }
 
 /// The settings window, when it has been made, as the app now is.
+/// The Widget page's sample rows, which follow the template and the theme as the widget does.
+fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, pixels: u32) {
+    let Some(window) = &app.settings_window else {
+        return;
+    };
+    let samples = rows::sample_rows(&app.settings, look, colours);
+    window.set_sample_rows(row_model(&samples, &mut app.agent_icons, dark, pixels));
+    window.set_sample_surface(app.widget.get_surface());
+    window.set_sample_secondary(app.widget.get_secondary());
+}
+
 fn fill_settings_window(app: &App) {
     let Some(window) = &app.settings_window else {
         return;
@@ -447,6 +458,14 @@ fn wire_settings(window: &SettingsWindow) {
     });
     window.on_go_back(|| walk(SettingsHistory::go_back));
     window.on_go_forward(|| walk(SettingsHistory::go_forward));
+    window.on_link_chosen(|index| {
+        if let Some(page) =
+            settings_window::link_target(index).filter(|page| settings_window::is_drawn(*page))
+        {
+            walk(|history| history.go(page));
+        }
+    });
+    window.on_lamp_trip(rows::lamp_trip);
 }
 
 /// A step through the settings window's pages; one Windows does not draw yet is not stepped to.
@@ -455,7 +474,7 @@ fn walk(step: impl FnOnce(&mut SettingsHistory)) {
         if let Some(app) = app.borrow_mut().as_mut() {
             let mut history = app.history.clone();
             step(&mut history);
-            if history.page() == SettingsPage::General {
+            if settings_window::is_drawn(history.page()) {
                 app.history = history;
             }
         }
@@ -870,6 +889,7 @@ fn refresh() {
         app.tray.set_summary(rows::summary(&snapshots).into());
         app.widget
             .set_rows(row_model(&views, &mut app.agent_icons, dark, pixels));
+        fill_samples(app, &look, &colours, dark, pixels);
         app.ids = views.iter().map(|view| view.id.clone()).collect();
         // The menu lists the sessions where the widget has their rows.
         let ordered: Vec<SessionSnapshot> = app

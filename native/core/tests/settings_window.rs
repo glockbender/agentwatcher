@@ -15,12 +15,13 @@ use agent_watch_core::settings_window::{
     ORDER_DEMO_SCRIPT, OrderDemo, activity_settings_name, block_explanation, block_title,
     choosing_variant, counter_kinds_title, counting, is_last_part, listed_parts, order_explanation,
     order_title, part_appears_when, part_appears_when_briefly, part_note, part_settings_name,
-    part_variant_titles, parts_from_listed, parts_switching, restore_order_defaults,
+    part_variant_titles, parts_from_listed, parts_switching, restore_order_defaults, sample_pair,
     synced_listed_parts, variant_index,
 };
 use agent_watch_core::widget_row::{
     ContextStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
 };
+use agent_watch_core::widget_row_parts::drawn_parts;
 use agent_watch_core::widget_settings::{session_block_order, session_order};
 use agent_watch_core::{
     ActivityKind, JsonValue, SessionBlock, SessionOrder, SessionOrdering, SessionPhase,
@@ -527,4 +528,25 @@ fn a_step_moves_the_clock_and_marks_who_changed() {
     assert_eq!(changed.worked_once, Some(true));
     assert_eq!(block_title(SessionBlock::Inactive), "Inactive");
     assert_eq!(block_explanation(SessionBlock::Closed), "finished");
+}
+
+#[test]
+fn the_sample_session_has_something_for_every_part() {
+    let standard = RowLayout::standard();
+    let every = listed_parts(&standard);
+    let layout = with_parts(&standard, every.clone());
+    for (sample, _) in sample_pair() {
+        assert_eq!(drawn_parts(&sample, &layout, true), every);
+    }
+}
+
+#[test]
+fn the_sample_pair_is_one_session_at_work_and_finished_with_the_x_on_the_finished_one() {
+    let [(working, working_offers), (finished, finished_offers)] = sample_pair();
+    assert_eq!(working.phase, SessionPhase::Executing);
+    assert_eq!(finished.phase, SessionPhase::Completed);
+    assert!(!working_offers);
+    assert!(finished_offers);
+    assert_eq!(working.title, finished.title);
+    assert_eq!(working.source(), finished.source());
 }

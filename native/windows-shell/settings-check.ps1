@@ -13,6 +13,7 @@
 # check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-settings.png'),
+    [string]$WidgetPicture = (Join-Path $env:TEMP 'agent-watch-settings-widget.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -140,6 +141,24 @@ function Get-Text($start) {
     }
     $null
 }
+# The page the right side shows, by its title: the first text the window has after the sidebar's.
+function Get-Title {
+    foreach ($name in 'General', 'Widget') {
+        $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Text))) |
+            Where-Object { $_.Current.Name -eq $name -and $_.Current.BoundingRectangle.X -gt ($root.Current.BoundingRectangle.X + 150) }
+        if ($titled) { return $name }
+    }
+    $null
+}
+# A sidebar entry pressed as a screen reader presses it.
+function Open-Page($name) {
+    $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+    $entry.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 800
+}
 # A real click: Slint 1.19.1's lists take no choice from UI Automation, neither Select on an
 # entry nor SetValue on the list.
 function Send-Click($x, $y) {
@@ -170,7 +189,7 @@ function Get-Widget { [SettingsCheck]::Titled($process.Id, 'Agent Watch widget')
 # the sessions.
 $work = [SettingsCheck]::PrimaryWork()
 $startX = $work.R - 700; $startY = $work.T + 60
-[IO.File]::WriteAllText($file, "{`"widgetOriginX`": $startX, `"widgetOriginY`": $startY, `"widgetWidth`": 400, `"widgetHeight`": 200, `"widgetSizeFollowsSessions`": false}", (New-Object System.Text.UTF8Encoding $false))
+[IO.File]::WriteAllText($file, "{`"widgetOriginX`": $startX, `"widgetOriginY`": $startY, `"widgetWidth`": 400, `"widgetHeight`": 200, `"widgetSizeFollowsSessions`": false, `"sessionOrder`": `"attention`", `"rowLayout.parts`": `"lamp,name,timer,gap`"}", (New-Object System.Text.UTF8Encoding $false))
 
 $start = New-Object System.Diagnostics.ProcessStartInfo $App
 $start.UseShellExecute = $false
@@ -194,9 +213,9 @@ try {
             [System.Windows.Automation.ControlType]::ListItem))))
     $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
-    Test-That "the sidebar lists the core's pages in order, only General open: $titles; open: $enabled" (
+    Test-That "the sidebar lists the core's pages in order, General and Widget open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Menu Bar,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General')
+        $enabled -eq 'General,Widget')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -207,6 +226,37 @@ try {
         (Get-Choice 'Read transcripts') -eq 'At most every 5 seconds')
     [SettingsCheck]::Shot($settings, $Picture)
     "picture of the settings window: $Picture"
+
+    # The Widget page, and the history the window keeps of the pages opened.
+    Open-Page 'Widget'
+    # Which entry is marked is not asked: Slint 1.19.1 gives a list item no SelectionItem, so the
+    # mark is seen only on the picture.
+    Test-That "the sidebar opens the Widget page: title $(Get-Title)" ((Get-Title) -eq 'Widget')
+    Test-That 'back now has General to go to, forward still nothing' (
+        (Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled -and
+        -not (Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled)
+    # The file names three parts and the order by state: the links say what the file says.
+    $rows = Find-Element 'Rows, 3 parts' ([System.Windows.Automation.ControlType]::Button)
+    $order = Find-Element 'Order, By state' ([System.Windows.Automation.ControlType]::Button)
+    Test-That "the links name the file's parts and order, greyed while their pages are not drawn: $($null -ne $rows) $($null -ne $order)" (
+        $null -ne $rows -and $null -ne $order -and -not $rows.Current.IsEnabled -and -not $order.Current.IsEnabled)
+    $items = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::ListItem)))).Count
+    Test-That "the sample rows are drawings with the footnote under them: $items list items, no Dismiss" (
+        $items -eq 10 -and $null -eq (Find-Element 'Dismiss' ([System.Windows.Automation.ControlType]::Button)) -and
+        (Get-Text 'The same session at work and finished.') -ne $null)
+    [SettingsCheck]::Shot($settings, $WidgetPicture)
+    "picture of the Widget page: $WidgetPicture"
+    Press 'Back'
+    $wentBack = (Get-Title) -eq 'General' -and
+        (Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled
+    Press 'Forward'
+    $wentForward = (Get-Title) -eq 'Widget'
+    Press 'Back'
+    Test-That "back returns to General with forward to Widget, and forward goes there again: $wentBack $wentForward, now $(Get-Title)" (
+        $wentBack -and $wentForward -and (Get-Title) -eq 'General')
 
     # A session, so the widget has a row to show.
     $id = '44444444-4444-4444-8444-444444444444'

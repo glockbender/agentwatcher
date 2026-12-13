@@ -3,6 +3,7 @@
 // and every change goes back there to be written into the settings file.
 
 import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint";
+import { Row, RowLine } from "row.slint";
 
 export struct SidebarEntry {
     title: string,
@@ -62,6 +63,52 @@ component Explained inherits VerticalLayout {
     }
 }
 
+// A line that opens another page: its title, what it says after it, and a chevron, as Swift's
+// `PageLink`. A screen reader hears one button, "Rows, 7 parts".
+component PageLink inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback chosen();
+    height: 30px;
+    border-radius: 4px;
+    background: touch.has-hover && enabled ? Palette.foreground.with-alpha(0.06) : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if (enabled) {
+            root.chosen();
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.chosen(); }
+    }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 8px;
+        Text {
+            text: title;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            color: enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+        }
+        Text {
+            text: detail;
+            vertical-alignment: center;
+            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
+        }
+        Text {
+            text: "›";
+            vertical-alignment: center;
+            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
+        }
+    }
+}
+
 export component SettingsWindow inherits Window {
     title: "Agent Watch Settings";
     preferred-width: 680px;
@@ -78,6 +125,8 @@ export component SettingsWindow inherits Window {
     callback page-chosen(int);
     callback go-back();
     callback go-forward();
+    // Which page the right side shows: 0 General, 1 Widget.
+    in property <int> page-shown;
 
     // The General page. The words are the core's.
     in property <string> widget-heading;
@@ -110,6 +159,23 @@ export component SettingsWindow inherits Window {
     callback reset-size();
     callback retention-chosen(int);
     callback transcript-chosen(int);
+
+    // The Widget page: the sample rows in the widget's own colours, and the links to the pages
+    // that shape the list. 0 opens Rows, 1 Order.
+    in property <[Row]> sample-rows;
+    in property <color> sample-surface: #006996d1;
+    in property <color> sample-secondary: #B8C4CF;
+    in property <string> sample-footnote;
+    in property <string> rows-title;
+    in property <string> rows-detail;
+    in property <string> rows-label;
+    in property <bool> rows-enabled;
+    in property <string> order-title;
+    in property <string> order-detail;
+    in property <string> order-label;
+    in property <bool> order-enabled;
+    pure callback lamp-trip(duration, float) -> float;
+    callback link-chosen(int);
 
     HorizontalLayout {
         Rectangle {
@@ -174,7 +240,7 @@ export component SettingsWindow inherits Window {
                 color: Palette.foreground;
                 accessible-role: text;
             }
-            ScrollView {
+            if root.page-shown == 0: ScrollView {
                 VerticalLayout {
                     alignment: start;
                     spacing: 18px;
@@ -253,6 +319,60 @@ export component SettingsWindow inherits Window {
                                 accessible-label: read-transcripts-text;
                                 selected => { root.transcript-chosen(self.current-index); }
                             }
+                        }
+                    }
+                }
+            }
+            if root.page-shown == 1: ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 18px;
+                    padding-right: 12px;
+                    VerticalLayout {
+                        spacing: 6px;
+                        // The widget's own panel: its rows are drawings, not sessions, so a screen
+                        // reader finds neither a list nor a `×` here.
+                        Rectangle {
+                            height: 26px * sample-rows.length + 12px;
+                            background: sample-surface;
+                            border-radius: 10px;
+                            VerticalLayout {
+                                padding: 6px;
+                                for row in sample-rows: Rectangle {
+                                    height: 26px;
+                                    RowLine {
+                                        line: row;
+                                        secondary: root.sample-secondary;
+                                        pressable: false;
+                                        lamp-trip(tick, cycle) => {
+                                            return root.lamp-trip(tick, cycle);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: sample-footnote;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                            color: Palette.foreground.with-alpha(0.65);
+                            accessible-role: text;
+                        }
+                    }
+                    Group {
+                        PageLink {
+                            title: rows-title;
+                            detail: rows-detail;
+                            label: rows-label;
+                            enabled: rows-enabled;
+                            chosen => { root.link-chosen(0); }
+                        }
+                        PageLink {
+                            title: order-title;
+                            detail: order-detail;
+                            label: order-label;
+                            enabled: order-enabled;
+                            chosen => { root.link-chosen(1); }
                         }
                     }
                 }

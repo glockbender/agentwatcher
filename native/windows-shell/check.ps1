@@ -551,8 +551,15 @@ try {
     # shows its `×` greyed; the console agent's and the dead agent's rows are closed and show one
     # that works; the two at work show none. Where each `×` is comes from the screen reader's
     # tree, so the clicks below land where the button is drawn.
-    $buttons = Get-DismissButtons $process.Id
-    "dismiss buttons: $(($buttons | ForEach-Object { "$($_.X),$($_.Y) $($_.Enabled)" }) -join ' | ')"
+    # The screen reader's tree follows the rows a moment after they change: a read taken at once
+    # once found one button of three. Read again until three stand or four seconds pass.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $buttons = Get-DismissButtons $process.Id
+        if ($buttons.Count -eq 3) { break }
+        Start-Sleep -Milliseconds 250
+    } while ($clock.Elapsed.TotalSeconds -lt 4)
+    "dismiss buttons after $([int]$clock.Elapsed.TotalMilliseconds) ms: $(($buttons | ForEach-Object { "$($_.X),$($_.Y) $($_.Enabled)" }) -join ' | ')"
     Test-That 'a greyed × on the stopped row and a working one on each closed row' (
         $buttons.Count -eq 3 -and -not $buttons[0].Enabled -and $buttons[1].Enabled -and $buttons[2].Enabled)
     if ($buttons.Count -eq 3) {
@@ -1170,7 +1177,13 @@ $form.Add_Shown({
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
         $eight = [int][Math]::Round(228 * $scale)
         Test-That "ten rows make the widget eight rows high: $($r.B - $r.T), expected $eight" ([Math]::Abs($r.B - $r.T - $eight) -le 1)
-        $counters = Get-Counters $widget
+        # As with the buttons, the tree may not have the counters yet: read until it does.
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $counters = Get-Counters $widget
+            if ($counters.below) { break }
+            Start-Sleep -Milliseconds 250
+        } while ($clock.Elapsed.TotalSeconds -lt 4)
         Test-That "below the list a counter names the two rows out of sight and the one that needs you: '$($counters.below)', above '$($counters.above)'" (
             $counters.below -eq "+2 $dot 1 needs you" -and $counters.above -eq '')
         $names = Get-RowNames $process.Id

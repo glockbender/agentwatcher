@@ -4,14 +4,18 @@
 //!
 //! The Swift app's `RowPartList` and `RowPartText`, the window's texts of the row's parts and of
 //! the counted kinds of work, the order texts of `OrderPreviewPlayer`, `SessionOrderDemo`, and
-//! the reset of the Order page in `SettingsModel`. The pages themselves, the sample row, the
-//! timer that plays the list and the rows that slide are the shell's.
+//! the reset of the Order page in `SettingsModel`, and the session the sample rows show
+//! (`SampleSession`, `SampleRowsPreview.pair`). The pages themselves, how a sample row is drawn,
+//! the timer that plays the list and the rows that slide are the shell's.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 use crate::ordering::{SessionBlock, SessionOrder};
-use crate::session::{ActivityKind, SessionPhase, SessionSnapshot};
+use crate::session::{
+    ActivityKind, MonitoringFault, SessionActivity, SessionContextTelemetry, SessionPhase,
+    SessionSnapshot, SessionThreadKind,
+};
 use crate::time::Moment;
 use crate::widget_row::{
     ContextStyle, ModelStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
@@ -472,4 +476,54 @@ fn demo_session(
     session.client_kind = Some(SessionClientKind::Cli);
     session.worked_once = Some(worked);
     session
+}
+
+// MARK: - The sample rows
+
+/// When a sample session was last heard from, and when its two calls began: Swift's
+/// `Date(timeIntervalSinceReferenceDate: 0)`, the first moment of 2001.
+pub const SAMPLE_HEARD_AT: Moment = Moment::from_unix_seconds(978_307_200);
+
+/// How long after it was last heard from a sample row is drawn, as Swift draws it.
+pub const SAMPLE_SHOWN_AFTER: Duration = Duration::from_secs(4);
+
+/// One session that has something for every part, so every part can be seen and placed: a
+/// Codex subagent with a title, project, branch, model and effort, two calls running, its context
+/// telemetry and a transcript that was not found.
+pub fn sample_session(id: &str, phase: SessionPhase) -> SessionSnapshot {
+    let mut sample = SessionSnapshot::new(id, AgentSource::Codex, 0, SAMPLE_HEARD_AT);
+    sample.title = Some("Port the probe to the new API".to_owned());
+    sample.project_name = Some("agent-watch".to_owned());
+    sample.git_branch = Some("row-format".to_owned());
+    sample.phase = phase;
+    sample.activities = vec![
+        SessionActivity::new("a", ActivityKind::Shell, SAMPLE_HEARD_AT),
+        SessionActivity::new("b", ActivityKind::Tool, SAMPLE_HEARD_AT),
+    ];
+    sample.client_kind = Some(SessionClientKind::Cli);
+    sample.model_name = Some("gpt-5-codex".to_owned());
+    sample.reasoning_effort = Some("high".to_owned());
+    sample.thread_kind = Some(SessionThreadKind::Subagent);
+    sample.thread_nickname = Some("Darwin".to_owned());
+    sample.monitoring_fault = Some(MonitoringFault::TranscriptNotFound);
+    sample.context_telemetry = Some(SessionContextTelemetry {
+        total_input_tokens: 212_000,
+        used_percentage: Some(63.0),
+    });
+    sample
+}
+
+/// The same session at work and finished, for the Widget and Rows pages: what a row shows, and
+/// the `×` only a finished row has. Each with whether its row offers the `×`.
+pub fn sample_pair() -> [(SessionSnapshot, bool); 2] {
+    [
+        (
+            sample_session("codex:sample", SessionPhase::Executing),
+            false,
+        ),
+        (
+            sample_session("codex:sample-finished", SessionPhase::Completed),
+            true,
+        ),
+    ]
 }

@@ -3,7 +3,8 @@
 //! opening it, writing and applying a write are `main.rs`'s, which holds the app.
 
 use agent_watch_core::JsonValue;
-use agent_watch_core::settings_pages::{SIDEBAR, SettingsHistory, SettingsPage, general};
+use agent_watch_core::settings_pages::{SIDEBAR, SettingsHistory, SettingsPage, general, widget};
+use agent_watch_core::settings_window::order_title;
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_settings::{
@@ -15,8 +16,31 @@ use slint::{ModelRc, SharedString, VecModel};
 use crate::settings::Settings;
 use crate::ui::{SettingsWindow, SidebarEntry};
 
-/// The pages Windows draws so far; the others stand greyed in the sidebar.
-const DRAWN: [SettingsPage; 1] = [SettingsPage::General];
+/// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
+/// is greyed too.
+const DRAWN: [SettingsPage; 2] = [SettingsPage::General, SettingsPage::Widget];
+
+/// Whether Windows draws `page`.
+pub fn is_drawn(page: SettingsPage) -> bool {
+    DRAWN.contains(&page)
+}
+
+/// The page a link of the Widget page opens: 0 Rows, 1 Order.
+pub const fn link_target(index: i32) -> Option<SettingsPage> {
+    match index {
+        0 => Some(SettingsPage::Rows),
+        1 => Some(SettingsPage::Order),
+        _ => None,
+    }
+}
+
+/// Which page the window's right side shows, as `ui/settings.slint` numbers them.
+const fn page_shown(page: SettingsPage) -> i32 {
+    match page {
+        SettingsPage::Widget => 1,
+        _ => 0,
+    }
+}
 
 /// A switch of the General page, as the window numbers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +105,7 @@ pub fn reset_size_writes() -> [SettingWrite; 3] {
 /// The sidebar's page at `index`, when Windows draws it.
 pub fn page_at(index: i32) -> Option<SettingsPage> {
     let page = *SIDEBAR.get(usize::try_from(index).ok()?)?;
-    DRAWN.contains(&page).then_some(page)
+    is_drawn(page).then_some(page)
 }
 
 /// Where a choice stands among the offered ones, or -1 for a value a hand wrote that is not
@@ -138,6 +162,11 @@ pub fn label(window: &SettingsWindow) {
             .iter()
             .map(|interval| transcript_interval_title(*interval)),
     ));
+    window.set_sample_footnote(widget::SAMPLE_FOOTNOTE.into());
+    window.set_rows_title(SettingsPage::Rows.title().into());
+    window.set_order_title(SettingsPage::Order.title().into());
+    window.set_rows_enabled(is_drawn(SettingsPage::Rows));
+    window.set_order_enabled(is_drawn(SettingsPage::Order));
 }
 
 /// What the window shows of the app as it now is: the page, and every control as the settings
@@ -156,6 +185,7 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     let page = shown.history.page();
     window.set_selected(index_of(&SIDEBAR, &page.parent()));
     window.set_page_title(page.title().into());
+    window.set_page_shown(page_shown(page));
     window.set_can_go_back(shown.history.can_go_back());
     window.set_can_go_forward(shown.history.can_go_forward());
     let settings = shown.settings;
@@ -172,6 +202,12 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_transcript_summary(
         transcript_reading_summary(seconds, shown.is_reading, shown.faulted_sessions).into(),
     );
+    let rows = widget::rows_detail(&settings.layout);
+    window.set_rows_label(widget::link_label(SettingsPage::Rows.title(), &rows).into());
+    window.set_rows_detail(rows.into());
+    let order = order_title(settings.order);
+    window.set_order_label(widget::link_label(SettingsPage::Order.title(), order).into());
+    window.set_order_detail(order.into());
 }
 
 #[cfg(test)]
@@ -237,8 +273,18 @@ mod tests {
     fn only_a_drawn_page_is_opened_from_the_sidebar() {
         assert_eq!(page_at(0), Some(SettingsPage::General));
         assert_eq!(page_at(1), None);
+        assert_eq!(page_at(7), Some(SettingsPage::Widget));
         assert_eq!(page_at(-1), None);
         assert_eq!(page_at(99), None);
+    }
+
+    #[test]
+    fn the_widget_pages_links_open_rows_and_order_and_the_page_shows_on_the_right() {
+        assert_eq!(link_target(0), Some(SettingsPage::Rows));
+        assert_eq!(link_target(1), Some(SettingsPage::Order));
+        assert_eq!(link_target(2), None);
+        assert_eq!(page_shown(SettingsPage::General), 0);
+        assert_eq!(page_shown(SettingsPage::Widget), 1);
     }
 
     #[test]

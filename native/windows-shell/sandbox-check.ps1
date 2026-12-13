@@ -22,7 +22,9 @@ param(
     # through whatever view of AppData the calling program has.
     [string]$Root = 'C:\aw-sandbox',
     [int]$Minutes = 25,
-    [switch]$Show
+    [switch]$Show,
+    # Only settings-check.ps1, a few minutes rather than ten: for a change to the settings window.
+    [switch]$SettingsOnly
 )
 $ErrorActionPreference = 'Stop'
 $sandbox = Join-Path $env:windir 'System32\WindowsSandbox.exe'
@@ -59,12 +61,15 @@ $appName = Split-Path $App -Leaf
 $senderName = Split-Path $Sender -Leaf
 # What the sandbox runs at logon: both checks, from the read-only folder, writing only to `out`,
 # then the marker the host waits for. The host ends the sandbox.
-@"
-`$in = 'C:\aw\in'; `$out = 'C:\aw\out'
-& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" *> "`$out\settings-check.log"
-`$settings = `$LASTEXITCODE
+$checkRun = if ($SettingsOnly) { '$check = 0' } else { @"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\widget-names.png" -EmptyPicture "`$out\widget-empty.png" -ThemePicture "`$out\widget-light.png" -PartsPicture "`$out\widget-parts.png" -CardPicture "`$out\widget-card.png" -EdgePicture "`$out\widget-edge.png" -BeaconPicture "`$out\beacon.png" -QuestionPicture "`$out\question.png" -FullQuestionPicture "`$out\question-full.png" *> "`$out\check.log"
 `$check = `$LASTEXITCODE
+"@ }
+@"
+`$in = 'C:\aw\in'; `$out = 'C:\aw\out'
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" *> "`$out\settings-check.log"
+`$settings = `$LASTEXITCODE
+$checkRun
 "settings `$settings check `$check" | Out-File -Encoding ascii "`$out\done.txt"
 "@ | Out-File -Encoding ascii (Join-Path $in 'run.ps1')
 $wsb = Join-Path $run 'check.wsb'
@@ -122,7 +127,7 @@ if (-not (Test-Path $done)) {
     exit 3
 }
 $result = (Get-Content $done) -split ' '
-foreach ($log in 'settings-check.log', 'check.log') {
+foreach ($log in @('settings-check.log') + @(if (-not $SettingsOnly) { 'check.log' })) {
     $file = Join-Path $out $log
     if (Test-Path $file) {
         $lines = Get-Content $file

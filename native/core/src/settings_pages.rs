@@ -156,3 +156,27 @@ pub mod general {
     pub const TRANSCRIPTS: &str = "Transcripts";
     pub const READ_TRANSCRIPTS: &str = "Read transcripts";
 }
+
+/// The Widget page: the sample rows, and links to the two pages that shape the list.
+pub mod widget {
+    use crate::widget_row::{RowLayout, RowPart};
+
+    pub const SAMPLE_FOOTNOTE: &str =
+        "The same session at work and finished. Only a finished row has a ×.";
+
+    /// What the link to the Rows page says after its title: how many parts the row shows, the
+    /// gap not counted. Swift writes "parts" for one part too.
+    pub fn rows_detail(layout: &RowLayout) -> String {
+        let parts = layout
+            .parts()
+            .iter()
+            .filter(|part| **part != RowPart::Gap)
+            .count();
+        format!("{parts} parts")
+    }
+
+    /// A link as a screen reader hears it: the page's title and what it says after it.
+    pub fn link_label(title: &str, detail: &str) -> String {
+        format!("{title}, {detail}")
+    }
+}

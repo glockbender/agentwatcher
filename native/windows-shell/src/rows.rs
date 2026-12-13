@@ -8,6 +8,7 @@ use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{
     ActivityKind, SessionAttention, SessionAttentionCounts, SessionPhase,
 };
+use agent_watch_core::settings_window::{SAMPLE_HEARD_AT, SAMPLE_SHOWN_AFTER, sample_pair};
 use agent_watch_core::theme::{LampMotion, Look, ThemeRole, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{LampShape, lamp_shape};
@@ -197,6 +198,29 @@ pub fn rows<'a>(
             spoken: accessible_row_name(snapshot, &settings.layout),
             dismiss: Dismiss::of(snapshot, settings, now),
             urgent: snapshot.attention() == SessionAttention::NeedsPerson,
+        })
+        .collect()
+}
+
+/// The settings window's two sample rows: the core's sample session at work and finished, drawn
+/// as the widget draws a row, at the moment Swift draws them. Only the finished one has a `×`;
+/// the one at work holds its column when the template keeps it.
+pub fn sample_rows(settings: &Settings, look: &Look, colours: &TextColours) -> Vec<RowView> {
+    let now = SAMPLE_HEARD_AT.after(SAMPLE_SHOWN_AFTER);
+    sample_pair()
+        .into_iter()
+        .map(|(sample, offers_dismiss)| RowView {
+            id: sample.id().to_owned(),
+            cells: cells(&sample, settings, look, colours, now),
+            spoken: accessible_row_name(&sample, &settings.layout),
+            dismiss: if offers_dismiss {
+                Dismiss::Now
+            } else if settings.layout.reserves_dismiss_column() {
+                Dismiss::HeldOpen
+            } else {
+                Dismiss::Nothing
+            },
+            urgent: false,
         })
         .collect()
 }

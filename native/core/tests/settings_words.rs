@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::{ActivityKind, SessionAttention};
-use agent_watch_core::settings_pages::{SettingsPage, general};
+use agent_watch_core::settings_pages::{SettingsPage, general, widget};
 use agent_watch_core::settings_window::{
     block_explanation, block_title, counter_kinds_title, listed_parts, order_explanation,
     order_title, part_appears_when, part_note, part_settings_name, part_variant_titles,
@@ -391,4 +391,24 @@ fn the_widget_page_names_the_chosen_order() {
         with_role(&words, "button").any(|word| word.label.as_deref() == Some(order.as_str())),
         "{order}"
     );
+}
+
+#[test]
+fn the_widget_page_says_the_cores_words() {
+    let words = words("widget", "a fresh file");
+    assert!(appears(&words, widget::SAMPLE_FOOTNOTE));
+    let rows = widget::link_label(
+        SettingsPage::Rows.title(),
+        &widget::rows_detail(&RowLayout::standard()),
+    );
+    let order = widget::link_label(
+        SettingsPage::Order.title(),
+        order_title(SessionOrder::Arrival),
+    );
+    for link in [rows, order] {
+        assert!(
+            with_role(&words, "button").any(|word| word.label.as_deref() == Some(link.as_str())),
+            "{link}"
+        );
+    }
 }
