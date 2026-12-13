@@ -14,8 +14,8 @@ use agent_watch_core::settings_window::{
     part_settings_name, part_variant_titles, parts_switching, reordered, restore_order_defaults,
     variant_index,
 };
-use agent_watch_core::theme::DotTiming;
-use agent_watch_core::theme_editor::corner_title;
+use agent_watch_core::theme::{DotTiming, Theme};
+use agent_watch_core::theme_editor::{corner_title, corner_written};
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
@@ -24,6 +24,7 @@ use agent_watch_core::widget_settings::{
     WaitingBeaconScope, key, set_closed_session_retention, set_flag, set_session_block_order,
     set_session_order, set_transcript_poll_interval, set_waiting_beacon_scope,
 };
+use agent_watch_windows::theme_files::EditError;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
@@ -116,6 +117,58 @@ pub fn retention_write(index: i32) -> Option<SettingWrite> {
 pub fn scope_write(index: i32) -> Option<SettingWrite> {
     let scope = WaitingBeaconScope::ALL.get(usize::try_from(index).ok()?)?;
     Some(set_waiting_beacon_scope(*scope))
+}
+
+/// The beacon's corner chosen at `index` of the page's list, left first: the change to make to
+/// the theme in use.
+pub fn corner_change(index: i32) -> Option<impl Fn(&mut Theme)> {
+    let corner = match index {
+        0 => corner_written(false),
+        1 => corner_written(true),
+        _ => return None,
+    };
+    Some(move |theme: &mut Theme| corner.clone_into(&mut theme.timing.dot.corner))
+}
+
+/// The theme's beacon number at `index` of the page's sliders, as the slider was let go of it:
+/// the change to make to the theme in use, in the unit's steps (points are whole).
+pub fn beacon_number_change(index: i32, value: f32) -> Option<impl Fn(&mut Theme)> {
+    let field = DotTiming::fields()
+        .into_iter()
+        .nth(usize::try_from(index).ok()?)?;
+    let (set, number) = (field.set, field.unit.written(f64::from(value)));
+    Some(move |theme: &mut Theme| set(&mut theme.timing.dot, number))
+}
+
+/// A beacon slider moving: its number said beside it as it will be written, before anything is.
+pub fn beacon_field_moved(window: &SettingsWindow, index: i32, value: f32) {
+    let model = window.get_beacon_fields();
+    let (Ok(row), Some(field)) = (
+        usize::try_from(index),
+        usize::try_from(index)
+            .ok()
+            .and_then(|at| DotTiming::fields().into_iter().nth(at)),
+    ) else {
+        return;
+    };
+    if let Some(mut line) = model.row_data(row) {
+        line.value = value;
+        line.text = field.unit.text(field.unit.written(f64::from(value))).into();
+        model.set_row_data(row, line);
+    }
+}
+
+/// Why a change to the theme was not made, as the page says it. The core's words for what it
+/// refuses; the system's for the disk, as Swift shows Foundation's.
+pub fn theme_problem_text(error: &EditError) -> String {
+    match error {
+        // A change never reads a file, so `Unreadable` does not come from one.
+        EditError::Problem(problem) => problem.message(|refusal| format!("{refusal:?}")),
+        EditError::FileName(file) => {
+            format!("Windows cannot keep this theme in a file called “{file}”.")
+        }
+        EditError::Disk(error) => error.to_string(),
+    }
 }
 
 /// The interval chosen at `index` of the offered ones.
@@ -370,6 +423,10 @@ pub struct Shown<'a> {
     pub widget_on: bool,
     pub is_reading: bool,
     pub faulted_sessions: usize,
+    /// Whether there is a support folder to write themes into.
+    pub themes_writable: bool,
+    /// Why the last change to the theme was not made, or nothing.
+    pub theme_problem: &'a str,
 }
 
 pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
@@ -402,6 +459,8 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     fill_rows(window, shown.listed, &settings.layout);
     fill_order(window, settings);
     fill_beacon(window, settings);
+    window.set_theme_editable(shown.themes_writable);
+    window.set_theme_problem(shown.theme_problem.into());
 }
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
@@ -679,6 +738,37 @@ mod tests {
         let fields = beacon_fields(&DotTiming::default());
         let texts: Vec<&str> = fields.iter().map(|field| field.text.as_str()).collect();
         assert_eq!(texts, ["24 pt", "28 pt"]);
+    }
+
+    #[test]
+    fn the_beacon_page_changes_the_theme_in_whole_points_and_named_corners() {
+        let mut theme = Theme::standard();
+        (corner_change(0).expect("left"))(&mut theme);
+        assert!(!theme.timing.dot.is_on_the_right());
+        (corner_change(1).expect("right"))(&mut theme);
+        assert!(theme.timing.dot.is_on_the_right());
+        assert!(corner_change(2).is_none());
+
+        (beacon_number_change(0, 29.6).expect("the ring"))(&mut theme);
+        (beacon_number_change(1, 12.2).expect("the distance"))(&mut theme);
+        assert!((theme.timing.dot.ring_diameter - 30.0).abs() < f64::EPSILON);
+        assert!((theme.timing.dot.inset - 12.0).abs() < f64::EPSILON);
+        assert!(beacon_number_change(2, 1.0).is_none());
+        assert!(beacon_number_change(-1, 1.0).is_none());
+    }
+
+    #[test]
+    fn a_theme_problem_is_said_in_words() {
+        assert_eq!(
+            theme_problem_text(&EditError::FileName(r"..\x.json".to_owned())),
+            "Windows cannot keep this theme in a file called “..\\x.json”."
+        );
+        assert_eq!(
+            theme_problem_text(&EditError::Problem(
+                agent_watch_core::theme_store::ThemeProblem::BuiltIn
+            )),
+            "The built-in theme cannot be changed; edit a copy of it."
+        );
     }
 
     #[test]

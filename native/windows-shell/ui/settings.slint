@@ -119,10 +119,14 @@ export component SettingsWindow inherits Window {
     in property <[string]> corner-titles;
     in property <[BeaconField]> beacon-fields;
     in property <bool> theme-editable;
+    in property <string> theme-problem;
     in-out property <bool> shows-beacon;
     in-out property <int> scope-index;
     in-out property <int> corner-index;
     callback scope-chosen(int);
+    callback corner-chosen(int);
+    callback beacon-field-moved(int, float);
+    callback beacon-field-released(int, float);
     callback reset-position();
     callback reset-size();
     callback retention-chosen(int);
@@ -436,11 +440,15 @@ export component SettingsWindow inherits Window {
                         corner-titles: root.corner-titles;
                         fields: root.beacon-fields;
                         theme-editable: root.theme-editable;
+                        theme-problem: root.theme-problem;
                         shows-beacon <=> root.shows-beacon;
                         scope-index <=> root.scope-index;
                         corner-index <=> root.corner-index;
                         beacon-switched(on) => { root.switched(4, on); }
                         scope-chosen(index) => { root.scope-chosen(index); }
+                        corner-chosen(index) => { root.corner-chosen(index); }
+                        field-moved(index, value) => { root.beacon-field-moved(index, value); }
+                        field-released(index, value) => { root.beacon-field-released(index, value); }
                     }
                 }
             }
