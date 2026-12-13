@@ -612,18 +612,19 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertEqual(watchable.map(\.arrivalIndex), [0, 2])
     }
 
-    /// A wait the core cannot answer for — here a moment before 1677, which it does not hold —
-    /// is read on: a read too many costs a file read, one too few could leave a question showing.
-    func testAWaitTheCoreCannotAnswerForIsStillRead() {
+    /// A wait seen before 1677, a moment the core does not hold, is read at the core's first
+    /// moment: as long past the dismiss threshold as any, so it is no longer read, and the other
+    /// session in the call is answered for as usual.
+    func testAWaitSeenBeforeTheCoresFirstMomentIsAnOutwaitedOne() {
         let watchable = TranscriptWatcher.watchableSessions(
             [
                 testSession(index: 0, phase: .waitingForUser, lastObservedAt: .distantPast),
-                testSession(index: 1, phase: .waitingForUser, lastObservedAt: start - 3_600),
+                testSession(index: 1, phase: .waitingForUser, lastObservedAt: start - 1),
             ],
             now: start
         )
 
-        XCTAssertEqual(watchable.map(\.arrivalIndex), [0])
+        XCTAssertEqual(watchable.map(\.arrivalIndex), [1])
     }
 
     /// The case that was missed: a permission dialog dismissed with Esc. The hooks say

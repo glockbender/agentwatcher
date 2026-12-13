@@ -40,9 +40,7 @@ use crate::heard_bridge;
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
 use crate::memory_bridge;
-use crate::memory_files::{
-    Dialog, DiscoveredProcess, SessionRecord, Swift, file_seconds, moment_at,
-};
+use crate::memory_files::{Dialog, DiscoveredProcess, SessionRecord, Swift, file_seconds};
 use crate::menu_bridge;
 use crate::monitor_bridge;
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
@@ -63,7 +61,6 @@ use crate::supervisor_log_bridge;
 use crate::theme_bridge;
 use crate::theme_editor_bridge;
 use crate::theme_store_bridge;
-use crate::time::Moment;
 use crate::tooling_bridge;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_locator_bridge;
@@ -1441,22 +1438,7 @@ impl Evidence {
     }
 }
 
-/// The moment a number of seconds since 2001 names. A moment past either end of what `Moment`
-/// holds — about the years 1678 and 2262 — is taken as that end, as `Moment::from_unix_seconds`
-/// takes one: a reset time a transcript puts in the year 9999 must not refuse the whole command.
-pub(crate) fn moment(seconds: f64) -> Option<Moment> {
-    /// The ends in whole seconds, so that the moment crosses back to Swift as a number too.
-    const LAST: i64 = i64::MAX / 1_000_000_000;
-    const FIRST: i64 = i64::MIN / 1_000_000_000;
-    if !seconds.is_finite() {
-        return None;
-    }
-    moment_at(seconds).or(Some(Moment::from_unix_seconds(if seconds < 0.0 {
-        FIRST
-    } else {
-        LAST
-    })))
-}
+pub(crate) use crate::memory_files::clamped_moment as moment;
 
 /// `convert` applied to a value that may be absent: `Unconverted` when the value is there and does
 /// not convert, `Ok(None)` when there was nothing to convert.
@@ -1475,13 +1457,14 @@ pub(crate) struct Unconverted;
 
 /// Kept for the tests: a moment as the bridge writes it.
 #[cfg(test)]
-fn seconds(moment: Moment) -> f64 {
+fn seconds(moment: crate::time::Moment) -> f64 {
     file_seconds(moment).unwrap()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::time::Moment;
 
     fn call(bridge: &mut EngineBridge, command: &Value) -> Value {
         serde_json::from_slice(&bridge.call(command.to_string().as_bytes()).unwrap()).unwrap()

@@ -117,7 +117,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
 }
 
 fn session_of(record: &Value) -> Option<SessionSnapshot> {
-    SessionRecord::deserialize(record).ok()?.snapshot()
+    SessionRecord::snapshot_of(record)
 }
 
 /// The sessions, or `None` when any of them cannot be read: an answer about the others alone

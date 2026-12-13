@@ -693,7 +693,9 @@ mod tests {
     }
 
     /// A session the core cannot read answers `unread` and its fingerprint in its own place and
-    /// leaves the other rows their words; a template it cannot read refuses the whole list.
+    /// leaves the other rows their words; a template it cannot read refuses the whole list. A
+    /// moment before 1677 is not unreadable: it is taken as the earliest moment the core holds,
+    /// as every moment the app hands in is.
     #[test]
     fn an_unreadable_session_is_unread_in_its_place_and_an_unreadable_template_refuses() {
         let mut far = busy();
@@ -708,8 +710,8 @@ mod tests {
         assert!(answer[0]["fingerprint"].is_string());
         assert_eq!(answer[0].get("parts"), None);
         assert_eq!(answer[1]["parts"]["project"], "agent-watch");
-        assert_eq!(answer[2]["unread"], true, "a moment before 1677");
-        assert_ne!(answer[0]["fingerprint"], answer[2]["fingerprint"]);
+        assert_eq!(answer[2].get("unread"), None, "a moment before 1677");
+        assert_eq!(answer[2]["parts"]["project"], "agent-watch");
         assert_eq!(
             ask(
                 &json!({ "op": "rows", "sessions": [busy()], "now": 0, "watchesResources": false,

@@ -63,7 +63,7 @@ pub(crate) fn session_lines(
 ) -> Option<Value> {
     let snapshots: Vec<SessionSnapshot> = sessions
         .iter()
-        .map(|session| SessionRecord::deserialize(session).ok()?.snapshot())
+        .map(SessionRecord::snapshot_of)
         .collect::<Option<_>>()?;
     let listing: Vec<SessionAttention> = listing
         .iter()

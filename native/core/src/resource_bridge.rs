@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::engine_bridge::{moment, optional, snapshots};
-use crate::memory_files::{SessionRecord, file_seconds, moment_at};
+use crate::memory_files::{SessionRecord, file_seconds};
 use crate::resource_attribution;
 use crate::resources::{
     ApplicationResources, Boundary, DesktopApplication, HostPart, HostResources, MachineMemory,
@@ -303,7 +303,7 @@ impl Report {
 
     fn report(self) -> Option<ResourceReport> {
         Some(ResourceReport {
-            sampled_at: moment_at(self.sampled_at)?,
+            sampled_at: moment(self.sampled_at)?,
             sessions: self
                 .sessions
                 .into_iter()
