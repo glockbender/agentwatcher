@@ -135,6 +135,7 @@ pub mod history;
 pub mod history_store;
 pub mod hook_event;
 pub mod json;
+mod memory_bridge;
 pub mod memory_files;
 pub mod menu;
 mod menu_bridge;
