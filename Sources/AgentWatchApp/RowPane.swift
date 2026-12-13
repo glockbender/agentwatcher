@@ -90,7 +90,7 @@ enum RowPartList {
 
     /// A row has to draw something, so the last part in it stays.
     static func isLast(_ part: RowPart, in layout: RowLayout) -> Bool {
-        RowsPageDecisions.of(layout).parts[part.rawValue]?.isLast ?? Swift.isLast(part, in: layout)
+        RowsPageDecisions.of(layout)?.parts[part.rawValue]?.isLast ?? Swift.isLast(part, in: layout)
     }
 
     /// What is said beside a part's switch, where it can be read without hovering: when the
@@ -99,13 +99,13 @@ enum RowPartList {
     /// The resources part stays switchable while watching is off — it is the template, and a
     /// person may arrange it first — but a row then draws nothing there, and this says why.
     static func note(for part: RowPart, in layout: RowLayout, watchesResources: Bool = true) -> String {
-        RowsPageDecisions.of(layout, watchesResources: watchesResources).parts[part.rawValue]?.note
+        RowsPageDecisions.of(layout)?.parts[part.rawValue].map { watchesResources ? $0.note : $0.noteUnwatched }
             ?? Swift.note(for: part, in: layout, watchesResources: watchesResources)
     }
 
     /// The parts the row may shorten when the widget is narrow, in the row's order.
     static func shortenable(in layout: RowLayout) -> [RowPart] {
-        parts(RowsPageDecisions.of(layout).shortenable) ?? layout.parts.filter(\.canGiveWay)
+        parts(RowsPageDecisions.of(layout)?.shortenable) ?? layout.parts.filter(\.canGiveWay)
     }
 
     /// A list naming a part this app does not have is not one to use.
@@ -153,28 +153,25 @@ enum RowPartList {
     }
 }
 
-/// The Rows page's decisions for one template, asked of the core once while the template and
-/// the watching stay the same: the page draws every part's switch on each redraw.
+/// The Rows page's decisions for one template, asked of the core once while the template stays
+/// the same: the page draws every part's switch on each redraw. The answer carries each part's
+/// note both ways, so the watching never asks again.
 enum RowsPageDecisions {
-    private struct Asked: Equatable {
-        let template: RowTemplateCore.Spelling
-        let watchesResources: Bool
-    }
+    private static let last = OSAllocatedUnfairLock<
+        (template: RowTemplateCore.Spelling, page: SettingsWindowCore.RowsPage)?
+    >(initialState: nil)
 
-    private static let last = OSAllocatedUnfairLock<(asked: Asked, page: SettingsWindowCore.RowsPage)?>(
-        initialState: nil)
-
-    /// What the core decided, or an empty page when it did not answer: each rule then falls
-    /// back to its Swift copy.
-    static func of(_ layout: RowLayout, watchesResources: Bool = true) -> SettingsWindowCore.RowsPage {
-        let asked = Asked(template: layout.spelling, watchesResources: watchesResources)
-        if let kept = last.withLock({ $0?.asked == asked ? $0?.page : nil }) {
+    /// What the core decided; `nil` when it did not answer, and each rule then takes its Swift
+    /// copy.
+    static func of(_ layout: RowLayout) -> SettingsWindowCore.RowsPage? {
+        let template = layout.spelling
+        if let kept = last.withLock({ $0?.template == template ? $0?.page : nil }) {
             return kept
         }
-        guard let page = SettingsWindowCore.rowsPage(asked.template, watchesResources: watchesResources) else {
-            return SettingsWindowCore.RowsPage(parts: [:], counterKindsTitle: "", shortenable: [], rowsDetail: "")
+        guard let page = SettingsWindowCore.rowsPage(template) else {
+            return nil
         }
-        last.withLock { $0 = (asked, page) }
+        last.withLock { $0 = (template, page) }
         return page
     }
 }
@@ -248,12 +245,11 @@ private struct PartRow: View {
 
 enum RowPartText {
     static func counterKindsTitle(of layout: RowLayout) -> String {
-        let title = RowsPageDecisions.of(layout).counterKindsTitle
-        return title.isEmpty ? Swift.counterKindsTitle(layout.counterKinds) : title
+        RowsPageDecisions.of(layout)?.counterKindsTitle ?? Swift.counterKindsTitle(layout.counterKinds)
     }
 
     static func variantIndex(of part: RowPart, in layout: RowLayout) -> Int {
-        RowsPageDecisions.of(layout).parts[part.rawValue]?.variantIndex ?? Swift.variantIndex(of: part, in: layout)
+        RowsPageDecisions.of(layout)?.parts[part.rawValue]?.variantIndex ?? Swift.variantIndex(of: part, in: layout)
     }
 
     static func layout(_ layout: RowLayout, choosing index: Int, for part: RowPart) -> RowLayout {
@@ -263,8 +259,7 @@ enum RowPartText {
 
     /// The Widget page's link to Rows: how many parts the row shows, the gap not counted.
     static func rowsDetail(of layout: RowLayout) -> String {
-        let detail = RowsPageDecisions.of(layout).rowsDetail
-        return detail.isEmpty ? Swift.rowsDetail(of: layout) : detail
+        RowsPageDecisions.of(layout)?.rowsDetail ?? Swift.rowsDetail(of: layout)
     }
 
     /// The template with `kind` counted or not.

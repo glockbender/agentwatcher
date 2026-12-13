@@ -204,14 +204,17 @@ public enum SettingsWindowCore {
     public struct PartSwitch: Codable, Equatable, Sendable {
         /// The last part a row draws, which cannot be switched off.
         public let isLast: Bool
-        /// What is said beside the part's switch.
+        /// What is said beside the part's switch while resources are watched.
         public let note: String
+        /// The same while they are not.
+        public let noteUnwatched: String
         /// Which of the part's variants the template has chosen.
         public let variantIndex: Int
 
-        public init(isLast: Bool, note: String, variantIndex: Int) {
+        public init(isLast: Bool, note: String, noteUnwatched: String, variantIndex: Int) {
             self.isLast = isLast
             self.note = note
+            self.noteUnwatched = noteUnwatched
             self.variantIndex = variantIndex
         }
     }
@@ -229,8 +232,8 @@ public enum SettingsWindowCore {
         }
     }
 
-    public static func rowsPage(_ template: RowTemplateCore.Spelling, watchesResources: Bool) -> RowsPage? {
-        ask(Rule(rule: "rowsPage", template: template, watchesResources: watchesResources))
+    public static func rowsPage(_ template: RowTemplateCore.Spelling) -> RowsPage? {
+        ask(Rule(rule: "rowsPage", template: template))
     }
 
     /// The page's list kept, or read again from the row when the two disagree; an empty list is
@@ -285,7 +288,6 @@ public enum SettingsWindowCore {
         var order: String?
         var stepSeconds: Double?
         var template: RowTemplateCore.Spelling?
-        var watchesResources: Bool?
         var listed: [String]?
         var switching: Switch?
         var kind: String?

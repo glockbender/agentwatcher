@@ -22,27 +22,28 @@ final class SettingsDecisionsTests: XCTestCase {
                 resourceStyle: .processor))
         layouts.append(RowLayout.standard.changing(contextStyle: .both, resourceStyle: .both))
         layouts.append(RowLayout.standard.changing(counterKinds: [.shell, .tool]))
+        layouts.append(RowLayout.standard.changing(counterKinds: [.shell]))
         return layouts
     }
 
     func testTheRowsPageDecidesAsTheAppDid() throws {
         for layout in Self.layouts {
-            for watches in [false, true] {
-                let page = try XCTUnwrap(SettingsWindowCore.rowsPage(layout.spelling, watchesResources: watches))
-                for part in RowPart.allCases {
-                    let label = "\(part) in \(layout.parts) watching \(watches)"
-                    let decided = try XCTUnwrap(page.parts[part.rawValue], label)
-                    XCTAssertEqual(decided.isLast, RowPartList.Swift.isLast(part, in: layout), label)
-                    XCTAssertEqual(
-                        decided.note,
-                        RowPartList.Swift.note(for: part, in: layout, watchesResources: watches), label)
-                    XCTAssertEqual(decided.variantIndex, RowPartText.Swift.variantIndex(of: part, in: layout), label)
-                }
-                XCTAssertEqual(page.parts.count, RowPart.allCases.count)
-                XCTAssertEqual(page.counterKindsTitle, RowPartText.Swift.counterKindsTitle(layout.counterKinds))
-                XCTAssertEqual(page.shortenable, layout.parts.filter(\.canGiveWay).map(\.rawValue))
-                XCTAssertEqual(page.rowsDetail, RowPartText.Swift.rowsDetail(of: layout))
+            let page = try XCTUnwrap(SettingsWindowCore.rowsPage(layout.spelling))
+            for part in RowPart.allCases {
+                let label = "\(part) in \(layout.parts)"
+                let decided = try XCTUnwrap(page.parts[part.rawValue], label)
+                XCTAssertEqual(decided.isLast, RowPartList.Swift.isLast(part, in: layout), label)
+                XCTAssertEqual(
+                    decided.note, RowPartList.Swift.note(for: part, in: layout, watchesResources: true), label)
+                XCTAssertEqual(
+                    decided.noteUnwatched, RowPartList.Swift.note(for: part, in: layout, watchesResources: false), label
+                )
+                XCTAssertEqual(decided.variantIndex, RowPartText.Swift.variantIndex(of: part, in: layout), label)
             }
+            XCTAssertEqual(page.parts.count, RowPart.allCases.count)
+            XCTAssertEqual(page.counterKindsTitle, RowPartText.Swift.counterKindsTitle(layout.counterKinds))
+            XCTAssertEqual(page.shortenable, layout.parts.filter(\.canGiveWay).map(\.rawValue))
+            XCTAssertEqual(page.rowsDetail, RowPartText.Swift.rowsDetail(of: layout))
         }
     }
 
@@ -52,7 +53,7 @@ final class SettingsDecisionsTests: XCTestCase {
         for mask in 0..<(1 << kinds.count) {
             let counted = Set(kinds.indices.filter { mask & (1 << $0) != 0 }.map { kinds[$0] })
             let layout = RowLayout.standard.changing(counterKinds: counted)
-            let page = try XCTUnwrap(SettingsWindowCore.rowsPage(layout.spelling, watchesResources: true))
+            let page = try XCTUnwrap(SettingsWindowCore.rowsPage(layout.spelling))
             XCTAssertEqual(page.counterKindsTitle, RowPartText.Swift.counterKindsTitle(layout.counterKinds))
         }
     }
@@ -123,12 +124,19 @@ final class SettingsDecisionsTests: XCTestCase {
         }
     }
 
-    /// The app's own rules take the core's answers: a list kept from the core's sync, the page's
-    /// switches from its decisions.
-    func testTheWindowTakesTheCoresDecisions() throws {
-        let layout = RowLayout(parts: [.lamp, .gap])
-        let page = try XCTUnwrap(SettingsWindowCore.rowsPage(layout.spelling, watchesResources: true))
+    /// The page keeps the core's answer for its template, and its notes read the watching
+    /// from that one answer, whichever way it is asked first.
+    func testThePageKeepsTheCoresAnswerAndReadsTheWatchingFromIt() throws {
+        let layout = RowLayout.standard.changing(parts: RowLayout.standard.parts + [.resources])
+        let page = try XCTUnwrap(SettingsWindowCore.rowsPage(layout.spelling))
         XCTAssertEqual(RowsPageDecisions.of(layout), page)
-        XCTAssertEqual(RowPartList.isLast(.lamp, in: layout), page.parts["lamp"]?.isLast)
+        for watches in [false, true, false] {
+            XCTAssertEqual(
+                RowPartList.note(for: .resources, in: layout, watchesResources: watches),
+                watches ? page.parts["resources"]?.note : page.parts["resources"]?.noteUnwatched)
+        }
+        XCTAssertEqual(RowPartList.shortenable(in: layout).map(\.rawValue), page.shortenable)
+        XCTAssertEqual(RowPartText.rowsDetail(of: layout), page.rowsDetail)
+        XCTAssertEqual(RowPartText.counterKindsTitle(of: layout), page.counterKindsTitle)
     }
 }

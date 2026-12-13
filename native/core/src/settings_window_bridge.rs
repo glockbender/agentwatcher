@@ -35,13 +35,10 @@ pub(crate) enum Rule {
     /// `stepSeconds`.
     #[serde(rename_all = "camelCase")]
     Caption { order: String, step_seconds: f64 },
-    /// What the Rows page decides for `template`: each part's switch and note, the chosen
-    /// variants, the counter menu's title, the parts that may shorten, the Widget link's count.
-    #[serde(rename_all = "camelCase")]
-    RowsPage {
-        template: Template,
-        watches_resources: bool,
-    },
+    /// What the Rows page decides for `template`: each part's switch, its note while resources
+    /// are watched and while they are not, the chosen variants, the counter menu's title, the
+    /// parts that may shorten, the Widget link's count.
+    RowsPage { template: Template },
     /// The page's list kept, or read again from the row when the two disagree.
     SyncedList {
         template: Template,
@@ -92,10 +89,7 @@ pub(crate) struct History {
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
     Some(match rule {
         Rule::Words => words(),
-        Rule::RowsPage {
-            template,
-            watches_resources,
-        } => rows_page(&template.layout()?, watches_resources),
+        Rule::RowsPage { template } => rows_page(&template.layout()?),
         Rule::SyncedList { template, listed } => names(&synced_listed_parts(
             &parts_named(&listed)?,
             &template.layout()?,
@@ -151,7 +145,7 @@ fn names(parts: &[RowPart]) -> Value {
     json!(parts.iter().map(|part| part.name()).collect::<Vec<_>>())
 }
 
-fn rows_page(layout: &RowLayout, watches_resources: bool) -> Value {
+fn rows_page(layout: &RowLayout) -> Value {
     let parts: Map<String, Value> = RowPart::ALL
         .into_iter()
         .map(|part| {
@@ -159,7 +153,8 @@ fn rows_page(layout: &RowLayout, watches_resources: bool) -> Value {
                 part.name().to_owned(),
                 json!({
                     "isLast": is_last_part(part, layout),
-                    "note": part_note(part, layout, watches_resources),
+                    "note": part_note(part, layout, true),
+                    "noteUnwatched": part_note(part, layout, false),
                     "variantIndex": variant_index(part, layout),
                 }),
             )
@@ -426,7 +421,6 @@ mod tests {
         let lone = RowLayout::new(&[RowPart::Name, RowPart::Gap]);
         let page = answer(Rule::RowsPage {
             template: template(&lone),
-            watches_resources: false,
         })
         .unwrap_or_default();
         assert_eq!(page["parts"]["name"]["isLast"], true);
@@ -434,8 +428,9 @@ mod tests {
             page["parts"]["name"]["note"],
             "stays: a row has to draw something"
         );
+        assert_eq!(page["parts"]["resources"]["note"], "while its process runs");
         assert_eq!(
-            page["parts"]["resources"]["note"],
+            page["parts"]["resources"]["noteUnwatched"],
             "off: turn on watching in Resources"
         );
         assert_eq!(page["parts"]["branch"]["note"], "only in a git repo");
@@ -489,6 +484,47 @@ mod tests {
             })
             .is_none()
         );
+    }
+
+    #[test]
+    fn a_name_this_core_does_not_know_is_refused() {
+        let standard = RowLayout::standard();
+        let counting = Rule::Counting {
+            template: template(&standard),
+            kind: "sideways".to_owned(),
+            counted: true,
+        };
+        assert!(answer(counting).is_none());
+        let choosing = Rule::ChoosingVariant {
+            template: template(&standard),
+            part: "sideways".to_owned(),
+            index: 0,
+        };
+        assert!(answer(choosing).is_none());
+        let switching = Rule::RowParts {
+            template: template(&standard),
+            listed: vec!["name".to_owned()],
+            switching: Some(Switch {
+                part: "sideways".to_owned(),
+                on: true,
+            }),
+        };
+        assert!(answer(switching).is_none());
+        let walk = |page: &str, back: &str, step: &str, to: Option<&str>| {
+            answer(Rule::History {
+                history: History {
+                    page: page.to_owned(),
+                    back: vec![back.to_owned()],
+                    forward: vec![],
+                },
+                step: step.to_owned(),
+                to: to.map(str::to_owned),
+            })
+        };
+        assert!(walk("sideways", "general", "back", None).is_none());
+        assert!(walk("rows", "sideways", "back", None).is_none());
+        assert!(walk("rows", "general", "go", None).is_none());
+        assert!(walk("rows", "general", "go", Some("sideways")).is_none());
     }
 
     #[test]
