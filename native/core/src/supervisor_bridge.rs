@@ -41,9 +41,9 @@ pub(crate) enum Rule {
     /// Whether an ending may reach this process (`end_agent_question::may_terminate`).
     #[serde(rename = "mayTerminate")]
     MayTerminate {
-        #[serde(rename = "processId")]
+        #[serde(rename = "processID")]
         process_id: i32,
-        #[serde(rename = "ownProcessId")]
+        #[serde(rename = "ownProcessID")]
         own_process_id: i32,
     },
     /// The label the request carries, and the default folder's canonical path.
