@@ -15,11 +15,12 @@ use agent_watch_core::settings_pages::{SettingsPage, general, widget};
 use agent_watch_core::settings_window::{
     block_explanation, block_title, counter_kinds_title, listed_parts, order_explanation,
     order_title, part_appears_when, part_note, part_settings_name, part_variant_titles,
-    synced_listed_parts,
+    sample_pair, synced_listed_parts,
 };
 use agent_watch_core::theme::{DotTiming, ThemeMode};
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
+use agent_watch_core::widget_row_parts::drawn_parts;
 use agent_watch_core::widget_settings::{
     ClosedSessionRetention, MenuBarIconStyle, OFFERED_CLOSED_SESSION_RETENTIONS,
     OFFERED_TRANSCRIPT_POLL_INTERVALS,
@@ -417,5 +418,54 @@ fn the_widget_page_says_the_cores_words() {
             with_role(&words, "button").any(|word| word.label.as_deref() == Some(link.as_str())),
             "{link}"
         );
+    }
+}
+
+/// The parts each recorded sample row draws: the core's sample session, drawn by the template of
+/// the state it was recorded in, draws the same ones in the same order.
+#[test]
+fn the_sample_rows_draw_the_parts_swift_drew() {
+    let standard = RowLayout::standard();
+    let one_part = standard.changing(RowLayoutChange {
+        parts: Some(vec![RowPart::Name, RowPart::Gap]),
+        ..RowLayoutChange::default()
+    });
+    let with_resources = standard.changing(RowLayoutChange {
+        parts: Some(
+            standard
+                .parts()
+                .iter()
+                .copied()
+                .chain([RowPart::Resources])
+                .collect(),
+        ),
+        ..RowLayoutChange::default()
+    });
+    let fixture = fixture();
+    let samples = fixture["samples"].as_array().expect("samples");
+    assert!(!samples.is_empty());
+    for recorded in samples {
+        let state = recorded["state"].as_str().expect("a state");
+        let (layout, shows_resources) = match state {
+            "one part" => (&one_part, false),
+            "resource monitoring on, its part shown" => (&with_resources, true),
+            _ => (&standard, false),
+        };
+        let rows = recorded["rows"].as_array().expect("rows");
+        assert_eq!(rows.len(), 2, "{state}");
+        for ((sample, _), row) in sample_pair().iter().zip(rows) {
+            let drawn: Vec<&str> = drawn_parts(sample, layout, shows_resources)
+                .into_iter()
+                .map(RowPart::name)
+                .collect();
+            let swift: Vec<&str> = row["parts"]
+                .as_array()
+                .expect("parts")
+                .iter()
+                .map(|part| part.as_str().expect("a part"))
+                .collect();
+            assert_eq!(drawn, swift, "{} {state}", recorded["page"]);
+            assert_eq!(row["label"], sample.title.as_deref().expect("a title"));
+        }
     }
 }
