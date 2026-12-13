@@ -31,8 +31,8 @@ pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
 
 **On Windows** there is no `task` and no Swift. `scripts/devtool setup`, run in Git Bash, installs
 the same hooks, and both gates run the list in `native/devtool/src/gates.rs` instead: the
-formatting of all nine packages, Clippy on `core`, `sender`, `lookup`, `windows-app` and
-`windows-shell`, the tests of `core`, `sender`, `lookup`, `windows-app`, `windows-shell`, `devtool`
+formatting of all nine packages, Clippy on `core`, `sender`, `lookup`, `windows-app`,
+`windows-shell` and `git-protection`, the tests of `core`, `sender`, `lookup`, `windows-app`, `windows-shell`, `devtool`
 and `git-protection` (with its fixture
 invocation), and the three document checks. The
 push gate adds nothing there: the plugin check needs a JetBrains IDE 2026.1 and the release probe
