@@ -126,6 +126,7 @@ pub mod engine_bridge;
 pub mod event;
 pub mod event_log;
 mod event_log_bridge;
+pub mod file_names;
 mod foreign_json;
 pub mod freshness;
 pub mod geometry;

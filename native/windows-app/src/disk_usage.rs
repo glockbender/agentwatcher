@@ -113,27 +113,23 @@ pub fn measured_bytes(
     Ok(bytes)
 }
 
-/// The path with every link resolved, without the `\\?\` that `canonicalize` puts before a path
-/// on Windows, so that it compares with a path Git prints. A path too long for the plain form
-/// keeps the prefix.
+/// The path with every link resolved, in the core's plain spelling (`file_names::plain_spelling`),
+/// so that it compares with a path Git prints. A path the plain form would not name keeps the
+/// `\\?\` that `canonicalize` puts before it.
 ///
 /// # Errors
 ///
 /// What `canonicalize` answers for a path that does not resolve.
 pub fn plain_canonical(path: &Path) -> std::io::Result<PathBuf> {
-    let resolved = std::fs::canonicalize(path)?;
-    let Some(text) = resolved.to_str() else {
-        return Ok(resolved);
-    };
-    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
-        return Ok(PathBuf::from(format!(r"\\{share}")));
+    Ok(plain(std::fs::canonicalize(path)?))
+}
+
+/// `resolved` in the core's plain spelling, when it is text.
+pub(crate) fn plain(resolved: PathBuf) -> PathBuf {
+    match resolved.to_str() {
+        Some(text) => PathBuf::from(agent_watch_core::file_names::plain_spelling(text).as_ref()),
+        None => resolved,
     }
-    Ok(match text.strip_prefix(r"\\?\") {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') && rest.len() < 260 => {
-            PathBuf::from(rest)
-        }
-        _ => resolved,
-    })
 }
 
 #[cfg(test)]
