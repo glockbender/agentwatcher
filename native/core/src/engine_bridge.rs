@@ -25,12 +25,15 @@ use serde_json::{Value, json};
 
 use crate::card_bridge;
 use crate::catalog_bridge;
+use crate::claude_usage::limits_in_config_file;
+use crate::claude_usage_bridge;
 use crate::click_bridge;
 use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
 };
 use crate::event::{EventEnvelope, EventKind};
 use crate::event_log_bridge;
+use crate::foreign_json;
 use crate::heard_bridge;
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
@@ -746,6 +749,9 @@ enum RuleQuery {
     TranscriptLocator {
         rule: transcript_locator_bridge::Rule,
     },
+    /// When the app may start Claude Code for the plan's usage (`claude_usage_bridge`).
+    #[serde(rename = "claudeUsageRule")]
+    ClaudeUsage { rule: claude_usage_bridge::Rule },
     /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
     #[serde(rename = "supervisorRule")]
     Supervisor { rule: supervisor_bridge::Rule },
@@ -765,6 +771,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
+        RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
         RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
         RuleQuery::Window { rule } => window_bridge::answer(rule)?,
     })
@@ -795,6 +802,12 @@ enum Reading {
     /// What `agents-heard.json` says, in the form the shell holds (`heard_bridge::read`).
     #[serde(rename = "readAgentsHeard")]
     ReadAgentsHeard,
+    /// Claude's plan limits in a `.claude.json` (`claude_usage::limits_in_config_file`), as
+    /// `{"limits": …}`, `null` when it holds none the app can trust; or `{"notJson": true}` for
+    /// bytes this parser does not read, so the shell can read them with its own, which takes
+    /// nesting deeper than this one does (`foreign_json`).
+    #[serde(rename = "readClaudeUsage")]
+    ReadClaudeUsage { now: f64 },
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -823,6 +836,16 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         }
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
+        Reading::ReadClaudeUsage { now } => {
+            if foreign_json::value(bytes).is_none() {
+                json!({ "notJson": true })
+            } else {
+                match limits_in_config_file(bytes, moment(now)?) {
+                    Some(limits) => json!({ "limits": Limits::of(&limits)? }),
+                    None => json!({ "limits": null }),
+                }
+            }
+        }
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
 }
@@ -1898,6 +1921,29 @@ mod tests {
         // A session the core cannot read refuses the whole list rather than leave a chat out.
         let unreadable = json!({ "op": "waitingRows", "sessions": [{ "id": 1 }] });
         assert!(super::query(unreadable.to_string().as_bytes()).is_none());
+    }
+
+    /// Claude's limits come back under `limits`, `null` when the file holds none to trust; bytes
+    /// this parser does not read say so, for the shell to read with its own.
+    #[test]
+    fn a_claude_config_file_answers_its_limits_or_that_it_is_not_json() {
+        let file = br#"{"oauthAccount": {"accountUuid": "a"}, "cachedUsageUtilization": {
+            "fetchedAtMs": 1795210525765, "accountUuid": "a",
+            "utilization": {"five_hour": {"utilization": 18}}}}"#;
+        let read = |bytes: &[u8], now: f64| {
+            let question = json!({ "op": "readClaudeUsage", "now": now });
+            let answer = super::query_about(question.to_string().as_bytes(), bytes).unwrap();
+            serde_json::from_slice::<Value>(&answer).unwrap()["result"].clone()
+        };
+        // 2001's count: the fetch, two minutes on.
+        let fetched = 1_795_210_525.765 - 978_307_200.0;
+        let limits = read(file, fetched + 120.0);
+        assert_eq!(limits["limits"]["source"], json!("claude"));
+        assert_eq!(limits["limits"]["fiveHour"]["usedPercentage"], json!(18.0));
+        assert_eq!(read(file, fetched + 7_200.0), json!({ "limits": null }));
+        let deep = format!("{}{}", "[".repeat(200), "]".repeat(200));
+        assert_eq!(read(deep.as_bytes(), fetched), json!({ "notJson": true }));
+        assert_eq!(read(b"{\"cut\": ", fetched), json!({ "notJson": true }));
     }
 
     /// `Fixtures/SupervisorRules/rules.json`, recorded through the Swift rules: each question

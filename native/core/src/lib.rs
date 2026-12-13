@@ -115,6 +115,7 @@ pub mod capture;
 mod card_bridge;
 mod catalog_bridge;
 pub mod claude_usage;
+mod claude_usage_bridge;
 mod click_bridge;
 pub mod codex_recovery;
 pub mod desktop_session_link;
