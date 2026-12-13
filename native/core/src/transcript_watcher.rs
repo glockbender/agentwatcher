@@ -206,6 +206,13 @@ impl<F: Clone> TranscriptWatcher<F> {
         self.watches.get(session_id)?.file.as_ref()
     }
 
+    /// Every row's found file, by the row's identifier.
+    pub fn transcript_files(&self) -> impl Iterator<Item = (&str, &F)> {
+        self.watches
+            .iter()
+            .filter_map(|(id, watch)| Some((id.as_str(), watch.file.as_ref()?)))
+    }
+
     /// The newest quota read from the default Codex folder.
     pub const fn default_codex_usage(&self) -> Option<&AgentUsageLimits> {
         self.default_codex_usage.as_ref()
@@ -214,6 +221,20 @@ impl<F: Clone> TranscriptWatcher<F> {
     /// When the armed timer fires, or `None` when none is armed.
     pub const fn next_read_at(&self) -> Option<Moment> {
         self.next_read_at
+    }
+
+    /// The armed timer's moment and the generation it fires with, or `None` when none is armed.
+    pub const fn armed_timer(&self) -> Option<(Moment, u64)> {
+        match self.next_read_at {
+            Some(at) => Some((at, self.timer_generation)),
+            None => None,
+        }
+    }
+
+    /// The generation a read handed out now would carry. A read under way that carries another
+    /// was cancelled, and so is one handed back under another.
+    pub const fn read_generation(&self) -> u64 {
+        self.read_generation
     }
 
     pub const fn is_read_under_way(&self) -> bool {

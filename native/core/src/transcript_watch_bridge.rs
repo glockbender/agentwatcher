@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::engine_bridge::{Fact, Signals, moment, optional};
 use crate::history::RememberedWaitEvidence;
 use crate::memory_files::{Dialog, file_seconds};
+use crate::row_bridge;
 use crate::time::Moment;
 use crate::transcript_reader::TranscriptReadError;
 use crate::transcript_watch;
@@ -25,15 +26,25 @@ pub(crate) enum Rule {
     Resynchronizes { offset: u64, end: u64 },
     /// Where the first live read of a file that ends at `end` starts.
     FirstReadStart { end: u64 },
+    /// Whether each of these sessions needs recurring reads, in its own place: `null` where the
+    /// session cannot be read.
+    Watchable { sessions: Vec<Value>, now: f64 },
 }
 
-pub(crate) fn answer(rule: &Rule) -> Value {
-    match *rule {
+/// The rule's answer, or `None` when a session or the moment does not convert.
+pub(crate) fn answer(rule: Rule) -> Option<Value> {
+    Some(match rule {
         Rule::Resynchronizes { offset, end } => {
             json!(transcript_watch::resynchronized(offset, end).is_some())
         }
         Rule::FirstReadStart { end } => json!(transcript_watch::first_read_start(end)),
-    }
+        Rule::Watchable { sessions, now } => {
+            let now = moment(now)?;
+            row_bridge::each_session(sessions, |snapshot| {
+                Some(json!(transcript_watch::is_watchable(snapshot, now)))
+            })
+        }
+    })
 }
 
 /// Which read the bytes are for.
@@ -103,7 +114,7 @@ fn evidence_seconds(moment: Moment) -> Option<f64> {
     ))
 }
 
-fn evidence_value(evidence: &RememberedWaitEvidence) -> Option<Value> {
+pub(crate) fn evidence_value(evidence: &RememberedWaitEvidence) -> Option<Value> {
     Some(json!({
         "dialogs": evidence.dialogs.iter().map(|dialog| Some(json!({
             "dialog": Dialog::of(&dialog.dialog),

@@ -1,4 +1,5 @@
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -12,6 +13,38 @@ final class TranscriptWatchRulesTests: XCTestCase {
     private typealias Rules = TranscriptWatcher.WatchRules
 
     private let limit = UInt64(TranscriptReader.maximumIncrementByteCount)
+
+    /// Which rows are read, as the app picked them: every phase of either agent, with and
+    /// without an open Codex question or a kind of request, fresh and silent around the moment a
+    /// wait offers its `×`. The rows cross whole, so a field the core does not hear shows here.
+    func testTheRowsReadAreTheOnesTheAppRead() throws {
+        let now = Date(timeIntervalSince1970: 1_788_574_197)
+        let threshold = SessionFreshnessEvaluator.defaultDisconnectAfter
+        var sessions: [SessionSnapshot] = []
+        for phase in SessionPhase.allCases {
+            for source in [AgentSource.claude, .codex] {
+                for age in [0, threshold - 1, threshold, threshold * 3] {
+                    for kind in [nil, UserInputRequestKind.approval] {
+                        for asked in [false, true] {
+                            var session = testSession(
+                                index: sessions.count, source: source, phase: phase, userInputRequestKind: kind,
+                                lastObservedAt: now - age)
+                            if asked {
+                                session.pendingCodexQuestions = ["question": now - age]
+                            }
+                            sessions.append(session)
+                        }
+                    }
+                }
+            }
+        }
+        let core = try XCTUnwrap(TranscriptWatchCore.watchable(sessions, now: now))
+        let swift = TranscriptWatcher.WatchRules.watchableSessions(sessions, now: now)
+        XCTAssertFalse(core.contains(nil), "every row here is one the core can read")
+        XCTAssertEqual(zip(sessions, core).filter { $1 == true }.map(\.0.id), swift.map(\.id))
+        XCTAssertFalse(swift.isEmpty)
+        XCTAssertLessThan(swift.count, sessions.count)
+    }
 
     func testTheSavedOffsetAndTheFirstReadStartAsTheAppHadThem() throws {
         let pairs: [(UInt64, UInt64)] = [
