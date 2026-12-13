@@ -1,10 +1,10 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
-import AgentWatchIngress
-import AgentWatchSender
 import Darwin
 import Foundation
 import XCTest
+
+@testable import AgentWatchIngress
 
 final class UnixSocketIngressTests: XCTestCase {
     func testReceivesOneLineDelimitedIngressRequest() throws {

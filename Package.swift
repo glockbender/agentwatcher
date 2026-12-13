@@ -11,7 +11,6 @@ let package = Package(
         .executable(name: "AgentWatch", targets: ["AgentWatchApp"]),
         .library(name: "AgentWatchCore", targets: ["AgentWatchCore"]),
         .library(name: "AgentWatchIngress", targets: ["AgentWatchIngress"]),
-        .library(name: "AgentWatchSender", targets: ["AgentWatchSender"]),
         .library(name: "AgentWatchLookup", targets: ["AgentWatchLookup"]),
     ],
     // The one dependency: the update window, its progress and its list of changes. Pinned to an
@@ -27,7 +26,7 @@ let package = Package(
         .executableTarget(
             name: "AgentWatchApp",
             dependencies: [
-                "AgentWatchCore", "AgentWatchCoreBridge", "AgentWatchIngress", "AgentWatchSender",
+                "AgentWatchCore", "AgentWatchCoreBridge", "AgentWatchIngress",
                 "AgentWatchLookup", "AgentWatchGit",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
@@ -42,21 +41,17 @@ let package = Package(
                 ])
             ]
         ),
-        // How a second copy of the app wakes the first through its socket. The hook sender
-        // itself is Rust (native/sender).
-        .target(
-            name: "AgentWatchSender",
-            dependencies: ["AgentWatchCore"]
-        ),
         // What the machine says: which agent processes are running and what a session calls
         // itself in its own files. The app asks; nothing here sends anything to answer.
         .target(
             name: "AgentWatchLookup",
             dependencies: ["AgentWatchCore", "AgentWatchGit"]
         ),
-        // The socket server, and nothing else — one file, and deliberately its own target so
-        // that a listening socket never enters AgentWatchCore, where state has to stay
-        // testable without one. docs/adr/0006-the-socket-server-stays-out-of-core.md.
+        // The app's own socket: the server that hooks send to, and the reveal request a second
+        // copy of the app sends the first. Deliberately its own target so that a socket never
+        // enters AgentWatchCore, where state has to stay testable without one.
+        // docs/adr/0006-the-socket-server-stays-out-of-core.md. The hook sender is Rust
+        // (native/sender).
         .target(
             name: "AgentWatchIngress",
             dependencies: ["AgentWatchCore", "AgentWatchCoreBridge"]
@@ -90,7 +85,7 @@ let package = Package(
         // real send to a decoded request, rather than against a message this test wrote itself.
         .testTarget(
             name: "AgentWatchIngressTests",
-            dependencies: ["AgentWatchIngress", "AgentWatchSender"]
+            dependencies: ["AgentWatchIngress"]
         ),
         .testTarget(
             name: "AgentWatchLookupTests",

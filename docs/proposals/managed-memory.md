@@ -84,7 +84,7 @@ user-visible decisions, agent connection edits and update recovery. Proposed new
 `AgentWatchMemory` holds this external-service work. Its deterministic state types stay
 independent of AppKit and are tested through injected dependencies. `AgentWatchApp` owns
 presentation and composition. Do not put HTTP, installation or service control into
-`AgentWatchCore`, `AgentWatchLookup` or `AgentWatchSender`.
+`AgentWatchCore`, `AgentWatchLookup` or `AgentWatchIngress`.
 
 An installed launch helper shares the management journal reader with `AgentWatchMemory`
 and lives outside the application bundle. It checks desired state, credentials, crash

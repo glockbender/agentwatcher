@@ -107,12 +107,12 @@ Agent Watch — локальное приложение, а не облачны�
   (`SessionSupervisor`, [ADR-0007](adr/0007-the-session-supervisor-stays-in-the-app.md)), встраивание
   в агентов (`ToolingCoordinator`) и меню (`StatusMenu`) отделены от `AppDelegate`, который только
   собирает их вместе.
-- `AgentWatchIngress` — сервер сокета, и ничего больше
-  ([ADR-0006](adr/0006-the-socket-server-stays-out-of-core.md)).
+- `AgentWatchIngress` — сокет приложения: сервер, в который шлют хуки, и запрос «покажись»,
+  которым вторая копия приложения будит первую. Весь код сокетов на Swift — здесь, вне
+  `AgentWatchCore` ([ADR-0006](adr/0006-the-socket-server-stays-out-of-core.md)).
 - `AgentWatchSend` — команда, которую агент запускает как хук: строит запрос из payload на stdin
   и отдаёт его в сокет. Это отправитель на Rust из `native/sender`; продукта Swift с этим именем
-  нет. Библиотека `AgentWatchSender` осталась ради запроса «покажись», которым вторая копия
-  приложения будит первую, и тестов приёма.
+  нет.
 - `AgentWatchLookup` — что говорит машина: какие процессы агентов запущены и как сессия называет
   себя в своих файлах. Её спрашивает приложение; сама она ничего не отправляет. Хук спрашивает
   машину через `native/lookup`.
