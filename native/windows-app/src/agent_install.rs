@@ -247,12 +247,7 @@ fn save_a_copy(path: &Path, bytes: &[u8]) -> Result<(), InstallError> {
             ErrorKind::InvalidInput,
         ));
     };
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|since| i64::try_from(since.as_nanos()).ok())
-        .map(Moment::from_unix_nanoseconds)
-        .ok_or_else(|| InstallError::Disk(path.to_path_buf(), ErrorKind::Other))?;
+    let now = now().ok_or_else(|| InstallError::Disk(path.to_path_buf(), ErrorKind::Other))?;
     for attempt in 1.. {
         let copy = backup_name(name, now, attempt)
             .map(|copy| folder.join(copy))
@@ -273,6 +268,15 @@ fn save_a_copy(path: &Path, bytes: &[u8]) -> Result<(), InstallError> {
         }
     }
     Err(InstallError::Disk(path.to_path_buf(), ErrorKind::Other))
+}
+
+/// The system's clock as the core counts time; `None` before 1970 or past the year 2262.
+pub(crate) fn now() -> Option<Moment> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_nanos()).ok())
+        .map(Moment::from_unix_nanoseconds)
 }
 
 /// Writes a configuration file the app owns, in the form `JSONEncoder` gives it.

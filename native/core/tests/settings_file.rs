@@ -3,16 +3,17 @@
 //! The cases named as in Swift are the cases of `PreferenceFileTests` about values, and the two
 //! cases of `RowLayoutStoreTests` about seeding. Swift reopens the file to read what was
 //! written; here the table is written to JSON text and read back, which is the part of a
-//! reopening this crate owns. Where the file lies, a folder that is not there yet, and keeping
-//! aside a file that cannot be read are the caller's, and their Swift cases stay there. The
-//! cases after them exist only here.
+//! reopening this crate owns. Where the file lies, a folder that is not there yet, and moving
+//! aside a file that cannot be read are the caller's, and their Swift cases stay there; the name
+//! it is moved to is asked here. The cases after them exist only here.
 
 use std::collections::BTreeMap;
 
 use agent_watch_core::JsonValue;
 use agent_watch_core::settings_file::{
-    flag, number, read_settings, replace, seed, string, strings,
+    flag, number, read_settings, replace, seed, string, strings, unreadable_file_name,
 };
+use agent_watch_core::time::Moment;
 use agent_watch_core::widget_row::{
     RowLayout, RowPart, row_layout_from_settings, row_layout_settings,
 };
@@ -271,4 +272,19 @@ fn every_reader_reads_only_its_own_kind() {
     }
     assert_eq!(strings(&settings, "nothing"), None);
     assert_eq!(string(&settings, "text"), Some("1"));
+}
+
+#[test]
+fn an_unreadable_settings_file_is_kept_under_a_name_of_its_moment() {
+    // The moment as a backup's, rounded as `ISO8601DateFormatter` rounds it; the id as
+    // Foundation's `uuidString`.
+    let moment = Moment::from_unix_nanoseconds(1_796_610_449_900_000_000);
+    let id = [
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0xab, 0xcd, 0xef, 0x0d, 0x0e,
+        0xff,
+    ];
+    assert_eq!(
+        unreadable_file_name("settings.json", moment, id).as_deref(),
+        Some("settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF")
+    );
 }

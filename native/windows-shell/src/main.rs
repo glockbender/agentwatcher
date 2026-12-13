@@ -88,6 +88,9 @@ thread_local! {
     /// component creates its window adapter, not when the window is shown.
     static CREATING_WIDGET: Cell<bool> = const { Cell::new(false) };
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
+    /// What the settings window says about the settings file: where a file that did not read
+    /// was moved this run, or nothing.
+    static SETTINGS_NOTE: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 struct App {
@@ -405,7 +408,12 @@ fn change_theme(change: impl Fn(&mut Theme)) {
     else {
         return;
     };
-    let (problem, writes) = if Settings::reads(&folder) {
+    // The theme in use is named in the settings file: a file that does not read is moved aside
+    // first, as a write of the settings would, so the change starts from what a new file says.
+    let file = folder.join("settings.json");
+    let kept = agent_watch_windows::settings_file::keep_aside_if_unreadable(&file);
+    let (problem, writes) = if let Ok(kept) = kept {
+        note_kept(kept.as_deref());
         let (values, shelf) = Settings::read(&folder);
         let edited = theme_files::edit_theme(&folder.join("Themes"), &shelf, &values, change);
         let problem = edited
@@ -425,6 +433,23 @@ fn change_theme(change: impl Fn(&mut Theme)) {
     write_settings(&writes);
 }
 
+/// `writes` put into the settings file `file`. A failed write leaves the app as it is: the next
+/// one tries again. A file that did not read and was moved aside is said in the settings window.
+fn save_settings(file: &std::path::Path, writes: &[SettingWrite]) {
+    if let Ok(kept) = agent_watch_windows::settings_file::save(file, writes) {
+        note_kept(kept.as_deref());
+    }
+}
+
+/// Keeps where a settings file that did not read was moved, for the settings window to say.
+fn note_kept(kept: Option<&std::path::Path>) {
+    let Some(name) = kept.and_then(std::path::Path::file_name) else {
+        return;
+    };
+    let text = settings_window::kept_aside_text(&name.to_string_lossy());
+    SETTINGS_NOTE.with(|note| *note.borrow_mut() = text);
+}
+
 /// `writes` put into the settings file, when there are any, and the app read again from the
 /// support folder: the settings file and the themes.
 fn write_settings(writes: &[SettingWrite]) {
@@ -433,7 +458,7 @@ fn write_settings(writes: &[SettingWrite]) {
         let app = app.as_mut()?;
         let folder = app.support.clone()?;
         if !writes.is_empty() {
-            let _ = agent_watch_windows::settings_file::save(&folder.join("settings.json"), writes);
+            save_settings(&folder.join("settings.json"), writes);
         }
         let settings = Settings::load(&folder);
         app.widget.set_locks_size(settings.locks_size);
@@ -572,6 +597,7 @@ fn fill_settings_window(app: &mut App) {
             themes_writable: app.support.is_some(),
             theme_problem: &app.theme_problem,
             moving_beacon: app.moving_beacon,
+            settings_note: &SETTINGS_NOTE.with(|note| note.borrow().clone()),
         },
     );
 }
@@ -1746,7 +1772,7 @@ fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
     )
     .to_vec();
     writes.extend(place::moved_to(top_left));
-    let _ = agent_watch_windows::settings_file::save(file, &writes);
+    save_settings(file, &writes);
 }
 
 /// Puts the widget where the core's `origin` says, given the place the file keeps (`place`) and
@@ -1810,7 +1836,7 @@ fn primary_area() -> card::ScreenRect {
 /// is: it only opens at the corner next time.
 fn save_place(file: Option<&std::path::Path>, top_left: (i32, i32)) {
     if let Some(file) = file {
-        let _ = agent_watch_windows::settings_file::save(file, &place::moved_to(top_left));
+        save_settings(file, &place::moved_to(top_left));
     }
 }
 

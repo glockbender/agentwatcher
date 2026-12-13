@@ -120,8 +120,10 @@ function Test-That($name, $passed) {
     $script:notes; $script:notes = @()
     if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
 }
+# The settings file's values, or nothing when it does not read: a case fails rather than ends
+# the run.
 function Read-Settings {
-    Get-Content -Raw $file | ConvertFrom-Json
+    try { Get-Content -Raw $file | ConvertFrom-Json } catch { $null }
 }
 # The element of the app's windows with this name and control type: the settings window's, or a
 # list's open popup, which is a window of its own.
@@ -752,21 +754,55 @@ try {
     Test-That "Reset Position centres the widget on the main screen and writes the place: at $($r.L),$($r.T), written $($values.widgetOriginX),$($values.widgetOriginY)" (
         [math]::Abs(($r.L + $r.R) / 2 - $middle) -le 2 -and $values.widgetOriginX -eq $r.L -and $values.widgetOriginY -eq $r.T)
 
-    # A file somebody else's: nothing is written over it, and the switch goes back.
-    [IO.File]::WriteAllText($file, 'not a settings file', (New-Object System.Text.UTF8Encoding $false))
+    # A file that does not read is moved aside under a name of its moment, as Swift does, and
+    # a new one is written; the window says where the old one went.
+    $junk = 'not a settings file'
+    $keptName = '^settings\.json\.unreadable-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$'
+    function Get-Kept { @(Get-ChildItem $appFolder -Filter 'settings.json.unreadable-*' | Sort-Object Name) }
+    [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
     $wasLocked = Get-Switch 'Lock position'
     Switch-Over 'Lock position'
-    Test-That "an unreadable file is left as it is and the switch shows what was read: $((Get-Content -Raw $file).Trim())" (
-        (Get-Content -Raw $file).Trim() -eq 'not a settings file' -and (Get-Switch 'Lock position') -eq $false -and $wasLocked)
-    # The theme in use is named in that file: a change to the theme without it would copy the
-    # built-in theme again, so it is refused and the page says why.
+    $kept = Get-Kept
+    $note = Get-Text 'The settings file could not be read'
+    Test-That "an unreadable file is moved aside and a new one written: kept $($kept.Name), new $((Get-Content -Raw $file) -replace '\s+', ' '), switch $(Get-Switch 'Lock position'), said $($note -ne $null)" (
+        $kept.Count -eq 1 -and $kept[0].Name -match $keptName -and
+        (Get-Content -Raw $kept[0].FullName) -eq $junk -and $wasLocked -and
+        (Read-Settings).lockWidgetPosition -eq $false -and (Get-Switch 'Lock position') -eq $false -and
+        $note -ne $null -and $note.Contains($kept[0].Name))
+    # The theme in use is named in that file: a change to the theme moves it aside first, and
+    # starts from what a new file says, the built-in theme, as Swift does.
+    [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
     Open-Page 'Waiting Beacon'
     $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
     if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(26) }
     Start-Sleep -Milliseconds 800
-    Test-That "with an unreadable file a change to the theme writes nothing and says why: files $(Get-Themes), ring $((Read-Theme).timing.dot.ringDiameter), said $((Get-Text 'The settings file is not') -ne $null)" (
-        (Get-Themes) -eq 'Default copy.json' -and (Read-Theme).timing.dot.ringDiameter -eq 32 -and
-        (Get-Content -Raw $file).Trim() -eq 'not a settings file' -and (Get-Text 'The settings file is not') -ne $null)
+    $second = Join-Path $themes 'Default copy 2.json'
+    $secondRing = if (Test-Path $second) { (Get-Content -Raw $second | ConvertFrom-Json).timing.dot.ringDiameter }
+    Test-That "with an unreadable file a change to the theme moves it aside and copies the built-in theme: kept $((Get-Kept).Count), files $(Get-Themes), theme $((Read-Settings).theme), ring $secondRing" (
+        (Get-Kept).Count -eq 2 -and (Get-Themes) -eq 'Default copy 2.json,Default copy.json' -and
+        (Read-Settings).theme -eq 'Default copy 2' -and $secondRing -eq 26 -and
+        (Read-Theme).timing.dot.ringDiameter -eq 32)
+    # A file that cannot be moved, held open by another program, is left as it is: nothing is
+    # written over it, a switch goes back, and a change to the theme says why.
+    [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
+    $held = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+    try {
+        $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
+        if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(30) }
+        Start-Sleep -Milliseconds 800
+        $secondRing = if (Test-Path $second) { (Get-Content -Raw $second | ConvertFrom-Json).timing.dot.ringDiameter }
+        Test-That "with a file that cannot be moved a change to the theme writes nothing and says why: kept $((Get-Kept).Count), files $(Get-Themes), ring $secondRing, said $((Get-Text 'The settings file is not') -ne $null)" (
+            (Get-Kept).Count -eq 2 -and (Get-Themes) -eq 'Default copy 2.json,Default copy.json' -and
+            $secondRing -eq 26 -and (Get-Text 'The settings file is not') -ne $null)
+        Open-Page 'General'
+        $wasLocked = Get-Switch 'Lock position'
+        Switch-Over 'Lock position'
+        Test-That "with a file that cannot be moved a switch writes nothing and goes back: kept $((Get-Kept).Count), switch $wasLocked -> $(Get-Switch 'Lock position')" (
+            (Get-Kept).Count -eq 2 -and (Get-Switch 'Lock position') -eq $wasLocked)
+    }
+    finally { $held.Close() }
+    Test-That "the file held open is still the one written by hand: $((Get-Content -Raw $file).Trim())" (
+        (Get-Content -Raw $file).Trim() -eq $junk)
 
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()

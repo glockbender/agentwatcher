@@ -2,13 +2,14 @@
 //! read as, and the two ways a set of values goes into it at once.
 //!
 //! The file is a flat JSON object of plain values, one key per setting — the Swift app's
-//! `PreferenceFile`. Where it lies, reading and writing its bytes, and keeping aside a file that
-//! could not be read are the caller's. What each key means is the module of its subject:
-//! `widget_row` for the row's template.
+//! `PreferenceFile`. Where it lies and reading and writing its bytes are the caller's; so is
+//! moving aside a file that could not be read, under the name `unreadable_file_name` gives it.
+//! What each key means is the module of its subject: `widget_row` for the row's template.
 
 use std::collections::BTreeMap;
 
 use crate::json::JsonValue;
+use crate::time::Moment;
 
 /// The values a settings file holds, or `None` when its bytes are not a settings file: not
 /// JSON, or JSON that is not one object. Such a file is somebody's, and is kept rather than
@@ -82,4 +83,23 @@ pub fn replace(settings: &mut BTreeMap<String, JsonValue>, values: &BTreeMap<Str
             .iter()
             .map(|(key, value)| (key.clone(), value.clone())),
     );
+}
+
+/// The name a settings file that does not read is kept under before a new one takes its place:
+/// `<name>.unreadable-<moment>-<id>`, as the Swift app's `PreferenceFile` names it. The moment is
+/// written as a backup's (`agent_install::backup_name`), the id as Foundation's `uuidString`:
+/// sixteen bytes in upper-case hexadecimal, grouped 8-4-4-4-12. The clock and the id are the
+/// caller's. `None` only where `backup_name` gives none.
+pub fn unreadable_file_name(file_name: &str, at: Moment, id: [u8; 16]) -> Option<String> {
+    use std::fmt::Write as _;
+    let stamp = crate::agent_install::utc_stamp(at)?;
+    let mut uuid = String::with_capacity(36);
+    for (index, byte) in id.iter().enumerate() {
+        if matches!(index, 4 | 6 | 8 | 10) {
+            uuid.push('-');
+        }
+        // Writing into a `String` does not fail.
+        let _ = write!(uuid, "{byte:02X}");
+    }
+    Some(format!("{file_name}.unreadable-{stamp}-{uuid}"))
 }

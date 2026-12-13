@@ -748,7 +748,7 @@ pub fn backup_name(file_name: &str, at: Moment, attempt: u32) -> Option<String> 
 /// `2026-12-07T02-27-29Z`: the moment rounded to the nearest millisecond, a tie going up, and
 /// then the whole second that falls in — which is what `ISO8601DateFormatter` writes, so
 /// `…29.9995` is already `…30`.
-fn utc_stamp(at: Moment) -> Option<String> {
+pub(crate) fn utc_stamp(at: Moment) -> Option<String> {
     const DAY: i64 = 86_400;
     let milliseconds = at
         .unix_nanoseconds()

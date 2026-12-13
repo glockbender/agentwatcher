@@ -171,10 +171,19 @@ pub fn theme_problem_text(error: &EditError) -> String {
     }
 }
 
-/// Why a change to the theme is not made while the settings file is somebody else's: the theme
-/// in use is named there, and a change made without it would copy the built-in theme again.
-pub const UNREADABLE_SETTINGS: &str =
-    "The settings file is not one Agent Watch can read, so the theme is left as it is.";
+/// Why a change to the theme is not made while the settings file does not read and cannot be
+/// moved aside: the theme in use is named there, and a change made without it would copy the
+/// built-in theme again.
+pub const UNREADABLE_SETTINGS: &str = "The settings file is not one Agent Watch can read, and it \
+could not be moved aside, so the theme is left as it is.";
+
+/// What the window says once a settings file that did not read was moved aside, as the file
+/// `name` beside the new one: a file moved in silence is a person's settings reset for no reason.
+pub fn kept_aside_text(name: &str) -> String {
+    format!(
+        "The settings file could not be read, so Agent Watch kept it as “{name}” and started a new one."
+    )
+}
 
 /// The interval chosen at `index` of the offered ones.
 pub fn transcript_write(index: i32) -> Option<SettingWrite> {
@@ -434,6 +443,8 @@ pub struct Shown<'a> {
     pub theme_problem: &'a str,
     /// The beacon slider a hand holds, and where, until it is let go.
     pub moving_beacon: Option<(i32, f32)>,
+    /// What is said about the settings file: where one that did not read was moved, or nothing.
+    pub settings_note: &'a str,
 }
 
 pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
@@ -468,6 +479,7 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     fill_beacon(window, settings, shown.moving_beacon);
     window.set_theme_editable(shown.themes_writable);
     window.set_theme_problem(shown.theme_problem.into());
+    window.set_settings_note(shown.settings_note.into());
 }
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
@@ -792,6 +804,15 @@ mod tests {
                 agent_watch_core::theme_store::ThemeProblem::BuiltIn
             )),
             "The built-in theme cannot be changed; edit a copy of it."
+        );
+    }
+
+    #[test]
+    fn a_settings_file_moved_aside_is_said_by_its_name() {
+        assert_eq!(
+            kept_aside_text("settings.json.unreadable-2026-12-13T09-30-00Z-0A"),
+            "The settings file could not be read, so Agent Watch kept it as \
+             “settings.json.unreadable-2026-12-13T09-30-00Z-0A” and started a new one."
         );
     }
 
