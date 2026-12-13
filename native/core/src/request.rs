@@ -86,7 +86,9 @@ impl RedactedRequest {
 }
 
 /// Reads `background_tasks` off the payload the hook was given: one kind per piece of work
-/// the session still has in flight.
+/// the session still has in flight. Measured on Claude Code 2.1.272 with a `Stop` hook that
+/// wrote its payload to a file: a command the agent asked to run in the background and one
+/// Claude Code moved there after its timeout both arrive in this array, described alike.
 ///
 /// The kind and nothing else. The entry also carries the command line, which is why the
 /// redaction replaces the whole array; a kind is one word from a fixed list, and a list of

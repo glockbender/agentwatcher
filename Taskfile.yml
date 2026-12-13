@@ -203,9 +203,9 @@ tasks:
       - ./gradlew test buildPlugin stagePlugin -Pagentwatch.ide.download=true
 
   build-sender:
-    desc: Build the fail-open local hook sender
+    desc: Build the fail-open local hook sender, the Rust one in native/sender
     cmds:
-      - swift build --product AgentWatchSend -Xswiftc -warnings-as-errors
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 
   dev:
     desc: Build and open Agent Watch Dev with its own data and no Git integration

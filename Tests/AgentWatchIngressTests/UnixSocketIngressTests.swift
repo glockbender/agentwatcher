@@ -50,162 +50,6 @@ final class UnixSocketIngressTests: XCTestCase {
         XCTAssertTrue(sender.standardError.isEmpty)
     }
 
-    func testSenderDeliversEventToIngress() throws {
-        let directoryURL = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directoryURL) }
-
-        let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
-        let results = IngressResults()
-        let received = expectation(description: "sender event arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
-            results.append(result)
-            received.fulfill()
-        }
-        try ingress.start()
-        defer { ingress.stop() }
-
-        let request = try XCTUnwrap(
-            RedactedHookIngressRequest.make(
-                source: .claude,
-                declaredEvent: "PostToolUse",
-                payload: .object(["session_id": .string("session")])
-            ))
-        try HookEventSender.send(request, to: socketPath)
-
-        wait(for: [received], timeout: 1)
-        let result = try XCTUnwrap(results.snapshot().first)
-        let receivedRequest = try result.get()
-        XCTAssertEqual(receivedRequest.source, .claude)
-        XCTAssertEqual(receivedRequest.declaredEvent, "PostToolUse")
-        XCTAssertNotEqual(receivedRequest.payload, .object(["session_id": .string("session")]))
-    }
-
-    /// The original a fork was copied from travels inside the payload, so that it is
-    /// redacted on the way out exactly as `session_id` is and lands on the label the original
-    /// row already carries. It is put there by the sender, not read from the hook — no hook
-    /// field names it.
-    func testTheSenderPutsTheContinuedSessionIntoThePayloadRedacted() throws {
-        let directoryURL = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directoryURL) }
-
-        let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
-        let results = IngressResults()
-        let received = expectation(description: "fork event arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
-            results.append(result)
-            received.fulfill()
-        }
-        try ingress.start()
-        defer { ingress.stop() }
-
-        let original = "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9"
-        let request = try XCTUnwrap(
-            RedactedHookIngressRequest.make(
-                source: .claude,
-                declaredEvent: "SessionStart",
-                payload: .object(["session_id": .string("b95a16c1-8449-41f9-8487-5b3e0ad5e052")]),
-                forkedFromSessionID: original
-            ))
-        try HookEventSender.send(request, to: socketPath)
-
-        wait(for: [received], timeout: 1)
-        let receivedRequest = try XCTUnwrap(results.snapshot().first).get()
-        guard case let .object(fields) = receivedRequest.payload else {
-            return XCTFail("Expected an object payload")
-        }
-        let onceRedacted = try HookCaptureRedactor.redact(
-            declaredEvent: "SessionStart",
-            payload: .object(["session_id": .string(original)])
-        )
-        guard case let .object(expected) = onceRedacted.payload else {
-            return XCTFail("Expected an object payload")
-        }
-        XCTAssertEqual(fields["forked_from_session_id"], expected["session_id"], "labelled exactly like a session id")
-        XCTAssertNotEqual(fields["forked_from_session_id"], .string(original), "never raw across the socket")
-    }
-
-    /// What `Stop` says is still running travels beside the payload, not inside it.
-    ///
-    /// `background_tasks` is already a sensitive key and stays one here: the entry holds the
-    /// command line, and nothing in the row wants it. So the sender lifts out the one thing
-    /// the row does want — the kind of each task — exactly as it lifts out
-    /// `run_in_background`, and the entries are redacted on the way as they always were.
-    func testTheSenderCarriesTheKindsStopReportedAndNotTheCommands() throws {
-        let directoryURL = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directoryURL) }
-
-        let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
-        let results = IngressResults()
-        let received = expectation(description: "stop event arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
-            results.append(result)
-            received.fulfill()
-        }
-        try ingress.start()
-        defer { ingress.stop() }
-
-        let request = try XCTUnwrap(
-            RedactedHookIngressRequest.make(
-                source: .claude,
-                declaredEvent: "Stop",
-                payload: .object([
-                    "session_id": .string("session"),
-                    "background_tasks": .array([
-                        .object([
-                            "id": .string("b2x71w2yx"),
-                            "type": .string("shell"),
-                            "status": .string("running"),
-                            "command": .string("python3 review.py --mr 67 wait"),
-                        ])
-                    ]),
-                ])
-            ))
-        try HookEventSender.send(request, to: socketPath)
-
-        wait(for: [received], timeout: 1)
-        let receivedRequest = try XCTUnwrap(results.snapshot().first).get()
-        XCTAssertEqual(receivedRequest.backgroundWork, [.shell])
-        guard case let .object(fields) = receivedRequest.payload else {
-            return XCTFail("Expected an object payload")
-        }
-        XCTAssertEqual(
-            fields["background_tasks"],
-            .string("<redacted>"),
-            "the entries themselves never cross the socket — the redactor already holds that door shut"
-        )
-    }
-
-    /// The folder an agent's hook ran from crosses as its label, so the app can tell a Codex
-    /// started with `CODEX_HOME` from the default one without being handed a path.
-    func testTheSenderCarriesTheLabelOfTheAgentsFolder() throws {
-        let directoryURL = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: directoryURL) }
-
-        let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
-        let results = IngressResults()
-        let received = expectation(description: "the event arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
-            results.append(result)
-            received.fulfill()
-        }
-        try ingress.start()
-        defer { ingress.stop() }
-
-        let label = AgentFolders.label(of: URL(fileURLWithPath: "/Users/someone/.codex-work", isDirectory: true))
-        let request = try XCTUnwrap(
-            RedactedHookIngressRequest.make(
-                source: .codex,
-                declaredEvent: "SessionStart",
-                payload: .object(["session_id": .string("session")]),
-                agentFolderLabel: label
-            ))
-        try HookEventSender.send(request, to: socketPath)
-
-        wait(for: [received], timeout: 1)
-        let receivedRequest = try XCTUnwrap(results.snapshot().first).get()
-        XCTAssertEqual(receivedRequest.agentFolderLabel, label)
-    }
-
     func testLocalControlSenderDeliversRevealRequestToIngress() throws {
         let directoryURL = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
@@ -898,7 +742,12 @@ final class UnixSocketIngressTests: XCTestCase {
         environment: [String: String]? = nil
     ) throws -> SenderRun {
         let process = Process()
-        process.executableURL = packageRootURL.appendingPathComponent(".build/debug/AgentWatchSend")
+        process.executableURL = senderURL
+        guard FileManager.default.isExecutableFile(atPath: senderURL.path) else {
+            throw NSError(
+                domain: "UnixSocketIngressTests", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "no sender at \(senderURL.path): run `task build-sender`"])
+        }
         process.arguments = arguments
         process.environment = environment ?? ProcessInfo.processInfo.environment
         let inputPipe = Pipe()
@@ -934,6 +783,16 @@ final class UnixSocketIngressTests: XCTestCase {
             .appendingPathComponent("agent-watch-ingress-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         return directoryURL
+    }
+
+    /// The hook sender, which is the Rust one in `native/sender`: `task build-sender` builds it
+    /// into Cargo's target folder, `.build/devtool` unless `CARGO_TARGET_DIR` says otherwise.
+    private var senderURL: URL {
+        let target = ProcessInfo.processInfo.environment["CARGO_TARGET_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        let folder =
+            target.map { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : packageRootURL.appendingPathComponent($0) }
+            ?? packageRootURL.appendingPathComponent(".build/devtool")
+        return folder.appendingPathComponent("debug/agent-watch-send")
     }
 
     private var packageRootURL: URL {

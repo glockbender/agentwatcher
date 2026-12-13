@@ -80,8 +80,11 @@ can be tested in `AgentWatchCoreTests` without launching an application.
 - **A Swift build outside `task` links whatever Rust core library is already built.** Xcode and a
   bare `swift build` do not build `native/core-ffi`; run `scripts/devtool core-ffi` after a change
   under `native/`, and once in a fresh worktree, where the link fails without it.
-- **The shared Xcode scheme is committed on purpose:** Xcode builds only the products a scheme
-  names, and a generated scheme leaves out `AgentWatchSend`.
+- **Xcode and `swift build` build no hook sender:** it is Rust (`native/sender`), and only
+  `devtool build-app` puts it in a bundle. A copy run from Xcode leaves the sender link where
+  the installed bundle set it — unless an older build left a Swift `AgentWatchSend` in its build
+  folder, which it would link to: `swift package clean` removes it. `task build-sender` builds
+  the debug one the Swift tests run.
 - When Xcode is installed but `xcode-select -p` still points at the Command Line Tools:
   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer task verify`.
 - **A click on the widget is checked with a real mouse event, not by calling `mouseDown`:** one

@@ -36,8 +36,8 @@ struct SenderLink {
         guard let link = resolvedDirectoryURL()?.appendingPathComponent("AgentWatchSend") else {
             return .tiedToThisBuild(target.path)
         }
-        // Xcode builds only the product its scheme runs, and the sender is a product of its
-        // own — so a run from Xcode has an app with nothing beside it. Claiming the link for
+        // The sender is Rust, and only `devtool build-app` puts it beside the app — so a run
+        // from Xcode or `swift build` has an app with nothing beside it. Claiming the link for
         // a file that is not there would silence hooks that were working, while the installed
         // bundle's sender delivers to whichever copy holds the socket regardless of which
         // copy it belongs to. So a build without a sender leaves the link as it found it.
@@ -98,8 +98,7 @@ struct SenderLink {
 
     /// The sender belonging to a running Agent Watch: the file beside it.
     ///
-    /// The same rule in both worlds — the copy `build-app.sh` ships into the bundle, and the
-    /// build directory's own during development. Neither is more canonical: the sender only
+    /// Only a bundle has one; a build directory has none. Any bundle's will do: the sender only
     /// delivers an event to a socket, so nothing downstream cares which copy did it.
     private static func senderURL(besideExecutableAt executable: URL) -> URL {
         executable.deletingLastPathComponent().appendingPathComponent("AgentWatchSend")
