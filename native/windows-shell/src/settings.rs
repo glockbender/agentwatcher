@@ -12,7 +12,7 @@ use std::time::Duration;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::session::SessionAttention;
 use agent_watch_core::settings_file::read_settings;
-use agent_watch_core::theme::{Look, Theme};
+use agent_watch_core::theme::{Look, Theme, ThemeMode};
 use agent_watch_core::theme_store::{self, ThemeShelf};
 use agent_watch_core::widget_frame::{key as frame_key, saved_origin, size, size_follows_sessions};
 use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
@@ -44,6 +44,9 @@ pub struct Settings {
     /// Where the waiting beacon shows (`waitingBeaconScope`), or `None` while
     /// `showsFullScreenDot` is off.
     pub beacon: Option<WaitingBeaconScope>,
+    /// The themes on offer and the files that are not themes, as the folder held them when this
+    /// was read: what the Appearance page lists.
+    pub shelf: ThemeShelf,
     values: BTreeMap<String, JsonValue>,
 }
 
@@ -108,6 +111,7 @@ impl Settings {
             locks_size: locks_size(&values),
             locks_position: locks_position(&values),
             beacon: shows_full_screen_dot(&values).then(|| waiting_beacon_scope(&values)),
+            shelf: shelf.clone(),
             values,
         }
     }
@@ -156,7 +160,12 @@ impl Settings {
     }
 
     pub fn is_dark(&self, system_is_dark: bool) -> bool {
-        theme_store::is_dark(theme_store::mode(&self.values), system_is_dark)
+        theme_store::is_dark(self.mode(), system_is_dark)
+    }
+
+    /// `themeMode`: light, dark, or the taskbar's.
+    pub fn mode(&self) -> ThemeMode {
+        theme_store::mode(&self.values)
     }
 }
 
@@ -221,6 +230,32 @@ mod tests {
             settings.icon_attentions,
             vec![SessionAttention::NeedsPerson, SessionAttention::Working]
         );
+        assert_eq!(settings.mode(), ThemeMode::Dark);
+        let names: Vec<&str> = settings
+            .shelf
+            .themes()
+            .iter()
+            .map(|theme| theme.name.as_str())
+            .collect();
+        assert_eq!(names, ["Default", "Night"]);
+        assert!(settings.shelf.problems().is_empty());
+    }
+
+    /// A file in the themes folder that is not a theme is kept on the shelf as a problem, for the
+    /// Appearance page to name; the theme in use is not touched by it.
+    #[test]
+    fn a_file_that_is_not_a_theme_is_kept_as_a_problem() {
+        let scratch = Scratch::new("problem");
+        std::fs::write(scratch.0.join("Themes").join("broken.json"), b"{not json").unwrap();
+        let settings = Settings::load(&scratch.0);
+        let problems: Vec<&str> = settings
+            .shelf
+            .problems()
+            .iter()
+            .map(|(file, _)| file.as_str())
+            .collect();
+        assert_eq!(problems, ["broken.json"]);
+        assert_eq!(settings.theme, Theme::standard());
     }
 
     #[test]

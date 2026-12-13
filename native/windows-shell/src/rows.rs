@@ -8,7 +8,9 @@ use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{
     ActivityKind, SessionAttention, SessionAttentionCounts, SessionPhase,
 };
-use agent_watch_core::settings_window::{SAMPLE_HEARD_AT, SAMPLE_SHOWN_AFTER, sample_pair};
+use agent_watch_core::settings_window::{
+    SAMPLE_HEARD_AT, SAMPLE_SHOWN_AFTER, sample_pair, sample_phases,
+};
 use agent_watch_core::theme::{LampMotion, Look, ThemeRole, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{LampShape, lamp_shape};
@@ -212,8 +214,23 @@ pub fn rows<'a>(
 /// as the widget draws a row, at the moment Swift draws them. Only the finished one has a `×`;
 /// the one at work holds its column when the template keeps it.
 pub fn sample_rows(settings: &Settings, look: &Look, colours: &TextColours) -> Vec<RowView> {
+    samples(sample_pair(), settings, look, colours)
+}
+
+/// The Appearance page's three sample rows: a lamp of each kind a person meets most — waiting,
+/// working, done — in the theme on screen (`sample_phases`).
+pub fn phase_rows(settings: &Settings, look: &Look, colours: &TextColours) -> Vec<RowView> {
+    samples(sample_phases(), settings, look, colours)
+}
+
+fn samples(
+    sessions: impl IntoIterator<Item = (SessionSnapshot, bool)>,
+    settings: &Settings,
+    look: &Look,
+    colours: &TextColours,
+) -> Vec<RowView> {
     let now = SAMPLE_HEARD_AT.after(SAMPLE_SHOWN_AFTER);
-    sample_pair()
+    sessions
         .into_iter()
         .map(|(sample, offers_dismiss)| RowView {
             id: sample.id().to_owned(),

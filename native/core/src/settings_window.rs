@@ -565,6 +565,18 @@ pub fn sample_session(id: &str, phase: SessionPhase) -> SessionSnapshot {
     sample
 }
 
+/// A lamp of each kind a person meets most — waiting, working, done — for the Appearance page,
+/// as Swift's `SampleRowsPreview.phases`: the sample session in each of `SAMPLE_PHASES`, and
+/// whether its row offers the `×`, which only the finished one does.
+pub fn sample_phases() -> [(SessionSnapshot, bool); 3] {
+    crate::theme_editor::SAMPLE_PHASES.map(|phase| {
+        (
+            sample_session(&format!("theme:{}", phase.name()), phase),
+            phase == SessionPhase::Completed,
+        )
+    })
+}
+
 /// The same session at work and finished, for the Widget and Rows pages: what a row shows, and
 /// the `×` only a finished row has. Each with whether its row offers the `×`.
 pub fn sample_pair() -> [(SessionSnapshot, bool); 2] {

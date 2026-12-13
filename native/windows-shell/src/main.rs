@@ -482,6 +482,8 @@ fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, p
     };
     let samples = rows::sample_rows(&app.settings, look, colours);
     window.set_sample_rows(row_model(&samples, &mut app.agent_icons, dark, pixels));
+    let phases = rows::phase_rows(&app.settings, look, colours);
+    window.set_phase_rows(row_model(&phases, &mut app.agent_icons, dark, pixels));
     window.set_sample_surface(app.widget.get_surface());
     window.set_sample_secondary(app.widget.get_secondary());
     fill_order_demo(app, look, colours, dark, pixels);
@@ -615,7 +617,9 @@ fn open_settings() {
         }
         app.settings_window.as_ref().map(ComponentHandle::as_weak)
     });
-    refresh();
+    // The settings file and the themes folder read again, as Swift's `present` does: either may
+    // have been changed by hand since the last write.
+    write_settings(&[]);
     if let Some(window) = made.and_then(|weak| weak.upgrade()) {
         let _ = window.show();
         let _ = window.window().with_winit_window(|window| {
@@ -713,6 +717,14 @@ fn wire_settings(window: &SettingsWindow) {
     window.on_menu_state_switched(|index, is_on| {
         write_from_settings(|settings| settings_window::menu_state_write(settings, index, is_on));
     });
+    window.on_theme_chosen(|index| {
+        write_from_settings(|settings| settings_window::theme_write(settings, index));
+    });
+    window.on_mode_chosen(|index| {
+        if let Some(write) = settings_window::mode_write(index) {
+            write_settings(&[write]);
+        }
+    });
 }
 
 /// Writes what `write` makes of the settings as the app now holds them; with nothing to write,
@@ -800,16 +812,23 @@ fn edit_rows(edit: settings_window::RowsEdit) {
 
 /// A step through the settings window's pages; one Windows does not draw yet is not stepped to.
 fn walk(step: impl FnOnce(&mut SettingsHistory)) {
-    APP.with(|app| {
-        if let Some(app) = app.borrow_mut().as_mut() {
-            let mut history = app.history.clone();
-            step(&mut history);
-            if settings_window::is_drawn(history.page()) {
-                app.history = history;
-            }
+    let page = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        let mut history = app.history.clone();
+        step(&mut history);
+        if settings_window::is_drawn(history.page()) {
+            app.history = history;
         }
+        Some(app.history.page())
     });
-    refresh();
+    // A page that shows themes reads their folder again, as Swift's does: a file dropped in or
+    // corrected there by hand is listed.
+    if page.is_some_and(settings_window::shows_themes) {
+        write_settings(&[]);
+    } else {
+        refresh();
+    }
 }
 
 /// `Reset Position`: the widget to the middle of the main screen's work area, where a lost

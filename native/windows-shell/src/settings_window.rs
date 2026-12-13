@@ -7,7 +7,8 @@ use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::{ActivityKind, SessionAttention};
 use agent_watch_core::settings_pages::{
-    SIDEBAR, SettingsHistory, SettingsPage, general, menu_bar, order, rows, waiting_beacon, widget,
+    SIDEBAR, SettingsHistory, SettingsPage, appearance, general, menu_bar, order, rows,
+    waiting_beacon, widget,
 };
 use agent_watch_core::settings_window::{
     OrderDemo, activity_settings_name, block_explanation, block_title, choosing_variant,
@@ -15,8 +16,9 @@ use agent_watch_core::settings_window::{
     part_settings_name, part_variant_titles, parts_switching, reordered, restore_order_defaults,
     variant_index,
 };
-use agent_watch_core::theme::{DotTiming, Theme, TimingField};
-use agent_watch_core::theme_editor::{corner_title, corner_written};
+use agent_watch_core::theme::{DotTiming, Theme, ThemeMode, ThemeRefusal, TimingField};
+use agent_watch_core::theme_editor::{corner_title, corner_written, themes_note};
+use agent_watch_core::theme_store;
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
@@ -36,8 +38,9 @@ use crate::ui::{
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 6] = [
+const DRAWN: [SettingsPage; 7] = [
     SettingsPage::General,
+    SettingsPage::Appearance,
     SettingsPage::MenuBar,
     SettingsPage::WaitingBeacon,
     SettingsPage::Widget,
@@ -54,13 +57,21 @@ pub fn is_drawn(page: SettingsPage) -> bool {
     DRAWN.contains(&page)
 }
 
+/// Whether `page` shows themes, so that opening it reads their folder again, as Swift's
+/// `SettingsModel` does: the Appearance pages and Waiting Beacon.
+pub fn shows_themes(page: SettingsPage) -> bool {
+    page.parent() == SettingsPage::Appearance || page == SettingsPage::WaitingBeacon
+}
+
 /// The page a link opens: 0 Rows and 1 Order from the Widget page, 2 Waiting Beacon from the
-/// Menu Bar page.
+/// Menu Bar page, 3 Edit Theme and 4 Your Themes from the Appearance page.
 pub const fn link_target(index: i32) -> Option<SettingsPage> {
     match index {
         0 => Some(SettingsPage::Rows),
         1 => Some(SettingsPage::Order),
         2 => Some(SettingsPage::WaitingBeacon),
+        3 => Some(SettingsPage::Theme),
+        4 => Some(SettingsPage::Themes),
         _ => None,
     }
 }
@@ -73,6 +84,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::Order => 3,
         SettingsPage::WaitingBeacon => 4,
         SettingsPage::MenuBar => 5,
+        SettingsPage::Appearance => 6,
         _ => 0,
     }
 }
@@ -219,12 +231,46 @@ fn moving_text(field: &TimingField<DotTiming>, value: f32) -> String {
 pub fn theme_problem_text(error: &EditError) -> String {
     match error {
         // A change never reads a file, so `Unreadable` does not come from one.
-        EditError::Problem(problem) => problem.message(|refusal| format!("{refusal:?}")),
+        EditError::Problem(problem) => problem.message(refusal_text),
         EditError::FileName(file) => {
             format!("Windows cannot keep this theme in a file called “{file}”.")
         }
         EditError::Disk(error) => error.to_string(),
     }
+}
+
+/// Why a file is not a theme, in the shell's words: the core names the kind of refusal and the
+/// place in the file, and leaves the sentence to the shell.
+pub fn refusal_text(refusal: &ThemeRefusal) -> String {
+    match refusal {
+        ThemeRefusal::NotJson => "it is not JSON".to_owned(),
+        ThemeRefusal::Missing { at } => format!("“{at}” is missing"),
+        ThemeRefusal::WrongKind { at } => format!("“{at}” is not the kind of value it should be"),
+    }
+}
+
+/// What the theme chosen at `index` of the ones on offer writes.
+pub fn theme_write(settings: &Settings, index: i32) -> Option<SettingWrite> {
+    let theme = settings.shelf.themes().get(usize::try_from(index).ok()?)?;
+    Some(theme_store::select(theme))
+}
+
+/// What the mode chosen at `index` writes.
+pub fn mode_write(index: i32) -> Option<SettingWrite> {
+    let mode = ThemeMode::ALL.get(usize::try_from(index).ok()?)?;
+    Some(theme_store::set_mode(*mode))
+}
+
+/// The note under the Appearance page's themes: the last change's refusal, else the files that
+/// are not themes, each as "file: why", else what a theme is.
+pub fn appearance_note(settings: &Settings, problem: &str) -> String {
+    let unreadable: Vec<String> = settings
+        .shelf
+        .problems()
+        .iter()
+        .map(|(file, refusal)| format!("{file}: {}", refusal_text(refusal)))
+        .collect();
+    themes_note((!problem.is_empty()).then_some(problem), &unreadable)
 }
 
 /// Why a change to the theme is not made while the settings file does not read and cannot be
@@ -491,6 +537,14 @@ pub fn label(window: &SettingsWindow) {
     window.set_beacon_detail(menu_bar::BEACON_DETAIL.into());
     window.set_beacon_label(widget::link_label(beacon, menu_bar::BEACON_DETAIL).into());
     window.set_beacon_enabled(is_drawn(SettingsPage::WaitingBeacon));
+    window.set_theme_heading(appearance::THEME.into());
+    window.set_theme_text(appearance::THEME.into());
+    window.set_mode_text(appearance::MODE.into());
+    window.set_mode_titles(strings(ThemeMode::ALL.map(|mode| mode.title().to_owned())));
+    window.set_edit_title(SettingsPage::Theme.title().into());
+    window.set_edit_enabled(is_drawn(SettingsPage::Theme));
+    window.set_kept_title(SettingsPage::Themes.title().into());
+    window.set_kept_enabled(is_drawn(SettingsPage::Themes));
 }
 
 /// What the window shows of the app as it now is: the page, and every control as the settings
@@ -546,6 +600,7 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     fill_order(window, settings);
     fill_beacon(window, settings, shown.moving_beacon);
     fill_menu_bar(window, settings);
+    fill_appearance(window, settings, shown.theme_problem);
     window.set_theme_editable(shown.themes_writable);
     window.set_theme_problem(shown.theme_problem.into());
     window.set_settings_note(shown.settings_note.into());
@@ -561,6 +616,34 @@ fn fill_menu_bar(window: &SettingsWindow, settings: &Settings) {
     if let Some(lines) = refreshed(&window.get_menu_states(), menu_state_lines(settings)) {
         window.set_menu_states(lines);
     }
+}
+
+/// The Appearance page as the settings and the themes folder say. The theme shown is the one in
+/// use, which is the built-in one when the file names a theme the folder does not hold.
+fn fill_appearance(window: &SettingsWindow, settings: &Settings, problem: &str) {
+    let names: Vec<SharedString> = settings
+        .shelf
+        .themes()
+        .iter()
+        .map(|theme| theme.name.as_str().into())
+        .collect();
+    let index = names
+        .iter()
+        .position(|name| name.as_str() == settings.theme.name)
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1);
+    if let Some(names) = refreshed(&window.get_theme_names(), names) {
+        window.set_theme_names(names);
+    }
+    window.set_theme_index(index);
+    window.set_mode_index(index_of(&ThemeMode::ALL, &settings.mode()));
+    window.set_themes_note(appearance_note(settings, problem).into());
+    let name = settings.theme.name.as_str();
+    window.set_edit_detail(name.into());
+    window.set_edit_label(widget::link_label(SettingsPage::Theme.title(), name).into());
+    let kept = settings.shelf.custom_themes().count().to_string();
+    window.set_kept_label(widget::link_label(SettingsPage::Themes.title(), &kept).into());
+    window.set_kept_detail(kept.into());
 }
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
@@ -775,6 +858,7 @@ mod tests {
     fn only_a_drawn_page_is_opened_from_the_sidebar() {
         assert_eq!(page_at(0), Some(SettingsPage::General));
         assert_eq!(page_at(1), None);
+        assert_eq!(page_at(4), Some(SettingsPage::Appearance));
         assert_eq!(page_at(7), Some(SettingsPage::Widget));
         assert_eq!(page_at(8), None);
         assert_eq!(page_at(-1), None);
@@ -786,7 +870,12 @@ mod tests {
         assert_eq!(link_target(0), Some(SettingsPage::Rows));
         assert_eq!(link_target(1), Some(SettingsPage::Order));
         assert_eq!(link_target(2), Some(SettingsPage::WaitingBeacon));
-        assert_eq!(link_target(3), None);
+        // Edit Theme and Your Themes are not drawn yet: their links are greyed, and a choice of
+        // one is not walked to.
+        assert_eq!(link_target(3), Some(SettingsPage::Theme));
+        assert_eq!(link_target(4), Some(SettingsPage::Themes));
+        assert!(!is_drawn(SettingsPage::Theme) && !is_drawn(SettingsPage::Themes));
+        assert_eq!(link_target(5), None);
         assert_eq!(page_shown(SettingsPage::General), 0);
         assert_eq!(page_shown(SettingsPage::Widget), 1);
         assert!(is_drawn(SettingsPage::Rows));
@@ -797,6 +886,47 @@ mod tests {
         assert_eq!(page_shown(SettingsPage::Order), 3);
         assert!(is_drawn(SettingsPage::MenuBar));
         assert_eq!(page_shown(SettingsPage::MenuBar), 5);
+        assert!(is_drawn(SettingsPage::Appearance));
+        assert_eq!(page_shown(SettingsPage::Appearance), 6);
+    }
+
+    /// The Appearance page writes the theme chosen by its name and the mode by its word, and
+    /// nothing for a place out of the lists; the pages that show themes are the ones that read
+    /// their folder again.
+    #[test]
+    fn the_appearance_page_writes_the_theme_and_the_mode() {
+        let fresh = Settings::standard();
+        let write = theme_write(&fresh, 0).expect("the built-in theme is on offer");
+        assert_eq!(write.key, theme_store::key::THEME);
+        assert_eq!(write.value, JsonValue::String(Theme::standard().name));
+        assert_eq!(theme_write(&fresh, 1), None);
+        assert_eq!(theme_write(&fresh, -1), None);
+        let dark = mode_write(2).expect("Dark is a mode");
+        assert_eq!(
+            (dark.key, dark.value),
+            (theme_store::key::MODE, JsonValue::String("dark".to_owned()))
+        );
+        assert_eq!(mode_write(3), None);
+        assert!(shows_themes(SettingsPage::Appearance));
+        assert!(shows_themes(SettingsPage::Theme));
+        assert!(shows_themes(SettingsPage::WaitingBeacon));
+        assert!(!shows_themes(SettingsPage::Widget));
+    }
+
+    /// The note under the themes: what a theme is, else the files that are not themes, each by
+    /// name and in words, else the last refusal, which comes first.
+    #[test]
+    fn the_appearance_note_names_the_files_that_are_not_themes() {
+        let fresh = Settings::standard();
+        assert_eq!(appearance_note(&fresh, ""), themes_note(None, &[]));
+        assert_eq!(appearance_note(&fresh, "No."), "No.");
+        assert_eq!(
+            refusal_text(&ThemeRefusal::Missing {
+                at: "light.lamps".to_owned()
+            }),
+            "“light.lamps” is missing"
+        );
+        assert_eq!(refusal_text(&ThemeRefusal::NotJson), "it is not JSON");
     }
 
     /// The Menu Bar page's switches stand as the file says and write the core's lists: the
