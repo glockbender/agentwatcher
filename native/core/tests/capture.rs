@@ -2,8 +2,9 @@
 //! the two are one rule in two languages, and a case that exists on one side only is a case
 //! in which they may already disagree.
 
+mod support;
+
 use std::fs;
-use std::path::PathBuf;
 
 use agent_watch_core::{HookCaptureError, JsonValue, Redacted, label_for_raw_identifier, redact};
 
@@ -30,9 +31,7 @@ fn text(value: &str) -> Option<JsonValue> {
 }
 
 fn fixture(path: &str) -> String {
-    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures")
-        .join(path);
+    let file = support::fixture("").join(path);
     fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()))
 }
 

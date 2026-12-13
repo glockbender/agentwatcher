@@ -6,9 +6,10 @@
 //! `WireFixtureTests` in the Swift package decodes them. Both sides also read
 //! `Fixtures/Wire/readings.jsonl`, the requests written in an unusual way, and must agree on it.
 
+mod support;
+
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
 
 use agent_watch_core::wire::control;
 use agent_watch_core::{
@@ -356,7 +357,7 @@ fn every_request_written_in_an_unusual_way_reads_as_the_swift_app_reads_it() {
         reads_as: Option<HookIngressRequest>,
     }
 
-    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Wire/readings.jsonl");
+    let file = support::fixture("Wire/readings.jsonl");
     let recorded =
         fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
     let readings: Vec<Reading> = recorded
@@ -402,7 +403,8 @@ fn a_whole_number_past_two_to_the_fifty_third_written_with_a_fraction_is_refused
 /// request equal to the one built here — equal as values, since the two encoders do not write
 /// the same bytes. That test is `WireFixtureTests` in `Tests/AgentWatchCoreTests`.
 ///
-/// `AGENT_WATCH_BLESS=1 cargo test` writes the file anew after a deliberate change.
+/// `AGENT_WATCH_RECORD_FIXTURES=wire cargo test --test wire` writes the file anew after a
+/// deliberate change.
 #[test]
 fn the_messages_written_are_the_ones_recorded_for_the_swift_side() {
     let background = HookIngressRequest {
@@ -475,8 +477,8 @@ fn the_messages_written_are_the_ones_recorded_for_the_swift_side() {
         .iter()
         .flat_map(|request| request.to_message().unwrap())
         .collect();
-    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Wire/requests.jsonl");
-    if std::env::var_os("AGENT_WATCH_BLESS").is_some() {
+    let file = support::fixture("Wire/requests.jsonl");
+    if support::records("wire") {
         fs::write(&file, &written).unwrap();
     }
 

@@ -6,7 +6,7 @@
 //! Swift asks a session's reach, the fixture names whether the agent can be ended, which is all
 //! the menu's lines read of it.
 
-use std::path::PathBuf;
+mod support;
 
 use agent_watch_core::memory_files::read_session_memory;
 use agent_watch_core::menu::{
@@ -19,15 +19,13 @@ use agent_watch_core::{
 };
 
 fn recorded_json(name: &str) -> JsonValue {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/Menu")
-        .join(name);
+    let path = support::fixture("Menu").join(name);
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_slice(&bytes).expect("JSON")
 }
 
 fn sessions() -> Vec<SessionSnapshot> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Menu/sessions.json");
+    let path = support::fixture("Menu/sessions.json");
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     read_session_memory(&bytes).sessions
 }

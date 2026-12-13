@@ -1,7 +1,7 @@
 //! The Projects & Recent window, against what the Swift app lists and opens:
 //! `Fixtures/Catalog/catalog.json`, recorded by `CatalogFixtureTests`.
 
-use std::path::PathBuf;
+mod support;
 
 use agent_watch_core::SessionSnapshot;
 use agent_watch_core::memory_files::read_session_memory;
@@ -31,8 +31,7 @@ fn ids(value: &Value) -> Vec<&str> {
 
 #[test]
 fn every_list_and_link_is_as_in_swift() {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Catalog/catalog.json");
+    let path = support::fixture("Catalog/catalog.json");
     let bytes = std::fs::read(path).expect("the fixture");
     let recording: Value = serde_json::from_slice(&bytes).expect("JSON");
     let sessions = read_session_memory(&bytes).sessions;

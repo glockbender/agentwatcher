@@ -5,8 +5,9 @@
 //! Only the words the core holds are checked here, each where Swift printed it. Which module
 //! the rest of each page's words belong to is in `docs/rust-core-settings.md`.
 
+mod support;
+
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use agent_watch_core::ResourceFigure;
 use agent_watch_core::menu::attention_name;
@@ -46,7 +47,7 @@ struct Word {
 }
 
 fn fixture() -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Settings/pages.json");
+    let path = support::fixture("Settings/pages.json");
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_str(&text).expect("JSON")

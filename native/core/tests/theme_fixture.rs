@@ -7,8 +7,9 @@
 //! Where the two differ on purpose, the difference is listed by case and place in `KNOWN`, with
 //! why; any other difference fails.
 
+mod support;
+
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use agent_watch_core::theme::{
     LampStyle, Look, Theme, ThemeRefusal, ThemeRole, Timing, read_theme, rgba_hex, theme_file,
@@ -130,9 +131,7 @@ impl Differences {
 }
 
 fn recorded(name: &str) -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/Themes")
-        .join(name);
+    let path = support::fixture("Themes").join(name);
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_slice(&bytes).expect("JSON")
 }
@@ -476,7 +475,7 @@ const CUSTOM_FOR_WRITING: &str = r##"
 /// A theme file written as Swift's `ThemeStore.encode` writes it, byte for byte.
 #[test]
 fn a_theme_is_written_as_swift_writes_it() {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Themes");
+    let folder = support::fixture("Themes");
     let standard = std::fs::read(folder.join("written-standard.json")).expect("the fixture");
     assert_eq!(
         String::from_utf8(theme_file(&Theme::standard()).expect("written")).unwrap(),

@@ -11,7 +11,6 @@ mod support;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
 
 use agent_watch_core::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER};
 use agent_watch_core::wire::control;
@@ -115,9 +114,7 @@ fn stop_reporting(work: Vec<BackgroundWorkKind>, observed_at: Moment) -> EventEn
 }
 
 fn fixture(name: &str) -> Vec<HookIngressRequest> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/HookPayloads")
-        .join(format!("{name}.jsonl"));
+    let path = support::fixture("HookPayloads").join(format!("{name}.jsonl"));
     fs::read_to_string(path)
         .unwrap()
         .lines()

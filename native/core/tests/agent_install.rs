@@ -1,6 +1,8 @@
 //! The cases of `ToolingIntegrationTests` and `SetupJourneyTests`, under the same names, then
 //! the cases this side has: the parts of installing that read and decide, not the disk.
 
+mod support;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_watch_core::agent_install::{
@@ -910,9 +912,7 @@ fn a_backup_is_named_by_its_second_in_utc_and_its_attempt() {
 }
 
 fn install_fixture(name: &str) -> Vec<u8> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/Install")
-        .join(name);
+    let path = support::fixture("Install").join(name);
     std::fs::read(path).expect("a fixture")
 }
 

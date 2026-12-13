@@ -765,9 +765,7 @@ fn the_model_says_when_its_dismiss_button_works() {
 // MARK: - Against what Swift wrote: `Fixtures/RowLayout`
 
 fn recorded(name: &str) -> Vec<u8> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/RowLayout")
-        .join(name);
+    let path = support::fixture("RowLayout").join(name);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 

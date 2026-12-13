@@ -16,7 +16,6 @@ use agent_watch_core::{
 };
 use serde_json::{Value, json};
 use std::fs;
-use std::path::PathBuf;
 use support::moment;
 
 const RAW_TOOL_USE_ID: &str = "toolu_01CePmLevgH5XrWyBCgawVe9";
@@ -894,8 +893,7 @@ fn every_line_written_in_an_unusual_way_is_dated_as_the_swift_app_dates_it() {
         newest_record_at: Option<i64>,
     }
 
-    let file =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Transcript/lines.jsonl");
+    let file = support::fixture("Transcript/lines.jsonl");
     let recorded =
         fs::read_to_string(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
     let rows: Vec<Row> = recorded

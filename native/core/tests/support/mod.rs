@@ -5,6 +5,7 @@
 
 pub mod resources;
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use agent_watch_core::{
@@ -127,4 +128,25 @@ pub fn ingest(engine: &mut SessionStateEngine, event: &EventEnvelope) -> Session
         .expect("an event of the current schema version")
         .row
         .expect("the event took a row")
+}
+
+/// The file or folder at `relative` under the repository's `Fixtures/`, which the Swift tests
+/// read as well.
+pub fn fixture(relative: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../Fixtures")
+        .join(relative)
+}
+
+/// Whether this run is to write the fixtures of the test file `name` anew rather than check
+/// them: `AGENT_WATCH_RECORD_FIXTURES=<name>`, the switch the Swift tests take, naming the file
+/// as they name a class.
+pub fn records(name: &str) -> bool {
+    let asked = std::env::var("AGENT_WATCH_RECORD_FIXTURES").ok();
+    assert_ne!(
+        asked.as_deref(),
+        Some("1"),
+        "AGENT_WATCH_RECORD_FIXTURES names the test file to record, not 1"
+    );
+    asked.as_deref() == Some(name)
 }

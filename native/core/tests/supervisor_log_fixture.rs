@@ -3,8 +3,9 @@
 //! by the app's own rules before they moved to the core (step 3.6 of the Windows plan). Every line
 //! is compared as Swift left it, except the differences listed in `KNOWN`.
 
+mod support;
+
 use std::cell::RefCell;
-use std::path::PathBuf;
 
 use agent_watch_core::engine::{EventIngestionError, Withholding};
 use agent_watch_core::event::{EventEnvelope, EventKind};
@@ -33,8 +34,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
 ];
 
 fn notes() -> Value {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/SupervisorLog/notes.json");
+    let path = support::fixture("SupervisorLog/notes.json");
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_slice(&bytes).expect("JSON")
 }

@@ -10,7 +10,6 @@
 mod support;
 
 use std::fs;
-use std::path::PathBuf;
 
 use agent_watch_core::text::{
     MAXIMUM_BACKGROUND_TASK_COUNT, MAXIMUM_SESSION_TITLE_LENGTH, MAXIMUM_SHORT_FIELD_LENGTH,
@@ -65,9 +64,7 @@ fn received(declared_event: &str, json: &str) -> EventEnvelope {
 }
 
 fn fixture(name: &str) -> Vec<HookIngressRequest> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/HookPayloads")
-        .join(format!("{name}.jsonl"));
+    let path = support::fixture("HookPayloads").join(format!("{name}.jsonl"));
     fs::read_to_string(path)
         .unwrap()
         .lines()
@@ -668,7 +665,7 @@ fn only_a_label_shaped_value_is_kept() {
 /// Swift side cuts it.
 #[test]
 fn every_cut_in_the_fixture_keeps_whole_characters() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Wire/cuts.jsonl");
+    let path = support::fixture("Wire/cuts.jsonl");
     let rows = fs::read_to_string(path).unwrap();
     let cuts: Vec<serde_json::Value> = rows
         .lines()

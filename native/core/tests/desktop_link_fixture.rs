@@ -2,14 +2,13 @@
 //! `DesktopSessionLink` builds: `Fixtures/DesktopLink/links.json`, recorded by
 //! `DesktopLinkFixtureTests`.
 
-use std::path::PathBuf;
+mod support;
 
 use agent_watch_core::desktop_session_link::{claude, codex};
 use serde_json::Value;
 
 fn fixture() -> Value {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/DesktopLink/links.json");
+    let path = support::fixture("DesktopLink/links.json");
     serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON")
 }
 

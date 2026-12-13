@@ -2,6 +2,8 @@
 //! that are about the profile carry their Swift names; the parts of them about the disk, the
 //! lock and the bundle stay with the shell.
 
+mod support;
+
 use agent_watch_core::agent_install::{adding_our_hooks, configuration_file, removing_our_hooks};
 use agent_watch_core::git_hook_profile::{
     GIT_HOOK_TIMEOUT_SECONDS, GitHookAction, GitHookEdit, GitHookRefusal, GitHookState,
@@ -567,10 +569,7 @@ fn fixture(source: AgentSource, name: &str) -> Option<Vec<u8>> {
 }
 
 fn recorded(folder: &str, name: &str) -> Option<Vec<u8>> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/GitHook")
-        .join(folder)
-        .join(name);
+    let path = support::fixture("GitHook").join(folder).join(name);
     std::fs::read(path).ok()
 }
 

@@ -576,9 +576,7 @@ fn replaced(bytes: &[u8], old: &str, new: &str) -> Vec<u8> {
 /// The Swift app's answers, measured on macOS 27.2 by the Mac session: four files its stores
 /// wrote, and how its decoder reads unusual input (`readings.jsonl`).
 fn fixture(name: &str) -> Vec<u8> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/Memory")
-        .join(name);
+    let path = support::fixture("Memory").join(name);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
@@ -675,7 +673,7 @@ fn rust_written_sessions() -> Vec<u8> {
 }
 
 /// The files this side writes from the Swift app's sessions and records, kept in `Fixtures`
-/// for the Swift side to read. `AGENT_WATCH_WRITE_FIXTURES=1` writes them again.
+/// for the Swift side to read. `AGENT_WATCH_RECORD_FIXTURES=memory_files` writes them again.
 #[test]
 fn the_files_rust_writes_are_the_ones_in_fixtures() {
     let sessions = rust_written_sessions();
@@ -686,10 +684,8 @@ fn the_files_rust_writes_are_the_ones_in_fixtures() {
         ("sessions-remembered-by-rust.json", sessions),
         ("session-resources-by-rust.json", resources),
     ] {
-        if std::env::var_os("AGENT_WATCH_WRITE_FIXTURES").is_some() {
-            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../Fixtures/Memory")
-                .join(name);
+        if support::records("memory_files") {
+            let path = support::fixture("Memory").join(name);
             std::fs::write(path, &bytes).expect("written");
         }
         assert_eq!(

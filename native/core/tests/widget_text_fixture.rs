@@ -5,8 +5,9 @@
 //! The sessions come in through the session memory file, which is the form both sides already
 //! read and write; the usage line's clock is written here as Swift wrote it in `en_GB` at UTC.
 
+mod support;
+
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use agent_watch_core::memory_files::read_session_memory;
 use agent_watch_core::presence::{RowDismissal, dismissal};
@@ -47,9 +48,7 @@ fn at(offset_seconds: f64) -> Moment {
 }
 
 fn recorded(name: &str) -> Vec<u8> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../Fixtures/WidgetText")
-        .join(name);
+    let path = support::fixture("WidgetText").join(name);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 

@@ -1,7 +1,7 @@
 //! The waiting chats, against what the Swift app's `WaitingChatsModel` lists and finds:
 //! `Fixtures/WaitingChats/list.json`, recorded by `WaitingChatsFixtureTests`.
 
-use std::path::PathBuf;
+mod support;
 
 use agent_watch_core::memory_files::read_session_memory;
 use agent_watch_core::project_catalog::{CatalogEntry, GitWorkingCopy};
@@ -16,8 +16,7 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
 
 #[test]
 fn the_list_and_every_search_are_as_in_swift() {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/WaitingChats/list.json");
+    let path = support::fixture("WaitingChats/list.json");
     let bytes = std::fs::read(path).expect("the fixture");
     let recording: Value = serde_json::from_slice(&bytes).expect("JSON");
     let sessions = read_session_memory(&bytes).sessions;
