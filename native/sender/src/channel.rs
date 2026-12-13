@@ -99,11 +99,23 @@ pub fn windows_endpoint(variable: impl Fn(&str) -> Option<String>, debug: bool) 
     ))
 }
 
-/// Where the app listens when the command line does not say: the pipe of ADR-0036 on Windows.
-/// Elsewhere this sender has no default yet, and nothing is sent without `--socket`.
+/// Where the app listens when the command line does not say: the pipe of ADR-0036 on Windows,
+/// the socket in the app's folder on macOS (`app_folder`). Elsewhere this sender has no default,
+/// and nothing is sent without `--socket`.
 pub fn default_endpoint(variable: impl Fn(&str) -> Option<String>) -> Option<String> {
     if cfg!(windows) {
         windows_endpoint(variable, cfg!(debug_assertions))
+    } else if cfg!(target_os = "macos") {
+        let home = crate::app_folder::machine_home(&variable);
+        let folder = crate::app_folder::support_folder(
+            &variable,
+            crate::app_folder::Build::current(),
+            home.as_deref(),
+        )?;
+        crate::app_folder::socket(&folder)
+            .into_os_string()
+            .into_string()
+            .ok()
     } else {
         None
     }
@@ -347,9 +359,21 @@ mod tests {
             "a release build ignores the override"
         );
     }
+    /// Windows and macOS have a default endpoint; another system has none.
     #[test]
-    fn only_windows_has_a_default_endpoint_yet() {
+    fn windows_and_macos_have_a_default_endpoint() {
         let appdata = |name: &str| (name == "APPDATA").then(|| r"C:\R".to_owned());
-        assert_eq!(default_endpoint(appdata).is_some(), cfg!(windows));
+        assert_eq!(
+            default_endpoint(appdata).is_some(),
+            cfg!(any(windows, target_os = "macos"))
+        );
+        if cfg!(target_os = "macos") {
+            let socket = default_endpoint(|_| None).unwrap_or_default();
+            assert!(
+                socket.contains("/Library/Application Support/AgentWatch")
+                    && socket.ends_with("/agent-watch.sock"),
+                "{socket}"
+            );
+        }
     }
 }

@@ -98,6 +98,23 @@ fn living_parent(process_id: u32, process: &impl Fn(u32) -> Option<Process>) -> 
     older.then_some(parent)
 }
 
+/// The home folder the system keeps for this account, whatever `HOME` says, on macOS; `None`
+/// elsewhere and when the system will not say. The app on macOS reads its folders from this one
+/// (Foundation's `homeDirectoryForCurrentUser`, unless `CFFIXED_USER_HOME` moves it), and a hook
+/// that wants to meet it has to as well.
+#[cfg(target_os = "macos")]
+pub fn account_home() -> Option<std::path::PathBuf> {
+    // Asked once: the directory service may be slow to answer, and the answer does not change.
+    static HOME: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    HOME.get_or_init(system::account_home).clone()
+}
+
+/// See the macOS version: no other system is asked.
+#[cfg(not(target_os = "macos"))]
+pub fn account_home() -> Option<std::path::PathBuf> {
+    None
+}
+
 /// When the system created this process, or `None` when it will not say.
 pub fn start_time(process_id: i32) -> Option<Moment> {
     let created = system::process(u32::try_from(process_id).ok()?)?.created?;

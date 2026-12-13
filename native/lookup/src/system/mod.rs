@@ -12,7 +12,9 @@ pub(crate) use windows::{machine, process_wait};
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{PARENT_NUMBER_MAY_BE_STALE, PATH_SPELLING, arguments, moment, process};
+pub(crate) use macos::{
+    PARENT_NUMBER_MAY_BE_STALE, PATH_SPELLING, account_home, arguments, moment, process,
+};
 
 #[cfg(not(any(windows, target_os = "macos")))]
 mod unix;
