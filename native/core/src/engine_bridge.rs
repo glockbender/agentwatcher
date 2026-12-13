@@ -1014,7 +1014,7 @@ fn process_change(change: &DiscoveredProcessChange) -> Option<Value> {
 
 /// `EventEnvelope`.
 #[derive(Deserialize)]
-struct Event {
+pub(crate) struct Event {
     #[serde(rename = "schemaVersion")]
     schema_version: i64,
     source: AgentSource,
@@ -1052,7 +1052,7 @@ struct Event {
 }
 
 impl Event {
-    fn envelope(self) -> Option<EventEnvelope> {
+    pub(crate) fn envelope(self) -> Option<EventEnvelope> {
         Some(EventEnvelope {
             schema_version: self.schema_version,
             source: self.source,
