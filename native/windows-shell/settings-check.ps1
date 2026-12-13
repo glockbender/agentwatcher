@@ -16,6 +16,7 @@ param(
     [string]$WidgetPicture = (Join-Path $env:TEMP 'agent-watch-settings-widget.png'),
     [string]$RowsPicture = (Join-Path $env:TEMP 'agent-watch-settings-rows.png'),
     [string]$OrderPicture = (Join-Path $env:TEMP 'agent-watch-settings-order.png'),
+    [string]$BeaconPagePicture = (Join-Path $env:TEMP 'agent-watch-settings-beacon.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
@@ -162,7 +163,7 @@ function Get-Text($start) {
 }
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
-    foreach ($name in 'General', 'Widget', 'Rows', 'Order') {
+    foreach ($name in 'General', 'Widget', 'Rows', 'Order', 'Waiting Beacon') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -332,9 +333,9 @@ try {
             [System.Windows.Automation.ControlType]::ListItem))))
     $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
-    Test-That "the sidebar lists the core's pages in order, General and Widget open: $titles; open: $enabled" (
+    Test-That "the sidebar lists the core's pages in order, General, Waiting Beacon and Widget open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Menu Bar,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Widget')
+        $enabled -eq 'General,Waiting Beacon,Widget')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -573,6 +574,36 @@ try {
     Test-That "Restore Defaults writes the arrival order and the first blocks: $((Read-Settings).sessionOrder), $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
         (Read-Settings).sessionOrder -eq 'arrival' -and ((Read-Settings).sessionBlockOrder -join ',') -eq 'active,inactive,broken,closed' -and
         (Get-BlockOrder) -eq 'active,inactive,broken,closed')
+
+    # The Waiting Beacon page: the file says nothing of the beacon, the theme is the built-in one.
+    Open-Page 'Waiting Beacon'
+    function Get-Shown($name) {
+        $element = Find-Element $name ([System.Windows.Automation.ControlType]::ComboBox)
+        if ($element) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    }
+    $switch = Find-Element 'Show waiting beacon' ([System.Windows.Automation.ControlType]::Button)
+    $off = $switch -and $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off'
+    $corner = Find-Element 'Corner' ([System.Windows.Automation.ControlType]::ComboBox)
+    $sliders = @('Ring diameter', 'Distance from the side' | ForEach-Object {
+        $slider = Find-Element $_ ([System.Windows.Automation.ControlType]::Slider)
+        if ($slider -and -not $slider.Current.IsEnabled) {
+            $slider.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).Current.Value
+        }
+    })
+    Test-That "the sidebar opens Waiting Beacon as the file and the theme say, the theme's controls greyed: title $(Get-Title), marked $(Get-Marked), off $off, $(Get-Shown 'Show in'), $(Get-Shown 'Corner') enabled $($corner.Current.IsEnabled), sliders $($sliders -join ',')" (
+        (Get-Title) -eq 'Waiting Beacon' -and (Get-Marked) -eq 'Waiting Beacon' -and $off -and
+        (Get-Shown 'Show in') -eq 'Full screen only' -and (Get-Shown 'Corner') -eq 'Top right' -and
+        -not $corner.Current.IsEnabled -and ($sliders -join ',') -eq '24,28' -and
+        (Get-Text '24 pt') -ne $null -and (Get-Text '28 pt') -ne $null)
+    [SettingsCheck]::Shot($settings, $BeaconPagePicture)
+    "picture of the Waiting Beacon page: $BeaconPagePicture"
+    Switch-Over 'Show waiting beacon'
+    Test-That "Show waiting beacon writes it: showsFullScreenDot $((Read-Settings).showsFullScreenDot)" (
+        (Read-Settings).showsFullScreenDot -eq $true)
+    Choose 'Show in' 'All modes'
+    Start-Sleep -Milliseconds 600
+    Test-That "All modes from the list writes the scope: $((Read-Settings).waitingBeaconScope), shown $(Get-Shown 'Show in')" (
+        (Read-Settings).waitingBeaconScope -eq 'allModes' -and (Get-Shown 'Show in') -eq 'All modes')
     Open-Page 'General'
 
     $widget = Get-Widget

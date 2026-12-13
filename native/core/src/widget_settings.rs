@@ -77,6 +77,16 @@ spelled! {
     }
 }
 
+impl WaitingBeaconScope {
+    /// Its name where a person chooses it.
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::FullScreenOnly => "Full screen only",
+            Self::AllModes => "All modes",
+        }
+    }
+}
+
 /// What happens to a session once the app knows it is over.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ClosedSessionRetention {

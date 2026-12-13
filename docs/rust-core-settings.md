@@ -238,6 +238,9 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
   строка о том, что читается (`widget_settings`, `widget_card`);
 - на Menu Bar — стили значка (`widget_settings`);
 - на Waiting Beacon — имена полей и их числа в единицах (`theme::DotTiming`, `theme_editor`);
+  переключатель, «Show in», сноска, заголовок «Size and position» с подсказкой и «Corner»
+  (`settings_pages::waiting_beacon`), названия выбора, где показывать (`WaitingBeaconScope::title`),
+  и углов (`theme_editor::corner_title`); что показано на свежем файле;
 - на Appearance — виды темы (`theme`);
 - на Rows — каждая часть на своём месте в списке, зазор тоже: имя, подсказка при наведении,
   включена ли и заметка рядом, в том числе почему последнюю не выключить; варианты частей, пять
@@ -264,9 +267,6 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
 | General | сочетание клавиш и сноска о нём | шаг 5.7 |
 | Menu Bar | заголовки, сноски, «Sessions before scrolling: N», подписи ссылок на Resources и Waiting Beacon | `settings_pages` |
-| Waiting Beacon | подписи переключателя и списков, сноски | `settings_pages` |
-| Waiting Beacon | «Full screen only», «All modes» | `widget_settings`, как `MenuBarIconStyle::title` |
-| Waiting Beacon | «Top left», «Top right» | `theme_editor`, к `corner_written` |
 | Appearance | заголовки, сноска о теме, кнопки, подписи ссылок | `settings_pages` |
 | Appearance | размеры «N%» | `widget_settings`, к `offered_scales` |
 

@@ -230,6 +230,19 @@ pub mod order {
     }
 }
 
+/// The Waiting Beacon page: whether and where the beacon shows, and its size and place, which
+/// the theme keeps. The scopes' names are `WaitingBeaconScope::title`, the corners'
+/// `theme_editor::corner_title`, the fields' `DotTiming::fields`.
+pub mod waiting_beacon {
+    pub const SHOW_WAITING_BEACON: &str = "Show waiting beacon";
+    pub const SHOW_IN: &str = "Show in";
+    pub const FOOTNOTE: &str =
+        "The orange ring appears when chats need a reply. Click it to open those chats.";
+    pub const SIZE_AND_POSITION: &str = "Size and position";
+    pub const SIZE_HINT: &str = "Saved with the current theme.";
+    pub const CORNER: &str = "Corner";
+}
+
 /// The Widget page: the sample rows, and links to the two pages that shape the list.
 pub mod widget {
     use crate::widget_row::{RowLayout, RowPart};

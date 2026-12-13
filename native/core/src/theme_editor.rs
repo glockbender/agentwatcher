@@ -239,6 +239,15 @@ pub const fn corner_written(on_the_right: bool) -> &'static str {
     if on_the_right { TOP_RIGHT } else { TOP_LEFT }
 }
 
+/// The name of a corner in the beacon's picker, left first.
+pub const fn corner_title(on_the_right: bool) -> &'static str {
+    if on_the_right {
+        "Top right"
+    } else {
+        "Top left"
+    }
+}
+
 // MARK: - The editor's examples
 
 /// The lamps the Theme page's sample rows show: the kinds a person meets most — waiting,

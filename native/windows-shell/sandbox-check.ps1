@@ -9,8 +9,9 @@
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository:
 #   powershell -ExecutionPolicy Bypass -File native/windows-shell/sandbox-check.ps1
-# The sandbox's window opens on this screen for a moment and is minimized as soon as it has a
-# window (-Show keeps it in sight); the checks run on the sandbox's own desktop all the same.
+# The sandbox's window opens on this screen for some seconds and goes under every other window
+# once the checks inside it have the pointer (-Show keeps it in front); they run on the
+# sandbox's own desktop all the same.
 # When they are done this script ends the sandbox from here: a shutdown inside it leaves a
 # "shutting down" message on the host that waits for OK. The logs and pictures land in the
 # run's `out` folder, which is printed.
@@ -86,7 +87,7 @@ if (-not `$reached) {
     exit
 }
 "the pointer reached its place `$([int]`$clock.Elapsed.TotalSeconds) s after logon" | Out-File -Encoding ascii "`$out\input.txt"
-& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" *> "`$out\settings-check.log"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" -BeaconPagePicture "`$out\settings-beacon.png" *> "`$out\settings-check.log"
 `$settings = `$LASTEXITCODE
 $checkRun
 "settings `$settings check `$check" | Out-File -Encoding ascii "`$out\done.txt"
@@ -107,7 +108,13 @@ $wsb = Join-Path $run 'check.wsb'
 "@ | Out-File -Encoding utf8 $wsb
 
 "run folder: $run"
-Add-Type -Namespace SandboxCheck -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'
+Add-Type -Namespace SandboxCheck -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [StructLayout(LayoutKind.Sequential)] public struct LastInput { public uint Size; public uint Time; } [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LastInput info);'
+# How long this machine had no input when the sandbox started: a clue, should a sandbox's lost
+# input turn out to follow the host's.
+$last = New-Object SandboxCheck.Win+LastInput
+$last.Size = 8
+[SandboxCheck.Win]::GetLastInputInfo([ref]$last) | Out-Null
+"this machine idle for $([int](([Environment]::TickCount - $last.Time) / 1000)) s at launch"
 $launched = Get-Date
 Start-Process $sandbox -ArgumentList "`"$wsb`""
 # The sandbox's processes this run started, and only those: they are what it ends.
@@ -117,24 +124,36 @@ function Get-OwnSandbox {
 }
 $clock = [Diagnostics.Stopwatch]::StartNew()
 if (-not $Show) {
-    # SW_MINIMIZE hands the foreground to the window below, where the person was working.
     $window = [IntPtr]::Zero
     while ($window -eq [IntPtr]::Zero -and $clock.Elapsed.TotalSeconds -lt 120) {
         Start-Sleep -Milliseconds 500
         $client = Get-OwnSandbox | Where-Object { $_.ProcessName -eq 'WindowsSandboxClient' -and $_.MainWindowHandle -ne [IntPtr]::Zero }
         if ($client) { $window = @($client)[0].MainWindowHandle }
     }
+    # A sandbox whose window stays minimized loses its input: the pointer reads 0,0 and no window
+    # comes to the front, for the rest of the run. So the window is minimized only for a moment,
+    # which hands the foreground back to the window below, where the person was working; it is
+    # then restored without being activated and put under every other window. Not before the
+    # probe inside has the pointer, or has given up on it.
+    $inputFile = Join-Path $out 'input.txt'
+    while ($window -ne [IntPtr]::Zero -and -not (Test-Path $inputFile) -and $clock.Elapsed.TotalSeconds -lt 150) {
+        Start-Sleep -Milliseconds 500
+    }
     if ($window -ne [IntPtr]::Zero) {
         [SandboxCheck.Win]::ShowWindow($window, 6) | Out-Null
-        Start-Sleep -Milliseconds 500
-        "sandbox window minimized: $([SandboxCheck.Win]::IsIconic($window))"
-    } else { 'the sandbox showed no window to minimize' }
+        Start-Sleep -Milliseconds 300
+        # SW_SHOWNOACTIVATE, then HWND_BOTTOM with SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE.
+        [SandboxCheck.Win]::ShowWindow($window, 4) | Out-Null
+        [SandboxCheck.Win]::SetWindowPos($window, [IntPtr]1, 0, 0, 0, 0, 0x13) | Out-Null
+        Start-Sleep -Milliseconds 300
+        "sandbox window behind the others: minimized $([SandboxCheck.Win]::IsIconic($window)), in front $([SandboxCheck.Win]::GetForegroundWindow() -eq $window)"
+    } else { 'the sandbox showed no window to put behind' }
 }
 $done = Join-Path $out 'done.txt'
 while (-not (Test-Path $done) -and $clock.Elapsed.TotalMinutes -lt $Minutes) { Start-Sleep -Seconds 5 }
 # Ended from here, the sandbox closes without the message a shutdown inside it leaves.
 if (-not $Show -and $window -ne [IntPtr]::Zero) {
-    "sandbox window still minimized at the end: $([SandboxCheck.Win]::IsIconic($window))"
+    "sandbox window at the end: minimized $([SandboxCheck.Win]::IsIconic($window)), in front $([SandboxCheck.Win]::GetForegroundWindow() -eq $window)"
 }
 Get-OwnSandbox | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 3

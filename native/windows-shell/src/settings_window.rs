@@ -6,7 +6,7 @@ use agent_watch_core::JsonValue;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::ActivityKind;
 use agent_watch_core::settings_pages::{
-    SIDEBAR, SettingsHistory, SettingsPage, general, order, rows, widget,
+    SIDEBAR, SettingsHistory, SettingsPage, general, order, rows, waiting_beacon, widget,
 };
 use agent_watch_core::settings_window::{
     OrderDemo, activity_settings_name, block_explanation, block_title, choosing_variant,
@@ -14,23 +14,28 @@ use agent_watch_core::settings_window::{
     part_settings_name, part_variant_titles, parts_switching, reordered, restore_order_defaults,
     variant_index,
 };
+use agent_watch_core::theme::DotTiming;
+use agent_watch_core::theme_editor::corner_title;
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_settings::{
-    OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, SettingWrite, key,
-    set_closed_session_retention, set_flag, set_session_block_order, set_session_order,
-    set_transcript_poll_interval,
+    OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, SettingWrite,
+    WaitingBeaconScope, key, set_closed_session_retention, set_flag, set_session_block_order,
+    set_session_order, set_transcript_poll_interval, set_waiting_beacon_scope,
 };
 use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
-use crate::ui::{KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, VariantSet};
+use crate::ui::{
+    BeaconField, KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, VariantSet,
+};
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 4] = [
+const DRAWN: [SettingsPage; 5] = [
     SettingsPage::General,
+    SettingsPage::WaitingBeacon,
     SettingsPage::Widget,
     SettingsPage::Rows,
     SettingsPage::Order,
@@ -60,6 +65,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::Widget => 1,
         SettingsPage::Rows => 2,
         SettingsPage::Order => 3,
+        SettingsPage::WaitingBeacon => 4,
         _ => 0,
     }
 }
@@ -71,6 +77,7 @@ pub enum Switch {
     LocksPosition,
     LocksSize,
     ShowsHeadlessRuns,
+    ShowsBeacon,
 }
 
 impl Switch {
@@ -80,6 +87,7 @@ impl Switch {
             1 => Some(Self::LocksPosition),
             2 => Some(Self::LocksSize),
             3 => Some(Self::ShowsHeadlessRuns),
+            4 => Some(Self::ShowsBeacon),
             _ => None,
         }
     }
@@ -92,6 +100,7 @@ impl Switch {
             Self::LocksPosition => key::LOCKS_POSITION,
             Self::LocksSize => key::LOCKS_SIZE,
             Self::ShowsHeadlessRuns => key::SHOWS_HEADLESS_RUNS,
+            Self::ShowsBeacon => key::SHOWS_FULL_SCREEN_DOT,
         };
         set_flag(key, is_on)
     }
@@ -101,6 +110,12 @@ impl Switch {
 pub fn retention_write(index: i32) -> Option<SettingWrite> {
     let retention = OFFERED_CLOSED_SESSION_RETENTIONS.get(usize::try_from(index).ok()?)?;
     Some(set_closed_session_retention(*retention))
+}
+
+/// Where the beacon shows, chosen at `index` of the page's list.
+pub fn scope_write(index: i32) -> Option<SettingWrite> {
+    let scope = WaitingBeaconScope::ALL.get(usize::try_from(index).ok()?)?;
+    Some(set_waiting_beacon_scope(*scope))
 }
 
 /// The interval chosen at `index` of the offered ones.
@@ -329,6 +344,18 @@ pub fn label(window: &SettingsWindow) {
     window.set_blocks_heading(order::BLOCKS.into());
     window.set_blocks_hint(order::BLOCKS_HINT.into());
     window.set_blocks_note(order::BLOCKS_NOTE.into());
+    window.set_show_beacon_text(waiting_beacon::SHOW_WAITING_BEACON.into());
+    window.set_show_in_text(waiting_beacon::SHOW_IN.into());
+    window.set_scope_titles(strings(
+        WaitingBeaconScope::ALL.map(|scope| scope.title().to_owned()),
+    ));
+    window.set_beacon_footnote(waiting_beacon::FOOTNOTE.into());
+    window.set_size_heading(waiting_beacon::SIZE_AND_POSITION.into());
+    window.set_size_hint(waiting_beacon::SIZE_HINT.into());
+    window.set_corner_text(waiting_beacon::CORNER.into());
+    window.set_corner_titles(strings(
+        [false, true].map(|right| corner_title(right).to_owned()),
+    ));
 }
 
 /// What the window shows of the app as it now is: the page, and every control as the settings
@@ -374,6 +401,42 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_order_detail(order.into());
     fill_rows(window, shown.listed, &settings.layout);
     fill_order(window, settings);
+    fill_beacon(window, settings);
+}
+
+/// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
+/// to their ranges, as the beacon draws them.
+fn fill_beacon(window: &SettingsWindow, settings: &Settings) {
+    window.set_shows_beacon(settings.beacon.is_some());
+    window.set_scope_index(index_of(
+        &WaitingBeaconScope::ALL,
+        &settings
+            .beacon
+            .unwrap_or(WaitingBeaconScope::FullScreenOnly),
+    ));
+    let dot = settings.theme.timing.clamped().dot;
+    window.set_corner_index(i32::from(dot.is_on_the_right()));
+    if let Some(model) = refreshed(&window.get_beacon_fields(), beacon_fields(&dot)) {
+        window.set_beacon_fields(model);
+    }
+}
+
+/// Each of the theme's beacon numbers, as the page shows it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a slider's number, a few dozen points, in the window's float"
+)]
+fn beacon_fields(dot: &DotTiming) -> Vec<BeaconField> {
+    DotTiming::fields()
+        .iter()
+        .map(|field| BeaconField {
+            title: field.title.into(),
+            value: (field.get)(dot) as f32,
+            minimum: *field.range.start() as f32,
+            maximum: *field.range.end() as f32,
+            text: field.unit.text((field.get)(dot)).into(),
+        })
+        .collect()
 }
 
 /// The Order page's controls as the settings say: the chosen order, the blocks in their order,
@@ -486,7 +549,7 @@ mod tests {
 
     #[test]
     fn each_switch_writes_its_own_key() {
-        let keys: Vec<&str> = (0..4)
+        let keys: Vec<&str> = (0..5)
             .filter_map(Switch::from_index)
             .map(|switch| switch.write(true).key)
             .collect();
@@ -496,10 +559,11 @@ mod tests {
                 key::SHOWS_WIDGET,
                 key::LOCKS_POSITION,
                 key::LOCKS_SIZE,
-                key::SHOWS_HEADLESS_RUNS
+                key::SHOWS_HEADLESS_RUNS,
+                key::SHOWS_FULL_SCREEN_DOT
             ]
         );
-        assert_eq!(Switch::from_index(4), None);
+        assert_eq!(Switch::from_index(5), None);
         assert_eq!(Switch::LocksSize.write(false).value, JsonValue::Bool(false));
     }
 
@@ -555,6 +619,8 @@ mod tests {
         assert!(is_drawn(SettingsPage::Rows));
         assert_eq!(page_shown(SettingsPage::Rows), 2);
         assert!(is_drawn(SettingsPage::Order));
+        assert!(is_drawn(SettingsPage::WaitingBeacon));
+        assert_eq!(page_shown(SettingsPage::WaitingBeacon), 4);
         assert_eq!(page_shown(SettingsPage::Order), 3);
     }
 
@@ -597,6 +663,22 @@ mod tests {
             None,
             "the gap has no switch"
         );
+    }
+
+    #[test]
+    fn the_beacon_page_writes_its_switch_and_where_it_shows() {
+        let write = Switch::from_index(4)
+            .expect("the beacon's switch")
+            .write(true);
+        assert_eq!(write.key, key::SHOWS_FULL_SCREEN_DOT);
+        assert_eq!(
+            scope_write(1).map(|write| write.value),
+            Some(JsonValue::string("allModes"))
+        );
+        assert_eq!(scope_write(2), None);
+        let fields = beacon_fields(&DotTiming::default());
+        let texts: Vec<&str> = fields.iter().map(|field| field.text.as_str()).collect();
+        assert_eq!(texts, ["24 pt", "28 pt"]);
     }
 
     #[test]

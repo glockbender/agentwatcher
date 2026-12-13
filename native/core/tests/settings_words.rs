@@ -13,13 +13,16 @@ use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::session::{ActivityKind, SessionAttention};
-use agent_watch_core::settings_pages::{SettingsPage, general, order, rows, widget};
+use agent_watch_core::settings_pages::{
+    SettingsPage, general, order, rows, waiting_beacon, widget,
+};
 use agent_watch_core::settings_window::{
     SAMPLE_SHOWN_AFTER, block_explanation, block_title, counter_kinds_title, listed_parts,
     order_explanation, order_title, part_note, part_settings_name, part_variant_titles,
     sample_pair, synced_listed_parts,
 };
 use agent_watch_core::theme::{DotTiming, ThemeMode, WidgetTiming};
+use agent_watch_core::theme_editor::corner_title;
 use agent_watch_core::widget_card::{
     monitoring_fault_summary, transcript_interval_title, transcript_reading_summary,
 };
@@ -27,7 +30,7 @@ use agent_watch_core::widget_row::{ResourceStyle, RowLayout, RowLayoutChange, Ro
 use agent_watch_core::widget_row_parts::{drawn_parts, resource_texts, row_counters};
 use agent_watch_core::widget_settings::{
     ClosedSessionRetention, MenuBarIconStyle, OFFERED_CLOSED_SESSION_RETENTIONS,
-    OFFERED_TRANSCRIPT_POLL_INTERVALS,
+    OFFERED_TRANSCRIPT_POLL_INTERVALS, WaitingBeaconScope,
 };
 use agent_watch_core::widget_text::{
     activity_name, compact_elapsed, counter_text, row_part_text, widget_context_text,
@@ -421,6 +424,38 @@ fn the_waiting_beacon_page_names_its_fields_in_their_units() {
             field.title
         );
     }
+    for said in [
+        waiting_beacon::SHOW_WAITING_BEACON,
+        waiting_beacon::SHOW_IN,
+        waiting_beacon::FOOTNOTE,
+        waiting_beacon::SIZE_HINT,
+        waiting_beacon::CORNER,
+    ] {
+        assert!(says(&words, said), "{said}");
+    }
+    assert!(
+        with_role(&words, "heading")
+            .any(|word| word.label.as_deref() == Some(waiting_beacon::SIZE_AND_POSITION))
+    );
+    assert_eq!(
+        choices("waitingBeacon", "Show in"),
+        WaitingBeaconScope::ALL.map(|scope| scope.title().to_owned())
+    );
+    assert_eq!(
+        choices("waitingBeacon", "Corner"),
+        [false, true].map(|right| corner_title(right).to_owned())
+    );
+    // A fresh file: the beacon off, full screen only, the standard theme's top right corner.
+    let shown: Vec<&str> = with_role(&words, "popUpButton")
+        .filter_map(|word| word.value.as_deref())
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            WaitingBeaconScope::FullScreenOnly.title(),
+            corner_title(true)
+        ]
+    );
 }
 
 #[test]

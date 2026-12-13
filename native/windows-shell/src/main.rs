@@ -545,6 +545,11 @@ fn wire_settings(window: &SettingsWindow) {
             None => {}
         },
     );
+    window.on_scope_chosen(|index| {
+        if let Some(write) = settings_window::scope_write(index) {
+            write_settings(&[write]);
+        }
+    });
     window.on_retention_chosen(|index| {
         if let Some(write) = settings_window::retention_write(index) {
             write_settings(&[write]);

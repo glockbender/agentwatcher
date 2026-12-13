@@ -1,0 +1,56 @@
+// The parts of a settings page that several pages share: a group with its heading and
+// footnote, and a switch with a line under it.
+
+import { Switch, Palette } from "std-widgets.slint";
+
+// A group of a page: its heading above, its footnote below, as a grouped form does.
+export component Group inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> footnote;
+    spacing: 6px;
+    if heading != "": Text {
+        text: heading;
+        font-size: 13px;
+        font-weight: 600;
+        color: Palette.foreground;
+        accessible-role: text;
+    }
+    Rectangle {
+        background: Palette.alternate-background;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Palette.border;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            @children
+        }
+    }
+    if footnote != "": Text {
+        text: footnote;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+        accessible-role: text;
+    }
+}
+
+// A switch with a line under it that says what it is for.
+export component Explained inherits VerticalLayout {
+    in property <string> text;
+    in property <string> help;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    spacing: 2px;
+    Switch {
+        text: root.text;
+        checked <=> root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+    if help != "": Text {
+        text: help;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+    }
+}

@@ -1,0 +1,101 @@
+// The Waiting Beacon page: whether the beacon shows and on which screens, written to the
+// settings file, and its size and corner, which the theme keeps. Every word is the core's.
+
+import { ComboBox, Slider, Switch, Palette } from "std-widgets.slint";
+import { Group } from "form.slint";
+
+// One of the theme's numbers for the beacon: its name, its range, and the number in its unit as
+// the page shows it.
+export struct BeaconField {
+    title: string,
+    value: float,
+    minimum: float,
+    maximum: float,
+    text: string,
+}
+
+// A name on the left and its control on the right, as a grouped form's row.
+component Labeled inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 12px;
+    Text {
+        text: root.text;
+        vertical-alignment: center;
+        color: Palette.foreground;
+        horizontal-stretch: 1;
+    }
+    @children
+}
+
+export component BeaconPage inherits VerticalLayout {
+    in property <string> show-beacon-text;
+    in property <string> show-in-text;
+    in property <[string]> scope-titles;
+    in property <string> footnote;
+    in property <string> size-heading;
+    in property <string> size-hint;
+    in property <string> corner-text;
+    in property <[string]> corner-titles;
+    in property <[BeaconField]> fields;
+    // Whether the theme's numbers can be changed here yet.
+    in property <bool> theme-editable;
+    in-out property <bool> shows-beacon;
+    in-out property <int> scope-index;
+    in-out property <int> corner-index;
+    callback beacon-switched(bool);
+    callback scope-chosen(int);
+
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+    Group {
+        footnote: root.footnote;
+        Switch {
+            text: root.show-beacon-text;
+            checked <=> root.shows-beacon;
+            toggled => { root.beacon-switched(self.checked); }
+        }
+        Labeled {
+            text: root.show-in-text;
+            ComboBox {
+                model: root.scope-titles;
+                current-index <=> root.scope-index;
+                accessible-label: root.show-in-text;
+                selected => { root.scope-chosen(self.current-index); }
+            }
+        }
+    }
+    Group {
+        heading: root.size-heading;
+        footnote: root.size-hint;
+        Labeled {
+            text: root.corner-text;
+            ComboBox {
+                model: root.corner-titles;
+                current-index <=> root.corner-index;
+                enabled: root.theme-editable;
+                accessible-label: root.corner-text;
+            }
+        }
+        for field in root.fields: Labeled {
+            text: field.title;
+            Slider {
+                width: 160px;
+                minimum: field.minimum;
+                maximum: field.maximum;
+                value: field.value;
+                enabled: root.theme-editable;
+                accessible-label: field.title;
+            }
+            Text {
+                min-width: 44px;
+                text: field.text;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                color: Palette.foreground;
+                accessible-role: text;
+                accessible-description: field.title;
+            }
+        }
+    }
+}

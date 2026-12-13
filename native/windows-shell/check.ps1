@@ -928,10 +928,14 @@ $form.Add_Shown({
     function Send-Drag($x, $y, $dx, $dy) {
         Move-Pointer $x $y
         [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        # The press has to reach the widget before the first step: a step that comes first is
+        # lost to the drag, five pixels of fifty.
+        Start-Sleep -Milliseconds 150
         foreach ($step in 1..10) {
             [WidgetCheck]::SetCursorPos($x + [int]($dx * $step / 10), $y + [int]($dy * $step / 10)) | Out-Null
             Start-Sleep -Milliseconds 30
         }
+        Start-Sleep -Milliseconds 100
         [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 600
     }

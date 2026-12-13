@@ -5,64 +5,14 @@
 import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint";
 import { PlacedRow, Row, SamplePanel } from "row.slint";
 import { NamedLine, OrderPage } from "order_page.slint";
+import { BeaconField, BeaconPage } from "beacon_page.slint";
+import { Explained, Group } from "form.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 
 export struct SidebarEntry {
     title: string,
     // A page Windows does not have yet: greyed, but in its place.
     enabled: bool,
-}
-
-// A group of a page: its heading above, its footnote below, as a grouped form does.
-component Group inherits VerticalLayout {
-    in property <string> heading;
-    in property <string> footnote;
-    spacing: 6px;
-    if heading != "": Text {
-        text: heading;
-        font-size: 13px;
-        font-weight: 600;
-        color: Palette.foreground;
-        accessible-role: text;
-    }
-    Rectangle {
-        background: Palette.alternate-background;
-        border-radius: 6px;
-        border-width: 1px;
-        border-color: Palette.border;
-        VerticalLayout {
-            padding: 12px;
-            spacing: 10px;
-            @children
-        }
-    }
-    if footnote != "": Text {
-        text: footnote;
-        font-size: 11px;
-        wrap: word-wrap;
-        color: Palette.foreground.with-alpha(0.65);
-        accessible-role: text;
-    }
-}
-
-// A switch with a line under it that says what it is for.
-component Explained inherits VerticalLayout {
-    in property <string> text;
-    in property <string> help;
-    in-out property <bool> checked;
-    callback toggled(bool);
-    spacing: 2px;
-    Switch {
-        text: root.text;
-        checked <=> root.checked;
-        toggled => { root.toggled(self.checked); }
-    }
-    if help != "": Text {
-        text: help;
-        font-size: 11px;
-        wrap: word-wrap;
-        color: Palette.foreground.with-alpha(0.65);
-    }
 }
 
 // A line that opens another page: its title, what it says after it, and a chevron, as Swift's
@@ -127,7 +77,7 @@ export component SettingsWindow inherits Window {
     callback page-chosen(int);
     callback go-back();
     callback go-forward();
-    // Which page the right side shows: 0 General, 1 Widget, 2 Rows.
+    // Which page the right side shows: 0 General, 1 Widget, 2 Rows, 3 Order, 4 Waiting Beacon.
     in property <int> page-shown;
 
     // The General page. The words are the core's.
@@ -157,6 +107,22 @@ export component SettingsWindow inherits Window {
     // A switch turned, and to what: 0 the widget shown, 1 the position locked, 2 the size
     // locked, 3 headless runs shown.
     callback switched(int, bool);
+
+    // The Waiting Beacon page. Its switch is `switched`'s 4; the size and place are the theme's.
+    in property <string> show-beacon-text;
+    in property <string> show-in-text;
+    in property <[string]> scope-titles;
+    in property <string> beacon-footnote;
+    in property <string> size-heading;
+    in property <string> size-hint;
+    in property <string> corner-text;
+    in property <[string]> corner-titles;
+    in property <[BeaconField]> beacon-fields;
+    in property <bool> theme-editable;
+    in-out property <bool> shows-beacon;
+    in-out property <int> scope-index;
+    in-out property <int> corner-index;
+    callback scope-chosen(int);
     callback reset-position();
     callback reset-size();
     callback retention-chosen(int);
@@ -454,6 +420,27 @@ export component SettingsWindow inherits Window {
                                 tip-delay.running = false;
                             }
                         }
+                    }
+                }
+            }
+            if root.page-shown == 4: ScrollView {
+                VerticalLayout {
+                    BeaconPage {
+                        show-beacon-text: root.show-beacon-text;
+                        show-in-text: root.show-in-text;
+                        scope-titles: root.scope-titles;
+                        footnote: root.beacon-footnote;
+                        size-heading: root.size-heading;
+                        size-hint: root.size-hint;
+                        corner-text: root.corner-text;
+                        corner-titles: root.corner-titles;
+                        fields: root.beacon-fields;
+                        theme-editable: root.theme-editable;
+                        shows-beacon <=> root.shows-beacon;
+                        scope-index <=> root.scope-index;
+                        corner-index <=> root.corner-index;
+                        beacon-switched(on) => { root.switched(4, on); }
+                        scope-chosen(index) => { root.scope-chosen(index); }
                     }
                 }
             }
