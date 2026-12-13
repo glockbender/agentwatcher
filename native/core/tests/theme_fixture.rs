@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use agent_watch_core::theme::{
-    LampStyle, Look, Theme, ThemeRefusal, ThemeRole, Timing, read_theme, rgba_hex,
+    LampStyle, Look, Theme, ThemeRefusal, ThemeRole, Timing, read_theme, rgba_hex, theme_file,
 };
 use agent_watch_core::theme_look::{ColourSource, PhaseCounts, icon_cells, wants_dark_text};
 use agent_watch_core::theme_store::ThemeShelf;
@@ -461,4 +461,34 @@ fn a_folder_offers_the_themes_swift_offered() {
         );
     }
     found.check();
+}
+
+/// The custom theme `ThemeFixtureTests` reads before it writes `written-custom.json`: keys that
+/// sort differently by bytes and by letters, a fraction one step above 1, the least number.
+const CUSTOM_FOR_WRITING: &str = r##"
+{"name": "Written", "dark": {"opacity": 0.1,
+  "attention": {"Ab": "#000001", "ab": "#000002", "a10": "#000003", "a2": "#000004",
+                "é": "#000005", "a": "#000006", "aa": "#000007", "Z": "#000008", "_": "#000009"},
+  "sphere": {"swellScale": 1.0000000000000002, "haloOpacity": 5e-324}},
+ "light": {"opacity": 1.0}}
+"##;
+
+/// A theme file written as Swift's `ThemeStore.encode` writes it, byte for byte.
+#[test]
+fn a_theme_is_written_as_swift_writes_it() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Fixtures/Themes");
+    let standard = std::fs::read(folder.join("written-standard.json")).expect("the fixture");
+    assert_eq!(
+        String::from_utf8(theme_file(&Theme::standard()).expect("written")).unwrap(),
+        String::from_utf8(standard).unwrap()
+    );
+    let custom = read_theme(CUSTOM_FOR_WRITING.as_bytes()).expect("a theme");
+    let written = std::fs::read(folder.join("written-custom.json")).expect("the fixture");
+    assert_eq!(
+        String::from_utf8(theme_file(&custom).expect("written")).unwrap(),
+        String::from_utf8(written).unwrap()
+    );
+    // And read back, the same theme.
+    let again = read_theme(&theme_file(&custom).unwrap()).expect("a theme");
+    assert_eq!(again, custom);
 }

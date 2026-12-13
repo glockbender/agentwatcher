@@ -954,8 +954,8 @@ fn text(value: &JsonValue, at: String) -> Read<String> {
 
 /// A theme from a file's bytes.
 ///
-/// A key written twice keeps its first value, as every JSON Swift decodes does. Nothing is
-/// written back yet: what Swift writes is in `Fixtures/Themes/written-*.json`.
+/// A key written twice keeps its first value, as every JSON Swift decodes does. `theme_file`
+/// writes it back.
 ///
 /// # Errors
 ///
@@ -1073,4 +1073,123 @@ fn read_timing(timing: &Fields<'_>) -> Read<Timing> {
             Ok(dot)
         })?,
     })
+}
+
+// MARK: - Writing
+
+/// The bytes of a theme's file, as Swift's `ThemeStore.encode` writes them
+/// (`Fixtures/Themes/written-*.json`): every key, sorted, numbers as `JSONEncoder` writes them.
+/// Nothing is held to a range: a theme read and written again is the same theme. `None` only for
+/// a number that is not finite, which no file read holds.
+pub fn theme_file(theme: &Theme) -> Option<Vec<u8>> {
+    crate::agent_install::configuration_file(&theme_value(theme))
+}
+
+fn theme_value(theme: &Theme) -> JsonValue {
+    JsonValue::object([
+        ("name", JsonValue::string(&theme.name)),
+        ("light", look_value(&theme.light)),
+        ("dark", look_value(&theme.dark)),
+        ("timing", timing_value(&theme.timing)),
+    ])
+}
+
+fn look_value(look: &Look) -> JsonValue {
+    JsonValue::object([
+        ("background", JsonValue::string(&look.background)),
+        ("material", JsonValue::string(&look.material)),
+        ("opacity", JsonValue::Number(look.opacity)),
+        ("lamps", map_value(&look.lamps, lamp_value)),
+        (
+            "attention",
+            map_value(&look.attention, |text| JsonValue::string(text)),
+        ),
+        (
+            "attentionLamps",
+            map_value(&look.attention_lamps, |text| JsonValue::string(text)),
+        ),
+        (
+            "attentionMotion",
+            map_value(&look.attention_motion, motion_value),
+        ),
+        (
+            "colors",
+            map_value(&look.colors, |text| JsonValue::string(text)),
+        ),
+        (
+            "menu",
+            JsonValue::object([
+                ("colors", JsonValue::string(&look.menu.colors)),
+                ("motion", JsonValue::string(&look.menu.motion)),
+            ]),
+        ),
+        ("sphere", sphere_value(&look.sphere)),
+    ])
+}
+
+fn map_value<Item>(map: &BTreeMap<String, Item>, value: impl Fn(&Item) -> JsonValue) -> JsonValue {
+    JsonValue::Object(
+        map.iter()
+            .map(|(key, item)| (key.clone(), value(item)))
+            .collect(),
+    )
+}
+
+fn lamp_value(lamp: &Lamp) -> JsonValue {
+    JsonValue::object([
+        ("color", JsonValue::string(&lamp.color)),
+        ("motion", JsonValue::string(&lamp.motion)),
+        ("fadeTo", JsonValue::string(&lamp.fade_to)),
+        ("cycle", JsonValue::Number(lamp.cycle)),
+    ])
+}
+
+fn motion_value(motion: &Motion) -> JsonValue {
+    JsonValue::object([
+        ("motion", JsonValue::string(&motion.motion)),
+        ("fadeTo", JsonValue::string(&motion.fade_to)),
+        ("cycle", JsonValue::Number(motion.cycle)),
+    ])
+}
+
+fn sphere_value(sphere: &Sphere) -> JsonValue {
+    JsonValue::object([
+        ("halo", JsonValue::Bool(sphere.halo)),
+        ("haloBreathes", JsonValue::Bool(sphere.halo_breathes)),
+        ("haloCycle", JsonValue::Number(sphere.halo_cycle)),
+        ("sway", JsonValue::Bool(sphere.sway)),
+        ("swayDegrees", JsonValue::Number(sphere.sway_degrees)),
+        ("swayCycle", JsonValue::Number(sphere.sway_cycle)),
+        ("swell", JsonValue::Bool(sphere.swell)),
+        ("swellSeconds", JsonValue::Number(sphere.swell_seconds)),
+        ("swellScale", JsonValue::Number(sphere.swell_scale)),
+        ("haloRadius", JsonValue::Number(sphere.halo_radius)),
+        ("haloOpacity", JsonValue::Number(sphere.halo_opacity)),
+        ("haloBreathLow", JsonValue::Number(sphere.halo_breath_low)),
+        ("haloBreathHigh", JsonValue::Number(sphere.halo_breath_high)),
+    ])
+}
+
+/// Each group's numbers by the keys of the Timing page's table, as `read_group` reads them.
+fn group_value<Group>(group: &Group, fields: &[TimingField<Group>]) -> BTreeMap<String, JsonValue> {
+    fields
+        .iter()
+        .map(|field| (field.key.to_owned(), JsonValue::Number((field.get)(group))))
+        .collect()
+}
+
+fn timing_value(timing: &Timing) -> JsonValue {
+    let mut dot = group_value(&timing.dot, &DotTiming::fields());
+    dot.insert("corner".to_owned(), JsonValue::string(&timing.dot.corner));
+    JsonValue::object([
+        (
+            "widget",
+            JsonValue::Object(group_value(&timing.widget, &WidgetTiming::fields())),
+        ),
+        (
+            "menuBar",
+            JsonValue::Object(group_value(&timing.menu_bar, &MenuBarTiming::fields())),
+        ),
+        ("dot", JsonValue::Object(dot)),
+    ])
 }
