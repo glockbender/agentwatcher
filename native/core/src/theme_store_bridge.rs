@@ -127,11 +127,17 @@ fn body(theme: Option<&Value>, name: String) -> Option<Theme> {
     Some(theme)
 }
 
+/// The refusal by its kind and place, and in the words the app shows for it.
 fn refusal(refusal: &ThemeRefusal) -> Value {
+    let sentence = refusal.sentence();
     match refusal {
-        ThemeRefusal::NotJson => json!({ "kind": "notJson" }),
-        ThemeRefusal::Missing { at } => json!({ "kind": "missing", "at": at }),
-        ThemeRefusal::WrongKind { at } => json!({ "kind": "wrongKind", "at": at }),
+        ThemeRefusal::NotJson => json!({ "kind": "notJson", "sentence": sentence }),
+        ThemeRefusal::Missing { at } => {
+            json!({ "kind": "missing", "at": at, "sentence": sentence })
+        }
+        ThemeRefusal::WrongKind { at } => {
+            json!({ "kind": "wrongKind", "at": at, "sentence": sentence })
+        }
     }
 }
 
@@ -280,7 +286,10 @@ mod tests {
             answer,
             json!({
                 "themes": [{ "file": "a.json", "name": "Mine" }, { "file": "b.json", "name": "Mine 2" }],
-                "problems": [{ "file": "c.json", "refusal": { "kind": "notJson" } }],
+                "problems": [{
+                    "file": "c.json",
+                    "refusal": { "kind": "notJson", "sentence": "The file is not JSON." },
+                }],
             })
         );
     }
