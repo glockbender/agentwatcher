@@ -153,10 +153,23 @@ function Get-Title {
     }
     $null
 }
-# A sidebar entry pressed as a screen reader presses it.
+# The sidebar entry a screen reader hears as selected.
+function Get-Marked {
+    foreach ($entry in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem)))) {
+        $pattern = $null
+        if ($entry.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern) -and
+            $pattern.Current.IsSelected) { return $entry.Current.Name }
+    }
+    $null
+}
+# A sidebar entry chosen as a screen reader chooses it: a selectable entry offers Select, not
+# Invoke.
 function Open-Page($name) {
     $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
-    $entry.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Start-Sleep -Milliseconds 800
 }
 # A real click: Slint 1.19.1's lists take no choice from UI Automation, neither Select on an
@@ -229,9 +242,8 @@ try {
 
     # The Widget page, and the history the window keeps of the pages opened.
     Open-Page 'Widget'
-    # Which entry is marked is not asked: Slint 1.19.1 gives a list item no SelectionItem, so the
-    # mark is seen only on the picture.
-    Test-That "the sidebar opens the Widget page: title $(Get-Title)" ((Get-Title) -eq 'Widget')
+    Test-That "the sidebar opens the Widget page and marks it: title $(Get-Title), marked $(Get-Marked)" (
+        (Get-Title) -eq 'Widget' -and (Get-Marked) -eq 'Widget')
     Test-That 'back now has General to go to, forward still nothing' (
         (Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled -and
         -not (Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled)
@@ -250,7 +262,7 @@ try {
     [SettingsCheck]::Shot($settings, $WidgetPicture)
     "picture of the Widget page: $WidgetPicture"
     Press 'Back'
-    $wentBack = (Get-Title) -eq 'General' -and
+    $wentBack = (Get-Title) -eq 'General' -and (Get-Marked) -eq 'General' -and
         (Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled
     Press 'Forward'
     $wentForward = (Get-Title) -eq 'Widget'

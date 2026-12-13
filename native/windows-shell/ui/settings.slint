@@ -210,6 +210,9 @@ export component SettingsWindow inherits Window {
                     accessible-role: list-item;
                     accessible-label: entry.title;
                     accessible-enabled: entry.enabled;
+                    // Selectable, so a screen reader hears which page is shown: without it Slint
+                    // gives the entry no SelectionItem (Measured on Windows 10.0.22621).
+                    accessible-item-selectable: true;
                     accessible-item-selected: i == selected;
                     accessible-action-default => {
                         if (entry.enabled) {
