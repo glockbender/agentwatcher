@@ -416,10 +416,10 @@ enum Query {
     /// The row's template as the repairs leave it.
     #[serde(rename = "rowLayout")]
     RowLayout { template: row_bridge::Template },
-    /// The row's template the settings file's values hold.
     /// One rule of the settings file's widget keys (`settings_bridge`).
     #[serde(rename = "widgetSettingRule")]
     WidgetSettingRule { rule: settings_bridge::Rule },
+    /// The row's template the settings file's values hold.
     #[serde(rename = "rowLayoutRead")]
     RowLayoutRead {
         settings: BTreeMap<String, JsonValue>,

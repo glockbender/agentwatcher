@@ -26,7 +26,7 @@ final class SettingsReading {
         let values =
             WidgetSettingsCore.read(settings: preferences.allValues, isDevelopmentBuild: isDevelopmentBuild)
             ?? WidgetSettingsCore.read(settings: [:], isDevelopmentBuild: isDevelopmentBuild)
-            ?? .unanswered
+            ?? .unanswered(isDevelopmentBuild: isDevelopmentBuild)
         cached = (preferences.revision, values)
         return values
     }

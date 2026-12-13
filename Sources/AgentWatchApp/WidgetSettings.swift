@@ -194,7 +194,10 @@ final class WidgetSettingsStore: PreferenceDefaults {
     /// Writes nothing when the value has not moved: this one is behind a slider that fires on
     /// every frame of a drag, and each write rebuilds every row in the widget.
     func setScale(_ scale: CGFloat) {
-        apply(.scale(Double(scale)))
+        // The question to the core is JSON, which has no infinity: one past either end is that
+        // end, as the core would clamp it, and a number that is no number writes nothing.
+        guard !scale.isNaN else { return }
+        apply(.scale(Double(min(max(scale, Self.minimumScale), Self.maximumScale))))
     }
 
     /// The combination that hides and shows the widget from anywhere, or nothing.
@@ -350,23 +353,26 @@ final class WidgetSettingsStore: PreferenceDefaults {
 }
 
 extension WidgetSettingsCore.Values {
-    /// A fresh file, for a core that answers nothing at all: the settings the app would have
-    /// drawn anyway.
-    static let unanswered = Self(
-        locksPosition: false, locksSize: false,
-        closedSessionRetention: WidgetSettingsStore.defaultClosedSessionRetention,
-        transcriptPollInterval: WidgetSettingsStore.defaultTranscriptPollInterval,
-        scale: Double(WidgetSettingsStore.defaultScale), toggleShortcut: nil,
-        menuBarIconStyle: MenuBarIconStyle.sphere.rawValue, showsWidget: true, showsFullScreenDot: false,
-        waitingBeaconScope: WaitingBeaconScope.fullScreenOnly.rawValue, showsHeadlessRuns: false,
-        menuBarIconAttentions: SessionAttention.counted.map(\.rawValue), showsUsageLimitsInMenu: false,
-        showsMachineResourcesInMenu: false, listsSessionsInMenu: true,
-        menuSessionAttentions: SessionAttention.counted.filter(
-            WidgetSettingsStore.defaultMenuSessionAttentions.contains
-        )
-        .map(\.rawValue),
-        menuSessionsBeforeScrolling: WidgetSettingsStore.defaultMenuSessionsBeforeScrolling,
-        sessionOrder: SessionOrder.arrival.rawValue, sessionBlockOrder: SessionBlock.defaultOrder.map(\.rawValue),
-        claudeFolders: [], codexFolders: [], watchesResources: false, showsResourcesInMenu: true,
-        showsResourcesInCard: true, checksForUpdatesOnLaunch: false)
+    /// A fresh file, for a core that answers nothing at all: what the core reads from an empty
+    /// file, which a test holds it to. The update check stays on outside a development build, so
+    /// that a broken copy can still be updated by a fixed one.
+    static func unanswered(isDevelopmentBuild: Bool) -> Self {
+        Self(
+            locksPosition: false, locksSize: false,
+            closedSessionRetention: WidgetSettingsStore.defaultClosedSessionRetention,
+            transcriptPollInterval: WidgetSettingsStore.defaultTranscriptPollInterval,
+            scale: Double(WidgetSettingsStore.defaultScale), toggleShortcut: nil,
+            menuBarIconStyle: MenuBarIconStyle.sphere.rawValue, showsWidget: true, showsFullScreenDot: false,
+            waitingBeaconScope: WaitingBeaconScope.fullScreenOnly.rawValue, showsHeadlessRuns: false,
+            menuBarIconAttentions: SessionAttention.counted.map(\.rawValue), showsUsageLimitsInMenu: false,
+            showsMachineResourcesInMenu: false, listsSessionsInMenu: true,
+            menuSessionAttentions: SessionAttention.counted.filter(
+                WidgetSettingsStore.defaultMenuSessionAttentions.contains
+            )
+            .map(\.rawValue),
+            menuSessionsBeforeScrolling: WidgetSettingsStore.defaultMenuSessionsBeforeScrolling,
+            sessionOrder: SessionOrder.arrival.rawValue, sessionBlockOrder: SessionBlock.defaultOrder.map(\.rawValue),
+            claudeFolders: [], codexFolders: [], watchesResources: false, showsResourcesInMenu: true,
+            showsResourcesInCard: true, checksForUpdatesOnLaunch: !isDevelopmentBuild)
+    }
 }
