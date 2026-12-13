@@ -188,3 +188,29 @@ export component RowLine inherits HorizontalLayout {
         }
     }
 }
+
+// The sample rows in the widget's own panel and colours: drawings, not sessions, so a screen
+// reader finds neither a list nor a `×` here.
+export component SamplePanel inherits Rectangle {
+    in property <[Row]> rows;
+    in property <color> surface: #006996d1;
+    in property <color> secondary: #B8C4CF;
+    pure callback lamp-trip(duration, float) -> float;
+    height: 26px * rows.length + 12px;
+    background: surface;
+    border-radius: 10px;
+    VerticalLayout {
+        padding: 6px;
+        for row in rows: Rectangle {
+            height: 26px;
+            RowLine {
+                line: row;
+                secondary: root.secondary;
+                pressable: false;
+                lamp-trip(tick, cycle) => {
+                    return root.lamp-trip(tick, cycle);
+                }
+            }
+        }
+    }
+}

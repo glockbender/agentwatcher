@@ -289,6 +289,18 @@ pub mod row_layout_key {
     pub const RESOURCE_STYLE: &str = "rowLayout.resourceStyle";
     pub const COUNTER_KINDS: &str = "rowLayout.counterKinds";
     pub const RESERVES_DISMISS_COLUMN: &str = "rowLayout.reservesDismissColumn";
+
+    /// Every key, the order of the template's fields.
+    pub const ALL: [&str; 8] = [
+        PARTS,
+        FLEXIBLE,
+        NAME_STYLE,
+        MODEL_STYLE,
+        CONTEXT_STYLE,
+        RESOURCE_STYLE,
+        COUNTER_KINDS,
+        RESERVES_DISMISS_COLUMN,
+    ];
 }
 
 /// The template the settings file holds, read as the Swift app's `RowLayoutStore` reads it.

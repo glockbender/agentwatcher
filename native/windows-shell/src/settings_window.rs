@@ -1,24 +1,40 @@
 //! The settings window's words and choices, as the core gives them, put into the window; and what
-//! each of its controls writes into the settings file. The window itself is `ui/settings.slint`;
+//! each of its controls writes into the settings file — on the Rows page, the whole template. The window itself is `ui/settings.slint`;
 //! opening it, writing and applying a write are `main.rs`'s, which holds the app.
 
 use agent_watch_core::JsonValue;
-use agent_watch_core::settings_pages::{SIDEBAR, SettingsHistory, SettingsPage, general, widget};
-use agent_watch_core::settings_window::order_title;
+use agent_watch_core::session::ActivityKind;
+use agent_watch_core::settings_pages::{
+    SIDEBAR, SettingsHistory, SettingsPage, general, rows, widget,
+};
+use agent_watch_core::settings_window::{
+    activity_settings_name, choosing_variant, counter_kinds_title, counting, is_last_part,
+    order_title, part_note, part_settings_name, part_variant_titles, parts_switching,
+    variant_index,
+};
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
+use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_settings::{
     OFFERED_CLOSED_SESSION_RETENTIONS, OFFERED_TRANSCRIPT_POLL_INTERVALS, SettingWrite, key,
     set_closed_session_retention, set_flag, set_transcript_poll_interval,
 };
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
-use crate::ui::{SettingsWindow, SidebarEntry};
+use crate::ui::{KindLine, PartLine, SettingsWindow, SidebarEntry, VariantSet};
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 2] = [SettingsPage::General, SettingsPage::Widget];
+const DRAWN: [SettingsPage; 3] = [
+    SettingsPage::General,
+    SettingsPage::Widget,
+    SettingsPage::Rows,
+];
+
+/// Whether Windows watches what agents use: not yet, so a row draws nothing in the resources
+/// part, and the Rows page says so beside its switch.
+const WATCHES_RESOURCES: bool = false;
 
 /// Whether Windows draws `page`.
 pub fn is_drawn(page: SettingsPage) -> bool {
@@ -38,6 +54,7 @@ pub const fn link_target(index: i32) -> Option<SettingsPage> {
 const fn page_shown(page: SettingsPage) -> i32 {
     match page {
         SettingsPage::Widget => 1,
+        SettingsPage::Rows => 2,
         _ => 0,
     }
 }
@@ -100,6 +117,101 @@ pub fn reset_size_writes() -> [SettingWrite; 3] {
             write
         }
     })
+}
+
+/// A change made on the Rows page; a line is told by its place in the list, a kind by its
+/// place in `ActivityKind::ALL`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowsEdit {
+    Switch { line: usize, is_on: bool },
+    Variant { line: usize, variant: usize },
+    Count { kind: usize, is_counted: bool },
+    Shorten(usize),
+    KeepColumn(bool),
+}
+
+/// The template once `edit` is made, or none for a line, kind or choice that is not there and
+/// for the last part switched off: a row has to draw something.
+pub fn edited_layout(edit: RowsEdit, listed: &[RowPart], layout: &RowLayout) -> Option<RowLayout> {
+    let change = |change: RowLayoutChange| Some(layout.changing(change));
+    match edit {
+        RowsEdit::Switch { line, is_on } => {
+            let part = *listed.get(line)?;
+            if part == RowPart::Gap || (!is_on && is_last_part(part, layout)) {
+                return None;
+            }
+            change(RowLayoutChange {
+                parts: Some(parts_switching(listed, layout, part, is_on)),
+                ..RowLayoutChange::default()
+            })
+        }
+        RowsEdit::Variant { line, variant } => {
+            let part = *listed.get(line)?;
+            (variant < part_variant_titles(part).len())
+                .then(|| choosing_variant(layout, variant, part))
+        }
+        RowsEdit::Count { kind, is_counted } => {
+            Some(counting(layout, *ActivityKind::ALL.get(kind)?, is_counted))
+        }
+        RowsEdit::Shorten(index) => change(RowLayoutChange {
+            flexible: Some(*rows::shortenable_parts(layout).get(index)?),
+            ..RowLayoutChange::default()
+        }),
+        RowsEdit::KeepColumn(is_kept) => change(RowLayoutChange {
+            reserves_dismiss_column: Some(is_kept),
+            ..RowLayoutChange::default()
+        }),
+    }
+}
+
+/// The lines of the Rows page's list, in the list's order.
+pub fn part_lines(listed: &[RowPart], layout: &RowLayout) -> Vec<PartLine> {
+    listed
+        .iter()
+        .map(|part| PartLine {
+            kind: RowPart::ALL
+                .iter()
+                .position(|candidate| candidate == part)
+                .and_then(|index| i32::try_from(index).ok())
+                .unwrap_or(-1),
+            name: part_settings_name(*part).into(),
+            help: rows::part_help(*part).into(),
+            note: part_note(*part, layout, WATCHES_RESOURCES).into(),
+            shown: layout.shows(*part),
+            switchable: !is_last_part(*part, layout),
+            gap: *part == RowPart::Gap,
+            variant: i32::try_from(variant_index(*part, layout)).unwrap_or(0),
+            counters: *part == RowPart::Counters,
+        })
+        .collect()
+}
+
+/// The kinds of work the counter block's menu offers, each ticked when counted.
+pub fn kind_lines(layout: &RowLayout) -> Vec<KindLine> {
+    ActivityKind::ALL
+        .iter()
+        .map(|kind| KindLine {
+            name: activity_settings_name(*kind).into(),
+            counted: layout.counter_kinds().contains(kind),
+        })
+        .collect()
+}
+
+/// `lines` put into the window's list: row by row where the list keeps its length, so a menu
+/// or a tooltip open on it stays; or a new list, which the caller sets.
+fn refreshed<T: Clone + PartialEq + 'static>(
+    current: &ModelRc<T>,
+    lines: Vec<T>,
+) -> Option<ModelRc<T>> {
+    if current.row_count() != lines.len() {
+        return Some(ModelRc::new(VecModel::from(lines)));
+    }
+    for (index, line) in lines.into_iter().enumerate() {
+        if current.row_data(index).as_ref() != Some(&line) {
+            current.set_row_data(index, line);
+        }
+    }
+    None
 }
 
 /// The sidebar's page at `index`, when Windows draws it.
@@ -166,6 +278,24 @@ pub fn label(window: &SettingsWindow) {
     window.set_rows_title(SettingsPage::Rows.title().into());
     window.set_order_title(SettingsPage::Order.title().into());
     window.set_rows_enabled(is_drawn(SettingsPage::Rows));
+    window.set_parts_heading(rows::PARTS.into());
+    window.set_parts_hint(rows::PARTS_HINT.into());
+    window.set_gap_text(rows::GAP.into());
+    window.set_shorten_text(rows::SHORTEN.into());
+    window.set_keep_column_text(rows::KEEP_DISMISS_COLUMN.into());
+    window.set_restore_text(rows::RESTORE_DEFAULTS.into());
+    window.set_variant_sets(ModelRc::new(VecModel::from(
+        RowPart::ALL
+            .iter()
+            .map(|part| VariantSet {
+                titles: strings(
+                    part_variant_titles(*part)
+                        .iter()
+                        .map(|title| (*title).to_owned()),
+                ),
+            })
+            .collect::<Vec<_>>(),
+    )));
     window.set_order_enabled(is_drawn(SettingsPage::Order));
 }
 
@@ -174,6 +304,8 @@ pub fn label(window: &SettingsWindow) {
 pub struct Shown<'a> {
     pub history: &'a SettingsHistory,
     pub settings: &'a Settings,
+    /// The Rows page's list: every part in the order a person arranged them.
+    pub listed: &'a [RowPart],
     /// Whether the widget is on: not hidden from the icon's menu or this window. An empty
     /// widget that is on stays away until a session comes, so this is not "on the screen".
     pub widget_on: bool,
@@ -208,6 +340,28 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     let order = order_title(settings.order);
     window.set_order_label(widget::link_label(SettingsPage::Order.title(), order).into());
     window.set_order_detail(order.into());
+    fill_rows(window, shown.listed, &settings.layout);
+}
+
+fn fill_rows(window: &SettingsWindow, listed: &[RowPart], layout: &RowLayout) {
+    if let Some(model) = refreshed(&window.get_parts(), part_lines(listed, layout)) {
+        window.set_parts(model);
+    }
+    if let Some(model) = refreshed(&window.get_kinds(), kind_lines(layout)) {
+        window.set_kinds(model);
+    }
+    window.set_counters_title(counter_kinds_title(layout.counter_kinds()).into());
+    let shortenable = rows::shortenable_parts(layout);
+    window.set_shorten_titles(strings(
+        shortenable
+            .iter()
+            .map(|part| part_settings_name(*part).to_owned()),
+    ));
+    window.set_shorten_index(match layout.flexible() {
+        Some(part) => index_of(&shortenable, &part),
+        None => -1,
+    });
+    window.set_keeps_column(layout.reserves_dismiss_column());
 }
 
 #[cfg(test)]
@@ -274,6 +428,7 @@ mod tests {
         assert_eq!(page_at(0), Some(SettingsPage::General));
         assert_eq!(page_at(1), None);
         assert_eq!(page_at(7), Some(SettingsPage::Widget));
+        assert_eq!(page_at(8), None);
         assert_eq!(page_at(-1), None);
         assert_eq!(page_at(99), None);
     }
@@ -285,6 +440,124 @@ mod tests {
         assert_eq!(link_target(2), None);
         assert_eq!(page_shown(SettingsPage::General), 0);
         assert_eq!(page_shown(SettingsPage::Widget), 1);
+        assert!(is_drawn(SettingsPage::Rows));
+        assert_eq!(page_shown(SettingsPage::Rows), 2);
+        assert!(!is_drawn(SettingsPage::Order));
+    }
+
+    #[test]
+    fn the_rows_list_has_a_line_for_every_part_and_the_last_part_stays() {
+        let layout = RowLayout::new(&[RowPart::Name, RowPart::Gap]);
+        let listed = agent_watch_core::settings_window::listed_parts(&layout);
+        let lines = part_lines(&listed, &layout);
+        assert_eq!(lines.len(), RowPart::ALL.len());
+        let name = &lines[0];
+        assert_eq!(name.name, "Name");
+        assert!(name.shown && !name.switchable);
+        assert_eq!(name.note, "stays: a row has to draw something");
+        assert!(lines[1].gap);
+        let resources = lines
+            .iter()
+            .find(|line| line.name == part_settings_name(RowPart::Resources))
+            .expect("the resources part");
+        assert_eq!(resources.note, "off: turn on watching in Resources");
+        assert_eq!(
+            edited_layout(
+                RowsEdit::Switch {
+                    line: 0,
+                    is_on: false
+                },
+                &listed,
+                &layout
+            ),
+            None
+        );
+        assert_eq!(
+            edited_layout(
+                RowsEdit::Switch {
+                    line: 1,
+                    is_on: false
+                },
+                &listed,
+                &layout
+            ),
+            None,
+            "the gap has no switch"
+        );
+    }
+
+    #[test]
+    fn a_rows_edit_changes_its_own_field_and_nothing_out_of_range() {
+        let layout = RowLayout::standard();
+        let listed = agent_watch_core::settings_window::listed_parts(&layout);
+        let at = |part: RowPart| {
+            listed
+                .iter()
+                .position(|listed| *listed == part)
+                .expect("listed")
+        };
+        let branch_on = edited_layout(
+            RowsEdit::Switch {
+                line: at(RowPart::Branch),
+                is_on: true,
+            },
+            &listed,
+            &layout,
+        )
+        .expect("switched");
+        assert!(branch_on.shows(RowPart::Branch));
+        let context = edited_layout(
+            RowsEdit::Variant {
+                line: at(RowPart::Context),
+                variant: 2,
+            },
+            &listed,
+            &layout,
+        )
+        .expect("chosen");
+        assert_eq!(variant_index(RowPart::Context, &context), 2);
+        assert_eq!(
+            edited_layout(
+                RowsEdit::Variant {
+                    line: at(RowPart::Context),
+                    variant: 3
+                },
+                &listed,
+                &layout
+            ),
+            None
+        );
+        let fewer = edited_layout(
+            RowsEdit::Count {
+                kind: 0,
+                is_counted: false,
+            },
+            &listed,
+            &layout,
+        )
+        .expect("counted");
+        assert_eq!(fewer.counter_kinds().len(), ActivityKind::ALL.len() - 1);
+        assert_eq!(
+            edited_layout(
+                RowsEdit::Count {
+                    kind: 99,
+                    is_counted: false
+                },
+                &listed,
+                &layout
+            ),
+            None
+        );
+        assert_eq!(edited_layout(RowsEdit::Shorten(9), &listed, &layout), None);
+        let kept = edited_layout(RowsEdit::KeepColumn(true), &listed, &layout).expect("kept");
+        assert!(kept.reserves_dismiss_column());
+        assert_eq!(
+            kind_lines(&fewer)
+                .iter()
+                .filter(|kind| kind.counted)
+                .count(),
+            6
+        );
     }
 
     #[test]

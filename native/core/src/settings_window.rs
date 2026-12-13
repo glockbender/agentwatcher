@@ -2,7 +2,8 @@
 //! and what is said beside each, and the Order page's names of the orders and blocks and the
 //! made-up list it plays.
 //!
-//! The Swift app's `RowPartList` and `RowPartText`, the window's texts of the row's parts and of
+//! The Swift app's `RowPartList` and `RowPartText`, the template's one write of
+//! `RowLayoutStore.setLayout`, the window's texts of the row's parts and of
 //! the counted kinds of work, the order texts of `OrderPreviewPlayer`, `SessionOrderDemo`, and
 //! the reset of the Order page in `SettingsModel`, and the session the sample rows show
 //! (`SampleSession`, `SampleRowsPreview.pair`). The pages themselves, how a sample row is drawn,
@@ -19,6 +20,7 @@ use crate::session::{
 use crate::time::Moment;
 use crate::widget_row::{
     ContextStyle, ModelStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
+    row_layout_key, row_layout_settings,
 };
 use crate::widget_settings::{SettingWrite, set_session_block_order, set_session_order};
 use crate::wire::{AgentSource, SessionClientKind};
@@ -170,6 +172,16 @@ pub fn choosing_variant(layout: &RowLayout, index: usize, part: RowPart) -> RowL
             .flatten(),
         ..RowLayoutChange::default()
     })
+}
+
+/// The whole template as one write of every key, as Swift's `RowLayoutStore.setLayout`: the
+/// file never holds half of one template and half of another.
+pub fn row_layout_writes(layout: &RowLayout) -> Vec<SettingWrite> {
+    let mut values = row_layout_settings(layout);
+    row_layout_key::ALL
+        .into_iter()
+        .filter_map(|key| values.remove(key).map(|value| SettingWrite { key, value }))
+        .collect()
 }
 
 /// A part's name in the window.

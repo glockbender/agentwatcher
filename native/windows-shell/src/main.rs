@@ -50,10 +50,12 @@ use agent_watch_core::presence::{self, RowDismissal};
 use agent_watch_core::session::{self, SessionAttention};
 use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason, SessionClick};
 use agent_watch_core::settings_pages::SettingsHistory;
+use agent_watch_core::settings_window::{listed_parts, row_layout_writes, synced_listed_parts};
 use agent_watch_core::theme::{LampMotion, Look};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
 use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
+use agent_watch_core::widget_row::{RowLayout, RowPart};
 use agent_watch_core::widget_settings::{ClosedSessionRetention, SettingWrite, set_flag};
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
@@ -93,6 +95,10 @@ struct App {
     /// outlive its closing.
     settings_window: Option<SettingsWindow>,
     history: SettingsHistory,
+    /// The Rows page's list: every part in the order a person arranged them, the ones switched
+    /// off included. Kept here and not in the file, as Swift's `SettingsModel` keeps it: the row
+    /// keeps no place for a part it does not show.
+    listed_parts: Vec<RowPart>,
     widget: Widget,
     tray: Tray,
     /// Ticks once a second while a row shows a time; stopped when there is none.
@@ -370,7 +376,10 @@ fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, p
     window.set_sample_secondary(app.widget.get_secondary());
 }
 
-fn fill_settings_window(app: &App) {
+fn fill_settings_window(app: &mut App) {
+    // The list read again when the row was changed from somewhere else, the file by hand
+    // included; kept as it is otherwise, so a part switched off stays where a drag put it.
+    app.listed_parts = synced_listed_parts(&app.listed_parts, &app.settings.layout);
     let Some(window) = &app.settings_window else {
         return;
     };
@@ -385,6 +394,7 @@ fn fill_settings_window(app: &App) {
         &settings_window::Shown {
             history: &app.history,
             settings: &app.settings,
+            listed: &app.listed_parts,
             widget_on: !app.hidden,
             is_reading: app.transcripts.is_polling(),
             faulted_sessions,
@@ -466,6 +476,58 @@ fn wire_settings(window: &SettingsWindow) {
         }
     });
     window.on_lamp_trip(rows::lamp_trip);
+    wire_rows_page(window);
+}
+
+/// The Rows page: each change writes the whole template, as Swift does.
+fn wire_rows_page(window: &SettingsWindow) {
+    use settings_window::RowsEdit;
+    let line = |index: i32| usize::try_from(index).ok();
+    window.on_part_switched(move |index, is_on| {
+        if let Some(line) = line(index) {
+            edit_rows(RowsEdit::Switch { line, is_on });
+        }
+    });
+    window.on_part_variant_chosen(move |index, variant| {
+        if let (Some(line), Some(variant)) = (line(index), line(variant)) {
+            edit_rows(RowsEdit::Variant { line, variant });
+        }
+    });
+    window.on_kind_counted(move |kind, is_counted| {
+        if let Some(kind) = line(kind) {
+            edit_rows(RowsEdit::Count { kind, is_counted });
+        }
+    });
+    window.on_shorten_chosen(move |index| {
+        if let Some(index) = line(index) {
+            edit_rows(RowsEdit::Shorten(index));
+        }
+    });
+    window.on_keep_column_switched(|is_kept| edit_rows(RowsEdit::KeepColumn(is_kept)));
+    window.on_restore_rows(|| {
+        let standard = RowLayout::standard();
+        APP.with(|app| {
+            if let Some(app) = app.borrow_mut().as_mut() {
+                app.listed_parts = listed_parts(&standard);
+            }
+        });
+        write_settings(&row_layout_writes(&standard));
+    });
+}
+
+/// A change of the Rows page written into the file, or nothing when the core refuses it.
+fn edit_rows(edit: settings_window::RowsEdit) {
+    let writes = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        settings_window::edited_layout(edit, &app.listed_parts, &app.settings.layout)
+            .map(|layout| row_layout_writes(&layout))
+    });
+    match writes {
+        Some(writes) => write_settings(&writes),
+        // Refused: the window shows the file as it is, the switch that was clicked included.
+        None => refresh(),
+    }
 }
 
 /// A step through the settings window's pages; one Windows does not draw yet is not stepped to.
@@ -577,6 +639,7 @@ fn main() -> Result<(), slint::PlatformError> {
             engine: SessionStateEngine::new(),
             ordering: SessionOrdering::new(),
             hidden: !settings.shows_widget,
+            listed_parts: listed_parts(&settings.layout),
             settings,
             support: support_folder(DEBUG),
             settings_window: None,

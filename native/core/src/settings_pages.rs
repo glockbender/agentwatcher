@@ -157,6 +157,37 @@ pub mod general {
     pub const READ_TRANSCRIPTS: &str = "Read transcripts";
 }
 
+/// The Rows page: the list of parts, the part that gives way and the × column.
+pub mod rows {
+    use crate::settings_window::{part_appears_when, part_settings_name};
+    use crate::widget_row::{RowLayout, RowPart};
+
+    pub const PARTS: &str = "Parts";
+    pub const PARTS_HINT: &str =
+        "Drag a row to reorder. Hover a part to read more about when it appears.";
+    /// The gap's line in the list, where the other parts have a switch.
+    pub const GAP: &str = "Gap — parts below it sit at the right end";
+    pub const SHORTEN: &str = "When the widget is narrow, shorten";
+    pub const KEEP_DISMISS_COLUMN: &str = "Keep the × column on every row";
+    pub const RESTORE_DEFAULTS: &str = "Restore Defaults";
+
+    /// What hovering a part's switch says: its name, and when it appears.
+    pub fn part_help(part: RowPart) -> String {
+        format!("{}: {}", part_settings_name(part), part_appears_when(part))
+    }
+
+    /// The parts the row may shorten when the widget is narrow, in the row's order: the ones
+    /// it shows that have text to give up.
+    pub fn shortenable_parts(layout: &RowLayout) -> Vec<RowPart> {
+        layout
+            .parts()
+            .iter()
+            .copied()
+            .filter(|part| part.can_give_way())
+            .collect()
+    }
+}
+
 /// The Widget page: the sample rows, and links to the two pages that shape the list.
 pub mod widget {
     use crate::widget_row::{RowLayout, RowPart};

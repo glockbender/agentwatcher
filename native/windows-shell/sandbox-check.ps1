@@ -67,7 +67,7 @@ $checkRun = if ($SettingsOnly) { '$check = 0' } else { @"
 "@ }
 @"
 `$in = 'C:\aw\in'; `$out = 'C:\aw\out'
-& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" *> "`$out\settings-check.log"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" *> "`$out\settings-check.log"
 `$settings = `$LASTEXITCODE
 $checkRun
 "settings `$settings check `$check" | Out-File -Encoding ascii "`$out\done.txt"

@@ -1,0 +1,248 @@
+// The Rows page: the sample rows, every part in the order a person arranged them with its switch,
+// note and choices, the part that gives way and the × column. It only draws: the list, every word
+// and what each control writes come from the core through `src/settings_window.rs`.
+
+import { Button, CheckBox, ComboBox, Switch, Palette } from "std-widgets.slint";
+import { Row, SamplePanel } from "row.slint";
+
+// One line of the list. A part that is not the gap has a switch; `kind` numbers the part as the
+// core's `RowPart::ALL` does, for the choices it offers.
+export struct PartLine {
+    kind: int,
+    name: string,
+    // What hovering the switch says, and what a screen reader reads as its description.
+    help: string,
+    note: string,
+    shown: bool,
+    // The last part of a row cannot be switched off.
+    switchable: bool,
+    gap: bool,
+    variant: int,
+    counters: bool,
+}
+
+// The choices a part offers, none for most.
+export struct VariantSet {
+    titles: [string],
+}
+
+// A kind of work the counter block may count.
+export struct KindLine {
+    name: string,
+    counted: bool,
+}
+
+component PartRow inherits Rectangle {
+    in-out property <PartLine> part;
+    in property <[string]> variants;
+    in property <string> gap-text;
+    in property <string> counters-title;
+    in property <[KindLine]> kinds;
+    callback switched(bool);
+    callback variant-chosen(int);
+    callback kind-counted(int, bool);
+    // The pointer rests on the switch, or has left it; the page draws the help near it.
+    callback hovered(bool, string, length, length);
+    height: 30px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        // Segoe MDL2's two arrows, left and right, where Swift draws `arrow.left.and.right`.
+        if part.gap: Text {
+            text: "\u{E8AB}";
+            font-family: "Segoe MDL2 Assets";
+            vertical-alignment: center;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: none;
+        }
+        if part.gap: Text {
+            text: gap-text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+        }
+        if !part.gap: hover := TouchArea {
+            horizontal-stretch: 0;
+            changed has-hover => {
+                root.hovered(self.has-hover, part.help, self.absolute-position.x,
+                    self.absolute-position.y + self.height);
+            }
+            HorizontalLayout {
+                CheckBox {
+                    text: part.name;
+                    checked <=> part.shown;
+                    enabled: part.switchable;
+                    accessible-description: part.help;
+                    toggled => { root.switched(self.checked); }
+                }
+            }
+        }
+        if !part.gap: Text {
+            text: part.note;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            font-size: 12px;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+        }
+        if variants.length > 0: ComboBox {
+            model: variants;
+            current-index <=> part.variant;
+            enabled: part.shown;
+            accessible-label: part.name;
+            selected => { root.variant-chosen(self.current-index); }
+        }
+        if part.counters: Button {
+            text: counters-title;
+            enabled: part.shown;
+            clicked => { kinds-popup.show(); }
+        }
+    }
+
+    // The kinds of work the counter block counts, each with its own switch. A panel of this
+    // window and not a menu of Windows: a native menu shows its ticks, but UI Automation finds
+    // no item in it (Measured on Windows 10.0.22621), so a screen reader could not count a kind.
+    kinds-popup := PopupWindow {
+        x: root.width - 220px;
+        y: root.height;
+        width: 220px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Palette.background;
+            border-width: 1px;
+            border-color: Palette.border;
+            border-radius: 6px;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: #00000050;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                for kind[k] in kinds: CheckBox {
+                    text: kind.name;
+                    checked <=> kind.counted;
+                    toggled => { root.kind-counted(k, self.checked); }
+                }
+            }
+        }
+    }
+}
+
+export component RowsPage inherits VerticalLayout {
+    in property <[Row]> sample-rows;
+    in property <color> sample-surface;
+    in property <color> sample-secondary;
+    in property <string> parts-heading;
+    in property <string> parts-hint;
+    in property <string> gap-text;
+    in property <[PartLine]> parts;
+    in property <[VariantSet]> variant-sets;
+    in property <string> counters-title;
+    in property <[KindLine]> kinds;
+    in property <string> shorten-text;
+    in property <[string]> shorten-titles;
+    in-out property <int> shorten-index;
+    in property <string> keep-column-text;
+    in-out property <bool> keeps-column;
+    in property <string> restore-text;
+    pure callback lamp-trip(duration, float) -> float;
+    callback part-switched(int, bool);
+    callback part-variant-chosen(int, int);
+    callback kind-counted(int, bool);
+    callback shorten-chosen(int);
+    callback keep-column-switched(bool);
+    callback restore();
+    callback hovered(bool, string, length, length);
+
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+    SamplePanel {
+        rows: sample-rows;
+        surface: sample-surface;
+        secondary: sample-secondary;
+        lamp-trip(tick, cycle) => {
+            return root.lamp-trip(tick, cycle);
+        }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: parts-heading;
+            font-size: 13px;
+            font-weight: 600;
+            color: Palette.foreground;
+            accessible-role: text;
+        }
+        Text {
+            text: parts-hint;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+        }
+        Rectangle {
+            background: Palette.alternate-background;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                // Two-way, so a switch clicked and a list rewritten by the app stay the same.
+                for part[i] in parts: PartRow {
+                    part <=> part;
+                    variants: part.kind >= 0 && part.kind < variant-sets.length
+                        ? variant-sets[part.kind].titles : [];
+                    gap-text: root.gap-text;
+                    counters-title: root.counters-title;
+                    kinds: root.kinds;
+                    switched(on) => { root.part-switched(i, on); }
+                    variant-chosen(index) => { root.part-variant-chosen(i, index); }
+                    kind-counted(kind, on) => { root.kind-counted(kind, on); }
+                    hovered(on, text, x, y) => { root.hovered(on, text, x, y); }
+                }
+            }
+        }
+    }
+    Rectangle {
+        background: Palette.alternate-background;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Palette.border;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: shorten-text;
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                ComboBox {
+                    model: shorten-titles;
+                    current-index <=> root.shorten-index;
+                    enabled: shorten-titles.length > 0;
+                    accessible-label: shorten-text;
+                    selected => { root.shorten-chosen(self.current-index); }
+                }
+            }
+            Switch {
+                text: keep-column-text;
+                checked <=> root.keeps-column;
+                toggled => { root.keep-column-switched(self.checked); }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        Button {
+            text: restore-text;
+            clicked => { root.restore(); }
+        }
+    }
+}

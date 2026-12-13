@@ -15,11 +15,12 @@ use agent_watch_core::settings_window::{
     ORDER_DEMO_SCRIPT, OrderDemo, activity_settings_name, block_explanation, block_title,
     choosing_variant, counter_kinds_title, counting, is_last_part, listed_parts, order_explanation,
     order_title, part_appears_when, part_appears_when_briefly, part_note, part_settings_name,
-    part_variant_titles, parts_from_listed, parts_switching, restore_order_defaults, sample_pair,
-    synced_listed_parts, variant_index,
+    part_variant_titles, parts_from_listed, parts_switching, restore_order_defaults,
+    row_layout_writes, sample_pair, synced_listed_parts, variant_index,
 };
 use agent_watch_core::widget_row::{
     ContextStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
+    row_layout_from_settings, row_layout_key, row_layout_settings,
 };
 use agent_watch_core::widget_row_parts::drawn_parts;
 use agent_watch_core::widget_settings::{session_block_order, session_order};
@@ -549,4 +550,32 @@ fn the_sample_pair_is_one_session_at_work_and_finished_with_the_x_on_the_finishe
     assert!(finished_offers);
     assert_eq!(working.title, finished.title);
     assert_eq!(working.source(), finished.source());
+}
+
+/// A change on the Rows page writes the whole template at once, every key the file keeps it
+/// under, and the file read back holds that template.
+#[test]
+fn the_template_is_written_whole_and_reads_back() {
+    let layout = choosing_variant(
+        &with_parts(
+            &RowLayout::standard(),
+            vec![
+                RowPart::Branch,
+                RowPart::Name,
+                RowPart::Gap,
+                RowPart::Context,
+            ],
+        ),
+        2,
+        RowPart::Context,
+    );
+    let writes = row_layout_writes(&layout);
+    let keys: Vec<&str> = writes.iter().map(|write| write.key).collect();
+    assert_eq!(keys, row_layout_key::ALL);
+    assert_eq!(writes.len(), row_layout_settings(&layout).len());
+    let file = writes
+        .into_iter()
+        .map(|write| (write.key.to_owned(), write.value))
+        .collect();
+    assert_eq!(row_layout_from_settings(&file), layout);
 }

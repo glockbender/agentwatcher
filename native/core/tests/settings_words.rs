@@ -13,11 +13,11 @@ use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::session::{ActivityKind, SessionAttention};
-use agent_watch_core::settings_pages::{SettingsPage, general, widget};
+use agent_watch_core::settings_pages::{SettingsPage, general, rows, widget};
 use agent_watch_core::settings_window::{
     SAMPLE_SHOWN_AFTER, block_explanation, block_title, counter_kinds_title, listed_parts,
-    order_explanation, order_title, part_appears_when, part_note, part_settings_name,
-    part_variant_titles, sample_pair, synced_listed_parts,
+    order_explanation, order_title, part_note, part_settings_name, part_variant_titles,
+    sample_pair, synced_listed_parts,
 };
 use agent_watch_core::theme::{DotTiming, ThemeMode};
 use agent_watch_core::widget_card::{
@@ -221,14 +221,10 @@ fn check_parts(state: &str, layout: &RowLayout, watches_resources: bool) {
     for part in listed {
         let name = part_settings_name(part);
         if part == RowPart::Gap {
-            let gap = format!("{name} — ");
+            assert!(rows::GAP.starts_with(&format!("{name} — ")));
             at += words[at..]
                 .iter()
-                .position(|word| {
-                    word.value
-                        .as_deref()
-                        .is_some_and(|value| value.starts_with(&gap))
-                })
+                .position(|word| word.value.as_deref() == Some(rows::GAP))
                 .unwrap_or_else(|| panic!("{state}: the gap's line in its place"));
             continue;
         }
@@ -239,7 +235,7 @@ fn check_parts(state: &str, layout: &RowLayout, watches_resources: bool) {
         let switch = &words[at];
         assert_eq!(
             switch.help.as_deref(),
-            Some(format!("{name}: {}", part_appears_when(part)).as_str()),
+            Some(rows::part_help(part).as_str()),
             "{state}: {name}"
         );
         assert_eq!(
@@ -295,22 +291,39 @@ fn the_rows_page_offers_each_parts_variants_and_counts_the_kinds() {
         parts: Some(parts),
         ..RowLayoutChange::default()
     });
-    let shortened: Vec<&str> = every_part_giving_way
-        .parts()
-        .iter()
-        .filter(|part| part.can_give_way())
-        .map(|part| part_settings_name(*part))
+    let shortened: Vec<&str> = rows::shortenable_parts(&every_part_giving_way)
+        .into_iter()
+        .map(part_settings_name)
         .collect();
-    assert_eq!(
-        choices("rows", "When the widget is narrow, shorten"),
-        shortened
-    );
+    assert_eq!(choices("rows", rows::SHORTEN), shortened);
     let all: BTreeSet<ActivityKind> = ActivityKind::ALL.into_iter().collect();
     let one: BTreeSet<ActivityKind> = ActivityKind::ALL[..1].iter().copied().collect();
     let two: BTreeSet<ActivityKind> = ActivityKind::ALL[..2].iter().copied().collect();
     assert_eq!(
         choices("rows", "Counters"),
         [&all, &one, &two].map(counter_kinds_title)
+    );
+}
+
+#[test]
+fn the_rows_page_says_the_cores_words() {
+    let words = words("rows", "a fresh file");
+    assert!(
+        with_role(&words, "heading").any(|word| word.label.as_deref() == Some(rows::PARTS)),
+        "the heading"
+    );
+    for text in [
+        rows::PARTS_HINT,
+        rows::GAP,
+        rows::SHORTEN,
+        rows::KEEP_DISMISS_COLUMN,
+    ] {
+        assert!(appears(&words, text), "{text}");
+    }
+    assert!(
+        with_role(&words, "button")
+            .any(|word| word.label.as_deref() == Some(rows::RESTORE_DEFAULTS)),
+        "the reset"
     );
 }
 

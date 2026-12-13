@@ -3,7 +3,8 @@
 // and every change goes back there to be written into the settings file.
 
 import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint";
-import { Row, RowLine } from "row.slint";
+import { Row, SamplePanel } from "row.slint";
+import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 
 export struct SidebarEntry {
     title: string,
@@ -125,7 +126,7 @@ export component SettingsWindow inherits Window {
     callback page-chosen(int);
     callback go-back();
     callback go-forward();
-    // Which page the right side shows: 0 General, 1 Widget.
+    // Which page the right side shows: 0 General, 1 Widget, 2 Rows.
     in property <int> page-shown;
 
     // The General page. The words are the core's.
@@ -176,6 +177,33 @@ export component SettingsWindow inherits Window {
     in property <bool> order-enabled;
     pure callback lamp-trip(duration, float) -> float;
     callback link-chosen(int);
+
+    // The Rows page. The list is the core's `listed_parts`; a line is told by its place in it.
+    in property <string> parts-heading;
+    in property <string> parts-hint;
+    in property <string> gap-text;
+    in property <[PartLine]> parts;
+    in property <[VariantSet]> variant-sets;
+    in property <string> counters-title;
+    in property <[KindLine]> kinds;
+    in property <string> shorten-text;
+    in property <[string]> shorten-titles;
+    in-out property <int> shorten-index;
+    in property <string> keep-column-text;
+    in-out property <bool> keeps-column;
+    in property <string> restore-text;
+    callback part-switched(int, bool);
+    callback part-variant-chosen(int, int);
+    callback kind-counted(int, bool);
+    callback shorten-chosen(int);
+    callback keep-column-switched(bool);
+    callback restore-rows();
+
+    // The help of the part the pointer rests on, drawn over the page as a tooltip.
+    property <bool> tip-shown;
+    property <string> tip-text;
+    property <length> tip-x;
+    property <length> tip-y;
 
     HorizontalLayout {
         Rectangle {
@@ -333,25 +361,12 @@ export component SettingsWindow inherits Window {
                     padding-right: 12px;
                     VerticalLayout {
                         spacing: 6px;
-                        // The widget's own panel: its rows are drawings, not sessions, so a screen
-                        // reader finds neither a list nor a `×` here.
-                        Rectangle {
-                            height: 26px * sample-rows.length + 12px;
-                            background: sample-surface;
-                            border-radius: 10px;
-                            VerticalLayout {
-                                padding: 6px;
-                                for row in sample-rows: Rectangle {
-                                    height: 26px;
-                                    RowLine {
-                                        line: row;
-                                        secondary: root.sample-secondary;
-                                        pressable: false;
-                                        lamp-trip(tick, cycle) => {
-                                            return root.lamp-trip(tick, cycle);
-                                        }
-                                    }
-                                }
+                        SamplePanel {
+                            rows: sample-rows;
+                            surface: sample-surface;
+                            secondary: sample-secondary;
+                            lamp-trip(tick, cycle) => {
+                                return root.lamp-trip(tick, cycle);
                             }
                         }
                         Text {
@@ -380,6 +395,80 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
+            if root.page-shown == 2: ScrollView {
+                // A layout of its own: the scroll view measures its content by a layout child.
+                VerticalLayout {
+                    RowsPage {
+                        sample-rows: root.sample-rows;
+                        sample-surface: root.sample-surface;
+                        sample-secondary: root.sample-secondary;
+                        parts-heading: root.parts-heading;
+                        parts-hint: root.parts-hint;
+                        gap-text: root.gap-text;
+                        parts: root.parts;
+                        variant-sets: root.variant-sets;
+                        counters-title: root.counters-title;
+                        kinds: root.kinds;
+                        shorten-text: root.shorten-text;
+                        shorten-titles: root.shorten-titles;
+                        shorten-index <=> root.shorten-index;
+                        keep-column-text: root.keep-column-text;
+                        keeps-column <=> root.keeps-column;
+                        restore-text: root.restore-text;
+                        lamp-trip(tick, cycle) => {
+                            return root.lamp-trip(tick, cycle);
+                        }
+                        part-switched(index, on) => { root.part-switched(index, on); }
+                        part-variant-chosen(index, variant) => { root.part-variant-chosen(index, variant); }
+                        kind-counted(kind, on) => { root.kind-counted(kind, on); }
+                        shorten-chosen(index) => { root.shorten-chosen(index); }
+                        keep-column-switched(on) => { root.keep-column-switched(on); }
+                        restore => { root.restore-rows(); }
+                        hovered(on, text, x, y) => {
+                            root.tip-shown = false;
+                            if (on) {
+                                root.tip-text = text;
+                                root.tip-x = x;
+                                root.tip-y = y + 2px;
+                                tip-delay.running = true;
+                            } else {
+                                tip-delay.running = false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A tooltip shows after the pointer has rested a moment, as a native one does.
+    tip-delay := Timer {
+        interval: 600ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.tip-shown = true;
+        }
+    }
+    if root.tip-shown && root.page-shown == 2: Rectangle {
+        x: min(root.tip-x, root.width - self.width - 8px);
+        y: root.tip-y + self.height > root.height ? root.tip-y - self.height - 34px : root.tip-y;
+        width: min(360px, root.width - 16px);
+        height: tip.preferred-height + 12px;
+        background: Palette.background;
+        border-width: 1px;
+        border-color: Palette.border;
+        border-radius: 4px;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000040;
+        tip := Text {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            text: root.tip-text;
+            wrap: word-wrap;
+            font-size: 12px;
+            color: Palette.foreground;
         }
     }
 }
