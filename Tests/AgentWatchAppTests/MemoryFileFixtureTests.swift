@@ -11,8 +11,18 @@ import XCTest
 /// `readings.jsonl` holds inputs this app never writes itself and what this reader makes of
 /// each, measured on macOS 27.2. A row that fails here means the reader changed, and the file is
 /// not to be edited to match.
+///
+/// The stores read through the core (`MemoryFilesCore`), so the measurement is held against the
+/// Swift reader they keep for when it is silent, and the stores are held to read every row as
+/// that reader does, but for the rows the core reads otherwise (`docs/rust-core-files.md`).
 @MainActor
 final class MemoryFileFixtureTests: XCTestCase {
+    /// The rows the core reads as nothing where the Swift reader reads a value: moments outside
+    /// 1678–2261, and a whole number written from 2^53 on as a fraction or a power.
+    private static let theCoreReadsAsNothing: Set<String> = [
+        "moment 1e12", "moment -1e12", "moment 1e300", "footprint 1e19",
+    ]
+
     func testWhatRustWritesReadsBackAsWhatThisAppWrote() throws {
         let swift = try sessions(from: "sessions-remembered-by-the-store.json")
         let rust = try sessions(from: "sessions-remembered-by-rust.json")
@@ -46,7 +56,10 @@ final class MemoryFileFixtureTests: XCTestCase {
             switch row.file {
             case "sessions":
                 try Data(row.document.utf8).write(to: directory.appendingPathComponent("sessions-remembered.json"))
-                let remembered = SessionHistoryStore(directoryURL: directory).remembered
+                let stored = SessionHistoryStore(directoryURL: directory).remembered
+                let remembered = SessionHistoryStore.unansweredRead(Data(row.document.utf8)).sessions
+                XCTAssertEqual(
+                    stored, Self.theCoreReadsAsNothing.contains(row.name) ? [] : remembered, "the store, \(row.name)")
                 guard let expected = row.swift else {
                     XCTAssertEqual(remembered, [], row.name)
                     continue
@@ -69,7 +82,10 @@ final class MemoryFileFixtureTests: XCTestCase {
                 }
             case "resources":
                 try Data(row.document.utf8).write(to: directory.appendingPathComponent("session-resources.json"))
-                let records = ResourceHistoryStore(directoryURL: directory).history.records
+                let stored = ResourceHistoryStore(directoryURL: directory).history.records
+                let records = ResourceHistoryStore.unansweredRead(Data(row.document.utf8))
+                XCTAssertEqual(
+                    stored, Self.theCoreReadsAsNothing.contains(row.name) ? [:] : records, "the store, \(row.name)")
                 guard let expected = row.swift else {
                     XCTAssertEqual(records, [:], row.name)
                     continue

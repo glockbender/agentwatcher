@@ -38,6 +38,7 @@ use crate::git_hook_bridge;
 use crate::heard_bridge;
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
+use crate::memory_bridge;
 use crate::memory_files::{
     Dialog, DiscoveredProcess, Fault, Kind, Mode, RequestKind, SessionRecord, ThreadKind,
     file_seconds, moment_at,
@@ -754,6 +755,9 @@ enum RuleQuery {
     /// The words of the Resources and Usage pages and the end-agent question (`page_words_bridge`).
     #[serde(rename = "pageWordsRule")]
     PageWords { rule: page_words_bridge::Rule },
+    /// The files the app remembers between launches (`memory_bridge`).
+    #[serde(rename = "memoryFilesRule")]
+    MemoryFiles { rule: memory_bridge::Rule },
     /// The settings window's words and the Order page's footnote (`settings_window_bridge`).
     #[serde(rename = "settingsWindowRule")]
     SettingsWindow { rule: settings_window_bridge::Rule },
@@ -786,6 +790,7 @@ fn rule(command: &[u8]) -> Option<Value> {
         RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
         RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
         RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
+        RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
         RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
         RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
         RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
@@ -828,6 +833,12 @@ enum Reading {
     /// Git protection's hook in an agent's profile (`git_hook_bridge`).
     #[serde(rename = "gitHookProfile")]
     GitHookProfile { reading: git_hook_bridge::Reading },
+    /// `sessions-remembered.json` read back (`memory_bridge`).
+    #[serde(rename = "readSessionMemory")]
+    ReadSessionMemory,
+    /// `session-resources.json` read back (`memory_bridge`).
+    #[serde(rename = "readResourceHistory")]
+    ReadResourceHistory,
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -857,6 +868,8 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
+        Reading::ReadSessionMemory => memory_bridge::read_sessions(bytes)?,
+        Reading::ReadResourceHistory => memory_bridge::read_resources(bytes)?,
         Reading::ReadClaudeUsage { now } => {
             if foreign_json::value(bytes).is_none() {
                 json!({ "notJson": true })
