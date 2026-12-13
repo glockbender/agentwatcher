@@ -607,3 +607,24 @@ fn the_desktop_applications_app_server_is_the_shared_host() {
     assert!(!CodexProcessRules.is_shared_host("zsh", &unasked, &app_server));
     assert!(!by_path_alone().is_shared_host("claude", &desktop, &app_server));
 }
+
+#[test]
+fn the_last_part_of_a_path_is_read_as_foundation_reads_it() {
+    let windows = PathSpelling {
+        backslash_separates: true,
+        program_suffix: ".exe",
+    };
+    let unix = PathSpelling::default();
+    assert_eq!(unix.last_component(""), "");
+    assert_eq!(unix.last_component("/"), "/");
+    assert_eq!(unix.last_component("//"), "/");
+    assert_eq!(unix.last_component("/usr/bin/zsh/"), "zsh");
+    assert_eq!(unix.last_component("zsh"), "zsh");
+    assert_eq!(
+        unix.last_component("C:\\Tools\\bash.exe"),
+        "C:\\Tools\\bash.exe"
+    );
+    assert_eq!(windows.last_component("C:\\Tools\\bash.exe"), "bash.exe");
+    assert_eq!(windows.last_component("C:\\Tools\\"), "Tools");
+    assert_eq!(windows.last_component("\\\\"), "/");
+}

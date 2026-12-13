@@ -57,7 +57,7 @@ impl ProcessSnapshot {
         spelling: PathSpelling,
     ) -> Option<Self> {
         if let Some(path) = executable_path {
-            let name = spelling.program_name(last_path_component(path, spelling));
+            let name = spelling.program_name(spelling.last_component(path));
             return Some(Self::new(process_id, name, Some(path)));
         }
         command_name.map(|name| Self::new(process_id, name, None))
@@ -166,8 +166,22 @@ pub struct PathSpelling {
 }
 
 impl PathSpelling {
-    fn separates(self, character: char) -> bool {
+    /// Whether the character separates the parts of a path.
+    pub fn separates(self, character: char) -> bool {
         character == '/' || (self.backslash_separates && character == '\\')
+    }
+
+    /// The last part of a path, as Foundation's `lastPathComponent` gives it: separators at the
+    /// end are dropped, a path of separators only is `/`, and an empty path stays empty.
+    pub fn last_component(self, path: &str) -> &str {
+        let trimmed = path.trim_end_matches(|character| self.separates(character));
+        if trimmed.is_empty() {
+            return if path.is_empty() { "" } else { "/" };
+        }
+        trimmed
+            .rsplit(|character| self.separates(character))
+            .next()
+            .unwrap_or(trimmed)
     }
 
     /// The program's name in its file's name: the file's name without the suffix. The resource
@@ -411,7 +425,7 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
         if !resumed.contains(|character| self.spelling.separates(character)) {
             return Some(resumed.to_owned());
         }
-        let identifier = without_extension(last_path_component(resumed, self.spelling));
+        let identifier = without_extension(self.spelling.last_component(resumed));
         (!identifier.is_empty()).then(|| identifier.to_owned())
     }
 
@@ -561,18 +575,6 @@ fn path_components(path: &str, spelling: PathSpelling) -> Vec<&str> {
                 .filter(|part| !part.is_empty()),
         )
         .collect()
-}
-
-/// The last part of a path, ignoring a trailing separator.
-fn last_path_component(path: &str, spelling: PathSpelling) -> &str {
-    let trimmed = path.trim_end_matches(|character| spelling.separates(character));
-    if trimmed.is_empty() {
-        return if path.is_empty() { "" } else { "/" };
-    }
-    trimmed
-        .rsplit(|character| spelling.separates(character))
-        .next()
-        .unwrap_or(trimmed)
 }
 
 /// A file name without its extension; a name that is only an extension, `.jsonl`, keeps it.

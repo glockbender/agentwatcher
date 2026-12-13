@@ -599,14 +599,12 @@ impl Pass<'_> {
     }
 }
 
-/// The last part of a path, as `lastPathComponent` gives it: separators at the end are dropped,
-/// and nothing is left of a path that is only separators.
+/// The last part of a path, as the core reads it (`PathSpelling::last_component`), or `None`
+/// for an empty path or one of separators only: neither names a program.
 fn last_component(path: &str, spelling: PathSpelling) -> Option<&str> {
-    let is_separator =
-        |character: char| character == '/' || (spelling.backslash_separates && character == '\\');
-    let trimmed = path.trim_end_matches(is_separator);
-    let last = trimmed.rsplit(is_separator).next()?;
-    (!last.is_empty()).then_some(last)
+    let last = spelling.last_component(path);
+    (!last.is_empty() && !last.chars().all(|character| spelling.separates(character)))
+        .then_some(last)
 }
 
 fn starts_with(path: &str, folder: &str, ignore_case: bool) -> bool {
@@ -614,5 +612,33 @@ fn starts_with(path: &str, folder: &str, ignore_case: bool) -> bool {
         path.to_lowercase().starts_with(&folder.to_lowercase())
     } else {
         path.starts_with(folder)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PathSpelling, last_component};
+
+    #[test]
+    fn a_path_with_no_part_names_no_program() {
+        let windows = PathSpelling {
+            backslash_separates: true,
+            program_suffix: ".exe",
+        };
+        for spelling in [PathSpelling::default(), windows] {
+            assert_eq!(last_component("", spelling), None);
+            assert_eq!(last_component("/", spelling), None);
+            assert_eq!(last_component("//", spelling), None);
+            assert_eq!(last_component("/usr/bin/zsh/", spelling), Some("zsh"));
+        }
+        assert_eq!(last_component("\\\\", windows), None);
+        assert_eq!(
+            last_component("C:\\Tools\\bash.exe", windows),
+            Some("bash.exe")
+        );
+        assert_eq!(
+            last_component("C:\\Tools\\bash.exe", PathSpelling::default()),
+            Some("C:\\Tools\\bash.exe")
+        );
     }
 }
