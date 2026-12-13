@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import XCTest
 
@@ -98,9 +99,29 @@ final class ThemeFixtureTests: XCTestCase {
     /// The `.sortedKeys` order and the numbers as `JSONEncoder` writes them: what a core that
     /// writes theme files has to produce, byte for byte.
     func testWrittenThemesAreWhatWasRecorded() throws {
-        try compare(try ThemeStore.encode(.standard), with: "written-standard.json")
         let custom = try ThemeStore.decode(Data(Self.customForWriting.utf8))
-        try compare(try ThemeStore.encode(custom), with: "written-custom.json")
+        // Recorded from Swift only: a recording of the core's bytes would compare it with itself.
+        try compare(try ThemeStore.encodedBySwift(.standard), with: "written-standard.json")
+        try compare(try ThemeStore.encodedBySwift(custom), with: "written-custom.json")
+    }
+
+    /// A file the core writes is the file Swift writes, and Swift reads it back as the theme it
+    /// came from: what lets either side write the themes folder the other reads. Every theme
+    /// file Swift reads, and numbers and text the recorded themes do not hold.
+    func testTheCoreWritesTheFileSwiftWritesAndReads() throws {
+        var themes = [WidgetTheme.standard]
+        for text in Self.files.map(\.text) + [Self.customForWriting, Self.edgesForWriting] {
+            if let theme = try? ThemeStore.decode(Data(text.utf8)) { themes.append(theme) }
+        }
+        XCTAssertEqual(themes.count, 1 + Self.readFiles + 2)
+        for theme in themes {
+            let written = try XCTUnwrap(ThemeStoreCore.file(of: theme), theme.name)
+            XCTAssertEqual(
+                String(decoding: written, as: UTF8.self),
+                String(decoding: try ThemeStore.encodedBySwift(theme), as: UTF8.self),
+                theme.name)
+            XCTAssertEqual(try ThemeStore.decode(written), theme, theme.name)
+        }
     }
 
     private func swiftRules<Result>(_ body: () throws -> Result) rethrows -> Result {
@@ -153,7 +174,7 @@ final class ThemeFixtureTests: XCTestCase {
     private static let files: [(name: String, text: String)] = [
         ("empty", "{}"),
         ("name-only", #"{"name": "Mine"}"#),
-        ("standard-written", String(decoding: (try? ThemeStore.encode(.standard)) ?? Data(), as: UTF8.self)),
+        ("standard-written", String(decoding: (try? ThemeStore.encodedBySwift(.standard)) ?? Data(), as: UTF8.self)),
         (
             "lower-case-and-alpha",
             #"""
@@ -285,6 +306,20 @@ final class ThemeFixtureTests: XCTestCase {
                         "é": "#000005", "a": "#000006", "aa": "#000007", "Z": "#000008", "_": "#000009"},
           "sphere": {"swellScale": 1.0000000000000002, "haloOpacity": 5e-324}},
          "light": {"opacity": 1.0}}
+        """#
+
+    /// Numbers `JSONEncoder` may spell otherwise than a shortest round trip, and text it escapes.
+    private static let edgesForWriting = #"""
+        {"name": "a/b \"q\" \\ \t \u0001 \u007f 🙂 \u2028 e\u0301",
+         "dark": {"opacity": -0.0,
+          "attention": {"/": "#000001", "\u0001": "#000002", "🙂": "#000003", "e\u0301": "#000004", "é": "#000005"},
+          "sphere": {"haloCycle": 1e-05, "swayDegrees": 1e-07, "swayCycle": 0.0001, "swellSeconds": 0.3333333333333333,
+                     "swellScale": 0.30000000000000004, "haloRadius": 1e16, "haloOpacity": 2e16,
+                     "haloBreathLow": 1e21, "haloBreathHigh": 123456789.125}},
+         "light": {"opacity": 9007199254740993,
+          "sphere": {"haloCycle": 9.999999999999999e-05, "swayDegrees": 0.00012, "swayCycle": -1.2345e-05,
+                     "swellSeconds": 1.5e-300, "swellScale": -0.0001, "haloRadius": 1e17,
+                     "haloOpacity": -2.5e-07, "haloBreathLow": 0.001, "haloBreathHigh": 1e-100}}}
         """#
 
     private struct FileCase: Encodable {

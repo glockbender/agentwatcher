@@ -405,7 +405,16 @@ final class ThemeStore: PreferenceDefaults {
         try JSONDecoder().decode(WidgetTheme.self, from: data)
     }
 
+    /// The theme's file as the core writes it (`theme_file`), byte for byte what
+    /// `encodedBySwift` writes; `ThemeFixtureTests` holds the two equal over every theme file
+    /// Swift reads. A core that does not answer leaves Swift's bytes (a debug build stops first,
+    /// in the bridge).
     static func encode(_ theme: WidgetTheme) throws -> Data {
+        try ThemeStoreCore.file(of: theme) ?? encodedBySwift(theme)
+    }
+
+    /// The file as this app wrote it before the core did.
+    static func encodedBySwift(_ theme: WidgetTheme) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(theme)
