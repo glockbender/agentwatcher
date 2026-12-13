@@ -154,7 +154,9 @@ final class ClaudeUsageFeed {
     // MARK: - Rules
 
     /// The limits in the file, as the core reads them (`claude_usage`); the Swift reading when
-    /// it does not answer. `ClaudeUsageRulesTests` holds the two equal.
+    /// it does not answer or does not read the bytes as JSON — a line nested deeper than the
+    /// core reads would otherwise cost the snapshot until the file changes, and every limit
+    /// would wait for a run. `ClaudeUsageRulesTests` holds the two equal.
     nonisolated static func limits(inConfigFile data: Data, now: Date) -> AgentUsageLimits? {
         ClaudeUsageCore.limits(inConfigFile: data, now: now)
             ?? ClaudeUsageSnapshot.limits(inConfigFile: data, now: now)
