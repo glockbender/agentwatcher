@@ -17,6 +17,7 @@ public enum SettingsWindowCore {
         public let waitingBeacon: WaitingBeacon
         public let widget: Widget
         public let menuBar: MenuBar
+        public let appearance: Appearance
         public let parts: [String: Part]
         public let activityKinds: [String: String]
         public let orders: [String: Titled]
@@ -27,7 +28,8 @@ public enum SettingsWindowCore {
 
         public init(
             pages: [Page], sidebar: [String], general: General, rows: Rows, order: Order,
-            waitingBeacon: WaitingBeacon, widget: Widget, menuBar: MenuBar, parts: [String: Part],
+            waitingBeacon: WaitingBeacon, widget: Widget, menuBar: MenuBar, appearance: Appearance,
+            parts: [String: Part],
             activityKinds: [String: String],
             orders: [String: Titled], blocks: [String: Titled], beaconScopes: [String: String],
             corners: [String: String]
@@ -40,6 +42,7 @@ public enum SettingsWindowCore {
             self.waitingBeacon = waitingBeacon
             self.widget = widget
             self.menuBar = menuBar
+            self.appearance = appearance
             self.parts = parts
             self.activityKinds = activityKinds
             self.orders = orders
@@ -169,6 +172,30 @@ public enum SettingsWindowCore {
         }
     }
 
+    public struct Appearance: Codable, Equatable, Sendable {
+        public let theme, mode, `import`, export, newTheme, widget, size: String
+
+        public init(
+            theme: String, mode: String, import: String, export: String, newTheme: String, widget: String,
+            size: String
+        ) {
+            self.theme = theme
+            self.mode = mode
+            self.import = `import`
+            self.export = export
+            self.newTheme = newTheme
+            self.widget = widget
+            self.size = size
+        }
+    }
+
+    /// One of the Appearance page's sample rows.
+    public struct SamplePhase: Decodable, Equatable, Sendable {
+        public let session: SessionSnapshot
+        /// Whether the row offers the `×`: only a finished one does.
+        public let offersDismiss: Bool
+    }
+
     /// How the window talks about one part of a row.
     public struct Part: Codable, Equatable, Sendable {
         public let settingsName: String
@@ -211,6 +238,16 @@ public enum SettingsWindowCore {
     public static func caption(order: String, stepSeconds: Double) -> String? {
         RustCore.ask(
             Envelope(rule: Rule(rule: "caption", order: order, stepSeconds: stepSeconds)), answering: String.self)
+    }
+
+    /// The Appearance page's sample rows, top to bottom.
+    public static func samplePhases() -> [SamplePhase]? {
+        ask(Rule(rule: "samplePhases"))
+    }
+
+    /// A size on offer as the Appearance page's list names it.
+    public static func scaleTitle(_ scale: Double) -> String? {
+        ask(Rule(rule: "scaleTitle", scale: scale))
     }
 
     /// The Menu Bar page's stepper line for `count` sessions.
@@ -414,5 +451,6 @@ public enum SettingsWindowCore {
         var phase: String?
         var shown: [String]?
         var attention: String?
+        var scale: Double?
     }
 }

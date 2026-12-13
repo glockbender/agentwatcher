@@ -89,6 +89,10 @@ pub(crate) enum Rule {
     OrderDefaults,
     /// The session the sample rows show, in `phase`, under `id`.
     SampleSession { id: String, phase: String },
+    /// The Appearance page's sample rows: each session, and whether its row offers the `×`.
+    SamplePhases,
+    /// A size on offer as the Appearance page's list names it.
+    ScaleTitle { scale: f64 },
     /// A list of `count` items with the one at `from` dragged to `at`, as the items' places in
     /// the list before the drag: one rule for the Rows page and the Order page.
     Moving {
@@ -202,6 +206,14 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             &sample_session(&id, SessionPhase::named(&phase)?),
         )?)
         .ok()?,
+        Rule::SamplePhases => sample_phases()?,
+        Rule::ScaleTitle { scale } => {
+            // Swift's `Int()` stops on a size that is not a number; the core refuses it.
+            if !scale.is_finite() {
+                return None;
+            }
+            json!(settings_pages::appearance::scale_title(scale))
+        }
         Rule::Caption {
             order,
             step_seconds,
@@ -226,6 +238,18 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             ))
         }
     })
+}
+
+/// The Appearance page's sample rows, each with whether its row offers the `×`.
+fn sample_phases() -> Option<Value> {
+    let mut samples = Vec::new();
+    for (session, offers_dismiss) in crate::settings_window::sample_phases() {
+        samples.push(json!({
+            "session": serde_json::to_value(SessionRecord::of(&session)?).ok()?,
+            "offersDismiss": offers_dismiss,
+        }));
+    }
+    Some(json!(samples))
 }
 
 /// The made-up list one step on, `step_seconds` long; `None` for a list the core did not count.
@@ -479,7 +503,7 @@ fn words() -> Value {
 
 /// The words each page says beside its settings' own titles.
 fn page_words() -> Value {
-    use settings_pages::{general, menu_bar, order, rows, waiting_beacon, widget};
+    use settings_pages::{appearance, general, menu_bar, order, rows, waiting_beacon, widget};
     json!({
         "general": {
             "showWidget": general::SHOW_WIDGET,
@@ -520,6 +544,15 @@ fn page_words() -> Value {
             "corner": waiting_beacon::CORNER,
         },
         "widget": { "sampleFootnote": widget::SAMPLE_FOOTNOTE },
+        "appearance": {
+            "theme": appearance::THEME,
+            "mode": appearance::MODE,
+            "import": appearance::IMPORT,
+            "export": appearance::EXPORT,
+            "newTheme": appearance::NEW_THEME,
+            "widget": appearance::WIDGET,
+            "size": appearance::SIZE,
+        },
         "menuBar": {
             "icon": menu_bar::ICON,
             "style": menu_bar::STYLE,
@@ -922,6 +955,35 @@ mod tests {
                 .collect();
             assert_eq!(asked, Value::Object(writes));
         }
+    }
+
+    #[test]
+    fn the_appearance_samples_offer_the_cross_only_when_done_and_sizes_are_whole_percents() {
+        let samples = answer(Rule::SamplePhases).unwrap_or_default();
+        let phases: Vec<_> = samples
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|sample| {
+                (
+                    sample["session"]["id"].clone(),
+                    sample["offersDismiss"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            phases,
+            [
+                (json!("theme:waitingForUser"), json!(false)),
+                (json!("theme:executing"), json!(false)),
+                (json!("theme:completed"), json!(true)),
+            ]
+        );
+        let title = |scale: f64| answer(Rule::ScaleTitle { scale });
+        assert_eq!(title(1.25), Some(json!("125%")));
+        assert_eq!(title(0.875), Some(json!("88%")));
+        assert_eq!(title(f64::NAN), None);
+        assert_eq!(words()["appearance"]["newTheme"], "New Theme");
     }
 
     #[test]

@@ -260,8 +260,7 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
   тема в ходу и размер 100% на свежем файле, ссылки `Edit Theme, Default` и `Your Themes, 0`,
   заметка о теме (`theme_editor::themes_note`), кнопки «Import…», «Export…», «New Theme» и все
   размеры на выбор в целых процентах (`settings_pages::appearance`). Образцы страницы — сессия в
-  трёх фазах с `×` только у готовой (`settings_window::sample_phases`) — сверяет случай рядом.
-  Swift эти слова и образцы пока держит сам; Windows берёт их у ядра;
+  трёх фазах с `×` только у готовой (`settings_window::sample_phases`) — сверяет случай рядом;
 - на Rows — каждая часть на своём месте в списке, зазор тоже: имя, подсказка при наведении,
   включена ли и заметка рядом, в том числе почему последнюю не выключить; варианты частей, пять
   частей, которые сжимаются, и заголовок меню счётчиков (`settings_window`); заголовок «Parts» с
@@ -279,9 +278,10 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 заново, сверяет ядро с ним самим. Через мост приходят:
 - имена состояний на Menu Bar (`menu::attention_name`);
 - какие части сжимаются и шаблон строки после починки (`RowTemplateCore`);
-- названия страниц и их место в боковой панели; слова General, Menu Bar, Rows, Order, Waiting
-  Beacon и Widget из `settings_pages`; строка «Sessions before scrolling: N» — вопросом при
-  каждом показе, как и какой переключатель значка серый; имена частей, когда каждая появляется, подсказка при наведении и
+- названия страниц и их место в боковой панели; слова General, Menu Bar, Appearance, Rows,
+  Order, Waiting Beacon и Widget из `settings_pages`; строка «Sessions before scrolling: N» —
+  вопросом при каждом показе, как и какой переключатель значка серый; имена размеров на
+  Appearance и её образцы с `×` только у готовой; имена частей, когда каждая появляется, подсказка при наведении и
   варианты; виды работы для счётчиков; имена и объяснения порядков и блоков; где показывать
   маячок и названия углов.
 
@@ -315,7 +315,8 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 двойной точности, прочитанные и записанные заново на каждом шаге, сдвигали бы часы раньше на
 каждом дробном шаге вроде 1,1 с. Образец строки (`SampleSession.make`) и что пишет сброс
 (`SettingsModel.orderDefaults`) — по вопросу на каждый. Копии Swift (`SessionOrderDemo(unansweredAt:)`,
-`unansweredAdvance`, `SampleSession.unanswered`, `unansweredOrderDefaults`) отвечают, когда ядро
+`unansweredAdvance`, `SampleSession.unanswered`, `unansweredOrderDefaults`, а для Appearance —
+`SampleRowsPreview.unansweredPhases` и `SettingsWords.unansweredScaleTitle`) отвечают, когда ядро
 молчит; `SettingsDecisionsTests` сверяет их с ядром: список с трёх начал на двадцати шагах, образец
 во всех фазах. На шагах, которых не держит двоичная дробь, Swift копит ошибку округления, поэтому
 там тест сравнивает то, что видно: фазы, число шагов и кого слышали последним.
@@ -333,7 +334,6 @@ Widget и Rows, с каждым порядком на Widget и Order и с пе
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
 | General | сочетание клавиш и сноска о нём | шаг 5.7 |
-| Appearance | всё: ядро их уже держит (`settings_pages::appearance`, `sample_phases`), Swift ещё не спрашивает | мост |
 
 ## Что осталось
 
