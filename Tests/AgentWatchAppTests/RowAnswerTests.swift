@@ -75,23 +75,33 @@ final class RowAnswerTests: XCTestCase {
         XCTAssertFalse(words.contains("real-project"), "\(words)")
     }
 
-    /// A session the core cannot read — a moment before 1677 — is a row without words, and only
-    /// that row: the rest of the list keeps theirs.
-    func testAnUnreadableSessionCostsOnlyItsOwnRowsWords() throws {
+    /// A session seen before 1677, a moment the core does not hold, is read at the core's first
+    /// moment: one stray time costs no row its words. A moment the core cannot read at all — not
+    /// a number — never leaves Swift, whose encoder refuses it.
+    func testASessionSeenBeforeTheCoresFirstMomentKeepsItsWords() throws {
         var sessions = try Self.sessions
         var far = sessions[0]
         far.lastObservedAt = .distantPast
         sessions.insert(far, at: 1)
         let texts = RowLayout.standard.rows(of: sessions, now: now, watchesResources: true)
         XCTAssertEqual(texts.count, sessions.count)
-        XCTAssertFalse(texts[1].isRead)
-        XCTAssertEqual(texts[1].parts, [:])
-        XCTAssertNil(texts[1].unmarkedName)
-        XCTAssertFalse(texts[1].showsResources)
-        XCTAssertNotNil(texts[1].fingerprint, "the list can still tell whether its row changed")
-        XCTAssertEqual(texts[1].dismissal, .now, "a row the app cannot read is one a person can clear")
+        XCTAssertTrue(texts[1].isRead)
+        XCTAssertEqual(texts[1].unmarkedName, "Phase idle")
+        XCTAssertEqual(texts[1].dismissal, .now, "a session that old is one a person can clear")
         XCTAssertEqual(texts[0].unmarkedName, "Phase idle")
         XCTAssertEqual(texts[2].unmarkedName, "Phase planning")
+    }
+
+    /// A row the core did not answer for is drawn without words, with a working `×`, and is
+    /// asked about again at the next render.
+    func testARowTheCoreDidNotAnswerForHasNoWordsAndCanBeCleared() {
+        let row = RowCore.Row.unanswered
+        XCTAssertFalse(row.isRead)
+        XCTAssertEqual(row.parts, [:])
+        XCTAssertNil(row.unmarkedName)
+        XCTAssertFalse(row.showsResources)
+        XCTAssertNil(row.fingerprint, "the list rebuilds it until the core answers")
+        XCTAssertEqual(row.dismissal, .now)
     }
 
     func testTheCacheAsksAgainOnlyWhenTheSessionsOrTheTemplateChange() throws {

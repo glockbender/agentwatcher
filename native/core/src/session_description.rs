@@ -55,8 +55,9 @@ pub struct CodexSessionResolution {
 pub enum CodexThreadStarter {
     /// In a window: the terminal or the desktop application.
     Person,
-    /// `codex exec`, measured on Codex 0.153.4 to say `source: "exec"` with `thread_source` still
-    /// `user`. None of these enters the index.
+    /// `codex exec`, measured on Codex 0.153.4 to say `source: "exec"` and
+    /// `originator: "codex_exec"` with `thread_source` still `user`. None of these enters the
+    /// index.
     HeadlessRun,
 }
 

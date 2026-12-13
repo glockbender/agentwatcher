@@ -430,8 +430,8 @@ flowchart LR
 ([agent-integration.md](agent-integration.md#где-это-живёт-в-коде)). Переведён слой
 `AgentWatchLookup`. Остальные переводятся, когда их трогают:
 
-- поиск транскрипта и имя сессии — `TranscriptLocator`,
-  `SessionDescriptionResolver` и его ветка Codex в отправителе;
+- поиск транскрипта и имя сессии — `TranscriptLocator` и `SessionDescriptionResolver`; ветку
+  Codex отправителя держит ядро на Rust (`session_description`);
 - запись реестра Claude: ядро состояний принимает `ClaudeSessionStatus` и проверяет
   `source == .claude` (`SessionStateEngine.apply`), а должно принимать общий факт «на диалог
   ответили»;
