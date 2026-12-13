@@ -502,7 +502,7 @@
 | 27.2 | Пишет `SettingsWordsFixtureTests` через Accessibility, включив атрибут `AXEnhancedUserInterface`. | [rust-core-settings.md, «Слова страниц окна»](rust-core-settings.md#слова-страниц-окна) |
 | 27.2 | Строку образца Swift рисует через 4 секунды после того, как сессию слышали, и таймер показывает `4s`; это смещение — `SAMPLE_SHOWN_AFTER`. | [rust-core-settings.md, «Страницы Rows и Order»](rust-core-settings.md#страницы-rows-и-order) |
 | 27.2 | Как файл пишется байтами, решает вызывающий: Swift пишет его с отступами и ключами по порядку (`JSONEncoder` с `.prettyPrinted`, `.sortedKeys`): ключи идут по скалярам Юникода — побайтово в UTF-8, не в UTF-16 и без приведения к составным… | [rust-core-settings.md, «Файл как таблица»](rust-core-settings.md#файл-как-таблица) |
-| 27.2 | Файл темы ядро пишет так же, как Swift (`theme_file`): все ключи, отсортированные по байтам UTF-8, как в файле настроек (файлы), а числа — кратчайшей записью, которая читается обратно в то же число: `1`, `0.1`, `5e-324`,… | [rust-core-themes.md, «Тема как данные»](rust-core-themes.md#тема-как-данные) |
+| 27.2 | Дробь меньше `1e-4` пишется с показателем не короче двух цифр — `1e-05`, `-2.5e-07`, `5e-324`, — а минус ноль — `-0`. | [rust-core-themes.md, «Тема как данные»](rust-core-themes.md#тема-как-данные) |
 | 27.2 | - Файл `.json` без имени не тема ни здесь, ни в Swift: для него это скрытый файл без расширения, и в списке проблем его тоже нет. | [rust-core-themes.md, «Хранилище тем»](rust-core-themes.md#хранилище-тем) |
 | 27.2 | Имя обрезается по `whitespacesAndNewlines`: это пробелы и переводы строк, которые называет документация Foundation, и ещё пробел нулевой ширины U+200B, а знак порядка байтов U+FEFF — нет; проверены все кодовые точки. | [rust-core-themes.md, «Хранилище тем»](rust-core-themes.md#хранилище-тем) |
 | 27.2 | Файлы читаются в порядке их имён в составной форме (NFC): так упорядочивает строки Swift — `Cafez`, затем `Caféa`, затем `Cafe` + ударение + `z`. | [rust-core-themes.md, «Хранилище тем»](rust-core-themes.md#хранилище-тем) |
@@ -537,6 +537,7 @@
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth, and only that value has to make sense; an integer field takes an integer it can hold and, below 2^53, a whole number written with a fraction or an exponent,… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
 | 27.2 | Measured on macOS 27.2: past 2^53 this decoder reads a whole number written with a fraction exactly, while the core has only the double its parser made and refuses one… | `Tests/AgentWatchCoreTests/WireFixtureTests.swift` |
 | 27.2 | A panic escaping an `extern "C"` function aborts the whole process, the app included (measured on macOS 27.2 with Rust 1.98.1), so every exported function goes through here (ADR-0032). | `native/core-ffi/src/lib.rs` |
+| 27.2 | A fraction below `1e-4` as `JSONEncoder` writes it: the shortest digits that read back as the same number, in exponent form with at least two digits, `1e-05`, `1.5e-07`, `5e-324`; serde writes `0.00001` and `1e-7` (measured on macOS 27.2). | `native/core/src/agent_install.rs` |
 | 27.2 | The bytes of a configuration file the app writes, in the form `JSONEncoder` with `.prettyPrinted` and `.sortedKeys` gives it: keys sorted, indented by two spaces, `": "` between a key and its value, `/` escaped, an empty container opened… | `native/core/src/agent_install.rs` |
 | 27.2 | `JSONSerialization` with `.withoutEscapingSlashes`: `/` as it is, and a fraction with seventeen significant digits, so `0.1` is written `0.10000000000000001` (Measured on macOS 27.2). | `native/core/src/agent_install.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a boolean takes exactly these. | `native/core/src/foreign_json.rs` |
@@ -546,6 +547,7 @@
 | 27.2 | The space and every ASCII symbol in the order `JSONSerialization`'s `.sortedKeys` puts them, before any digit or letter: the order of Unicode's root collation (Measured on macOS 27.2). | `native/core/src/git_hook_profile.rs` |
 | 27.2 | Measured on macOS 27.2: a key written twice keeps its first value, at any depth. | `native/core/src/json.rs` |
 | 27.2 | Measured on macOS 27.2: it takes an integer the field can hold and, below 2^53, a whole number written with a fraction or an exponent, so `42.0` and `4.2e1` are 42; not `42.5`, not `"42"`. | `native/core/src/json.rs` |
+| 27.2 | Minus zero is not: Swift writes it `-0` (measured on macOS 27.2). | `native/core/src/json.rs` |
 | 27.2 | (measured on macOS 27.2 for the request, see `json`); ! | `native/core/src/memory_files.rs` |
 | 27.2 | Measured on macOS 27.2 (`Fixtures/Search/contains.json`): | `native/core/src/text.rs` |
 | 27.2 | Measured on macOS 27.2 over every code point; the byte order mark, U+FEFF, is not in it. | `native/core/src/text.rs` |
@@ -561,6 +563,7 @@
 | 27.2 | Whatever follows is ignored like anything else after a zone, which is why `+02:60` and `+24:00` are both two hours, `+020` is twenty minutes and `+12345` is an hour, 23 minutes and 45 seconds: each is what the Swift app's formatter… | `native/core/src/transcript_reader.rs` |
 | 27.2 | Where this parser and the Swift app's formatter part: the formatter has a date for each of these, measured on macOS 27.2, and a `Moment` cannot hold it. | `native/core/src/transcript_reader.rs` |
 | 27.2 | Measured on macOS 27.2 over every Unicode scalar (`Fixtures/RowLayout/whitespaces.json`); the zero-width space is not in Zs and the documentation does not name it. | `native/core/src/widget_row.rs` |
+| 27.2 | A fraction below `1e-4` and minus zero as `JSONEncoder` writes them (measured on macOS 27.2). | `native/core/tests/agent_install.rs` |
 | 27.2 | The Swift app's answers, measured on macOS 27.2 by the Mac session: four files its stores wrote, and how its decoder reads unusual input (`readings.jsonl`). | `native/core/tests/memory_files.rs` |
 | 27.2 | Foundation trims the zero width space too, and keeps the byte order mark (measured on macOS 27.2). | `native/core/tests/theme_store.rs` |
 | 27.2 | Measured on macOS 27.2 over every Unicode scalar. | `native/core/tests/widget_row.rs` |

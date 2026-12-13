@@ -406,15 +406,11 @@ final class ThemeStore: PreferenceDefaults {
     }
 
     /// The theme's file as the core writes it (`theme_file`), byte for byte what
-    /// `encodedBySwift` writes; `ThemeFixtureTests` holds the two equal. A theme Swift cannot
-    /// write either (a number that is not finite) still throws as before.
+    /// `encodedBySwift` writes; `ThemeFixtureTests` holds the two equal over every theme file
+    /// Swift reads. A core that does not answer leaves Swift's bytes (a debug build stops first,
+    /// in the bridge).
     static func encode(_ theme: WidgetTheme) throws -> Data {
-        if let file = ThemeStoreCore.file(of: theme) {
-            return file
-        }
-        let file = try encodedBySwift(theme)
-        assertionFailure("the core did not write a theme Swift writes")
-        return file
+        try ThemeStoreCore.file(of: theme) ?? encodedBySwift(theme)
     }
 
     /// The file as this app wrote it before the core did.

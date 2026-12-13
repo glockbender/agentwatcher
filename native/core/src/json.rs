@@ -99,7 +99,12 @@ impl Serialize for JsonValue {
                 clippy::cast_possible_truncation,
                 reason = "a whole number no larger than a double holds exactly"
             )]
-            Self::Number(number) if number.fract() == 0.0 && number.abs() <= TWO_TO_THE_53 => {
+            // Minus zero is not: Swift writes it `-0` (measured on macOS 27.2).
+            Self::Number(number)
+                if number.fract() == 0.0
+                    && number.abs() <= TWO_TO_THE_53
+                    && !(*number == 0.0 && number.is_sign_negative()) =>
+            {
                 serializer.serialize_i64(*number as i64)
             }
             Self::Number(number) => serializer.serialize_f64(*number),

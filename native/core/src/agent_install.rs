@@ -584,6 +584,21 @@ pub(crate) fn swift_pretty(document: &impl Serialize, writer: SwiftWriter) -> Op
     Some(bytes)
 }
 
+/// A fraction below `1e-4` as `JSONEncoder` writes it: the shortest digits that read back as the
+/// same number, in exponent form with at least two digits, `1e-05`, `1.5e-07`, `5e-324`; serde
+/// writes `0.00001` and `1e-7` (measured on macOS 27.2). Minus zero is `-0`, as Swift writes it.
+fn small_fraction(value: f64) -> Option<String> {
+    if value == 0.0 {
+        return value.is_sign_negative().then(|| "-0".to_owned());
+    }
+    if value.abs() >= 1e-4 {
+        return None;
+    }
+    let shortest = format!("{value:e}");
+    let (mantissa, exponent) = shortest.split_once("e-")?;
+    Some(format!("{mantissa}e-{exponent:0>2}"))
+}
+
 /// A fraction as C's `%.17g` writes it: seventeen significant digits without the trailing
 /// zeros, in exponent form below `1e-4` and from `1e17` on.
 fn seventeen_digits(value: f64) -> String {
@@ -691,6 +706,9 @@ impl serde_json::ser::Formatter for SwiftPretty {
     fn write_f64<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
         if self.writer == SwiftWriter::Serialization {
             return writer.write_all(seventeen_digits(value).as_bytes());
+        }
+        if let Some(small) = small_fraction(value) {
+            return writer.write_all(small.as_bytes());
         }
         serde_json::ser::CompactFormatter.write_f64(writer, value)
     }
