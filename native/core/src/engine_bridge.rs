@@ -54,6 +54,7 @@ use crate::theme_store_bridge;
 use crate::time::Moment;
 use crate::tooling_bridge;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
+use crate::transcript_locator_bridge;
 use crate::transcript_reader::{self, TranscriptReadError};
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::waiting_bridge;
@@ -417,12 +418,6 @@ enum Query {
     /// The row's template as the repairs leave it.
     #[serde(rename = "rowLayout")]
     RowLayout { template: row_bridge::Template },
-    /// One rule of the settings file's widget keys (`settings_bridge`).
-    #[serde(rename = "widgetSettingRule")]
-    WidgetSettingRule { rule: settings_bridge::Rule },
-    /// One rule of the themes folder (`theme_store_bridge`).
-    #[serde(rename = "themeStoreRule")]
-    ThemeStoreRule { rule: theme_store_bridge::Rule },
     /// The row's template the settings file's values hold.
     #[serde(rename = "rowLayoutRead")]
     RowLayoutRead {
@@ -545,15 +540,6 @@ enum Query {
         session: Value,
         steps: Vec<click_bridge::Step>,
     },
-    /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
-    #[serde(rename = "supervisorRule")]
-    SupervisorRule { rule: supervisor_bridge::Rule },
-    /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
-    #[serde(rename = "toolingRule")]
-    ToolingRule { rule: tooling_bridge::Rule },
-    /// One of the rules about where windows stand (`window_bridge`), answered as the rule's value.
-    #[serde(rename = "windowRule")]
-    WindowRule { rule: window_bridge::Rule },
     /// A change to, or question about, `agents-heard.json` as the shell holds it
     /// (`heard_bridge`).
     #[serde(rename = "agentsHeard")]
@@ -636,7 +622,10 @@ enum Query {
 
 /// The answer to one query, as `{"result": …}`, or `None` when the query cannot be read.
 pub fn query(command: &[u8]) -> Option<Vec<u8>> {
-    let result = match serde_json::from_slice(command).ok()? {
+    let Ok(query) = serde_json::from_slice(command) else {
+        return serde_json::to_vec(&json!({ "result": rule(command)? })).ok();
+    };
+    let result = match query {
         Query::Block { session, now } => {
             json!(SessionBlock::of(&session.snapshot()?, moment(now)?).name())
         }
@@ -658,8 +647,6 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             milliseconds,
         } => monitor_bridge::summary_line(&report, milliseconds)?,
         Query::RowLayout { template } => row_bridge::repaired(&template)?,
-        Query::WidgetSettingRule { rule } => settings_bridge::answer(rule)?,
-        Query::ThemeStoreRule { rule } => theme_store_bridge::answer(rule)?,
         Query::RowLayoutRead { settings } => row_bridge::read(&settings)?,
         Query::RowLayoutValues { template } => row_bridge::values(&template)?,
         Query::RowPartsGivingWay => row_bridge::giving_way(),
@@ -692,9 +679,6 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         } => catalog_bridge::visible(entries, scope, &filter, &search, moment(now)?)?,
         Query::Click { session, steps } => click_bridge::click(&session, steps)?,
         Query::MenuClick { session, steps } => click_bridge::menu_click(&session, steps)?,
-        Query::SupervisorRule { rule } => supervisor_bridge::answer(rule)?,
-        Query::ToolingRule { rule } => tooling_bridge::answer(rule)?,
-        Query::WindowRule { rule } => window_bridge::answer(rule)?,
         Query::AgentsHeard { document, change } => heard_bridge::answer(&document, change)?,
         Query::Reach { session, steps } => click_bridge::reach(&session, steps)?,
         Query::EndAgentQuestionHolds { session, steps } => {
@@ -736,6 +720,44 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
         Query::ElapsedTexts { seconds } => row_bridge::elapsed_texts(&seconds),
     };
     serde_json::to_vec(&json!({ "result": result })).ok()
+}
+
+/// A question that names one rule of one subject, which that subject's module answers. Kept
+/// apart from `Query` so the dispatch stays short; the wire names are the same.
+#[derive(Deserialize)]
+#[serde(tag = "op")]
+enum RuleQuery {
+    /// One rule of the settings file's widget keys (`settings_bridge`).
+    #[serde(rename = "widgetSettingRule")]
+    WidgetSetting { rule: settings_bridge::Rule },
+    /// One rule of the themes folder (`theme_store_bridge`).
+    #[serde(rename = "themeStoreRule")]
+    ThemeStore { rule: theme_store_bridge::Rule },
+    /// One rule of finding a session's transcript (`transcript_locator_bridge`).
+    #[serde(rename = "transcriptLocatorRule")]
+    TranscriptLocator {
+        rule: transcript_locator_bridge::Rule,
+    },
+    /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
+    #[serde(rename = "supervisorRule")]
+    Supervisor { rule: supervisor_bridge::Rule },
+    /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
+    #[serde(rename = "toolingRule")]
+    Tooling { rule: tooling_bridge::Rule },
+    /// One of the rules about where windows stand (`window_bridge`), answered as the rule's value.
+    #[serde(rename = "windowRule")]
+    Window { rule: window_bridge::Rule },
+}
+
+fn rule(command: &[u8]) -> Option<Value> {
+    Some(match serde_json::from_slice(command).ok()? {
+        RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
+        RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
+        RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
+        RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
+        RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
+        RuleQuery::Window { rule } => window_bridge::answer(rule)?,
+    })
 }
 
 /// A rule asked about bytes the caller read, such as the tail of a transcript. The bytes travel

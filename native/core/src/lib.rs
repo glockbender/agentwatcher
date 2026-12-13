@@ -179,6 +179,7 @@ pub mod tooling_page;
 pub mod tooling_text;
 pub mod transcript;
 pub mod transcript_locator;
+mod transcript_locator_bridge;
 pub mod transcript_reader;
 pub mod transcript_watch;
 pub mod transcript_watcher;
