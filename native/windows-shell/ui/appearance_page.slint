@@ -1,10 +1,11 @@
 // The Appearance page: three sample rows in the theme on screen, the theme in use and its mode,
-// links to the pages that edit and keep themes, and the size the widget is drawn at. The words are the core's; each choice goes
+// links to the pages that edit and keep themes, the buttons that bring one in, send one out or
+// start one, and the size the widget is drawn at. The words are the core's; each choice goes
 // back through `src/settings_window.rs` to be written.
 
-import { ComboBox, Palette } from "std-widgets.slint";
+import { Button, ComboBox, Palette } from "std-widgets.slint";
 import { Row, SamplePanel } from "row.slint";
-import { Group, PageLink } from "form.slint";
+import { Group, PageLink, SectionButtons } from "form.slint";
 
 export component AppearancePage inherits VerticalLayout {
     in property <[Row]> phase-rows;
@@ -26,6 +27,13 @@ export component AppearancePage inherits VerticalLayout {
     in property <string> kept-detail;
     in property <string> kept-label;
     in property <bool> kept-enabled;
+    // The buttons under the themes, as Swift's: bring a theme in, send the theme in use out,
+    // start a new one. Import and New Theme write the folder, so they wait for a settings file
+    // that can be written, as the Your Themes page's do.
+    in property <string> import-text;
+    in property <string> export-text;
+    in property <string> new-text;
+    in property <bool> writable;
     in property <string> scale-heading;
     in property <string> scale-text;
     in property <[string]> scale-titles;
@@ -35,6 +43,9 @@ export component AppearancePage inherits VerticalLayout {
     callback mode-chosen(int);
     callback scale-chosen(int);
     callback link-chosen(int);
+    callback import();
+    callback export();
+    callback new-theme();
     alignment: start;
     spacing: 18px;
     padding-right: 12px;
@@ -47,77 +58,97 @@ export component AppearancePage inherits VerticalLayout {
             return root.lamp-trip(tick, cycle);
         }
     }
-    Group {
-        heading: theme-heading;
-        footnote: themes-note;
-        HorizontalLayout {
-            spacing: 12px;
-            Text {
-                text: theme-text;
-                vertical-alignment: center;
-                color: Palette.foreground;
+    // The themes and, under them as Swift's section footer, the note and the buttons.
+    VerticalLayout {
+        spacing: 6px;
+        Group {
+            heading: theme-heading;
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: theme-text;
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                ComboBox {
+                    model: theme-names;
+                    current-index <=> root.theme-index;
+                    accessible-label: theme-text;
+                    selected => { root.theme-chosen(self.current-index); }
+                }
             }
-            ComboBox {
-                model: theme-names;
-                current-index <=> root.theme-index;
-                accessible-label: theme-text;
-                selected => { root.theme-chosen(self.current-index); }
-            }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            Text {
-                text: mode-text;
-                vertical-alignment: center;
-                color: Palette.foreground;
-            }
-            // One choice of three side by side, as Swift's segmented picker. Selectable list
-            // items: a screen reader hears which one is chosen, and chooses one.
-            Rectangle {
-                horizontal-stretch: 1;
-                height: 28px;
-                border-radius: 6px;
-                border-width: 1px;
-                border-color: Palette.border;
-                HorizontalLayout {
-                    padding: 2px;
-                    spacing: 2px;
-                    for title[i] in mode-titles: Rectangle {
-                        horizontal-stretch: 1;
-                        border-radius: 4px;
-                        background: i == root.mode-index ? Palette.accent-background
-                            : touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
-                        accessible-role: list-item;
-                        accessible-label: title;
-                        accessible-item-selectable: true;
-                        accessible-item-selected: i == root.mode-index;
-                        accessible-action-default => { root.mode-chosen(i); }
-                        touch := TouchArea {
-                            clicked => { root.mode-chosen(i); }
-                        }
-                        Text {
-                            text: title;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            color: i == root.mode-index ? Palette.accent-foreground : Palette.foreground;
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: mode-text;
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                // One choice of three side by side, as Swift's segmented picker. Selectable list
+                // items: a screen reader hears which one is chosen, and chooses one.
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 2px;
+                        for title[i] in mode-titles: Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 4px;
+                            background: i == root.mode-index ? Palette.accent-background
+                                : touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+                            accessible-role: list-item;
+                            accessible-label: title;
+                            accessible-item-selectable: true;
+                            accessible-item-selected: i == root.mode-index;
+                            accessible-action-default => { root.mode-chosen(i); }
+                            touch := TouchArea {
+                                clicked => { root.mode-chosen(i); }
+                            }
+                            Text {
+                                text: title;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                color: i == root.mode-index ? Palette.accent-foreground : Palette.foreground;
+                            }
                         }
                     }
                 }
             }
+            PageLink {
+                title: edit-title;
+                detail: edit-detail;
+                label: edit-label;
+                enabled: edit-enabled;
+                chosen => { root.link-chosen(3); }
+            }
+            PageLink {
+                title: kept-title;
+                detail: kept-detail;
+                label: kept-label;
+                enabled: kept-enabled;
+                chosen => { root.link-chosen(4); }
+            }
         }
-        PageLink {
-            title: edit-title;
-            detail: edit-detail;
-            label: edit-label;
-            enabled: edit-enabled;
-            chosen => { root.link-chosen(3); }
-        }
-        PageLink {
-            title: kept-title;
-            detail: kept-detail;
-            label: kept-label;
-            enabled: kept-enabled;
-            chosen => { root.link-chosen(4); }
+        SectionButtons {
+            note: themes-note;
+            Button {
+                text: root.import-text;
+                enabled: root.writable;
+                clicked => { root.import(); }
+            }
+            Button {
+                text: root.export-text;
+                clicked => { root.export(); }
+            }
+            Button {
+                text: root.new-text;
+                enabled: root.writable;
+                clicked => { root.new-theme(); }
+            }
         }
     }
     // The widget's size, every size on offer in whole percents; the samples above stay at the

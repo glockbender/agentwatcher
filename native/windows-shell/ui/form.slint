@@ -1,5 +1,6 @@
 // The parts of a settings page that several pages share: a group with its heading and
-// footnote, a switch with a line under it, and a line that opens another page.
+// footnote, a group's footer with buttons, a switch with a line under it, and a line that opens
+// another page.
 
 import { Switch, Palette } from "std-widgets.slint";
 
@@ -32,6 +33,25 @@ export component Group inherits VerticalLayout {
         wrap: word-wrap;
         color: Palette.foreground.with-alpha(0.65);
         accessible-role: text;
+    }
+}
+
+// A group's footer with buttons, as Swift's `SectionButtons`: the note across the whole width,
+// then the buttons at the right under it.
+export component SectionButtons inherits VerticalLayout {
+    in property <string> note;
+    spacing: 10px;
+    if note != "": Text {
+        text: note;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+        accessible-role: text;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        @children
     }
 }
 
