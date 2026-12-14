@@ -25,15 +25,16 @@ use crate::ui::Beacon;
 #[derive(Default)]
 pub struct Beacons {
     waiting: WaitingChats,
-    /// Each window, and whether it was kept from taking focus yet: Windows makes the window at
-    /// its first show, and until then there is nothing to restyle.
-    windows: Vec<(Beacon, bool)>,
+    /// Each window, whether it was kept from taking focus yet (Windows makes the window at its
+    /// first show, and until then there is nothing to restyle), and how many passes in a row its
+    /// size was asked for without taking.
+    windows: Vec<(Beacon, bool, u8)>,
 }
 
 impl Beacons {
     /// Puts the beacon where the core says for `sessions`: on no screen, every screen, or the
     /// screens an application covers, asked of Windows only then. `make` builds a new window and
-    /// `again` is asked once more shortly while a window is not restyled yet.
+    /// `again` is asked once more shortly while a window is not restyled or sized yet.
     pub fn show(
         &mut self,
         sessions: &[SessionSnapshot],
@@ -54,7 +55,7 @@ impl Beacons {
             full_screen,
         );
         while self.windows.len() > targets.len() {
-            if let Some((window, _)) = self.windows.pop() {
+            if let Some((window, _, _)) = self.windows.pop() {
                 let _ = window.hide();
             }
         }
@@ -66,9 +67,9 @@ impl Beacons {
                 let Some(window) = make() else {
                     return;
                 };
-                self.windows.push((window, false));
+                self.windows.push((window, false, 0));
             }
-            let (window, styled) = &mut self.windows[index];
+            let (window, styled, asked) = &mut self.windows[index];
             window.set_count(count_title(count).into());
             window.set_spoken(accessibility_label(count).into());
             #[expect(
@@ -85,11 +86,14 @@ impl Beacons {
                 let _ = window.show();
             }
             if !*styled {
-                *styled =
-                    system::never_activate(window.window()) && fixed_size(window.window(), side);
-                if !*styled {
-                    slint::Timer::single_shot(std::time::Duration::from_millis(20), again);
-                }
+                *styled = system::never_activate(window.window());
+            }
+            // The size is read back on every pass, not taken on trust once asked for: once in
+            // nine runs Windows kept the window at its least tracking width after the request.
+            let sized = fixed_size(window.window(), side);
+            *asked = if sized { 0 } else { asked.saturating_add(1) };
+            if (!*styled || !sized) && *asked < SIZE_ATTEMPTS {
+                slint::Timer::single_shot(std::time::Duration::from_millis(20), again);
             }
         }
     }
@@ -100,15 +104,27 @@ impl Beacons {
 /// came out 136 pixels wide, 64 of them off the screen and the middle of its frame out of reach of
 /// a click. Equal least and most sizes in the markup did not change that; it stayed so once made
 /// fixed until its size was asked for again (Measured on Windows 10.0.22621).
+///
+/// True only when the window already is that size and fixed; otherwise it asks for both, and the
+/// caller looks again on its next pass.
 fn fixed_size(window: &slint::Window, side: u32) -> bool {
     use slint::winit_030::{WinitWindowAccessor, winit};
     window
         .with_winit_window(|window| {
+            let now = window.inner_size();
+            if now.width == side && now.height == side && !window.is_resizable() {
+                return true;
+            }
             window.set_resizable(false);
             let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(side, side));
+            false
         })
-        .is_some()
+        .unwrap_or(false)
 }
+
+/// How many passes, 20 ms apart, a window's size is asked for before the beacon stops asking
+/// until its next update: two seconds.
+const SIZE_ATTEMPTS: u8 = 100;
 
 /// The screens another application covers, from the windows on the screen now.
 fn full_screen(screens: &[system::Screen]) -> Vec<system::Screen> {
