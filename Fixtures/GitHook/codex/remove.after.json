@@ -1,0 +1,21 @@
+{
+  "hooks" : {
+    "PreToolUse" : [
+      {
+        "hooks" : [
+
+        ],
+        "matcher" : "Bash"
+      },
+      {
+        "hooks" : [
+          {
+            "command" : "echo user-bash-hook",
+            "type" : "command"
+          }
+        ],
+        "matcher" : "Bash"
+      }
+    ]
+  }
+}

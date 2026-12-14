@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// Not `final`, and the only class here that is not: `HUDOverflowTests` subclasses it to
@@ -294,11 +295,12 @@ class HUDSessionListView: NSView {
         }
 
         var constraints: [NSLayoutConstraint] = []
+        let elapsed = timers(of: newModels.filter { rebuilt.contains($0.id) || rowsByID[$0.id] == nil })
         let rows = newModels.map { model -> HUDSessionRowView in
             if !rebuilt.contains(model.id), let existing = rowsByID[model.id] {
                 return existing
             }
-            let row = makeRow(for: model)
+            let row = makeRow(for: model, elapsed: elapsed[model.id])
             constraints.append(widthConstraint(for: row))
             return row
         }
@@ -362,20 +364,32 @@ class HUDSessionListView: NSView {
         guard let rowStack = scrollView?.documentView as? NSStackView else {
             return 0
         }
-        return rowStack.arrangedSubviews
-            .compactMap { $0 as? HUDSessionRowView }
-            .reduce(into: 0) { total, row in
-                total += row.refreshTimer(now: now) ? 1 : 0
-            }
+        let rows = rowStack.arrangedSubviews.compactMap { $0 as? HUDSessionRowView }
+        // One question to the core for every timer of the tick, not one a row.
+        let elapsed = RowCore.elapsed(rows.map { $0.secondsSilent(at: now) })
+        return zip(rows.indices, rows).reduce(into: 0) { total, entry in
+            let (index, row) = entry
+            let text = elapsed.flatMap { $0.count == rows.count ? $0[index] : nil }
+            total += row.refreshTimer(now: now, elapsed: text) ? 1 : 0
+        }
     }
 
     /// Restates every row's memory and CPU from the latest reading, rebuilding nothing, and
     /// answers how many rows read differently.
     @discardableResult
     func refreshResources() -> Int {
-        rows.reduce(into: 0) { total, row in
-            total += row.refreshResources(resourceFigure(row.snapshot)) ? 1 : 0
+        // One question to the core for every row of a style, not one a row.
+        let drawing = rows.filter { $0.resourceStyle != nil }
+        var total = 0
+        for style in Set(drawing.compactMap(\.resourceStyle)) {
+            let rows = drawing.filter { $0.resourceStyle == style }
+            let figures = rows.map { resourceFigure($0.snapshot) }
+            let texts = RowDecisions.resourceTexts(style, figures: figures)
+            for (index, row) in rows.enumerated() {
+                total += row.refreshResources(figures[index], texts: texts[index]) ? 1 : 0
+            }
         }
+        return total
     }
 
     @objc private func rowsResized() {
@@ -460,15 +474,28 @@ class HUDSessionListView: NSView {
     }
 
     private func makeRows() -> [HUDSessionRowView] {
-        models.map(makeRow(for:))
+        let elapsed = timers(of: models)
+        return models.map { makeRow(for: $0, elapsed: elapsed[$0.id]) }
+    }
+
+    /// What the timer of each of these rows reads now, in one question to the core: built rows
+    /// are born with it rather than asking one by one. Empty when the core does not answer.
+    private func timers(of models: [HUDRowModel]) -> [String: String] {
+        guard let texts = RowCore.elapsed(models.map { now.timeIntervalSince($0.snapshot.lastObservedAt) }),
+            texts.count == models.count
+        else {
+            return [:]
+        }
+        return Dictionary(zip(models.map(\.id), texts), uniquingKeysWith: { first, _ in first })
     }
 
     /// One row, built to show exactly what its model says.
     ///
     /// Every question the row used to answer from the clock — whether it offers a `×`, what
-    /// name it carries — is already settled in the model, so two rows built from equal models
-    /// are the same row and the diff is allowed to keep the one already on screen.
-    private func makeRow(for model: HUDRowModel) -> HUDSessionRowView {
+    /// name it carries — is already settled in the model, so two rows built from models with
+    /// the same fingerprint are the same row and the diff is allowed to keep the one already on
+    /// screen.
+    private func makeRow(for model: HUDRowModel, elapsed: String?) -> HUDSessionRowView {
         let snapshot = model.snapshot
         let row = HUDSessionRowView(
             snapshot: snapshot,
@@ -482,7 +509,9 @@ class HUDSessionListView: NSView {
             onFocus: { [focus] in focus(snapshot) },
             dismissal: model.dismissal,
             onRemove: { [remove] in remove(snapshot) },
-            onHoverChanged: onHoverChanged
+            onHoverChanged: onHoverChanged,
+            texts: model.texts,
+            elapsed: elapsed
         )
         row.setFlexibleText(
             model.flexibleText, display: titleDisplay(model.flexibleText, in: row))
@@ -636,12 +665,11 @@ class HUDSessionListView: NSView {
         background: WidgetBackground,
         style: WidgetStyle
     ) -> NSStackView? {
+        let shown = Array(usageLimits.sorted { $0.source.rawValue < $1.source.rawValue }.prefix(2))
         let usageRows =
-            usageLimits
-            .sorted { $0.source.rawValue < $1.source.rawValue }
-            .prefix(2)
-            .map { limits -> NSTextField in
-                let label = NSTextField(labelWithString: widgetUsageText(for: limits))
+            widgetUsageTexts(for: shown)
+            .map { text -> NSTextField in
+                let label = NSTextField(labelWithString: text)
                 label.font = style.usageFont
                 label.textColor = background.secondaryForegroundColor
                 label.lineBreakMode = .byTruncatingTail
@@ -736,14 +764,13 @@ final class HUDOverflowBadge: NSView {
             label.stringValue = ""
             return
         }
+        // The words are the core's (`overflow_badge`); without its answer the count alone.
+        let badge = MenuCore.overflowBadge(hidden: count, needingYou: needingYou) ?? nil
         let text = NSMutableAttributedString(
-            string: "+\(count)", attributes: [.font: font, .foregroundColor: countColor])
+            string: badge?.count ?? "+\(count)", attributes: [.font: font, .foregroundColor: countColor])
         let urgent = SessionAttention.needsPerson.accent
-        if needingYou > 0 {
-            text.append(
-                NSAttributedString(
-                    string: " · " + SessionAttention.needsPerson.summaryPhrase(count: needingYou),
-                    attributes: [.font: font, .foregroundColor: urgent]))
+        if let needing = badge?.needingYou {
+            text.append(NSAttributedString(string: needing, attributes: [.font: font, .foregroundColor: urgent]))
         }
         label.attributedStringValue = text
         let border =
@@ -814,6 +841,9 @@ let hiddenRowFraction: CGFloat = 0.3
 /// ran high would report nothing hidden while sessions were in fact cut off, which is the
 /// one failure this count exists to prevent.
 func hiddenRows(rowFrames: [NSRect], visibleRect: NSRect) -> HiddenRows {
+    if !WindowRules.usesSwiftRules, let hidden = WindowCore.hiddenRows(rowFrames: rowFrames, visible: visibleRect) {
+        return HiddenRows(above: hidden.above, below: hidden.below)
+    }
     func isPast(_ overhang: CGFloat, of row: NSRect) -> Bool {
         overhang > row.height * hiddenRowFraction
     }

@@ -36,9 +36,10 @@ final class EndAgentDialog: NSView {
     ) {
         self.sessionID = sessionID
         self.style = style
-        heading = NSTextField(labelWithString: Self.heading(for: reason))
-        explanation = NSTextField(wrappingLabelWithString: Self.explanation(naming: sessionName, reason: reason))
-        shortQuestion = NSTextField(labelWithString: "\(Self.heading(for: reason)). End it?")
+        let words = reason.words(naming: sessionName)
+        heading = NSTextField(labelWithString: words.heading)
+        explanation = NSTextField(wrappingLabelWithString: words.explanation)
+        shortQuestion = NSTextField(labelWithString: words.shortQuestion)
         // One answer to a question: its buttons stay on screen while it fades, and a second
         // press on End would end the agent twice.
         let answer = OneAnswer()
@@ -81,23 +82,14 @@ final class EndAgentDialog: NSView {
     }
 
     static func heading(for reason: EndAgentReason) -> String {
-        switch reason {
-        case .closedTerminal: "Broken session"
-        case .headlessRun: "Headless run"
-        }
+        reason.words(naming: nil).heading
     }
 
     /// Short on purpose, and it names the session: the dialog covers the row that was
-    /// clicked. What is kept is said, because "end" is otherwise read as losing it.
+    /// clicked. What is kept is said, because "end" is otherwise read as losing it. The words
+    /// are the core's (`end_agent_question`).
     static func explanation(naming name: String?, reason: EndAgentReason = .closedTerminal) -> String {
-        switch reason {
-        case .closedTerminal:
-            let subject = name.map { "“\($0)”" } ?? "This session"
-            return "\(subject): its terminal is gone, but the agent still runs. End it? The conversation is kept."
-        case .headlessRun:
-            let subject = name.map { "“\($0)”" } ?? "This run"
-            return "\(subject): a program started it, and it has no window. End it? Its transcript is kept."
-        }
+        reason.words(naming: name).explanation
     }
 
     /// Whether this size shows the one line over the buttons rather than the heading and the

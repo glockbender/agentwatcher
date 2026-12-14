@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// The one order the widget and the menu both show, in the mode the settings name.

@@ -1,0 +1,555 @@
+[
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "lamp",
+        "agent",
+        "fault",
+        "name",
+        "gap",
+        "counters",
+        "context"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "lamp",
+        "name",
+        "gap",
+        "timer"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : "lamp,name,gap,timer"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "lamp",
+        "name",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.counterKinds" : "shell, tool",
+      "rowLayout.parts" : "timer, lamp, name, gap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "name",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : "timer,usageLimits,name,gap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "name",
+        "branch",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.flexible" : " branch",
+      "rowLayout.parts" : ",,timer,, name ,branch,gap,"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "lamp",
+        "agent",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : "\ttimer ,　lamp ,​agent,name\n,\rgap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : "name,́project,gap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "lamp",
+        "agent",
+        "fault",
+        "name",
+        "gap",
+        "counters",
+        "context"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.nameStyle" : "title",
+      "rowLayout.parts" : "usageLimits"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "lamp",
+        "agent",
+        "fault",
+        "name",
+        "gap",
+        "counters",
+        "context"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.counterKinds" : "shell",
+      "rowLayout.parts" : " , "
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "flexible" : "name",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "timer",
+        "lamp",
+        "agent",
+        "fault",
+        "name",
+        "gap",
+        "counters",
+        "context"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : 1,
+      "rowLayout.reservesDismissColumn" : true
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "counters",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.counterKinds" : "usageLimits",
+      "rowLayout.parts" : "counters,gap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "counters",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.counterKinds" : ",",
+      "rowLayout.parts" : "counters,gap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "counters",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.counterKinds" : true,
+      "rowLayout.parts" : "counters,gap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "effort",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "lamp",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "processor"
+    },
+    "settings" : {
+      "rowLayout.contextStyle" : "Both",
+      "rowLayout.modelStyle" : "effort",
+      "rowLayout.nameStyle" : "title ",
+      "rowLayout.parts" : "lamp,gap",
+      "rowLayout.resourceStyle" : "processor"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "lamp",
+        "gap"
+      ],
+      "reservesDismissColumn" : true,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : "lamp,gap",
+      "rowLayout.reservesDismissColumn" : true
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "lamp",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : "lamp,gap",
+      "rowLayout.reservesDismissColumn" : 1
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "lamp",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.parts" : "lamp,gap",
+      "rowLayout.reservesDismissColumn" : "true"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "lamp",
+        "timer",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.flexible" : "timer",
+      "rowLayout.parts" : "lamp,timer,gap,lamp,gap"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "subagent",
+        "backgroundTask",
+        "compaction",
+        "advisor",
+        "elicitation",
+        "tool"
+      ],
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "lamp",
+        "timer",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.flexible" : "",
+      "rowLayout.parts" : "lamp,timer"
+    }
+  },
+  {
+    "layout" : {
+      "contextStyle" : "percent",
+      "counterKinds" : [
+        "shell",
+        "tool"
+      ],
+      "flexible" : "model",
+      "modelStyle" : "plain",
+      "nameStyle" : "fallback",
+      "parts" : [
+        "project",
+        "model",
+        "gap"
+      ],
+      "reservesDismissColumn" : false,
+      "resourceStyle" : "memory"
+    },
+    "settings" : {
+      "rowLayout.counterKinds" : "tool,shell,tool",
+      "rowLayout.flexible" : "model",
+      "rowLayout.parts" : "project,model,gap"
+    }
+  }
+]

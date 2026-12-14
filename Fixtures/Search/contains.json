@@ -1,0 +1,685 @@
+{
+  "cases" : [
+    {
+      "contains" : true,
+      "needle" : "proj",
+      "text" : "Project"
+    },
+    {
+      "contains" : true,
+      "needle" : "PROJ",
+      "text" : "Project"
+    },
+    {
+      "contains" : false,
+      "needle" : "",
+      "text" : "Project"
+    },
+    {
+      "contains" : false,
+      "needle" : "",
+      "text" : ""
+    },
+    {
+      "contains" : false,
+      "needle" : "a",
+      "text" : ""
+    },
+    {
+      "contains" : true,
+      "needle" : "watch",
+      "text" : "agent-watch"
+    },
+    {
+      "contains" : true,
+      "needle" : "Agent-W",
+      "text" : "agent-watch"
+    },
+    {
+      "contains" : false,
+      "needle" : "agent-watch",
+      "text" : "agent watch"
+    },
+    {
+      "contains" : true,
+      "needle" : "REPO",
+      "text" : "my_repo"
+    },
+    {
+      "contains" : true,
+      "needle" : ".",
+      "text" : "a.b"
+    },
+    {
+      "contains" : true,
+      "needle" : "проект",
+      "text" : "Проект"
+    },
+    {
+      "contains" : true,
+      "needle" : "оек",
+      "text" : "ПРОЕКТ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ёл",
+      "text" : "Ёлка"
+    },
+    {
+      "contains" : true,
+      "needle" : "ЁЛ",
+      "text" : "ёлка"
+    },
+    {
+      "contains" : true,
+      "needle" : "йош",
+      "text" : "Йошкар"
+    },
+    {
+      "contains" : true,
+      "needle" : "й",
+      "text" : "й"
+    },
+    {
+      "contains" : true,
+      "needle" : "й",
+      "text" : "й"
+    },
+    {
+      "contains" : true,
+      "needle" : "ё",
+      "text" : "ё"
+    },
+    {
+      "contains" : true,
+      "needle" : "ё",
+      "text" : "ё"
+    },
+    {
+      "contains" : false,
+      "needle" : "и",
+      "text" : "й"
+    },
+    {
+      "contains" : false,
+      "needle" : "и",
+      "text" : "й"
+    },
+    {
+      "contains" : true,
+      "needle" : "café",
+      "text" : "café"
+    },
+    {
+      "contains" : true,
+      "needle" : "café",
+      "text" : "café"
+    },
+    {
+      "contains" : false,
+      "needle" : "cafe",
+      "text" : "café"
+    },
+    {
+      "contains" : false,
+      "needle" : "cafe",
+      "text" : "café"
+    },
+    {
+      "contains" : false,
+      "needle" : "e",
+      "text" : "café x"
+    },
+    {
+      "contains" : true,
+      "needle" : "é x",
+      "text" : "café x"
+    },
+    {
+      "contains" : true,
+      "needle" : "́",
+      "text" : "é"
+    },
+    {
+      "contains" : true,
+      "needle" : "STRASSE",
+      "text" : "Straße"
+    },
+    {
+      "contains" : true,
+      "needle" : "straße",
+      "text" : "STRASSE"
+    },
+    {
+      "contains" : true,
+      "needle" : "ß",
+      "text" : "Straße"
+    },
+    {
+      "contains" : true,
+      "needle" : "ß",
+      "text" : "ss"
+    },
+    {
+      "contains" : true,
+      "needle" : "ss",
+      "text" : "ß"
+    },
+    {
+      "contains" : false,
+      "needle" : "stras",
+      "text" : "Straße"
+    },
+    {
+      "contains" : true,
+      "needle" : "sse",
+      "text" : "Straße"
+    },
+    {
+      "contains" : true,
+      "needle" : "s",
+      "text" : "Straße"
+    },
+    {
+      "contains" : true,
+      "needle" : "aß",
+      "text" : "Straße"
+    },
+    {
+      "contains" : true,
+      "needle" : "ss",
+      "text" : "ẞ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ß",
+      "text" : "ẞ"
+    },
+    {
+      "contains" : true,
+      "needle" : "fi",
+      "text" : "ﬁle"
+    },
+    {
+      "contains" : false,
+      "needle" : "f",
+      "text" : "ﬁle"
+    },
+    {
+      "contains" : false,
+      "needle" : "ile",
+      "text" : "ﬁle"
+    },
+    {
+      "contains" : true,
+      "needle" : "FILE",
+      "text" : "ﬁle"
+    },
+    {
+      "contains" : false,
+      "needle" : "ff",
+      "text" : "ﬃ"
+    },
+    {
+      "contains" : false,
+      "needle" : "fi",
+      "text" : "ﬃ"
+    },
+    {
+      "contains" : true,
+      "needle" : "st",
+      "text" : "ﬆ"
+    },
+    {
+      "contains" : false,
+      "needle" : "F",
+      "text" : "ﬀ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ʼn",
+      "text" : "ŉ"
+    },
+    {
+      "contains" : false,
+      "needle" : "j",
+      "text" : "ǰ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ǆ",
+      "text" : "ǅ"
+    },
+    {
+      "contains" : false,
+      "needle" : "dž",
+      "text" : "ǅ"
+    },
+    {
+      "contains" : false,
+      "needle" : "istanbul",
+      "text" : "İstanbul"
+    },
+    {
+      "contains" : false,
+      "needle" : "İstanbul",
+      "text" : "istanbul"
+    },
+    {
+      "contains" : false,
+      "needle" : "i",
+      "text" : "İ"
+    },
+    {
+      "contains" : false,
+      "needle" : "İ",
+      "text" : "i"
+    },
+    {
+      "contains" : false,
+      "needle" : "i",
+      "text" : "İx"
+    },
+    {
+      "contains" : false,
+      "needle" : "xi",
+      "text" : "xİ"
+    },
+    {
+      "contains" : true,
+      "needle" : "İ",
+      "text" : "İ"
+    },
+    {
+      "contains" : true,
+      "needle" : "İ",
+      "text" : "i̇"
+    },
+    {
+      "contains" : true,
+      "needle" : "i̇",
+      "text" : "İ"
+    },
+    {
+      "contains" : false,
+      "needle" : "ı",
+      "text" : "I"
+    },
+    {
+      "contains" : false,
+      "needle" : "I",
+      "text" : "ı"
+    },
+    {
+      "contains" : false,
+      "needle" : "i",
+      "text" : "ı"
+    },
+    {
+      "contains" : true,
+      "needle" : "οδος",
+      "text" : "ΟΔΟΣ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ΟΔΟΣ",
+      "text" : "οδος"
+    },
+    {
+      "contains" : true,
+      "needle" : "σας",
+      "text" : "ΣΑΣ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ς",
+      "text" : "Σ"
+    },
+    {
+      "contains" : true,
+      "needle" : "σ",
+      "text" : "ς"
+    },
+    {
+      "contains" : true,
+      "needle" : "Σ",
+      "text" : "ΟΔΟΣ"
+    },
+    {
+      "contains" : true,
+      "needle" : "σ",
+      "text" : "οδος"
+    },
+    {
+      "contains" : true,
+      "needle" : "k",
+      "text" : "K"
+    },
+    {
+      "contains" : true,
+      "needle" : "å",
+      "text" : "Å"
+    },
+    {
+      "contains" : true,
+      "needle" : "ω",
+      "text" : "Ω"
+    },
+    {
+      "contains" : true,
+      "needle" : "ꮳ",
+      "text" : "Ꮳ"
+    },
+    {
+      "contains" : false,
+      "needle" : "👍",
+      "text" : "👍🏽"
+    },
+    {
+      "contains" : true,
+      "needle" : "👍🏽",
+      "text" : "👍🏽"
+    },
+    {
+      "contains" : true,
+      "needle" : "x",
+      "text" : "x👍🏽"
+    },
+    {
+      "contains" : true,
+      "needle" : "🇩",
+      "text" : "🇩🇪"
+    },
+    {
+      "contains" : true,
+      "needle" : "👩",
+      "text" : "👨‍👩‍👧"
+    },
+    {
+      "contains" : true,
+      "needle" : "\n",
+      "text" : "a\r\nb"
+    },
+    {
+      "contains" : true,
+      "needle" : "\r\n",
+      "text" : "a\r\nb"
+    },
+    {
+      "contains" : true,
+      "needle" : "\t",
+      "text" : "tab\there"
+    },
+    {
+      "contains" : false,
+      "needle" : "abc",
+      "text" : "ＡＢＣ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ＡＢＣ",
+      "text" : "ａｂｃ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ⅻ",
+      "text" : "Ⅻ"
+    },
+    {
+      "contains" : true,
+      "needle" : "1",
+      "text" : "①"
+    },
+    {
+      "contains" : false,
+      "needle" : "하",
+      "text" : "한국"
+    },
+    {
+      "contains" : false,
+      "needle" : "ᄒ",
+      "text" : "한"
+    },
+    {
+      "contains" : false,
+      "needle" : "한",
+      "text" : "하"
+    },
+    {
+      "contains" : true,
+      "needle" : "한",
+      "text" : "한국"
+    },
+    {
+      "contains" : false,
+      "needle" : "́",
+      "text" : "café"
+    },
+    {
+      "contains" : true,
+      "needle" : "le",
+      "text" : "ﬁle"
+    },
+    {
+      "contains" : true,
+      "needle" : "s",
+      "text" : "ſ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ſ",
+      "text" : "S"
+    },
+    {
+      "contains" : true,
+      "needle" : "μ",
+      "text" : "µs"
+    },
+    {
+      "contains" : true,
+      "needle" : "Μ",
+      "text" : "µ"
+    },
+    {
+      "contains" : true,
+      "needle" : "β",
+      "text" : "ϐ"
+    },
+    {
+      "contains" : true,
+      "needle" : "θ",
+      "text" : "ϑ"
+    },
+    {
+      "contains" : true,
+      "needle" : "φ",
+      "text" : "ϕ"
+    },
+    {
+      "contains" : true,
+      "needle" : "π",
+      "text" : "ϖ"
+    },
+    {
+      "contains" : true,
+      "needle" : "κ",
+      "text" : "ϰ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ρ",
+      "text" : "ϱ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ε",
+      "text" : "ϵ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ṡ",
+      "text" : "ẛ"
+    },
+    {
+      "contains" : false,
+      "needle" : "с",
+      "text" : "ᲃ"
+    },
+    {
+      "contains" : false,
+      "needle" : "αι",
+      "text" : "ᾳ"
+    },
+    {
+      "contains" : false,
+      "needle" : "α",
+      "text" : "ᾳ"
+    },
+    {
+      "contains" : true,
+      "needle" : "st",
+      "text" : "ﬅ"
+    },
+    {
+      "contains" : true,
+      "needle" : "st",
+      "text" : "ſt"
+    },
+    {
+      "contains" : true,
+      "needle" : "ſt",
+      "text" : "ﬅ"
+    },
+    {
+      "contains" : false,
+      "needle" : "x",
+      "text" : "x🏽"
+    },
+    {
+      "contains" : false,
+      "needle" : "⚠",
+      "text" : "⚠️"
+    },
+    {
+      "contains" : true,
+      "needle" : "1",
+      "text" : "1️⃣"
+    },
+    {
+      "contains" : false,
+      "needle" : "́",
+      "text" : "é̂"
+    },
+    {
+      "contains" : true,
+      "needle" : "̂",
+      "text" : "é̂"
+    },
+    {
+      "contains" : false,
+      "needle" : "в",
+      "text" : "ᲀ"
+    },
+    {
+      "contains" : false,
+      "needle" : "д",
+      "text" : "ᲁ"
+    },
+    {
+      "contains" : false,
+      "needle" : "о",
+      "text" : "ᲂ"
+    },
+    {
+      "contains" : false,
+      "needle" : "с",
+      "text" : "ᲃ"
+    },
+    {
+      "contains" : false,
+      "needle" : "т",
+      "text" : "ᲄ"
+    },
+    {
+      "contains" : false,
+      "needle" : "ъ",
+      "text" : "ᲆ"
+    },
+    {
+      "contains" : false,
+      "needle" : "ѣ",
+      "text" : "ᲇ"
+    },
+    {
+      "contains" : false,
+      "needle" : "ꙋ",
+      "text" : "ᲈ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ι",
+      "text" : "ͅ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ͅ",
+      "text" : "ι"
+    },
+    {
+      "contains" : false,
+      "needle" : "αι",
+      "text" : "ᾼ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ᾼ",
+      "text" : "ᾳ"
+    },
+    {
+      "contains" : true,
+      "needle" : "J̌",
+      "text" : "ǰ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ſt",
+      "text" : "ﬆ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ı",
+      "text" : "ı"
+    },
+    {
+      "contains" : true,
+      "needle" : "i",
+      "text" : "I"
+    },
+    {
+      "contains" : true,
+      "needle" : "2",
+      "text" : "2️⃣"
+    },
+    {
+      "contains" : false,
+      "needle" : "#",
+      "text" : "#️⃣"
+    },
+    {
+      "contains" : false,
+      "needle" : "©",
+      "text" : "©️"
+    },
+    {
+      "contains" : true,
+      "needle" : "ậ",
+      "text" : "ậ"
+    },
+    {
+      "contains" : true,
+      "needle" : "ậ",
+      "text" : "ậ"
+    }
+  ],
+  "language" : "en"
+}

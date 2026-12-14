@@ -8,8 +8,13 @@
 - Lifecycle facts are deterministic; LLM output must never become the source of session state.
 - Monitoring failures are fail-open and must not block an agent.
 - Avoid polling while there are no active sessions.
-- `AgentWatchLookup` asks the machine and answers; `AgentWatchSender` builds a request and
-  sends it. Neither does the other's job — that is what the two targets are for.
+- `AgentWatchLookup` and `native/lookup` ask the machine and answer; they send nothing.
+  `native/sender` builds a request — asking `native/lookup` about processes and reading the
+  agent's own files by the core's rules — and sends it, as `AgentWatchIngress` sends the app's own
+  reveal request. No lookup sends, and no sender keeps a lookup of its own beside those.
+- `native/core` holds the logic macOS and Windows share (ADR-0030). Its library names no operating
+  system, opens no file or socket, reads no clock and never panics; Clippy holds it to that — see
+  "Rust packages".
 
 ## Required checks
 
@@ -20,6 +25,20 @@ Two gates, both installed by `task setup`:
 - **push** — `task verify-all`: the above plus the IDE plugin (`task plugin-check`) and the
   network probe of the published release (`task probe-update`). The plugin is skipped where no
   JetBrains IDE is installed. A tag or a deletion is pushed without the gate.
+
+"Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the
+pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
+
+**On Windows** there is no `task` and no Swift. `scripts/devtool setup`, run in Git Bash, installs
+the same hooks, and both gates run the list in `native/devtool/src/gates.rs` instead: the
+formatting of all nine packages, Clippy on `core`, `sender`, `lookup`, `windows-app`,
+`windows-shell` and `git-protection`, the tests of `core`, `sender`, `lookup`, `windows-app`, `windows-shell`, `devtool`
+and `git-protection` (with its fixture
+invocation), and the three document checks. The
+push gate adds nothing there: the plugin check needs a JetBrains IDE 2026.1 and the release probe
+is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
+C runtime on its own, commit from a Developer prompt (`vcvars64.bat`): `scripts/devtool` then
+names the Visual Studio linker, because Git Bash puts its own `link` first on `PATH`.
 
 Both gates check the working tree and refuse to run when it is not exactly what goes out: a commit
 with unstaged or untracked files beside it, a push with uncommitted changes, or a push of a branch
@@ -60,8 +79,15 @@ can be tested in `AgentWatchCoreTests` without launching an application.
   nothing, and the desktop app's code clears its pin when it finds hooks in `.git/hooks/`. Run
   `task setup` again when `.githooks/` gains a hook or a commit runs another folder's hooks: it
   removes such pins and stops on anything it did not write.
-- **The shared Xcode scheme is committed on purpose:** Xcode builds only the products a scheme
-  names, and a generated scheme leaves out `AgentWatchSend`.
+- **A Swift build outside `task` links whatever Rust core library is already built.** Xcode and a
+  bare `swift build` do not build `native/core-ffi`; run `scripts/devtool core-ffi` after a change
+  under `native/`, and once in a fresh worktree, where the link fails without it.
+- **Xcode and `swift build` build no hook sender:** it is Rust (`native/sender`), and only
+  `devtool build-app` puts it in a bundle. A copy run from Xcode leaves the sender link where
+  the installed bundle set it — unless an older build left a Swift `AgentWatchSend` in its build
+  folder, which it would link to: trash `.build/arm64-apple-macosx/*/AgentWatchSend`, and in
+  Xcode use Product → Clean Build Folder. `task build-sender` builds the debug one the Swift
+  tests run.
 - When Xcode is installed but `xcode-select -p` still points at the Command Line Tools:
   `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer task verify`.
 - **A click on the widget is checked with a real mouse event, not by calling `mouseDown`:** one
@@ -81,6 +107,101 @@ can be tested in `AgentWatchCoreTests` without launching an application.
   with Screen Recording permission. Both refuse to run unless a Retina display is the main one.
   The clips (`docs/images/clip-*.avif`) are screen recordings: the `readme-media` skill records and
   cuts them again.
+
+## Rust packages
+
+`native/` holds nine packages and no workspace: each has its own `Cargo.lock` and is built with
+`rustup run 1.98.1 cargo … --locked --manifest-path native/<package>/Cargo.toml`. `task test` runs
+the tests of all of them but `windows-shell`, which builds on Windows only.
+
+- `core` — the shared logic. `docs/rust-core-plan.md` says which parts are ported and how each
+  differs from Swift.
+- `sender` — the hook sender over `core`, asking the machine through `lookup`. The macOS bundle
+  ships it as `AgentWatchSend`, and the Windows app writes the agents' hooks against it.
+- `lookup` — asks the machine about processes and answers, the twin of `AgentWatchLookup`
+  (ADR-0039). Windows and macOS are asked; `src/system/windows.rs` with its submodules and
+  `src/system/macos.rs` are the only places of the package allowed `unsafe`. The macOS half passed
+  its tests on a Mac at `a5a23aa`. On Windows it also watches agent processes for their end (`exit_watcher`), and
+  everywhere it holds the resource sampler's pass over a kernel of functions (`resource_sampler`),
+  with a live kernel for Windows.
+- `windows-app` — the Windows app's own code under its shell (ADR-0034): so far the channel hooks
+  send to (ADR-0036), the writer of the agents' hooks, the writer of Git protection's hook, the
+  search for the window that shows a process's console, Git run in a job with a time limit
+  (`git_command`, the twin of Swift's `GitCommand`), the disk walk of a working copy
+  (`disk_usage`), the report of a repository's working copies (`worktree_report`), the working
+  copy a folder belongs to (`git_working_copy`), where a desktop chat can be opened
+  (`project_sessions`), the global shortcut's registration (`global_shortcut`), the file half
+  of the transcript watcher (`transcript_files`), the agents' logos read from their packages
+  (`agent_icon`), the writer of the settings file (`settings_file`), the writer of the theme
+  files, which adds, imports, exports, edits and deletes them to the Recycle Bin (`theme_files`),
+  Windows' Open and Save dialogs (`choose_file_to_open`, `choose_file_to_save`) and the ending of a headless
+  run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
+  request, of that search, of which logo file a package names and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of
+  the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
+  `tests/console_window.rs` opens a console for a few seconds: run it by hand.
+- `windows-shell` — the Windows app itself on Slint 1.19.1 (ADR-0034), with the probe's features:
+  the software renderer, no femtovg. A package of its own because Cargo resolves a whole lock,
+  Windows-only entries included, before it builds anything: in `windows-app` Slint's 549 crates
+  would have to be in every Mac's cargo cache. macOS only checks its formatting, which resolves no
+  lock; on Windows the gates build, lint and test it, and its `target/` grows to about 4 GB.
+  Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
+  widget fed by the hook channel, whose rows close when their agent's process ends, whose working
+  sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
+  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, whose click raises the agent's console window (`docs/widget-windows.md`), and whose shortcut shows and hides it (`src/shortcut.rs`, ADR-0055); and the settings window with its General, Appearance, Your Themes, Menu Bar, Waiting Beacon, Widget, Rows and Order pages, opened from the icon's menu (`docs/settings-windows.md`); `src/system.rs` is the only place
+  of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
+  `check.ps1`, a real click included, which also takes the widget's picture. It starts copies of
+  `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The
+  settings window is checked by `settings-check.ps1`, which starts the debug build with `--settings`.
+  `sandbox-check.ps1` runs both in Windows Sandbox, where neither a hand on the mouse nor another
+  program's window reaches them: run them there. Three cases run only on a desktop with the
+  agents' apps and Windows' animation effects on: the two logos and the beacon's turning light.
+- `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
+- `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
+  checks against the real clients.
+- `devtool` — everything behind `scripts/devtool`: the gates, `task setup`, builds, releases, the
+  document checks.
+
+`native/shell-probe/` is not one of them: it holds the two packages of probe 5.1, `win32` and
+`slint`, each with its own `Cargo.lock`; `docs/windows-shell-probe.md` says how to build and check
+them. `task test`, `task lint-rust` and the Windows job of `.github/workflows/verify.yml` name
+their packages one by one, and the probe is in none of them on purpose: it is not shipped, it
+builds on Windows only, and its Slint package alone pulls 241 crates and a 1.4 GB build. Format
+it by hand when you change it.
+
+`core`, `sender`, `lookup` and `windows-app` build and test on Windows, and so does the half of `devtool` that checks the
+documents, measures sentences, installs the hooks and runs the gates. The rest of `devtool` is Unix only: on Windows such a command
+answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
+system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
+on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` and its
+submodules in `src/system/windows/` are the one place of the package allowed `unsafe` (ADR-0031).
+The confirmation window of Windows is `windows/dialog.rs`: it takes only input from a device
+(ADR-0035), so no test can press it; a person checks it by hand. A setting in the rules file opens it to
+program input (ADR-0037); the `#[ignore]`d cases `a_program_press_…` and
+`program_input_from_the_rules_file_…` in `tests/cli.rs` press it from a program. The hook reads `git.exe`, PowerShell and `cmd`;
+its refusal advises the executor call in the language the command runs in, a pipe into `push -`
+for PowerShell (ADR-0033) and a plain call for Codex on Windows (ADR-0038). Its tests
+start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell scripts; that
+program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
+invocation. `tests/git_guard.rs` runs the hook through `git-guard.sh` on Unix and as the
+executable itself on Windows, where its decision tables name the rows Codex refuses there
+(ADR-0033); its `--check` case and the cases that send a Unix signal run on Unix only. The case
+that opens real windows on Windows is `#[ignore]`d: run it by hand with
+`cargo test --test cli -- --ignored`.
+
+- **The library of `core` may not panic or reach the system.** `native/core/src/lib.rs` denies the
+  Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of
+  bounds. An exception is `#[expect(…, reason = "…")]` on the one expression, never `#[allow]`. The
+  crate's tests are exempt: they read `Fixtures/`.
+- **A ported part exists twice until the app is bound to the core.** Change the Swift side, the
+  Rust side and `docs/rust-core-plan.md` in one commit. A case that pins a rule is written for
+  `AgentWatchCoreTests` and for the crate under the same name; one that exists on one side only is
+  listed in the plan with the reason.
+- **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
+  implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
+- **`task lint-rust` checks the formatting of all nine packages and runs Clippy on `core`,
+  `sender`, `lookup`, `windows-app`, `core-ffi` and `git-protection`.** It is part of `task lint`, so both
+  gates run it. Format with
+  `rustup run 1.98.1 cargo fmt --manifest-path native/<package>/Cargo.toml`.
 
 ## Documentation
 

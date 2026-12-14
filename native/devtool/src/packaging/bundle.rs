@@ -63,6 +63,7 @@ impl Settings {
         {
             return Err("Agent Watch Dev cannot replace the production app".into());
         }
+        build_core_ffi(root)?;
         run_cmd(cmd("swift").args([
             "build",
             "--configuration",
@@ -102,9 +103,33 @@ impl Settings {
         for dir in [&executables, &resources, &frameworks] {
             dirs(dir)?;
         }
-        for product in ["AgentWatch", "AgentWatchSend"] {
-            copy(&bin.join(product), &executables.join(product))?;
-        }
+        copy(&bin.join("AgentWatch"), &executables.join("AgentWatch"))?;
+        // Rust helpers are built for release whatever the configuration, and are told which
+        // bundle they ship in — its folder and configuration — when they are built. Each kind
+        // of bundle builds into a folder of its own: two builds at once (`task dev` beside the
+        // commit gate) would otherwise copy each other's helper out of one shared file.
+        let flavour = if self.dev { "dev" } else { "production" };
+        let target = std::env::var_os("CARGO_TARGET_DIR")
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| root.join(".build/devtool"), |p| root.join(p))
+            .join(format!("bundle-{flavour}-{configuration}"));
+        let support_folder = if self.dev {
+            "AgentWatch Dev"
+        } else {
+            "AgentWatch"
+        };
+        let bundle = format!("{support_folder}/{configuration}");
+        // Hooks name the sender `AgentWatchSend` beside the app, so the Rust one takes that name.
+        cargo_release(
+            &root.join("native/sender/Cargo.toml"),
+            &target,
+            Some(("AGENT_WATCH_BUNDLE", &bundle)),
+            &[],
+        )?;
+        copy(
+            &target.join("release/agent-watch-send"),
+            &executables.join("AgentWatchSend"),
+        )?;
         run_cmd(
             cmd("ditto")
                 .arg(bin.join("Sparkle.framework"))
@@ -186,33 +211,11 @@ impl Settings {
                 .arg(widget_bin),
         )?;
         if self.git {
-            let target = std::env::var_os("CARGO_TARGET_DIR")
-                .filter(|s| !s.is_empty())
-                .map_or_else(|| root.join(".build/devtool"), |p| root.join(p));
-            let support_folder = if self.dev {
-                "AgentWatch Dev"
-            } else {
-                "AgentWatch"
-            };
-            run_cmd(
-                cmd("rustup")
-                    .env(
-                        "AGENT_WATCH_GIT_BUNDLE_POLICY",
-                        format!("{support_folder}/{configuration}"),
-                    )
-                    .args([
-                        "run",
-                        "1.98.1",
-                        "cargo",
-                        "build",
-                        "--release",
-                        "--no-default-features",
-                        "--locked",
-                        "--manifest-path",
-                    ])
-                    .arg(root.join("native/git-protection/Cargo.toml"))
-                    .arg("--target-dir")
-                    .arg(&target),
+            cargo_release(
+                &root.join("native/git-protection/Cargo.toml"),
+                &target,
+                Some(("AGENT_WATCH_BUNDLE", &bundle)),
+                &["--no-default-features"],
             )?;
             copy(
                 &target.join("release/agent-watch-git"),
@@ -292,8 +295,9 @@ while (Number(running().count) > 0) {
     {
         return Err("unexpected development bundle identifier".into());
     }
-    let support = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is missing")?)
-        .join("Library/Application Support");
+    // The account's home, as the sender reads it, not `HOME`: with `HOME` moved the app, told
+    // this folder, would listen in one place while the sender sent to another.
+    let support = account_home()?.join("Library/Application Support");
     let home = if git {
         scratch(&std::env::temp_dir())?
     } else {

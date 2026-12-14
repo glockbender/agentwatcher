@@ -6,7 +6,7 @@ struct WidgetBackground: Hashable {
     let color: NSColor
     /// Whether the text on it is dark. Worked out from the colour, once, for every background
     /// alike — see `wantsDarkText(on:)`.
-    private let isLight: Bool
+    let isLight: Bool
 
     private init(color: NSColor) {
         self.color = color

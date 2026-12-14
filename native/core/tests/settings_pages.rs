@@ -1,0 +1,128 @@
+//! The settings window's sidebar and its walk back and forward: the cases of Swift's
+//! `SettingsWindowTests` and `SettingsModelHistoryTests` that pin them, under their names.
+
+use agent_watch_core::settings_pages::{IconHome, SIDEBAR, SettingsHistory, SettingsPage};
+
+#[test]
+fn the_sidebar_lists_the_pages_in_the_chosen_order() {
+    let titles: Vec<&str> = SIDEBAR.iter().map(|page| page.title()).collect();
+    assert_eq!(
+        titles,
+        [
+            "General",
+            "Tooling",
+            "Git Protection",
+            "Working Copies",
+            "Appearance",
+            "Menu Bar",
+            "Waiting Beacon",
+            "Widget",
+            "Resources",
+            "Diagnostics",
+        ]
+    );
+}
+
+/// Where the icon lives in the tray, its page is `Tray Icon`; every other title is the same, and
+/// the menu bar's are Swift's. Windows' only: Swift has no tray.
+#[test]
+fn the_icons_page_is_named_after_where_the_icon_lives() {
+    assert_eq!(SettingsPage::MenuBar.title_for(IconHome::Tray), "Tray Icon");
+    assert_eq!(
+        SettingsPage::MenuBar.title_for(IconHome::MenuBar),
+        "Menu Bar"
+    );
+    for page in SIDEBAR
+        .iter()
+        .filter(|page| **page != SettingsPage::MenuBar)
+    {
+        assert_eq!(page.title_for(IconHome::Tray), page.title());
+    }
+    for page in SIDEBAR {
+        assert_eq!(page.title_for(IconHome::MenuBar), page.title());
+    }
+}
+
+#[test]
+fn a_sub_page_highlights_the_entry_it_sits_under() {
+    assert_eq!(SettingsPage::Rows.parent(), SettingsPage::Widget);
+    assert_eq!(SettingsPage::Order.parent(), SettingsPage::Widget);
+    for page in [
+        SettingsPage::Theme,
+        SettingsPage::Timing,
+        SettingsPage::Themes,
+    ] {
+        assert_eq!(page.parent(), SettingsPage::Appearance);
+    }
+    for page in SIDEBAR {
+        assert_eq!(page.parent(), page);
+    }
+}
+
+#[test]
+fn a_fresh_window_opens_on_general_with_no_history() {
+    let history = SettingsHistory::new();
+    assert_eq!(history.page(), SettingsPage::General);
+    assert_eq!(history.page(), SIDEBAR[0]);
+    assert!(!history.can_go_back());
+    assert!(!history.can_go_forward());
+}
+
+#[test]
+fn back_and_forward_walk_the_pages_in_the_order_they_were_opened() {
+    let mut history = SettingsHistory::new();
+    history.go(SettingsPage::Appearance);
+    history.go(SettingsPage::MenuBar);
+    history.go_back();
+    assert_eq!(history.page(), SettingsPage::Appearance);
+    history.go_back();
+    assert_eq!(history.page(), SettingsPage::General);
+    assert!(!history.can_go_back());
+
+    history.go_forward();
+    assert_eq!(history.page(), SettingsPage::Appearance);
+    history.go_forward();
+    assert_eq!(history.page(), SettingsPage::MenuBar);
+    assert!(!history.can_go_forward());
+}
+
+#[test]
+fn opening_a_page_after_going_back_drops_what_was_ahead() {
+    let mut history = SettingsHistory::new();
+    history.go(SettingsPage::Appearance);
+    history.go(SettingsPage::MenuBar);
+    history.go_back();
+    history.go(SettingsPage::General);
+
+    assert_eq!(history.page(), SettingsPage::General);
+    assert!(!history.can_go_forward());
+    history.go_back();
+    assert_eq!(history.page(), SettingsPage::Appearance);
+}
+
+#[test]
+fn going_to_the_page_already_shown_is_not_remembered() {
+    let mut history = SettingsHistory::new();
+    history.go(SettingsPage::General);
+    assert!(!history.can_go_back());
+}
+
+#[test]
+fn back_and_forward_with_nothing_there_change_nothing() {
+    let mut history = SettingsHistory::new();
+    history.go_back();
+    history.go_forward();
+    assert_eq!(history.page(), SettingsPage::General);
+}
+
+/// The footnote counts the step in whole seconds, the fraction dropped as Swift's `Int()` drops
+/// it: a theme's step of 2.5 seconds is "every 2 seconds".
+#[test]
+fn the_order_caption_counts_whole_seconds() {
+    use agent_watch_core::ordering::SessionOrder;
+    use agent_watch_core::settings_pages::order::caption;
+    assert!(caption(SessionOrder::Attention, 2.5).contains("one change every 2 seconds."));
+    assert!(caption(SessionOrder::RecentActivity, 6.0).contains("every 6 seconds."));
+    assert!(!caption(SessionOrder::Arrival, 2.0).contains("seconds"));
+    assert!(caption(SessionOrder::Blocks, 2.0).starts_with("A made-up list, grouped by"));
+}

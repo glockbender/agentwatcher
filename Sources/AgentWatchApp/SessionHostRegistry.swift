@@ -363,7 +363,7 @@ final class SessionHostRegistry {
         guard let transcript = transcriptOfSession(snapshot) else {
             return .noTab(.missing("the thread's transcript has not been found yet"))
         }
-        guard let link = DesktopSessionLink.codex(transcript: transcript, sessionLabel: snapshot.transcriptLabel) else {
+        guard let link = DesktopLinkRules.codex(transcript: transcript, sessionLabel: snapshot.transcriptLabel) else {
             return .noTab(.missing("the transcript found for this row is named after another thread"))
         }
         return .desktopClient(link)
@@ -467,30 +467,16 @@ final class SessionHostRegistry {
         )
     }
 
-    /// Whether a session remembered from a previous launch still has an agent behind it.
-    ///
-    /// The order of the two questions is the whole rule. A desktop session is vouched for by
-    /// its application, because Codex leaves helper processes behind when it quits — the very
-    /// reason `agentApplicationTerminated` exists — so a process check would report a session
-    /// as live on the strength of a helper whose app is gone.
-    ///
-    /// Probes are passed in so the rule can be exercised without real processes.
+    /// Whether a session remembered from a previous launch still has an agent behind it
+    /// (`SupervisorRules.isHostAlive`). Probes are passed in so the rule can be exercised
+    /// without real processes.
     static func isHostAlive(
         _ snapshot: SessionSnapshot,
         processStartedAt: (Int32) -> Date?,
         isApplicationRunning: (String) -> Bool
     ) -> Bool {
-        if snapshot.clientKind == .desktop, let bundleIdentifier = snapshot.source.desktopBundleIdentifier {
-            return isApplicationRunning(bundleIdentifier)
-        }
-        guard let agentProcessID = snapshot.agentProcessID else {
-            return false
-        }
-        return isStillTheAgent(
-            agentProcessID: agentProcessID,
-            lastObservedAt: snapshot.lastObservedAt,
-            processStartedAt: processStartedAt
-        )
+        SupervisorRules.isHostAlive(
+            snapshot, processStartedAt: processStartedAt, isApplicationRunning: isApplicationRunning)
     }
 
     /// Whether the process now holding this number can still be the session's agent.

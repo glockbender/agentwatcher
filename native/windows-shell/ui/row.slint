@@ -1,0 +1,261 @@
+// A row of the widget as it is drawn: its parts in the template's order and the far end with
+// its `×`. The widget and the samples of the settings window draw the same row; where it stands,
+// hovers and takes clicks is theirs.
+
+// One part of a row, as `src/rows.rs` says it is drawn. `kind`: 0 words, 1 the timer, 2 the lamp,
+// 3 the agent's mark, 4 a symbol with or without a number, 5 the gap.
+export struct Cell {
+    kind: int,
+    text: string,
+    glyph: string,
+    color: color,
+    // The part that gives way: its words are cut when the row is too narrow.
+    flexible: bool,
+    // The name: larger and heavier than the other words.
+    strong: bool,
+    // The lamp's motion: 0 steady, 1 dimming, 2 a trip to `fade-to` and back; one full trip
+    // takes `cycle` seconds. `shape`: 0 a disc, 1 a ring, 2 a pause. A dimming lamp fades down
+    // to `dimmest`.
+    motion: int,
+    fade-to: color,
+    cycle: float,
+    shape: int,
+    dimmest: float,
+    // The agent's own logo, for an agent: empty when its app is not installed.
+    icon: image,
+}
+
+export struct Row {
+    cells: [Cell],
+    // What a screen reader says for the row.
+    spoken: string,
+    // The far end: 0 nothing, 1 the column held open, 2 a `×` greyed until it works, 3 a `×`.
+    dismiss: int,
+    // The session waits for a person: the counters of hidden rows name such rows.
+    urgent: bool,
+}
+
+// The parts in the template's order. Each cell is a layout of its own, so the size of whatever it
+// holds reaches the row's: the words that give way may shrink to nothing, every other part keeps
+// its width, and the gap takes the slack.
+export component RowLine inherits HorizontalLayout {
+    in property <Row> line;
+    // The widget's size (`widgetScale`): every length below is tuned at 1 and drawn at this, in
+    // whole pixels, as the core's `points` rounds. The settings window's samples stay at 1.
+    in property <float> scale: 1;
+    pure function pt(base: length) -> length {
+        round(base * scale / 1px) * 1px
+    }
+    in property <string> icon-font: "Segoe Fluent Icons";
+    in property <color> secondary: #B8C4CF;
+    // Whether the `×` is a button: the widget's is, a sample's is not.
+    in property <bool> pressable: true;
+    // Where a lamp with a trip of `cycle` seconds is at `tick`, from 0 to 1 and back.
+    pure callback lamp-trip(duration, float) -> float;
+    // A screen reader pressed the working `×`.
+    callback dismissed();
+    padding-left: pt(8px);
+    padding-right: pt(10px);
+    spacing: pt(8px);
+    for cell in line.cells: HorizontalLayout {
+        horizontal-stretch: cell.kind == 5 ? 1 : 0;
+        if cell.kind == 0: Text {
+            text: cell.text;
+            color: cell.color;
+            font-size: cell.strong ? pt(15px) : pt(13px);
+            font-weight: cell.strong ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            min-width: cell.flexible ? 0px : self.preferred-width;
+            max-width: self.preferred-width;
+        }
+        if cell.kind == 1: Text {
+            // Three characters wide, so the columns line up down the list.
+            width: pt(32px);
+            text: cell.text;
+            color: cell.color;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            font-family: "Cascadia Mono";
+            font-size: pt(13px);
+            font-weight: 500;
+        }
+        if cell.kind == 2: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                // Where the lamp is in its trip, 0 at its own colour and 1 at the far end.
+                // Read off the one clock every lamp shares, so a row drawn anew picks the
+                // motion up where it was and lamps of a phase move together; worked out in
+                // Rust (`lamp-trip`), because Slint's own arithmetic is `f32` and the clock
+                // counts milliseconds for as long as the app runs. A steady lamp never
+                // reads the clock, and so asks for no frames.
+                property <float> trip: cell.motion == 0 || cell.cycle <= 0 ? 0
+                    : root.lamp-trip(animation-tick(), cell.cycle);
+                property <color> shown: cell.motion == 2 ? cell.color.mix(cell.fade-to, 1 - trip) : cell.color;
+                // The pause's two bars are drawn in shares of the lamp, so they keep its shape
+                // at every size.
+                property <length> side: pt(12px);
+                width: side;
+                height: side;
+                opacity: cell.motion == 1 ? 1 - (1 - cell.dimmest) * trip : 1;
+                border-radius: cell.shape == 2 ? 0px : side / 2;
+                background: cell.shape == 0 ? shown : transparent;
+                // Two pixels: a hairline ring vanishes against the widget.
+                border-width: cell.shape == 1 ? max(1px, pt(2px)) : 0px;
+                border-color: shown;
+                if cell.shape == 2: Rectangle {
+                    x: side * 0.15;
+                    y: side * 0.05;
+                    width: side * 0.25;
+                    height: side * 0.9;
+                    border-radius: side * 0.06;
+                    background: shown;
+                }
+                if cell.shape == 2: Rectangle {
+                    x: side * 0.6;
+                    y: side * 0.05;
+                    width: side * 0.25;
+                    height: side * 0.9;
+                    border-radius: side * 0.06;
+                    background: shown;
+                }
+            }
+        }
+        // A rounded square, not a disc: beside the lamp a disc in Claude's orange read
+        // as a second lamp.
+        // The agent's logo, fifteen pixels as in Swift, or without its app a square of the
+        // agent's colour.
+        if cell.kind == 3: VerticalLayout {
+            alignment: center;
+            width: pt(15px);
+            if cell.icon.width > 0: Image {
+                source: cell.icon;
+                width: pt(15px);
+                height: pt(15px);
+                image-rendering: smooth;
+            }
+            if cell.icon.width == 0: HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: pt(12px);
+                    height: pt(12px);
+                    border-radius: 3px;
+                    background: cell.color;
+                }
+            }
+        }
+        if cell.kind == 4: HorizontalLayout {
+            spacing: pt(3px);
+            Text {
+                text: cell.glyph;
+                color: cell.color;
+                font-family: icon-font;
+                font-size: pt(13px);
+                vertical-alignment: center;
+            }
+            if cell.text != "": Text {
+                text: cell.text;
+                color: cell.color;
+                font-size: pt(13px);
+                vertical-alignment: center;
+            }
+        }
+        if cell.kind == 5: Rectangle {
+            min-width: 0px;
+            horizontal-stretch: 1;
+        }
+    }
+    if line.dismiss > 0: Rectangle {
+        width: pt(18px);
+        if line.dismiss >= 2: Text {
+            width: parent.width;
+            height: parent.height;
+            text: "\u{E8BB}";
+            font-family: root.icon-font;
+            font-size: pt(10px);
+            color: secondary;
+            // Greyed, never gone: the question at a stopped row is why it cannot be
+            // closed yet, and the card answers it.
+            opacity: line.dismiss == 3 ? 1 : 0.4;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        // In the widget a button a screen reader presses; in a sample of the settings window only
+        // a drawing, so nothing there passes for a session that can be closed.
+        if line.dismiss >= 2 && root.pressable: Rectangle {
+            // Where the glyph is: the hand check clicks the `×` where a screen reader finds it.
+            width: parent.width;
+            height: parent.height;
+            accessible-role: button;
+            accessible-label: "Dismiss";
+            accessible-enabled: line.dismiss == 3;
+            accessible-action-default => {
+                if (line.dismiss == 3) {
+                    root.dismissed();
+                }
+            }
+        }
+    }
+}
+
+// The sample rows in the widget's own panel and colours: drawings, not sessions, so a screen
+// reader finds neither a list nor a `×` here.
+export component SamplePanel inherits Rectangle {
+    in property <[Row]> rows;
+    in property <color> surface: #006996d1;
+    in property <color> secondary: #B8C4CF;
+    pure callback lamp-trip(duration, float) -> float;
+    height: 26px * rows.length + 12px;
+    background: surface;
+    border-radius: 10px;
+    VerticalLayout {
+        padding: 6px;
+        for row in rows: Rectangle {
+            height: 26px;
+            RowLine {
+                line: row;
+                secondary: root.secondary;
+                pressable: false;
+                lamp-trip(tick, cycle) => {
+                    return root.lamp-trip(tick, cycle);
+                }
+            }
+        }
+    }
+}
+
+// A row of the Order page's made-up list and the place it stands at, top first. The list keeps
+// its rows in one order, so a row that changes place slides there instead of being redrawn.
+export struct PlacedRow {
+    row: Row,
+    place: int,
+}
+
+// The Order page's made-up list: rows the way the widget draws them, each at its place, sliding
+// over `move-time` when the order moves it.
+export component OrderPanel inherits Rectangle {
+    in property <[PlacedRow]> rows;
+    in property <color> surface: #006996d1;
+    in property <color> secondary: #B8C4CF;
+    in property <duration> move-time: 450ms;
+    pure callback lamp-trip(duration, float) -> float;
+    height: 26px * rows.length + 12px;
+    background: surface;
+    border-radius: 10px;
+    clip: true;
+    for placed in rows: Rectangle {
+        x: 6px;
+        y: 6px + 26px * placed.place;
+        width: root.width - 12px;
+        height: 26px;
+        animate y { duration: root.move-time; easing: ease-in-out; }
+        RowLine {
+            line: placed.row;
+            secondary: root.secondary;
+            pressable: false;
+            lamp-trip(tick, cycle) => {
+                return root.lamp-trip(tick, cycle);
+            }
+        }
+    }
+}

@@ -479,7 +479,7 @@ final class ClosedTerminalRowTests: XCTestCase {
     }
 
     func testAYesDiscardsNoOutputAfterTheProcessNumberWasReused() throws {
-        var startedAt = Date.distantPast
+        var startedAt = Self.longAgo
         var released: [String] = []
         let supervisor = makeSupervisor(
             terminalState: { _ in .lost },
@@ -522,7 +522,7 @@ final class ClosedTerminalRowTests: XCTestCase {
     /// A number the kernel handed to another process since the row was marked is not shown
     /// as the agent's: the card would print it for a person to `kill -HUP` by hand.
     func testTheCardOffersNoHangUpOnceItsNumberIsAnotherProcesss() throws {
-        var startedAt = Date.distantPast
+        var startedAt = Self.longAgo
         let supervisor = makeSupervisor(
             terminalState: { _ in .attached }, agentProcessStartedAt: { _ in startedAt },
             focusHost: { [tabGone] _, _ in tabGone })
@@ -612,10 +612,14 @@ final class ClosedTerminalRowTests: XCTestCase {
         XCTAssertEqual(supervisor.sessions, [])
     }
 
+    /// When a test's agent process began: long ago, but inside the span the core holds a moment
+    /// in (1678–2261), since the process pairing goes into the memory file the core writes.
+    private static let longAgo = Date(timeIntervalSince1970: 1_000_000_000)
+
     private func makeSupervisor(
         processes: [DiscoveredAgentProcess] = [],
         terminalState: @escaping (Int32) -> AgentProcessLocator.TerminalState?,
-        agentProcessStartedAt: @escaping (Int32) -> Date? = { _ in .distantPast },
+        agentProcessStartedAt: @escaping (Int32) -> Date? = { _ in ClosedTerminalRowTests.longAgo },
         released: @escaping (String) -> Void = { _ in },
         releaseSucceeds: Bool = true,
         notes: @escaping (String) -> Void = { _ in },

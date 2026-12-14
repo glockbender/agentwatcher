@@ -1,0 +1,305 @@
+{
+  "dark" : {
+    "attention" : {
+      "Ab" : "#000001",
+      "Z" : "#000008",
+      "_" : "#000009",
+      "a" : "#000006",
+      "a10" : "#000003",
+      "a2" : "#000004",
+      "aa" : "#000007",
+      "ab" : "#000002",
+      "é" : "#000005"
+    },
+    "attentionLamps" : {
+
+    },
+    "attentionMotion" : {
+      "done" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "needsPerson" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "quiet" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "working" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      }
+    },
+    "background" : "#006996",
+    "colors" : {
+      "glassDark" : "#2C3036",
+      "glassLight" : "#F1F5FB",
+      "highlight" : "#FF9F0A",
+      "ink" : "#222933",
+      "inkSecondaryOnDark" : "#FFFFFFAD",
+      "inkSecondaryOnLight" : "#5C6774",
+      "timerQuiet" : "#FFD60A",
+      "timerStale" : "#FF9F0A",
+      "warningOnDark" : "#FFD05B",
+      "warningOnLight" : "#C18300"
+    },
+    "lamps" : {
+      "completed" : {
+        "color" : "#CED4D0",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "disconnected" : {
+        "color" : "#BB7F7C",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "executing" : {
+        "color" : "#00FF5C",
+        "cycle" : 2.5,
+        "fadeTo" : "#00A900",
+        "motion" : "dim"
+      },
+      "failed" : {
+        "color" : "#FF453A",
+        "cycle" : 1,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "idle" : {
+        "color" : "#98989D",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "planning" : {
+        "color" : "#00EEEC",
+        "cycle" : 1.5,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "rateLimited" : {
+        "color" : "#BF9BFA",
+        "cycle" : 2,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "sessionClosed" : {
+        "color" : "#000000",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "terminalClosed" : {
+        "color" : "#FF453A",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "waitingForChildren" : {
+        "color" : "#6AC4DC",
+        "cycle" : 3,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "waitingForUser" : {
+        "color" : "#FF9F0A",
+        "cycle" : 0.5,
+        "fadeTo" : "#FFFB00",
+        "motion" : "gradient"
+      }
+    },
+    "material" : "glass",
+    "menu" : {
+      "colors" : "state",
+      "motion" : "none"
+    },
+    "opacity" : 0.1,
+    "sphere" : {
+      "halo" : true,
+      "haloBreathHigh" : 0.95,
+      "haloBreathLow" : 0.3,
+      "haloBreathes" : true,
+      "haloCycle" : 4,
+      "haloOpacity" : 5e-324,
+      "haloRadius" : 2.5,
+      "sway" : true,
+      "swayCycle" : 7,
+      "swayDegrees" : 35,
+      "swell" : true,
+      "swellScale" : 1.0000000000000002,
+      "swellSeconds" : 1.6
+    }
+  },
+  "light" : {
+    "attention" : {
+      "done" : "#30D159",
+      "needsPerson" : "#FF9F0A",
+      "quiet" : "#9E9E9E",
+      "working" : "#0A85FF"
+    },
+    "attentionLamps" : {
+
+    },
+    "attentionMotion" : {
+      "done" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "needsPerson" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "quiet" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "working" : {
+        "cycle" : 1.4,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      }
+    },
+    "background" : "#E3EAF2",
+    "colors" : {
+      "glassDark" : "#2C3036",
+      "glassLight" : "#F1F5FB",
+      "highlight" : "#FF9F0A",
+      "ink" : "#222933",
+      "inkSecondaryOnDark" : "#FFFFFFAD",
+      "inkSecondaryOnLight" : "#5C6774",
+      "timerQuiet" : "#FFD60A",
+      "timerStale" : "#FF9F0A",
+      "warningOnDark" : "#FFD05B",
+      "warningOnLight" : "#C18300"
+    },
+    "lamps" : {
+      "completed" : {
+        "color" : "#CED4D0",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "disconnected" : {
+        "color" : "#BB7F7C",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "executing" : {
+        "color" : "#00FF5C",
+        "cycle" : 2.5,
+        "fadeTo" : "#00A900",
+        "motion" : "dim"
+      },
+      "failed" : {
+        "color" : "#FF453A",
+        "cycle" : 1,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "idle" : {
+        "color" : "#98989D",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "planning" : {
+        "color" : "#00EEEC",
+        "cycle" : 1.5,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "rateLimited" : {
+        "color" : "#BF9BFA",
+        "cycle" : 2,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "sessionClosed" : {
+        "color" : "#000000",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "terminalClosed" : {
+        "color" : "#FF453A",
+        "cycle" : 2.8,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "steady"
+      },
+      "waitingForChildren" : {
+        "color" : "#6AC4DC",
+        "cycle" : 3,
+        "fadeTo" : "#FFFFFF",
+        "motion" : "dim"
+      },
+      "waitingForUser" : {
+        "color" : "#FF9F0A",
+        "cycle" : 0.5,
+        "fadeTo" : "#FFFB00",
+        "motion" : "gradient"
+      }
+    },
+    "material" : "glass",
+    "menu" : {
+      "colors" : "state",
+      "motion" : "none"
+    },
+    "opacity" : 1,
+    "sphere" : {
+      "halo" : true,
+      "haloBreathHigh" : 0.95,
+      "haloBreathLow" : 0.3,
+      "haloBreathes" : true,
+      "haloCycle" : 4,
+      "haloOpacity" : 0.6,
+      "haloRadius" : 2.5,
+      "sway" : true,
+      "swayCycle" : 7,
+      "swayDegrees" : 35,
+      "swell" : true,
+      "swellScale" : 1.08,
+      "swellSeconds" : 1.6
+    }
+  },
+  "name" : "Written",
+  "timing" : {
+    "dot" : {
+      "corner" : "topRight",
+      "inset" : 28,
+      "ringDiameter" : 24
+    },
+    "menuBar" : {
+      "dimNeedsYou" : 0.65,
+      "dimOthers" : 0.45,
+      "emptyMark" : 0.4
+    },
+    "widget" : {
+      "counterBorder" : 0.6,
+      "counterBorderQuiet" : 0.25,
+      "glassTint" : 0.5,
+      "highlightPulseLow" : 0.2,
+      "highlightPulseSeconds" : 0.5,
+      "highlightSeconds" : 5,
+      "hoverCardDelay" : 0.5,
+      "hoverWashDark" : 0.12,
+      "hoverWashLight" : 0.08,
+      "lampDimDisc" : 0.55,
+      "lampDimRing" : 0.3,
+      "orderExampleStep" : 2,
+      "rowMoveSeconds" : 0.45
+    }
+  }
+}

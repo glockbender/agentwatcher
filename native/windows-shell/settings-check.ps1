@@ -1,0 +1,1411 @@
+# Checks the settings window end to end, by hand: a debug shell started with `--settings` opens
+# it in a scratch support folder, the script presses each control of the General and Rows pages through
+# UI Automation, or with a real click where Slint takes no program's choice (the lists), and
+# asks the settings file what was written and the widget whether it followed. It saves a picture
+# of the settings window's own window, never of the screen.
+#
+# Build both first, as for check.ps1:
+#   rustup run 1.98.1 cargo build --manifest-path native/windows-shell/Cargo.toml
+#   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
+# Then, from the repository:
+#   powershell -ExecutionPolicy Bypass -File native/windows-shell/settings-check.ps1
+# The pointer moves for the lists and the widget's edge: leave the mouse alone for the minute the
+# check takes. Exit code 0 when every check passed.
+param(
+    [string]$Picture = (Join-Path $env:TEMP 'agent-watch-settings.png'),
+    [string]$WidgetPicture = (Join-Path $env:TEMP 'agent-watch-settings-widget.png'),
+    [string]$RowsPicture = (Join-Path $env:TEMP 'agent-watch-settings-rows.png'),
+    [string]$OrderPicture = (Join-Path $env:TEMP 'agent-watch-settings-order.png'),
+    [string]$BeaconPagePicture = (Join-Path $env:TEMP 'agent-watch-settings-beacon.png'),
+    [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
+    [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
+)
+$ErrorActionPreference = 'Stop'
+$built = (Get-Item $App).LastWriteTimeUtc
+$sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
+    (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
+# Copied without its sources, as sandbox-check.ps1 copies it, it has none to compare: the copier
+# compared them.
+$sources = @($sources | Where-Object { Test-Path $_ })
+$newer = $sources | Where-Object { $_ } | ForEach-Object { Get-ChildItem $_ -Recurse -File } |
+    Where-Object { $_.LastWriteTimeUtc -gt $built }
+if ($newer) {
+    "the app is older than its sources ($($newer[0].Name)): build it first"
+    exit 2
+}
+$support = Join-Path $env:TEMP ("agent-watch-settings-" + [guid]::NewGuid().ToString('N'))
+$appFolder = Join-Path $support 'AgentWatch'
+New-Item -ItemType Directory -Force $appFolder | Out-Null
+$file = Join-Path $appFolder 'settings.json'
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+public static class SettingsCheck {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; public POINT(int x, int y) { X = x; Y = y; } }
+  [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  public static bool PointerIs(int x, int y) { POINT p; return GetCursorPos(out p) && p.X == x && p.Y == y; }
+  // Where the pointer is, the top window under it, whether the left button is down and which
+  // window is in front: what a case of a real pointer needs said when it fails.
+  public static string Pointer() {
+    POINT p; GetCursorPos(out p);
+    return p.X + "," + p.Y + " over " + GetAncestor(WindowFromPoint(p), 2) + " button " +
+      ((GetAsyncKeyState(1) & 0x8000) != 0) + " front " + GetForegroundWindow();
+  }
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  // Holds the keys down in order and lets them go in reverse: virtual keys, so the combination
+  // is the same whatever layout the machine types in.
+  public static void Keys(byte[] keys) {
+    foreach (byte key in keys) { keybd_event(key, 0, 0, UIntPtr.Zero); }
+    for (int i = keys.Length - 1; i >= 0; i--) { keybd_event(keys[i], 0, 2, UIntPtr.Zero); }
+  }
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO info);
+  [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int Size, Flags; public IntPtr Cursor; public POINT At; }
+  [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO info);
+  [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr instance, IntPtr id);
+  public static bool CursorIs(int id) {
+    var info = new CURSORINFO(); info.Size = Marshal.SizeOf(typeof(CURSORINFO));
+    return GetCursorInfo(ref info) && info.Cursor == LoadCursor(IntPtr.Zero, (IntPtr)id);
+  }
+  public static IntPtr Titled(uint pid, string title) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      var s = new System.Text.StringBuilder(64); GetWindowText(h, s, 64);
+      if (p == pid && IsWindowVisible(h) && s.ToString() == title) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static RECT PrimaryBounds() {
+    var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
+    GetMonitorInfo(MonitorFromPoint(new POINT(0, 0), 1), ref info);
+    return info.Monitor;
+  }
+  public static RECT PrimaryWork() {
+    var info = new MONITORINFO(); info.Size = Marshal.SizeOf(typeof(MONITORINFO));
+    GetMonitorInfo(MonitorFromPoint(new POINT(0, 0), 1), ref info);
+    return info.Work;
+  }
+  // A file dialog answered as a hand would: its parts are windows of their own, found by the
+  // control's id among all the dialog's windows, its name field written and its button pressed.
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, System.Text.StringBuilder l);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  static IntPtr Part(IntPtr dialog, int id, string type) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(dialog, (h, l) => {
+      var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64);
+      if (GetDlgCtrlID(h) == id && (type == null || s.ToString() == type)) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // The edit box of the name field: under the list of names (id 1148) in the Open dialog, or
+  // the Save dialog's own (id 1001).
+  static IntPtr NameBox(IntPtr dialog) {
+    foreach (int id in new[] { 1148, 1001 }) {
+      IntPtr field = Part(dialog, id, null);
+      if (field == IntPtr.Zero) continue;
+      var s = new System.Text.StringBuilder(64); GetClassName(field, s, 64);
+      if (s.ToString() == "Edit") return field;
+      IntPtr box = IntPtr.Zero;
+      EnumChildWindows(field, (h, l) => {
+        var c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
+        if (c.ToString() == "Edit") { box = h; return false; }
+        return true;
+      }, IntPtr.Zero);
+      if (box != IntPtr.Zero) return box;
+    }
+    return IntPtr.Zero;
+  }
+  public static string DialogName(IntPtr dialog) {
+    IntPtr box = NameBox(dialog);
+    if (box == IntPtr.Zero) return null;
+    var s = new System.Text.StringBuilder(1024); SendMessage(box, 0x000D, (IntPtr)1024, s);
+    return s.ToString();
+  }
+  public static bool AnswerDialog(IntPtr dialog, string path) {
+    IntPtr box = NameBox(dialog);
+    if (box == IntPtr.Zero) return false;
+    SendMessage(box, 0x000C, IntPtr.Zero, path);
+    return PostMessage(dialog, 0x0111, (IntPtr)1, IntPtr.Zero);
+  }
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  public static bool CancelDialog(IntPtr dialog) { return PostMessage(dialog, 0x0111, (IntPtr)2, IntPtr.Zero); }
+  public static void Shot(IntPtr h, string path) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      b.Save(path, ImageFormat.Png);
+    }
+  }
+}
+'@
+
+$failed = 0
+# What the helpers had to wait for, said before the next case: a helper's own output would
+# become part of what it returns.
+$script:notes = @()
+function Test-That($name, $passed) {
+    $script:notes; $script:notes = @()
+    if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
+}
+# The settings file's values, or nothing when it does not read: a case fails rather than ends
+# the run.
+function Read-Settings {
+    try { Get-Content -Raw $file | ConvertFrom-Json } catch { $null }
+}
+# The element of the app's windows with this name and control type: the settings window's, or a
+# list's open popup, which is a window of its own.
+function Find-Element($name, $type) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $mine = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+        foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $type)))) {
+            if ($element.Current.Name -eq $name) { return $element }
+        }
+    }
+    $null
+}
+function Get-Switch($name) {
+    $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
+}
+function Switch-Over($name) {
+    $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Milliseconds 600
+}
+function Press($name) {
+    $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 800
+}
+function Get-Choice($list) {
+    $element = Find-Element $list ([System.Windows.Automation.ControlType]::ComboBox)
+    $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+}
+function Get-Text($start) {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($settings)
+    foreach ($element in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Text)))) {
+        if ($element.Current.Name.StartsWith($start)) { return $element.Current.Name }
+    }
+    $null
+}
+# The page the right side shows, by its title: the first text the window has after the sidebar's.
+function Get-Title {
+    # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
+    # Appearance before Widget: its group of the widget's size is headed Widget.
+    # Appearance before Your Themes: its link to that page has the page's name as its title.
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon') {
+        $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Text))) |
+            Where-Object { $_.Current.Name -eq $name -and $_.Current.BoundingRectangle.X -gt ($root.Current.BoundingRectangle.X + 150) }
+        if ($titled) { return $name }
+    }
+    $null
+}
+# The sidebar entry a screen reader hears as selected.
+function Get-Marked {
+    foreach ($entry in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem)))) {
+        $pattern = $null
+        if ($entry.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern) -and
+            $pattern.Current.IsSelected) { return $entry.Current.Name }
+    }
+    $null
+}
+# A sidebar entry chosen as a screen reader chooses it: a selectable entry offers Select, not
+# Invoke.
+function Open-Page($name) {
+    # Waited for a few seconds: once an Explorer window had come and gone, the window's tree had
+    # no sidebar for a moment.
+    $entry = $null
+    for ($try = 0; $try -lt 20 -and -not $entry; $try++) {
+        $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+        if (-not $entry) { Start-Sleep -Milliseconds 250 }
+    }
+    $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Milliseconds 800
+}
+# The Rows page's switches, top to bottom: the ones UI Automation finds are the ones in view.
+function Get-Parts {
+    @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::CheckBox))) |
+        Sort-Object { $_.Current.BoundingRectangle.Y })
+}
+function Get-Part($name) { Get-Parts | Where-Object { $_.Current.Name -eq $name } | Select-Object -First 1 }
+function Test-Part($name) {
+    (Get-Part $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
+}
+function Switch-Part($name) {
+    (Get-Part $name).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Milliseconds 600
+}
+# A real turn of the wheel over the page: Slint 1.19.1's scroll view offers UI Automation no
+# scrolling, and an element out of view is not in its tree.
+function Send-Wheel($x, $y, $notches) {
+    Set-Pointer ($x) ($y)
+    Start-Sleep -Milliseconds 200
+    $delta = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int](120 * $notches)), 0)
+    [SettingsCheck]::mouse_event(0x800, 0, 0, $delta, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 800
+}
+# Puts the real pointer at x, y. In some runs Windows Sandbox gives the session no input desktop
+# (Measured on Windows 10.0.22621): the pointer reads 0,0, no window is in front, and a press
+# reaches nothing. Why is not known. A case of a real pointer waits up to 30 s for it, and says
+# how long it waited or that it gave up.
+function Set-Pointer($x, $y) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        [SettingsCheck]::SetCursorPos($x, $y) | Out-Null
+        if ([SettingsCheck]::PointerIs($x, $y)) { break }
+        # A sandbox that loses its input does not get it back: four such runs never did. Exit 99
+        # tells sandbox-check.ps1 to repeat the run instead of failing every case after this.
+        if ($clock.Elapsed.TotalSeconds -gt 5) {
+            "INPUT LOST: the pointer stays away from $x,$y for 5 s: $([SettingsCheck]::Pointer())"
+            exit 99
+        }
+        Start-Sleep -Milliseconds 250
+    }
+    if ($clock.Elapsed.TotalSeconds -gt 0.5) {
+        $script:notes += "the pointer came back after $([int]$clock.Elapsed.TotalSeconds) s"
+    }
+}
+# A real drag of a part's line by its note, where no control is, a number of lines down (or up,
+# below zero), in small steps, as a hand moves.
+function Move-Part($name, $lines) {
+    $box = (Get-Part $name).Current.BoundingRectangle
+    Move-Line $name ([int]($box.X + $box.Width + 30)) $lines { (Get-Part $name).Current.BoundingRectangle }
+}
+# A real drag of a line of a list by the point x of its middle, `lines` lines down (up, below
+# zero); `$where` reads the line's box again, to say how far it lifted.
+function Move-Line($name, $x, $lines, $where) {
+    $box = & $where
+    $y = [int]($box.Y + $box.Height / 2)
+    Set-Pointer ($x) ($y)
+    Start-Sleep -Milliseconds 200
+    $before = [SettingsCheck]::Pointer()
+    [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 150
+    for ($step = 1; $step -le 15; $step++) {
+        [SettingsCheck]::SetCursorPos($x, [int]($y + 30 * $lines * $step / 15)) | Out-Null
+        Start-Sleep -Milliseconds 40
+    }
+    Start-Sleep -Milliseconds 300
+    [SettingsCheck]::Shot($settings, ($RowsPicture -replace '\.png$', "-drag-$name.png"))
+    "drag of $name from $x,$y by $lines lines; box $box, lifted to $((& $where).Y); settings window $settings; pointer before the press $before, before the release $([SettingsCheck]::Pointer())"
+    [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 900
+}
+# Turns the wheel over the page until the element is in view and in the tree, which lags.
+function Show-Element($name, $type, $notches) {
+    $page = [System.Windows.Automation.AutomationElement]::FromHandle($settings).Current.BoundingRectangle
+    for ($turn = 0; $turn -lt 4; $turn++) {
+        Send-Wheel ([int]($page.X + 330)) ([int]($page.Y + $page.Height / 2)) $notches
+        for ($wait = 0; $wait -lt 10; $wait++) {
+            $element = Find-Element $name $type
+            if ($element) { return $element }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    $null
+}
+
+# A real click: Slint 1.19.1's lists take no choice from UI Automation, neither Select on an
+# entry nor SetValue on the list.
+function Send-Click($x, $y) {
+    Set-Pointer ($x) ($y)
+    Start-Sleep -Milliseconds 300
+    [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 800
+}
+function Choose($list, $item, $open = 600) {
+    $element = Find-Element $list ([System.Windows.Automation.ControlType]::ComboBox)
+    if ($null -eq $element) { return }
+    $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds $open
+    $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
+    if ($null -eq $entry) { return }
+    $box = $entry.Current.BoundingRectangle
+    Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+}
+function Send-Hook($event, $json) {
+    $hook = Join-Path $support 'hook.json'
+    [IO.File]::WriteAllText($hook, $json, (New-Object System.Text.UTF8Encoding $false))
+    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& set CODEX_HOME=$support\.codex&& `"$Sender`" --source claude --event $event < `"$hook`""
+    Remove-Item $hook
+}
+function Get-Widget { [SettingsCheck]::Titled($process.Id, 'Agent Watch widget') }
+
+# A file a person left: the widget 400 by 200 on the main screen, its height no longer following
+# the sessions.
+$work = [SettingsCheck]::PrimaryWork()
+$startX = $work.R - 700; $startY = $work.T + 60
+[IO.File]::WriteAllText($file, "{`"widgetOriginX`": $startX, `"widgetOriginY`": $startY, `"widgetWidth`": 400, `"widgetHeight`": 200, `"widgetSizeFollowsSessions`": false, `"sessionOrder`": `"attention`", `"rowLayout.parts`": `"lamp,name,timer,gap`"}", (New-Object System.Text.UTF8Encoding $false))
+
+$start = New-Object System.Diagnostics.ProcessStartInfo $App
+$start.UseShellExecute = $false
+$start.Arguments = '--settings'
+$start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+$start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+$process = [System.Diagnostics.Process]::Start($start)
+try {
+    Start-Sleep -Milliseconds 2500
+    $settings = [SettingsCheck]::Titled($process.Id, 'Agent Watch Settings')
+    Test-That 'a debug copy started with --settings opens the settings window' ($settings -ne [IntPtr]::Zero)
+    if ($settings -eq [IntPtr]::Zero) { exit 1 }
+    $style = [SettingsCheck]::GetWindowLong($settings, -20)
+    Test-That 'the window is an ordinary one, on the taskbar: WS_EX_APPWINDOW and not WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE' (
+        ($style -band 0x40000) -and -not ($style -band 0x80) -and -not ($style -band 0x08000000))
+
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($settings)
+    $entries = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::ListItem))))
+    $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
+    $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "the sidebar lists the core's pages in order, General, Appearance, Tray Icon, Waiting Beacon and Widget open: $titles; open: $enabled" (
+        $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Resources,Diagnostics' -and
+        $enabled -eq 'General,Appearance,Tray Icon,Waiting Beacon,Widget')
+    $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
+    $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
+    Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
+
+    # The page is taller than the window: UI Automation sees only what is in view, so the top
+    # is read, pictured, and the page wheeled down to the lists, which are pictured too.
+    $top = (Get-Switch 'Show widget') -and -not (Get-Switch 'Lock position') -and -not (Get-Switch 'Lock size')
+    [SettingsCheck]::Shot($settings, $Picture)
+    "picture of the settings window: $Picture"
+    Show-Element 'Read transcripts' ([System.Windows.Automation.ControlType]::ComboBox) -5 | Out-Null
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-lower.png'))
+    Test-That "the controls stand as a fresh file says: widget on, no locks, no headless runs, $(Get-Choice 'Closed sessions'), $(Get-Choice 'Read transcripts')" (
+        $top -and -not (Get-Switch 'Show headless runs') -and (Get-Choice 'Closed sessions') -eq 'Remove after 2 minutes' -and
+        (Get-Choice 'Read transcripts') -eq 'At most every 5 seconds')
+
+    # The Widget page, and the history the window keeps of the pages opened.
+    Open-Page 'Widget'
+    Test-That "the sidebar opens the Widget page and marks it: title $(Get-Title), marked $(Get-Marked)" (
+        (Get-Title) -eq 'Widget' -and (Get-Marked) -eq 'Widget')
+    Test-That 'back now has General to go to, forward still nothing' (
+        (Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled -and
+        -not (Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled)
+    # The file names three parts and the order by state: the links say what the file says.
+    $rows = Find-Element 'Rows, 3 parts' ([System.Windows.Automation.ControlType]::Button)
+    $order = Find-Element 'Order, By state' ([System.Windows.Automation.ControlType]::Button)
+    Test-That "the links name the file's parts and order, both pages drawn: $($null -ne $rows) $($null -ne $order)" (
+        $null -ne $rows -and $null -ne $order -and $rows.Current.IsEnabled -and $order.Current.IsEnabled)
+    $items = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::ListItem)))).Count
+    Test-That "the sample rows are drawings with the footnote under them: $items list items, no Dismiss" (
+        $items -eq 10 -and $null -eq (Find-Element 'Dismiss' ([System.Windows.Automation.ControlType]::Button)) -and
+        (Get-Text 'The same session at work and finished.') -ne $null)
+    [SettingsCheck]::Shot($settings, $WidgetPicture)
+    "picture of the Widget page: $WidgetPicture"
+    Press 'Back'
+    $wentBack = (Get-Title) -eq 'General' -and (Get-Marked) -eq 'General' -and
+        (Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled
+    Press 'Forward'
+    $wentForward = (Get-Title) -eq 'Widget'
+    Press 'Back'
+    Test-That "back returns to General with forward to Widget, and forward goes there again: $wentBack $wentForward, now $(Get-Title)" (
+        $wentBack -and $wentForward -and (Get-Title) -eq 'General')
+
+    # A session, so the widget has a row to show, and the clock ticks the window's refresh once a
+    # second through the Rows page's cases: a list open on a tick has to stay open.
+    $id = '44444444-4444-4444-8444-444444444444'
+    Send-Hook 'Stop' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\settings`",`"hook_event_name`":`"Stop`"}"
+    Start-Sleep -Milliseconds 1500
+
+    # The Rows page, from the Widget page's link. The file names three parts: they come first,
+    # the rest after them in the core's order.
+    Open-Page 'Widget'
+    Press 'Rows, 3 parts'
+    Test-That "the link opens the Rows page, and the sidebar still marks Widget: title $(Get-Title), marked $(Get-Marked)" (
+        (Get-Title) -eq 'Rows' -and (Get-Marked) -eq 'Widget')
+    $names = (Get-Parts | ForEach-Object { $_.Current.Name }) -join ','
+    $on = (Get-Parts | Where-Object { Test-Part $_.Current.Name } | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "the list puts the row's own parts first, switched on: $names; on: $on" (
+        $names -eq 'Lamp,Name,Elapsed,Agent,Problem,Project,Branch,Model,Runs in,Thread,Counters,Context,Memory & CPU' -and
+        $on -eq 'Lamp,Name,Elapsed')
+    Test-That "the gap has its line and no switch, and Memory & CPU says why it draws nothing" (
+        (Get-Text "Gap $([char]0x2014) parts below it sit at the right end") -ne $null -and
+        (Get-Text 'off: turn on watching in Resources') -ne $null)
+    # A drag down the list and one up it: a part shown moves the row with its line, a part
+    # switched off moves only its line, and keeps the place when it is switched on below.
+    # The first drag starts in a window behind another, as a hand often finds it: the press
+    # that brings the window forward has to drag the line as well. A small window of the check's
+    # own, away from the list, takes the front.
+    Add-Type -AssemblyName System.Windows.Forms
+    $front = New-Object System.Windows.Forms.Form
+    $front.Text = 'Agent Watch check: in front'
+    $front.StartPosition = 'Manual'
+    $front.Size = New-Object System.Drawing.Size(240, 120)
+    $work = [SettingsCheck]::PrimaryWork()
+    $front.Location = New-Object System.Drawing.Point(($work.R - 260), ($work.B - 140))
+    $front.Show(); $front.Activate(); [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 500
+    # Activate alone took the front in some runs and not in others. A likely cause is Windows'
+    # foreground lock, which refuses the front to a process the last input did not go to; that is
+    # not measured, and neither is whether this click mends it. A click into the window is input,
+    # and the note below says when one was needed.
+    if ([SettingsCheck]::GetForegroundWindow() -ne $front.Handle) {
+        Send-Click ($work.R - 140) ($work.B - 70)
+        [System.Windows.Forms.Application]::DoEvents()
+        $script:notes += 'the check window took the front only by a click'
+    }
+    Test-That "another window is in front before the first drag: $([SettingsCheck]::GetForegroundWindow()) is not $settings" (
+        [SettingsCheck]::GetForegroundWindow() -eq $front.Handle)
+    Move-Part 'Lamp' 2
+    $front.Close(); $front.Dispose()
+    $names = (Get-Parts | Select-Object -First 4 | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "Lamp dragged two lines down in a window behind another stands after Elapsed, in the list and in the row: $names; $((Read-Settings).'rowLayout.parts')" (
+        $names -eq 'Name,Elapsed,Lamp,Agent' -and (Read-Settings).'rowLayout.parts' -eq 'name,timer,lamp,gap')
+    Move-Part 'Branch' -7
+    $names = (Get-Parts | Select-Object -First 4 | ForEach-Object { $_.Current.Name }) -join ','
+    # A line keeps its place on the page and takes another part: its list has to follow.
+    Test-That "Branch, switched off, dragged to the top takes the first line and leaves the row; the moved lines show their own choices: $names; $((Read-Settings).'rowLayout.parts'); $(Get-Choice 'Name'), $(Get-Choice 'Context')" (
+        $names -eq 'Branch,Name,Elapsed,Lamp' -and (Read-Settings).'rowLayout.parts' -eq 'name,timer,lamp,gap' -and
+        (Get-Choice 'Name') -eq 'Name, else project' -and (Get-Choice 'Context') -eq 'Percent' -and
+        $null -eq (Find-Element 'Branch' ([System.Windows.Automation.ControlType]::ComboBox)))
+    $box = (Get-Part 'Branch').Current.BoundingRectangle
+    Set-Pointer ([int]($box.X + 30)) ([int]($box.Y + $box.Height / 2))
+    Start-Sleep -Milliseconds 1500
+    $tip = Get-Text 'Branch: '
+    Test-That "the pointer resting on a part shows when it appears: $tip; pointer $([SettingsCheck]::Pointer())" ($tip -eq 'Branch: Only in a git repository.')
+    Set-Pointer ([int]($box.X - 150)) ([int]($box.Y))
+    Start-Sleep -Milliseconds 400
+    Switch-Part 'Branch'
+    Test-That "Branch switched on joins the row where the list has it, the sample shows it: $((Read-Settings).'rowLayout.parts')" (
+        (Read-Settings).'rowLayout.parts' -eq 'branch,name,timer,lamp,gap' -and (Get-Text 'row-format') -ne $null)
+    Choose 'Name' 'Name only'
+    Test-That "Name only writes the name style: $((Read-Settings).'rowLayout.nameStyle'), shown $(Get-Choice 'Name')" (
+        (Read-Settings).'rowLayout.nameStyle' -eq 'title' -and (Get-Choice 'Name') -eq 'Name only')
+    $kinds = Find-Element 'All kinds' ([System.Windows.Automation.ControlType]::Button)
+    $greyed = $null -ne $kinds -and -not $kinds.Current.IsEnabled
+    Switch-Part 'Counters'
+    [SettingsCheck]::Shot($settings, $RowsPicture)
+    "picture of the Rows page: $RowsPicture"
+    Press 'All kinds'
+    $tool = Find-Element 'Tool calls' ([System.Windows.Automation.ControlType]::CheckBox)
+    if ($tool) {
+        $tool.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        Start-Sleep -Milliseconds 600
+    }
+    $counted = (Read-Settings).'rowLayout.counterKinds'
+    # A click beside the panel closes it, on the page's title, which does nothing.
+    $title = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Text))) |
+        Where-Object { $_.Current.Name -eq 'Rows' } | Select-Object -First 1
+    $box = $title.Current.BoundingRectangle
+    Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+    Test-That "the kinds wait for Counters, and Tool calls off is written and counted in the title: greyed $greyed, $counted" (
+        $greyed -and $counted -notmatch 'tool' -and $counted.Split(',').Count -eq 6 -and
+        $null -ne (Find-Element '6 of 7 kinds' ([System.Windows.Automation.ControlType]::Button)))
+    $shown = $null -ne (Show-Element 'When the widget is narrow, shorten' ([System.Windows.Automation.ControlType]::ComboBox) -5)
+    "the wheel brought the bottom of the page into view: $shown"
+    [SettingsCheck]::Shot($settings, ($RowsPicture -replace '\.png$', '-bottom.png'))
+    # Open over two ticks of the clock before the click.
+    Choose 'When the widget is narrow, shorten' 'Branch' 2500
+    Test-That "the part that gives way is chosen among the row's, its list open over two ticks: $((Read-Settings).'rowLayout.flexible')" (
+        (Read-Settings).'rowLayout.flexible' -eq 'branch')
+    Switch-Over "Keep the $([char]0xD7) column on every row"
+    Test-That "Keep the x column writes it: $((Read-Settings).'rowLayout.reservesDismissColumn')" (
+        (Read-Settings).'rowLayout.reservesDismissColumn' -eq $true)
+    Press 'Restore Defaults'
+    $values = Read-Settings
+    Show-Element 'Elapsed' ([System.Windows.Automation.ControlType]::CheckBox) 5 | Out-Null
+    $names = (Get-Parts | Select-Object -First 3 | ForEach-Object { $_.Current.Name }) -join ','
+    Test-That "Restore Defaults writes the fresh template whole and the list starts over: $($values.'rowLayout.parts'), $($values.'rowLayout.nameStyle'), kept $($values.'rowLayout.reservesDismissColumn'); $names" (
+        $values.'rowLayout.parts' -eq 'timer,lamp,agent,fault,name,gap,counters,context' -and
+        $values.'rowLayout.nameStyle' -eq 'fallback' -and $values.'rowLayout.reservesDismissColumn' -eq $false -and
+        $values.'rowLayout.counterKinds'.Split(',').Count -eq 7 -and $names -eq 'Elapsed,Lamp,Agent')
+    foreach ($part in 'Elapsed', 'Lamp', 'Agent', 'Problem', 'Counters', 'Context') { Switch-Part $part }
+    $name = Get-Part 'Name'
+    Test-That "the last part cannot be switched off and says why: $((Read-Settings).'rowLayout.parts'), enabled $($name.Current.IsEnabled)" (
+        (Read-Settings).'rowLayout.parts' -eq 'name,gap' -and -not $name.Current.IsEnabled -and
+        (Get-Text 'stays: a row has to draw something') -ne $null)
+
+    # The Order page, from the Widget page's link. The file orders by state. On Rows the sidebar
+    # already marks Widget, and selecting a marked entry opens nothing: through General.
+    Open-Page 'General'
+    Open-Page 'Widget'
+    Press 'Order, By state'
+    $orderNames = 'Arrival', 'By state', 'Recent activity', 'By blocks'
+    function Get-ChosenOrder {
+        foreach ($name in $orderNames) {
+            $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+            if ($entry -and $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
+        }
+        $null
+    }
+    function Choose-Order($name) {
+        Open-Page $name
+        Start-Sleep -Milliseconds 400
+    }
+    # The made-up list's rows, top first, by where their names stand.
+    $demoTitles = 'Fix the flaky login test', 'Port the probe to the new API', 'Review the release notes',
+        'Refactor the ingress', 'Update the dependencies', 'Tidy the changelog'
+    function Get-DemoOrder {
+        $found = @()
+        foreach ($title in $demoTitles) {
+            $element = Find-Element $title ([System.Windows.Automation.ControlType]::Text)
+            if ($element) { $found += [pscustomobject]@{ title = $title; y = $element.Current.BoundingRectangle.Y } }
+        }
+        ($found | Sort-Object y | ForEach-Object { $_.title.Split(' ')[0] }) -join ','
+    }
+    Test-That "the link opens the Order page with the file's order chosen, the sidebar still marks Widget: title $(Get-Title), chosen $(Get-ChosenOrder), marked $(Get-Marked)" (
+        (Get-Title) -eq 'Order' -and (Get-ChosenOrder) -eq 'By state' -and (Get-Marked) -eq 'Widget')
+    Test-That 'the footnote says the list changes every 2 seconds' (
+        (Get-Text 'A made-up list, one change every 2 seconds.') -ne $null)
+    $first = Get-DemoOrder
+    Start-Sleep -Milliseconds 4500
+    $later = Get-DemoOrder
+    Test-That "by state the made-up list plays: $first, then $later" ($first.Split(',').Count -eq 6 -and $first -ne $later)
+    [SettingsCheck]::Shot($settings, $OrderPicture)
+    "picture of the Order page: $OrderPicture"
+    Choose-Order 'Recent activity'
+    $first = Get-DemoOrder
+    Start-Sleep -Milliseconds 4500
+    $later = Get-DemoOrder
+    Test-That "Recent activity is written and plays: $((Read-Settings).sessionOrder); $first, then $later" (
+        (Read-Settings).sessionOrder -eq 'recentActivity' -and $first -ne $later)
+    Choose-Order 'Arrival'
+    Start-Sleep -Milliseconds 800
+    $first = Get-DemoOrder
+    Start-Sleep -Milliseconds 4500
+    $later = Get-DemoOrder
+    Test-That "Arrival is written, says so and holds still: $((Read-Settings).sessionOrder); $first, then $later" (
+        (Read-Settings).sessionOrder -eq 'arrival' -and $first -eq $later -and
+        (Get-Text 'A made-up list. A session keeps its place until it closes.') -ne $null)
+    # The blocks: off until By blocks is chosen, then dragged into a new order.
+    Show-Element 'Restore Defaults' ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
+    function Get-BlockOrder {
+        $found = @()
+        foreach ($block in 'Active', 'Inactive', 'Broken', 'Closed') {
+            $element = Find-Element $block ([System.Windows.Automation.ControlType]::Text)
+            if ($element) { $found += [pscustomobject]@{ name = $block; y = $element.Current.BoundingRectangle.Y } }
+        }
+        ($found | Sort-Object y | ForEach-Object { $_.name.ToLower() }) -join ','
+    }
+    function Move-Block($name, $lines) {
+        $box = (Find-Element $name ([System.Windows.Automation.ControlType]::Text)).Current.BoundingRectangle
+        Move-Line $name ([int]($box.X + 8)) $lines { (Find-Element $name ([System.Windows.Automation.ControlType]::Text)).Current.BoundingRectangle }
+    }
+    Move-Block 'Active' 3
+    Test-That "while the order is not By blocks the blocks do not move: $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
+        $null -eq (Read-Settings).sessionBlockOrder -and (Get-BlockOrder) -eq 'active,inactive,broken,closed')
+    Show-Element 'By blocks' ([System.Windows.Automation.ControlType]::ListItem) 5 | Out-Null
+    Choose-Order 'By blocks'
+    Show-Element 'Restore Defaults' ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
+    Move-Block 'Active' 3
+    Test-That "By blocks lets Active be dragged last, written and shown: $((Read-Settings).sessionOrder), $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
+        (Read-Settings).sessionOrder -eq 'blocks' -and ((Read-Settings).sessionBlockOrder -join ',') -eq 'inactive,broken,closed,active' -and
+        (Get-BlockOrder) -eq 'inactive,broken,closed,active')
+    [SettingsCheck]::Shot($settings, ($OrderPicture -replace '\.png$', '-blocks.png'))
+    $box = (Find-Element 'Broken' ([System.Windows.Automation.ControlType]::Text)).Current.BoundingRectangle
+    Set-Pointer ([int]($box.X + 8)) ([int]($box.Y + $box.Height / 2))
+    Start-Sleep -Milliseconds 1500
+    $said = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::NameProperty, 'its turn failed, or its terminal was closed under it')))).Count
+    Test-That "the pointer on a block shows what it holds: $said elements say it" ($said -ge 2)
+    Set-Pointer ([int]($box.X - 150)) ([int]($box.Y))
+    Press 'Restore Defaults'
+    Test-That "Restore Defaults writes the arrival order and the first blocks: $((Read-Settings).sessionOrder), $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
+        (Read-Settings).sessionOrder -eq 'arrival' -and ((Read-Settings).sessionBlockOrder -join ',') -eq 'active,inactive,broken,closed' -and
+        (Get-BlockOrder) -eq 'active,inactive,broken,closed')
+
+    # The Tray Icon page (Swift's Menu Bar): the icon's states and the menu's, both lists named alike, the icon's
+    # first. A fresh file shows every state in the icon and lists Needs You and Done.
+    Open-Page 'Tray Icon'
+    function Get-States {
+        @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Button))) |
+            Where-Object { $_.Current.Name -in 'Needs You', 'Working', 'Done', 'Idle' } |
+            Sort-Object { $_.Current.BoundingRectangle.Y })
+    }
+    # Each state's switch as on (1) or off (0), and greyed (-), the icon's four then the menu's.
+    function Get-StateMarks {
+        (Get-States | ForEach-Object {
+            $on = $_.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
+            "$(if ($on) { 1 } else { 0 })$(if ($_.Current.IsEnabled) { '' } else { '-' })"
+        }) -join ','
+    }
+    function Switch-State($index) {
+        $state = (Get-States)[$index]
+        if ($state -and $state.Current.IsEnabled) {
+            $state.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        }
+        Start-Sleep -Milliseconds 800
+    }
+    $menuFootnote = Get-Text 'Listed sessions'
+    Test-That "the sidebar opens Tray Icon as a fresh file says, without the style, the scrolling and the menu details: title $(Get-Title), marked $(Get-Marked), states $(Get-StateMarks), listed $(Get-Switch 'List sessions in the menu'), footnote '$menuFootnote'" (
+        (Get-Title) -eq 'Tray Icon' -and (Get-Marked) -eq 'Tray Icon' -and
+        (Get-StateMarks) -eq '1,1,1,1,1,0,1,0' -and (Get-Switch 'List sessions in the menu') -and
+        $menuFootnote -eq 'Listed sessions appear under the summary line; clicking one brings its window forward.' -and
+        (Get-Text 'At least one state stays in the icon.') -ne $null -and
+        $null -eq (Get-Text 'Style') -and $null -eq (Get-Text 'Sessions before scrolling') -and
+        $null -eq (Get-Text 'Menu details') -and $null -eq (Get-Text 'Account limits'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-menubar.png'))
+    "picture of the Tray Icon page: $($Picture -replace '\.png$', '-menubar.png')"
+    Switch-State 1
+    Test-That "the icon's Working writes the states left: $((Read-Settings).menuBarIconAttentions -join ','); $(Get-StateMarks)" (
+        ((Read-Settings).menuBarIconAttentions -join ',') -eq 'needsPerson,done,quiet' -and
+        (Get-StateMarks) -eq '1,0,1,1,1,0,1,0')
+    Switch-State 0
+    Switch-State 2
+    Test-That "the icon's last state is greyed and stays: $((Read-Settings).menuBarIconAttentions -join ','); $(Get-StateMarks)" (
+        ((Read-Settings).menuBarIconAttentions -join ',') -eq 'quiet' -and
+        (Get-StateMarks) -eq '0,0,0,1-,1,0,1,0')
+    Switch-State 7
+    Test-That "the menu's Idle writes the states listed: $((Read-Settings).menuSessionAttentions -join ','); $(Get-StateMarks)" (
+        ((Read-Settings).menuSessionAttentions -join ',') -eq 'needsPerson,done,quiet' -and
+        (Get-StateMarks) -eq '0,0,0,1-,1,0,1,1')
+    Switch-Over 'List sessions in the menu'
+    Test-That "List sessions in the menu off writes it and greys the menu's states: listsSessionsInMenu $((Read-Settings).listsSessionsInMenu); $(Get-StateMarks)" (
+        (Read-Settings).listsSessionsInMenu -eq $false -and (Get-StateMarks) -eq '0,0,0,1-,1-,0-,1-,1-')
+    Switch-Over 'List sessions in the menu'
+    $link = 'Waiting Beacon, When and where to show it'
+    if (-not (Find-Element $link ([System.Windows.Automation.ControlType]::Button))) {
+        Show-Element $link ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
+    }
+    Press $link
+    $linked = "$(Get-Title)/$(Get-Marked)"
+    Press 'Back'
+    Test-That "the menu's states turn again, and the link opens Waiting Beacon with Tray Icon one step back: listed $((Read-Settings).listsSessionsInMenu), $(Get-StateMarks), $linked, back on $(Get-Title)" (
+        (Read-Settings).listsSessionsInMenu -eq $true -and (Get-StateMarks) -eq '0,0,0,1-,1,0,1,1' -and
+        $linked -eq 'Waiting Beacon/Waiting Beacon' -and (Get-Title) -eq 'Tray Icon')
+
+    # The Waiting Beacon page: the file says nothing of the beacon, the theme is the built-in one.
+    Open-Page 'Waiting Beacon'
+    function Get-Shown($name) {
+        $element = Find-Element $name ([System.Windows.Automation.ControlType]::ComboBox)
+        if ($element) { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    }
+    $switch = Find-Element 'Show waiting beacon' ([System.Windows.Automation.ControlType]::Button)
+    $off = $switch -and $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off'
+    $corner = Find-Element 'Corner' ([System.Windows.Automation.ControlType]::ComboBox)
+    function Get-Slider($name) {
+        $slider = Find-Element $name ([System.Windows.Automation.ControlType]::Slider)
+        if ($slider -and $slider.Current.IsEnabled) {
+            $slider.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).Current.Value
+        }
+    }
+    $sliders = @('Ring diameter', 'Distance from the side' | ForEach-Object { Get-Slider $_ })
+    $themes = Join-Path $appFolder 'Themes'
+    Test-That "the sidebar opens Waiting Beacon as the file and the theme say, the theme's controls open: title $(Get-Title), marked $(Get-Marked), off $off, $(Get-Shown 'Show in'), $(Get-Shown 'Corner') enabled $($corner.Current.IsEnabled), sliders $($sliders -join ',')" (
+        (Get-Title) -eq 'Waiting Beacon' -and (Get-Marked) -eq 'Waiting Beacon' -and $off -and
+        (Get-Shown 'Show in') -eq 'Full screen only' -and (Get-Shown 'Corner') -eq 'Top right' -and
+        $corner.Current.IsEnabled -and ($sliders -join ',') -eq '24,28' -and
+        (Get-Text '24 pt') -ne $null -and (Get-Text '28 pt') -ne $null -and -not (Test-Path $themes))
+    [SettingsCheck]::Shot($settings, $BeaconPagePicture)
+    "picture of the Waiting Beacon page: $BeaconPagePicture"
+    Switch-Over 'Show waiting beacon'
+    Test-That "Show waiting beacon writes it: showsFullScreenDot $((Read-Settings).showsFullScreenDot)" (
+        (Read-Settings).showsFullScreenDot -eq $true)
+    Choose 'Show in' 'All modes'
+    Start-Sleep -Milliseconds 600
+    Test-That "All modes from the list writes the scope: $((Read-Settings).waitingBeaconScope), shown $(Get-Shown 'Show in')" (
+        (Read-Settings).waitingBeaconScope -eq 'allModes' -and (Get-Shown 'Show in') -eq 'All modes')
+
+    # The theme's numbers: the theme in use is the built-in one, so the first change writes a
+    # copy of it, puts the copy in use and changes that from then on.
+    function Read-Theme { Get-Content -Raw (Join-Path $themes 'Default copy.json') | ConvertFrom-Json }
+    function Get-Themes { @(Get-ChildItem $themes -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ',' }
+    $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
+    if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(31.6) }
+    Start-Sleep -Milliseconds 800
+    Test-That "Ring diameter from a screen reader writes a copy of the built-in theme in whole points and puts it in use: files $(Get-Themes), theme $((Read-Settings).theme), ring $((Read-Theme).timing.dot.ringDiameter), shown $(Get-Slider 'Ring diameter')" (
+        (Get-Themes) -eq 'Default copy.json' -and (Read-Settings).theme -eq 'Default copy' -and
+        (Read-Theme).timing.dot.ringDiameter -eq 32 -and (Get-Slider 'Ring diameter') -eq 32 -and
+        (Get-Text '32 pt') -ne $null)
+
+    # A chat waiting for a reply brings the beacon, on every screen in All modes; it follows the
+    # theme's corner and distance as they are written.
+    $waiter = '55555555-5555-4555-8555-555555555555'
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    Start-Sleep -Milliseconds 2000
+    $screen = [SettingsCheck]::PrimaryBounds()
+    function Get-Beacon {
+        $beacon = [SettingsCheck]::Titled($process.Id, 'Agent Watch beacon')
+        if ($beacon -eq [IntPtr]::Zero) { return $null }
+        $b = New-Object SettingsCheck+RECT
+        [SettingsCheck]::GetWindowRect($beacon, [ref]$b) | Out-Null
+        $at = [SettingsCheck]::GetDpiForWindow($beacon) / 96
+        [pscustomobject]@{ Left = ($b.L - $screen.L) / $at; Right = ($screen.R - $b.R) / $at; Down = ($b.T - $screen.T) / $at }
+    }
+    $beacon = Get-Beacon
+    Test-That "a waiting chat brings the beacon to the top right, 28 in and 4 down: $beacon" (
+        $beacon -and [Math]::Abs($beacon.Right - 28) -le 1 -and [Math]::Abs($beacon.Down - 4) -le 1)
+    Choose 'Corner' 'Top left'
+    Start-Sleep -Milliseconds 800
+    $beacon = Get-Beacon
+    Test-That "Top left writes the corner into the same copy and the beacon crosses over: files $(Get-Themes), corner $((Read-Theme).timing.dot.corner), ring $((Read-Theme).timing.dot.ringDiameter), shown $(Get-Shown 'Corner'), beacon $beacon" (
+        (Get-Themes) -eq 'Default copy.json' -and (Read-Theme).timing.dot.corner -eq 'topLeft' -and
+        (Read-Theme).timing.dot.ringDiameter -eq 32 -and (Get-Shown 'Corner') -eq 'Top left' -and
+        $beacon -and [Math]::Abs($beacon.Left - 28) -le 1)
+    # A real press on the distance's track, three quarters along: the slider jumps there and
+    # writes once the button is up.
+    $distance = Find-Element 'Distance from the side' ([System.Windows.Automation.ControlType]::Slider)
+    if ($distance) {
+        $box = $distance.Current.BoundingRectangle
+        Send-Click ([int]($box.X + $box.Width * 0.75)) ([int]($box.Y + $box.Height / 2))
+    }
+    $inset = (Read-Theme).timing.dot.inset
+    $beacon = Get-Beacon
+    Test-That "a press on the distance's track writes a whole number and the beacon follows: inset $inset, shown $(Get-Slider 'Distance from the side'), files $(Get-Themes), beacon $beacon" (
+        $inset -gt 40 -and $inset -le 80 -and $inset -eq [Math]::Round($inset) -and
+        (Get-Slider 'Distance from the side') -eq $inset -and (Get-Text "$inset pt") -ne $null -and
+        (Get-Themes) -eq 'Default copy.json' -and $beacon -and [Math]::Abs($beacon.Left - $inset) -le 1)
+    # A slow drag of the same slider, held past the window's refresh each second: the thumb stays
+    # under the pointer, and the number written is where it was let go.
+    if ($distance) {
+        $box = $distance.Current.BoundingRectangle
+        $at = [SettingsCheck]::GetDpiForWindow($settings) / 96
+        $x = [int]($box.X + 10 * $at + ($inset / 80) * ($box.Width - 20 * $at)); $y = [int]($box.Y + $box.Height / 2)
+        Set-Pointer $x $y
+        Start-Sleep -Milliseconds 300
+        [SettingsCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 150
+        foreach ($step in 1..6) { Set-Pointer ($x - [int](8 * $at) * $step) $y; Start-Sleep -Milliseconds 60 }
+        Start-Sleep -Milliseconds 2500
+        $held = Get-Slider 'Distance from the side'
+        $heldText = Get-Text "$([Math]::Round($held)) pt"
+        $during = (Read-Theme).timing.dot.inset
+        [SettingsCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+    }
+    $written = (Read-Theme).timing.dot.inset
+    Test-That "a slow drag holds through the window's refresh and writes where it was let go: held $held, said $($heldText -ne $null), file while held $during, written $written, beacon $(Get-Beacon)" (
+        $held -lt $inset - 5 -and $heldText -ne $null -and $during -eq $inset -and
+        $written -eq [Math]::Round($held) -and [Math]::Abs((Get-Beacon).Left - $written) -le 1)
+    Send-Hook 'Stop' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"Stop`"}"
+    Open-Page 'General'
+
+    # The Appearance page, after the beacon's cases: the theme in use is their copy, so the list
+    # has two themes to choose between.
+    function Get-Mode {
+        foreach ($name in 'Auto', 'Light', 'Dark') {
+            $line = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+            if ($line -and $line.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
+        }
+        $null
+    }
+    function Set-Mode($name) {
+        $line = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+        if ($line) { $line.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+        Start-Sleep -Milliseconds 800
+    }
+    # First the pictures that stand beside macOS's reference ones: the standard template, as a
+    # fresh copy has it, in the light look and the dark one. The samples' lamps move as the
+    # widget's do, so two pictures a moment apart differ.
+    $standard = Read-Settings
+    $standard | Add-Member -Force -NotePropertyName 'rowLayout.parts' -NotePropertyValue 'timer,lamp,agent,fault,name,gap,counters,context'
+    [IO.File]::WriteAllText($file, ($standard | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'Appearance'
+    Set-Mode 'Light'
+    $light = $Picture -replace '\.png$', '-appearance-light.png'
+    $moved = $Picture -replace '\.png$', '-appearance-light-later.png'
+    [SettingsCheck]::Shot($settings, $light)
+    Start-Sleep -Milliseconds 450
+    [SettingsCheck]::Shot($settings, $moved)
+    $first = (Get-FileHash $light).Hash
+    $later = (Get-FileHash $moved).Hash
+    Remove-Item $moved
+    Test-That "the samples' lamps move as the widget's do: two pictures 450 ms apart differ $($first -ne $later)" ($first -ne $later)
+    Set-Mode 'Dark'
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-appearance-dark.png'))
+    Set-Mode 'Auto'
+    "pictures of the Appearance page for macOS's: $light and -appearance-dark.png"
+    # The Rows cases left the row only its name; a template with a lamp, written into the file by
+    # hand, is read when the page opens, so the samples show the theme's lamps.
+    $byHand = Read-Settings
+    $byHand | Add-Member -Force -NotePropertyName 'rowLayout.parts' -NotePropertyValue 'lamp,name,timer,gap'
+    [IO.File]::WriteAllText($file, ($byHand | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'Appearance'
+    $editLink = Find-Element 'Edit Theme, Default copy' ([System.Windows.Automation.ControlType]::Button)
+    $keptLink = Find-Element 'Your Themes, 1' ([System.Windows.Automation.ControlType]::Button)
+    $plainNote = "A theme holds every colour and animation, the widget's panel included, for light and dark."
+    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, Edit Theme greyed, Your Themes open and the buttons under the themes: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
+        (Get-Title) -eq 'Appearance' -and (Get-Marked) -eq 'Appearance' -and
+        (Get-Choice 'Theme') -eq 'Default copy' -and (Get-Mode) -eq 'Auto' -and
+        $editLink -and -not $editLink.Current.IsEnabled -and $keptLink -and $keptLink.Current.IsEnabled -and
+        (Get-Text $plainNote) -ne $null -and (Get-Choice 'Size') -eq '100%' -and
+        $null -ne (Find-Element 'New Theme' ([System.Windows.Automation.ControlType]::Button)) -and
+        $null -ne (Find-Element "Export$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)) -and
+        $null -ne (Find-Element "Import$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-appearance.png'))
+    "picture of the Appearance page: $($Picture -replace '\.png$', '-appearance.png')"
+    Choose 'Theme' 'Default'
+    Start-Sleep -Milliseconds 600
+    Test-That "Default from the list writes the theme, and the link names it: theme $((Read-Settings).theme), shown $(Get-Choice 'Theme')" (
+        (Read-Settings).theme -eq 'Default' -and (Get-Choice 'Theme') -eq 'Default' -and
+        $null -ne (Find-Element 'Edit Theme, Default' ([System.Windows.Automation.ControlType]::Button)))
+    Set-Mode 'Dark'
+    Test-That "Dark chosen as a screen reader chooses it writes the mode: themeMode $((Read-Settings).themeMode), marked $(Get-Mode)" (
+        (Read-Settings).themeMode -eq 'dark' -and (Get-Mode) -eq 'Dark')
+    Set-Mode 'Auto'
+    Test-That "Auto writes the mode back: themeMode $((Read-Settings).themeMode), marked $(Get-Mode)" (
+        (Read-Settings).themeMode -eq 'auto' -and (Get-Mode) -eq 'Auto')
+    # A file dropped into the folder by hand is read when a page that shows themes opens.
+    $broken = Join-Path $themes 'broken.json'
+    [IO.File]::WriteAllText($broken, '{not json', (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    $brokenNote = Get-Text 'Some theme files could not be read'
+    Test-That "a file in the folder that is not a theme is named under the themes when the page opens: '$brokenNote'" (
+        $brokenNote -eq 'Some theme files could not be read: broken.json: The file is not JSON.')
+    Remove-Item $broken
+    Choose 'Theme' 'Default copy'
+    Start-Sleep -Milliseconds 600
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    Test-That "the copy chosen again is written, and the file taken away leaves the note: theme $((Read-Settings).theme), note $($null -ne (Get-Text $plainNote))" (
+        (Read-Settings).theme -eq 'Default copy' -and (Get-Choice 'Theme') -eq 'Default copy' -and
+        (Get-Text $plainNote) -ne $null)
+
+    # The Your Themes page, from Appearance's link: the folder's themes, each with its buttons,
+    # the one in use marked. Edit waits for the Edit Theme page, so it stands greyed.
+    function Get-Button($name) { Find-Element $name ([System.Windows.Automation.ControlType]::Button) }
+    function Get-ThemeLines {
+        @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Button))) |
+            Where-Object { $_.Current.Name -like 'Duplicate *' } |
+            Sort-Object { $_.Current.BoundingRectangle.Y } |
+            ForEach-Object { $_.Current.Name.Substring('Duplicate '.Length) })
+    }
+    $folderNote = 'Themes are JSON files in the Themes folder, so they can also be shared and edited by hand.'
+    Press 'Your Themes, 1'
+    Test-That "Appearance's link opens Your Themes under Appearance: title $(Get-Title), marked $(Get-Marked), themes $((Get-ThemeLines) -join ','), in use $($null -ne (Get-Text 'In use')), note $($null -ne (Get-Text $folderNote))" (
+        (Get-Title) -eq 'Your Themes' -and (Get-Marked) -eq 'Appearance' -and
+        (Get-ThemeLines) -join ',' -eq 'Default copy' -and $null -ne (Get-Text 'In use') -and $null -ne (Get-Text $folderNote))
+    $greyed = @('Edit Default copy') |
+        Where-Object { $button = Get-Button $_; -not $button -or $button.Current.IsEnabled }
+    $open = @("Export$([char]0x2026) Default copy", "Delete$([char]0x2026) Default copy", "Import$([char]0x2026)", 'New Theme', 'Show Theme Folder') |
+        Where-Object { $button = Get-Button $_; -not $button -or -not $button.Current.IsEnabled }
+    Test-That "Edit stands greyed, Export, Delete, Import, New Theme and Show Theme Folder open: wrong $(@($greyed) + @($open) -join ', ')" (
+        @($greyed).Count -eq 0 -and @($open).Count -eq 0)
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-themes.png'))
+    "picture of the Your Themes page: $($Picture -replace '\.png$', '-themes.png')"
+    # The list is in the order of the files' names, as Swift's: a space sorts before the dot, so
+    # `Default copy copy.json` comes first.
+    Press 'Duplicate Default copy'
+    Test-That "Duplicate writes the copy into a file of its own and puts it in use: theme $((Read-Settings).theme), themes $((Get-ThemeLines) -join ','), file $(Test-Path (Join-Path $themes 'Default copy copy.json'))" (
+        (Read-Settings).theme -eq 'Default copy copy' -and (Get-ThemeLines) -join ',' -eq 'Default copy copy,Default copy' -and
+        (Test-Path (Join-Path $themes 'Default copy copy.json')))
+    Press 'New Theme'
+    Test-That "New Theme writes the built-in colours under the name on offer and puts it in use: theme $((Read-Settings).theme), file $(Test-Path (Join-Path $themes 'New Theme.json'))" (
+        (Read-Settings).theme -eq 'New Theme' -and (Test-Path (Join-Path $themes 'New Theme.json')) -and
+        (Get-ThemeLines) -contains 'New Theme')
+    # The delete asks first, in the window, naming the Recycle Bin; Cancel keeps everything.
+    $question = "Move $([char]0x201C)New Theme$([char]0x201D) to the Recycle Bin?"
+    Press "Delete$([char]0x2026) New Theme"
+    Test-That "Delete asks first, naming the theme and the Recycle Bin: '$(Get-Text 'Move ')', answers $($null -ne (Get-Button 'Cancel'))/$($null -ne (Get-Button 'Move to Recycle Bin'))" (
+        (Get-Text 'Move ') -eq $question -and $null -ne (Get-Button 'Cancel') -and $null -ne (Get-Button 'Move to Recycle Bin'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-delete.png'))
+    "picture of the delete question: $($Picture -replace '\.png$', '-delete.png')"
+    Press 'Cancel'
+    Test-That "Cancel puts the question away and keeps the theme: question $($null -ne (Get-Text 'Move ')), file $(Test-Path (Join-Path $themes 'New Theme.json')), theme $((Read-Settings).theme)" (
+        $null -eq (Get-Text 'Move ') -and (Test-Path (Join-Path $themes 'New Theme.json')) -and (Read-Settings).theme -eq 'New Theme')
+    # The answer moves the file to the Recycle Bin; the theme in use was it, so the built-in one
+    # takes over. The bin keeps each file beside an `$I` record that names where it was, in
+    # UTF-16: the records naming this file are counted.
+    function Get-Binned($file) {
+        Get-ChildItem -Force -Recurse 'C:\$Recycle.Bin' -Filter '$I*' -ErrorAction SilentlyContinue |
+            Where-Object { [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($_.FullName)).IndexOf($file, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+    }
+    # The bin records the long path, and the folder may be named by its short one
+    # (`WDAGUT~1`): the run's own folder and what follows it are what is looked for.
+    $binnedFile = "$(Split-Path $support -Leaf)\AgentWatch\Themes\New Theme.json"
+    $binnedBefore = @(Get-Binned $binnedFile).Count
+    Press "Delete$([char]0x2026) New Theme"
+    Press 'Move to Recycle Bin'
+    $binned = @(Get-Binned $binnedFile).Count
+    if ($binned -ne $binnedBefore + 1) {
+        # What the bin holds instead, for the reader of a failure: each record's path.
+        Get-ChildItem -Force -Recurse 'C:\$Recycle.Bin' -ErrorAction SilentlyContinue | ForEach-Object {
+            $script:notes += "bin: $($_.FullName)"
+            if ($_.Name -like '$I*') {
+                $script:notes += "  names: $([Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($_.FullName)) -replace '[^\x20-\x7e]', '')"
+            }
+        }
+        $script:notes += "looked for: $binnedFile"
+        $script:notes += "shell bin items: $(@((New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Name }) -join ', ')"
+    }
+    Test-That "Move to Recycle Bin puts the file into the bin and the built-in theme in use: in folder $(Test-Path (Join-Path $themes 'New Theme.json')), in bin $binnedBefore then $binned, theme $((Read-Settings).theme), themes $((Get-ThemeLines) -join ',')" (
+        -not (Test-Path (Join-Path $themes 'New Theme.json')) -and $binned -eq $binnedBefore + 1 -and
+        (Read-Settings).theme -eq 'Default' -and (Get-ThemeLines) -join ',' -eq 'Default copy copy,Default copy')
+    Press "Delete$([char]0x2026) Default copy copy"
+    Press 'Move to Recycle Bin'
+    Test-That "a theme not in use deleted leaves the theme in use: theme $((Read-Settings).theme), themes $((Get-ThemeLines) -join ',')" (
+        (Read-Settings).theme -eq 'Default' -and (Get-ThemeLines) -join ',' -eq 'Default copy' -and
+        -not (Test-Path (Join-Path $themes 'Default copy copy.json')))
+    # Show Theme Folder opens the folder in Explorer: one more Explorer window, at the folder.
+    function Get-Explorers { (New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -like 'file:*' } }
+    $before = @(Get-Explorers).Count
+    Press 'Show Theme Folder'
+    $shown = $null
+    for ($wait = 0; $wait -lt 20 -and -not $shown; $wait++) {
+        Start-Sleep -Milliseconds 300
+        $shown = Get-Explorers | Where-Object { [uri]::UnescapeDataString($_.LocationURL) -like '*/AgentWatch*/Themes' } | Select-Object -First 1
+    }
+    Test-That "Show Theme Folder opens the themes folder in Explorer: windows $before then $(@(Get-Explorers).Count), at the folder $($null -ne $shown)" ($null -ne $shown)
+    if ($shown) { $shown.Quit() }
+
+    # Import and Export answer Windows' own Open and Save dialogs, which belong to the settings
+    # window and run on a thread of the app's own: found among the app's windows by their class
+    # and answered as Win32 windows, since UI Automation sees their parts only as panes.
+    function Wait-Dialog {
+        $mine = New-Object System.Windows.Automation.AndCondition(
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)),
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+        for ($wait = 0; $wait -lt 40; $wait++) {
+            $found = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+                [System.Windows.Automation.TreeScope]::Descendants, $mine)
+            if ($found) { Start-Sleep -Milliseconds 500; return $found }
+            Start-Sleep -Milliseconds 250
+        }
+        $null
+    }
+    # UI Automation sees the dialog's parts only as panes, so they are reached as windows: the
+    # dialog's number from UI Automation, the rest by `SettingsCheck`'s Win32 calls.
+    function Get-DialogNumber($dialog) { [IntPtr]$dialog.Current.NativeWindowHandle }
+    function Answer-Dialog($dialog, $path) {
+        if (-not [SettingsCheck]::AnswerDialog((Get-DialogNumber $dialog), $path)) {
+            # Put away, so the window it holds closed takes input again.
+            [SettingsCheck]::CancelDialog((Get-DialogNumber $dialog)) | Out-Null
+            $script:notes += 'the dialog had no name field'
+        }
+        Start-Sleep -Milliseconds 1200
+    }
+    $elsewhere = Join-Path $support 'elsewhere'
+    New-Item -ItemType Directory -Force $elsewhere | Out-Null
+    $shared = Join-Path $elsewhere 'Shared.json'
+    [IO.File]::WriteAllText($shared, '{"name": "Shared"}', (New-Object System.Text.UTF8Encoding $false))
+    Press "Import$([char]0x2026)"
+    $dialog = Wait-Dialog
+    $asked = if ($dialog) { $dialog.Current.Name } else { $null }
+    if ($dialog) { Answer-Dialog $dialog $shared }
+    Test-That "Import$([char]0x2026) opens Windows' Open dialog with Swift's question, and the file chosen is added and put in use: asked '$asked', theme $((Read-Settings).theme), file $(Test-Path (Join-Path $themes 'Shared.json'))" (
+        $asked -eq 'Choose a theme file to add to Agent Watch.' -and (Read-Settings).theme -eq 'Shared' -and
+        (Test-Path (Join-Path $themes 'Shared.json')) -and (Get-ThemeLines) -contains 'Shared')
+    $before = @(Get-ChildItem $themes).Count
+    Press "Import$([char]0x2026)"
+    $dialog = Wait-Dialog
+    if ($dialog) {
+        [SettingsCheck]::CancelDialog((Get-DialogNumber $dialog)) | Out-Null
+        Start-Sleep -Milliseconds 800
+    }
+    Test-That "Cancel in the Open dialog changes nothing: dialog $($null -ne $dialog), files $before then $(@(Get-ChildItem $themes).Count), theme $((Read-Settings).theme)" (
+        $null -ne $dialog -and @(Get-ChildItem $themes).Count -eq $before -and (Read-Settings).theme -eq 'Shared')
+    $notTheme = Join-Path $elsewhere 'broken.json'
+    [IO.File]::WriteAllText($notTheme, '{not json', (New-Object System.Text.UTF8Encoding $false))
+    Press "Import$([char]0x2026)"
+    $dialog = Wait-Dialog
+    if ($dialog) { Answer-Dialog $dialog $notTheme }
+    $refusal = Get-Text 'Not a theme'
+    Test-That "a file that is not a theme is refused in the core's words and adds nothing: '$refusal', files $(@(Get-ChildItem $themes).Count)" (
+        $refusal -eq 'Not a theme: The file is not JSON.' -and @(Get-ChildItem $themes).Count -eq $before -and
+        (Read-Settings).theme -eq 'Shared')
+    Press "Export$([char]0x2026) Shared"
+    $dialog = Wait-Dialog
+    $offered = if ($dialog) { [SettingsCheck]::DialogName((Get-DialogNumber $dialog)) } else { $null }
+    $out = Join-Path $elsewhere 'Out.json'
+    # The Save dialog closes on a name written into its field without reading it, so the name is
+    # typed there as a hand types it: the field has the focus and its name selected when the
+    # dialog opens.
+    if ($dialog) {
+        Add-Type -AssemblyName System.Windows.Forms
+        [SettingsCheck]::SetForegroundWindow((Get-DialogNumber $dialog)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [System.Windows.Forms.SendKeys]::SendWait(($out -replace '[+^%~(){}\[\]]', '{$0}') + '{ENTER}')
+        Start-Sleep -Milliseconds 1500
+    }
+    $exported = try { Get-Content -Raw $out | ConvertFrom-Json } catch { $null }
+    if (-not $exported -and $dialog) {
+        # For the reader of a failure: whether the dialog is still open, and what it holds.
+        $still = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+            [System.Windows.Automation.TreeScope]::Children,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+        $script:notes += "after the answer: dialog open $($null -ne $still), name field '$(if ($still) { [SettingsCheck]::DialogName((Get-DialogNumber $still)) })'"
+        $script:notes += "files elsewhere: $(@(Get-ChildItem $elsewhere | ForEach-Object Name) -join ', ')"
+        if ($still) { [SettingsCheck]::CancelDialog((Get-DialogNumber $still)) | Out-Null; Start-Sleep -Milliseconds 800 }
+    }
+    # The dialog shows the name without `.json` where known extensions are hidden, and adds it.
+    Test-That "Export$([char]0x2026) offers the theme's file name and writes the theme where the Save dialog says, the refusal gone: offered '$offered', written $($exported.name), note $($null -ne (Get-Text $folderNote))" (
+        $offered -in 'Shared', 'Shared.json' -and $exported.name -eq 'Shared' -and $null -ne (Get-Text $folderNote))
+    # The imported theme goes again, so the cases after these find the folder as they expect.
+    Press "Delete$([char]0x2026) Shared"
+    Press 'Move to Recycle Bin'
+    # Appearance is marked on Your Themes, and choosing a marked entry opens nothing.
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    Choose 'Theme' 'Default copy'
+    Start-Sleep -Milliseconds 600
+    # Appearance's own buttons, as Swift's: Export... sends out the theme in use, New Theme adds
+    # one and puts it in use. The new theme goes again afterwards.
+    Press "Export$([char]0x2026)"
+    $dialog = Wait-Dialog
+    $offered = if ($dialog) { [SettingsCheck]::DialogName((Get-DialogNumber $dialog)) } else { $null }
+    $inUse = Join-Path $elsewhere 'InUse.json'
+    if ($dialog) {
+        [SettingsCheck]::SetForegroundWindow((Get-DialogNumber $dialog)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [System.Windows.Forms.SendKeys]::SendWait(($inUse -replace '[+^%~(){}\[\]]', '{$0}') + '{ENTER}')
+        Start-Sleep -Milliseconds 1500
+    }
+    $sent = try { Get-Content -Raw $inUse | ConvertFrom-Json } catch { $null }
+    if (-not $sent) {
+        $still = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+            [System.Windows.Automation.TreeScope]::Children,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+        if ($still) { [SettingsCheck]::CancelDialog((Get-DialogNumber $still)) | Out-Null; Start-Sleep -Milliseconds 800 }
+    }
+    Test-That "Appearance's Export$([char]0x2026) writes the theme in use where the Save dialog says: offered '$offered', written $($sent.name)" (
+        $offered -in 'Default copy', 'Default copy.json' -and $sent.name -eq 'Default copy')
+    Press 'New Theme'
+    Start-Sleep -Milliseconds 600
+    Test-That "Appearance's New Theme adds a theme and puts it in use: theme $((Read-Settings).theme), shown $(Get-Choice 'Theme')" (
+        (Read-Settings).theme -eq 'New Theme' -and (Get-Choice 'Theme') -eq 'New Theme')
+    Press 'Your Themes, 2'
+    Press "Delete$([char]0x2026) New Theme"
+    Press 'Move to Recycle Bin'
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    Choose 'Theme' 'Default copy'
+    Start-Sleep -Milliseconds 600
+
+    # The widget's size: 200% from the list writes the scale, and the widget shown is drawn anew at
+    # once, its row twice as tall; the size the file names by hand stays, being over the new
+    # floor. Back at 100% the row is as it was. The list holds every size on offer, and one out of
+    # its view is not in the tree: the wheel turns the list until it is.
+    function Get-RowHeight {
+        $item = [System.Windows.Automation.AutomationElement]::FromHandle((Get-Widget)).FindFirst(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::ListItem)))
+        if ($item) { [int]$item.Current.BoundingRectangle.Height } else { 0 }
+    }
+    function Choose-Size-Once($item) {
+        $element = Find-Element 'Size' ([System.Windows.Automation.ControlType]::ComboBox)
+        if ($null -eq $element) { return }
+        $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        Start-Sleep -Milliseconds 600
+        # Where the list stands: the size in force is in view when it opens.
+        $open = Find-Element (Get-Choice 'Size') ([System.Windows.Automation.ControlType]::ListItem)
+        if ($null -eq $open) { return }
+        $at = $open.Current.BoundingRectangle
+        # Down the list towards a larger size, up towards a smaller one.
+        $notches = if ([int]$item.TrimEnd('%') -gt [int](Get-Choice 'Size').TrimEnd('%')) { -3 } else { 3 }
+        for ($turn = 0; $turn -lt 12; $turn++) {
+            $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
+            if ($entry) {
+                $box = $entry.Current.BoundingRectangle
+                Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+                return
+            }
+            Send-Wheel ([int]($at.X + $at.Width / 2)) ([int]($at.Y + $at.Height / 2)) $notches
+        }
+    }
+    # The list turned up by the wheel from 200% missed 100% on the first try in two of four runs,
+    # the choice left as it was, why not measured: the size is chosen again, up to three times,
+    # and each retry noted. What the cases check is what a choice writes and draws, not the
+    # list's scrolling.
+    function Choose-Size($item) {
+        for ($try = 1; $try -le 3; $try++) {
+            Choose-Size-Once $item
+            Start-Sleep -Milliseconds 400
+            if ((Get-Choice 'Size') -eq $item) { return }
+            $script:notes += "the size list missed $item on try $try"
+            # A list still open is closed before the next try opens it.
+            $box = Find-Element 'Size' ([System.Windows.Automation.ControlType]::ComboBox)
+            if ($box) {
+                $pattern = $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+                if ($pattern.Current.ExpandCollapseState -ne 'Collapsed') { $pattern.Collapse() }
+            }
+            Start-Sleep -Milliseconds 400
+        }
+    }
+    $dpi = [SettingsCheck]::GetDpiForWindow((Get-Widget)) / 96
+    $standardRow = Get-RowHeight
+    Choose-Size '200%'
+    Start-Sleep -Milliseconds 800
+    $values = Read-Settings
+    $larger = Get-RowHeight
+    Test-That "200% from the list writes the scale and the widget's row is drawn twice as tall at once, the size by hand kept: widgetScale $($values.widgetScale), row $standardRow then $larger, size $($values.widgetWidth) by $($values.widgetHeight)" (
+        $values.widgetScale -eq 2 -and [Math]::Abs($standardRow - 26 * $dpi) -le 1 -and [Math]::Abs($larger - 52 * $dpi) -le 1 -and
+        $values.widgetWidth -eq 400 -and $values.widgetHeight -eq 200 -and (Get-Choice 'Size') -eq '200%')
+    Choose-Size '100%'
+    Start-Sleep -Milliseconds 800
+    Test-That "100% writes the scale back and the row is as it was: widgetScale $((Read-Settings).widgetScale), row $(Get-RowHeight)" (
+        (Read-Settings).widgetScale -eq 1 -and [Math]::Abs((Get-RowHeight) - 26 * $dpi) -le 1)
+    Open-Page 'General'
+
+    $widget = Get-Widget
+    Test-That 'the widget shows the session' ($widget -ne [IntPtr]::Zero)
+    $r = New-Object SettingsCheck+RECT
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $scale = [SettingsCheck]::GetDpiForWindow($widget) / 96
+    Test-That "the widget opens at the width the file names: $($r.R - $r.L) pixels at scale $scale" ([math]::Abs(($r.R - $r.L) - 400 * $scale) -le 2)
+
+    # The widget's own switch: off hides it and writes `showsWidget`, on brings it back.
+    Switch-Over 'Show widget'
+    Test-That "Show widget off hides the widget and writes it: showsWidget $((Read-Settings).showsWidget)" (
+        (Get-Widget) -eq [IntPtr]::Zero -and (Read-Settings).showsWidget -eq $false)
+    Switch-Over 'Show widget'
+    Test-That "Show widget on brings it back: showsWidget $((Read-Settings).showsWidget)" (
+        (Get-Widget) -ne [IntPtr]::Zero -and (Read-Settings).showsWidget -eq $true)
+
+    # Lock size: written, and the widget's left edge no longer offers to resize.
+    $widget = Get-Widget
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    # Off the widget, into its middle, then onto the left edge beside the row: the first move
+    # into a window just shown is not always told, and the edge's cursor comes a pixel after the
+    # pointer reaches it.
+    function Test-Edge {
+        Set-Pointer ($r.L - [int](60 * $scale)) ($r.B + [int](60 * $scale))
+        Start-Sleep -Milliseconds 300
+        Set-Pointer ([int](($r.L + $r.R) / 2)) ([int](($r.T + $r.B) / 2))
+        Start-Sleep -Milliseconds 300
+        Set-Pointer ($r.L + 2) ($r.T + [int](23 * $scale))
+        Start-Sleep -Milliseconds 200
+        Set-Pointer ($r.L + 3) ($r.T + [int](23 * $scale))
+        Start-Sleep -Milliseconds 400
+        [SettingsCheck]::CursorIs(32644)
+    }
+    Test-That 'unlocked, the widget''s left edge shows the cursor that resizes sideways' (Test-Edge)
+    Switch-Over 'Lock size'
+    Test-That "Lock size writes lockWidgetSize: $((Read-Settings).lockWidgetSize)" ((Read-Settings).lockWidgetSize -eq $true -and (Get-Switch 'Lock size'))
+    Test-That 'locked, the same edge no longer offers to resize' (-not (Test-Edge))
+    Switch-Over 'Lock size'
+    Switch-Over 'Lock position'
+    Test-That "Lock position writes lockWidgetPosition: $((Read-Settings).lockWidgetPosition)" ((Read-Settings).lockWidgetPosition -eq $true)
+    Switch-Over 'Show headless runs'
+    Test-That "Show headless runs writes showsHeadlessRuns: $((Read-Settings).showsHeadlessRuns)" ((Read-Settings).showsHeadlessRuns -eq $true)
+
+    # The lists, with a real click on the open list's entry, wheeled into view first.
+    Show-Element 'Read transcripts' ([System.Windows.Automation.ControlType]::ComboBox) -5 | Out-Null
+    Choose 'Closed sessions' 'Keep until dismissed'
+    Test-That "Closed sessions writes the retention: $((Read-Settings).closedSessionRetentionSeconds), shown $(Get-Choice 'Closed sessions')" (
+        (Read-Settings).closedSessionRetentionSeconds -eq 0 -and (Get-Choice 'Closed sessions') -eq 'Keep until dismissed')
+    $before = Get-Text 'Nothing to read'
+    Choose 'Read transcripts' 'Off'
+    $after = Get-Text 'Not reading'
+    Test-That "Read transcripts off writes 0 and the app stops reading: $before -> $after" (
+        (Read-Settings).transcriptPollIntervalSeconds -eq 0 -and $before -and $after)
+
+    # The resets, at the top of the page again.
+    Show-Element 'Reset Size' ([System.Windows.Automation.ControlType]::Button) 5 | Out-Null
+    Press 'Reset Size'
+    Start-Sleep -Milliseconds 500
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $values = Read-Settings
+    Test-That "Reset Size returns the standard width and the height following the rows: $($r.R - $r.L) pixels, follows $($values.widgetSizeFollowsSessions)" (
+        [math]::Abs(($r.R - $r.L) - 380 * $scale) -le 2 -and $values.widgetSizeFollowsSessions -eq $true)
+    Press 'Reset Position'
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $values = Read-Settings
+    $middle = [int](($work.L + $work.R) / 2)
+    Test-That "Reset Position centres the widget on the main screen and writes the place: at $($r.L),$($r.T), written $($values.widgetOriginX),$($values.widgetOriginY)" (
+        [math]::Abs(($r.L + $r.R) / 2 - $middle) -le 2 -and $values.widgetOriginX -eq $r.L -and $values.widgetOriginY -eq $r.T)
+
+    # A new size resizes the widget shown, now that its height follows the rows: at 200% the
+    # standard width meets the floor of 400 and the height of the rows doubles; back at 100% the
+    # widget is as it was. The file keeps the width Reset Size wrote; only the scale is written.
+    Open-Page 'Appearance'
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $standard = @(($r.R - $r.L), ($r.B - $r.T))
+    Choose-Size '200%'
+    Start-Sleep -Milliseconds 800
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $grown = @(($r.R - $r.L), ($r.B - $r.T))
+    $values = Read-Settings
+    Test-That "at 200% the following widget is drawn 400 wide and twice as high at once: $($standard -join ' by ') then $($grown -join ' by '), widgetWidth $($values.widgetWidth)" (
+        [math]::Abs($grown[0] - 400 * $scale) -le 2 -and [math]::Abs($grown[1] - 2 * $standard[1]) -le 2 -and
+        $values.widgetWidth -eq 380 -and $values.widgetSizeFollowsSessions -eq $true)
+    Choose-Size '100%'
+    Start-Sleep -Milliseconds 800
+    [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    Test-That "at 100% again the widget is as it was: $($r.R - $r.L) by $($r.B - $r.T)" (
+        [math]::Abs(($r.R - $r.L) - $standard[0]) -le 1 -and [math]::Abs(($r.B - $r.T) - $standard[1]) -le 1)
+    Open-Page 'General'
+
+    # A file that does not read is moved aside under a name of its moment, as Swift does, and
+    # a new one is written; the window says where the old one went.
+    $junk = 'not a settings file'
+    $keptName = '^settings\.json\.unreadable-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ-[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$'
+    function Get-Kept { @(Get-ChildItem $appFolder -Filter 'settings.json.unreadable-*' | Sort-Object Name) }
+    [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
+    $wasLocked = Get-Switch 'Lock position'
+    Switch-Over 'Lock position'
+    $kept = Get-Kept
+    $note = Get-Text 'The settings file could not be read'
+    Test-That "an unreadable file is moved aside and a new one written: kept $($kept.Name), new $((Get-Content -Raw $file) -replace '\s+', ' '), switch $(Get-Switch 'Lock position'), said $($note -ne $null)" (
+        $kept.Count -eq 1 -and $kept[0].Name -match $keptName -and
+        (Get-Content -Raw $kept[0].FullName) -eq $junk -and $wasLocked -and
+        (Read-Settings).lockWidgetPosition -eq $false -and (Get-Switch 'Lock position') -eq $false -and
+        $note -ne $null -and $note.Contains($kept[0].Name))
+    # The note under the page title, for a person to see how the long name wraps.
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-kept.png'))
+    # The theme in use is named in that file: a change to the theme moves it aside first, and
+    # starts from what a new file says, the built-in theme, as Swift does.
+    [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'Waiting Beacon'
+    $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
+    if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(26) }
+    Start-Sleep -Milliseconds 800
+    $second = Join-Path $themes 'Default copy 2.json'
+    $secondRing = if (Test-Path $second) { (Get-Content -Raw $second | ConvertFrom-Json).timing.dot.ringDiameter }
+    Test-That "with an unreadable file a change to the theme moves it aside and copies the built-in theme: kept $((Get-Kept).Count), files $(Get-Themes), theme $((Read-Settings).theme), ring $secondRing" (
+        (Get-Kept).Count -eq 2 -and (Get-Themes) -eq 'Default copy 2.json,Default copy.json' -and
+        (Read-Settings).theme -eq 'Default copy 2' -and $secondRing -eq 26 -and
+        (Read-Theme).timing.dot.ringDiameter -eq 32)
+    # A file that cannot be moved, held open by another program, is left as it is: nothing is
+    # written over it, a switch goes back, and a change to the theme says why.
+    [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))
+    $held = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+    try {
+        $ring = Find-Element 'Ring diameter' ([System.Windows.Automation.ControlType]::Slider)
+        if ($ring) { $ring.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(30) }
+        Start-Sleep -Milliseconds 800
+        $secondRing = if (Test-Path $second) { (Get-Content -Raw $second | ConvertFrom-Json).timing.dot.ringDiameter }
+        Test-That "with a file that cannot be moved a change to the theme writes nothing and says why: kept $((Get-Kept).Count), files $(Get-Themes), ring $secondRing, said $((Get-Text 'The settings file is not') -ne $null)" (
+            (Get-Kept).Count -eq 2 -and (Get-Themes) -eq 'Default copy 2.json,Default copy.json' -and
+            $secondRing -eq 26 -and (Get-Text 'The settings file is not') -ne $null)
+        Open-Page 'General'
+        $wasLocked = Get-Switch 'Lock position'
+        Switch-Over 'Lock position'
+        Test-That "with a file that cannot be moved a switch writes nothing and goes back: kept $((Get-Kept).Count), switch $wasLocked -> $(Get-Switch 'Lock position')" (
+            (Get-Kept).Count -eq 2 -and (Get-Switch 'Lock position') -eq $wasLocked)
+    }
+    finally { $held.Close() }
+    Test-That "the file held open is still the one written by hand: $((Get-Content -Raw $file).Trim())" (
+        (Get-Content -Raw $file).Trim() -eq $junk)
+
+    # The shortcut. A debug build has none until one is recorded; the recorder takes the keys
+    # the keyboard says are down, writes them, and the combination then shows and hides the
+    # widget from anywhere. Keys are sent to the window in front: this one.
+    [IO.File]::WriteAllText($file, '{}', (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'General'
+    Add-Type -AssemblyName System.Windows.Forms
+    # Virtual keys, not SendKeys' text: SendKeys looks a letter up in the layout the machine types
+    # in, and on a Russian one there is no 'k' to press.
+    function Send-Combination([byte[]] $keys) {
+        [SettingsCheck]::SetForegroundWindow($settings) | Out-Null
+        [SettingsCheck]::Keys($keys)
+        Start-Sleep -Milliseconds 800
+    }
+    $controlShiftK = [byte[]](0x11, 0x10, 0x4B)
+    function Get-Recorder($shown) {
+        Find-Element "Show and hide widget, $shown" ([System.Windows.Automation.ControlType]::Button)
+    }
+    # A real click, as a person starts the recorder: it brings the window forward and gives the
+    # field the keyboard, which a program's Invoke does not do for keys sent afterwards.
+    function Start-Recording($shown) {
+        $recorder = Get-Recorder $shown
+        if ($recorder) {
+            $box = $recorder.Current.BoundingRectangle
+            Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        }
+    }
+    Test-That "with no shortcut in the file a debug build has none: $(Get-Text 'No shortcut')" (
+        (Get-Recorder 'Click to record') -and (Get-Text 'No shortcut.') -and
+        -not (Find-Element 'Clear' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled)
+    Start-Recording 'Click to record'
+    Test-That "listening, the recorder asks for a combination and the note says what one may be" (
+        (Get-Recorder "Press a combination$([char]0x2026)") -and (Get-Text 'A function key but F12 works alone.'))
+    Send-Combination ([byte[]](0x11, 0xBC))
+    Test-That "a punctuation key is refused and the recorder keeps listening: $((Read-Settings).toggleWidgetVirtualKeyShortcut)" (
+        $null -eq (Read-Settings).toggleWidgetVirtualKeyShortcut -and (Get-Recorder "Press a combination$([char]0x2026)") -and
+        (Get-Text 'A function key but F12 works alone.'))
+    Send-Combination $controlShiftK
+    Test-That "Ctrl+Shift+K is recorded and written: $((Read-Settings).toggleWidgetVirtualKeyShortcut), $(Get-Text 'Ctrl+Shift+K')" (
+        (Read-Settings).toggleWidgetVirtualKeyShortcut -eq 'ctrl+shift+K' -and (Get-Recorder 'Ctrl+Shift+K') -and
+        (Get-Text 'Ctrl+Shift+K shows and hides the widget from any application.'))
+    $before = (Get-Widget) -ne [IntPtr]::Zero
+    Send-Combination $controlShiftK
+    $pressed = (Get-Widget) -ne [IntPtr]::Zero
+    Send-Combination $controlShiftK
+    $again = (Get-Widget) -ne [IntPtr]::Zero
+    Test-That "the combination hides the widget and shows it again: $before, $pressed, $again, showsWidget $((Read-Settings).showsWidget)" (
+        $before -and -not $pressed -and $again -and (Read-Settings).showsWidget -eq $true)
+    Start-Recording 'Ctrl+Shift+K'
+    Send-Combination ([byte[]](0x1B))
+    Test-That "Escape stops listening and keeps the shortcut: $((Read-Settings).toggleWidgetVirtualKeyShortcut)" (
+        (Read-Settings).toggleWidgetVirtualKeyShortcut -eq 'ctrl+shift+K' -and (Get-Recorder 'Ctrl+Shift+K'))
+    $clear = Find-Element 'Clear' ([System.Windows.Automation.ControlType]::Button)
+    if ($clear -and $clear.Current.IsEnabled) { Press 'Clear' }
+    Test-That "Clear writes no shortcut and the note says so: '$((Read-Settings).toggleWidgetVirtualKeyShortcut)'" (
+        (Read-Settings).toggleWidgetVirtualKeyShortcut -eq '' -and (Get-Recorder 'Click to record') -and
+        (Get-Text 'No shortcut.'))
+    $before = (Get-Widget) -ne [IntPtr]::Zero
+    Send-Combination $controlShiftK
+    Test-That 'cleared, the combination no longer reaches the widget' ($before -and (Get-Widget) -ne [IntPtr]::Zero)
+
+    # Closing the window leaves the app and its widget.
+    $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    Start-Sleep -Milliseconds 800
+    Test-That 'closing the settings window leaves the app running and its widget shown' (
+        -not $process.HasExited -and (Get-Widget) -ne [IntPtr]::Zero -and
+        [SettingsCheck]::Titled($process.Id, 'Agent Watch Settings') -eq [IntPtr]::Zero)
+}
+finally {
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    Start-Sleep -Milliseconds 300
+    Remove-Item -Recurse -Force $support
+}
+exit $failed

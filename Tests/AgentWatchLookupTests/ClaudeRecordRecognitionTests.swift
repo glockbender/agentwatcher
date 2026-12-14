@@ -33,9 +33,9 @@ final class ClaudeRecordRecognitionTests: XCTestCase {
         ]
         let rules = try rules(recording: [39806])
 
-        XCTAssertEqual(rules.agentProcessID(among: ancestors), 39806)
+        XCTAssertEqual(ancestors.first(where: rules.isAgentProcess)?.processID, 39806)
         XCTAssertEqual(rules.clientKind(among: ancestors, argumentsOfProcess: { _ in ["claude"] }), .cli)
-        XCTAssertNil(ClaudeProcessRules.byPathAlone.agentProcessID(among: ancestors))
+        XCTAssertNil(ancestors.first(where: ClaudeProcessRules.byPathAlone.isAgentProcess))
     }
 
     /// A background session gives the running version a second name inside `ClaudeCode.app`,
@@ -50,8 +50,8 @@ final class ClaudeRecordRecognitionTests: XCTestCase {
             )
         ]
 
-        XCTAssertEqual(try rules(recording: [11860]).agentProcessID(among: ancestors), 11860)
-        XCTAssertNil(ClaudeProcessRules.byPathAlone.agentProcessID(among: ancestors))
+        XCTAssertEqual(ancestors.first(where: try rules(recording: [11860]).isAgentProcess)?.processID, 11860)
+        XCTAssertNil(ancestors.first(where: ClaudeProcessRules.byPathAlone.isAgentProcess))
     }
 
     /// Not every session gets a record (a short-lived one raised from a pty did not,
@@ -65,7 +65,7 @@ final class ClaudeRecordRecognitionTests: XCTestCase {
             )
         ]
 
-        XCTAssertEqual(try rules(recording: []).agentProcessID(among: ancestors), 400)
+        XCTAssertEqual(ancestors.first(where: try rules(recording: []).isAgentProcess)?.processID, 400)
     }
 
     /// A record says a process is Claude's, not that it is a session: whether the agent's own
@@ -150,7 +150,7 @@ final class ClaudeRecordRecognitionTests: XCTestCase {
             recording: [8864],
             fields: #""entrypoint":"claude-desktop","hostSessionId":"local_3f2a9c1e-8b47-4d05-a6e2-91c0d7b4e5f8""#)
 
-        XCTAssertEqual(rules.agentProcessID(among: ancestors), 8864)
+        XCTAssertEqual(ancestors.first(where: rules.isAgentProcess)?.processID, 8864)
         XCTAssertEqual(rules.clientKind(among: ancestors, argumentsOfProcess: { _ in nil }), .desktop)
         // Its options are those of a run driven by a program — stream-json in and out, a
         // permission tool — but no `-p`, which is what keeps it from reading as one. Measured on

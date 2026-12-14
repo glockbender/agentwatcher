@@ -19,63 +19,9 @@ public struct ProcessSnapshot: Equatable, Sendable {
 /// Asks the kernel about processes, and knows no agent.
 ///
 /// Which process is an agent's, and what it means, is each agent's own rule —
-/// `AgentProcessRules`. The entry points the hook sender calls take the agent and ask its
-/// rules; everything else here is a question any process can be asked. Executable paths never
-/// leave this module (`ProcessSnapshot`): the sender sends a process number and a
-/// `SessionClientKind`, never the path they were read from.
+/// `AgentProcessRules`; everything here is a question any process can be asked. Executable
+/// paths never leave this module (`ProcessSnapshot`).
 public enum AgentProcessLocator {
-    /// The process the hook running this code is to name as its session's.
-    public static func currentAgentProcessID(for source: AgentSource) -> Int32? {
-        source.processRules.agentProcessID(among: ancestorSnapshots())
-    }
-
-    /// The process of the headless run the hook running this code belongs to.
-    public static func currentHeadlessRunProcessID(for source: AgentSource) -> Int32? {
-        source.processRules.headlessRunProcessID(among: ancestorSnapshots())
-    }
-
-    /// Returns a host kind only when process ancestry makes it trustworthy.
-    /// Executable paths stay in this process; the ingress protocol receives the
-    /// resulting enum value only.
-    public static func currentClientKind(for source: AgentSource) -> SessionClientKind? {
-        clientKind(for: source, in: ancestorSnapshots())
-    }
-
-    public static func clientKind(
-        for source: AgentSource,
-        in ancestors: [ProcessSnapshot]
-    ) -> SessionClientKind? {
-        clientKind(for: source, in: ancestors, argumentsOfProcess: commandArguments(of:))
-    }
-
-    /// The same question with the process probe handed in, so a test can state what a
-    /// process was started with instead of needing one that really was.
-    static func clientKind(
-        for source: AgentSource,
-        in ancestors: [ProcessSnapshot],
-        argumentsOfProcess: (Int32) -> [String]?
-    ) -> SessionClientKind? {
-        source.processRules.clientKind(among: ancestors, argumentsOfProcess: argumentsOfProcess)
-    }
-
-    /// The session the one this hook is about was copied from, when it is a copy — raw, for
-    /// the redactor.
-    ///
-    /// - Parameter sessionID: the session the hook is about, raw, as the payload says it.
-    ///   The copy's process runs a second, two-second session first — the one `--resume`
-    ///   always leaves behind — and its hooks read the same arguments; only the session the
-    ///   process was started for is the copy.
-    public static func currentForkedFromSessionID(for source: AgentSource, forSessionID sessionID: String) -> String? {
-        let rules = source.processRules
-        guard
-            let agent = rules.agentProcessID(among: ancestorSnapshots()),
-            let arguments = commandArguments(of: agent)
-        else {
-            return nil
-        }
-        return rules.forkedFromSessionID(arguments: arguments, forSessionID: sessionID)
-    }
-
     /// A process as the rules look at it, or `nil` when there is no such process.
     static func snapshot(of processID: Int32) -> ProcessSnapshot? {
         snapshot(
@@ -103,7 +49,7 @@ public enum AgentProcessLocator {
     }
 
     /// A process and its ancestors, nearest first.
-    static func ancestorSnapshots(startingAt first: Int32 = getppid()) -> [ProcessSnapshot] {
+    static func ancestorSnapshots(startingAt first: Int32) -> [ProcessSnapshot] {
         ancestorSnapshots(startingAt: first, snapshotOf: snapshot(of:), parentOf: parentProcessID(of:))
     }
 

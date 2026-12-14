@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// Every number the grid is drawn from.
@@ -144,13 +145,12 @@ struct MenuBarIconDrawing {
     func composited(phase: Double = 0) -> NSImage {
         let image = NSImage(size: size)
         image.lockFocus()
-        for part in parts {
-            part.image.draw(
-                in: part.frame,
-                from: .zero,
-                operation: .sourceOver,
-                fraction: MenuBarIconDrawing.breathFraction(depth: part.breathDepth, phase: phase)
-            )
+        // One question for every part of the frame.
+        let fractions =
+            MenuCore.breaths(depths: parts.map { Double($0.breathDepth) }, phase: phase)
+            ?? Array(repeating: 1, count: parts.count)
+        for (part, fraction) in zip(parts, fractions) {
+            part.image.draw(in: part.frame, from: .zero, operation: .sourceOver, fraction: CGFloat(fraction))
         }
         image.unlockFocus()
         // Not a template: the system tints a template image with its own colour and would
@@ -161,11 +161,9 @@ struct MenuBarIconDrawing {
     }
 
     /// A raised cosine over one breath: still at both ends, quickest in the middle.
+    /// The core's (`breath_fraction`); still, opaque, without its answer.
     static func breathFraction(depth: CGFloat, phase: Double) -> CGFloat {
-        guard depth > 0 else {
-            return 1
-        }
-        return 1 - depth * CGFloat((1 - cos(phase * 2 * .pi)) / 2)
+        CGFloat(MenuCore.breaths(depths: [Double(depth)], phase: phase)?.first ?? 1)
     }
 }
 
@@ -177,14 +175,10 @@ struct MenuBarIconDrawing {
 /// drawn next to the alternatives: three in the four-cell grid leave a hole that reads as a
 /// cell gone missing.
 enum MenuBarIconGrid {
+    /// The core's (`grid_columns`). Without its answer there is no grid, and the caller draws
+    /// the plain app glyph, as for a missing symbol.
     static func columns(count: Int) -> [[Int]] {
-        switch count {
-        case 1: [[0]]
-        case 2: [[0, 1]]
-        case 3: [[1, 2], [0]]
-        case 4: [[0, 2], [1, 3]]
-        default: []
-        }
+        MenuCore.gridColumns(count: count) ?? []
     }
 }
 

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import Foundation
 
@@ -83,25 +84,10 @@ final class TranscriptWatcher {
     /// already readable before its own hook fires.
     static let coalesceWindow: TimeInterval = 0.5
 
-    private struct Watch {
-        let identity = UUID()
-        var url: URL?
-        var offset: UInt64 = 0
-        let firstSeenAt: Date
-        var nextLocateAttemptAt: Date
-        var signals = TranscriptSignals()
-        /// An async question can be written immediately before Stop, between scheduled reads.
-        var readAfterCodexStop = false
-        /// The label the file was, or is being, looked for under — `SessionSnapshot.transcriptLabel`.
-        /// A row continued by a copy changes it, and the watch starts over on the copy's file.
-        let sessionLabel: String
-    }
-
     private struct ReadJob: Sendable {
         let sessionID: String
         let source: AgentSource
         let sessionLabel: String
-        let watchIdentity: UUID
         /// Every folder's transcript root for this agent, the default first.
         let roots: [URL]
         let url: URL?
@@ -117,7 +103,7 @@ final class TranscriptWatcher {
 
         func isDefaultCodexTranscript(_ url: URL) -> Bool {
             guard source == .codex, let root = roots.first else { return false }
-            return TranscriptLocator.root(containing: url, source: source, among: roots) == root
+            return TranscriptLocatorRules.root(containing: url, source: source, among: roots) == root
         }
 
         func codexUsage(from data: Data, at url: URL) -> AgentUsageLimits? {
@@ -131,10 +117,6 @@ final class TranscriptWatcher {
 
     private struct ReadResult: Sendable {
         let sessionID: String
-        /// The label the file was looked for under, so that `finish` can tell a result meant
-        /// for a watch that has since been replaced — a row continued by a copy while a read
-        /// of its old file was in flight — and leave the new watch alone.
-        let sessionLabel: String
         let url: URL?
         var offset: UInt64
         let facts: [TranscriptFact]
@@ -147,22 +129,33 @@ final class TranscriptWatcher {
         var description: SessionDescription?
         /// What the tail says about a remembered wait, read only when one was asked about.
         var waitEvidence: SessionHistory.RememberedWaitEvidence?
+
+        /// The result as the core takes it.
+        var form: TranscriptWatchSchedule.Result {
+            TranscriptWatchSchedule.Result(
+                sessionID: sessionID, file: url?.path, offset: offset, facts: facts, fault: fault,
+                faultDetail: faultDetail, newestRecordAt: newestRecordAt, signals: signals, codexUsage: codexUsage,
+                description: description, waitEvidence: waitEvidence)
+        }
     }
 
+    /// The newest quota read from the default Codex folder, as the core last answered it.
     private(set) var defaultCodexUsage: AgentUsageLimits?
-    private var watches: [String: Watch] = [:]
+    /// Which file each row is read from and where, the reads handed out, catching up after a
+    /// restart, and when the next read is due, kept by the core (ADR-0032). This class runs what
+    /// each call answers: the timer, the reads and the files are its own.
+    private let schedule: TranscriptWatchSchedule
+    /// The rows as last handed to `update`: whose agent a found file belongs to.
     private var sessions: [SessionSnapshot] = []
+    /// The file found for each row, as the core last answered it.
+    private var files: [String: URL] = [:]
+    /// The interval the core was last told.
+    private var appliedInterval: TimeInterval?
     private var timer: Timer?
-    private var timerGeneration = 0
-    private var lastReadAt: Date?
-    private var hasRead = false
-    private var lastHookAt: Date?
+    /// What the armed timer hands back to the core when it fires.
+    private var timerGeneration: UInt64?
     /// A cancelled pass still owns its reads until it has left the worker.
     private(set) var readTask: Task<Void, Never>?
-    private var readGeneration = 0
-    /// Rows a catch-up was declined for because another read was running, asked again when
-    /// that read ends. See `catchUp`.
-    private var declinedCatchUpIDs: Set<String> = []
 
     private let settings: WidgetSettingsStore
     private let home: URL
@@ -184,6 +177,8 @@ final class TranscriptWatcher {
         self.extraAgentFolders = extraAgentFolders
         self.now = now
         self.onUpdates = onUpdates
+        appliedInterval = settings.transcriptPollInterval
+        schedule = TranscriptWatchSchedule(interval: appliedInterval)
     }
 
     private var agentFolders: AgentFolders {
@@ -218,8 +213,8 @@ final class TranscriptWatcher {
     /// there is of that, because an agent writes the record before it runs the hook — the
     /// hook spends its first moments merely starting a process.
     func noteHook(at moment: Date) {
-        lastHookAt = moment
-        rescheduleReads()
+        followTheSetting()
+        apply(schedule.noteHook(at: moment, now: now()))
     }
 
     /// The sessions that need recurring reads. A watched Codex turn also gets one read after Stop.
@@ -229,87 +224,59 @@ final class TranscriptWatcher {
     /// no hook does. A session at rest or over changes only by a hook, and reading it would be
     /// polling in the resting state, which is exactly what the architecture forbids. The rule
     /// is `SessionSilence.mayEndWithoutAHook`; whether quiet is a *fault* is a different
-    /// question, and `merge(_:withSilenceAt:)` still asks that one of `SessionSilence.fault`.
+    /// question, which the core asks of `silence::fault` after every read.
     ///
     /// A wait has an end of its own: once the row has been silent long enough to offer its
     /// `×`, reading stops. A dialog left open overnight would otherwise be a file read every
     /// ten seconds all night for a row the person can already clear. A working session gets
     /// no such bound, because its quiet is the fault being watched for.
+    ///
+    /// The rule is the core's (`transcript_watch::is_watchable`), which the watcher's own reads
+    /// follow; `WatchRules` keeps Swift's copy for when the core is silent, about all of them or
+    /// about one it cannot read.
     static func watchableSessions(_ sessions: some Collection<SessionSnapshot>, now: Date) -> [SessionSnapshot] {
-        sessions.filter { isWatchable($0, now: now) }
-    }
-
-    private static func isWatchable(_ snapshot: SessionSnapshot, now: Date) -> Bool {
-        snapshot.pendingCodexQuestions?.isEmpty == false
-            || (SessionSilence.mayEndWithoutAHook(snapshot)
-                && !(snapshot.phase == .waitingForUser && SessionPresence.dismissal(of: snapshot, now: now) == .now))
-    }
-
-    private func needsFinalRead(_ snapshot: SessionSnapshot) -> Bool {
-        guard snapshot.phase == .completed, let watch = watches[snapshot.id] else { return false }
-        return watch.readAfterCodexStop && watch.sessionLabel == snapshot.transcriptLabel
-    }
-
-    private func needsRead(_ snapshot: SessionSnapshot, at moment: Date) -> Bool {
-        Self.isWatchable(snapshot, now: moment) || needsFinalRead(snapshot)
+        let sessions = Array(sessions)
+        guard let answers = TranscriptWatchCore.watchable(sessions, now: now), answers.count == sessions.count else {
+            return WatchRules.watchableSessions(sessions, now: now)
+        }
+        return zip(sessions, answers).compactMap { session, watched in
+            watched ?? !WatchRules.watchableSessions([session], now: now).isEmpty ? session : nil
+        }
     }
 
     func update(sessions: [SessionSnapshot]) {
         self.sessions = sessions
-        guard settings.transcriptPollInterval != nil else { return }
-        let live = Set(sessions.map(\.id))
-        watches = watches.filter { live.contains($0.key) }
-        let moment = now()
-        for snapshot in sessions {
-            let watching = Self.isWatchable(snapshot, now: moment)
-            if watching && watches[snapshot.id]?.sessionLabel != snapshot.transcriptLabel {
-                // A continued row can switch to a copy with its own transcript.
-                watches[snapshot.id] = Watch(
-                    firstSeenAt: moment, nextLocateAttemptAt: moment, sessionLabel: snapshot.transcriptLabel)
-            }
-            if snapshot.source == .codex, snapshot.phase != .completed {
-                watches[snapshot.id]?.readAfterCodexStop = watching
-            }
-        }
-        rescheduleReads()
+        apply(schedule.update(sessions, now: now()))
+        // After, not before: turning reading off hands out updates, and the rows they publish
+        // come back here newer than these.
+        followTheSetting()
     }
 
     /// The transcript found for a row, if it has been found. A row is watched only while its
     /// quiet might end without a hook, so a row that has never worked while this app watched —
     /// one restored at rest after a restart — has none.
     func transcriptURL(forSessionWithID id: String) -> URL? {
-        watches[id]?.url
+        files[id]
     }
 
     func stop() {
         sessions = []
-        watches = [:]
-        declinedCatchUpIDs = []
-        invalidateRead()
-        rescheduleReads()
+        apply(schedule.stop(now: now()))
     }
 
-    /// A revoked folder cannot be read using a URL an earlier pass found.
+    /// A revoked folder cannot be read using a URL an earlier pass found. Whether a found file
+    /// still lies under one of its agent's folders is asked here, where the path can be
+    /// resolved on the disk.
     func foldersChanged() {
-        invalidateRead()
         let folders = agentFolders
-        let moment = now()
-        for snapshot in sessions {
-            guard var watch = watches[snapshot.id] else { continue }
-            if let url = watch.url {
-                let roots = TranscriptLocator.roots(for: snapshot.source, in: folders)
-                guard TranscriptLocator.root(containing: url, source: snapshot.source, among: roots) == nil else {
-                    continue
-                }
-                watch = Watch(
-                    firstSeenAt: moment, nextLocateAttemptAt: moment, readAfterCodexStop: watch.readAfterCodexStop,
-                    sessionLabel: snapshot.transcriptLabel)
-            } else {
-                watch.nextLocateAttemptAt = moment
-            }
-            watches[snapshot.id] = watch
+        let sources = Dictionary(sessions.map { ($0.id, $0.source) }, uniquingKeysWith: { first, _ in first })
+        let stillListed = files.compactMap { id, url -> String? in
+            guard let source = sources[id] else { return nil }
+            let roots = TranscriptLocator.roots(for: source, in: folders)
+            return TranscriptLocatorRules.root(containing: url, source: source, among: roots) == nil ? nil : id
         }
-        rescheduleReads()
+        followTheSetting()
+        apply(schedule.foldersChanged(stillListed: Set(stillListed), now: now()))
     }
 
     /// Applies a change of interval, including turning reading off.
@@ -317,58 +284,38 @@ final class TranscriptWatcher {
     /// Turning it off clears every fault it had reported. A warning triangle left behind by a
     /// reader that is no longer running would be a claim about a session nobody is watching.
     func settingsChanged() {
-        guard settings.transcriptPollInterval != nil else {
-            invalidateRead()
-            watches.removeAll()
-            declinedCatchUpIDs = []
-            defaultCodexUsage = nil
-            rescheduleReads()
-            onUpdates(sessions.map { TranscriptUpdate(sessionID: $0.id, facts: [], fault: nil) })
-            return
-        }
-        update(sessions: sessions)
-        if defaultCodexUsage == nil {
-            let moment = now()
-            catchUp(
-                sessions: sessions.filter {
-                    $0.source == .codex && $0.phase != .sessionClosed && !Self.isWatchable($0, now: moment)
-                })
-        }
+        appliedInterval = settings.transcriptPollInterval
+        apply(schedule.setPollInterval(appliedInterval, now: now()))
     }
 
-    private func invalidateRead() {
-        readGeneration += 1
-        readTask?.cancel()
+    /// The setting is read at every call, as it was before the core kept the bookkeeping:
+    /// turning reading off promises the file is not read from that moment, whether or not the
+    /// change has been announced yet.
+    private func followTheSetting() {
+        guard settings.transcriptPollInterval != appliedInterval else { return }
+        settingsChanged()
     }
 
     // MARK: - The tick
 
-    /// What a fired timer does. The timer is spent the moment it fires — it does not
-    /// repeat — so it is dropped here, before anything else can decide there is still one.
+    /// What the armed timer does when it fires; nothing when none is armed.
     func timerFired() {
-        cancelTimer()
-        poll()
+        guard let generation = timerGeneration else { return }
+        fire(generation)
+    }
+
+    /// The timer is spent the moment it fires — it does not repeat — so it is dropped here,
+    /// before anything else can decide there is still one.
+    private func fire(_ generation: UInt64) {
+        guard generation == timerGeneration else { return }
+        stopTimer()
+        followTheSetting()
+        apply(schedule.timerFired(generation: generation, now: now()))
     }
 
     func poll() {
-        guard settings.transcriptPollInterval != nil, readTask == nil else {
-            // Deliberately schedules nothing. The moment this tick would compute has already
-            // passed — it is the one that just fired — so scheduling from it would fire again
-            // at once, and again, for as long as the read takes. `finish` schedules instead,
-            // from the read that is actually running.
-            return
-        }
-        let moment = now()
-        lastReadAt = moment
-        hasRead = true
-        defer { rescheduleReads() }
-        let jobs = makeJobs(at: moment)
-        guard !jobs.isEmpty else {
-            reportSilenceOnly(at: moment)
-            return
-        }
-
-        startRead(jobs, at: moment) { Self.perform(jobs, observedAt: moment) }
+        followTheSetting()
+        apply(schedule.poll(now: now()))
     }
 
     /// Catches up sessions restored from a previous launch, once and not on the timer.
@@ -383,246 +330,110 @@ final class TranscriptWatcher {
     /// phase — `turnInterrupted` does — and a restored session's phase has to come from its
     /// first real hook. The opening record comes along because locating a file reads it
     /// anyway, and every field in it is stated once at the top and never repeated.
+    ///
+    /// Declined while reading is off, and while another read runs: the core asks the rows again
+    /// when that read ends.
     /// - Parameter waits: what each session was remembered waiting for, for the sessions
     ///   whose file has to answer that question too.
     /// - Returns: the sessions this call actually took on. A caller holding a question that
     ///   must be answered — a remembered wait does — needs to know which ones were declined,
-    ///   because nothing else will ever come back about them.
+    ///   because nothing else will ever come back about them. A call the core refused took none.
     @discardableResult
     func catchUp(
         sessions restored: [SessionSnapshot],
         waits: [String: SessionHistory.RememberedWait] = [:]
     ) -> Set<String> {
-        // The setting is not about the timer, it is about the file: turning reading off
-        // promises the transcript is not read. This path reads the same file the same way,
-        // and a fact out of it can move a phase — a remembered wait comes back from exactly
-        // this evidence — so a launch is no exception to it.
-        //
-        // Answering nobody is safe here: the caller settles every wait it was not given, so
-        // no row is left waiting on a read that will never happen.
-        guard settings.transcriptPollInterval != nil else {
+        followTheSetting()
+        guard let answer = schedule.catchUp(restored, waits: waits, now: now()) else {
             return []
         }
-        guard readTask == nil else {
-            // Asked again when the running read ends, because nothing else may ask soon. At
-            // launch this is always the case for a row found by its process: the restored
-            // sessions' own catch-up is the read in the way, and the next scan comes with the
-            // menu, a wake or a sweep — none of which happens while no session works. Four
-            // such rows stayed nameless until a session started a turn. The waits are not
-            // kept: the caller settles a declined one at once, so only the name is left.
-            declinedCatchUpIDs.formUnion(restored.map(\.id))
-            return []
-        }
-        let moment = now()
-        let jobs: [ReadJob] = restored.compactMap { snapshot in
-            guard watches[snapshot.id] == nil else {
-                return nil
-            }
-            let watch = Watch(
-                firstSeenAt: moment, nextLocateAttemptAt: moment, sessionLabel: snapshot.transcriptLabel)
-            watches[snapshot.id] = watch
-            return ReadJob(
-                sessionID: snapshot.id,
-                source: snapshot.source,
-                sessionLabel: snapshot.transcriptLabel,
-                watchIdentity: watch.identity,
-                roots: TranscriptLocator.roots(for: snapshot.source, in: agentFolders),
-                url: nil,
-                offset: 0,
-                // A file that cannot be found is not news here. A session from a previous
-                // launch may have had its transcript cleaned away long ago, and the row makes
-                // no claim about it — while a fault would put a warning triangle on the widget
-                // at every launch.
-                reportsNotFound: false,
-                rememberedWait: waits[snapshot.id],
-                isCatchUp: true
-            )
-        }
-        guard !jobs.isEmpty else {
-            return []
-        }
-
-        startRead(jobs, at: moment) { Self.locateAndDate(jobs) }
-        return Set(jobs.map(\.sessionID))
+        apply(answer)
+        return answer.taken ?? []
     }
 
-    private func startRead(_ jobs: [ReadJob], at moment: Date, work: @escaping @Sendable () -> [ReadResult]) {
-        let generation = readGeneration
+    // MARK: - What the core answers
+
+    /// Runs what a call answered: the timer and the reads first, the updates last. An update can
+    /// call back into this watcher — the supervisor hands the rows it changed to `update` — and
+    /// the core has moved on by then, so a timer of this answer armed after that call would
+    /// replace the newer one, and the core would ignore it when it fired.
+    private func apply(_ answer: TranscriptWatchSchedule.Answer?, recovering: Bool = false) {
+        guard let answer else {
+            if !recovering { recover() }
+            return
+        }
+        files = answer.files.mapValues { URL(filePath: $0, directoryHint: .notDirectory) }
+        defaultCodexUsage = answer.defaultCodexUsage
+        var updates: [[TranscriptUpdate]] = []
+        for step in answer.steps {
+            switch step {
+            case .startTimer(let due, let generation): startTimer(at: due, generation: generation)
+            case .stopTimer: stopTimer()
+            case .read(let read): startRead(read)
+            case .cancelRead: readTask?.cancel()
+            case .updates(let batch): updates.append(batch.map(TranscriptUpdate.init))
+            }
+        }
+        for batch in updates {
+            onUpdates(batch)
+        }
+    }
+
+    /// An answer that did not cross leaves the core where the call took it and this shell where
+    /// it was. Asked what the core holds, the shell arms the timer the core expects and hands
+    /// back, under another generation, a read the core believes under way and nobody runs: a
+    /// read ended so counts as cancelled, and the core books again what it owed.
+    private func recover() {
+        guard let state = schedule.state() else { return }
+        apply(state, recovering: true)
+        if let armed = state.timer {
+            if armed.generation != timerGeneration {
+                startTimer(at: armed.at, generation: armed.generation)
+            }
+        } else {
+            stopTimer()
+        }
+        if state.readUnderWay, readTask == nil {
+            apply(
+                schedule.finish(generation: state.readGeneration &+ 1, results: [], now: now()), recovering: true)
+        }
+    }
+
+    private func startRead(_ read: TranscriptWatchSchedule.Read) {
+        assert(readTask == nil, "the core hands out one read at a time")
+        let observedAt = now()
+        let folders = agentFolders
+        let jobs = read.jobs.map { job in
+            ReadJob(
+                sessionID: job.sessionID,
+                source: job.source,
+                sessionLabel: job.sessionLabel,
+                roots: TranscriptLocator.roots(for: job.source, in: folders),
+                url: job.file.map { URL(filePath: $0, directoryHint: .notDirectory) },
+                offset: job.offset,
+                reportsNotFound: job.reportsNotFound,
+                liveSince: job.liveSince,
+                rememberedWait: job.rememberedWait,
+                isFinalRead: job.isFinalRead,
+                isCatchUp: read.isCatchUp
+            )
+        }
+        let generation = read.generation
+        let isCatchUp = read.isCatchUp
         readTask = Task.detached(priority: .utility) { [weak self] in
-            let results = work()
+            let results = isCatchUp ? Self.locateAndDate(jobs) : Self.perform(jobs, observedAt: observedAt)
             await MainActor.run { [weak self] in
-                self?.finish(results, jobs: jobs, at: moment, generation: generation)
+                self?.finish(results, generation: generation)
             }
         }
     }
 
-    private func makeJobs(at moment: Date) -> [ReadJob] {
-        sessions.compactMap { snapshot in
-            guard needsRead(snapshot, at: moment) else { return nil }
-            let finalRead = needsFinalRead(snapshot)
-            var watch =
-                watches[snapshot.id]
-                ?? Watch(firstSeenAt: moment, nextLocateAttemptAt: moment, sessionLabel: snapshot.transcriptLabel)
-            defer { watches[snapshot.id] = watch }
-
-            // Consume the extra read when dispatched. A Stop during an earlier read must
-            // still get a new read; a missing file must never keep a finished row on the timer.
-            if finalRead { watch.readAfterCodexStop = false }
-            if watch.url == nil {
-                guard finalRead || moment >= watch.nextLocateAttemptAt else {
-                    return nil
-                }
-                // The next attempt is booked before the scan runs, not after it returns, so
-                // a scan that is still going cannot be started a second time.
-                watch.nextLocateAttemptAt = moment + Self.locateRetryInterval
-            }
-            return ReadJob(
-                sessionID: snapshot.id,
-                source: snapshot.source,
-                sessionLabel: snapshot.transcriptLabel,
-                watchIdentity: watch.identity,
-                roots: TranscriptLocator.roots(for: snapshot.source, in: agentFolders),
-                url: watch.url,
-                offset: watch.offset,
-                reportsNotFound: moment.timeIntervalSince(watch.firstSeenAt) >= Self.locateGrace,
-                liveSince: watch.firstSeenAt,
-                isFinalRead: finalRead
-            )
-        }
-    }
-
-    private func finish(_ results: [ReadResult], jobs: [ReadJob], at moment: Date, generation: Int) {
+    /// A read came back. The core ends the read whatever it says; if the answer is lost,
+    /// `recover` ends it with nothing found, or the watcher would wait on it for good.
+    private func finish(_ results: [ReadResult], generation: UInt64) {
         readTask = nil
-        // The read is over, so the next one can be scheduled — and for a tick that arrived
-        // while this one ran, this is the only place that will.
-        defer { rescheduleReads() }
-        guard settings.transcriptPollInterval != nil else { return }
-        guard generation == readGeneration else {
-            // A cancelled final pass has not delivered the facts that may precede Codex Stop.
-            for job in jobs where job.isFinalRead && watches[job.sessionID]?.sessionLabel == job.sessionLabel {
-                watches[job.sessionID]?.readAfterCodexStop = true
-            }
-            retryInvalidatedCatchUps(jobs)
-            askDeclinedCatchUpsAgain()
-            return
-        }
-        let requested = Dictionary(uniqueKeysWithValues: jobs.map { ($0.sessionID, $0.watchIdentity) })
-        var updates: [TranscriptUpdate] = []
-        for result in results {
-            guard var watch = watches[result.sessionID], requested[result.sessionID] == watch.identity else {
-                // Nobody's result: the row is gone, or its watch was replaced while the read
-                // ran and now looks for another file. Writing this file's address into the
-                // new watch would stop it from ever looking.
-                continue
-            }
-            if let usage = result.codexUsage,
-                defaultCodexUsage.map({ $0.observedAt < usage.observedAt }) ?? true
-            {
-                defaultCodexUsage = usage
-            }
-            watch.url = result.url
-            watch.offset = result.offset
-            if result.url != nil {
-                // A file that has been found retries locating only if it is lost again.
-                watch.nextLocateAttemptAt = moment
-            } else {
-                // A file found by name and then unusable costs the same scan as one that was
-                // never there, so it waits the same minute before the next attempt. The row
-                // keeps its warning triangle for that whole minute — blind and flagged, which
-                // is the trade being made against blind and silent.
-                watch.nextLocateAttemptAt = moment + Self.locateRetryInterval
-            }
-            watch.signals = watch.signals.merging(result.signals)
-            watches[result.sessionID] = watch
-            updates.append(
-                TranscriptUpdate(
-                    sessionID: result.sessionID,
-                    facts: result.facts,
-                    fault: result.fault,
-                    faultDetail: result.faultDetail,
-                    newestRecordAt: result.newestRecordAt,
-                    signals: watch.signals,
-                    description: result.description,
-                    waitEvidence: result.waitEvidence
-                )
-            )
-        }
-        onUpdates(merge(updates, withSilenceAt: moment))
-        askDeclinedCatchUpsAgain()
-    }
-
-    /// Catch-up can be the only read an idle restored row ever gets. Rebuild it with the
-    /// current roots only while the same watch still owns it.
-    private func retryInvalidatedCatchUps(_ jobs: [ReadJob]) {
-        let current = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
-        var retry: [SessionSnapshot] = []
-        var waits: [String: SessionHistory.RememberedWait] = [:]
-        var unresolved: [TranscriptUpdate] = []
-        for job in jobs where job.isCatchUp {
-            guard let snapshot = current[job.sessionID] else { continue }
-            if snapshot.transcriptLabel == job.sessionLabel, watches[job.sessionID]?.identity == job.watchIdentity {
-                watches.removeValue(forKey: job.sessionID)
-                retry.append(snapshot)
-                waits[job.sessionID] = job.rememberedWait
-            } else if job.rememberedWait != nil {
-                unresolved.append(TranscriptUpdate(sessionID: job.sessionID, facts: [], fault: nil))
-            }
-        }
-        if !retry.isEmpty { catchUp(sessions: retry, waits: waits) }
-        if !unresolved.isEmpty { onUpdates(unresolved) }
-    }
-
-    /// Only the rows still in the list, as they are now: a row can leave, or change the file it
-    /// is read from, while the read that was in the way runs.
-    private func askDeclinedCatchUpsAgain() {
-        let declined = declinedCatchUpIDs
-        declinedCatchUpIDs = []
-        let rows = sessions.filter { declined.contains($0.id) }
-        guard !rows.isEmpty else {
-            return
-        }
-        catchUp(sessions: rows)
-    }
-
-    /// The tick when nothing needed reading — every watched session is between locate
-    /// attempts. Silence still has to be judged, or a session whose file was never found
-    /// would never be reported as silent either.
-    private func reportSilenceOnly(at moment: Date) {
-        let updates = merge([], withSilenceAt: moment)
-        guard !updates.isEmpty else {
-            return
-        }
-        onUpdates(updates)
-    }
-
-    /// Adds the one fault that is not about a file: a session that has simply stopped
-    /// speaking while claiming to work. Whether that counts is `SessionSilence.fault`'s
-    /// question; supplying the two facts it cannot know is this one's.
-    private func merge(_ updates: [TranscriptUpdate], withSilenceAt moment: Date) -> [TranscriptUpdate] {
-        var byID = Dictionary(uniqueKeysWithValues: updates.map { ($0.sessionID, $0) })
-        for snapshot in Self.watchableSessions(sessions, now: now()) {
-            let existing = byID[snapshot.id]
-            // The rule itself lives in Core, where it can be exercised without an
-            // application. What this file contributes is the two facts only it holds: what
-            // was read this moment, and whether there is a file to read at all.
-            guard
-                let fault = SessionSilence.fault(
-                    for: snapshot,
-                    alreadyFaulted: existing?.fault != nil,
-                    sawFreshRecord: existing?.newestRecordAt != nil,
-                    isBeingRead: watches[snapshot.id]?.url != nil,
-                    now: moment
-                )
-            else {
-                continue
-            }
-            byID[snapshot.id] = TranscriptUpdate(
-                sessionID: snapshot.id,
-                facts: existing?.facts ?? [],
-                fault: fault
-            )
-        }
-        return Array(byID.values)
+        followTheSetting()
+        apply(schedule.finish(generation: generation, results: results.map(\.form), now: now()))
     }
 
     // MARK: - Off the main thread
@@ -735,24 +546,18 @@ final class TranscriptWatcher {
         for wait: SessionHistory.RememberedWait,
         source: AgentSource
     ) -> SessionHistory.RememberedWaitEvidence? {
-        guard
-            let tail,
-            let increment = try? TranscriptReader.read(
-                increment: tail,
-                source: source,
-                observedAt: .distantPast
-            )
-        else {
-            return nil
-        }
-        return SessionHistory.RememberedWaitEvidence(facts: increment.facts, dialogs: wait.dialogs)
+        guard let tail else { return nil }
+        return TranscriptWatchCore.tailWaitEvidence(tail, source: source, dialogs: wait.dialogs)
+            ?? WatchRules.tailWaitEvidence(tail, source: source, dialogs: wait.dialogs)
     }
 
     /// What the session calls itself right now, and where the two agents differ most.
     ///
-    /// Both are read only while catching up, and both go through the same cap the socket path
-    /// applies: these are a model's own words out of a file anything can write to, and
-    /// nothing about reading them locally makes them safer than reading them off a socket.
+    /// Both are read only while catching up, and both are capped like the socket path's: these
+    /// are a model's own words out of a file anything can write to, and nothing about reading
+    /// them locally makes them safer than reading them off a socket. The socket path is capped
+    /// in Rust now, which counts code points rather than characters, so a character made of
+    /// several can be cut there and not here (`docs/rust-core-plan.md`).
     private nonisolated static func currentDescription(
         tail: Data?,
         at url: URL,
@@ -777,7 +582,7 @@ final class TranscriptWatcher {
         // The index of the folder the transcript lies in: a thread in a listed folder is named
         // in that folder's index and in no other.
         guard
-            let root = TranscriptLocator.root(containing: transcript, source: job.source, among: job.roots),
+            let root = TranscriptLocatorRules.root(containing: transcript, source: job.source, among: job.roots),
             let index = try? Data(
                 contentsOf: TranscriptLocator.codexThreadIndex(inRoot: root)),
             let threadName = CodexThreadIndex.threadName(
@@ -806,36 +611,28 @@ final class TranscriptWatcher {
             let handle = try step("open") { try FileHandle(forReadingFrom: url) }
             defer { try? handle.close() }
             let end = try step("size") { try handle.seekToEnd() }
-            let start =
-                end > UInt64(TranscriptReader.maximumIncrementByteCount)
-                ? end - UInt64(TranscriptReader.maximumIncrementByteCount) : 0
+            let start = TranscriptWatchCore.firstReadStart(end: end) ?? WatchRules.firstReadStart(end: end)
             try step("seek") { try handle.seek(toOffset: start) }
-            var data = try step("read") { try handle.read(upToCount: Int(end - start)) ?? Data() }
-            var offset = start
-            if start > 0 {
-                // The cap can land inside a record. Never parse that fragment as a new line.
-                let skipped =
-                    data.firstIndex(of: 0x0A).map { data.distance(from: data.startIndex, to: $0) + 1 }
-                    ?? data.count
-                data = Data(data.dropFirst(skipped))
-                offset += UInt64(skipped)
-            }
-            let increment = try step("parse") {
-                try TranscriptReader.read(increment: data, source: job.source, observedAt: boundary)
+            let data = try step("read") { try handle.read(upToCount: Int(end - start)) ?? Data() }
+            // The cap can land inside a record: the read skips that fragment and everything
+            // dated before the watch began.
+            let found = try step("parse") {
+                try TranscriptWatchCore.firstRead(data, start: start, source: job.source, boundary: boundary)?.found()
+                    ?? WatchRules.firstRead(data, start: start, source: job.source, boundary: boundary)
             }
             result = ReadResult(
-                sessionID: job.sessionID, sessionLabel: job.sessionLabel,
+                sessionID: job.sessionID,
                 url: url,
-                offset: offset + UInt64(increment.consumedByteCount),
-                facts: increment.facts.filter { $0.at > boundary },
+                offset: found.offset,
+                facts: found.facts,
                 fault: nil,
-                newestRecordAt: increment.newestRecordAt.flatMap { $0 > boundary ? $0 : nil },
-                signals: result.signals.merging(increment.signals),
-                codexUsage: job.codexUsage(from: data.prefix(increment.consumedByteCount), at: url)
+                newestRecordAt: found.newestRecordAt,
+                signals: result.signals.merging(found.signals),
+                codexUsage: job.codexUsage(from: WatchRules.parsed(data, by: found), at: url)
             )
         } catch {
             result = ReadResult(
-                sessionID: job.sessionID, sessionLabel: job.sessionLabel, url: nil, offset: 0, facts: [],
+                sessionID: job.sessionID, url: nil, offset: 0, facts: [],
                 fault: .transcriptUnreadable, faultDetail: detail(of: error))
         }
         return result
@@ -843,14 +640,14 @@ final class TranscriptWatcher {
 
     private nonisolated static func locate(_ job: ReadJob) -> ReadResult {
         guard
-            let url = TranscriptLocator.locate(
+            let url = TranscriptLocatorRules.locate(
                 sessionLabel: job.sessionLabel,
                 source: job.source,
                 roots: job.roots
             )
         else {
             return ReadResult(
-                sessionID: job.sessionID, sessionLabel: job.sessionLabel,
+                sessionID: job.sessionID,
                 url: nil,
                 offset: 0,
                 facts: [],
@@ -870,7 +667,7 @@ final class TranscriptWatcher {
             end = try endOfFile(at: url)
         } catch {
             return ReadResult(
-                sessionID: job.sessionID, sessionLabel: job.sessionLabel,
+                sessionID: job.sessionID,
                 url: nil,
                 offset: 0,
                 facts: [],
@@ -884,7 +681,7 @@ final class TranscriptWatcher {
         // disturb the tail either: the offset above came from a handle of its own, and a head
         // that will not parse costs these values and nothing else.
         return ReadResult(
-            sessionID: job.sessionID, sessionLabel: job.sessionLabel,
+            sessionID: job.sessionID,
             url: url,
             offset: end,
             facts: [],
@@ -904,18 +701,12 @@ final class TranscriptWatcher {
             // between two reads. Both are answered by moving to the end and saying so —
             // whatever was in between is genuinely lost, and parsing megabytes to discover
             // that would only spend the time as well.
-            guard end >= job.offset else {
+            guard
+                !(TranscriptWatchCore.resynchronizes(offset: job.offset, end: end)
+                    ?? WatchRules.resynchronizes(offset: job.offset, end: end))
+            else {
                 return ReadResult(
-                    sessionID: job.sessionID, sessionLabel: job.sessionLabel,
-                    url: url,
-                    offset: end,
-                    facts: [],
-                    fault: .transcriptResynchronized
-                )
-            }
-            guard end - job.offset <= UInt64(TranscriptReader.maximumIncrementByteCount) else {
-                return ReadResult(
-                    sessionID: job.sessionID, sessionLabel: job.sessionLabel,
+                    sessionID: job.sessionID,
                     url: url,
                     offset: end,
                     facts: [],
@@ -925,30 +716,100 @@ final class TranscriptWatcher {
 
             try step("seek") { try handle.seek(toOffset: job.offset) }
             let data = try step("read") { try handle.readToEnd() ?? Data() }
-            let increment = try step("parse") {
-                try TranscriptReader.read(increment: data, source: job.source, observedAt: observedAt)
+            // The read moment stands in only for lines that carried no timestamp of their own.
+            // It is later than the truth by up to one interval, which is why it is the fallback
+            // and not the rule.
+            let found = try step("parse") {
+                try TranscriptWatchCore.ordinary(data, offset: job.offset, source: job.source, observedAt: observedAt)?
+                    .found()
+                    ?? WatchRules.ordinary(data, offset: job.offset, source: job.source, observedAt: observedAt)
             }
             return ReadResult(
-                sessionID: job.sessionID, sessionLabel: job.sessionLabel,
+                sessionID: job.sessionID,
                 url: url,
-                offset: job.offset + UInt64(increment.consumedByteCount),
-                facts: increment.facts,
+                offset: found.offset,
+                facts: found.facts,
                 fault: nil,
-                // The read moment stands in only for lines that carried no timestamp of their
-                // own. It is later than the truth by up to one interval, which is why it is
-                // the fallback and not the rule.
-                newestRecordAt: increment.consumedByteCount > 0
-                    ? (increment.newestRecordAt ?? observedAt) : nil,
-                signals: increment.signals,
-                codexUsage: job.codexUsage(from: data.prefix(increment.consumedByteCount), at: url)
+                newestRecordAt: found.newestRecordAt,
+                signals: found.signals,
+                codexUsage: job.codexUsage(from: WatchRules.parsed(data, by: found), at: url)
             )
         } catch {
             // The file is dropped along with the fault, so the next attempt locates again: a
             // transcript can be deleted or moved, and a path kept forever would report the
             // same failure for a session whose file is fine somewhere else.
             return ReadResult(
-                sessionID: job.sessionID, sessionLabel: job.sessionLabel, url: nil, offset: 0, facts: [],
+                sessionID: job.sessionID, url: nil, offset: 0, facts: [],
                 fault: .transcriptUnreadable, faultDetail: detail(of: error))
+        }
+    }
+
+    /// Where a watched transcript is read from and what one read found, as Swift had it, for
+    /// when the core is silent; `TranscriptWatchRulesTests` holds it equal to the core's.
+    enum WatchRules {
+        /// Whether that silence has run out is the row's own rule, asked of the core once for
+        /// every waiting session. A session the core cannot answer for stays watched: a read too
+        /// many costs a file read, a read too few could leave a finished session showing a
+        /// question.
+        static func watchableSessions(_ sessions: [SessionSnapshot], now: Date) -> [SessionSnapshot] {
+            let waiting = sessions.filter { $0.phase == .waitingForUser && SessionSilence.mayEndWithoutAHook($0) }
+            let dismissals = RowCore.dismissals(of: waiting, now: now) ?? []
+            let outwaited = Set(
+                zip(waiting, dismissals).compactMap { snapshot, dismissal in dismissal == .now ? snapshot.id : nil })
+            return sessions.filter { snapshot in
+                snapshot.pendingCodexQuestions?.isEmpty == false
+                    || (SessionSilence.mayEndWithoutAHook(snapshot) && !outwaited.contains(snapshot.id))
+            }
+        }
+
+        static func resynchronizes(offset: UInt64, end: UInt64) -> Bool {
+            end < offset || end - offset > UInt64(TranscriptReader.maximumIncrementByteCount)
+        }
+
+        static func firstReadStart(end: UInt64) -> UInt64 {
+            end > UInt64(TranscriptReader.maximumIncrementByteCount)
+                ? end - UInt64(TranscriptReader.maximumIncrementByteCount) : 0
+        }
+
+        static func ordinary(
+            _ data: Data, offset: UInt64, source: AgentSource, observedAt: Date
+        ) throws -> TranscriptWatchCore.Read {
+            let increment = try TranscriptReader.read(increment: data, source: source, observedAt: observedAt)
+            return TranscriptWatchCore.Read(
+                offset: offset + UInt64(increment.consumedByteCount), facts: increment.facts,
+                newestRecordAt: increment.consumedByteCount > 0 ? (increment.newestRecordAt ?? observedAt) : nil,
+                signals: increment.signals, parsedFrom: 0, parsedTo: increment.consumedByteCount)
+        }
+
+        static func firstRead(
+            _ data: Data, start: UInt64, source: AgentSource, boundary: Date
+        ) throws -> TranscriptWatchCore.Read {
+            let skipped =
+                start > 0
+                ? data.firstIndex(of: 0x0A).map { data.distance(from: data.startIndex, to: $0) + 1 } ?? data.count
+                : 0
+            let increment = try TranscriptReader.read(
+                increment: Data(data.dropFirst(skipped)), source: source, observedAt: boundary)
+            return TranscriptWatchCore.Read(
+                offset: start + UInt64(skipped) + UInt64(increment.consumedByteCount),
+                facts: increment.facts.filter { $0.at > boundary },
+                newestRecordAt: increment.newestRecordAt.flatMap { $0 > boundary ? $0 : nil },
+                signals: increment.signals, parsedFrom: skipped, parsedTo: skipped + increment.consumedByteCount)
+        }
+
+        static func tailWaitEvidence(
+            _ tail: Data, source: AgentSource, dialogs: [AwaitedDialog]
+        ) -> SessionHistory.RememberedWaitEvidence? {
+            guard let increment = try? TranscriptReader.read(increment: tail, source: source, observedAt: .distantPast)
+            else { return nil }
+            return SessionHistory.RememberedWaitEvidence(facts: increment.facts, dialogs: dialogs)
+        }
+
+        /// The bytes of `data` a read took as complete lines.
+        static func parsed(_ data: Data, by read: TranscriptWatchCore.Read) -> Data {
+            let from = min(max(read.parsedFrom, 0), data.count)
+            let to = min(max(read.parsedTo, from), data.count)
+            return data.subdata(in: data.startIndex + from..<data.startIndex + to)
         }
     }
 
@@ -972,49 +833,32 @@ final class TranscriptWatcher {
 
     // MARK: - Timer
 
-    private func cancelTimer() {
-        timerGeneration += 1
+    private func startTimer(at due: Date, generation: UInt64) {
         timer?.invalidate()
-        timer = nil
-        nextReadAt = nil
-    }
-
-    private func rescheduleReads() {
-        let moment = now()
-        guard
-            let floor = settings.transcriptPollInterval,
-            sessions.contains(where: { needsRead($0, at: moment) })
-        else {
-            cancelTimer()
-            lastReadAt = nil
-            hasRead = false
-            return
-        }
-
-        // Anchored once, when reading starts, rather than on every call: taking `now` each
-        // time would push the first read further away with every session update.
-        let anchor = lastReadAt ?? moment
-        lastReadAt = anchor
-        let due = TranscriptReadSchedule(
-            floor: floor,
-            idle: floor * 2,
-            coalesceWindow: Self.coalesceWindow
-        ).nextRead(lastReadAt: anchor, lastHookAt: lastHookAt, isFirstRead: !hasRead)
-        guard due != nextReadAt || timer == nil else {
-            return
-        }
-
-        cancelTimer()
         nextReadAt = due
-        let generation = timerGeneration
-        timer = Timer.scheduledTimer(
-            withTimeInterval: max(0, due.timeIntervalSince(moment)),
-            repeats: false
-        ) { [weak self] _ in
+        timerGeneration = generation
+        timer = Timer.scheduledTimer(withTimeInterval: max(0, due.timeIntervalSince(now())), repeats: false) {
+            [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.timerGeneration == generation else { return }
-                self.timerFired()
+                self?.fire(generation)
             }
         }
+    }
+
+    private func stopTimer() {
+        timer?.invalidate()
+        timer = nil
+        timerGeneration = nil
+        nextReadAt = nil
+    }
+}
+
+extension TranscriptUpdate {
+    /// An update as the core answered it.
+    fileprivate init(_ update: TranscriptWatchSchedule.Update) {
+        self.init(
+            sessionID: update.sessionID, facts: update.facts, fault: update.fault, faultDetail: update.faultDetail,
+            newestRecordAt: update.newestRecordAt, signals: update.signals, description: update.description,
+            waitEvidence: update.waitEvidence)
     }
 }

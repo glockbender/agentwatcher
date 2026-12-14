@@ -1,8 +1,9 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 extension SessionOrder {
-    var settingsTitle: String {
+    var unansweredSettingsTitle: String {
         switch self {
         case .arrival: "Arrival"
         case .recentActivity: "Recent activity"
@@ -13,7 +14,7 @@ extension SessionOrder {
 
     /// What the order does, said beside its button rather than in a tooltip: the four are
     /// chosen between by reading them.
-    var settingsExplanation: String {
+    var unansweredSettingsExplanation: String {
         switch self {
         case .arrival: "In the order sessions arrived. A row never moves by itself."
         case .recentActivity: "Whatever was heard from last goes on top. The busiest of the four."
@@ -24,7 +25,7 @@ extension SessionOrder {
 }
 
 extension SessionBlock {
-    var settingsTitle: String {
+    var unansweredSettingsTitle: String {
         switch self {
         case .active: "Active"
         case .inactive: "Inactive"
@@ -33,7 +34,7 @@ extension SessionBlock {
         }
     }
 
-    var settingsExplanation: String {
+    var unansweredSettingsExplanation: String {
         switch self {
         case .active: "alive, in any state"
         case .inactive: "limit reached, no signal, or never used for half an hour"
@@ -139,22 +140,22 @@ final class OrderPreviewPlayer: NSObject {
 
     private func makeRow(_ snapshot: SessionSnapshot, now: Date) -> HUDSessionRowView {
         let layout = rowLayouts.layout
+        let watching = watchesResources()
+        let texts = layout.rows(of: [snapshot], now: now, watchesResources: watching)[0]
         let row = HUDSessionRowView(
             snapshot: snapshot,
             now: now,
             background: background(),
             lampScheme: look().lampScheme,
             layout: layout,
-            showsResources: watchesResources() && layout.shows(.resources),
+            showsResources: watching && layout.shows(.resources),
             resourceFigure: SampleRowsPreview.sampleFigure,
             onFocus: {},
-            dismissal: SessionPresence.dismissal(of: snapshot, now: now),
-            onRemove: {}
+            dismissal: texts.dismissal,
+            onRemove: {},
+            texts: texts
         )
-        row.setFlexibleText(
-            layout.flexible.flatMap { rowPartText($0, for: snapshot, layout: layout) },
-            display: .fullName
-        )
+        row.setFlexibleText(layout.flexible.flatMap { texts.parts[$0.rawValue] }, display: .fullName)
         return row
     }
 }

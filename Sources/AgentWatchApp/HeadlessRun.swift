@@ -20,8 +20,8 @@ enum HeadlessRun {
     }
 
     /// Never zero, one or a negative number, which `kill` reads as a whole group of processes
-    /// or all of them, and never this app.
+    /// or all of them, and never this app (`SupervisorRules.mayTerminate`).
     static func mayTerminate(_ processID: Int32, ownProcessID: Int32) -> Bool {
-        processID > 1 && processID != ownProcessID
+        SupervisorRules.mayTerminate(processID, ownProcessID: ownProcessID)
     }
 }

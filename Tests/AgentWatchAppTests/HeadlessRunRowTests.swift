@@ -124,8 +124,12 @@ final class HeadlessRunRowTests: XCTestCase {
         XCTAssertFalse(HeadlessRun.mayTerminate(100, ownProcessID: 100))
     }
 
+    /// When a test's agent process began: long ago, but inside the span the core holds a moment
+    /// in (1678–2261), since the process pairing goes into the memory file the core writes.
+    private static let longAgo = Date(timeIntervalSince1970: 1_000_000_000)
+
     private func makeSupervisor(
-        agentProcessStartedAt: @escaping (Int32) -> Date? = { _ in .distantPast },
+        agentProcessStartedAt: @escaping (Int32) -> Date? = { _ in HeadlessRunRowTests.longAgo },
         terminated: @escaping (Int32) -> Void,
         notes: @escaping (String) -> Void = { _ in }
     ) -> SessionSupervisor {

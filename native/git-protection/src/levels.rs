@@ -26,10 +26,13 @@ const TABLE_FILE: &str = "git-branch-types.json";
 fn settings_path() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     if let Some((folder, configuration)) =
-        option_env!("AGENT_WATCH_GIT_BUNDLE_POLICY").and_then(|value| value.split_once('/'))
+        option_env!("AGENT_WATCH_BUNDLE").and_then(|value| value.split_once('/'))
     {
         // A profile can use a different HOME. A packaged helper follows the same account
-        // Application Support folder as the app, even when the app is closed.
+        // Application Support folder as the app, even when the app is closed. Unlike the hook
+        // sender it does not follow `CFFIXED_USER_HOME`, which Foundation would: the agent starts
+        // this helper and chooses its environment, and a table in a folder of the agent's
+        // choosing could switch the protection off.
         let support = if let Some(path) = (configuration == "debug")
             .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))
             .flatten()
@@ -40,6 +43,23 @@ fn settings_path() -> Option<PathBuf> {
                 .ok()??
                 .dir
                 .join("Library/Application Support")
+        };
+        return Some(support.join(folder).join(TABLE_FILE));
+    }
+
+    // The same split as on macOS: a packaged helper asks the system for the account's folder,
+    // and only a debug build reads the scratch folder from the environment.
+    #[cfg(windows)]
+    if let Some((folder, configuration)) =
+        option_env!("AGENT_WATCH_BUNDLE").and_then(|value| value.split_once('/'))
+    {
+        let support = if let Some(path) = (configuration == "debug")
+            .then(|| std::env::var_os("AGENT_WATCH_SUPPORT_DIR").filter(|value| !value.is_empty()))
+            .flatten()
+        {
+            PathBuf::from(path)
+        } else {
+            crate::system::account_data_folder()?
         };
         return Some(support.join(folder).join(TABLE_FILE));
     }
@@ -129,6 +149,9 @@ pub struct BranchTypes {
     repositories: HashMap<String, OperationRules>,
     defaults: Option<LevelOverrides>,
     protected_branches: Option<LevelOverrides>,
+    /// Lets the Windows confirmation window take input a program made (ADR-0037). Absent, null
+    /// or false keeps the window to input from a device (ADR-0035); other systems ignore it.
+    window_accepts_program_input: Option<bool>,
 }
 
 impl Default for BranchTypes {
@@ -139,6 +162,7 @@ impl Default for BranchTypes {
             repositories: HashMap::new(),
             defaults: None,
             protected_branches: None,
+            window_accepts_program_input: None,
         }
     }
 }
@@ -170,12 +194,30 @@ impl<'a> BranchRules<'a> {
             || !self.local.is_empty()
     }
 
+    /// The level for `branch`, read both as written and with letter case ignored, whichever is
+    /// stronger. A repository on a disk that ignores case stores `Main` in the file of `main`, so
+    /// a rule for `main` must hold for `Main` too; neither reading may weaken the other.
     pub fn selected(self, branch: &str, protected: bool) -> (Level, Option<&'a BranchType>) {
+        let exact = self.selected_by(branch, protected, false);
+        let folded = self.selected_by(branch, protected, true);
+        if folded.0 > exact.0 { folded } else { exact }
+    }
+
+    fn selected_by(
+        self,
+        branch: &str,
+        protected: bool,
+        fold: bool,
+    ) -> (Level, Option<&'a BranchType>) {
         let matching = |rules: &'a [BranchType]| {
             rules.iter().find(|rule| {
-                rule.patterns
-                    .iter()
-                    .any(|pattern| pattern_matches(pattern, branch))
+                rule.patterns.iter().any(|pattern| {
+                    if fold {
+                        pattern_matches(&pattern.to_lowercase(), &branch.to_lowercase())
+                    } else {
+                        pattern_matches(pattern, branch)
+                    }
+                })
             })
         };
         let global = matching(self.global);
@@ -254,6 +296,12 @@ impl BranchTypes {
         self.enabled
     }
 
+    /// Whether the person turned on program input for the Windows confirmation window
+    /// (ADR-0037).
+    pub fn window_accepts_program_input(&self) -> bool {
+        self.window_accepts_program_input == Some(true)
+    }
+
     pub fn has_repository_rules(&self) -> bool {
         !self.repositories.is_empty()
     }
@@ -266,6 +314,20 @@ impl BranchTypes {
                 .any(|rules| !rules.for_operation(Operation::Push).is_empty())
     }
 
+    /// The rules written for this repository: under its exact path, or else under the first key,
+    /// in key order, that the system reads as the same folder.
+    fn repository(&self, path: &str) -> Option<&OperationRules> {
+        if let Some(rules) = self.repositories.get(path) {
+            return Some(rules);
+        }
+        let wanted = crate::system::repository_key(path);
+        let mut keys: Vec<&String> = self.repositories.keys().collect();
+        keys.sort();
+        keys.into_iter()
+            .find(|key| crate::system::repository_key(key) == wanted)
+            .and_then(|key| self.repositories.get(key))
+    }
+
     pub fn rules(&self, operation: Operation, repository: Option<&str>) -> BranchRules<'_> {
         let default = self
             .defaults
@@ -274,7 +336,7 @@ impl BranchTypes {
         BranchRules {
             global: self.global.for_operation(operation),
             local: repository
-                .and_then(|key| self.repositories.get(key))
+                .and_then(|path| self.repository(path))
                 .map_or(&[], |rules| rules.for_operation(operation)),
             default: default.unwrap_or(operation.default_level()),
             protected: self
@@ -334,9 +396,7 @@ pub fn canonical_directory(folder: &Path, path: &str) -> Result<String, String> 
     if path.is_empty() {
         return Err("Git did not return the repository’s common directory.".into());
     }
-    let resolved = folder
-        .join(path)
-        .canonicalize()
+    let resolved = crate::system::canonical(&folder.join(path))
         .map_err(|_| "Git could not resolve the repository’s common directory.")?;
     resolved
         .into_os_string()
@@ -397,6 +457,46 @@ mod tests {
         assert_eq!(chosen(&types, "agent/kept", true, None).0, Level::None);
     }
 
+    /// Windows reads one folder under several spellings, and the rule written for it must hold
+    /// under any of them; elsewhere the key is the exact path.
+    #[test]
+    fn a_repository_rule_is_found_under_the_spelling_the_system_reads() {
+        let table = |key: &str| {
+            BranchTypes::parse(&format!(
+                r#"{{"version":2,"enabled":true,"global":{{"forcePush":[],"delete":[]}},
+                    "repositories":{{{}:{{"forcePush":[{{"name":"Kept","patterns":["x"],"level":"forbid"}}],"delete":[]}}}}}}"#,
+                serde_json::to_string(key).unwrap()
+            ))
+            .unwrap()
+        };
+        let level = |types: &BranchTypes, repo: &str| {
+            types
+                .rules(Operation::ForcePush, Some(repo))
+                .selected("x", false)
+                .0
+        };
+        let exact = table("/work/repo/.git");
+        assert_eq!(level(&exact, "/work/repo/.git"), Level::Forbid);
+        assert_eq!(level(&exact, "/work/other/.git"), Level::Name);
+        let spelled = table(r"c:/Work/Repo/.git/");
+        let found = if cfg!(windows) {
+            Level::Forbid
+        } else {
+            Level::Name
+        };
+        assert_eq!(level(&spelled, r"C:\work\repo\.git"), found);
+        assert_eq!(level(&spelled, r"\\?\C:\WORK\REPO\.git"), found);
+        assert_eq!(level(&spelled, r"C:\work\repo2\.git"), Level::Name);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_account_folder_is_the_roaming_application_data() {
+        let folder = crate::system::account_data_folder().unwrap();
+        assert!(folder.is_absolute(), "{}", folder.display());
+        assert!(folder.ends_with(r"AppData\Roaming"), "{}", folder.display());
+    }
+
     #[test]
     fn the_first_matching_type_wins() {
         let types = table(
@@ -421,6 +521,29 @@ mod tests {
                 .unwrap()
                 .name,
             "Everything"
+        );
+        assert_eq!(
+            chosen(&types, "agent/x", true, None),
+            (Level::None, Some("Drafts".into()))
+        );
+    }
+
+    #[test]
+    fn letter_case_can_only_raise_a_level() {
+        let types = table(
+            r#"[{"name":"Drafts","patterns":["agent/*"],"level":"none"},
+                {"name":"Releases","patterns":["release/*"],"level":"forbid"},
+                {"name":"Everything","patterns":["*"],"level":"click"}]"#,
+        );
+        // Read as written, `Release/1` is Everything; with case ignored it is Releases.
+        assert_eq!(
+            chosen(&types, "Release/1", true, None),
+            (Level::Forbid, Some("Releases".into()))
+        );
+        // `Agent/x` ignoring case would be Drafts, which is weaker: the written reading stays.
+        assert_eq!(
+            chosen(&types, "Agent/x", true, None),
+            (Level::Click, Some("Everything".into()))
         );
         assert_eq!(
             chosen(&types, "agent/x", true, None),
@@ -472,6 +595,44 @@ mod tests {
         assert_eq!(rules.selected("main", true).0, Level::Name);
         assert_eq!(rules.selected("master", true).0, Level::Forbid);
         assert_eq!(rules.selected("main", false).0, Level::None);
+    }
+
+    /// Only an explicit `true` opens the Windows window to program input; the rules stay as
+    /// they are either way, and a version 1 file has no such field.
+    #[test]
+    fn program_input_for_the_window_is_on_only_when_written_true() {
+        let table = |extra: &str| {
+            BranchTypes::parse(&format!(
+                r#"{{"version":2,"enabled":true,"global":{{"forcePush":[],"delete":[]}},
+                    "repositories":{{}}{extra}}}"#
+            ))
+            .unwrap()
+        };
+        for (extra, open) in [
+            (r#","windowAcceptsProgramInput":true"#, true),
+            (r#","windowAcceptsProgramInput":false"#, false),
+            (r#","windowAcceptsProgramInput":null"#, false),
+            ("", false),
+        ] {
+            let types = table(extra);
+            assert_eq!(types.window_accepts_program_input(), open, "{extra}");
+            assert!(types.enabled(), "{extra}");
+            assert_eq!(chosen(&types, "x", false, None).0, Level::Name, "{extra}");
+        }
+        assert!(!BranchTypes::default().window_accepts_program_input());
+        let legacy =
+            BranchTypes::parse(r#"{"version":1,"types":[],"windowAcceptsProgramInput":true}"#)
+                .unwrap();
+        assert!(!legacy.window_accepts_program_input());
+        // A value that is not a boolean makes the file unreadable, as any wrong field does:
+        // built-in checks, and the window closed to programs.
+        assert!(
+            BranchTypes::parse(
+                r#"{"version":2,"enabled":true,"global":{"forcePush":[],"delete":[]},
+                    "repositories":{},"windowAcceptsProgramInput":"yes"}"#
+            )
+            .is_none()
+        );
     }
 
     #[test]

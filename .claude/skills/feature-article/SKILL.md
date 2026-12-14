@@ -82,7 +82,7 @@ description: Use when the user asks for an article, blog post or explainer about
 - [ ] проза до 1500 слов, средняя длина предложения до 12 слов:
 
 ```sh
-python3 .claude/skills/feature-article/references/measure-sentences.py docs/articles/<файл>.md
+./scripts/devtool measure-sentences docs/articles/<файл>.md
 ```
 
 Замер — сигнал, а не цель. Средняя выше 12 значит, что в тексте завелись предложения со вставками;

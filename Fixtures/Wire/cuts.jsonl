@@ -1,0 +1,5 @@
+{"name": "two flags, each two code points", "text": "🇺🇦🇯🇵", "limit": 1, "cutsTo": "🇺🇦"}
+{"name": "a letter with its accent written separately", "text": "éé", "limit": 1, "cutsTo": "é"}
+{"name": "a letter with its accent written as one", "text": "éé", "limit": 1, "cutsTo": "é"}
+{"name": "a family joined by zero-width joiners", "text": "👨‍👩‍👧x", "limit": 1, "cutsTo": "👨‍👩‍👧"}
+{"name": "a family between letters", "text": "ab👨‍👩‍👧cd", "limit": 3, "cutsTo": "ab👨‍👩‍👧"}

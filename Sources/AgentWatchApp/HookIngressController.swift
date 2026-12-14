@@ -101,26 +101,9 @@ final class HookIngressController {
         log(Self.describe(event))
     }
 
-    /// One log line per accepted event, naming the session it belongs to.
-    ///
-    /// Without the identifier the log answers "what happened" but never "to which session",
-    /// which is exactly the question when the list shows a row more than expected. Both
-    /// identifiers here are the hashed labels that crossed the wire, not raw ones — the
-    /// sender replaced them before sending, and this log is on disk.
+    /// One log line per accepted event, naming the session it belongs to
+    /// (`EventLogRules.Swift.line(for:)` says why).
     static func describe(_ event: EventEnvelope) -> String {
-        var parts = [event.source.rawValue.capitalized, event.sessionID, event.kind.rawValue]
-        if let activityKind = event.activityKind {
-            parts[2] += " \(activityKind.rawValue)"
-        }
-        if let activityID = event.activityID {
-            parts.append(activityID)
-        }
-        // Which subagent it came from, when it came from one. A session running several at
-        // once produces one dialog and a stream of unrelated calls around it, and this is
-        // what says which of them belong together.
-        if let agentID = event.agentID {
-            parts.append("from \(agentID)")
-        }
-        return parts.joined(separator: " · ")
+        EventLogRules.line(for: event)
     }
 }

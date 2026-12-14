@@ -4,7 +4,15 @@ tasks:
   build:
     desc: Build all targets with warnings treated as errors
     cmds:
+      - task: core-ffi
       - swift build -Xswiftc -warnings-as-errors
+
+  core-ffi:
+    desc: Build the Rust core's C library that the Swift app links (ADR-0032)
+    cmds:
+      # Swift does not build it, and links whatever library is already there: run this after
+      # every change under native/ before a Swift build that goes outside these tasks.
+      - ./scripts/devtool core-ffi
 
   test:
     desc: Run unit tests
@@ -12,9 +20,14 @@ tasks:
       # The sender is an executable the tests look for on disk, so it is built first — and
       # by the task that owns that command, rather than by a second copy of it here.
       - task: build-sender
+      - task: core-ffi
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/devtool/Cargo.toml
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection-e2e/Cargo.toml
-      - python3 -B scripts/test-setup-git-hooks.py
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/core/Cargo.toml
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/sender/Cargo.toml
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/lookup/Cargo.toml
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/windows-app/Cargo.toml
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/core-ffi/Cargo.toml
       - swift test --parallel -Xswiftc -warnings-as-errors
       - task: test-native-git
 
@@ -22,7 +35,7 @@ tasks:
     desc: Test the Git hook and the one-shot confirmation executable
     cmds:
       - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml
-      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml --profile fixture --features mcp-fixture --test push --test protocol -- --test-threads=2
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml --profile fixture --features mcp-fixture --test push --test protocol --test cli -- --test-threads=2
 
   test-git-windows:
     desc: Rehearse cancelling deletion of a feature branch and the default branch in real macOS windows
@@ -47,13 +60,38 @@ tasks:
       - ./scripts/devtool test-git-upgrade
 
   lint:
-    desc: Check Swift formatting and style, the shape of TROUBLESHOOTING.md, the documents, and the list of measurements
+    desc: Check Swift and Rust formatting and style, the shape of TROUBLESHOOTING.md, the documents, and the list of measurements
     cmds:
+      - task: lint-rust
       - swift format lint --configuration .swift-format --recursive --parallel --strict Sources Tests WidgetExtension
       - swift format lint --configuration .swift-format --strict Package.swift
       - ./scripts/devtool check-troubleshooting
       - ./scripts/devtool check-docs
       - ./scripts/devtool measurements --check
+
+  lint-rust:
+    desc: Check the formatting of every Rust package, and the shared core, its C library, the sender, the lookup and the Windows app's package with Clippy
+    cmds:
+      # The pinned toolchain needs two components for this:
+      # rustup component add --toolchain 1.98.1 clippy rustfmt
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/core/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/sender/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/lookup/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/windows-app/Cargo.toml
+      # Formatting only: the Windows shell builds on Windows alone, and fmt resolves no lock.
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/windows-shell/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/core-ffi/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/devtool/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/git-protection/Cargo.toml
+      - rustup run 1.98.1 cargo fmt --check --manifest-path native/git-protection-e2e/Cargo.toml
+      # The packages that carry a table of Clippy lints. The core's forbid a panic and
+      # anything that reaches the system (ADR-0030); `native/core/clippy.toml` names the latter.
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/core/Cargo.toml -- -D warnings
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/sender/Cargo.toml -- -D warnings
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/lookup/Cargo.toml -- -D warnings
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/windows-app/Cargo.toml -- -D warnings
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/core-ffi/Cargo.toml -- -D warnings
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo clippy --locked --all-targets --manifest-path native/git-protection/Cargo.toml -- -D warnings
 
   measurements:
     desc: Rebuild docs/measurements.md from the version markers next to each measured fact
@@ -77,14 +115,14 @@ tasks:
   build-release:
     desc: Build release targets with warnings treated as errors
     cmds:
+      - task: core-ffi
       - swift build -c release -Xswiftc -warnings-as-errors
 
   build-app:
     desc: Assemble the local app bundle, signed with the local development certificate
     cmds:
-      # Release, because this bundle is the one a person installs and runs, and the debug
-      # configuration defines AGENT_WATCH_DEBUG_CAPTURE — the menu items that write raw hook
-      # payloads to disk. For a bundle that has them: ./scripts/build-app.sh debug
+      # Release, because this bundle is the one a person installs and runs: a debug one follows
+      # AGENT_WATCH_SUPPORT_DIR and AGENT_WATCH_HOME_DIR. For one: ./scripts/devtool build-app debug
       - ./scripts/devtool build-app release
 
   release:
@@ -107,6 +145,7 @@ tasks:
     cmds:
       # The probes refuse to draw unless a Retina display is the main one: pictures drawn at
       # one pixel per point look soft on every Retina screen that opens the README.
+      - task: core-ffi
       - DOC_RENDER_DIR=docs/images swift test --filter DocumentationRenderProbe
 
   readme-menu:
@@ -114,6 +153,7 @@ tasks:
     cmds:
       # Keep the pointer away from the menu, or a line under it is highlighted. macOS asks
       # once for Screen Recording permission.
+      - task: core-ffi
       - MENU_RENDER_DIR=docs/images swift test --filter ReadmeMenuProbe
 
   probe-update:
@@ -164,9 +204,9 @@ tasks:
       - ./gradlew test buildPlugin stagePlugin -Pagentwatch.ide.download=true
 
   build-sender:
-    desc: Build the fail-open local hook sender
+    desc: Build the fail-open local hook sender, the Rust one in native/sender
     cmds:
-      - swift build --product AgentWatchSend -Xswiftc -warnings-as-errors
+      - CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/.build/devtool}" rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 
   dev:
     desc: Build and open Agent Watch Dev with its own data and no Git integration
@@ -186,7 +226,7 @@ tasks:
   setup:
     desc: Install the Git gates so that every worktree runs the hooks of its own branch
     cmds:
-      - python3 -B scripts/setup-git-hooks.py
+      - ./scripts/devtool setup
 
   doctor:
     desc: Show the local Swift and Apple developer toolchain

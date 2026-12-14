@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 
@@ -57,6 +58,12 @@ final class SessionSupervisor {
     /// running it may well be in a Ghostty tab, and the registry would ask that Ghostty.
     private let focusHost: ((SessionSnapshot, [String]) -> SessionHostRegistry.FocusOutcome)?
     private let tabIsGoneWithTerminalKept: ((SessionSnapshot, [String]) -> Bool)?
+    /// Told of every attempt to mark a row as having lost its terminal, with the marked row or
+    /// `nil` when the engine changed nothing; for the click fixture, which records each step.
+    var observeMark: ((SessionSnapshot?) -> Void)?
+    /// Whether an application holds a session, in place of asking the running system; for the
+    /// click fixture, whose processes are invented.
+    var hasApplication: ((SessionSnapshot) -> Bool)?
     /// Which session each live agent process is, by process number.
     ///
     /// Written down the moment a hook tells the app both halves, kept across restarts, and
@@ -104,7 +111,8 @@ final class SessionSupervisor {
     /// usual row to click, a finished turn — may never have had its file found. Both of
     /// Codex's folders are searched, because a thread archived in ChatGPT.app takes its file
     /// with it and its row stays. On the main thread, which the locator warns against for a
-    /// timer: a click is one search of a few hundred names, 3 to 23 ms when the locator was measured.
+    /// timer: a click is one search of a person's history, 77 ms for 2049 Claude transcripts in
+    /// a debug build (`TranscriptLocatorRules`).
     func transcriptOfSession(_ snapshot: SessionSnapshot) -> URL? {
         if let found = transcripts.transcriptURL(forSessionWithID: snapshot.id) {
             return found
@@ -112,7 +120,8 @@ final class SessionSupervisor {
         let roots = TranscriptLocator.roots(for: snapshot.source, in: agentFolders).flatMap { root in
             snapshot.source == .codex ? [root, TranscriptLocator.codexArchivedSessions(inRoot: root)] : [root]
         }
-        return TranscriptLocator.locate(sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
+        return TranscriptLocatorRules.locate(
+            sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
     }
 
     private lazy var transcripts = TranscriptWatcher(
@@ -296,7 +305,7 @@ final class SessionSupervisor {
     /// When the transcript is next due to be read.
     ///
     /// Exposed only so a test can see that an event actually moved the schedule. The rule
-    /// lives in `TranscriptReadSchedule`; what this proves is that the reader is told.
+    /// lives in the core (`read_schedule`); what this proves is that the reader is told.
     var nextTranscriptReadAt: Date? {
         transcripts.nextReadAt
     }
@@ -316,6 +325,26 @@ final class SessionSupervisor {
     }
 
     func reach(for snapshot: SessionSnapshot) -> SessionReach {
+        if !ClickRules.usesSwiftRules,
+            let (answer, _) = asked({ ClickCore.reach(snapshot, after: $0) }, about: snapshot)
+        {
+            return SessionReach(answer.reach)
+        }
+        return swiftReach(for: snapshot)
+    }
+
+    /// Whether the question to end the agent still holds for `session`, `nil` when it has gone
+    /// (`EndAgentQuestion.holds`).
+    func endAgentQuestionHolds(for session: SessionSnapshot?) -> Bool {
+        if !ClickRules.usesSwiftRules,
+            let (answer, _) = asked({ ClickCore.endAgentQuestionHolds(session, after: $0) }, about: session)
+        {
+            return answer.holds
+        }
+        return EndAgentQuestion.holds(for: session, reach: swiftReach(for:))
+    }
+
+    private func swiftReach(for snapshot: SessionSnapshot) -> SessionReach {
         // Before the host: the process tree still leads to the IDE the terminal was in, and
         // raising it would show a window with no tab left for this session.
         guard snapshot.phase != .terminalClosed else {
@@ -324,7 +353,7 @@ final class SessionSupervisor {
         if snapshot.hostKind == .headless {
             return .headlessRun(headlessRunEnding(of: snapshot))
         }
-        return hostRegistry.reach(for: snapshot)
+        return holdsApplication(snapshot) ? .anApplication : .nowhere
     }
 
     private func verifiedAgent(of snapshot: SessionSnapshot) -> (pid: Int32, startedAt: Date)? {
@@ -362,6 +391,13 @@ final class SessionSupervisor {
     /// asks, like its row's (ADR-0013).
     @discardableResult
     func focusSession(id: String, requireDesktopLink: Bool = false) -> SessionClick {
+        if !ClickRules.usesSwiftRules,
+            let click = coreClick(
+                on: sessions.first(where: { $0.id == id }), id: id, menu: true,
+                requireDesktopLink: requireDesktopLink)
+        {
+            return click
+        }
         guard let snapshot = sessions.first(where: { $0.id == id }) else {
             onNotableEvent("Menu · the session was gone before the click; nothing to bring forward")
             return .nothingRaised
@@ -370,7 +406,7 @@ final class SessionSupervisor {
             onNotableEvent("Menu · the session ended while the menu was open; nothing was done")
             return .nothingRaised
         }
-        return focus(snapshot, requireDesktopLink: requireDesktopLink)
+        return swiftFocus(snapshot, requireDesktopLink: requireDesktopLink)
     }
 
     /// A click that reached nothing is said out loud rather than swallowed.
@@ -383,6 +419,137 @@ final class SessionSupervisor {
     /// `endAgent` carries out a yes (ADR-0013).
     @discardableResult
     func focus(_ snapshot: SessionSnapshot, requireDesktopLink: Bool = false) -> SessionClick {
+        if !ClickRules.usesSwiftRules,
+            let click = coreClick(on: snapshot, id: snapshot.id, menu: false, requireDesktopLink: requireDesktopLink)
+        {
+            return click
+        }
+        return swiftFocus(snapshot, requireDesktopLink: requireDesktopLink)
+    }
+
+    /// The click as the core decides it: each step it asks for is taken here and sent back with
+    /// the rest, until it answers with the click (ADR-0050). `nil` when it refused before any
+    /// step was taken, so the Swift rules can answer instead; a refusal after one would repeat
+    /// what was already done, and so ends the click there.
+    private func coreClick(
+        on snapshot: SessionSnapshot?, id: String, menu: Bool, requireDesktopLink: Bool
+    ) -> SessionClick? {
+        var steps: [ClickCore.Step] = []
+        while true {
+            let answer =
+                menu
+                ? ClickCore.menuClick(snapshot, after: steps)
+                : snapshot.flatMap { ClickCore.click($0, after: steps) }
+            switch answer {
+            case .done(let click, let notes)?:
+                notes.forEach(onNotableEvent)
+                return SessionClick(click)
+            case .needs(let question)? where steps.count < ClickRules.mostSteps:
+                guard let snapshot else { break }
+                steps.append(take(question, for: snapshot, requireDesktopLink: requireDesktopLink))
+                continue
+            case .needs?, nil:
+                break
+            }
+            guard !steps.isEmpty else {
+                // Said, so that a release build answering with its own rules does not hide that
+                // the two sides disagree.
+                onNotableEvent(
+                    "\(SupervisorLogRules.label(sessionID: id)) · the core refused the click; the app's own rules answered"
+                )
+                return nil
+            }
+            onNotableEvent(
+                "\(SupervisorLogRules.label(sessionID: id)) · the core stopped answering the click; nothing more was done"
+            )
+            return .nothingRaised
+        }
+    }
+
+    /// Takes the step a click asks for: answers a question about a process, or acts.
+    private func take(
+        _ question: ClickCore.Question, for snapshot: SessionSnapshot, requireDesktopLink: Bool
+    ) -> ClickCore.Step {
+        if let step = look(question, for: snapshot) {
+            return step
+        }
+        switch question {
+        case .markTerminalClosed:
+            let marked = markRow(snapshot.id)
+            if marked != nil { publish() }
+            return .markTerminalClosed(session: marked)
+        case .focusHost:
+            let otherNames = otherSessionNames(than: snapshot)
+            let outcome =
+                focusHost?(snapshot, otherNames)
+                ?? hostRegistry.focus(snapshot, otherSessionNames: otherNames, requireDesktopLink: requireDesktopLink)
+            return .focusHost(raised: outcome.raised, tab: outcome.tab)
+        case .startedAt, .terminalState, .terminalDevicePath, .terminalProcessChain, .tabIsGoneWithTerminalKept,
+            .hasApplication:
+            preconditionFailure("answered by look")
+        }
+    }
+
+    /// Answers a question that only asks; `nil` for one that would act, which a rule that only
+    /// asks must never put.
+    private func look(_ question: ClickCore.Question, for snapshot: SessionSnapshot) -> ClickCore.Step? {
+        switch question {
+        case .startedAt(let processID):
+            return .startedAt(processID: processID, at: agentProcessStartedAt(processID))
+        case .terminalState(let processID):
+            return .terminalState(
+                processID: processID, state: terminalState(processID).map(ClickCore.TerminalState.init))
+        case .terminalDevicePath(let processID):
+            return .terminalDevicePath(processID: processID, path: terminalDevicePath(processID))
+        case .terminalProcessChain(let processID):
+            return .terminalProcessChain(processID: processID, chain: terminalProcessChain(processID))
+        case .tabIsGoneWithTerminalKept:
+            return .tabIsGoneWithTerminalKept(gone: tabIsGone(snapshot))
+        case .hasApplication:
+            return .hasApplication(has: holdsApplication(snapshot))
+        case .markTerminalClosed, .focusHost:
+            return nil
+        }
+    }
+
+    private func tabIsGone(_ snapshot: SessionSnapshot) -> Bool {
+        let otherNames = otherSessionNames(than: snapshot)
+        return tabIsGoneWithTerminalKept?(snapshot, otherNames)
+            ?? hostRegistry.tabIsGoneWithTerminalKept(snapshot, otherSessionNames: otherNames)
+    }
+
+    private func holdsApplication(_ snapshot: SessionSnapshot) -> Bool {
+        hasApplication?(snapshot) ?? (hostRegistry.reach(for: snapshot) == .anApplication)
+    }
+
+    /// A rule that only asks, answered by the core: each question it puts is answered here and
+    /// sent back with the rest (ADR-0050). `nil` when the core refused, or put a question that
+    /// would act: nothing was done either way, so the Swift rules can answer instead.
+    private func asked<Result>(
+        _ ask: ([ClickCore.Step]) -> ClickCore.Reply<Result>?, about snapshot: SessionSnapshot?
+    ) -> (Result, notes: [String])? {
+        var steps: [ClickCore.Step] = []
+        while steps.count < ClickRules.mostSteps {
+            switch ask(steps) {
+            case .done(let result, let notes)?:
+                return (result, notes)
+            case .needs(let question)?:
+                guard let snapshot else { return nil }
+                guard let step = look(question, for: snapshot) else {
+                    // The two sides disagree about what the rule is; a debug build says so.
+                    assertionFailure("The core asked a rule that only asks to act: \(question)")
+                    return nil
+                }
+                steps.append(step)
+            case nil:
+                return nil
+            }
+        }
+        return nil
+    }
+
+    /// The rules as the app had them before the core: the fallback, and what the fixture records.
+    private func swiftFocus(_ snapshot: SessionSnapshot, requireDesktopLink: Bool) -> SessionClick {
         if snapshot.phase == .terminalClosed {
             return askToEndAgent(of: snapshot)
         }
@@ -390,7 +557,8 @@ final class SessionSupervisor {
         // one thing a click can do for the run is end it (ADR-0021).
         if snapshot.hostKind == .headless {
             guard let ending = headlessRunEnding(of: snapshot) else {
-                onNotableEvent("\(Self.label(snapshot)) · a headless run, and nothing here can end it")
+                onNotableEvent(
+                    "\(SupervisorLogRules.label(snapshot)) · a headless run, and nothing here can end it")
                 return .nothingRaised
             }
             return .asksToEndAgent(ending)
@@ -399,7 +567,7 @@ final class SessionSupervisor {
         // wants the answer.
         if let marked = markTerminalClosed(snapshot) {
             publish()
-            onNotableEvent(Self.terminalClosedNote(for: marked))
+            onNotableEvent(SupervisorLogRules.terminalClosedNote(for: marked))
             return askToEndAgent(of: marked)
         }
         let otherNames = otherSessionNames(than: snapshot)
@@ -408,12 +576,13 @@ final class SessionSupervisor {
             ?? hostRegistry.focus(snapshot, otherSessionNames: otherNames, requireDesktopLink: requireDesktopLink)
         // The other way a terminal is closed with its agent left behind.
         if case let .gone(evidence) = outcome.tab {
-            guard let marked = engine.markTerminalClosed(forSessionWithID: snapshot.id) else {
-                onNotableEvent("\(Self.label(snapshot)) · \(evidence); nothing to bring forward")
+            guard let marked = markRow(snapshot.id) else {
+                onNotableEvent("\(SupervisorLogRules.label(snapshot)) · \(evidence); nothing to bring forward")
                 return .nothingRaised
             }
             publish()
-            onNotableEvent("\(Self.label(marked)) · its tab is gone and the terminal kept: \(evidence)")
+            onNotableEvent(
+                "\(SupervisorLogRules.label(marked)) · its tab is gone and the terminal kept: \(evidence)")
             return askToEndAgent(of: marked)
         }
         if !outcome.raised {
@@ -421,12 +590,12 @@ final class SessionSupervisor {
             // way to its terminal — no record of the process, no job in it, Ghostty declining
             // — and "nothing to bring forward" alone would hide which.
             if case .missing(let reason) = outcome.tab {
-                onNotableEvent("\(Self.label(snapshot)) · \(reason); nothing to bring forward")
+                onNotableEvent("\(SupervisorLogRules.label(snapshot)) · \(reason); nothing to bring forward")
             } else {
-                onNotableEvent("\(Self.label(snapshot)) · nothing to bring forward")
+                onNotableEvent("\(SupervisorLogRules.label(snapshot)) · nothing to bring forward")
             }
         } else if case .missing(let reason) = outcome.tab {
-            onNotableEvent("\(Self.label(snapshot)) · \(reason); window only")
+            onNotableEvent("\(SupervisorLogRules.label(snapshot)) · \(reason); window only")
         }
         return outcome.raised ? .raised : .nothingRaised
     }
@@ -435,7 +604,8 @@ final class SessionSupervisor {
     /// agent — a question whose yes could do nothing would be a lie.
     private func askToEndAgent(of snapshot: SessionSnapshot) -> SessionClick {
         guard let ending = closedTerminalEnding(of: snapshot) else {
-            onNotableEvent("\(Self.label(snapshot)) · terminal closed, and nothing here can end its agent")
+            onNotableEvent(
+                "\(SupervisorLogRules.label(snapshot)) · terminal closed, and nothing here can end its agent")
             return .nothingRaised
         }
         return .asksToEndAgent(ending)
@@ -444,8 +614,39 @@ final class SessionSupervisor {
     /// Ends the agent of a broken session or a headless run, once the person who clicked has
     /// said yes, and takes its row away when the session closes.
     func endAgent(ofSessionWithID id: String) {
+        if !ClickRules.usesSwiftRules {
+            let session = engine.snapshots[id]
+            if let (answer, notes) = asked({ ClickCore.endAgent(id: id, session, after: $0) }, about: session) {
+                notes.forEach(onNotableEvent)
+                if let ending = answer.ending, let session, carryOut(AgentEnding(ending), for: session) {
+                    engine.removeWhenClosed(id: id)
+                }
+                return
+            }
+            // Said, so that a release build answering with its own rules does not hide that the
+            // two sides disagree.
+            onNotableEvent(
+                "\(SupervisorLogRules.label(sessionID: id)) · the core refused the answer; the app's own rules answered"
+            )
+        }
+        swiftEndAgent(ofSessionWithID: id)
+    }
+
+    /// Carries out the way to end an agent the rules chose, and says how it went.
+    private func carryOut(_ ending: AgentEnding, for snapshot: SessionSnapshot) -> Bool {
+        switch ending {
+        case .terminate(let processID): sendTerminate(processID, for: snapshot)
+        case .discardOutput(let devicePath): discardOutput(at: devicePath, for: snapshot)
+        case .hangUp(let processIDs): sendHangUp(processIDs, for: snapshot)
+        }
+    }
+
+    /// The yes as the app had it before the core: the fallback, and what the fixture records.
+    private func swiftEndAgent(ofSessionWithID id: String) {
         guard let snapshot = engine.snapshots[id] else {
-            onNotableEvent("\(Self.label(sessionID: id)) · the session was gone before the answer; nothing was done")
+            onNotableEvent(
+                "\(SupervisorLogRules.label(sessionID: id)) · the session was gone before the answer; nothing was done"
+            )
             return
         }
         if snapshot.hostKind == .headless {
@@ -455,7 +656,8 @@ final class SessionSupervisor {
             return
         }
         guard snapshot.phase == .terminalClosed else {
-            onNotableEvent("\(Self.label(snapshot)) · no longer without its terminal; nothing was done")
+            onNotableEvent(
+                "\(SupervisorLogRules.label(snapshot)) · no longer without its terminal; nothing was done")
             return
         }
         if releaseAgent(of: snapshot) {
@@ -471,13 +673,8 @@ final class SessionSupervisor {
     /// that predates the field ran from there, since nothing else was supported then. A label
     /// nobody listed is kept as it is, so a folder added later already knows it was heard.
     private func reportingFolderKey(of request: HookIngressRequest) -> HeardFolder {
-        guard
-            let label = HookIngressRequest.sanitizedFolderLabel(request.agentFolderLabel),
-            label != AgentFolders.label(of: AgentFolders.defaultFolder(for: request.source, home: home))
-        else {
-            return .default
-        }
-        return .listed(label: label)
+        SupervisorRules.reportingFolder(
+            of: request, defaultFolder: AgentFolders.defaultFolder(for: request.source, home: home))
     }
 
     @discardableResult
@@ -490,7 +687,7 @@ final class SessionSupervisor {
         let event: EventEnvelope
         var snapshot: SessionSnapshot
         do {
-            event = try HookIngressProcessor.normalize(request, observedAt: now())
+            event = try RustCore.event(for: request, observedAt: now())
             let change = try engine.receive(event)
             // Whatever left as this event landed: its watcher goes with it, since the row it
             // watched is gone. The watcher the arriving session gets is installed by
@@ -499,14 +696,15 @@ final class SessionSupervisor {
                 hostRegistry.forget(departure.row)
                 if departure.reason == .itsProcessNowRunsAnother {
                     onNotableEvent(
-                        "\(Self.label(departure.row)) · closed session dropped; its process now runs another")
+                        "\(SupervisorLogRules.label(departure.row)) · closed session dropped; its process now runs another"
+                    )
                 }
             }
             // Said out loud, both times. A row that never appeared is otherwise
             // indistinguishable from an event that never arrived — the one failure a monitor
             // is not allowed to have.
             guard let landedOn = change.row else {
-                onNotableEvent(Self.withheldNote(for: event, withheld: change.withheld))
+                onNotableEvent(SupervisorLogRules.withheldNote(for: event, withheld: change.withheld))
                 return event
             }
             snapshot = landedOn
@@ -523,14 +721,16 @@ final class SessionSupervisor {
             // lands on the row without a word.
             switch change.note {
             case let .continued(foldedOwnRow):
-                let place = event.clientKind == .background ? "in the background" : "in another process"
-                let folding = foldedOwnRow ? "; the copy's own row folded in" : ""
-                onNotableEvent("\(Self.label(snapshot)) · continued \(place) by a copy of the session\(folding)")
+                onNotableEvent(
+                    SupervisorLogRules.continuedNote(
+                        for: snapshot, inBackground: event.clientKind == .background, foldedOwnRow: foldedOwnRow))
             case let .released(copies, rowWasClosed):
                 // Two different things, and the difference is the whole news. Either the row
                 // has split — the session and its copy both run — or the copy had ended and
                 // closed the row, and the session behind it turns out to be alive.
-                onNotableEvent(Self.releaseNote(for: snapshot, copies: copies, rowWasClosed: rowWasClosed))
+                onNotableEvent(
+                    SupervisorLogRules.releaseNote(
+                        for: snapshot, copyCount: copies.count, rowWasClosed: rowWasClosed))
             case nil:
                 // The documented mark of a copy, with nothing to join: the sender could not
                 // name the original — a spelling of the arguments it does not know, or a copy
@@ -538,9 +738,7 @@ final class SessionSupervisor {
                 // a second row for one conversation appearing in silence, which is the very
                 // thing the rule above exists to stop.
                 if event.kind == .sessionStarted, event.startedAsCopy, event.forkedFromSessionID == nil {
-                    onNotableEvent(
-                        "\(Self.label(snapshot)) · started as a copy of a session this app cannot name; a row of its own"
-                    )
+                    onNotableEvent(SupervisorLogRules.unnamedCopyNote(for: snapshot))
                 }
             }
         } catch {
@@ -548,7 +746,7 @@ final class SessionSupervisor {
             // and until now the one thing it never reported was its own failure to understand
             // an event: no line, no counter, nothing anywhere. That also made a real question
             // unanswerable — whether a missing start was refused on arrival or never sent.
-            onNotableEvent("\(request.source.rawValue.capitalized) · refused \(Self.refusal(error))")
+            onNotableEvent(SupervisorLogRules.refusedNote(source: request.source, error: error))
             return nil
         }
         hostRegistry.associate(snapshot)
@@ -589,8 +787,8 @@ final class SessionSupervisor {
         }
         onNotableEvent(
             viewer != nil
-                ? "\(Self.label(updated)) · on screen in the terminal that sent it to the background; a click goes there"
-                : Self.viewerGoneNote(for: updated))
+                ? SupervisorLogRules.viewerFoundNote(for: updated)
+                : SupervisorLogRules.viewerGoneNote(for: updated))
         return updated
     }
 
@@ -606,29 +804,7 @@ final class SessionSupervisor {
         }
         hostRegistry.associate(snapshot)
         publish()
-        onNotableEvent(Self.viewerGoneNote(for: snapshot))
-    }
-
-    private static func releaseNote(for snapshot: SessionSnapshot, copies: [String], rowWasClosed: Bool) -> String {
-        guard !rowWasClosed else {
-            return
-                "\(label(snapshot)) · reopened: the copy that closed this row had ended, and the session itself works on"
-        }
-        return copies.count == 1
-            ? "\(label(snapshot)) · works on beside its copy; the copy is a row of its own from here on"
-            : "\(label(snapshot)) · works on beside its copies; they are rows of their own from here on"
-    }
-
-    private static func withheldNote(for event: EventEnvelope, withheld: RowChange.Withholding?) -> String {
-        let label = label(sessionID: SessionSnapshot.id(source: event.source, sessionLabel: event.sessionID))
-        switch withheld {
-        case .endedWithoutWorking:
-            return "\(label) · background session ended without taking a turn; it never had a row"
-        case .endedAfterItsRowWasDismissed:
-            return "\(label) · a removed session reported its end; no row for it"
-        case .announcedItself, nil:
-            return "\(label) · background session started; no row until it takes a turn"
-        }
+        onNotableEvent(SupervisorLogRules.viewerGoneNote(for: snapshot))
     }
 
     /// Marks the row when its agent's terminal is gone, and answers with it when that
@@ -643,7 +819,14 @@ final class SessionSupervisor {
         else {
             return nil
         }
-        return engine.markTerminalClosed(forSessionWithID: snapshot.id)
+        return markRow(snapshot.id)
+    }
+
+    /// Internal, not private: the click fixture marks a row with it before the click.
+    func markRow(_ id: String) -> SessionSnapshot? {
+        let marked = engine.markTerminalClosed(forSessionWithID: id)
+        observeMark?(marked)
+        return marked
     }
 
     /// Ends the agent a closed terminal left behind, in the way that fits how the terminal
@@ -661,7 +844,9 @@ final class SessionSupervisor {
         case let .hangUp(processIDs):
             return hangUpAgent(of: snapshot, processIDs: processIDs)
         default:
-            onNotableEvent("\(Self.label(snapshot)) · its agent no longer hangs without a terminal; nothing was done")
+            onNotableEvent(
+                "\(SupervisorLogRules.label(snapshot)) · its agent no longer hangs without a terminal; nothing was done"
+            )
             return false
         }
     }
@@ -670,14 +855,20 @@ final class SessionSupervisor {
     /// touched here: the run's `SessionEnd`, or the watch on its process, closes it.
     private func terminateRun(of snapshot: SessionSnapshot) -> Bool {
         guard case let .terminate(processID)? = headlessRunEnding(of: snapshot) else {
-            onNotableEvent("\(Self.label(snapshot)) · the run has ended or its process is gone; nothing was sent")
+            onNotableEvent(
+                "\(SupervisorLogRules.label(snapshot)) · the run has ended or its process is gone; nothing was sent"
+            )
             return false
         }
+        return sendTerminate(processID, for: snapshot)
+    }
+
+    private func sendTerminate(_ processID: Int32, for snapshot: SessionSnapshot) -> Bool {
         let sent = terminate(processID)
         onNotableEvent(
             sent
-                ? "\(Self.label(snapshot)) · asked the run (\(processID)) to stop with SIGTERM"
-                : "\(Self.label(snapshot)) · could not send SIGTERM to the run (\(processID))")
+                ? "\(SupervisorLogRules.label(snapshot)) · asked the run (\(processID)) to stop with SIGTERM"
+                : "\(SupervisorLogRules.label(snapshot)) · could not send SIGTERM to the run (\(processID))")
         return sent
     }
 
@@ -686,8 +877,8 @@ final class SessionSupervisor {
         let discarded = releaseTerminal(devicePath)
         onNotableEvent(
             discarded
-                ? "\(Self.label(snapshot)) · discarded the output its closed terminal held; the agent should exit now"
-                : "\(Self.label(snapshot)) · could not discard the output in \(devicePath)")
+                ? "\(SupervisorLogRules.label(snapshot)) · discarded the output its closed terminal held; the agent should exit now"
+                : "\(SupervisorLogRules.label(snapshot)) · could not discard the output in \(devicePath)")
         return discarded
     }
 
@@ -696,24 +887,27 @@ final class SessionSupervisor {
     /// tab is still gone.
     private func hangUpAgent(of snapshot: SessionSnapshot, processIDs: [Int32]) -> Bool {
         guard let agent = verifiedAgent(of: snapshot), processIDs.first == agent.pid else { return false }
-        let otherNames = otherSessionNames(than: snapshot)
-        guard
-            tabIsGoneWithTerminalKept?(snapshot, otherNames)
-                ?? hostRegistry.tabIsGoneWithTerminalKept(snapshot, otherSessionNames: otherNames)
-        else {
-            onNotableEvent("\(Self.label(snapshot)) · its tab is no longer missing from Ghostty; nothing was sent")
+        guard tabIsGone(snapshot) else {
+            onNotableEvent(
+                "\(SupervisorLogRules.label(snapshot)) · its tab is no longer missing from Ghostty; nothing was sent"
+            )
             return false
         }
         guard agentProcessStartedAt(agent.pid) == agent.startedAt,
             terminalProcessChain(agent.pid) == processIDs,
             agentProcessStartedAt(agent.pid) == agent.startedAt
         else { return false }
+        return sendHangUp(processIDs, for: snapshot)
+    }
+
+    private func sendHangUp(_ processIDs: [Int32], for snapshot: SessionSnapshot) -> Bool {
         let processes = processIDs.map(String.init).joined(separator: " ")
         let sent = hangUp(processIDs)
         onNotableEvent(
             sent
-                ? "\(Self.label(snapshot)) · hung up its agent and shell (\(processes)), as closing the tab should have"
-                : "\(Self.label(snapshot)) · could not hang up every process of its closed tab (\(processes))")
+                ? "\(SupervisorLogRules.label(snapshot)) · hung up its agent and shell (\(processes)), as closing the tab should have"
+                : "\(SupervisorLogRules.label(snapshot)) · could not hang up every process of its closed tab (\(processes))"
+        )
         return sent
     }
 
@@ -727,14 +921,6 @@ final class SessionSupervisor {
         engine.snapshots.values
             .filter { $0.id != snapshot.id && $0.source == snapshot.source && $0.phase != .sessionClosed }
             .compactMap { $0.title?.nonEmpty }
-    }
-
-    private static func terminalClosedNote(for snapshot: SessionSnapshot) -> String {
-        "\(label(snapshot)) · terminal closed; its agent hangs without it"
-    }
-
-    private static func viewerGoneNote(for snapshot: SessionSnapshot) -> String {
-        "\(label(snapshot)) · its terminal is gone; a click now opens it with `claude attach`"
     }
 
     /// The terminal process attached to this session's job, from Claude Code's records of
@@ -786,13 +972,13 @@ final class SessionSupervisor {
         }
         hostRegistry.forget(snapshot)
         publish()
-        onNotableEvent("\(Self.label(snapshot)) · session removed")
+        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · session removed")
     }
 
     func resetCodexQuestionBeacon(forSessionWithID id: String) {
         guard let snapshot = engine.resetCodexQuestionBeacon(forSessionWithID: id, at: now()) else { return }
         publish()
-        onNotableEvent("\(Self.label(snapshot)) · Codex question beacon reset")
+        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · Codex question beacon reset")
     }
 
     private func handleAgentProcessExit(sessionID: String) {
@@ -804,7 +990,7 @@ final class SessionSupervisor {
             engine.removeSession(id: sessionID)
             hostRegistry.forgetSession(id: sessionID)
             publish()
-            onNotableEvent("\(Self.label(discovered)) · agent process ended")
+            onNotableEvent("\(SupervisorLogRules.label(discovered)) · agent process ended")
             return
         }
         guard let snapshot = engine.markSessionClosed(id: sessionID, at: now()) else {
@@ -814,7 +1000,7 @@ final class SessionSupervisor {
         // moment; keeping it would leave a dead PID behind until manual dismissal.
         hostRegistry.forget(snapshot)
         publish()
-        onNotableEvent("\(Self.label(snapshot)) · session closed")
+        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · session closed")
     }
 
     // MARK: - Agents nobody announced
@@ -871,18 +1057,18 @@ final class SessionSupervisor {
                 // Said out loud, like the arrival above. A row that leaves silently is the
                 // one thing a person cannot check against: "it came back" and "it never
                 // left" look identical on the widget.
-                onNotableEvent("\(Self.label(sessionID: id)) · agent gone; row withdrawn")
+                onNotableEvent("\(SupervisorLogRules.label(sessionID: id)) · agent gone; row withdrawn")
             }
             for snapshot in change.added {
                 // The same watch a session gets from its first hook. It is what will take
                 // the row away again, and without it a row whose agent quits would sit there
                 // until somebody dismissed it.
                 hostRegistry.associate(snapshot)
-                onNotableEvent("\(Self.label(snapshot)) · agent running, nothing heard from it")
+                onNotableEvent("\(SupervisorLogRules.label(snapshot)) · agent running, nothing heard from it")
             }
             // After the arrivals, so a row found and marked by one scan reads in that order.
             for snapshot in markedTerminalClosed {
-                onNotableEvent(Self.terminalClosedNote(for: snapshot))
+                onNotableEvent(SupervisorLogRules.terminalClosedNote(for: snapshot))
             }
             publish()
         }
@@ -1017,7 +1203,7 @@ final class SessionSupervisor {
             hostRegistry.forgetSession(id: id)
         }
         for snapshot in disconnected {
-            onNotableEvent("\(Self.label(snapshot)) · no signal")
+            onNotableEvent("\(SupervisorLogRules.label(snapshot)) · no signal")
         }
         publish()
     }
@@ -1033,10 +1219,7 @@ final class SessionSupervisor {
     /// A person's Claude session is spending the plan right now. A headless run is left out:
     /// it is some program's, and the app's own usage run would otherwise justify itself.
     static func claudeIsWorking(_ sessions: some Collection<SessionSnapshot>) -> Bool {
-        sessions.contains { snapshot in
-            snapshot.source == .claude && snapshot.clientKind != .headless
-                && SessionFreshnessEvaluator.tracksFreshness(for: snapshot.phase)
-        }
+        SupervisorRules.claudeIsWorking(sessions)
     }
 
     /// Limits found outside an event — Claude Code's snapshot or the app's own run of it.
@@ -1055,10 +1238,7 @@ final class SessionSupervisor {
         sessions: some Collection<SessionSnapshot>,
         retention: ClosedSessionRetention
     ) -> Bool {
-        sessions.contains { snapshot in
-            SessionFreshnessEvaluator.tracksFreshness(for: snapshot.phase)
-                || (snapshot.phase == .sessionClosed && retention != .manual)
-        }
+        SupervisorRules.hasMaintenanceWork(sessions: sessions, retention: retention)
     }
 
     /// Sessions whose death some watcher will report on its own: a live process-exit watch,
@@ -1099,7 +1279,7 @@ final class SessionSupervisor {
             return
         }
         // Same shape as the transcript's lines, because the two are read side by side.
-        onNotableEvent("\(Self.label(snapshot)) · record · the dialog is gone")
+        onNotableEvent("\(SupervisorLogRules.label(snapshot)) · record · the dialog is gone")
         publish()
     }
 
@@ -1132,12 +1312,12 @@ final class SessionSupervisor {
                     // by, so the line carries the id the read was scheduled under.
                     if engine.snapshots[update.sessionID] == nil {
                         onNotableEvent(
-                            "\(update.sessionID) · transcript · refused \(Self.name(of: fact)) — no such session")
+                            SupervisorLogRules.refusedFactNote(sessionID: update.sessionID, fact: fact))
                     }
                     continue
                 }
                 // Same shape as a hook line, because the two kinds are read side by side.
-                onNotableEvent("\(Self.label(snapshot)) · transcript · \(Self.name(of: fact))")
+                onNotableEvent(SupervisorLogRules.transcriptFactNote(for: snapshot, fact: fact))
             }
             // After the facts and never before. A fact is weighed against the age it has to be
             // newer than, and moving the age first would let this same increment answer that
@@ -1174,91 +1354,20 @@ final class SessionSupervisor {
                 )
             {
                 changed = true
-                onNotableEvent("\(Self.label(waiting)) · still waiting for you, as its transcript agrees")
+                onNotableEvent(
+                    "\(SupervisorLogRules.label(waiting)) · still waiting for you, as its transcript agrees")
             }
 
             if let snapshot = engine.setMonitoringFault(update.fault, forSessionWithID: update.sessionID) {
                 changed = true
-                let name = Self.label(snapshot)
                 onNotableEvent(
-                    update.fault.map { fault in
-                        // The detail only ever comes with a fault, and only from a read that
-                        // failed at a named step — a silence fault has none, and says all
-                        // there is to say without one.
-                        [name, monitoringFaultSummary(for: fault), update.faultDetail]
-                            .compactMap { $0 }
-                            .joined(separator: " · ")
-                    } ?? "\(name) · monitoring recovered"
-                )
+                    SupervisorLogRules.faultNote(for: snapshot, fault: update.fault, detail: update.faultDetail))
             }
         }
         guard changed else {
             return
         }
         publish()
-    }
-
-    /// Why an event was refused, safe to write into a local log.
-    ///
-    /// Only the normalisation error carries anything that came off the socket, and it
-    /// sanitises that itself. The rest are protocol numbers.
-    private static func refusal(_ error: Error) -> String {
-        switch error {
-        case let error as HookCaptureError:
-            // The first gate, and the one an unregistered hook name meets: the redactor
-            // refuses a name that is not on the allowlist before anything is parsed. It
-            // carries nothing off the socket, which is why nothing here is sanitised.
-            switch error {
-            case .unsupportedDeclaredEvent: "a hook name this app does not handle"
-            case .expectedJSONObject: "an event whose payload is not an object"
-            }
-        case let error as EventNormalizationError:
-            error.safeDescription
-        case let error as HookIngressError:
-            if case let .unsupportedSchemaVersion(version) = error {
-                "an event in protocol version \(version), which this app does not speak"
-            } else {
-                "an event this app could not read"
-            }
-        case let error as EventIngestionError:
-            if case let .unsupportedSchemaVersion(version) = error {
-                "an event in protocol version \(version), which this app does not speak"
-            } else {
-                "an event this app could not read"
-            }
-        default:
-            "an event this app could not read"
-        }
-    }
-
-    /// The prefix every line about one session carries: the agent, then the session.
-    ///
-    /// One place rather than a copy per call site. A log where some lines name the session
-    /// and some do not is worse than either habit — the unnamed ones read as though they
-    /// were about no session in particular, and with two sessions running that is the only
-    /// question worth asking. The identifier is the hashed label that crossed the wire.
-    private static func label(_ snapshot: SessionSnapshot) -> String {
-        label(sessionID: snapshot.id)
-    }
-
-    /// The same prefix from the identifier alone, for a row that is already gone. The
-    /// identifier carries its source in front of the colon — `SessionSnapshot.id(source:sessionLabel:)`.
-    private static func label(sessionID id: String) -> String {
-        let source = id.prefix { $0 != ":" }
-        return "\(source.capitalized) · \(id)"
-    }
-
-    private static func name(of fact: TranscriptFact) -> String {
-        switch fact {
-        case .codexQuestionAsked: "Codex question opened"
-        case .codexQuestionAnswered: "Codex question answered"
-        case .codexTextSubmitted: "text submitted in Codex"
-        case let .callStarted(_, kind, _): "\(kind.rawValue) call started"
-        case .callReturned: "call ended"
-        case .callFailed: "call failed"
-        case .workEnded: "background work ended"
-        case .turnInterrupted: "turn interrupted"
-        }
     }
 
     func publish() {
@@ -1287,7 +1396,7 @@ final class SessionSupervisor {
     private func removeRowsEndedOnRequest() {
         for row in engine.takeRowsEndedAsAsked() {
             hostRegistry.forget(row)
-            onNotableEvent("\(Self.label(row)) · its agent ended as asked; session removed")
+            onNotableEvent("\(SupervisorLogRules.label(row)) · its agent ended as asked; session removed")
         }
     }
 

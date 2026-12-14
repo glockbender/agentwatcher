@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
 /// What the status item's menu reads and asks for, and nothing about how it is drawn.
@@ -18,6 +19,8 @@ protocol StatusMenuHost: AnyObject {
     /// Every session the widget has, in the widget's order.
     var sessions: [SessionSnapshot] { get }
     func reach(for snapshot: SessionSnapshot) -> SessionReach
+    /// Whether the question to end the session's agent still holds.
+    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool
     /// A click on a session's line, which is a click on its row in the widget. A broken
     /// session's answers with the question, which the menu then puts in place of its lines.
     @discardableResult
@@ -32,6 +35,13 @@ protocol StatusMenuHost: AnyObject {
     func showProjects()
     func showWidgetSettings()
     func quit()
+}
+
+extension StatusMenuHost {
+    /// The Swift rule over `reach`, for a host with no supervisor to ask.
+    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool {
+        EndAgentQuestion.holds(for: session, reach: reach(for:))
+    }
 }
 
 /// The status item's menu: its lines, and keeping them true each time it opens. What it asks
@@ -137,7 +147,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         refreshSummary()
         refreshSessions()
-        widgetItem?.title = host.isWidgetVisible ? "Hide Widget" : "Show Widget"
+        widgetItem?.title = Self.widgetTitle(isWidgetVisible: host.isWidgetVisible)
         if let widgetItem {
             host.showShortcut(on: widgetItem)
         }
@@ -183,23 +193,32 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             let limits = host.usageLimits.sorted { $0.source.rawValue < $1.source.rawValue }
             if !limits.isEmpty {
                 let moment = now()
-                let title = limits.map { widgetUsageText(for: $0, compactAt: moment) }.joined(separator: "  |  ")
+                let title = widgetUsageTexts(for: limits, compactAt: moment).joined(separator: "  |  ")
                 let item = NSMenuItem.sectionHeader(title: title)
-                item.toolTip = limits.map { widgetUsageText(for: $0) }.joined(separator: "\n")
+                item.toolTip = widgetUsageTexts(for: limits).joined(separator: "\n")
                 menu.insertItem(item, at: menu.index(of: summaryItem) + 1)
                 usageItem = item
             }
         }
         if settings.showsMachineResourcesInMenu, let widgetItem, let machine = host.resourceReport?.machineFigure {
-            var parts = ["Mac", "\(ResourceFormat.memory(machine.used)) RAM"]
-            if let load = machine.load, let cores = machine.cores, cores > 0 {
-                parts.append("\(ResourceFormat.percent(load / Double(cores))) CPU")
-            }
-            let item = NSMenuItem.sectionHeader(title: parts.joined(separator: " · "))
-            item.toolTip = ResourceFormat.memoryInUse(machine)
+            let line = Self.machineLine(machine)
+            let item = NSMenuItem.sectionHeader(title: line.title)
+            item.toolTip = line.tooltip
             menu.insertItem(item, at: menu.index(of: widgetItem))
             machineItem = item
         }
+    }
+
+    /// The widget line's title for whether the widget is on screen.
+    nonisolated static func widgetTitle(isWidgetVisible: Bool) -> String {
+        MenuCore.widgetLineTitle(isWidgetVisible: isWidgetVisible) ?? "Widget"
+    }
+
+    /// The machine line: memory in use and the load of one core, and memory with swap and
+    /// pressure in its tooltip. No load until the number of cores is known.
+    nonisolated static func machineLine(_ machine: MachineFigure) -> (title: String, tooltip: String) {
+        // The core writes it (`machine_line`); the name of the system is this app's to give.
+        MenuCore.machineLine(machine: "Mac", figure: machine) ?? ("Mac", "")
     }
 
     /// The listed sessions, read again from the setting and the sessions. Called on opening,
@@ -229,7 +248,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let first = (usageItem ?? summaryItem).map { menu.index(of: $0) + 1 } ?? 0
         // Asked again on every rebuild, as the widget does.
         if let askingAbout, let session = host.sessions.first(where: { $0.id == askingAbout }),
-            EndAgentQuestion.holds(for: session, reach: host.reach(for:))
+            host.endAgentQuestionHolds(for: session)
         {
             let item = questionItem(for: session)
             menu.insertItem(item, at: first)
@@ -272,12 +291,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// The question, as tall as it needs to be at the menu's width, with the rest of the
     /// menu around it.
     private func questionItem(for session: SessionSnapshot) -> NSMenuItem {
-        let reason = EndAgentReason(for: session)
+        let (reason, name) = SupervisorRules.endAgentQuestion(for: session)
         let item = NSMenuItem(title: EndAgentDialog.heading(for: reason), action: nil, keyEquivalent: "")
         let id = session.id
         item.view = MenuEndAgentQuestionView(
             sessionID: id,
-            sessionName: EndAgentQuestion.name(of: session),
+            sessionName: name,
             reason: reason,
             onCancel: { [weak self] in
                 self?.askingAbout = nil

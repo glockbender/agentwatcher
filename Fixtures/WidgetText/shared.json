@@ -1,0 +1,671 @@
+{
+  "counters" : [
+    {
+      "count" : 0,
+      "kind" : "shell",
+      "text" : "0"
+    },
+    {
+      "count" : 1,
+      "kind" : "shell",
+      "text" : "1"
+    },
+    {
+      "count" : 2,
+      "kind" : "shell",
+      "text" : "2"
+    },
+    {
+      "count" : 3,
+      "kind" : "shell",
+      "text" : "3"
+    },
+    {
+      "count" : 10,
+      "kind" : "shell",
+      "text" : "10"
+    },
+    {
+      "count" : 0,
+      "kind" : "subagent",
+      "text" : "0"
+    },
+    {
+      "count" : 1,
+      "kind" : "subagent",
+      "text" : "1"
+    },
+    {
+      "count" : 2,
+      "kind" : "subagent",
+      "text" : "2"
+    },
+    {
+      "count" : 3,
+      "kind" : "subagent",
+      "text" : "3"
+    },
+    {
+      "count" : 10,
+      "kind" : "subagent",
+      "text" : "10"
+    },
+    {
+      "count" : 0,
+      "kind" : "backgroundTask",
+      "text" : "0"
+    },
+    {
+      "count" : 1,
+      "kind" : "backgroundTask",
+      "text" : "1"
+    },
+    {
+      "count" : 2,
+      "kind" : "backgroundTask",
+      "text" : "2"
+    },
+    {
+      "count" : 3,
+      "kind" : "backgroundTask",
+      "text" : "3"
+    },
+    {
+      "count" : 10,
+      "kind" : "backgroundTask",
+      "text" : "10"
+    },
+    {
+      "count" : 0,
+      "kind" : "compaction",
+      "text" : null
+    },
+    {
+      "count" : 1,
+      "kind" : "compaction",
+      "text" : null
+    },
+    {
+      "count" : 2,
+      "kind" : "compaction",
+      "text" : null
+    },
+    {
+      "count" : 3,
+      "kind" : "compaction",
+      "text" : null
+    },
+    {
+      "count" : 10,
+      "kind" : "compaction",
+      "text" : null
+    },
+    {
+      "count" : 0,
+      "kind" : "advisor",
+      "text" : null
+    },
+    {
+      "count" : 1,
+      "kind" : "advisor",
+      "text" : null
+    },
+    {
+      "count" : 2,
+      "kind" : "advisor",
+      "text" : null
+    },
+    {
+      "count" : 3,
+      "kind" : "advisor",
+      "text" : null
+    },
+    {
+      "count" : 10,
+      "kind" : "advisor",
+      "text" : null
+    },
+    {
+      "count" : 0,
+      "kind" : "elicitation",
+      "text" : null
+    },
+    {
+      "count" : 1,
+      "kind" : "elicitation",
+      "text" : null
+    },
+    {
+      "count" : 2,
+      "kind" : "elicitation",
+      "text" : null
+    },
+    {
+      "count" : 3,
+      "kind" : "elicitation",
+      "text" : null
+    },
+    {
+      "count" : 10,
+      "kind" : "elicitation",
+      "text" : null
+    },
+    {
+      "count" : 0,
+      "kind" : "tool",
+      "text" : "0"
+    },
+    {
+      "count" : 1,
+      "kind" : "tool",
+      "text" : "1"
+    },
+    {
+      "count" : 2,
+      "kind" : "tool",
+      "text" : "2"
+    },
+    {
+      "count" : 3,
+      "kind" : "tool",
+      "text" : "3"
+    },
+    {
+      "count" : 10,
+      "kind" : "tool",
+      "text" : "10"
+    }
+  ],
+  "elapsed" : [
+    {
+      "seconds" : -5,
+      "text" : "0s"
+    },
+    {
+      "seconds" : 0,
+      "text" : "0s"
+    },
+    {
+      "seconds" : 0.4,
+      "text" : "0s"
+    },
+    {
+      "seconds" : 0.5,
+      "text" : "1s"
+    },
+    {
+      "seconds" : 1.5,
+      "text" : "2s"
+    },
+    {
+      "seconds" : 2.5,
+      "text" : "3s"
+    },
+    {
+      "seconds" : 59,
+      "text" : "59s"
+    },
+    {
+      "seconds" : 59.5,
+      "text" : "1m"
+    },
+    {
+      "seconds" : 60,
+      "text" : "1m"
+    },
+    {
+      "seconds" : 119,
+      "text" : "1m"
+    },
+    {
+      "seconds" : 3599,
+      "text" : "59m"
+    },
+    {
+      "seconds" : 3599.5,
+      "text" : "1h"
+    },
+    {
+      "seconds" : 3600,
+      "text" : "1h"
+    },
+    {
+      "seconds" : 86399,
+      "text" : "23h"
+    },
+    {
+      "seconds" : 86400,
+      "text" : "1d"
+    },
+    {
+      "seconds" : 172800,
+      "text" : "2d"
+    },
+    {
+      "seconds" : 8553600,
+      "text" : "99d"
+    },
+    {
+      "seconds" : 9000000000,
+      "text" : "99d"
+    }
+  ],
+  "faults" : [
+    {
+      "fault" : "transcriptNotFound",
+      "summary" : "transcript not found",
+      "text" : "No transcript found for this session — endings hooks miss will not show"
+    },
+    {
+      "fault" : "transcriptUnreadable",
+      "summary" : "transcript unreadable",
+      "text" : "This session's transcript could not be read"
+    },
+    {
+      "fault" : "transcriptResynchronized",
+      "summary" : "transcript re-synced",
+      "text" : "Skipped ahead in the transcript — some endings were missed"
+    },
+    {
+      "fault" : "unexplainedSilence",
+      "summary" : "unexplained silence",
+      "text" : "Says it is working, nothing is running, and nothing has been heard"
+    }
+  ],
+  "resourceLines" : [
+    {
+      "claude" : [
+        "Memory 481 MB (722 MB in RAM) · CPU 15%",
+        "plata-mcp 238 MB · agent 237 MB · commands 6 MB",
+        "Subagents run inside the agent and count with it"
+      ],
+      "codex" : [
+        "Memory 481 MB (722 MB in RAM) · CPU 15%",
+        "plata-mcp 238 MB · agent 237 MB · commands 6 MB"
+      ],
+      "input" : {
+        "cpuLoad" : 0.153,
+        "footprint" : 504365056,
+        "parts" : [
+          {
+            "footprint" : 248512512,
+            "part" : "agent",
+            "resident" : 372768768
+          },
+          {
+            "footprint" : 249561088,
+            "part" : "helper:plata-mcp",
+            "resident" : 374341632
+          },
+          {
+            "footprint" : 6291456,
+            "part" : "commands",
+            "resident" : 9437184
+          },
+          {
+            "footprint" : 0,
+            "part" : "finishedCommands",
+            "resident" : 0
+          }
+        ],
+        "resident" : 756547584
+      }
+    },
+    {
+      "claude" : [
+        "Memory 512 MB (768 MB in RAM)",
+        "Subagents run inside the agent and count with it"
+      ],
+      "codex" : [
+        "Memory 512 MB (768 MB in RAM)"
+      ],
+      "input" : {
+        "cpuLoad" : null,
+        "footprint" : 536870912,
+        "parts" : [
+          {
+            "footprint" : 536870912,
+            "part" : "agent",
+            "resident" : 805306368
+          }
+        ],
+        "resident" : 805306368
+      }
+    },
+    {
+      "claude" : [
+        "Memory 123 MB (184 MB in RAM) · CPU 250%",
+        "Alpha 40 MB · beta-mcp 40 MB · left running 40 MB",
+        "Subagents run inside the agent and count with it"
+      ],
+      "codex" : [
+        "Memory 123 MB (184 MB in RAM) · CPU 250%",
+        "Alpha 40 MB · beta-mcp 40 MB · left running 40 MB"
+      ],
+      "input" : {
+        "cpuLoad" : 2.5,
+        "footprint" : 128974848,
+        "parts" : [
+          {
+            "footprint" : 1048576,
+            "part" : "agent",
+            "resident" : 1572864
+          },
+          {
+            "footprint" : 41943040,
+            "part" : "helper:beta-mcp",
+            "resident" : 62914560
+          },
+          {
+            "footprint" : 41943040,
+            "part" : "helper:Alpha",
+            "resident" : 62914560
+          },
+          {
+            "footprint" : 41943040,
+            "part" : "orphans",
+            "resident" : 62914560
+          },
+          {
+            "footprint" : 2097152,
+            "part" : "commands",
+            "resident" : 3145728
+          }
+        ],
+        "resident" : 193462272
+      }
+    },
+    {
+      "claude" : [
+        "Commands only: memory 5 MB · CPU 2%",
+        "The agent itself runs inside the app"
+      ],
+      "codex" : [
+        "Commands only: memory 5 MB · CPU 2%",
+        "The agent itself runs inside the app"
+      ],
+      "input" : {
+        "cpuLoad" : 0.02,
+        "footprint" : 5242880,
+        "parts" : [
+          {
+            "footprint" : 5242880,
+            "part" : "commands",
+            "resident" : 7864320
+          }
+        ],
+        "resident" : 7864320
+      }
+    },
+    {
+      "claude" : [
+        "Commands only: memory 0 MB",
+        "The agent itself runs inside the app"
+      ],
+      "codex" : [
+        "Commands only: memory 0 MB",
+        "The agent itself runs inside the app"
+      ],
+      "input" : {
+        "cpuLoad" : null,
+        "footprint" : 0,
+        "parts" : [
+          {
+            "footprint" : 0,
+            "part" : "commands",
+            "resident" : 0
+          },
+          {
+            "footprint" : 0,
+            "part" : "finishedCommands",
+            "resident" : 0
+          }
+        ],
+        "resident" : 0
+      }
+    },
+    {
+      "claude" : [
+        "Memory 4.1 GB (6.2 GB in RAM) · CPU 0%",
+        "agent 2.9 GB · commands 1.2 GB",
+        "Subagents run inside the agent and count with it"
+      ],
+      "codex" : [
+        "Memory 4.1 GB (6.2 GB in RAM) · CPU 0%",
+        "agent 2.9 GB · commands 1.2 GB"
+      ],
+      "input" : {
+        "cpuLoad" : 0,
+        "footprint" : 4404019200,
+        "parts" : [
+          {
+            "footprint" : 3145728000,
+            "part" : "agent",
+            "resident" : 4718592000
+          },
+          {
+            "footprint" : 1258291200,
+            "part" : "commands",
+            "resident" : 1887436800
+          }
+        ],
+        "resident" : 6606028800
+      }
+    },
+    {
+      "claude" : [
+        "Memory and CPU: not read yet"
+      ],
+      "codex" : [
+        "Memory and CPU: not read yet"
+      ],
+      "input" : null
+    }
+  ],
+  "transcriptIntervals" : [
+    {
+      "interval" : null,
+      "title" : "Off"
+    },
+    {
+      "interval" : 0,
+      "title" : "At most every 0 seconds"
+    },
+    {
+      "interval" : 1,
+      "title" : "At most every 1 seconds"
+    },
+    {
+      "interval" : 1.9,
+      "title" : "At most every 1 seconds"
+    },
+    {
+      "interval" : 5,
+      "title" : "At most every 5 seconds"
+    },
+    {
+      "interval" : 60,
+      "title" : "At most every 60 seconds"
+    },
+    {
+      "interval" : 90,
+      "title" : "At most every 90 seconds"
+    }
+  ],
+  "transcriptSummaries" : [
+    {
+      "faulted" : 0,
+      "interval" : null,
+      "isReading" : false,
+      "text" : "Not reading — a finished call stays until the turn ends"
+    },
+    {
+      "faulted" : 1,
+      "interval" : null,
+      "isReading" : false,
+      "text" : "Not reading — a finished call stays until the turn ends"
+    },
+    {
+      "faulted" : 3,
+      "interval" : null,
+      "isReading" : false,
+      "text" : "Not reading — a finished call stays until the turn ends"
+    },
+    {
+      "faulted" : 0,
+      "interval" : null,
+      "isReading" : true,
+      "text" : "Not reading — a finished call stays until the turn ends"
+    },
+    {
+      "faulted" : 1,
+      "interval" : null,
+      "isReading" : true,
+      "text" : "Not reading — a finished call stays until the turn ends"
+    },
+    {
+      "faulted" : 3,
+      "interval" : null,
+      "isReading" : true,
+      "text" : "Not reading — a finished call stays until the turn ends"
+    },
+    {
+      "faulted" : 0,
+      "interval" : 5,
+      "isReading" : false,
+      "text" : "Nothing to read — no session is working"
+    },
+    {
+      "faulted" : 1,
+      "interval" : 5,
+      "isReading" : false,
+      "text" : "Nothing to read — no session is working"
+    },
+    {
+      "faulted" : 3,
+      "interval" : 5,
+      "isReading" : false,
+      "text" : "Nothing to read — no session is working"
+    },
+    {
+      "faulted" : 0,
+      "interval" : 5,
+      "isReading" : true,
+      "text" : "Reading"
+    },
+    {
+      "faulted" : 1,
+      "interval" : 5,
+      "isReading" : true,
+      "text" : "Reading · 1 session with a problem"
+    },
+    {
+      "faulted" : 3,
+      "interval" : 5,
+      "isReading" : true,
+      "text" : "Reading · 3 sessions with a problem"
+    }
+  ],
+  "usage" : [
+    {
+      "compactAtOffset" : null,
+      "limits" : 0,
+      "text" : "Claude  ·  5h 21% till 09:13  ·  7d 4% till Wed  ·  as of 06:13"
+    },
+    {
+      "compactAtOffset" : 60,
+      "limits" : 0,
+      "text" : "Claude 5h 21% · 7d 4%"
+    },
+    {
+      "compactAtOffset" : 10800,
+      "limits" : 0,
+      "text" : "Claude 5h expired · 7d 4%"
+    },
+    {
+      "compactAtOffset" : 21600,
+      "limits" : 0,
+      "text" : "Claude 5h expired · 7d 4%"
+    },
+    {
+      "compactAtOffset" : 691200,
+      "limits" : 0,
+      "text" : "Claude 5h expired · 7d expired"
+    },
+    {
+      "compactAtOffset" : null,
+      "limits" : 1,
+      "text" : "Codex  ·  5h 100%  ·  as of 06:13"
+    },
+    {
+      "compactAtOffset" : 60,
+      "limits" : 1,
+      "text" : "Codex 5h 100%"
+    },
+    {
+      "compactAtOffset" : 10800,
+      "limits" : 1,
+      "text" : "Codex 5h 100%"
+    },
+    {
+      "compactAtOffset" : 21600,
+      "limits" : 1,
+      "text" : "Codex 5h stale"
+    },
+    {
+      "compactAtOffset" : 691200,
+      "limits" : 1,
+      "text" : "Codex 5h stale"
+    },
+    {
+      "compactAtOffset" : null,
+      "limits" : 2,
+      "text" : "Claude  ·  5h 50%  ·  7d 3% till Sun  ·  as of 06:13"
+    },
+    {
+      "compactAtOffset" : 60,
+      "limits" : 2,
+      "text" : "Claude 5h 50% · 7d 3%"
+    },
+    {
+      "compactAtOffset" : 10800,
+      "limits" : 2,
+      "text" : "Claude 5h 50% · 7d 3%"
+    },
+    {
+      "compactAtOffset" : 21600,
+      "limits" : 2,
+      "text" : "Claude 5h stale · 7d 3%"
+    },
+    {
+      "compactAtOffset" : 691200,
+      "limits" : 2,
+      "text" : "Claude 5h stale · 7d expired"
+    },
+    {
+      "compactAtOffset" : null,
+      "limits" : 3,
+      "text" : "Codex  ·  as of 06:13"
+    },
+    {
+      "compactAtOffset" : 60,
+      "limits" : 3,
+      "text" : "Codex"
+    },
+    {
+      "compactAtOffset" : 10800,
+      "limits" : 3,
+      "text" : "Codex"
+    },
+    {
+      "compactAtOffset" : 21600,
+      "limits" : 3,
+      "text" : "Codex"
+    },
+    {
+      "compactAtOffset" : 691200,
+      "limits" : 3,
+      "text" : "Codex"
+    }
+  ]
+}

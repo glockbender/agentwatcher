@@ -89,12 +89,10 @@ final class AgentFoldersTests: XCTestCase {
         XCTAssertNotEqual(AgentFolders.label(of: picked), AgentFolders.label(of: home))
     }
 
-    func testAListedFolderIsFoundByItsLabel() {
+    func testAListedFolderIsNotTheDefault() {
         let work = URL(fileURLWithPath: "/Users/someone/.codex-work", isDirectory: true)
         let folders = AgentFolders(home: home, extra: [.codex: [work.path]])
 
-        XCTAssertEqual(folders.folder(labelled: AgentFolders.label(of: work), for: .codex)?.path, work.path)
-        XCTAssertNil(folders.folder(labelled: AgentFolders.label(of: work), for: .claude))
         XCTAssertTrue(folders.isDefault(URL(fileURLWithPath: "/Users/someone/.codex/"), for: .codex))
         XCTAssertFalse(folders.isDefault(work, for: .codex))
     }
@@ -112,6 +110,9 @@ final class AgentFoldersTests: XCTestCase {
         XCTAssertNil(HookIngressRequest.sanitizedFolderLabel(label + "0"))
         XCTAssertNil(HookIngressRequest.sanitizedFolderLabel("id_" + String(repeating: "g", count: 16)))
         XCTAssertNil(HookIngressRequest.sanitizedFolderLabel(nil))
+        XCTAssertNil(
+            HookIngressRequest.sanitizedFolderLabel("id_" + String(repeating: "\u{FF10}", count: 16)),
+            "fullwidth digits look like a label and are not one")
     }
 
     /// A sender that predates the field still delivers, and its events count for the

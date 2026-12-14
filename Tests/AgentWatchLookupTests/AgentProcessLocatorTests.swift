@@ -15,7 +15,7 @@ final class AgentProcessLocatorTests: XCTestCase {
             ProcessSnapshot(processID: 200, executableName: "goland"),
         ]
 
-        XCTAssertEqual(ClaudeProcessRules.byPathAlone.agentProcessID(among: ancestors), 400)
+        XCTAssertEqual(ancestors.first(where: ClaudeProcessRules.byPathAlone.isAgentProcess)?.processID, 400)
     }
 
     func testDoesNotTreatAnUnrelatedAncestorAsClaude() {
@@ -25,7 +25,7 @@ final class AgentProcessLocatorTests: XCTestCase {
             ProcessSnapshot(processID: 200, executableName: "goland"),
         ]
 
-        XCTAssertNil(ClaudeProcessRules.byPathAlone.agentProcessID(among: ancestors))
+        XCTAssertNil(ancestors.first(where: ClaudeProcessRules.byPathAlone.isAgentProcess))
     }
 
     func testDoesNotTrustAnAncestorNamedClaudeWithoutAnInstallationPath() {
@@ -33,7 +33,7 @@ final class AgentProcessLocatorTests: XCTestCase {
             ProcessSnapshot(processID: 400, executableName: "claude")
         ]
 
-        XCTAssertNil(ClaudeProcessRules.byPathAlone.agentProcessID(among: ancestors))
+        XCTAssertNil(ancestors.first(where: ClaudeProcessRules.byPathAlone.isAgentProcess))
     }
 
     func testFindsVersionedClaudeExecutableFromItsInstallationLayout() {
@@ -47,7 +47,7 @@ final class AgentProcessLocatorTests: XCTestCase {
             ProcessSnapshot(processID: 300, executableName: "zsh"),
         ]
 
-        XCTAssertEqual(ClaudeProcessRules.byPathAlone.agentProcessID(among: ancestors), 400)
+        XCTAssertEqual(ancestors.first(where: ClaudeProcessRules.byPathAlone.isAgentProcess)?.processID, 400)
     }
 
     func testDoesNotTreatAnArbitraryVersionedExecutableAsClaude() {
@@ -59,7 +59,7 @@ final class AgentProcessLocatorTests: XCTestCase {
             )
         ]
 
-        XCTAssertNil(ClaudeProcessRules.byPathAlone.agentProcessID(among: ancestors))
+        XCTAssertNil(ancestors.first(where: ClaudeProcessRules.byPathAlone.isAgentProcess))
     }
 
     func testClassifiesClaudeHookAsCLIWithoutSendingItsHostPath() {
@@ -77,31 +77,6 @@ final class AgentProcessLocatorTests: XCTestCase {
                 among: ancestors, argumentsOfProcess: AgentProcessLocator.commandArguments(of:)),
             .cli
         )
-    }
-
-    func testClassifiesCodexDesktopFromItsTrustedApplicationBundle() {
-        let ancestors = [
-            ProcessSnapshot(processID: 500, executableName: "sh"),
-            ProcessSnapshot(
-                processID: 400,
-                executableName: "codex",
-                executablePath: "/Applications/ChatGPT.app/Contents/Resources/codex"
-            ),
-        ]
-
-        XCTAssertEqual(AgentProcessLocator.clientKind(for: .codex, in: ancestors), .desktop)
-    }
-
-    func testClassifiesCodexCLIOnlyWhenTheExecutableIsNotTheDesktopBundle() {
-        let ancestors = [
-            ProcessSnapshot(
-                processID: 400,
-                executableName: "codex",
-                executablePath: "/opt/homebrew/Caskroom/codex/0.140.0/codex-aarch64-apple-darwin"
-            )
-        ]
-
-        XCTAssertEqual(AgentProcessLocator.clientKind(for: .codex, in: ancestors), .cli)
     }
 
     /// The one call here that reads the kernel's own struct rather than a list a test built,
@@ -231,71 +206,6 @@ final class AgentProcessLocatorTests: XCTestCase {
             ),
             .background
         )
-    }
-
-    /// `/bg` continues a session in a new process under a new identifier, and the only place
-    /// the old identifier survives is the process's own arguments: `--fork-session` says it
-    /// is a copy, and `--resume` names the transcript it was copied from, whose file is named
-    /// after the session. Measured on Claude Code 2.1.269; no hook field carries it.
-    ///
-    /// The copy's process runs a second, two-second session first — the one `--resume`
-    /// always leaves behind — and its hooks read the same arguments. Only the session the
-    /// process was started for, named by `--session-id`, is the copy; the stub is nobody's
-    /// continuation, and saying otherwise would put its start and end on the original's row.
-    func testAForkNamesTheSessionItContinuesForTheSessionItWasStartedFor() {
-        let launchedByClaude = [
-            "/private/opaque/claude/versions/2.1.269", "--session-id", "b95a16c1-0000", "--fork-session",
-            "--resume", "/private/opaque/projects/x/ab007d7a-9ae2-4888-8b57-2920b3cc1bb9.jsonl",
-            "--permission-mode", "auto",
-        ]
-        XCTAssertEqual(
-            ClaudeProcessRules.byPathAlone.forkedFromSessionID(
-                arguments: launchedByClaude, forSessionID: "b95a16c1-0000"),
-            "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9"
-        )
-        XCTAssertNil(
-            ClaudeProcessRules.byPathAlone.forkedFromSessionID(arguments: launchedByClaude, forSessionID: "stub-0000"),
-            "the two-second session the resume leaves behind continues nothing"
-        )
-        // Every spelling of `--resume` Claude Code passes, read the same way.
-        for spelling in [
-            ["--session-id", "b95a16c1-0000", "--fork-session", "--resume", "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9"],
-            ["--session-id", "b95a16c1-0000", "--fork-session", "-r", "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9"],
-            ["--session-id", "b95a16c1-0000", "--fork-session", "--resume=ab007d7a-9ae2-4888-8b57-2920b3cc1bb9"],
-        ] {
-            XCTAssertEqual(
-                ClaudeProcessRules.byPathAlone.forkedFromSessionID(
-                    arguments: ["claude"] + spelling, forSessionID: "b95a16c1-0000"),
-                "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9",
-                "\(spelling)"
-            )
-        }
-        // Typed by a person, without the `--session-id` Claude Code always passes: nothing
-        // here can tell the copy from the stub `--resume` leaves behind on the same process,
-        // and guessing costs more than it saves. Read as a copy, the stub would join the
-        // original's row, reset it on its start and close it on its end two seconds later; a
-        // copy read as nobody's is one extra row, which the person can see and this cannot.
-        for typed in [
-            ["claude", "--resume", "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9", "--fork-session"],
-            ["claude", "-r", "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9", "--fork-session"],
-            ["claude", "--fork-session", "--resume=ab007d7a-9ae2-4888-8b57-2920b3cc1bb9"],
-        ] {
-            XCTAssertNil(
-                ClaudeProcessRules.byPathAlone.forkedFromSessionID(arguments: typed, forSessionID: "any"),
-                "\(typed)"
-            )
-        }
-        // A plain resume keeps its identifier, so there is nothing to continue from.
-        XCTAssertNil(
-            ClaudeProcessRules.byPathAlone.forkedFromSessionID(
-                arguments: ["claude", "--resume", "/private/opaque/projects/x/ab007d7a-0000.jsonl"], forSessionID: "any"
-            )
-        )
-        // A fork with nothing to fork from, and a resume that names nothing, say nothing.
-        for empty in [["claude", "--fork-session"], ["claude", "--fork-session", "--resume"], ["claude"]] {
-            XCTAssertNil(
-                ClaudeProcessRules.byPathAlone.forkedFromSessionID(arguments: empty, forSessionID: "any"), "\(empty)")
-        }
     }
 
     /// The words that name one of the agent's helpers are ordinary words, and a process far

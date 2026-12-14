@@ -26,10 +26,47 @@ jobs:
       # The repository gate is `task verify`, so CI runs that one command rather
       # than a second list of steps that can drift away from it.
       - name: Install the Rust toolchain for Git protection
-        run: rustup toolchain install 1.98.1 --profile minimal
+        run: rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt
 
       - name: Install Task
         run: brew install go-task
 
       - name: Verify
         run: task verify
+
+  # What Windows builds from this repository: the shared core, the hook sender and its lookup,
+  # the Windows app's own package, Git protection and the half of the development tool that
+  # needs no Unix. `task` is Unix only, so the commands are named here; the Windows gates keep
+  # their own list in native/devtool/src/gates.rs.
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal --component clippy
+
+      - name: Lint the core, the sender, the lookup, the Windows app and its shell, and Git protection
+        run: |
+          for package in core sender lookup windows-app windows-shell git-protection; do
+            rustup run 1.98.1 cargo clippy --locked --all-targets \
+              --manifest-path "native/$package/Cargo.toml" -- -D warnings
+          done
+
+      # Git protection runs its rules, its Windows half and the transaction matrix here. The
+      # helper program the cases start in place of Git and hooks needs the fixture feature.
+      - name: Test the core, the sender, the lookup, the Windows app and its shell, the development tool and Git protection
+        run: |
+          for package in core sender lookup windows-app windows-shell devtool git-protection; do
+            rustup run 1.98.1 cargo test --locked --manifest-path "native/$package/Cargo.toml"
+          done
+          rustup run 1.98.1 cargo test --locked --manifest-path native/git-protection/Cargo.toml \
+            --profile fixture --features mcp-fixture -- --test-threads=2
+
+      - name: Check the documents
+        run: |
+          rustup run 1.98.1 cargo run --locked --quiet \
+            --manifest-path native/devtool/Cargo.toml -- check-docs

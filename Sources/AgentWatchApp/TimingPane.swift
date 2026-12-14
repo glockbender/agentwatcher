@@ -35,30 +35,30 @@ struct WaitingBeaconPane: View {
         Form {
             Section {
                 Toggle(
-                    "Show waiting beacon",
+                    SettingsWords.waitingBeacon.showWaitingBeacon,
                     isOn: Binding(
                         get: { model.settings.showsFullScreenDot },
                         set: { on in model.update { model.settings.setShowsFullScreenDot(on) } }))
                 Picker(
-                    "Show in",
+                    SettingsWords.waitingBeacon.showIn,
                     selection: Binding(
                         get: { model.settings.waitingBeaconScope },
                         set: { scope in model.update { model.settings.setWaitingBeaconScope(scope) } }
                     )
                 ) {
-                    Text("Full screen only").tag(WaitingBeaconScope.fullScreenOnly)
-                    Text("All modes").tag(WaitingBeaconScope.allModes)
+                    Text(SettingsWords.scopeTitle(.fullScreenOnly)).tag(WaitingBeaconScope.fullScreenOnly)
+                    Text(SettingsWords.scopeTitle(.allModes)).tag(WaitingBeaconScope.allModes)
                 }
             } footer: {
-                Footnote("The orange ring appears when chats need a reply. Click it to open those chats.")
+                Footnote(SettingsWords.waitingBeacon.footnote)
             }
             ThemeTimingSection(
-                title: "Size and position", hint: "Saved with the current theme.",
+                title: SettingsWords.waitingBeacon.sizeAndPosition, hint: SettingsWords.waitingBeacon.sizeHint,
                 fields: WidgetTheme.Timing.Dot.fields, group: \.dot, model: model
             ) {
-                Picker("Corner", selection: corner) {
-                    Text("Top left").tag(false)
-                    Text("Top right").tag(true)
+                Picker(SettingsWords.waitingBeacon.corner, selection: corner) {
+                    Text(SettingsWords.cornerTitle(onTheRight: false)).tag(false)
+                    Text(SettingsWords.cornerTitle(onTheRight: true)).tag(true)
                 }
             }
             if let problem = model.themeProblem {
@@ -70,7 +70,7 @@ struct WaitingBeaconPane: View {
     private var corner: Binding<Bool> {
         Binding(
             get: { model.themes.theme.timing.dot.clamped.isOnTheRight },
-            set: { right in model.changeTheme { $0.timing.dot.corner = right ? "topRight" : "topLeft" } }
+            set: { right in model.changeTheme { $0.timing.dot.corner = ThemeEditorRules.corner(onTheRight: right) } }
         )
     }
 }
@@ -88,10 +88,10 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
             extra
             ForEach(fields.indices, id: \.self) { index in
                 let field = fields[index]
+                let unit = ThemeEditorRules.unit(of: field)
                 LabeledContent(field.title) {
                     CycleSlider(
-                        value: binding(field), range: field.range, unit: unit(field.unit),
-                        format: field.unit == .fraction ? "%.2f" : field.unit == .points ? "%.0f" : "%.1f"
+                        value: binding(field), range: field.range, unit: unit.suffix, format: "%.\(unit.decimals)f"
                     )
                     .help(field.title)
                 }
@@ -101,20 +101,13 @@ private struct ThemeTimingSection<Group, Extra: View>: View {
         }
     }
 
-    private func unit(_ unit: WidgetTheme.Timing.Field<Group>.Unit) -> String {
-        switch unit {
-        case .seconds: "s"
-        case .fraction: ""
-        case .points: "pt"
-        }
-    }
-
     private func binding(_ field: WidgetTheme.Timing.Field<Group>) -> Binding<Double> {
         Binding(
             get: { model.themes.theme.timing.clamped[keyPath: group][keyPath: field.path] },
             set: { value in
                 model.changeTheme {
-                    $0.timing[keyPath: group][keyPath: field.path] = field.unit == .points ? value.rounded() : value
+                    $0.timing[keyPath: group][keyPath: field.path] =
+                        ThemeEditorRules.unit(of: field).whole ? value.rounded() : value
                 }
             }
         )

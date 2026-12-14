@@ -1,7 +1,6 @@
 import AgentWatchCore
 import AgentWatchIngress
 import AgentWatchLookup
-import AgentWatchSender
 import AppKit
 
 @MainActor
@@ -134,6 +133,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings: settings,
             rowLayouts: rowLayouts
         )
+        controller.questionHolds = { [weak self] session in
+            self?.supervisor.endAgentQuestionHolds(for: session) ?? false
+        }
         controller.openProjects = { [weak self] in self?.showProjects() }
         controller.openSettings = { [weak self] in self?.showWidgetSettings() }
         controller.openSetup = { [weak self] in
@@ -741,6 +743,10 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         supervisor.reach(for: snapshot)
     }
 
+    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool {
+        supervisor.endAgentQuestionHolds(for: session)
+    }
+
     /// Looked up at the click, not taken from when the menu opened: the session may have moved
     /// on, or gone, while the menu stood open.
     func focusSession(id: String) -> SessionClick {
@@ -872,30 +878,4 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     func quit() {
         NSApplication.shared.terminate(nil)
     }
-
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        var rawCaptureExpiry: Date? {
-            DebugHookCaptureControl.expiry()
-        }
-
-        var recordedPayloadBytes: Int {
-            DebugHookCaptureControl.recordedByteCount()
-        }
-
-        func toggleRawHookCapture() {
-            if DebugHookCaptureControl.isEnabled() {
-                DebugHookCaptureControl.disable()
-            } else {
-                _ = DebugHookCaptureControl.enable()
-            }
-        }
-
-        func deleteRawHookRecordings() {
-            let bytes = DebugHookCaptureControl.recordedByteCount()
-            DebugHookCaptureControl.deleteRecordings()
-            recordDebug(
-                "Deleted \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))"
-                    + " of recorded hook payloads")
-        }
-    #endif
 }

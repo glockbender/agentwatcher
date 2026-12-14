@@ -1,5 +1,5 @@
 import AgentWatchCore
-import AgentWatchSender
+import AgentWatchIngress
 import AppKit
 
 @main

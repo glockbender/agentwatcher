@@ -1,0 +1,1327 @@
+{
+  "continued" : [
+    {
+      "input" : {
+        "foldedOwnRow" : false,
+        "id" : "claude:9f2c",
+        "inBackground" : false
+      },
+      "line" : "Claude · claude:9f2c · continued in another process by a copy of the session"
+    },
+    {
+      "input" : {
+        "foldedOwnRow" : false,
+        "id" : "claude:9f2c",
+        "inBackground" : true
+      },
+      "line" : "Claude · claude:9f2c · continued in the background by a copy of the session"
+    },
+    {
+      "input" : {
+        "foldedOwnRow" : true,
+        "id" : "claude:9f2c",
+        "inBackground" : false
+      },
+      "line" : "Claude · claude:9f2c · continued in another process by a copy of the session; the copy's own row folded in"
+    },
+    {
+      "input" : {
+        "foldedOwnRow" : true,
+        "id" : "claude:9f2c",
+        "inBackground" : true
+      },
+      "line" : "Claude · claude:9f2c · continued in the background by a copy of the session; the copy's own row folded in"
+    }
+  ],
+  "faults" : [
+    {
+      "input" : {
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · monitoring recovered"
+    },
+    {
+      "input" : {
+        "detail" : "",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · monitoring recovered"
+    },
+    {
+      "input" : {
+        "detail" : "read · step",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · monitoring recovered"
+    },
+    {
+      "input" : {
+        "fault" : "transcriptNotFound",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript not found"
+    },
+    {
+      "input" : {
+        "detail" : "",
+        "fault" : "transcriptNotFound",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript not found · "
+    },
+    {
+      "input" : {
+        "detail" : "read · step",
+        "fault" : "transcriptNotFound",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript not found · read · step"
+    },
+    {
+      "input" : {
+        "fault" : "transcriptUnreadable",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript unreadable"
+    },
+    {
+      "input" : {
+        "detail" : "",
+        "fault" : "transcriptUnreadable",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript unreadable · "
+    },
+    {
+      "input" : {
+        "detail" : "read · step",
+        "fault" : "transcriptUnreadable",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript unreadable · read · step"
+    },
+    {
+      "input" : {
+        "fault" : "transcriptResynchronized",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript re-synced"
+    },
+    {
+      "input" : {
+        "detail" : "",
+        "fault" : "transcriptResynchronized",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript re-synced · "
+    },
+    {
+      "input" : {
+        "detail" : "read · step",
+        "fault" : "transcriptResynchronized",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · transcript re-synced · read · step"
+    },
+    {
+      "input" : {
+        "fault" : "unexplainedSilence",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · unexplained silence"
+    },
+    {
+      "input" : {
+        "detail" : "",
+        "fault" : "unexplainedSilence",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · unexplained silence · "
+    },
+    {
+      "input" : {
+        "detail" : "read · step",
+        "fault" : "unexplainedSilence",
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · unexplained silence · read · step"
+    }
+  ],
+  "labels" : [
+    {
+      "input" : {
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c"
+    },
+    {
+      "input" : {
+        "id" : "codex:019a-thread"
+      },
+      "line" : "Codex · codex:019a-thread"
+    },
+    {
+      "input" : {
+        "id" : ""
+      },
+      "line" : " · "
+    },
+    {
+      "input" : {
+        "id" : "nocolon"
+      },
+      "line" : "Nocolon · nocolon"
+    },
+    {
+      "input" : {
+        "id" : ":lead"
+      },
+      "line" : " · :lead"
+    },
+    {
+      "input" : {
+        "id" : "gemini:x"
+      },
+      "line" : "Gemini · gemini:x"
+    },
+    {
+      "input" : {
+        "id" : "CLAUDE:x"
+      },
+      "line" : "Claude · CLAUDE:x"
+    },
+    {
+      "input" : {
+        "id" : "claude:a:b"
+      },
+      "line" : "Claude · claude:a:b"
+    },
+    {
+      "input" : {
+        "id" : "claude"
+      },
+      "line" : "Claude · claude"
+    },
+    {
+      "input" : {
+        "id" : "codex:"
+      },
+      "line" : "Codex · codex:"
+    },
+    {
+      "input" : {
+        "id" : "über:x"
+      },
+      "line" : "Über · über:x"
+    }
+  ],
+  "refused" : [
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedSchemaVersion",
+          "version" : 2
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused an event in protocol version 2, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedSchemaVersion",
+          "version" : 2
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused an event in protocol version 2, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedSchemaVersion",
+          "version" : 0
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused an event in protocol version 0, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedSchemaVersion",
+          "version" : 0
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused an event in protocol version 0, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedSchemaVersion",
+          "version" : -1
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused an event in protocol version -1, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedSchemaVersion",
+          "version" : -1
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused an event in protocol version -1, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "ingestion",
+          "version" : 7
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused an event in protocol version 7, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "ingestion",
+          "version" : 7
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused an event in protocol version 7, which this app does not speak"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "expectedJSONObject"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused an event whose payload is not an object"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "expectedJSONObject"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused an event whose payload is not an object"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedDeclaredEvent"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused a hook name this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedDeclaredEvent"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused a hook name this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "missingSessionID"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused an event with no session it belongs to"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "missingSessionID"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused an event with no session it belongs to"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "missingActivityID"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused a tool event with no call it belongs to"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "missingActivityID"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused a tool event with no call it belongs to"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "other"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused an event this app could not read"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "other"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused an event this app could not read"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "Notification",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"Notification\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "Notification",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"Notification\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "  ",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "  ",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "new\nline",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"new line\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "new\nline",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"new line\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "quote\"d",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"quote\"d\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "quote\"d",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"quote\"d\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "bell\u0007",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"bell\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "bell\u0007",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"bell\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "‮reversed",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"reversed\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "‮reversed",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"reversed\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "tab\tname",
+          "source" : "claude"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused claude sent \"tab name\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "tab\tname",
+          "source" : "claude"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused claude sent \"tab name\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "Notification",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"Notification\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "Notification",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"Notification\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "  ",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "  ",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent an event with no name, which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "new\nline",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"new line\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "new\nline",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"new line\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "quote\"d",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"quote\"d\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "quote\"d",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"quote\"d\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "bell\u0007",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"bell\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "bell\u0007",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"bell\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"éxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "‮reversed",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"reversed\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "‮reversed",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"reversed\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "tab\tname",
+          "source" : "codex"
+        },
+        "source" : "claude"
+      },
+      "line" : "Claude · refused codex sent \"tab name\", which this app does not handle"
+    },
+    {
+      "input" : {
+        "refusal" : {
+          "kind" : "unsupportedEvent",
+          "name" : "tab\tname",
+          "source" : "codex"
+        },
+        "source" : "codex"
+      },
+      "line" : "Codex · refused codex sent \"tab name\", which this app does not handle"
+    }
+  ],
+  "refusedFacts" : [
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "codexQuestionAsked"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused Codex question opened — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "codexQuestionAnswered"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused Codex question answered — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "codexTextSubmitted"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused text submitted in Codex — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callReturned"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused call ended — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callFailed"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused call failed — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "workEnded"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused background work ended — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "turnInterrupted"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused turn interrupted — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "shell"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused shell call started — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "subagent"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused subagent call started — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "backgroundTask"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused backgroundTask call started — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "compaction"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused compaction call started — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "advisor"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused advisor call started — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "elicitation"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused elicitation call started — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "tool"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused tool call started — no such session"
+    }
+  ],
+  "releases" : [
+    {
+      "input" : {
+        "copyCount" : 0,
+        "id" : "codex:019a",
+        "rowWasClosed" : false
+      },
+      "line" : "Codex · codex:019a · works on beside its copies; they are rows of their own from here on"
+    },
+    {
+      "input" : {
+        "copyCount" : 1,
+        "id" : "codex:019a",
+        "rowWasClosed" : false
+      },
+      "line" : "Codex · codex:019a · works on beside its copy; the copy is a row of its own from here on"
+    },
+    {
+      "input" : {
+        "copyCount" : 2,
+        "id" : "codex:019a",
+        "rowWasClosed" : false
+      },
+      "line" : "Codex · codex:019a · works on beside its copies; they are rows of their own from here on"
+    },
+    {
+      "input" : {
+        "copyCount" : 5,
+        "id" : "codex:019a",
+        "rowWasClosed" : false
+      },
+      "line" : "Codex · codex:019a · works on beside its copies; they are rows of their own from here on"
+    },
+    {
+      "input" : {
+        "copyCount" : 0,
+        "id" : "codex:019a",
+        "rowWasClosed" : true
+      },
+      "line" : "Codex · codex:019a · reopened: the copy that closed this row had ended, and the session itself works on"
+    },
+    {
+      "input" : {
+        "copyCount" : 1,
+        "id" : "codex:019a",
+        "rowWasClosed" : true
+      },
+      "line" : "Codex · codex:019a · reopened: the copy that closed this row had ended, and the session itself works on"
+    }
+  ],
+  "terminalsClosed" : [
+    {
+      "input" : {
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · terminal closed; its agent hangs without it"
+    }
+  ],
+  "transcriptFacts" : [
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "codexQuestionAsked"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · Codex question opened"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "codexQuestionAnswered"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · Codex question answered"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "codexTextSubmitted"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · text submitted in Codex"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callReturned"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · call ended"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callFailed"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · call failed"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "workEnded"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · background work ended"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "turnInterrupted"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · turn interrupted"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "shell"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · shell call started"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "subagent"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · subagent call started"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "backgroundTask"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · backgroundTask call started"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "compaction"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · compaction call started"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "advisor"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · advisor call started"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "elicitation"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · elicitation call started"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "callStarted",
+          "kind" : "tool"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · tool call started"
+    }
+  ],
+  "unnamedCopies" : [
+    {
+      "input" : {
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · started as a copy of a session this app cannot name; a row of its own"
+    },
+    {
+      "input" : {
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · started as a copy of a session this app cannot name; a row of its own"
+    }
+  ],
+  "viewersFound" : [
+    {
+      "input" : {
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · on screen in the terminal that sent it to the background; a click goes there"
+    }
+  ],
+  "viewersGone" : [
+    {
+      "input" : {
+        "id" : "claude:9f2c"
+      },
+      "line" : "Claude · claude:9f2c · its terminal is gone; a click now opens it with `claude attach`"
+    }
+  ],
+  "withheld" : [
+    {
+      "input" : {
+        "sessionLabel" : "9f2c",
+        "source" : "claude",
+        "withheld" : "announcedItself"
+      },
+      "line" : "Claude · claude:9f2c · background session started; no row until it takes a turn"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "9f2c",
+        "source" : "claude",
+        "withheld" : "endedWithoutWorking"
+      },
+      "line" : "Claude · claude:9f2c · background session ended without taking a turn; it never had a row"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "9f2c",
+        "source" : "claude",
+        "withheld" : "endedAfterItsRowWasDismissed"
+      },
+      "line" : "Claude · claude:9f2c · a removed session reported its end; no row for it"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "9f2c",
+        "source" : "claude"
+      },
+      "line" : "Claude · claude:9f2c · background session started; no row until it takes a turn"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "019a",
+        "source" : "codex",
+        "withheld" : "announcedItself"
+      },
+      "line" : "Codex · codex:019a · background session started; no row until it takes a turn"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "019a",
+        "source" : "codex",
+        "withheld" : "endedWithoutWorking"
+      },
+      "line" : "Codex · codex:019a · background session ended without taking a turn; it never had a row"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "019a",
+        "source" : "codex",
+        "withheld" : "endedAfterItsRowWasDismissed"
+      },
+      "line" : "Codex · codex:019a · a removed session reported its end; no row for it"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "019a",
+        "source" : "codex"
+      },
+      "line" : "Codex · codex:019a · background session started; no row until it takes a turn"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "",
+        "source" : "claude",
+        "withheld" : "announcedItself"
+      },
+      "line" : "Claude · claude: · background session started; no row until it takes a turn"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "",
+        "source" : "claude",
+        "withheld" : "endedWithoutWorking"
+      },
+      "line" : "Claude · claude: · background session ended without taking a turn; it never had a row"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "",
+        "source" : "claude",
+        "withheld" : "endedAfterItsRowWasDismissed"
+      },
+      "line" : "Claude · claude: · a removed session reported its end; no row for it"
+    },
+    {
+      "input" : {
+        "sessionLabel" : "",
+        "source" : "claude"
+      },
+      "line" : "Claude · claude: · background session started; no row until it takes a turn"
+    }
+  ]
+}

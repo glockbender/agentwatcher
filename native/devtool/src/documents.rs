@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 use std::process::Command;
 
 type Files = BTreeMap<String, String>;
@@ -85,6 +85,19 @@ fn source_files() -> Result<Files, String> {
     Ok(files)
 }
 
+/// What is wrong with the list of the README's clips. The half that records them reads the
+/// list, and it builds on Unix alone; elsewhere the check says that it left them out.
+#[cfg(unix)]
+fn readme_clips() -> Option<String> {
+    crate::media::check_readme_assets(Path::new(".")).err()
+}
+
+#[cfg(not(unix))]
+fn readme_clips() -> Option<String> {
+    eprintln!("check-docs: the README's clips are not checked on this system");
+    None
+}
+
 fn finish(errors: Vec<String>) -> Result<(), String> {
     if errors.is_empty() {
         Ok(())
@@ -101,9 +114,7 @@ pub fn run(command: &str, args: &[String]) -> Result<(), String> {
                 .iter()
                 .flat_map(|check| check(&files))
                 .collect();
-            if let Err(problem) = crate::media::check_readme_assets(Path::new(".")) {
-                problems.push(problem);
-            }
+            problems.extend(readme_clips());
             finish(problems)
         }
         ("check-troubleshooting", []) => {

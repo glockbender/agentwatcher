@@ -70,6 +70,24 @@ final class SettingsModelHistoryTests: XCTestCase {
         XCTAssertEqual(model.page, .general)
     }
 
+    /// A step that does not move the window — the page already shown, back or forward at an
+    /// end — leaves the page untouched, so what setting it does (ending a shortcut recording,
+    /// reading the themes again) does not run.
+    func testAStepThatDoesNotMoveLeavesThePageAlone() throws {
+        let (model, _) = try makeModel()
+        var moves = 0
+        let watch = model.$page.dropFirst().sink { _ in moves += 1 }
+        model.goBack()
+        model.goForward()
+        model.go(model.page)
+        XCTAssertEqual(moves, 0)
+        model.go(.rows)
+        model.goForward()
+        model.go(.rows)
+        XCTAssertEqual(moves, 1)
+        watch.cancel()
+    }
+
     /// The host is held weakly by the model, so it is returned for the test to keep alive.
     private func makeModel() throws -> (SettingsModel, FakeAppHost) {
         let preferences = try isolatedPreferences()

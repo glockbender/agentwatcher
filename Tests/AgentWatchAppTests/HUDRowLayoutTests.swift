@@ -54,9 +54,9 @@ final class HUDRowLayoutTests: XCTestCase {
         justAsked.userInputRequestKind = .approval
         justAsked.lastObservedAt = now.addingTimeInterval(-30)
 
-        XCTAssertEqual(SessionPresence.dismissal(of: waiting, now: now), .now)
+        XCTAssertEqual(coreDismissal(of: waiting, now: now), .now)
         XCTAssertEqual(
-            SessionPresence.dismissal(of: justAsked, now: now),
+            coreDismissal(of: justAsked, now: now),
             .notOffered(until: justAsked.lastObservedAt + SessionFreshnessEvaluator.defaultDisconnectAfter),
             "an ordinary approval prompt is not something to offer to delete"
         )
@@ -143,9 +143,9 @@ final class HUDRowLayoutTests: XCTestCase {
         healthy.monitoringFault = nil
         faulted.monitoringFault = .transcriptNotFound
 
-        XCTAssertEqual(SessionPresence.dismissal(of: faulted, now: now), .now)
+        XCTAssertEqual(coreDismissal(of: faulted, now: now), .now)
         XCTAssertEqual(
-            SessionPresence.dismissal(of: healthy, now: now),
+            coreDismissal(of: healthy, now: now),
             .notOffered(until: healthy.lastObservedAt + SessionFreshnessEvaluator.defaultDisconnectAfter))
     }
 
@@ -1137,7 +1137,7 @@ final class HUDRowLayoutTests: XCTestCase {
             lampScheme: LampScheme(),
             layout: .standard,
             onFocus: {},
-            dismissal: SessionPresence.dismissal(of: snapshot, now: now),
+            dismissal: coreDismissal(of: snapshot, now: now),
             onRemove: {}
         )
     }
@@ -1148,7 +1148,7 @@ final class HUDRowLayoutTests: XCTestCase {
     func testARowThatIsOverButHeldKeepsAGreyedButtonAndSaysWhenItWorks() throws {
         var finished = snapshot()
         finished.phase = .completed
-        let dismissal = SessionPresence.dismissal(of: finished, now: now)
+        let dismissal = coreDismissal(of: finished, now: now)
 
         let held = try XCTUnwrap(dismissButton(in: row(snapshot: finished, dismissal: dismissal)))
         XCTAssertFalse(held.isEnabled, "held, and saying so")
@@ -1160,7 +1160,7 @@ final class HUDRowLayoutTests: XCTestCase {
 
         XCTAssertNil(
             dismissButton(
-                in: row(snapshot: snapshot(), dismissal: SessionPresence.dismissal(of: snapshot(), now: now))),
+                in: row(snapshot: snapshot(), dismissal: coreDismissal(of: snapshot(), now: now))),
             "a working session has nothing to dismiss, and a greyed button would say otherwise"
         )
 

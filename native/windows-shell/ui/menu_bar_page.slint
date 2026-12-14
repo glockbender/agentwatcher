@@ -1,0 +1,70 @@
+// The Tray Icon page, Swift's Menu Bar: which states the icon in the notification area shows, which sessions its
+// menu lists, and a link to the Waiting Beacon page. The words are the core's; each switch
+// goes back through `src/settings_window.rs` to be written.
+
+import { Switch } from "std-widgets.slint";
+import { Group, PageLink } from "form.slint";
+
+// One state's switch: its name, whether it is shown or listed, and whether it can be turned.
+export struct StateLine {
+    name: string,
+    on: bool,
+    enabled: bool,
+}
+
+export component MenuBarPage inherits VerticalLayout {
+    in property <string> icon-heading;
+    in property <string> icon-footnote;
+    in property <[StateLine]> icon-states;
+    in property <string> menu-heading;
+    in property <string> menu-footnote;
+    in property <string> list-sessions-text;
+    in-out property <bool> lists-sessions;
+    in property <[StateLine]> menu-states;
+    in property <string> beacon-title;
+    in property <string> beacon-detail;
+    in property <string> beacon-label;
+    in property <bool> beacon-enabled;
+    callback icon-state-switched(int, bool);
+    callback lists-switched(bool);
+    callback menu-state-switched(int, bool);
+    callback beacon-chosen();
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+
+    Group {
+        heading: icon-heading;
+        footnote: icon-footnote;
+        for state[i] in icon-states: Switch {
+            text: state.name;
+            checked <=> state.on;
+            enabled: state.enabled;
+            toggled => { root.icon-state-switched(i, self.checked); }
+        }
+    }
+    Group {
+        heading: menu-heading;
+        footnote: menu-footnote;
+        Switch {
+            text: list-sessions-text;
+            checked <=> root.lists-sessions;
+            toggled => { root.lists-switched(self.checked); }
+        }
+        for state[i] in menu-states: Switch {
+            text: state.name;
+            checked <=> state.on;
+            enabled: state.enabled;
+            toggled => { root.menu-state-switched(i, self.checked); }
+        }
+    }
+    Group {
+        PageLink {
+            title: beacon-title;
+            detail: beacon-detail;
+            label: beacon-label;
+            enabled: beacon-enabled;
+            chosen => { root.beacon-chosen(); }
+        }
+    }
+}

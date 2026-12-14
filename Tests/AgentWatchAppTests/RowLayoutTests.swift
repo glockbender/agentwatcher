@@ -109,4 +109,43 @@ final class RowLayoutTests: XCTestCase {
 
         XCTAssertNil(layout.flexible)
     }
+
+    // MARK: - Cases the Rust core had alone
+
+    /// A change that says nothing about the part giving way keeps the one there is, rather than
+    /// falling back to the first that could.
+    func testAChangeThatNamesNoPartToGiveWayKeepsTheOneThereIs() {
+        let layout = RowLayout(parts: [.timer, .name, .branch, .gap], flexible: .branch)
+
+        let changed = layout.changing(nameStyle: .title)
+
+        XCTAssertEqual(changed.flexible, .branch)
+        XCTAssertEqual(changed.nameStyle, .title)
+        XCTAssertEqual(changed.parts, layout.parts)
+    }
+
+    func testAChangeGoesThroughTheRepairs() {
+        let layout = RowLayout(parts: [.timer, .name, .branch, .gap], flexible: .branch)
+
+        let changed = layout.changing(parts: [.timer, .name, .name])
+
+        XCTAssertEqual(changed.parts, [.timer, .name, .gap])
+        XCTAssertEqual(changed.flexible, .name, "branch left the template")
+    }
+
+    func testAFreshTemplateTakesTheFirstOfEveryStyle() {
+        let layout = RowLayout(parts: [.lamp, .gap])
+
+        XCTAssertEqual(layout.nameStyle, .fallback)
+        XCTAssertEqual(layout.modelStyle, .plain)
+        XCTAssertEqual(layout.contextStyle, .percent)
+        XCTAssertEqual(layout.resourceStyle, .memory)
+        XCTAssertFalse(layout.reservesDismissColumn)
+        XCTAssertEqual(layout.counterKinds, Set(ActivityKind.allCases))
+        XCTAssertNil(layout.flexible)
+    }
+
+    func testOnlyTheTextTheAgentWroteGivesWay() {
+        XCTAssertEqual(RowPart.allCases.filter(\.canGiveWay), [.name, .project, .branch, .model, .thread])
+    }
 }

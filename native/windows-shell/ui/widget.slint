@@ -1,0 +1,690 @@
+// The widget and the notification-area icon. They only draw: what each row says, and in what
+// order, comes from the core through `src/rows.rs`.
+
+export { SettingsWindow, SidebarEntry } from "settings.slint";
+export { KindLine, PartLine, VariantSet } from "rows_page.slint";
+export { NamedLine } from "order_page.slint";
+export { BeaconField } from "beacon_page.slint";
+export { StateLine } from "menu_bar_page.slint";
+import { Cell, Row, RowLine } from "row.slint";
+export { Cell, PlacedRow, Row } from "row.slint";
+
+// A counter of rows out of sight past one end of the list, in the core's words: `+5` and, when
+// some of them wait for a person, ` · 2 need you`. An empty count shows no counter.
+export struct Badge {
+    count: string,
+    needing: string,
+}
+
+// A window onto the widget's outline that lights up, in the window's own pixels.
+export struct Band {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
+// A button of the question that ends an agent, as Swift's `EndAgentDialogButton`.
+component QuestionButton inherits Rectangle {
+    in property <string> label;
+    in property <color> fill;
+    in property <float> scale: 1;
+    callback pressed();
+    width: words.preferred-width + round(24 * scale) * 1px;
+    height: round(22 * scale) * 1px;
+    border-radius: 5px;
+    background: touch.pressed ? fill.darker(0.25) : fill;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => {
+        root.pressed();
+    }
+    words := Text {
+        text: label;
+        color: #FFFFFF;
+        font-size: round(11 * scale) * 1px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+export component Widget inherits Window {
+    in property <[Row]> rows;
+    // The size the widget is drawn at (`widgetScale`), and the lengths the app measures with as
+    // well, worked out by `src/style.rs`; type and inner gaps scale here by the same rule, `pt`.
+    // Corners, hairlines and the lit edge stay as they are, as in Swift.
+    in property <float> scale: 1;
+    in property <length> row-height: 26px;
+    in property <length> list-padding: 10px;
+    in property <length> row-inset: 4px;
+    in property <length> dismiss-width: 32px;
+    // A length tuned at the standard size, at this one, in whole pixels: the core's `points`.
+    pure function pt(base: length) -> length {
+        round(base * scale / 1px) * 1px
+    }
+    // What the widget says when it is shown with no rows.
+    in property <string> empty-text;
+    // The theme's colours, as the core picks them for its background (`text_colours`).
+    in property <color> surface: #006996d1;
+    in property <color> text: #FFFFFF;
+    in property <color> secondary: #B8C4CF;
+    in property <color> hover-wash: #FFFFFF1A;
+    // Segoe Fluent Icons on Windows 11; Windows 10 has the same symbols in Segoe MDL2 Assets.
+    // Where a lamp with a trip of `cycle` seconds is at `tick`, from 0 to 1 and back.
+    pure callback lamp-trip(duration, float) -> float;
+    // The colour of a session that needs a person, and how strongly a counter's border takes it
+    // or, with nobody waiting past that end, the secondary colour: the theme's.
+    in property <color> urgent-ink: #FF9500;
+    in property <float> counter-border: 0.6;
+    in property <float> counter-border-quiet: 0.25;
+    // The list's scroll, as the wheel left it; `offset` is that held to what the rows can reach,
+    // so a list that has grown shorter lands as far down as it now goes rather than on nothing.
+    property <length> scroll: 0px;
+    property <length> view-height: root.height - 2 * list-padding;
+    out property <length> offset: max(0px, min(scroll, row-height * rows.length - view-height));
+    // What the rows could not reach is given up, as a clip view gives it up: a list that shrank
+    // to fit and grows again opens at its top, not scrolled down where it once was.
+    changed offset => {
+        scroll = offset;
+    }
+    // The counters above and below the list, worked out in Rust by the core's rule.
+    pure callback badges-of([Row], length, length, length) -> [Badge];
+    property <[Badge]> badges: root.badges-of(rows, row-height, offset, view-height);
+    // The row at a point `y` of the window, scrolled rows counted, or -1 off the list. Past the
+    // last row it answers an index no row has.
+    pure function row-at(y: length) -> int {
+        y >= list-padding && y < root.height - list-padding ? floor((y - list-padding + offset) / row-height) : -1
+    }
+    in property <string> icon-font: "Segoe Fluent Icons";
+    property <int> hover: -1;
+    changed hover => {
+        root.hover-changed(hover);
+    }
+    property <bool> dragging: false;
+    // The widget moves by a delta in logical pixels; Rust moves the window.
+    // A drag began from this point of the window, which has not moved yet; then the pointer moved
+    // again. The app places the window by where the pointer is on the screen, not by these steps.
+    callback drag-started(length, length);
+    callback dragged();
+    // The drag let go: where the widget now is goes into the settings file, once per drag.
+    callback drag-ended();
+    // A press and release on a row that did not drag; Rust asks the core what it does.
+    callback row-clicked(int);
+    // The working `×` of the row at this index was clicked.
+    callback row-dismissed(int);
+    // Whether a point of the window is on a row's `×`, greyed or not: the row's last
+    // `dismiss-width`, which ends `row-inset` in from the window's edge. Neither a click on the row nor a card
+    // starts there, as in Swift, where the button is not the row.
+    pure function on-dismiss(x: length, y: length) -> bool {
+        row-at(y) >= 0 && row-at(y) < rows.length && rows[row-at(y)].dismiss >= 2 && x >= root.width - row-inset - dismiss-width && x < root.width - row-inset
+    }
+    // The row under the pointer changed: its index, or -1 when the pointer is on none. Rust
+    // asks the core whether a card opens (`HoverCardState`).
+    callback hover-changed(int);
+    // The pointer has come over the widget, or left it: the rows hold their places meanwhile.
+    callback pointer-over(bool);
+    // The size: always `fixed-width`, and `fixed-height` once a hand has chosen it — while
+    // `follows` holds, the height follows the rows.
+    in property <length> fixed-width: 380px;
+    in property <length> fixed-height: 46px;
+    in property <bool> follows: true;
+    // `lockWidgetSize` and `lockWidgetPosition` from the settings file.
+    in property <bool> locks-size: false;
+    in property <bool> locks-position: false;
+    // The system's accent, which the lit edge is drawn in.
+    in property <color> accent: #0078D4E6;
+    // The edge strip a point of the window is in, the core's (`src/edges.rs`): 0 none, 1 left,
+    // 2 right, 3 top, 4 bottom, 5 top left, 6 top right, 7 bottom left, 8 bottom right.
+    pure callback edge-at(length, length, length, length) -> int;
+    // The windows onto the outline that light up for an edge, the core's too.
+    pure callback bands-of(int, length, length) -> [Band];
+    // A press on an edge strip, at this point of the window, began a resize; each move and the
+    // release follow. Rust sizes and moves the window from where the pointer is on the screen, as
+    // it does for a drag.
+    // The question a click puts before it ends an agent (`end_agent_question`), over the rows.
+    in property <bool> asking;
+    in property <string> question-heading;
+    in property <string> question-text;
+    in property <string> question-short;
+    callback answered(bool);
+    callback resize-started(int, length, length);
+    callback resized();
+    callback resize-ended();
+    // The strip under the pointer, or the one a resize holds.
+    property <int> edge: 0;
+    property <bool> resizing: false;
+    property <bool> pressed-on-edge: false;
+
+    title: "Agent Watch widget";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: fixed-width;
+    // Up to eight rows, as Swift's `maximumAutoSizedRowCount`: past them the list scrolls.
+    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) : fixed-height;
+    default-font-family: "Segoe UI Variable Text";
+
+    Rectangle {
+        background: surface;
+        border-radius: 12px;
+    }
+
+    if rows.length == 0: Text {
+        x: pt(20px);
+        y: list-padding;
+        width: parent.width - 2 * pt(20px);
+        height: row-height;
+        text: empty-text;
+        vertical-alignment: center;
+        font-size: pt(14px);
+        color: secondary;
+    }
+
+    // The rows, cut at the list's ends: a row scrolled half away shows its half.
+    Rectangle {
+        y: list-padding;
+        height: view-height;
+        clip: true;
+    for row[i] in rows: Rectangle {
+        x: row-inset;
+        y: row-height * i - offset;
+        width: parent.width - 2 * row-inset;
+        height: row-height;
+        border-radius: 6px;
+        background: i == hover ? hover-wash : transparent;
+
+        // What a screen reader finds for the row while any of it is in sight. Slint leaves out
+        // of the accessibility tree a row wholly past the cut, so a row out of sight is found
+        // through its stand-in below instead (Measured on Windows 10.0.22621). Both ask the same
+        // question, so a row is never found twice or not at all.
+        if self.y < view-height && self.y + row-height > 0px: Rectangle {
+            accessible-role: list-item;
+            accessible-label: row.spoken;
+        }
+
+        RowLine {
+            line: row;
+            scale: root.scale;
+            icon-font: root.icon-font;
+            secondary: root.secondary;
+            lamp-trip(tick, cycle) => {
+                return root.lamp-trip(tick, cycle);
+            }
+            dismissed => {
+                if (!asking && row.dismiss == 3) {
+                    root.row-dismissed(i);
+                }
+            }
+        }
+    }
+    }
+
+    // The rows out of sight, for a screen reader: a stand-in a pixel high at the end of the list
+    // the row lies past, in the list's order there. AppKit gives a screen reader every row of a
+    // scrolled list; here the stand-in does, and pressing it scrolls its row into view.
+    for row[i] in rows: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        if row-height * i - offset >= view-height || row-height * i - offset + row-height <= 0px: Rectangle {
+            x: row-inset;
+            y: row-height * i - offset < 0px ? list-padding : root.height - list-padding - 1px;
+            width: root.width - 2 * row-inset;
+            height: 1px;
+            accessible-role: list-item;
+            accessible-label: row.spoken;
+            accessible-action-default => {
+                if (!asking) {
+                    scroll = row-height * i - offset < 0px ? row-height * i : row-height * (i + 1) - view-height;
+                }
+            }
+        }
+    }
+
+    // Over the end rows, into the widget's border, as Swift's: it covers most of an end row's
+    // `×` rather than all of it. Takes no clicks: the window's touch area lies over it.
+    for badge[k] in badges: Rectangle {
+        visible: badge.count != "";
+        x: root.width - self.width - pt(2px);
+        y: k == 0 ? pt(2px) : root.height - self.height - pt(2px);
+        width: line.preferred-width;
+        height: line.preferred-height;
+        // The widget's own colour, opaque, because what it covers is text.
+        background: surface.with-alpha(1);
+        border-radius: self.height / 2;
+        border-width: 1px;
+        border-color: badge.needing != "" ? urgent-ink.with-alpha(counter-border) : secondary.with-alpha(counter-border-quiet);
+        accessible-role: AccessibleRole.text;
+        accessible-label: badge.count + badge.needing;
+        line := HorizontalLayout {
+            padding-left: pt(4px);
+            padding-right: pt(4px);
+            padding-top: 1px;
+            padding-bottom: 1px;
+            // Swift's 9 points beside its 11 for secondary text.
+            Text {
+                text: badge.count;
+                color: secondary;
+                font-size: pt(11px);
+                font-weight: 500;
+            }
+            if badge.needing != "": Text {
+                text: badge.needing;
+                color: urgent-ink;
+                font-size: pt(11px);
+                font-weight: 500;
+            }
+        }
+    }
+
+    // The lit edge: a stroke of 3 along the widget's rounded outline, seen through the windows
+    // the core cuts for the edge, as Swift's `WidgetEdgeHighlightView` draws it.
+    if edge > 0: Rectangle {
+        for band in root.bands-of(edge, root.width, root.height): Rectangle {
+            x: band.x;
+            y: band.y;
+            width: band.width;
+            height: band.height;
+            clip: true;
+            Rectangle {
+                x: -band.x;
+                y: -band.y;
+                width: root.width;
+                height: root.height;
+                border-radius: 12px;
+                border-width: 3px;
+                border-color: accent;
+            }
+        }
+    }
+
+    TouchArea {
+        // Windows shows a window's cursor without giving it focus, so an edge says what it does
+        // with the cursor as well as with its light; macOS has only the light.
+        mouse-cursor: edge == 1 || edge == 2 ? MouseCursor.ew-resize
+            : edge == 3 || edge == 4 ? MouseCursor.ns-resize
+            : edge == 5 || edge == 8 ? MouseCursor.nwse-resize
+            : edge == 6 || edge == 7 ? MouseCursor.nesw-resize
+            : locks-position ? MouseCursor.default : MouseCursor.move;
+        // The window follows the pointer while dragging, so a drag's release always lands on
+        // the widget: only a press that never dragged is a click. A press on an edge is no click.
+        clicked => {
+            if (!asking && !pressed-on-edge && !dragging) {
+                if (on-dismiss(self.mouse-x, self.mouse-y)) {
+                    if (rows[row-at(self.mouse-y)].dismiss == 3) {
+                        root.row-dismissed(row-at(self.mouse-y));
+                    }
+                } else if (row-at(self.mouse-y) >= 0 && row-at(self.mouse-y) < rows.length) {
+                    root.row-clicked(row-at(self.mouse-y));
+                }
+            }
+        }
+        moved => {
+            if (resizing) {
+                root.resized();
+            } else if (!asking && (dragging || abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px)) {
+                // With the place locked a drag moves nothing, and is still no click.
+                if (!dragging && !locks-position) {
+                    root.drag-started(self.pressed-x, self.pressed-y);
+                }
+                dragging = true;
+                // The row a card was placed against is moving. Said here rather than by the app,
+                // so the row under the pointer counts as newly entered once the drag ends.
+                hover = -1;
+                if (!locks-position) {
+                    root.dragged();
+                }
+            }
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                dragging = false;
+                edge = locks-size ? 0 : root.edge-at(self.mouse-x, self.mouse-y, root.width, root.height);
+                pressed-on-edge = edge > 0;
+                if (pressed-on-edge) {
+                    resizing = true;
+                    hover = -1;
+                    root.resize-started(edge, self.mouse-x, self.mouse-y);
+                }
+            }
+            if (event.kind == PointerEventKind.up && resizing) {
+                resizing = false;
+                root.resize-ended();
+            } else if (event.kind == PointerEventKind.up && dragging && !locks-position) {
+                root.drag-ended();
+            }
+            if (!resizing && ((event.kind == PointerEventKind.move && !(self.pressed && dragging)) || event.kind == PointerEventKind.up)) {
+                edge = locks-size || !self.has-hover ? 0 : root.edge-at(self.mouse-x, self.mouse-y, root.width, root.height);
+                hover = self.has-hover ? row-at(self.mouse-y) : -1;
+                if (asking || edge > 0 || hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
+                    hover = -1;
+                }
+            }
+        }
+        // The wheel scrolls the list when it does not fit. Windows sends the wheel to the window
+        // under the pointer, focus or not, unless "scroll inactive windows" is off. The row under
+        // a still pointer changes with the list, so the hover is asked again.
+        scroll-event(event) => {
+            if (asking || row-height * rows.length <= view-height || resizing || dragging) {
+                return reject;
+            }
+            scroll = max(0px, min(offset - event.delta-y, row-height * rows.length - view-height));
+            if (self.has-hover && edge == 0) {
+                hover = row-at(self.mouse-y);
+                if (hover >= rows.length || on-dismiss(self.mouse-x, self.mouse-y)) {
+                    hover = -1;
+                }
+            }
+            accept
+        }
+        changed has-hover => {
+            root.pointer-over(self.has-hover);
+            if (!self.has-hover) {
+                hover = -1;
+                if (!resizing) {
+                    edge = 0;
+                }
+            }
+        }
+    }
+
+    // The question over the rows and under the edges, as Swift's `EndAgentDialog`: the widget
+    // dims, and a press beside the buttons goes nowhere and moves nothing. A widget lower than
+    // the heading, the sentence and the buttons need shows one line over the buttons instead.
+    if asking: Rectangle {
+        property <bool> compact: root.height < pt(150px);
+        background: #0000008C;
+        border-radius: 12px;
+        // A press beside the buttons reaches the window's touch area, which neither clicks nor
+        // drags while the question is open, and an edge still resizes.
+        if compact: Rectangle {
+            x: pt(3px);
+            y: pt(3px);
+            width: parent.width - 2 * pt(3px);
+            height: parent.height - 2 * pt(3px);
+            background: #1F1F1F;
+            border-color: #FFFFFF1F;
+            border-width: 1px;
+            border-radius: 9px;
+            VerticalLayout {
+                alignment: center;
+                spacing: pt(3px);
+                padding-left: pt(6px);
+                padding-right: pt(6px);
+                Text {
+                    text: question-short;
+                    color: #FFFFFF;
+                    font-size: pt(11px);
+                    font-weight: 500;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: question-short;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: pt(6px);
+                    QuestionButton {
+                        scale: root.scale;
+                        label: "Cancel";
+                        fill: #FFFFFF2E;
+                        pressed => {
+                            root.answered(false);
+                        }
+                    }
+                    QuestionButton {
+                        scale: root.scale;
+                        label: "End";
+                        fill: #FF453A;
+                        pressed => {
+                            root.answered(true);
+                        }
+                    }
+                }
+            }
+        }
+        if !compact: Rectangle {
+            width: min(parent.width - pt(20px), pt(300px));
+            height: full.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #1F1F1F;
+            border-color: #FFFFFF1F;
+            border-width: 1px;
+            border-radius: 10px;
+            full := VerticalLayout {
+                padding: pt(12px);
+                spacing: pt(6px);
+                Text {
+                    text: question-heading;
+                    color: #FFFFFF;
+                    font-size: pt(12px);
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: question-heading;
+                }
+                Text {
+                    text: question-text;
+                    color: #FFFFFFCC;
+                    font-size: pt(12px);
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: question-text;
+                }
+                Rectangle {
+                    height: pt(6px);
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: pt(6px);
+                    QuestionButton {
+                        scale: root.scale;
+                        label: "Cancel";
+                        fill: #FFFFFF2E;
+                        pressed => {
+                            root.answered(false);
+                        }
+                    }
+                    QuestionButton {
+                        scale: root.scale;
+                        label: "End";
+                        fill: #FF453A;
+                        pressed => {
+                            root.answered(true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The card under a hovered row: what the core says of the session (`hover_card_text`), in a
+// window of its own that takes neither focus nor the pointer, as Swift's `SessionHoverCard`. As
+// wide as its longest line, up to Swift's 340, with Swift's padding of 8, both at the widget's
+// size.
+export component Card inherits Window {
+    in property <string> text;
+    in property <color> surface: #006996d1;
+    in property <color> ink: #FFFFFF;
+    // The widget's size, which the card follows, as Swift's `hoverCard.style` does.
+    in property <float> scale: 1;
+    pure function pt(base: length) -> length {
+        round(base * scale / 1px) * 1px
+    }
+    // The size the card wants for its text, read by Rust before it places the window: the
+    // window's own size follows a frame later.
+    out property <length> want-width: min(measure.preferred-width, pt(340px) - 2 * pt(8px)) + 2 * pt(8px);
+    out property <length> want-height: label.preferred-height + 2 * pt(8px);
+
+    title: "Agent Watch card";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: want-width;
+    height: want-height;
+    default-font-family: "Segoe UI Variable Text";
+
+    measure := Text {
+        visible: false;
+        text: root.text;
+        font-size: pt(12px);
+        wrap: no-wrap;
+    }
+
+    Rectangle {
+        background: surface;
+        border-radius: 8px;
+    }
+
+    label := Text {
+        x: pt(8px);
+        y: pt(8px);
+        width: root.width - 2 * pt(8px);
+        text: root.text;
+        font-size: pt(12px);
+        wrap: word-wrap;
+        color: ink;
+    }
+}
+
+// The waiting beacon: the number of chats waiting for a reply in a dark disc with an orange ring,
+// and an orange light going round it, as Swift's `WaitingBeaconButton` draws it. A window of its
+// own on each screen where it stands (`src/beacon.rs`).
+export component Beacon inherits Window {
+    // The core's count, "99+" past 99, and what a screen reader says: the exact number.
+    in property <string> count;
+    in property <string> spoken;
+    // The theme's ring diameter.
+    in property <length> diameter: 24px;
+    // Off under the system's Reduce Motion: the light then stays at the top.
+    in property <bool> rotating: true;
+    // The share of a turn the light has gone at the shared clock, worked out in Rust.
+    pure callback orbit(duration) -> float;
+    callback clicked();
+    property <float> turn: rotating ? root.orbit(animation-tick()) : 0;
+    property <length> light: diameter * 7 / 30;
+
+    title: "Agent Watch beacon";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: 44px;
+    height: 44px;
+
+    // Nearly clear, never clear: the whole square takes the click, as in Swift.
+    Rectangle {
+        background: #00000005;
+    }
+
+    Rectangle {
+        x: (root.width - diameter) / 2;
+        y: (root.height - diameter) / 2;
+        width: diameter;
+        height: diameter;
+        border-radius: diameter / 2;
+        background: touch.pressed ? #383838 : #1F1F1F;
+        border-width: diameter / 15;
+        border-color: #FF9500D9;
+    }
+
+    Text {
+        width: root.width;
+        height: root.height;
+        text: count;
+        color: #FFFFFF;
+        font-size: min(count.character-count > 2 ? 10px : 13px, diameter * (count.character-count > 2 ? 0.34 : 0.5));
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    // Clockwise from the top, round the ring.
+    Rectangle {
+        x: root.width / 2 + diameter / 2 * sin(turn * 360deg) - light / 2;
+        y: root.height / 2 - diameter / 2 * cos(turn * 360deg) - light / 2;
+        width: light;
+        height: light;
+        border-radius: light / 2;
+        background: #FF9500;
+    }
+
+    // What a screen reader finds is the target, not the window: it is the button.
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: spoken;
+        accessible-action-default => {
+            root.clicked();
+        }
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// One session's line in the icon's menu, as the core words it.
+export struct MenuLine {
+    title: string,
+    enabled: bool,
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <image> sphere;
+    in property <string> summary;
+    // The sessions, in the widget's order.
+    in property <[MenuLine]> sessions;
+    // "Show Widget" or "Hide Widget", as the core says for the widget's state.
+    in property <string> widget-line;
+    // Whether the app starts at login, as the registry says; flipped by the item itself, then
+    // set again from what the registry says after the change.
+    in-out property <bool> starts-at-login;
+    callback quit();
+    callback toggle-widget();
+    callback open-settings();
+    callback toggle-login();
+    callback session-clicked(int);
+
+    icon: sphere;
+    tooltip: "Agent Watch — " + summary;
+
+    Menu {
+        MenuItem {
+            title: summary;
+            enabled: false;
+        }
+        for line[i] in sessions: MenuItem {
+            title: line.title;
+            enabled: line.enabled;
+            activated => { session-clicked(i); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: widget-line;
+            activated => { toggle-widget(); }
+        }
+        MenuItem {
+            title: "Settings…";
+            activated => { open-settings(); }
+        }
+        MenuItem {
+            title: "Start at Login";
+            checkable: true;
+            checked <=> starts-at-login;
+            activated => { toggle-login(); }
+        }
+        MenuItem {
+            title: "Quit Agent Watch";
+            activated => { quit(); }
+        }
+    }
+}

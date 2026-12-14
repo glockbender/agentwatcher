@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -39,20 +40,6 @@ final class DiscoveredProcessTests: XCTestCase {
         XCTAssertEqual(row.lastObservedAt, now - 900, "the age a process can prove is its own")
         XCTAssertEqual(row.agentProcessID, 501)
         XCTAssertNil(row.title, "a name is something only the agent can give")
-    }
-
-    /// A row that claimed work would be reported as an unexplained silence within two
-    /// minutes — a warning triangle on every discovered row, always wrong.
-    func testADiscoveredRowRaisesNoAlarmAndIsNeverReadFor() throws {
-        var engine = SessionStateEngine()
-        engine.reconcileDiscoveredProcesses([process(id: 501, startedAt: now - 86_400)])
-        let row = try XCTUnwrap(engine.snapshots.values.first)
-
-        XCTAssertFalse(SessionSilence.isUnexplained(row, now: now))
-        XCTAssertTrue(
-            SessionSilence.isExpected(row),
-            "an expected silence is what keeps the transcript reader away from a synthetic label"
-        )
     }
 
     /// Running the scan again must not pile up rows, and an agent that quit must not leave

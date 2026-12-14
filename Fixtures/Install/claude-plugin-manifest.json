@@ -1,0 +1,4 @@
+{
+  "description" : "Reports Claude Code session activity to the Agent Watch widget.",
+  "name" : "agent-watch"
+}

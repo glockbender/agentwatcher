@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// Everything the app remembers about how it should look and behave, in one file it owns.
@@ -29,6 +30,9 @@ final class PreferenceFile {
     /// Read by whoever says things out loud: a file kept aside in silence is a person's
     /// settings apparently reset for no reason.
     private(set) var unreadableFileKeptAt: URL?
+    /// Counts the changes to the values, so a store that keeps what the core made of them can
+    /// tell when that has gone stale without comparing the values themselves.
+    private(set) var revision = 0
 
     /// - Parameter directoryURL: where the file lives. Given only by tests, which must not
     ///   write into the running person's Application Support.
@@ -47,6 +51,12 @@ final class PreferenceFile {
             values = [:]
             unreadableFile = fileURL
         }
+    }
+
+    /// The value as the file holds it, whatever its type: for a reader that judges the type
+    /// itself.
+    func value(forKey key: String) -> JSONValue? {
+        values[key]
     }
 
     func string(forKey key: String) -> String? {
@@ -100,6 +110,17 @@ final class PreferenceFile {
         write(.bool(value), forKey: key)
     }
 
+    /// A value of whatever type the caller judged it to be: for a store whose values the core
+    /// writes.
+    func set(_ value: JSONValue, forKey key: String) {
+        write(value, forKey: key)
+    }
+
+    /// Every value the file holds, for a store to hand to the core.
+    var allValues: [String: JSONValue] {
+        values
+    }
+
     func removeValue(forKey key: String) {
         values.removeValue(forKey: key)
         flush()
@@ -135,6 +156,7 @@ final class PreferenceFile {
     /// comes from a person operating a control, so the cost is invisible — and one write of a
     /// complete document cannot leave the file half updated.
     private func flush() {
+        revision += 1
         guard let fileURL else {
             return
         }
@@ -166,8 +188,11 @@ final class PreferenceFile {
     /// and nothing is written over it, which loses a setting rather than a file.
     private func keepAsideAFileThatCouldNotBeRead() -> Bool {
         guard let unreadableFile else { return true }
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let kept = unreadableFile.appendingPathExtension("unreadable-\(stamp)-\(UUID().uuidString)")
+        let (moment, id) = (Date(), UUID())
+        let name = unreadableFile.lastPathComponent
+        let kept = unreadableFile.deletingLastPathComponent().appendingPathComponent(
+            WidgetSettingsCore.unreadableFileName(name, at: moment, id: id)
+                ?? Self.unansweredUnreadableFileName(name, at: moment, id: id))
         do {
             try fileManager.moveItem(at: unreadableFile, to: kept)
             unreadableFileKeptAt = kept
@@ -184,6 +209,14 @@ final class PreferenceFile {
         }
         self.unreadableFile = nil
         return true
+    }
+
+    /// The name the core gives a file that does not read, as Swift gave it, for when the core
+    /// is silent: `<name>.unreadable-<moment>-<id>`, the moment as `ToolingInstaller` stamps a
+    /// backup.
+    static func unansweredUnreadableFileName(_ fileName: String, at moment: Date, id: UUID) -> String {
+        let stamp = ISO8601DateFormatter().string(from: moment).replacingOccurrences(of: ":", with: "-")
+        return "\(fileName).unreadable-\(stamp)-\(id.uuidString)"
     }
 
     /// What was found where the settings live.

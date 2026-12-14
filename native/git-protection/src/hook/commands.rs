@@ -96,9 +96,9 @@ pub(super) fn adds_arguments(words: &[String]) -> bool {
 }
 
 /// Whether the command hands the commands it runs arguments the hook never sees (`xargs`,
-/// `parallel`, `find -exec`), or runs them in another repository or on another machine
-/// (`git submodule foreach`, `git bisect run`, `ssh`). A push found inside proves nothing by its
-/// words.
+/// `parallel`, `find -exec`, `forfiles`), or runs them in another repository, on another machine
+/// or as another account (`git submodule foreach`, `git bisect run`, `ssh`, `runas`). A push found
+/// inside proves nothing by its words.
 pub(super) fn fills_arguments(words: &[String]) -> bool {
     if adds_arguments(words) {
         return true;
@@ -108,7 +108,9 @@ pub(super) fn fills_arguments(words: &[String]) -> bool {
         return false;
     };
     match name.as_str() {
-        "xargs" | "parallel" | "find" | "ssh" => true,
+        // `forfiles` fills in `@file` and its kin; `runas` runs as another account, with its
+        // own Git configuration.
+        "xargs" | "parallel" | "find" | "ssh" | "forfiles" | "runas" => true,
         "git" => {
             let rest = &words[i + 1..];
             matches!(
@@ -221,6 +223,26 @@ pub(super) fn moves_folder(words: &[String]) -> bool {
         .is_some_and(|word| matches!(basename(word), "cd" | "pushd" | "popd"))
 }
 
+/// Whether a `cd` that `moves_folder` finds is this shell's own builtin: spelled bare, with only
+/// keywords, assignments or `builtin` before it. In front of anything else it starts another
+/// program, which leaves the shell's folder where it was: `env cd x`, `sudo cd x`, `/usr/bin/cd x`.
+/// `command cd x` moves it in bash and not in zsh (measured on macOS 27.2). The hook cannot follow
+/// such a `cd` either way, so it reads the input as unclear.
+pub(super) fn moves_this_shells_folder(words: &[String]) -> bool {
+    let i = index(words, exact);
+    words
+        .get(i)
+        .is_some_and(|word| matches!(word.as_str(), "cd" | "pushd" | "popd"))
+        && words[..i]
+            .iter()
+            .all(|word| KEYWORDS.contains(&word.as_str()) || assignment(word) || word == "builtin")
+}
+
+/// The words a shell reads before a command without starting a program.
+const KEYWORDS: [&str; 12] = [
+    "!", "{", "}", "if", "then", "elif", "else", "fi", "do", "done", "while", "until",
+];
+
 /// Whether the command runs `git` spelled exactly so, with the words before it read exactly too.
 ///
 /// What a Git command leaves behind — above all the branch a `checkout` switched to — is
@@ -238,22 +260,7 @@ pub(super) fn runs_git_exactly(words: &[String]) -> bool {
 fn index(words: &[String], name_of: Names) -> usize {
     let mut i = words
         .iter()
-        .take_while(|word| {
-            matches!(
-                word.as_str(),
-                "!" | "{"
-                    | "}"
-                    | "if"
-                    | "then"
-                    | "elif"
-                    | "else"
-                    | "fi"
-                    | "do"
-                    | "done"
-                    | "while"
-                    | "until"
-            )
-        })
+        .take_while(|word| KEYWORDS.contains(&word.as_str()))
         .count();
     while let Some(word) = words.get(i) {
         if assignment(word) {
@@ -298,20 +305,42 @@ fn is_shell(word: &str, name_of: Names) -> bool {
     SHELLS.contains(&name_of(word).as_str())
 }
 
-fn shell_position(words: &[String], i: usize, name_of: Names) -> Option<usize> {
-    let name = name_of(words.get(i)?);
+fn is_container(name: &str) -> bool {
+    matches!(name, "docker" | "podman" | "nerdctl" | "kubectl")
+}
+
+/// The commands a container at `i` may start without a shell (`docker run img git push …`):
+/// each word that names Git, `cmd` or PowerShell starts one, read like `find -exec`'s. A wrong
+/// one, such as a mount ending in `/git`, only makes the hook look closer.
+fn container_commands(words: &[String], i: usize) -> impl Iterator<Item = Embedded<'_>> {
+    (i + 1..words.len())
+        .filter(|&n| {
+            matches!(
+                program(&words[n]).as_str(),
+                "git" | "cmd" | "pwsh" | "powershell"
+            )
+        })
+        .map(|n| Embedded::Command(&words[n..]))
+}
+
+/// Where the shells a command starts are named: the command itself, or for a container every
+/// word after it that names a shell. A container's own options are not read, so a container or
+/// pod called `sh`, or an option whose value is `-c`, is one more candidate rather than the one
+/// that hides the real `sh -c` behind it. Names inside a container are read exactly: they are
+/// case-sensitive there, unlike a shell this system starts.
+fn shell_positions(words: &[String], i: usize, name_of: Names) -> Vec<usize> {
+    let Some(name) = words.get(i).map(|word| name_of(word)) else {
+        return Vec::new();
+    };
     if is_shell(&name, name_of) {
-        return Some(i);
+        return vec![i];
     }
-    // Exactly, unlike a shell this system starts: names inside a container are case-sensitive,
-    // and the first match is taken, so `--name SH` read as a shell would hide the real `sh -c`.
-    if matches!(name.as_str(), "docker" | "podman" | "nerdctl" | "kubectl") {
-        return words[i + 1..]
-            .iter()
-            .position(|w| SHELLS.contains(&basename(w)))
-            .map(|n| i + 1 + n);
+    if is_container(&name) {
+        return (i + 1..words.len())
+            .filter(|&n| SHELLS.contains(&basename(&words[n])))
+            .collect();
     }
-    None
+    Vec::new()
 }
 
 fn shell_script<T: AsRef<str>>(args: &[T]) -> Option<&str> {
@@ -348,8 +377,11 @@ fn remote_script(args: &[String]) -> String {
 /// Whether the command runs what reaches its standard input as code, such as `bash <<X`.
 pub(super) fn reads_stdin(words: &[String], name_of: Names) -> bool {
     let i = index(words, name_of);
-    if let Some(shell) = shell_position(words, i, name_of) {
-        return shell_script(&words[shell + 1..]).is_none();
+    let shells = shell_positions(words, i, name_of);
+    if !shells.is_empty() {
+        return shells
+            .iter()
+            .any(|&shell| shell_script(&words[shell + 1..]).is_none());
     }
     if words.get(i).is_some_and(|w| name_of(w) == "ssh") {
         let remote = remote_script(&words[i + 1..]);
@@ -366,6 +398,62 @@ pub(super) fn reads_stdin(words: &[String], name_of: Names) -> bool {
 pub(super) enum Embedded<'a> {
     Script(String),
     Command(&'a [String]),
+    /// The commands `pwsh` or `powershell` runs, or why they cannot be read.
+    PowerShell(Result<String, &'static str>),
+    /// The command line `cmd /c` runs, or why it cannot be read.
+    Cmd(Result<String, &'static str>),
+}
+
+/// A Windows switch without its `/`, `-` or Git Bash's `//`.
+fn switch(word: &str) -> Option<&str> {
+    word.strip_prefix("//")
+        .or_else(|| word.strip_prefix('/'))
+        .or_else(|| word.strip_prefix('-'))
+}
+
+/// The command lines `forfiles /c` runs, with its `0xHH` character codes undone: `0x70ush` runs
+/// `push`. The value may follow the switch or be joined to it. Without `/c` it runs
+/// `cmd /c echo @file`.
+fn forfiles_commands(args: &[String]) -> impl Iterator<Item = String> + '_ {
+    args.iter().enumerate().filter_map(|(i, word)| {
+        let option = switch(word)?;
+        let (letter, joined) = option.split_at(option.chars().next()?.len_utf8());
+        if !letter.eq_ignore_ascii_case("c") {
+            return None;
+        }
+        let line = if joined.is_empty() {
+            args.get(i + 1)?.as_str()
+        } else {
+            joined
+        };
+        Some(character_codes(line))
+    })
+}
+
+/// `0xHH` replaced by the character it codes, as `forfiles` does before it runs a command line.
+fn character_codes(line: &str) -> String {
+    let mut result = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest
+        .as_bytes()
+        .windows(2)
+        .position(|pair| pair[0] == b'0' && pair[1].eq_ignore_ascii_case(&b'x'))
+    {
+        result.push_str(&rest[..at]);
+        let code = rest
+            .get(at + 2..at + 4)
+            .filter(|digits| digits.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+        if let Some(code) = code {
+            result.push(char::from(code));
+            rest = &rest[at + 4..];
+        } else {
+            result.push_str(&rest[at..at + 2]);
+            rest = &rest[at + 2..];
+        }
+    }
+    result.push_str(rest);
+    result
 }
 
 /// The string `env -S` splits into a command, in every spelling `env` accepts: `-S <text>`,
@@ -416,13 +504,34 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
         return result;
     };
     let rest = &words[i + 1..];
-    if let Some(shell) = shell_position(words, i, name_of) {
-        if let Some(script) = shell_script(&words[shell + 1..]) {
-            result.push(Embedded::Script(script.to_owned()));
-        }
+    if is_container(&name) {
+        result.extend(container_commands(words, i));
+    }
+    let shells = shell_positions(words, i, name_of);
+    if !shells.is_empty() {
+        result.extend(
+            shells
+                .iter()
+                .filter_map(|&shell| shell_script(&words[shell + 1..]))
+                .map(|script| Embedded::Script(script.to_owned())),
+        );
         return result;
     }
     match name.as_str() {
+        "pwsh" | "powershell" => {
+            if let Some(script) = super::powershell::launched_script(rest) {
+                result.push(Embedded::PowerShell(script));
+            }
+        }
+        "cmd" => result.push(Embedded::Cmd(super::cmd::launched_script(rest))),
+        // Windows' own `find -exec` and `sudo`: each runs a command line, which is read as `cmd`
+        // reads one.
+        "forfiles" => result.extend(forfiles_commands(rest).map(|line| Embedded::Cmd(Ok(line)))),
+        "runas" => {
+            if let Some(line) = rest.iter().find(|word| switch(word).is_none()) {
+                result.push(Embedded::Cmd(Ok(line.clone())));
+            }
+        }
         "eval" => result.push(Embedded::Script(rest.join(" "))),
         "ssh" => result.push(Embedded::Script(remote_script(rest))),
         "watch" => {

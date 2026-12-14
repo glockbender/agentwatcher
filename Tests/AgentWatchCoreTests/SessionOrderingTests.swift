@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import XCTest
 
@@ -8,33 +9,6 @@ final class SessionOrderingTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 10_000)
 
     // MARK: - Whether a session has worked
-
-    func testASessionThatHasOnlyStartedHasNotWorked() {
-        let started = SessionReducer.reduce(
-            testSession(phase: .idle, lastObservedAt: start),
-            event: .sessionStarted(mode: nil, at: start)
-        )
-
-        XCTAssertFalse(started.hasWorked)
-    }
-
-    /// Once is enough, and it is never taken back: finishing, resting, losing the signal and
-    /// closing all leave a session that has worked.
-    func testATurnMarksASessionAsHavingWorkedForGood() {
-        var session = testSession(phase: .idle, lastObservedAt: start)
-        session = SessionReducer.reduce(session, event: .turnStarted(mode: .standard, at: start))
-        XCTAssertTrue(session.hasWorked)
-
-        for event: SessionEvent in [
-            .turnCompleted(at: start + 1),
-            .sessionStarted(mode: nil, at: start + 2),
-            .disconnected(at: start + 3),
-            .sessionClosed(at: start + 4),
-        ] {
-            session = SessionReducer.reduce(session, event: event)
-            XCTAssertTrue(session.hasWorked, "\(event) took it back")
-        }
-    }
 
     /// The phases a session reaches only once a turn has begun, written out.
     func testEveryPhaseSaysWhetherASessionInItHasWorked() {
@@ -88,7 +62,9 @@ final class SessionOrderingTests: XCTestCase {
         let remembered = try JSONDecoder().decode(
             SessionSnapshot.self, from: JSONEncoder().encode(SessionHistory.remembered(restored)))
         XCTAssertTrue(remembered.hasWorked, "the inferred fact must survive the next restart")
-        let idle = SessionReducer.reduce(remembered, event: .sessionStarted(mode: nil, at: start + 4_000))
+        var later = SessionStateEngine()
+        later.restore([remembered])
+        let idle = try later.ingest(testEvent(sessionLabel: "session-0", observedAt: start + 4_000))
         XCTAssertTrue(idle.hasWorked)
         XCTAssertEqual(SessionBlock.of(idle, now: start + 8_000), .active)
     }
@@ -111,7 +87,7 @@ final class SessionOrderingTests: XCTestCase {
     /// has been silent as long as it takes for its `×` to start working.
     func testASessionThatNeverWorkedDropsDownWhenItsDismissButtonWakesUp() throws {
         let session = testSession(phase: .idle, lastObservedAt: start)
-        let wakes = try XCTUnwrap(SessionPresence.dismissal(of: session, now: start).becomesDismissibleAt)
+        let wakes = try XCTUnwrap(RowCore.dismissals(of: [session], now: start)?.first??.becomesDismissibleAt)
 
         XCTAssertEqual(SessionBlock.of(session, now: wakes - 1), .active)
         XCTAssertEqual(SessionBlock.of(session, now: wakes), .inactive)
@@ -218,7 +194,7 @@ final class SessionOrderingTests: XCTestCase {
         var ordering = SessionOrdering()
         let quiet = session(0, .idle)
         let busy = worked(session(1, .completed, at: start + 60))
-        let wakes = try XCTUnwrap(SessionPresence.dismissal(of: quiet, now: start).becomesDismissibleAt)
+        let wakes = try XCTUnwrap(RowCore.dismissals(of: [quiet], now: start)?.first??.becomesDismissibleAt)
 
         XCTAssertEqual(order(&ordering, [quiet, busy], .blocks, now: wakes - 1), [1, 0])
         XCTAssertEqual(
@@ -291,6 +267,85 @@ final class SessionOrderingTests: XCTestCase {
 
         XCTAssertEqual(order(&ordering, sessions, .blocks), first)
         XCTAssertEqual(order(&ordering, sessions.reversed(), .blocks), first, "the order handed over does not matter")
+    }
+
+    // MARK: - Rules the other cases leave open
+
+    /// Two sessions heard from at one moment are listed as they arrived, whatever order they are
+    /// handed over in.
+    func testSessionsHeardFromAtOneMomentAreListedAsTheyArrived() {
+        var ordering = SessionOrdering()
+        let first = session(0, .executing, at: start + 5)
+        let second = session(1, .executing, at: start + 5)
+
+        XCTAssertEqual(order(&ordering, [second, first], .recentActivity), [0, 1])
+    }
+
+    /// The stored order of blocks is put right before it gets here, but a list that names fewer
+    /// blocks must still lose no session: one in a block the list leaves out goes last.
+    func testASessionInABlockTheGivenOrderLeavesOutGoesLast() {
+        var ordering = SessionOrdering()
+        let closed = session(0, .sessionClosed, at: start + 50)
+        let busy = session(1, .executing, at: start + 10)
+
+        XCTAssertEqual(order(&ordering, [closed, busy], .blocks, [.active]), [1, 0])
+    }
+
+    /// A session that left the list is forgotten, so one that comes back joins its group anew:
+    /// it is the latest there, not where it was.
+    func testASessionThatLeftAndCameBackJoinsItsGroupAnew() {
+        var ordering = SessionOrdering()
+        let early = session(0, .executing, at: start + 1)
+        let late = session(1, .executing, at: start + 2)
+
+        XCTAssertEqual(order(&ordering, [early, late], .attention), [1, 0])
+        XCTAssertEqual(order(&ordering, [late], .attention), [1])
+        XCTAssertEqual(order(&ordering, [early, late], .attention), [0, 1])
+    }
+
+    /// Two sessions found in a group at once, with one date between them, are numbered as they
+    /// arrived — so the later arrival is the later to join, and comes first.
+    func testSessionsFoundInAGroupAtOneMomentAreNumberedAsTheyArrived() {
+        var ordering = SessionOrdering()
+        let first = session(0, .executing, at: start + 5)
+        let second = session(1, .executing, at: start + 5)
+
+        XCTAssertEqual(order(&ordering, [second, first], .attention), [1, 0])
+    }
+
+    /// Two ways into the inactive block, and each has its own date. A session that never
+    /// worked got there when its silence ran out, which is later than the last thing it said.
+    /// A session stopped by a limit got there at the limit, and its silence has nothing to do
+    /// with it.
+    func testASilentSessionJoinedTheInactiveWhenItsSilenceRanOutAndALimitedOneAtItsLimit() throws {
+        var ordering = SessionOrdering()
+        let silent = session(0, .idle, at: start)
+        let limited = worked(session(1, .rateLimited, at: start + 60))
+        // Where each one's silence runs out is where its `×` starts working.
+        let ends = RowCore.dismissals(of: [silent, limited], now: start)?.map { $0?.becomesDismissibleAt }
+        let silenceEnds = try XCTUnwrap(ends?[0] ?? nil)
+        let limitedSilenceEnds = try XCTUnwrap(ends?[1] ?? nil)
+        XCTAssertLessThan(limited.lastObservedAt, silenceEnds)
+        XCTAssertGreaterThan(limitedSilenceEnds, silenceEnds)
+        let now = limitedSilenceEnds + 60
+        XCTAssertEqual(SessionBlock.of(silent, now: now), .inactive)
+        XCTAssertEqual(SessionBlock.of(limited, now: now), .inactive)
+
+        XCTAssertEqual(
+            order(&ordering, [limited, silent], .blocks, now: now),
+            [0, 1],
+            "the silence ran out after the limit was reached"
+        )
+    }
+
+    /// A session with no signal joined its attention group when the list found it so, not at
+    /// the last thing it said.
+    func testASessionFoundWithoutASignalJoinedItsAttentionGroupWhenItWasFound() {
+        var ordering = SessionOrdering()
+        let lost = session(0, .disconnected, at: start)
+        let resting = session(1, .idle, at: start + 100)
+
+        XCTAssertEqual(order(&ordering, [resting, lost], .attention, now: start + 200), [0, 1])
     }
 
     // MARK: - Holding places

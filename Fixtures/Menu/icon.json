@@ -1,0 +1,558 @@
+{
+  "breaths" : [
+    {
+      "depth" : 0,
+      "fraction" : 1,
+      "phase" : 0
+    },
+    {
+      "depth" : 0,
+      "fraction" : 1,
+      "phase" : 0.1
+    },
+    {
+      "depth" : 0,
+      "fraction" : 1,
+      "phase" : 0.25
+    },
+    {
+      "depth" : 0,
+      "fraction" : 1,
+      "phase" : 0.5
+    },
+    {
+      "depth" : 0,
+      "fraction" : 1,
+      "phase" : 0.75
+    },
+    {
+      "depth" : 0,
+      "fraction" : 1,
+      "phase" : 1
+    },
+    {
+      "depth" : 0,
+      "fraction" : 1,
+      "phase" : 1.5
+    },
+    {
+      "depth" : 0.25,
+      "fraction" : 1,
+      "phase" : 0
+    },
+    {
+      "depth" : 0.25,
+      "fraction" : 0.9761271242968684,
+      "phase" : 0.1
+    },
+    {
+      "depth" : 0.25,
+      "fraction" : 0.875,
+      "phase" : 0.25
+    },
+    {
+      "depth" : 0.25,
+      "fraction" : 0.75,
+      "phase" : 0.5
+    },
+    {
+      "depth" : 0.25,
+      "fraction" : 0.875,
+      "phase" : 0.75
+    },
+    {
+      "depth" : 0.25,
+      "fraction" : 1,
+      "phase" : 1
+    },
+    {
+      "depth" : 0.25,
+      "fraction" : 0.75,
+      "phase" : 1.5
+    },
+    {
+      "depth" : 0.5,
+      "fraction" : 1,
+      "phase" : 0
+    },
+    {
+      "depth" : 0.5,
+      "fraction" : 0.9522542485937369,
+      "phase" : 0.1
+    },
+    {
+      "depth" : 0.5,
+      "fraction" : 0.75,
+      "phase" : 0.25
+    },
+    {
+      "depth" : 0.5,
+      "fraction" : 0.5,
+      "phase" : 0.5
+    },
+    {
+      "depth" : 0.5,
+      "fraction" : 0.75,
+      "phase" : 0.75
+    },
+    {
+      "depth" : 0.5,
+      "fraction" : 1,
+      "phase" : 1
+    },
+    {
+      "depth" : 0.5,
+      "fraction" : 0.5,
+      "phase" : 1.5
+    },
+    {
+      "depth" : 1,
+      "fraction" : 1,
+      "phase" : 0
+    },
+    {
+      "depth" : 1,
+      "fraction" : 0.9045084971874737,
+      "phase" : 0.1
+    },
+    {
+      "depth" : 1,
+      "fraction" : 0.5,
+      "phase" : 0.25
+    },
+    {
+      "depth" : 1,
+      "fraction" : 0,
+      "phase" : 0.5
+    },
+    {
+      "depth" : 1,
+      "fraction" : 0.4999999999999999,
+      "phase" : 0.75
+    },
+    {
+      "depth" : 1,
+      "fraction" : 1,
+      "phase" : 1
+    },
+    {
+      "depth" : 1,
+      "fraction" : 0,
+      "phase" : 1.5
+    }
+  ],
+  "grids" : [
+    {
+      "columns" : [
+
+      ],
+      "count" : 0
+    },
+    {
+      "columns" : [
+        [
+          0
+        ]
+      ],
+      "count" : 1
+    },
+    {
+      "columns" : [
+        [
+          0,
+          1
+        ]
+      ],
+      "count" : 2
+    },
+    {
+      "columns" : [
+        [
+          1,
+          2
+        ],
+        [
+          0
+        ]
+      ],
+      "count" : 3
+    },
+    {
+      "columns" : [
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          3
+        ]
+      ],
+      "count" : 4
+    },
+    {
+      "columns" : [
+
+      ],
+      "count" : 5
+    }
+  ],
+  "spheres" : [
+    {
+      "counts" : [
+        1
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 1
+        }
+      ]
+    },
+    {
+      "counts" : [
+        1
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 1
+        }
+      ]
+    },
+    {
+      "counts" : [
+        3
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 1
+        }
+      ]
+    },
+    {
+      "counts" : [
+        3
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 1
+        }
+      ]
+    },
+    {
+      "counts" : [
+        1,
+        1
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.7083333333333333
+        },
+        {
+          "angle" : 179.99999999999997,
+          "share" : 0.29166666666666663
+        }
+      ]
+    },
+    {
+      "counts" : [
+        1,
+        1
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.5
+        },
+        {
+          "angle" : 180,
+          "share" : 0.5
+        }
+      ]
+    },
+    {
+      "counts" : [
+        2,
+        5
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.6190476190476191
+        },
+        {
+          "angle" : 180,
+          "share" : 0.3809523809523809
+        }
+      ]
+    },
+    {
+      "counts" : [
+        2,
+        5
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.32142857142857145
+        },
+        {
+          "angle" : 180,
+          "share" : 0.6785714285714286
+        }
+      ]
+    },
+    {
+      "counts" : [
+        5,
+        2
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.7976190476190476
+        },
+        {
+          "angle" : 180,
+          "share" : 0.20238095238095238
+        }
+      ]
+    },
+    {
+      "counts" : [
+        5,
+        2
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.6785714285714286
+        },
+        {
+          "angle" : 180,
+          "share" : 0.32142857142857145
+        }
+      ]
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        3
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.5555555555555556
+        },
+        {
+          "angle" : 135,
+          "share" : 0.19444444444444442
+        },
+        {
+          "angle" : 215,
+          "share" : 0.24999999999999994
+        }
+      ]
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        3
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.20833333333333331
+        },
+        {
+          "angle" : 97.5,
+          "share" : 0.3333333333333333
+        },
+        {
+          "angle" : 240,
+          "share" : 0.4583333333333333
+        }
+      ]
+    },
+    {
+      "counts" : [
+        5,
+        1,
+        1,
+        1
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.65625
+        },
+        {
+          "angle" : 138.75,
+          "share" : 0.11458333333333331
+        },
+        {
+          "angle" : 180,
+          "share" : 0.11458333333333331
+        },
+        {
+          "angle" : 221.25,
+          "share" : 0.11458333333333331
+        }
+      ]
+    },
+    {
+      "counts" : [
+        5,
+        1,
+        1,
+        1
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.5000000000000001
+        },
+        {
+          "angle" : 120.00000000000001,
+          "share" : 0.16666666666666669
+        },
+        {
+          "angle" : 180.00000000000003,
+          "share" : 0.16666666666666669
+        },
+        {
+          "angle" : 240.00000000000003,
+          "share" : 0.16666666666666669
+        }
+      ]
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.5625
+        },
+        {
+          "angle" : 127.5,
+          "share" : 0.14583333333333331
+        },
+        {
+          "angle" : 180,
+          "share" : 0.14583333333333331
+        },
+        {
+          "angle" : 232.5,
+          "share" : 0.14583333333333331
+        }
+      ]
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.25
+        },
+        {
+          "angle" : 90,
+          "share" : 0.25
+        },
+        {
+          "angle" : 180,
+          "share" : 0.25
+        },
+        {
+          "angle" : 270,
+          "share" : 0.25
+        }
+      ]
+    },
+    {
+      "counts" : [
+        40,
+        1,
+        3,
+        7
+      ],
+      "needsPersonFirst" : true,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.696078431372549
+        },
+        {
+          "angle" : 141.17647058823528,
+          "share" : 0.08823529411764705
+        },
+        {
+          "angle" : 174.70588235294116,
+          "share" : 0.0980392156862745
+        },
+        {
+          "angle" : 213.52941176470586,
+          "share" : 0.11764705882352938
+        }
+      ]
+    },
+    {
+      "counts" : [
+        40,
+        1,
+        3,
+        7
+      ],
+      "needsPersonFirst" : false,
+      "shares" : [
+        {
+          "angle" : 0,
+          "share" : 0.6062091503267976
+        },
+        {
+          "angle" : 126.47058823529414,
+          "share" : 0.09640522875816993
+        },
+        {
+          "angle" : 165.88235294117652,
+          "share" : 0.12254901960784313
+        },
+        {
+          "angle" : 219.4117647058824,
+          "share" : 0.17483660130718953
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@ use crate::domain::{Arguments, Plan, Risk, repository_name, valid_oid, valid_tex
 use crate::levels::{self, BranchTypes, Level, Operation};
 use crate::process::{self, Cancellation, Output};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -38,6 +38,24 @@ fn preparation_failure(
     format!("Git could not finish preparation: `git {name}` stopped ({why}); nothing was pushed.")
 }
 
+/// The `git` that the person's own `git push` runs: the first one in `PATH`. Never the name
+/// alone, which Windows looks up beside this executable first.
+pub fn executable() -> Result<String, String> {
+    executable_in(&std::env::var_os("PATH").unwrap_or_default())
+}
+
+/// `executable` for the folders in `path`. A relative folder, an empty one included, would be
+/// read from the working folder, which is the agent's project: it is skipped.
+fn executable_in(path: &std::ffi::OsStr) -> Result<String, String> {
+    std::env::split_paths(path)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(crate::system::GIT_EXECUTABLE))
+        .find(|p| p.is_file())
+        .and_then(|p| crate::system::canonical(&p).ok())
+        .and_then(|p| p.to_str().map(str::to_owned))
+        .ok_or_else(|| "Git is not installed.".to_owned())
+}
+
 pub struct Git {
     binary: String,
     environment: Vec<(OsString, OsString)>,
@@ -47,12 +65,7 @@ pub struct Git {
 
 impl Git {
     pub fn new(cancel: Cancellation, deadline: Instant) -> Result<Self, String> {
-        let binary = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .map(|p| p.join("git"))
-            .find(|p| p.is_file())
-            .and_then(|p| p.canonicalize().ok())
-            .and_then(|p| p.to_str().map(str::to_owned))
-            .ok_or("Git is not installed.")?;
+        let binary = executable()?;
         let mut environment: Vec<_> = std::env::vars_os()
             .filter(|(key, _)| !key.to_string_lossy().starts_with("GIT_"))
             .collect();
@@ -171,7 +184,7 @@ impl Git {
             .lines()
             .filter_map(|line| line.strip_prefix("ref: ")?.strip_suffix("\tHEAD"))
             .find(|reference| reference.starts_with("refs/heads/"));
-        if head == Some(destination) {
+        if head.is_some_and(|head| head.to_lowercase() == destination.to_lowercase()) {
             return Ok(true);
         }
         let configured = self.run(
@@ -193,7 +206,7 @@ impl Git {
                 if configured
                     .stdout
                     .split_terminator('\0')
-                    .any(|name| name == branch) =>
+                    .any(|name| name.to_lowercase() == branch.to_lowercase()) =>
             {
                 Ok(true)
             }
@@ -209,6 +222,7 @@ impl Git {
     /// Ask the remote for its default branch only when it changes the outcome.
     fn level(
         &self,
+        types: &BranchTypes,
         repo: &str,
         url: &str,
         destination: &str,
@@ -217,7 +231,6 @@ impl Git {
         let branch = destination
             .strip_prefix("refs/heads/")
             .unwrap_or(destination);
-        let types = BranchTypes::load();
         if !types.enabled() {
             // Protection is off: the hook lets the agent's own `git push` through, so a window
             // here would guard nothing (ADR-0044).
@@ -350,6 +363,61 @@ impl Git {
         Ok(())
     }
 
+    /// The object the remote's `destination` points at now, or an empty text when it has none.
+    fn remote_object(&self, root: &str, url: &str, destination: &str) -> Result<String, String> {
+        let listing = self.read(root, &["ls-remote", "--refs", "--", url, destination])?;
+        if listing.is_empty() {
+            return Ok(String::new());
+        }
+        let refs: Vec<_> = listing.lines().collect();
+        if refs.len() != 1 {
+            return Err("The destination returned more than the requested ref.".into());
+        }
+        let (oid, reference) = refs[0]
+            .split_once('\t')
+            .ok_or("Invalid remote ref listing.")?;
+        if reference != destination || !valid_oid(oid) {
+            return Err("The destination returned an invalid ref or object identifier.".into());
+        }
+        Ok(oid.into())
+    }
+
+    /// Refuses a change from `old` to `new` that the arguments do not ask for: deleting what is
+    /// not there, pushing what is already there, or replacing a tag or history without force.
+    fn check_change(
+        &self,
+        root: &str,
+        args: &Arguments,
+        old: &str,
+        new: &str,
+    ) -> Result<(), String> {
+        if args.delete && old.is_empty() {
+            return Err("The ref to delete does not exist.".into());
+        }
+        if !old.is_empty() && old == new {
+            return Err("The destination already points at this object; no push is needed.".into());
+        }
+        if old.is_empty() || args.delete {
+            return Ok(());
+        }
+        if args.force {
+            return Ok(());
+        }
+        if args.destination.starts_with("refs/tags/") {
+            return Err(
+                "Replacing an existing tag requires force=true and explicit confirmation.".into(),
+            );
+        }
+        if !self
+            .run(root, &["merge-base", "--is-ancestor", old, new])?
+            .status
+            .success()
+        {
+            return Err("A normal push must preserve existing history. Fetch the remote ref first; if rewriting it is intended, request force=true.".into());
+        }
+        Ok(())
+    }
+
     pub fn prepare(&self, args: &Arguments) -> Result<Plan, String> {
         self.validate(args)?;
         if let Some(reason) = &args.reason
@@ -373,45 +441,8 @@ impl Git {
         } else {
             self.object(&root, source, &args.destination)?
         };
-        let listing = self.read(
-            &root,
-            &["ls-remote", "--refs", "--", &url, &args.destination],
-        )?;
-        let mut old = String::new();
-        if !listing.is_empty() {
-            let refs: Vec<_> = listing.lines().collect();
-            if refs.len() != 1 {
-                return Err("The destination returned more than the requested ref.".into());
-            }
-            let (oid, reference) = refs[0]
-                .split_once('\t')
-                .ok_or("Invalid remote ref listing.")?;
-            if reference != args.destination || !valid_oid(oid) {
-                return Err("The destination returned an invalid ref or object identifier.".into());
-            }
-            old = oid.into();
-        }
-        if args.delete && old.is_empty() {
-            return Err("The ref to delete does not exist.".into());
-        }
-        if !old.is_empty() && old == new {
-            return Err("The destination already points at this object; no push is needed.".into());
-        }
-        if !old.is_empty() && !args.delete && !args.force {
-            if args.destination.starts_with("refs/tags/") {
-                return Err(
-                    "Replacing an existing tag requires force=true and explicit confirmation."
-                        .into(),
-                );
-            }
-            if !self
-                .run(&root, &["merge-base", "--is-ancestor", &old, &new])?
-                .status
-                .success()
-            {
-                return Err("A normal push must preserve existing history. Fetch the remote ref first; if rewriting it is intended, request force=true.".into());
-            }
-        }
+        let old = self.remote_object(&root, &url, &args.destination)?;
+        self.check_change(&root, args, &old, &new)?;
         let operation = if args.delete {
             Operation::Delete
         } else if args.force {
@@ -419,9 +450,11 @@ impl Git {
         } else {
             Operation::Push
         };
+        // Read once for the whole operation: a tag has no level but still opens windows.
+        let types = BranchTypes::load();
         let (level, branch_type, protected) = if args.destination.starts_with("refs/heads/") {
-            self.level(&root, &url, &args.destination, operation)?
-        } else if !BranchTypes::load().enabled() {
+            self.level(&types, &root, &url, &args.destination, operation)?
+        } else if !types.enabled() {
             (Level::None, None, false)
         } else {
             (Level::Name, None, false)
@@ -455,6 +488,7 @@ impl Git {
             risks,
             level,
             branch_type,
+            window_accepts_program_input: types.window_accepts_program_input(),
             reason: args.reason.clone(),
             remote_options: options,
             command,
@@ -474,6 +508,7 @@ impl Git {
         // The rules or the remote's default branch can change while a window is open.
         if plan.destination.starts_with("refs/heads/") {
             let (level, _, _) = self.level(
+                &BranchTypes::load(),
                 &plan.repository,
                 &plan.url,
                 &plan.destination,
@@ -497,21 +532,48 @@ impl Git {
 }
 
 fn canonical(path: &str) -> Result<String, String> {
-    PathBuf::from(path)
-        .canonicalize()
+    crate::system::canonical(Path::new(path))
         .ok()
         .and_then(|p| p.to_str().map(str::to_owned))
         .ok_or_else(|| "The repository path could not be resolved.".into())
 }
 
+/// Letter case is ignored, as in the hook: a disk that ignores it keeps `Main` in `main`'s file.
 fn main_branch(destination: &str) -> bool {
-    matches!(destination, "refs/heads/main" | "refs/heads/master")
+    destination
+        .strip_prefix("refs/heads/")
+        .is_some_and(|branch| {
+            branch.eq_ignore_ascii_case("main") || branch.eq_ignore_ascii_case("master")
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::process::RunError;
+
+    #[test]
+    fn git_is_found_only_in_absolute_folders_of_path() {
+        let name = format!("aw-git-path-{}", std::process::id());
+        let folder = std::env::current_dir().unwrap().join(&name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(crate::system::GIT_EXECUTABLE), "").unwrap();
+        let relative = executable_in(std::ffi::OsStr::new(&name));
+        let absolute = executable_in(folder.as_os_str());
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(relative.err().as_deref(), Some("Git is not installed."));
+        assert!(absolute.unwrap().ends_with(crate::system::GIT_EXECUTABLE));
+    }
+
+    #[test]
+    fn main_and_master_are_known_in_any_letter_case() {
+        for destination in ["refs/heads/main", "refs/heads/Main", "refs/heads/MASTER"] {
+            assert!(main_branch(destination), "{destination}");
+        }
+        for destination in ["refs/heads/mainline", "refs/tags/main", "main"] {
+            assert!(!main_branch(destination), "{destination}");
+        }
+    }
 
     #[test]
     fn a_step_that_ran_out_of_time_says_how_long_it_had() {

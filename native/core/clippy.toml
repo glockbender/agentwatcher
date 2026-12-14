@@ -1,0 +1,34 @@
+# The seam of ADR-0030 as a lint: what the library must not reach for. `src/lib.rs` turns the
+# two lints on for the library alone — its tests read fixtures from disk.
+#
+# A lint sees a type or a call, not an attribute: that no `cfg` and no `std::os` names a
+# system is still checked by reading.
+disallowed-types = [
+    { path = "std::fs::File", reason = "the core opens no file (ADR-0030)" },
+    { path = "std::fs::OpenOptions", reason = "the core opens no file (ADR-0030)" },
+    { path = "std::net::TcpStream", reason = "the core opens no socket (ADR-0030)" },
+    { path = "std::net::TcpListener", reason = "the core opens no socket (ADR-0030)" },
+    { path = "std::net::UdpSocket", reason = "the core opens no socket (ADR-0030)" },
+    { path = "std::process::Command", reason = "the core starts no process (ADR-0030)" },
+    { path = "std::time::SystemTime", reason = "the core reads no clock: a moment is handed in (ADR-0030)" },
+    { path = "std::time::Instant", reason = "the core reads no clock: a moment is handed in (ADR-0030)" },
+    { path = "std::path::PathBuf", reason = "the core spells no path (ADR-0030)" },
+    { path = "std::collections::HashMap", reason = "its order differs from launch to launch: use a BTreeMap" },
+    { path = "std::collections::HashSet", reason = "its order differs from launch to launch: use a BTreeSet" },
+]
+disallowed-methods = [
+    { path = "std::fs::read", reason = "the core opens no file (ADR-0030)" },
+    { path = "std::fs::read_to_string", reason = "the core opens no file (ADR-0030)" },
+    { path = "std::fs::read_dir", reason = "the core opens no file (ADR-0030)" },
+    { path = "std::fs::write", reason = "the core opens no file (ADR-0030)" },
+    { path = "std::fs::metadata", reason = "the core opens no file (ADR-0030)" },
+    { path = "std::env::var", reason = "the core reads no environment (ADR-0030)" },
+    { path = "std::env::var_os", reason = "the core reads no environment (ADR-0030)" },
+    { path = "std::env::vars", reason = "the core reads no environment (ADR-0030)" },
+    { path = "std::env::current_dir", reason = "the core spells no path (ADR-0030)" },
+    { path = "std::env::temp_dir", reason = "the core spells no path (ADR-0030)" },
+    { path = "std::thread::spawn", reason = "the core starts no thread (ADR-0030)" },
+    { path = "std::thread::sleep", reason = "the core reads no clock (ADR-0030)" },
+    { path = "std::process::exit", reason = "the core ends no process (ADR-0030)" },
+    { path = "std::process::abort", reason = "the core ends no process (ADR-0030)" },
+]

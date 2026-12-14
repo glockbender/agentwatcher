@@ -1,0 +1,2950 @@
+{
+  "machineLines" : [
+    {
+      "cores" : 8,
+      "load" : 2,
+      "physical" : 17179869184,
+      "pressure" : null,
+      "swapUsed" : 0,
+      "title" : "Mac · 10.0 GB RAM · 25% CPU",
+      "tooltip" : "10.0 GB of 16.0 GB",
+      "used" : 10737418240
+    },
+    {
+      "cores" : null,
+      "load" : 1,
+      "physical" : 17179869184,
+      "pressure" : "warning",
+      "swapUsed" : 1610612736,
+      "title" : "Mac · 900 MB RAM",
+      "tooltip" : "900 MB of 16.0 GB · 1.5 GB swap · pressure high",
+      "used" : 943718400
+    },
+    {
+      "cores" : 0,
+      "load" : 3,
+      "physical" : 8589934592,
+      "pressure" : "critical",
+      "swapUsed" : 1073741824,
+      "title" : "Mac · 7.3 GB RAM",
+      "tooltip" : "7.3 GB of 8.0 GB · 1.0 GB swap · pressure critical",
+      "used" : 7830765568
+    },
+    {
+      "cores" : 10,
+      "load" : 0.004,
+      "physical" : 34359738368,
+      "pressure" : "normal",
+      "swapUsed" : 0,
+      "title" : "Mac · 0 MB RAM · 0% CPU",
+      "tooltip" : "0 MB of 32.0 GB",
+      "used" : 0
+    },
+    {
+      "cores" : 12,
+      "load" : null,
+      "physical" : 68719476736,
+      "pressure" : null,
+      "swapUsed" : 1048576,
+      "title" : "Mac · 1023 MB RAM",
+      "tooltip" : "1023 MB of 64.0 GB · 1 MB swap",
+      "used" : 1072693248
+    }
+  ],
+  "names" : [
+    {
+      "attention" : "needsPerson",
+      "name" : "Needs You"
+    },
+    {
+      "attention" : "working",
+      "name" : "Working"
+    },
+    {
+      "attention" : "done",
+      "name" : "Done"
+    },
+    {
+      "attention" : "quiet",
+      "name" : "Idle"
+    },
+    {
+      "attention" : "closed",
+      "name" : "Closed"
+    }
+  ],
+  "sessionLines" : [
+    {
+      "canEnd" : true,
+      "lines" : [
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:phase-idle",
+          "title" : "Phase idle"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "planning",
+          "sessionID" : "claude:phase-planning",
+          "title" : "Phase planning"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "executing",
+          "sessionID" : "claude:phase-executing",
+          "title" : "Phase executing"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:phase-waitingForUser",
+          "title" : "Phase waitingForUser"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForChildren",
+          "sessionID" : "claude:phase-waitingForChildren",
+          "title" : "Phase waitingForChildren"
+        },
+        {
+          "attention" : "done",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "completed",
+          "sessionID" : "claude:phase-completed",
+          "title" : "Phase completed"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "failed",
+          "sessionID" : "claude:phase-failed",
+          "title" : "Phase failed"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "rateLimited",
+          "sessionID" : "claude:phase-rateLimited",
+          "title" : "Phase rateLimited"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:phase-terminalClosed",
+          "title" : "Phase terminalClosed — terminal closed; end its agent…"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "disconnected",
+          "sessionID" : "claude:phase-disconnected",
+          "title" : "Phase disconnected"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:untitled-in-project",
+          "title" : "[still no name] in agent-watch"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:untitled-empty-project",
+          "title" : "[still no name]"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:untitled-nowhere",
+          "title" : "[still no name]"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:empty-title",
+          "title" : "[still no name] in agent-watch"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "executing",
+          "sessionID" : "claude:headless-working",
+          "title" : "Nightly run — headless run; end it…"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "idle",
+          "sessionID" : "claude:headless-untitled",
+          "title" : "[still no name] in agent-watch — headless run; end it…"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:headless-terminal-closed",
+          "title" : "[still no name] — headless run; end it…"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:background-terminal-closed",
+          "title" : "Watched — terminal closed; end its agent…"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:background-headless-like",
+          "title" : "Asks"
+        }
+      ],
+      "listing" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ]
+    },
+    {
+      "canEnd" : false,
+      "lines" : [
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:phase-idle",
+          "title" : "Phase idle"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "planning",
+          "sessionID" : "claude:phase-planning",
+          "title" : "Phase planning"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "executing",
+          "sessionID" : "claude:phase-executing",
+          "title" : "Phase executing"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:phase-waitingForUser",
+          "title" : "Phase waitingForUser"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForChildren",
+          "sessionID" : "claude:phase-waitingForChildren",
+          "title" : "Phase waitingForChildren"
+        },
+        {
+          "attention" : "done",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "completed",
+          "sessionID" : "claude:phase-completed",
+          "title" : "Phase completed"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "failed",
+          "sessionID" : "claude:phase-failed",
+          "title" : "Phase failed"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "rateLimited",
+          "sessionID" : "claude:phase-rateLimited",
+          "title" : "Phase rateLimited"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:phase-terminalClosed",
+          "title" : "Phase terminalClosed — terminal closed, nothing here can end it"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "disconnected",
+          "sessionID" : "claude:phase-disconnected",
+          "title" : "Phase disconnected"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:untitled-in-project",
+          "title" : "[still no name] in agent-watch"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:untitled-empty-project",
+          "title" : "[still no name]"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:untitled-nowhere",
+          "title" : "[still no name]"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:empty-title",
+          "title" : "[still no name] in agent-watch"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "executing",
+          "sessionID" : "claude:headless-working",
+          "title" : "Nightly run — headless run, nothing here can end it"
+        },
+        {
+          "attention" : "quiet",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "idle",
+          "sessionID" : "claude:headless-untitled",
+          "title" : "[still no name] in agent-watch — headless run, nothing here can end it"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:headless-terminal-closed",
+          "title" : "[still no name] — headless run, nothing here can end it"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:background-terminal-closed",
+          "title" : "Watched — terminal closed, nothing here can end it"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:background-headless-like",
+          "title" : "Asks"
+        }
+      ],
+      "listing" : [
+        "needsPerson",
+        "working",
+        "done",
+        "quiet"
+      ]
+    },
+    {
+      "canEnd" : true,
+      "lines" : [
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:phase-waitingForUser",
+          "title" : "Phase waitingForUser"
+        },
+        {
+          "attention" : "done",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "completed",
+          "sessionID" : "claude:phase-completed",
+          "title" : "Phase completed"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "failed",
+          "sessionID" : "claude:phase-failed",
+          "title" : "Phase failed"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:phase-terminalClosed",
+          "title" : "Phase terminalClosed — terminal closed; end its agent…"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:headless-terminal-closed",
+          "title" : "[still no name] — headless run; end it…"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:background-terminal-closed",
+          "title" : "Watched — terminal closed; end its agent…"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:background-headless-like",
+          "title" : "Asks"
+        }
+      ],
+      "listing" : [
+        "needsPerson",
+        "done"
+      ]
+    },
+    {
+      "canEnd" : false,
+      "lines" : [
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:phase-waitingForUser",
+          "title" : "Phase waitingForUser"
+        },
+        {
+          "attention" : "done",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "completed",
+          "sessionID" : "claude:phase-completed",
+          "title" : "Phase completed"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "failed",
+          "sessionID" : "claude:phase-failed",
+          "title" : "Phase failed"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:phase-terminalClosed",
+          "title" : "Phase terminalClosed — terminal closed, nothing here can end it"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:headless-terminal-closed",
+          "title" : "[still no name] — headless run, nothing here can end it"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "terminalClosed",
+          "sessionID" : "claude:background-terminal-closed",
+          "title" : "Watched — terminal closed, nothing here can end it"
+        },
+        {
+          "attention" : "needsPerson",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForUser",
+          "sessionID" : "claude:background-headless-like",
+          "title" : "Asks"
+        }
+      ],
+      "listing" : [
+        "needsPerson",
+        "done"
+      ]
+    },
+    {
+      "canEnd" : true,
+      "lines" : [
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "planning",
+          "sessionID" : "claude:phase-planning",
+          "title" : "Phase planning"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "executing",
+          "sessionID" : "claude:phase-executing",
+          "title" : "Phase executing"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForChildren",
+          "sessionID" : "claude:phase-waitingForChildren",
+          "title" : "Phase waitingForChildren"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : true,
+          "phase" : "executing",
+          "sessionID" : "claude:headless-working",
+          "title" : "Nightly run — headless run; end it…"
+        }
+      ],
+      "listing" : [
+        "closed",
+        "working"
+      ]
+    },
+    {
+      "canEnd" : false,
+      "lines" : [
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "planning",
+          "sessionID" : "claude:phase-planning",
+          "title" : "Phase planning"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "executing",
+          "sessionID" : "claude:phase-executing",
+          "title" : "Phase executing"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : true,
+          "leadsToQuestion" : false,
+          "phase" : "waitingForChildren",
+          "sessionID" : "claude:phase-waitingForChildren",
+          "title" : "Phase waitingForChildren"
+        },
+        {
+          "attention" : "working",
+          "isEnabled" : false,
+          "leadsToQuestion" : false,
+          "phase" : "executing",
+          "sessionID" : "claude:headless-working",
+          "title" : "Nightly run — headless run, nothing here can end it"
+        }
+      ],
+      "listing" : [
+        "closed",
+        "working"
+      ]
+    },
+    {
+      "canEnd" : true,
+      "lines" : [
+
+      ],
+      "listing" : [
+
+      ]
+    },
+    {
+      "canEnd" : false,
+      "lines" : [
+
+      ],
+      "listing" : [
+
+      ]
+    }
+  ],
+  "summaries" : [
+    {
+      "counts" : [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text" : "No active sessions"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        0,
+        1
+      ],
+      "text" : "1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        0,
+        2
+      ],
+      "text" : "2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        0,
+        7
+      ],
+      "text" : "7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        1,
+        0
+      ],
+      "text" : "1 done"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        1,
+        1
+      ],
+      "text" : "1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        1,
+        2
+      ],
+      "text" : "1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        1,
+        7
+      ],
+      "text" : "1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        2,
+        0
+      ],
+      "text" : "2 done"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        2,
+        1
+      ],
+      "text" : "2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        2,
+        2
+      ],
+      "text" : "2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        2,
+        7
+      ],
+      "text" : "2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        7,
+        0
+      ],
+      "text" : "7 done"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        7,
+        1
+      ],
+      "text" : "7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        7,
+        2
+      ],
+      "text" : "7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        0,
+        7,
+        7
+      ],
+      "text" : "7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        0,
+        0
+      ],
+      "text" : "1 working"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        0,
+        1
+      ],
+      "text" : "1 working · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        0,
+        2
+      ],
+      "text" : "1 working · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        0,
+        7
+      ],
+      "text" : "1 working · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        1,
+        0
+      ],
+      "text" : "1 working · 1 done"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        1,
+        1
+      ],
+      "text" : "1 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        1,
+        2
+      ],
+      "text" : "1 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        1,
+        7
+      ],
+      "text" : "1 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        2,
+        0
+      ],
+      "text" : "1 working · 2 done"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        2,
+        1
+      ],
+      "text" : "1 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        2,
+        2
+      ],
+      "text" : "1 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        2,
+        7
+      ],
+      "text" : "1 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        7,
+        0
+      ],
+      "text" : "1 working · 7 done"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        7,
+        1
+      ],
+      "text" : "1 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        7,
+        2
+      ],
+      "text" : "1 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        1,
+        7,
+        7
+      ],
+      "text" : "1 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        0,
+        0
+      ],
+      "text" : "2 working"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        0,
+        1
+      ],
+      "text" : "2 working · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        0,
+        2
+      ],
+      "text" : "2 working · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        0,
+        7
+      ],
+      "text" : "2 working · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        1,
+        0
+      ],
+      "text" : "2 working · 1 done"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        1,
+        1
+      ],
+      "text" : "2 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        1,
+        2
+      ],
+      "text" : "2 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        1,
+        7
+      ],
+      "text" : "2 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        2,
+        0
+      ],
+      "text" : "2 working · 2 done"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        2,
+        1
+      ],
+      "text" : "2 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        2,
+        2
+      ],
+      "text" : "2 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        2,
+        7
+      ],
+      "text" : "2 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        7,
+        0
+      ],
+      "text" : "2 working · 7 done"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        7,
+        1
+      ],
+      "text" : "2 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        7,
+        2
+      ],
+      "text" : "2 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        2,
+        7,
+        7
+      ],
+      "text" : "2 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        0,
+        0
+      ],
+      "text" : "7 working"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        0,
+        1
+      ],
+      "text" : "7 working · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        0,
+        2
+      ],
+      "text" : "7 working · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        0,
+        7
+      ],
+      "text" : "7 working · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        1,
+        0
+      ],
+      "text" : "7 working · 1 done"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        1,
+        1
+      ],
+      "text" : "7 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        1,
+        2
+      ],
+      "text" : "7 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        1,
+        7
+      ],
+      "text" : "7 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        2,
+        0
+      ],
+      "text" : "7 working · 2 done"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        2,
+        1
+      ],
+      "text" : "7 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        2,
+        2
+      ],
+      "text" : "7 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        2,
+        7
+      ],
+      "text" : "7 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        7,
+        0
+      ],
+      "text" : "7 working · 7 done"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        7,
+        1
+      ],
+      "text" : "7 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        7,
+        2
+      ],
+      "text" : "7 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        0,
+        7,
+        7,
+        7
+      ],
+      "text" : "7 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        0,
+        0
+      ],
+      "text" : "1 needs you"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        0,
+        1
+      ],
+      "text" : "1 needs you · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        0,
+        2
+      ],
+      "text" : "1 needs you · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        0,
+        7
+      ],
+      "text" : "1 needs you · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        1,
+        0
+      ],
+      "text" : "1 needs you · 1 done"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        1,
+        1
+      ],
+      "text" : "1 needs you · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        1,
+        2
+      ],
+      "text" : "1 needs you · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        1,
+        7
+      ],
+      "text" : "1 needs you · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        2,
+        0
+      ],
+      "text" : "1 needs you · 2 done"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        2,
+        1
+      ],
+      "text" : "1 needs you · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        2,
+        2
+      ],
+      "text" : "1 needs you · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        2,
+        7
+      ],
+      "text" : "1 needs you · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        7,
+        0
+      ],
+      "text" : "1 needs you · 7 done"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        7,
+        1
+      ],
+      "text" : "1 needs you · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        7,
+        2
+      ],
+      "text" : "1 needs you · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        0,
+        7,
+        7
+      ],
+      "text" : "1 needs you · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        0,
+        0
+      ],
+      "text" : "1 needs you · 1 working"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        0,
+        1
+      ],
+      "text" : "1 needs you · 1 working · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        0,
+        2
+      ],
+      "text" : "1 needs you · 1 working · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        0,
+        7
+      ],
+      "text" : "1 needs you · 1 working · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        1,
+        0
+      ],
+      "text" : "1 needs you · 1 working · 1 done"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        1,
+        1
+      ],
+      "text" : "1 needs you · 1 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        1,
+        2
+      ],
+      "text" : "1 needs you · 1 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        1,
+        7
+      ],
+      "text" : "1 needs you · 1 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        2,
+        0
+      ],
+      "text" : "1 needs you · 1 working · 2 done"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        2,
+        1
+      ],
+      "text" : "1 needs you · 1 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        2,
+        2
+      ],
+      "text" : "1 needs you · 1 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        2,
+        7
+      ],
+      "text" : "1 needs you · 1 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        7,
+        0
+      ],
+      "text" : "1 needs you · 1 working · 7 done"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        7,
+        1
+      ],
+      "text" : "1 needs you · 1 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        7,
+        2
+      ],
+      "text" : "1 needs you · 1 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        1,
+        7,
+        7
+      ],
+      "text" : "1 needs you · 1 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        0,
+        0
+      ],
+      "text" : "1 needs you · 2 working"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        0,
+        1
+      ],
+      "text" : "1 needs you · 2 working · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        0,
+        2
+      ],
+      "text" : "1 needs you · 2 working · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        0,
+        7
+      ],
+      "text" : "1 needs you · 2 working · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        1,
+        0
+      ],
+      "text" : "1 needs you · 2 working · 1 done"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        1,
+        1
+      ],
+      "text" : "1 needs you · 2 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        1,
+        2
+      ],
+      "text" : "1 needs you · 2 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        1,
+        7
+      ],
+      "text" : "1 needs you · 2 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        2,
+        0
+      ],
+      "text" : "1 needs you · 2 working · 2 done"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        2,
+        1
+      ],
+      "text" : "1 needs you · 2 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        2,
+        2
+      ],
+      "text" : "1 needs you · 2 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        2,
+        7
+      ],
+      "text" : "1 needs you · 2 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        7,
+        0
+      ],
+      "text" : "1 needs you · 2 working · 7 done"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        7,
+        1
+      ],
+      "text" : "1 needs you · 2 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        7,
+        2
+      ],
+      "text" : "1 needs you · 2 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        2,
+        7,
+        7
+      ],
+      "text" : "1 needs you · 2 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        0,
+        0
+      ],
+      "text" : "1 needs you · 7 working"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        0,
+        1
+      ],
+      "text" : "1 needs you · 7 working · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        0,
+        2
+      ],
+      "text" : "1 needs you · 7 working · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        0,
+        7
+      ],
+      "text" : "1 needs you · 7 working · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        1,
+        0
+      ],
+      "text" : "1 needs you · 7 working · 1 done"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        1,
+        1
+      ],
+      "text" : "1 needs you · 7 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        1,
+        2
+      ],
+      "text" : "1 needs you · 7 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        1,
+        7
+      ],
+      "text" : "1 needs you · 7 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        2,
+        0
+      ],
+      "text" : "1 needs you · 7 working · 2 done"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        2,
+        1
+      ],
+      "text" : "1 needs you · 7 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        2,
+        2
+      ],
+      "text" : "1 needs you · 7 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        2,
+        7
+      ],
+      "text" : "1 needs you · 7 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        7,
+        0
+      ],
+      "text" : "1 needs you · 7 working · 7 done"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        7,
+        1
+      ],
+      "text" : "1 needs you · 7 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        7,
+        2
+      ],
+      "text" : "1 needs you · 7 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        1,
+        7,
+        7,
+        7
+      ],
+      "text" : "1 needs you · 7 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        0,
+        0
+      ],
+      "text" : "2 need you"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        0,
+        1
+      ],
+      "text" : "2 need you · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        0,
+        2
+      ],
+      "text" : "2 need you · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        0,
+        7
+      ],
+      "text" : "2 need you · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        1,
+        0
+      ],
+      "text" : "2 need you · 1 done"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        1,
+        1
+      ],
+      "text" : "2 need you · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        1,
+        2
+      ],
+      "text" : "2 need you · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        1,
+        7
+      ],
+      "text" : "2 need you · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        2,
+        0
+      ],
+      "text" : "2 need you · 2 done"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        2,
+        1
+      ],
+      "text" : "2 need you · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        2,
+        2
+      ],
+      "text" : "2 need you · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        2,
+        7
+      ],
+      "text" : "2 need you · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        7,
+        0
+      ],
+      "text" : "2 need you · 7 done"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        7,
+        1
+      ],
+      "text" : "2 need you · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        7,
+        2
+      ],
+      "text" : "2 need you · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        0,
+        7,
+        7
+      ],
+      "text" : "2 need you · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        0,
+        0
+      ],
+      "text" : "2 need you · 1 working"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        0,
+        1
+      ],
+      "text" : "2 need you · 1 working · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        0,
+        2
+      ],
+      "text" : "2 need you · 1 working · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        0,
+        7
+      ],
+      "text" : "2 need you · 1 working · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        1,
+        0
+      ],
+      "text" : "2 need you · 1 working · 1 done"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        1,
+        1
+      ],
+      "text" : "2 need you · 1 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        1,
+        2
+      ],
+      "text" : "2 need you · 1 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        1,
+        7
+      ],
+      "text" : "2 need you · 1 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        2,
+        0
+      ],
+      "text" : "2 need you · 1 working · 2 done"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        2,
+        1
+      ],
+      "text" : "2 need you · 1 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        2,
+        2
+      ],
+      "text" : "2 need you · 1 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        2,
+        7
+      ],
+      "text" : "2 need you · 1 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        7,
+        0
+      ],
+      "text" : "2 need you · 1 working · 7 done"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        7,
+        1
+      ],
+      "text" : "2 need you · 1 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        7,
+        2
+      ],
+      "text" : "2 need you · 1 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        1,
+        7,
+        7
+      ],
+      "text" : "2 need you · 1 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        0,
+        0
+      ],
+      "text" : "2 need you · 2 working"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        0,
+        1
+      ],
+      "text" : "2 need you · 2 working · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        0,
+        2
+      ],
+      "text" : "2 need you · 2 working · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        0,
+        7
+      ],
+      "text" : "2 need you · 2 working · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        1,
+        0
+      ],
+      "text" : "2 need you · 2 working · 1 done"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        1,
+        1
+      ],
+      "text" : "2 need you · 2 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        1,
+        2
+      ],
+      "text" : "2 need you · 2 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        1,
+        7
+      ],
+      "text" : "2 need you · 2 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        2,
+        0
+      ],
+      "text" : "2 need you · 2 working · 2 done"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        2,
+        1
+      ],
+      "text" : "2 need you · 2 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        2,
+        2
+      ],
+      "text" : "2 need you · 2 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        2,
+        7
+      ],
+      "text" : "2 need you · 2 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        7,
+        0
+      ],
+      "text" : "2 need you · 2 working · 7 done"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        7,
+        1
+      ],
+      "text" : "2 need you · 2 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        7,
+        2
+      ],
+      "text" : "2 need you · 2 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        2,
+        7,
+        7
+      ],
+      "text" : "2 need you · 2 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        0,
+        0
+      ],
+      "text" : "2 need you · 7 working"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        0,
+        1
+      ],
+      "text" : "2 need you · 7 working · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        0,
+        2
+      ],
+      "text" : "2 need you · 7 working · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        0,
+        7
+      ],
+      "text" : "2 need you · 7 working · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        1,
+        0
+      ],
+      "text" : "2 need you · 7 working · 1 done"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        1,
+        1
+      ],
+      "text" : "2 need you · 7 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        1,
+        2
+      ],
+      "text" : "2 need you · 7 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        1,
+        7
+      ],
+      "text" : "2 need you · 7 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        2,
+        0
+      ],
+      "text" : "2 need you · 7 working · 2 done"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        2,
+        1
+      ],
+      "text" : "2 need you · 7 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        2,
+        2
+      ],
+      "text" : "2 need you · 7 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        2,
+        7
+      ],
+      "text" : "2 need you · 7 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        7,
+        0
+      ],
+      "text" : "2 need you · 7 working · 7 done"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        7,
+        1
+      ],
+      "text" : "2 need you · 7 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        7,
+        2
+      ],
+      "text" : "2 need you · 7 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        2,
+        7,
+        7,
+        7
+      ],
+      "text" : "2 need you · 7 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        0,
+        0
+      ],
+      "text" : "7 need you"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        0,
+        1
+      ],
+      "text" : "7 need you · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        0,
+        2
+      ],
+      "text" : "7 need you · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        0,
+        7
+      ],
+      "text" : "7 need you · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        1,
+        0
+      ],
+      "text" : "7 need you · 1 done"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        1,
+        1
+      ],
+      "text" : "7 need you · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        1,
+        2
+      ],
+      "text" : "7 need you · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        1,
+        7
+      ],
+      "text" : "7 need you · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        2,
+        0
+      ],
+      "text" : "7 need you · 2 done"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        2,
+        1
+      ],
+      "text" : "7 need you · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        2,
+        2
+      ],
+      "text" : "7 need you · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        2,
+        7
+      ],
+      "text" : "7 need you · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        7,
+        0
+      ],
+      "text" : "7 need you · 7 done"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        7,
+        1
+      ],
+      "text" : "7 need you · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        7,
+        2
+      ],
+      "text" : "7 need you · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        0,
+        7,
+        7
+      ],
+      "text" : "7 need you · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        0,
+        0
+      ],
+      "text" : "7 need you · 1 working"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        0,
+        1
+      ],
+      "text" : "7 need you · 1 working · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        0,
+        2
+      ],
+      "text" : "7 need you · 1 working · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        0,
+        7
+      ],
+      "text" : "7 need you · 1 working · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        1,
+        0
+      ],
+      "text" : "7 need you · 1 working · 1 done"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        1,
+        1
+      ],
+      "text" : "7 need you · 1 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        1,
+        2
+      ],
+      "text" : "7 need you · 1 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        1,
+        7
+      ],
+      "text" : "7 need you · 1 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        2,
+        0
+      ],
+      "text" : "7 need you · 1 working · 2 done"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        2,
+        1
+      ],
+      "text" : "7 need you · 1 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        2,
+        2
+      ],
+      "text" : "7 need you · 1 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        2,
+        7
+      ],
+      "text" : "7 need you · 1 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        7,
+        0
+      ],
+      "text" : "7 need you · 1 working · 7 done"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        7,
+        1
+      ],
+      "text" : "7 need you · 1 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        7,
+        2
+      ],
+      "text" : "7 need you · 1 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        1,
+        7,
+        7
+      ],
+      "text" : "7 need you · 1 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        0,
+        0
+      ],
+      "text" : "7 need you · 2 working"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        0,
+        1
+      ],
+      "text" : "7 need you · 2 working · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        0,
+        2
+      ],
+      "text" : "7 need you · 2 working · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        0,
+        7
+      ],
+      "text" : "7 need you · 2 working · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        1,
+        0
+      ],
+      "text" : "7 need you · 2 working · 1 done"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        1,
+        1
+      ],
+      "text" : "7 need you · 2 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        1,
+        2
+      ],
+      "text" : "7 need you · 2 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        1,
+        7
+      ],
+      "text" : "7 need you · 2 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        2,
+        0
+      ],
+      "text" : "7 need you · 2 working · 2 done"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        2,
+        1
+      ],
+      "text" : "7 need you · 2 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        2,
+        2
+      ],
+      "text" : "7 need you · 2 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        2,
+        7
+      ],
+      "text" : "7 need you · 2 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        7,
+        0
+      ],
+      "text" : "7 need you · 2 working · 7 done"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        7,
+        1
+      ],
+      "text" : "7 need you · 2 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        7,
+        2
+      ],
+      "text" : "7 need you · 2 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        2,
+        7,
+        7
+      ],
+      "text" : "7 need you · 2 working · 7 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        0,
+        0
+      ],
+      "text" : "7 need you · 7 working"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        0,
+        1
+      ],
+      "text" : "7 need you · 7 working · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        0,
+        2
+      ],
+      "text" : "7 need you · 7 working · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        0,
+        7
+      ],
+      "text" : "7 need you · 7 working · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        1,
+        0
+      ],
+      "text" : "7 need you · 7 working · 1 done"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        1,
+        1
+      ],
+      "text" : "7 need you · 7 working · 1 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        1,
+        2
+      ],
+      "text" : "7 need you · 7 working · 1 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        1,
+        7
+      ],
+      "text" : "7 need you · 7 working · 1 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        2,
+        0
+      ],
+      "text" : "7 need you · 7 working · 2 done"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        2,
+        1
+      ],
+      "text" : "7 need you · 7 working · 2 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        2,
+        2
+      ],
+      "text" : "7 need you · 7 working · 2 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        2,
+        7
+      ],
+      "text" : "7 need you · 7 working · 2 done · 7 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        7,
+        0
+      ],
+      "text" : "7 need you · 7 working · 7 done"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        7,
+        1
+      ],
+      "text" : "7 need you · 7 working · 7 done · 1 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        7,
+        2
+      ],
+      "text" : "7 need you · 7 working · 7 done · 2 idle"
+    },
+    {
+      "counts" : [
+        7,
+        7,
+        7,
+        7
+      ],
+      "text" : "7 need you · 7 working · 7 done · 7 idle"
+    }
+  ],
+  "widgetTitles" : [
+    {
+      "isWidgetVisible" : true,
+      "title" : "Hide Widget"
+    },
+    {
+      "isWidgetVisible" : false,
+      "title" : "Show Widget"
+    }
+  ]
+}

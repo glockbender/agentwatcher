@@ -1,0 +1,543 @@
+//! The file half of the transcript watcher: running a read the core's watcher hands out
+//! (`agent_watch_core::transcript_watcher`) against the files themselves, the twin of the
+//! `perform` half of Swift's `TranscriptWatcher`.
+//!
+//! The core decides which session is read, when and from where; this finds the session's file
+//! among the names under its agent's transcript roots (`transcript_locator`), reads the bytes
+//! the rules of `transcript_watch` ask for and hands back what was found. Nothing here keeps
+//! state between reads, and nothing here names a path in what it reports: a failure is a step
+//! and the system's code for it.
+//!
+//! Plain `std::fs`, so it builds and is tested on every system. A read runs away from the
+//! app's main thread; `cancelled` is looked at between jobs and during a walk, and a cancelled
+//! read still answers, with what it has, because the watcher waits for every read to come back.
+
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::UNIX_EPOCH;
+
+use agent_watch_core::agent_folders::{default_folder_name, transcript_root_name};
+use agent_watch_core::session::MonitoringFault;
+use agent_watch_core::time::Moment;
+use agent_watch_core::transcript::TranscriptSignals;
+use agent_watch_core::transcript_locator::locate;
+use agent_watch_core::transcript_reader::{OPENING_BYTE_COUNT, read_opening};
+use agent_watch_core::transcript_watch::{
+    TranscriptRead, first_read, first_read_start, ordinary, resynchronized,
+};
+use agent_watch_core::transcript_watcher::{ReadJob, ReadKind, ReadRequest, ReadResult};
+use agent_watch_core::wire::AgentSource;
+
+/// Where each agent keeps its transcripts, the default folder's root first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TranscriptRoots {
+    pub claude: Vec<PathBuf>,
+    pub codex: Vec<PathBuf>,
+}
+
+impl TranscriptRoots {
+    /// The roots of the agents' default folders in `home`: `.claude\projects` and
+    /// `.codex\sessions`. A folder a person lists beside them comes with the settings window.
+    pub fn in_home(home: &Path) -> Self {
+        let root = |source| {
+            home.join(default_folder_name(source))
+                .join(transcript_root_name(source))
+        };
+        Self {
+            claude: vec![root(AgentSource::Claude)],
+            codex: vec![root(AgentSource::Codex)],
+        }
+    }
+
+    pub fn of(&self, source: AgentSource) -> &[PathBuf] {
+        match source {
+            AgentSource::Claude => &self.claude,
+            AgentSource::Codex => &self.codex,
+        }
+    }
+}
+
+/// Runs every job of `request` and answers with what each found, in order. `observed_at` dates
+/// the lines that carry no time of their own: the moment the read was started.
+pub fn perform(
+    request: &ReadRequest<PathBuf>,
+    roots: &TranscriptRoots,
+    observed_at: Moment,
+    cancelled: &AtomicBool,
+) -> Vec<ReadResult<PathBuf>> {
+    let mut results = Vec::new();
+    for job in &request.jobs {
+        if cancelled.load(Ordering::Relaxed) {
+            break;
+        }
+        let roots = roots.of(job.source);
+        let result = match (request.kind, &job.file) {
+            (ReadKind::Live, Some(file)) => read_on(job, file, observed_at),
+            (ReadKind::Live, None) => locate_live(job, roots, cancelled),
+            (ReadKind::CatchUp, _) => locate_and_date(job, roots, cancelled),
+        };
+        results.push(result);
+    }
+    results
+}
+
+/// A result with nothing found and `fault`, which may be none.
+fn bare(job: &ReadJob<PathBuf>, fault: Option<MonitoringFault>) -> ReadResult<PathBuf> {
+    ReadResult {
+        session_id: job.session_id.clone(),
+        file: None,
+        offset: 0,
+        facts: Vec::new(),
+        fault,
+        fault_detail: None,
+        newest_record_at: None,
+        signals: TranscriptSignals::default(),
+        codex_usage: None,
+        description: None,
+        wait_evidence: None,
+    }
+}
+
+/// A read that failed at `step`: the file is dropped with the fault, so the next attempt looks
+/// for it again — a transcript can be moved, and a path kept forever would report the same
+/// failure for a session whose file is fine somewhere else.
+fn unreadable(job: &ReadJob<PathBuf>, step: &str, error: &io::Error) -> ReadResult<PathBuf> {
+    ReadResult {
+        fault_detail: Some(failure_detail(step, error)),
+        ..bare(job, Some(MonitoringFault::TranscriptUnreadable))
+    }
+}
+
+/// Which step failed and the system's code for it, never the message: a message can quote the
+/// path, and a path is what the app keeps out of its records.
+pub fn failure_detail(step: &str, error: &io::Error) -> String {
+    match error.raw_os_error() {
+        Some(code) => format!("{step}: os error {code}"),
+        None => format!("{step}: {:?}", error.kind()),
+    }
+}
+
+fn found(job: &ReadJob<PathBuf>, file: &Path, read: TranscriptRead) -> ReadResult<PathBuf> {
+    ReadResult {
+        file: Some(file.to_path_buf()),
+        offset: read.offset,
+        facts: read.facts,
+        fault: read.fault,
+        newest_record_at: read.newest_record_at,
+        signals: read.signals,
+        ..bare(job, None)
+    }
+}
+
+/// The file found, its end as the offset and its opening's signals; no line of it is read.
+///
+/// The read starts at the end, never at the beginning: the file holds the session's whole
+/// history. So a file whose end cannot be found is not one to start reading.
+fn locate_at_end(
+    job: &ReadJob<PathBuf>,
+    roots: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> ReadResult<PathBuf> {
+    let Some(file) = find(&job.session_label, job.source, roots, cancelled) else {
+        let fault = job
+            .reports_not_found
+            .then_some(MonitoringFault::TranscriptNotFound);
+        return bare(job, fault);
+    };
+    let end = match File::open(&file).and_then(|mut handle| handle.seek(SeekFrom::End(0))) {
+        Ok(end) => end,
+        Err(error) => return unreadable(job, "size", &error),
+    };
+    ReadResult {
+        file: Some(file.clone()),
+        offset: end,
+        signals: opening(&file, job.source),
+        ..bare(job, None)
+    }
+}
+
+/// The first live read: the file found, and its tail since the session began to be watched,
+/// so what the hooks announced before the file was found is not lost.
+fn locate_live(
+    job: &ReadJob<PathBuf>,
+    roots: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> ReadResult<PathBuf> {
+    let located = locate_at_end(job, roots, cancelled);
+    let (Some(file), Some(boundary)) = (located.file.clone(), job.live_since) else {
+        return located;
+    };
+    if cancelled.load(Ordering::Relaxed) {
+        return located;
+    }
+    let start = first_read_start(located.offset);
+    let bytes = match bytes_between(&file, start, located.offset) {
+        Ok(bytes) => bytes,
+        Err((step, error)) => return unreadable(job, step, &error),
+    };
+    match first_read(start, &bytes, job.source, boundary) {
+        Ok(read) => {
+            let signals = located.signals.merging(&read.signals);
+            ReadResult {
+                signals,
+                ..found(job, &file, read)
+            }
+        }
+        Err(_) => unreadable(job, "parse", &io::Error::from(io::ErrorKind::InvalidData)),
+    }
+}
+
+/// A poll of a file found before: everything from the saved offset to its end.
+fn read_on(job: &ReadJob<PathBuf>, file: &Path, observed_at: Moment) -> ReadResult<PathBuf> {
+    let end = match File::open(file).and_then(|mut handle| handle.seek(SeekFrom::End(0))) {
+        Ok(end) => end,
+        Err(error) => return unreadable(job, "size", &error),
+    };
+    if let Some(read) = resynchronized(job.offset, end) {
+        return found(job, file, read);
+    }
+    let bytes = match bytes_between(file, job.offset, end) {
+        Ok(bytes) => bytes,
+        Err((step, error)) => return unreadable(job, step, &error),
+    };
+    match ordinary(job.offset, &bytes, job.source, observed_at) {
+        Ok(read) => found(job, file, read),
+        Err(_) => unreadable(job, "parse", &io::Error::from(io::ErrorKind::InvalidData)),
+    }
+}
+
+/// Catching up after a restart: the file found and when it was last written, which for a
+/// transcript is when its session last said anything. The tail's description, wait and quota
+/// come with the remembered sessions, which the Windows app does not keep yet.
+fn locate_and_date(
+    job: &ReadJob<PathBuf>,
+    roots: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> ReadResult<PathBuf> {
+    let mut result = locate_at_end(job, roots, cancelled);
+    if let Some(file) = &result.file {
+        result.newest_record_at = modified(file);
+    }
+    result
+}
+
+/// The bytes from `start` to `end`, or the step that failed.
+fn bytes_between(file: &Path, start: u64, end: u64) -> Result<Vec<u8>, (&'static str, io::Error)> {
+    let mut handle = File::open(file).map_err(|error| ("open", error))?;
+    handle
+        .seek(SeekFrom::Start(start))
+        .map_err(|error| ("seek", error))?;
+    let mut bytes = Vec::new();
+    handle
+        .take(end.saturating_sub(start))
+        .read_to_end(&mut bytes)
+        .map_err(|error| ("read", error))?;
+    Ok(bytes)
+}
+
+/// The opening record, read once when a file is first found: what it says is said once at the
+/// top and never again. A head that cannot be read costs these signals and nothing else.
+fn opening(file: &Path, source: AgentSource) -> TranscriptSignals {
+    let mut head = Vec::new();
+    let read = File::open(file).and_then(|handle| {
+        handle
+            .take(u64::try_from(OPENING_BYTE_COUNT).unwrap_or(u64::MAX))
+            .read_to_end(&mut head)
+    });
+    match read {
+        Ok(_) => read_opening(&head, source),
+        Err(_) => TranscriptSignals::default(),
+    }
+}
+
+fn modified(file: &Path) -> Option<Moment> {
+    let since = fs::metadata(file)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?;
+    Moment::from_unix_milliseconds(since.as_secs_f64() * 1000.0)
+}
+
+/// The session's transcript in the first root that has it. Every name is put through the
+/// session label's hash and compared; nothing is opened.
+pub fn find(
+    session_label: &str,
+    source: AgentSource,
+    roots: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> Option<PathBuf> {
+    roots.iter().find_map(|root| {
+        let root_parts = components(root);
+        let files = Walk::new(root, cancelled).map(|file| (components(&file), file));
+        locate(session_label, source, &root_parts, files.map(Named)).map(|named| named.0.1)
+    })
+}
+
+/// A file as the locator asks for it: its path's components, and the path itself.
+struct Named((Vec<String>, PathBuf));
+
+impl AsRef<[String]> for Named {
+    fn as_ref(&self) -> &[String] {
+        &self.0.0
+    }
+}
+
+fn components(path: &Path) -> Vec<String> {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// The files under a root, depth first, skipping hidden names and not following links into
+/// folders: a link could lead back up and walk forever. A folder that cannot be listed is
+/// passed over. Stops when the read is cancelled.
+struct Walk<'a> {
+    folders: Vec<PathBuf>,
+    files: Vec<PathBuf>,
+    cancelled: &'a AtomicBool,
+}
+
+impl<'a> Walk<'a> {
+    fn new(root: &Path, cancelled: &'a AtomicBool) -> Self {
+        Self {
+            folders: vec![root.to_path_buf()],
+            files: Vec::new(),
+            cancelled,
+        }
+    }
+}
+
+impl Iterator for Walk<'_> {
+    type Item = PathBuf;
+
+    fn next(&mut self) -> Option<PathBuf> {
+        loop {
+            if self.cancelled.load(Ordering::Relaxed) {
+                return None;
+            }
+            if let Some(file) = self.files.pop() {
+                return Some(file);
+            }
+            let folder = self.folders.pop()?;
+            let Ok(entries) = fs::read_dir(&folder) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().starts_with('.') {
+                    continue;
+                }
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+                if kind.is_dir() {
+                    self.folders.push(entry.path());
+                } else if kind.is_file() || kind.is_symlink() {
+                    self.files.push(entry.path());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::time::Duration;
+
+    use agent_watch_core::capture::label_for_raw_identifier;
+    use agent_watch_core::transcript::TranscriptFact;
+    use agent_watch_core::transcript_watcher::{TranscriptWatcher, WatcherStep};
+    use agent_watch_core::{SessionPhase, SessionSnapshot};
+
+    use super::*;
+
+    const RAW: &str = "0b5f3d2e-7c1a-4e8b-9f60-2d4c8a1e6b37";
+
+    /// A home of the test's own, removed when it ends.
+    struct Home(PathBuf);
+
+    impl Home {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "agent-watch-transcripts-{name}-{}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        fn transcript(&self) -> PathBuf {
+            self.0
+                .join(".claude")
+                .join("projects")
+                .join("C--work-demo")
+                .join(format!("{RAW}.jsonl"))
+        }
+
+        fn append(&self, line: &str) {
+            let file = self.transcript();
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let mut handle = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(file)
+                .unwrap();
+            writeln!(handle, "{line}").unwrap();
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// 2027-01-15T08:00:00Z.
+    fn at(seconds: i64) -> Moment {
+        Moment::from_unix_seconds(1_800_000_000 + seconds)
+    }
+
+    fn interruption(timestamp: &str) -> String {
+        format!(
+            r#"{{"type":"user","timestamp":"{timestamp}","interruptedMessageId":"m1","message":{{"role":"user","content":[{{"type":"text","text":"[Request interrupted by user]"}}]}}}}"#
+        )
+    }
+
+    fn working() -> SessionSnapshot {
+        let id = SessionSnapshot::id_for(AgentSource::Claude, &label_for_raw_identifier(RAW));
+        let mut snapshot = SessionSnapshot::new(&id, AgentSource::Claude, 1, at(0));
+        snapshot.phase = SessionPhase::Executing;
+        snapshot
+    }
+
+    fn request(steps: Vec<WatcherStep<PathBuf>>) -> ReadRequest<PathBuf> {
+        steps
+            .into_iter()
+            .find_map(|step| match step {
+                WatcherStep::Read(request) => Some(request),
+                _ => None,
+            })
+            .expect("a read")
+    }
+
+    fn updates(steps: Vec<WatcherStep<PathBuf>>) -> Vec<TranscriptFact> {
+        steps
+            .into_iter()
+            .filter_map(|step| match step {
+                WatcherStep::Updates(updates) => Some(updates),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|update| update.facts)
+            .collect()
+    }
+
+    /// The watcher's own read, run here and handed back, as the app does it.
+    fn run(
+        watcher: &mut TranscriptWatcher<PathBuf>,
+        home: &Home,
+        now: Moment,
+    ) -> (Vec<ReadResult<PathBuf>>, Vec<TranscriptFact>) {
+        let request = request(watcher.poll(now));
+        let results = perform(
+            &request,
+            &TranscriptRoots::in_home(&home.0),
+            now,
+            &AtomicBool::new(false),
+        );
+        let facts = updates(watcher.finish(request.generation, results.clone(), now));
+        (results, facts)
+    }
+
+    #[test]
+    fn a_file_is_found_by_its_name_and_read_from_where_watching_began() {
+        let home = Home::new("found");
+        // Before the session was watched: history, not news.
+        home.append(&interruption("2027-01-15T07:00:00Z"));
+        let mut watcher = TranscriptWatcher::new(Some(Duration::from_secs(5)));
+        watcher.update(vec![working()], at(0));
+
+        let (results, facts) = run(&mut watcher, &home, at(1));
+        assert_eq!(
+            results[0].file.as_deref(),
+            Some(home.transcript().as_path())
+        );
+        assert_eq!(results[0].fault, None);
+        assert_eq!(facts, []);
+
+        home.append(&interruption("2027-01-15T08:00:10Z"));
+        let (results, facts) = run(&mut watcher, &home, at(12));
+        assert_eq!(
+            results[0].offset,
+            fs::metadata(home.transcript()).unwrap().len()
+        );
+        assert_eq!(facts, [TranscriptFact::TurnInterrupted { at: at(10) }]);
+    }
+
+    #[test]
+    fn a_missing_file_is_reported_only_after_its_grace() {
+        let home = Home::new("missing");
+        let mut watcher = TranscriptWatcher::new(Some(Duration::from_secs(5)));
+        watcher.update(vec![working()], at(0));
+        let (results, _) = run(&mut watcher, &home, at(1));
+        assert_eq!((results[0].file.as_ref(), results[0].fault), (None, None));
+
+        let (results, _) = run(&mut watcher, &home, at(61));
+        assert_eq!(results[0].fault, Some(MonitoringFault::TranscriptNotFound));
+    }
+
+    #[test]
+    fn a_file_cut_short_under_the_reader_moves_to_its_end_and_says_so() {
+        let home = Home::new("cut");
+        home.append(&interruption("2027-01-15T07:00:00Z"));
+        home.append(&interruption("2027-01-15T07:00:01Z"));
+        let mut watcher = TranscriptWatcher::new(Some(Duration::from_secs(5)));
+        watcher.update(vec![working()], at(0));
+        run(&mut watcher, &home, at(1));
+
+        fs::write(home.transcript(), "").unwrap();
+        let (results, _) = run(&mut watcher, &home, at(12));
+        assert_eq!(results[0].offset, 0);
+        assert_eq!(
+            results[0].fault,
+            Some(MonitoringFault::TranscriptResynchronized)
+        );
+    }
+
+    #[test]
+    fn a_hidden_folder_is_not_searched_and_a_cancelled_walk_finds_nothing() {
+        let home = Home::new("hidden");
+        let hidden = home.0.join(".claude").join("projects").join(".trash");
+        fs::create_dir_all(&hidden).unwrap();
+        fs::write(hidden.join(format!("{RAW}.jsonl")), "").unwrap();
+        let label = label_for_raw_identifier(RAW);
+        let roots = TranscriptRoots::in_home(&home.0);
+        let calm = AtomicBool::new(false);
+        assert_eq!(
+            find(&label, AgentSource::Claude, &roots.claude, &calm),
+            None
+        );
+
+        home.append(&interruption("2027-01-15T07:00:00Z"));
+        assert!(find(&label, AgentSource::Claude, &roots.claude, &calm).is_some());
+        let cancelled = AtomicBool::new(true);
+        assert_eq!(
+            find(&label, AgentSource::Claude, &roots.claude, &cancelled),
+            None
+        );
+    }
+
+    #[test]
+    fn a_failure_names_its_step_and_code_and_never_the_path() {
+        let missing = Path::new("C:/no/such/folder/secret-name.jsonl");
+        let error = File::open(missing).unwrap_err();
+        let detail = failure_detail("open", &error);
+        assert!(detail.starts_with("open: "), "{detail}");
+        assert!(!detail.contains("secret-name"), "{detail}");
+    }
+}

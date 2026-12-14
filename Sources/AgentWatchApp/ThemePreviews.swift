@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
 
@@ -52,11 +53,20 @@ struct SampleRowsPreview: NSViewRepresentable {
         Sample(session: SampleSession.make(id: "codex:sample-finished", phase: .completed), dismissal: .now),
     ]
     static let pairHeight: CGFloat = 64
-    /// A lamp of each kind a person meets most: waiting, working, done.
-    static let phases = [SessionPhase.waitingForUser, .executing, .completed].map { phase in
-        Sample(
-            session: SampleSession.make(id: "theme:\(phase.rawValue)", phase: phase),
-            dismissal: phase == .completed ? .now : .notOffered(until: .distantFuture))
+    /// A lamp of each kind a person meets most: waiting, working, done. The core's
+    /// (`SettingsWindowCore.samplePhases`), else the copy below; `SettingsWordsRulesTests` holds
+    /// the two equal.
+    static let phases =
+        SettingsWindowCore.samplePhases()?.map {
+            Sample(session: $0.session, dismissal: $0.offersDismiss ? .now : .notOffered(until: .distantFuture))
+        } ?? unansweredPhases
+
+    static var unansweredPhases: [Sample] {
+        [SessionPhase.waitingForUser, .executing, .completed].map { phase in
+            Sample(
+                session: SampleSession.unanswered(id: "theme:\(phase.rawValue)", phase: phase),
+                dismissal: phase == .completed ? .now : .notOffered(until: .distantFuture))
+        }
     }
     static let phasesHeight: CGFloat = 86
 
@@ -96,7 +106,10 @@ struct SampleRowsPreview: NSViewRepresentable {
         stack.appearance = background.controlAppearance
         panel.content.addSubview(stack)
         stack.pinToEdges(of: holder)
-        for sample in samples {
+        // One question to the core for the words of every sample row.
+        let words = layout.rows(
+            of: samples.map(\.session), now: samples.first?.session.lastObservedAt ?? .now, watchesResources: false)
+        for (sample, texts) in zip(samples, words) {
             let snapshot = sample.session
             let row = HUDSessionRowView(
                 snapshot: snapshot,
@@ -108,10 +121,10 @@ struct SampleRowsPreview: NSViewRepresentable {
                 resourceFigure: Self.sampleFigure,
                 onFocus: {},
                 dismissal: sample.dismissal,
-                onRemove: {}
+                onRemove: {},
+                texts: texts
             )
-            row.setFlexibleText(
-                layout.flexible.flatMap { rowPartText($0, for: snapshot, layout: layout) }, display: .fullName)
+            row.setFlexibleText(layout.flexible.flatMap { texts.parts[$0.rawValue] }, display: .fullName)
             stack.addArrangedSubview(row)
         }
     }
@@ -136,12 +149,7 @@ struct MenuBarIconPreview: NSViewRepresentable {
 final class MenuBarIconPreviewView: NSView {
     /// A made-up day: something waiting, work under way, a turn done, a few idle — and then one
     /// answered, one finished.
-    static let counts: [SessionAttentionCounts] = [
-        SessionAttentionCounts(needsPerson: 1, working: 3, done: 1, quiet: 6),
-        SessionAttentionCounts(needsPerson: 2, working: 3, done: 1, quiet: 5),
-        SessionAttentionCounts(needsPerson: 1, working: 3, done: 2, quiet: 5),
-        SessionAttentionCounts(needsPerson: 0, working: 3, done: 3, quiet: 5),
-    ]
+    static let counts: [SessionAttentionCounts] = ThemeEditorRules.previewCounts
 
     var look = ThemeInUse.look {
         didSet { if look != oldValue { redraw() } }
@@ -192,7 +200,8 @@ final class MenuBarIconPreviewView: NSView {
         guard window != nil else {
             return
         }
-        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: ThemeEditorRules.vocabulary.previewCountsSeconds, repeats: true) {
+            [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.step = (self.step + 1) % Self.counts.count
@@ -228,13 +237,7 @@ struct MenuLinesPreview: NSViewRepresentable {
 
 @MainActor
 final class MenuLinesPreviewView: NSVisualEffectView {
-    static let lines: [(String, SessionPhase)] = [
-        ("Rewrite the ingress", .waitingForUser),
-        ("Port the probe", .failed),
-        ("Monitoring AI sessions", .executing),
-        ("Docs for the project", .completed),
-        ("Background script", .idle),
-    ]
+    static let lines: [(String, SessionPhase)] = ThemeEditorRules.previewLines
 
     var look = ThemeInUse.look {
         didSet {

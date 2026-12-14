@@ -1,0 +1,1913 @@
+[
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-idle",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-planning",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-executing",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-waitingForUser",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-waitingForChildren",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-completed",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-failed",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-rateLimited",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-terminalClosed",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-disconnected",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:phase-sessionClosed",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:asks-approval",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:asks-selection",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:asks-elicitation",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:no-name",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:no-name-no-project",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:empty-project",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:busy",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:small-context",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:full-context",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:background-work",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:background-only-other",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:background-in-terminal",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:background-alone",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "codex:codex-thread",
+    "isAppThread" : true,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "codex:codex-thread-closed",
+    "isAppThread" : true,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "codex:codex-review",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "codex:codex-user-thread",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:fault-transcriptNotFound",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:fault-transcriptUnreadable",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:fault-transcriptResynchronized",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:fault-unexplainedSilence",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:discovered",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : true,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "codex:discovered-codex",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:closed-long-ago",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 799911800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:rate-limited",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notYet"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:title-spaces",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:title-empty",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  },
+  {
+    "canMeasure" : false,
+    "dismissals" : [
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : 800001800,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ],
+    "id" : "claude:long-name",
+    "isAppThread" : false,
+    "shifted" : [
+      {
+        "at" : 800001800.1234568,
+        "kind" : "notOffered"
+      },
+      {
+        "at" : null,
+        "kind" : "now"
+      }
+    ]
+  }
+]

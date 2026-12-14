@@ -1,0 +1,2875 @@
+{
+  "choices" : [
+    {
+      "control" : "Closed sessions",
+      "page" : "general",
+      "shown" : [
+        "Remove after 2 minutes",
+        "Remove after 10 minutes",
+        "Keep until dismissed"
+      ]
+    },
+    {
+      "control" : "Read transcripts",
+      "page" : "general",
+      "shown" : [
+        "At most every 3 seconds",
+        "At most every 5 seconds",
+        "At most every 10 seconds",
+        "Off"
+      ]
+    },
+    {
+      "control" : "Show in",
+      "page" : "waitingBeacon",
+      "shown" : [
+        "Full screen only",
+        "All modes"
+      ]
+    },
+    {
+      "control" : "Corner",
+      "page" : "waitingBeacon",
+      "shown" : [
+        "Top left",
+        "Top right"
+      ]
+    },
+    {
+      "control" : "Size",
+      "page" : "appearance",
+      "shown" : [
+        "50%",
+        "55%",
+        "60%",
+        "65%",
+        "70%",
+        "75%",
+        "80%",
+        "85%",
+        "90%",
+        "95%",
+        "100%",
+        "105%",
+        "110%",
+        "115%",
+        "120%",
+        "125%",
+        "130%",
+        "135%",
+        "140%",
+        "145%",
+        "150%",
+        "155%",
+        "160%",
+        "165%",
+        "170%",
+        "175%",
+        "180%",
+        "185%",
+        "190%",
+        "195%",
+        "200%"
+      ]
+    },
+    {
+      "control" : "When the widget is narrow, shorten",
+      "page" : "rows",
+      "shown" : [
+        "Name",
+        "Project",
+        "Branch",
+        "Model",
+        "Thread"
+      ]
+    },
+    {
+      "control" : "Name",
+      "page" : "rows",
+      "shown" : [
+        "Name, else project",
+        "Name only"
+      ]
+    },
+    {
+      "control" : "Model",
+      "page" : "rows",
+      "shown" : [
+        "Name",
+        "Name · effort"
+      ]
+    },
+    {
+      "control" : "Context",
+      "page" : "rows",
+      "shown" : [
+        "Percent",
+        "Tokens",
+        "Percent · tokens"
+      ]
+    },
+    {
+      "control" : "Memory & CPU",
+      "page" : "rows",
+      "shown" : [
+        "Memory",
+        "CPU",
+        "Memory · CPU"
+      ]
+    },
+    {
+      "control" : "Counters",
+      "page" : "rows",
+      "shown" : [
+        "All kinds",
+        "1 of 7 kinds",
+        "2 of 7 kinds"
+      ]
+    }
+  ],
+  "pages" : [
+    {
+      "page" : "general",
+      "state" : "a fresh file",
+      "title" : "General",
+      "words" : [
+        {
+          "label" : "Widget",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show widget"
+        },
+        {
+          "help" : "Showing the widget also flashes it, so it is easy to find",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Lock position"
+        },
+        {
+          "help" : "Stops an accidental drag from moving the widget",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Lock size"
+        },
+        {
+          "help" : "Stops an accidental drag on an edge from resizing the widget",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Reset Position",
+          "role" : "button"
+        },
+        {
+          "label" : "Reset Size",
+          "role" : "button"
+        },
+        {
+          "label" : "Shortcut",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show and hide widget"
+        },
+        {
+          "help" : "A function key works alone. Anything else needs ⌃, ⌥, ⇧ or ⌘ held with a letter, a digit or an arrow. Punctuation is not offered: it moves between keyboard layouts.",
+          "label" : "⌥⌘W",
+          "role" : "button"
+        },
+        {
+          "label" : "Clear",
+          "role" : "button"
+        },
+        {
+          "role" : "staticText",
+          "value" : "⌥⌘W shows and hides the widget from any application."
+        },
+        {
+          "label" : "Headless runs",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show headless runs"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "claude -p, Agent SDK runs and codex exec: a program starts them, and they have no window. Shown, a click on one offers to end it."
+        },
+        {
+          "label" : "Closed sessions",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Closed sessions"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Remove after 2 minutes"
+        },
+        {
+          "label" : "Transcripts",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Read transcripts"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "At most every 5 seconds"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Nothing to read — no session is working"
+        },
+        {
+          "label" : "Updates",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Version"
+        },
+        {
+          "role" : "staticText",
+          "value" : "1.2.3"
+        },
+        {
+          "label" : "Check Now",
+          "role" : "button"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Check for updates automatically"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        }
+      ]
+    },
+    {
+      "page" : "general",
+      "state" : "no version",
+      "title" : "General",
+      "words" : [
+        {
+          "label" : "Widget",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show widget"
+        },
+        {
+          "help" : "Showing the widget also flashes it, so it is easy to find",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Lock position"
+        },
+        {
+          "help" : "Stops an accidental drag from moving the widget",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Lock size"
+        },
+        {
+          "help" : "Stops an accidental drag on an edge from resizing the widget",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Reset Position",
+          "role" : "button"
+        },
+        {
+          "label" : "Reset Size",
+          "role" : "button"
+        },
+        {
+          "label" : "Shortcut",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show and hide widget"
+        },
+        {
+          "help" : "A function key works alone. Anything else needs ⌃, ⌥, ⇧ or ⌘ held with a letter, a digit or an arrow. Punctuation is not offered: it moves between keyboard layouts.",
+          "label" : "⌥⌘W",
+          "role" : "button"
+        },
+        {
+          "label" : "Clear",
+          "role" : "button"
+        },
+        {
+          "role" : "staticText",
+          "value" : "⌥⌘W shows and hides the widget from any application."
+        },
+        {
+          "label" : "Headless runs",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show headless runs"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "claude -p, Agent SDK runs and codex exec: a program starts them, and they have no window. Shown, a click on one offers to end it."
+        },
+        {
+          "label" : "Closed sessions",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Closed sessions"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Remove after 2 minutes"
+        },
+        {
+          "label" : "Transcripts",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Read transcripts"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "At most every 5 seconds"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Nothing to read — no session is working"
+        },
+        {
+          "label" : "Updates",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Version"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Development build"
+        },
+        {
+          "label" : "Check Now",
+          "role" : "button"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Check for updates automatically"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        }
+      ]
+    },
+    {
+      "page" : "general",
+      "state" : "transcripts not read",
+      "title" : "General",
+      "words" : [
+        {
+          "label" : "Widget",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show widget"
+        },
+        {
+          "help" : "Showing the widget also flashes it, so it is easy to find",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Lock position"
+        },
+        {
+          "help" : "Stops an accidental drag from moving the widget",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Lock size"
+        },
+        {
+          "help" : "Stops an accidental drag on an edge from resizing the widget",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Reset Position",
+          "role" : "button"
+        },
+        {
+          "label" : "Reset Size",
+          "role" : "button"
+        },
+        {
+          "label" : "Shortcut",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show and hide widget"
+        },
+        {
+          "help" : "A function key works alone. Anything else needs ⌃, ⌥, ⇧ or ⌘ held with a letter, a digit or an arrow. Punctuation is not offered: it moves between keyboard layouts.",
+          "label" : "⌥⌘W",
+          "role" : "button"
+        },
+        {
+          "label" : "Clear",
+          "role" : "button"
+        },
+        {
+          "role" : "staticText",
+          "value" : "⌥⌘W shows and hides the widget from any application."
+        },
+        {
+          "label" : "Headless runs",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show headless runs"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "claude -p, Agent SDK runs and codex exec: a program starts them, and they have no window. Shown, a click on one offers to end it."
+        },
+        {
+          "label" : "Closed sessions",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Closed sessions"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Remove after 2 minutes"
+        },
+        {
+          "label" : "Transcripts",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Read transcripts"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Off"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Not reading — a finished call stays until the turn ends"
+        },
+        {
+          "label" : "Updates",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Version"
+        },
+        {
+          "role" : "staticText",
+          "value" : "1.2.3"
+        },
+        {
+          "label" : "Check Now",
+          "role" : "button"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Check for updates automatically"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        }
+      ]
+    },
+    {
+      "page" : "menuBar",
+      "state" : "a fresh file",
+      "title" : "Menu Bar",
+      "words" : [
+        {
+          "label" : "Icon",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Style"
+        },
+        {
+          "label" : "Sphere",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Counts",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Needs You"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Working"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Done"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Idle"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "At least one state stays in the icon."
+        },
+        {
+          "label" : "Menu",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "List sessions in the menu"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Needs You"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Working"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Done"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Idle"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Sessions before scrolling: 8"
+        },
+        {
+          "role" : "incrementor",
+          "value" : "8"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Listed sessions appear under the summary line; clicking one brings its window forward. Past the number above, the list scrolls. Arrow keys skip the list, so a session is chosen with the pointer."
+        },
+        {
+          "label" : "Menu details",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Account limits"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Agents’ memory and CPU"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Mac memory and CPU"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Resources, Turn on resource monitoring",
+          "role" : "button"
+        },
+        {
+          "label" : "Waiting Beacon, When and where to show it",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "menuBar",
+      "state" : "resource monitoring on",
+      "title" : "Menu Bar",
+      "words" : [
+        {
+          "label" : "Icon",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Style"
+        },
+        {
+          "label" : "Sphere",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Counts",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Needs You"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Working"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Done"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Idle"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "At least one state stays in the icon."
+        },
+        {
+          "label" : "Menu",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "List sessions in the menu"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Needs You"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Working"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Done"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Idle"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Sessions before scrolling: 8"
+        },
+        {
+          "role" : "incrementor",
+          "value" : "8"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Listed sessions appear under the summary line; clicking one brings its window forward. Past the number above, the list scrolls. Arrow keys skip the list, so a session is chosen with the pointer."
+        },
+        {
+          "label" : "Menu details",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Account limits"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Agents’ memory and CPU"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Mac memory and CPU"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Waiting Beacon, When and where to show it",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "waitingBeacon",
+      "state" : "a fresh file",
+      "title" : "Waiting Beacon",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "Show waiting beacon"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Show in"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Full screen only"
+        },
+        {
+          "role" : "staticText",
+          "value" : "The orange ring appears when chats need a reply. Click it to open those chats."
+        },
+        {
+          "label" : "Size and position",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Saved with the current theme."
+        },
+        {
+          "role" : "staticText",
+          "value" : "Corner"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Top right"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Ring diameter"
+        },
+        {
+          "role" : "slider",
+          "value" : "24"
+        },
+        {
+          "help" : "Ring diameter",
+          "role" : "staticText",
+          "value" : "24 pt"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Distance from the side"
+        },
+        {
+          "role" : "slider",
+          "value" : "28"
+        },
+        {
+          "help" : "Distance from the side",
+          "role" : "staticText",
+          "value" : "28 pt"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "a fresh file",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 7 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, Arrival",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "one part",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 1 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, Arrival",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "ordered by attention",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 7 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, By state",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "ordered by recentActivity",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 7 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, Recent activity",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "widget",
+      "state" : "ordered by blocks",
+      "title" : "Widget",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "The same session at work and finished. Only a finished row has a ×."
+        },
+        {
+          "label" : "Rows, 7 parts",
+          "role" : "button"
+        },
+        {
+          "label" : "Order, By blocks",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "rows",
+      "state" : "a fresh file",
+      "title" : "Rows",
+      "words" : [
+        {
+          "label" : "Parts",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Drag a row to reorder. Hover a part to read more about when it appears."
+        },
+        {
+          "help" : "Elapsed: In every row.",
+          "label" : "Elapsed",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Lamp: In every row.",
+          "label" : "Lamp",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Agent: In every row.",
+          "label" : "Agent",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Problem: Only when this app has lost track of the session — rare, and the mark that says the row may be out of date.",
+          "label" : "Problem",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only with a problem"
+        },
+        {
+          "help" : "Name: Whenever the agent has named the session. Until it does, the row falls back to the project, unless you choose Name only.",
+          "label" : "Name",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "once it is named"
+        },
+        {
+          "label" : "Name",
+          "role" : "popUpButton",
+          "value" : "Name, else project"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Gap — parts below it sit at the right end"
+        },
+        {
+          "help" : "Counters: Only while the session has work to count.",
+          "label" : "Counters",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only while at work"
+        },
+        {
+          "label" : "All kinds",
+          "role" : "menuButton"
+        },
+        {
+          "help" : "Context: Only when the agent reports how much of its context is used.",
+          "label" : "Context",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "when reported"
+        },
+        {
+          "label" : "Context",
+          "role" : "popUpButton",
+          "value" : "Percent"
+        },
+        {
+          "help" : "Project: Whenever the session is working in a directory.",
+          "label" : "Project",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "almost always"
+        },
+        {
+          "help" : "Branch: Only in a git repository.",
+          "label" : "Branch",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only in a git repo"
+        },
+        {
+          "help" : "Model: Once the session's transcript names the model.",
+          "label" : "Model",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "once it is known"
+        },
+        {
+          "label" : "Model",
+          "role" : "popUpButton",
+          "value" : "Name"
+        },
+        {
+          "help" : "Runs in: Once the session says where it runs — a terminal, the desktop app, or the background.",
+          "label" : "Runs in",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "almost always"
+        },
+        {
+          "help" : "Thread: Only a Codex subagent or a review thread. A person's own session says nothing here.",
+          "label" : "Thread",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only a subagent"
+        },
+        {
+          "help" : "Memory & CPU: Only while Agent Watch watches what agents use (Resources), and only while the session's process runs. Counts the agent and everything it started.",
+          "label" : "Memory & CPU",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "off: turn on watching in Resources"
+        },
+        {
+          "label" : "Memory & CPU",
+          "role" : "popUpButton",
+          "value" : "Memory"
+        },
+        {
+          "role" : "staticText",
+          "value" : "When the widget is narrow, shorten"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Name"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Keep the × column on every row"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "rows",
+      "state" : "one part",
+      "title" : "Rows",
+      "words" : [
+        {
+          "label" : "Parts",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Drag a row to reorder. Hover a part to read more about when it appears."
+        },
+        {
+          "help" : "Elapsed: In every row.",
+          "label" : "Elapsed",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Lamp: In every row.",
+          "label" : "Lamp",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Agent: In every row.",
+          "label" : "Agent",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Problem: Only when this app has lost track of the session — rare, and the mark that says the row may be out of date.",
+          "label" : "Problem",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only with a problem"
+        },
+        {
+          "help" : "Name: Whenever the agent has named the session. Until it does, the row falls back to the project, unless you choose Name only.",
+          "label" : "Name",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "stays: a row has to draw something"
+        },
+        {
+          "label" : "Name",
+          "role" : "popUpButton",
+          "value" : "Name, else project"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Gap — parts below it sit at the right end"
+        },
+        {
+          "help" : "Counters: Only while the session has work to count.",
+          "label" : "Counters",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only while at work"
+        },
+        {
+          "label" : "All kinds",
+          "role" : "menuButton"
+        },
+        {
+          "help" : "Context: Only when the agent reports how much of its context is used.",
+          "label" : "Context",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "when reported"
+        },
+        {
+          "label" : "Context",
+          "role" : "popUpButton",
+          "value" : "Percent"
+        },
+        {
+          "help" : "Project: Whenever the session is working in a directory.",
+          "label" : "Project",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "almost always"
+        },
+        {
+          "help" : "Branch: Only in a git repository.",
+          "label" : "Branch",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only in a git repo"
+        },
+        {
+          "help" : "Model: Once the session's transcript names the model.",
+          "label" : "Model",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "once it is known"
+        },
+        {
+          "label" : "Model",
+          "role" : "popUpButton",
+          "value" : "Name"
+        },
+        {
+          "help" : "Runs in: Once the session says where it runs — a terminal, the desktop app, or the background.",
+          "label" : "Runs in",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "almost always"
+        },
+        {
+          "help" : "Thread: Only a Codex subagent or a review thread. A person's own session says nothing here.",
+          "label" : "Thread",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only a subagent"
+        },
+        {
+          "help" : "Memory & CPU: Only while Agent Watch watches what agents use (Resources), and only while the session's process runs. Counts the agent and everything it started.",
+          "label" : "Memory & CPU",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "off: turn on watching in Resources"
+        },
+        {
+          "label" : "Memory & CPU",
+          "role" : "popUpButton",
+          "value" : "Memory"
+        },
+        {
+          "role" : "staticText",
+          "value" : "When the widget is narrow, shorten"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Name"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Keep the × column on every row"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "rows",
+      "state" : "resource monitoring on, its part shown",
+      "title" : "Rows",
+      "words" : [
+        {
+          "label" : "Parts",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Drag a row to reorder. Hover a part to read more about when it appears."
+        },
+        {
+          "help" : "Elapsed: In every row.",
+          "label" : "Elapsed",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Lamp: In every row.",
+          "label" : "Lamp",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Agent: In every row.",
+          "label" : "Agent",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "always"
+        },
+        {
+          "help" : "Problem: Only when this app has lost track of the session — rare, and the mark that says the row may be out of date.",
+          "label" : "Problem",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only with a problem"
+        },
+        {
+          "help" : "Name: Whenever the agent has named the session. Until it does, the row falls back to the project, unless you choose Name only.",
+          "label" : "Name",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "once it is named"
+        },
+        {
+          "label" : "Name",
+          "role" : "popUpButton",
+          "value" : "Name, else project"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Gap — parts below it sit at the right end"
+        },
+        {
+          "help" : "Counters: Only while the session has work to count.",
+          "label" : "Counters",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only while at work"
+        },
+        {
+          "label" : "All kinds",
+          "role" : "menuButton"
+        },
+        {
+          "help" : "Context: Only when the agent reports how much of its context is used.",
+          "label" : "Context",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "when reported"
+        },
+        {
+          "label" : "Context",
+          "role" : "popUpButton",
+          "value" : "Percent"
+        },
+        {
+          "help" : "Project: Whenever the session is working in a directory.",
+          "label" : "Project",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "almost always"
+        },
+        {
+          "help" : "Branch: Only in a git repository.",
+          "label" : "Branch",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only in a git repo"
+        },
+        {
+          "help" : "Model: Once the session's transcript names the model.",
+          "label" : "Model",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "once it is known"
+        },
+        {
+          "label" : "Model",
+          "role" : "popUpButton",
+          "value" : "Name"
+        },
+        {
+          "help" : "Runs in: Once the session says where it runs — a terminal, the desktop app, or the background.",
+          "label" : "Runs in",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "almost always"
+        },
+        {
+          "help" : "Thread: Only a Codex subagent or a review thread. A person's own session says nothing here.",
+          "label" : "Thread",
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "role" : "staticText",
+          "value" : "only a subagent"
+        },
+        {
+          "help" : "Memory & CPU: Only while Agent Watch watches what agents use (Resources), and only while the session's process runs. Counts the agent and everything it started.",
+          "label" : "Memory & CPU",
+          "role" : "checkBox",
+          "value" : "1"
+        },
+        {
+          "role" : "staticText",
+          "value" : "while its process runs"
+        },
+        {
+          "label" : "Memory & CPU",
+          "role" : "popUpButton",
+          "value" : "Memory"
+        },
+        {
+          "role" : "staticText",
+          "value" : "When the widget is narrow, shorten"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Name"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Keep the × column on every row"
+        },
+        {
+          "role" : "checkBox",
+          "value" : "0"
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "order",
+      "state" : "ordered by arrival",
+      "title" : "Order",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "A made-up list. A session keeps its place until it closes. Rows hold their places while the pointer is over the widget."
+        },
+        {
+          "label" : "Order rows by",
+          "role" : "heading"
+        },
+        {
+          "label" : "Order rows by, Arrival, In the order sessions arrived. A row never moves by itself.",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Order rows by, By state, Needs you, working, done, idle, closed — the latest to join a group on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, Recent activity, Whatever was heard from last goes on top. The busiest of the four.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, By blocks, Blocks in the order you arrange below — the latest to join a block on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Blocks",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Used by “By blocks”. Drag a row to reorder."
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "Active"
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "alive, in any state"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "Inactive"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "limit reached, no signal, or never used for half an hour"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "Broken"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "its turn failed, or its terminal was closed under it"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "Closed"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "finished"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Every block is always there, so no session drops out of the widget."
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "order",
+      "state" : "ordered by attention",
+      "title" : "Order",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "A made-up list, one change every 2 seconds. Rows hold their places while the pointer is over the widget."
+        },
+        {
+          "label" : "Order rows by",
+          "role" : "heading"
+        },
+        {
+          "label" : "Order rows by, Arrival, In the order sessions arrived. A row never moves by itself.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, By state, Needs you, working, done, idle, closed — the latest to join a group on top.",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Order rows by, Recent activity, Whatever was heard from last goes on top. The busiest of the four.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, By blocks, Blocks in the order you arrange below — the latest to join a block on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Blocks",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Used by “By blocks”. Drag a row to reorder."
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "Active"
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "alive, in any state"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "Inactive"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "limit reached, no signal, or never used for half an hour"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "Broken"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "its turn failed, or its terminal was closed under it"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "Closed"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "finished"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Every block is always there, so no session drops out of the widget."
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "order",
+      "state" : "ordered by recentActivity",
+      "title" : "Order",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "A made-up list, one change every 2 seconds. Rows hold their places while the pointer is over the widget."
+        },
+        {
+          "label" : "Order rows by",
+          "role" : "heading"
+        },
+        {
+          "label" : "Order rows by, Arrival, In the order sessions arrived. A row never moves by itself.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, By state, Needs you, working, done, idle, closed — the latest to join a group on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, Recent activity, Whatever was heard from last goes on top. The busiest of the four.",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Order rows by, By blocks, Blocks in the order you arrange below — the latest to join a block on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Blocks",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Used by “By blocks”. Drag a row to reorder."
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "Active"
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "alive, in any state"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "Inactive"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "limit reached, no signal, or never used for half an hour"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "Broken"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "its turn failed, or its terminal was closed under it"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "Closed"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "finished"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Every block is always there, so no session drops out of the widget."
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "order",
+      "state" : "ordered by blocks",
+      "title" : "Order",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "A made-up list, grouped by the blocks below. Rows hold their places while the pointer is over the widget."
+        },
+        {
+          "label" : "Order rows by",
+          "role" : "heading"
+        },
+        {
+          "label" : "Order rows by, Arrival, In the order sessions arrived. A row never moves by itself.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, By state, Needs you, working, done, idle, closed — the latest to join a group on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, Recent activity, Whatever was heard from last goes on top. The busiest of the four.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, By blocks, Blocks in the order you arrange below — the latest to join a block on top.",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Blocks",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Used by “By blocks”. Drag a row to reorder."
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "Active"
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "alive, in any state"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "Inactive"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "limit reached, no signal, or never used for half an hour"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "Broken"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "its turn failed, or its terminal was closed under it"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "Closed"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "finished"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Every block is always there, so no session drops out of the widget."
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "order",
+      "state" : "blocks reversed",
+      "title" : "Order",
+      "words" : [
+        {
+          "role" : "staticText",
+          "value" : "A made-up list. A session keeps its place until it closes. Rows hold their places while the pointer is over the widget."
+        },
+        {
+          "label" : "Order rows by",
+          "role" : "heading"
+        },
+        {
+          "label" : "Order rows by, Arrival, In the order sessions arrived. A row never moves by itself.",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Order rows by, By state, Needs you, working, done, idle, closed — the latest to join a group on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, Recent activity, Whatever was heard from last goes on top. The busiest of the four.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Order rows by, By blocks, Blocks in the order you arrange below — the latest to join a block on top.",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Blocks",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Used by “By blocks”. Drag a row to reorder."
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "Closed"
+        },
+        {
+          "help" : "finished",
+          "role" : "staticText",
+          "value" : "finished"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "Broken"
+        },
+        {
+          "help" : "its turn failed, or its terminal was closed under it",
+          "role" : "staticText",
+          "value" : "its turn failed, or its terminal was closed under it"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "Inactive"
+        },
+        {
+          "help" : "limit reached, no signal, or never used for half an hour",
+          "role" : "staticText",
+          "value" : "limit reached, no signal, or never used for half an hour"
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "Active"
+        },
+        {
+          "help" : "alive, in any state",
+          "role" : "staticText",
+          "value" : "alive, in any state"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Every block is always there, so no session drops out of the widget."
+        },
+        {
+          "label" : "Restore Defaults",
+          "role" : "button"
+        }
+      ]
+    },
+    {
+      "page" : "appearance",
+      "state" : "a fresh file",
+      "title" : "Appearance",
+      "words" : [
+        {
+          "label" : "Theme",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Theme"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "Default"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Mode"
+        },
+        {
+          "label" : "Auto",
+          "role" : "radioButton",
+          "value" : "1"
+        },
+        {
+          "label" : "Light",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Dark",
+          "role" : "radioButton",
+          "value" : "0"
+        },
+        {
+          "label" : "Edit Theme, Default",
+          "role" : "button"
+        },
+        {
+          "label" : "Your Themes, 0",
+          "role" : "button"
+        },
+        {
+          "role" : "staticText",
+          "value" : "A theme holds every colour and animation, the widget's panel included, for light and dark."
+        },
+        {
+          "label" : "Import…",
+          "role" : "button"
+        },
+        {
+          "label" : "Export…",
+          "role" : "button"
+        },
+        {
+          "label" : "New Theme",
+          "role" : "button"
+        },
+        {
+          "label" : "Widget",
+          "role" : "heading"
+        },
+        {
+          "role" : "staticText",
+          "value" : "Size"
+        },
+        {
+          "role" : "popUpButton",
+          "value" : "100%"
+        }
+      ]
+    }
+  ],
+  "samples" : [
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "a fresh file"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "one part"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "ordered by attention"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "ordered by recentActivity"
+    },
+    {
+      "page" : "widget",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "ordered by blocks"
+    },
+    {
+      "page" : "rows",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "a fresh file"
+    },
+    {
+      "page" : "rows",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "name",
+            "gap"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "one part"
+    },
+    {
+      "page" : "rows",
+      "rows" : [
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context",
+            "resources"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "Memory",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "612 MB"
+            }
+          ]
+        },
+        {
+          "label" : "Port the probe to the new API",
+          "parts" : [
+            "timer",
+            "lamp",
+            "agent",
+            "fault",
+            "name",
+            "gap",
+            "counters",
+            "context",
+            "resources"
+          ],
+          "words" : [
+            {
+              "role" : "staticText",
+              "value" : "4s"
+            },
+            {
+              "label" : "transcript not found",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "Port the probe to the new API"
+            },
+            {
+              "label" : "1 shell command",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "1 tool call",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "1"
+            },
+            {
+              "label" : "Context window",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "63%"
+            },
+            {
+              "label" : "Memory",
+              "role" : "image"
+            },
+            {
+              "role" : "staticText",
+              "value" : "612 MB"
+            },
+            {
+              "label" : "×",
+              "role" : "button"
+            }
+          ]
+        }
+      ],
+      "state" : "resource monitoring on, its part shown"
+    }
+  ]
+}

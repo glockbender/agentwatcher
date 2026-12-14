@@ -7,8 +7,21 @@ description = "Native one-shot Git push confirmations for Codex and Claude Code"
 publish = false
 
 [features]
-# Test driver for the Git transaction matrix; deployment builds use the CLI only.
+# Test driver for the Git transaction matrix and the tests' helper program; deployment builds
+# use the CLI only.
 mcp-fixture = []
+
+[[bin]]
+name = "agent-watch-git"
+path = "src/main.rs"
+
+# Stands in for Git, a hook and a parent in the tests, on every system (tests/programs/helper.rs).
+[[bin]]
+name = "agent-watch-git-test-helper"
+path = "tests/programs/helper.rs"
+required-features = ["mcp-fixture"]
+test = false
+doc = false
 
 [[test]]
 name = "push"
@@ -17,8 +30,13 @@ required-features = ["mcp-fixture"]
 [dependencies]
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.154"
+
+[target.'cfg(unix)'.dependencies]
 signal-hook = "0.4.6"
 nix = { version = "0.31.2", default-features = false, features = ["fs", "poll", "process", "signal", "user"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.21.2", default-features = false }
@@ -27,7 +45,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAlert", "NSApplication", "NSRunningApplication", "NSResponder", "NSView", "NSControl", "NSTextField", "NSButton", "NSWindow", "NSPanel", "NSCell"] }
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

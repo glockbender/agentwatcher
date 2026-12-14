@@ -33,6 +33,6 @@ public enum MonitoringFault: String, Codable, Equatable, Sendable, CaseIterable 
     /// and there is nothing for a person to do about a re-sync except know it happened.
     case transcriptResynchronized
     /// The session claims to be working, nothing is running under it, and neither source has
-    /// said anything for a long time. See `SessionSilence.isUnexplained`.
+    /// said anything for a long time. The core decides it (`silence::is_unexplained`).
     case unexplainedSilence
 }

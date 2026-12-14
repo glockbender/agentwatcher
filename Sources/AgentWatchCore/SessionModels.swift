@@ -277,7 +277,7 @@ public struct SessionActivity: Identifiable, Codable, Equatable, Sendable {
     /// turn ends — which is what lets `Stop` clear calls whose ending never arrived at all.
     ///
     /// The two differ in what releases them, so `turnStarted` sweeps the background shell
-    /// and keeps the subagent: see `SessionReducer`.
+    /// and keeps the subagent: see the core's `reducer`.
     public let outlivesTurn: Bool
     /// Whether the work continues after the tool call that started it reports back.
     ///
@@ -562,5 +562,31 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
         self.threadNickname = threadNickname
         self.monitoringFault = monitoringFault
         self.discoveredProcess = discoveredProcess
+    }
+}
+
+/// What the memory file and the restored rows need of a row's dialogs and Codex questions.
+/// The rules that change them live in the core's `reducer`.
+extension SessionSnapshot {
+    func canTrackCodexQuestion(askedAt: Date) -> Bool {
+        (codexQuestionsClearedAt.map { askedAt > $0 } ?? true)
+            && (codexTextSubmittedAt.map { askedAt >= $0 } ?? true)
+    }
+
+    /// Forgets every dialog at once: nobody is being waited for any more.
+    public mutating func clearAwaited() {
+        setAwaitedDialogs([])
+    }
+
+    /// The single place the list and the row's summary of it change together. Also how a
+    /// wait comes back from the session memory, which brings its dialogs whole.
+    ///
+    /// The row names one kind, and it is the oldest unanswered question's — the one that
+    /// has been waiting longest. Kept beside the list rather than derived at the point of
+    /// drawing, because an answer to one dialog has to change it: a dismissed approval
+    /// leaving an unanswered choice behind must not go on reading "approval needed".
+    public mutating func setAwaitedDialogs(_ dialogs: [AwaitedDialog]) {
+        awaitedDialogs = dialogs
+        userInputRequestKind = dialogs.first?.kind
     }
 }

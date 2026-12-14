@@ -1,0 +1,10 @@
+{
+  "rowLayout.contextStyle" : "percent",
+  "rowLayout.counterKinds" : "shell,subagent,backgroundTask,compaction,advisor,elicitation,tool",
+  "rowLayout.flexible" : "name",
+  "rowLayout.modelStyle" : "plain",
+  "rowLayout.nameStyle" : "fallback",
+  "rowLayout.parts" : "timer,lamp,agent,fault,name,gap,counters,context",
+  "rowLayout.reservesDismissColumn" : false,
+  "rowLayout.resourceStyle" : "memory"
+}

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import QuartzCore
 
@@ -86,14 +87,19 @@ final class MenuMarkAnimator {
     /// cycle, 1 halfway, raised-cosine in between.
     static func frame(of style: LampStyle, attention: SessionAttention, at time: CFTimeInterval) -> NSImage? {
         let cycle = max(style.animationCycle, 0.1)
-        let progress = (1 - cos(time.truncatingRemainder(dividingBy: cycle) / cycle * 2 * .pi)) / 2
+        let phase = time.truncatingRemainder(dividingBy: cycle) / cycle
         switch style.motion {
         case .steady:
             return mark(for: attention, colour: style.color)
         case .dim:
-            return mark(for: attention, colour: style.color, alpha: 1 - attention.breathDepth * CGFloat(progress))
+            return mark(
+                for: attention, colour: style.color,
+                alpha: MenuBarIconDrawing.breathFraction(
+                    depth: attention.breathDepth, phase: phase))
         case .gradient:
-            return mark(for: attention, colour: style.color.mixed(with: style.gradientColor, by: CGFloat(progress)))
+            // How far along the way to the other colour: the breath of a full fade, turned over.
+            let progress = 1 - MenuBarIconDrawing.breathFraction(depth: 1, phase: phase)
+            return mark(for: attention, colour: style.color.mixed(with: style.gradientColor, by: progress))
         }
     }
 

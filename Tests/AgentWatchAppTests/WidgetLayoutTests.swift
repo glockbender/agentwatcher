@@ -123,7 +123,7 @@ final class WidgetLayoutTests: XCTestCase {
             lampScheme: LampScheme(),
             layout: .standard,
             onFocus: {},
-            dismissal: SessionPresence.dismissal(of: snapshot, now: now),
+            dismissal: coreDismissal(of: snapshot, now: now),
             onRemove: {}
         )
     }

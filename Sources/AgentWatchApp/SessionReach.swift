@@ -55,7 +55,7 @@ enum EndAgentReason: Equatable, Sendable {
     case headlessRun
 
     init(for session: SessionSnapshot) {
-        self = session.hostKind == .headless ? .headlessRun : .closedTerminal
+        self = SupervisorRules.endAgentQuestion(for: session).reason
     }
 }
 
@@ -79,6 +79,6 @@ enum EndAgentQuestion {
 
     /// What the question calls the session: its name, or its project when it has none.
     static func name(of session: SessionSnapshot) -> String? {
-        session.title?.nonEmpty ?? session.projectName?.nonEmpty
+        SupervisorRules.endAgentQuestion(for: session).name
     }
 }

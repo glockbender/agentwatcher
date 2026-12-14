@@ -706,11 +706,4 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
     func resetWidgetPosition() { calls.append("resetWidgetPosition") }
     func resetWidgetSize() { calls.append("resetWidgetSize") }
     func quit() { calls.append("quit") }
-
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        var rawCaptureExpiry: Date?
-        var recordedPayloadBytes = 0
-        func toggleRawHookCapture() { calls.append("toggleRawHookCapture") }
-        func deleteRawHookRecordings() { calls.append("deleteRawHookRecordings") }
-    #endif
 }

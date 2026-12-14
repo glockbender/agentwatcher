@@ -20,20 +20,6 @@
                ReferencedContainer = "container:">
             </BuildableReference>
          </BuildActionEntry>
-         <BuildActionEntry
-            buildForTesting = "YES"
-            buildForRunning = "YES"
-            buildForProfiling = "YES"
-            buildForArchiving = "YES"
-            buildForAnalyzing = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "AgentWatchSend"
-               BuildableName = "AgentWatchSend"
-               BlueprintName = "AgentWatchSend"
-               ReferencedContainer = "container:">
-            </BuildableReference>
-         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -57,15 +43,6 @@
                BlueprintIdentifier = "AgentWatchIngressTests"
                BuildableName = "AgentWatchIngressTests"
                BlueprintName = "AgentWatchIngressTests"
-               ReferencedContainer = "container:">
-            </BuildableReference>
-         </TestableReference>
-         <TestableReference skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "AgentWatchSenderTests"
-               BuildableName = "AgentWatchSenderTests"
-               BlueprintName = "AgentWatchSenderTests"
                ReferencedContainer = "container:">
             </BuildableReference>
          </TestableReference>

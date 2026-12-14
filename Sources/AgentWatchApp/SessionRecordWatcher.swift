@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 
 /// Watches Claude Code's own record of a process for the one fact nothing else reports: the
@@ -38,8 +39,8 @@ final class SessionRecordWatcher {
     private let onStatus: (String, ClaudeSessionStatus) -> Void
     /// The process each watched row runs on, and the last reading announced for it. The
     /// reading is kept so that a record which has not changed is not announced twice a
-    /// second.
-    private var watched: [String: (processID: Int32, announced: ClaudeSessionStatus?)] = [:]
+    /// second. The core decides over it (`RecordWatchCore`), the Swift copy when it is silent.
+    private var watched: [RecordWatchCore.Watched] = []
     private var timer: Timer?
 
     init(
@@ -62,28 +63,24 @@ final class SessionRecordWatcher {
 
     /// The rows worth reading a record for: a Claude session being asked something, whose
     /// process this app knows. Every other row changes by a hook.
-    static func watchableSessions(_ sessions: some Collection<SessionSnapshot>) -> [SessionSnapshot] {
+    nonisolated static func watchableSessions(_ sessions: some Collection<SessionSnapshot>) -> [SessionSnapshot] {
         sessions.filter { $0.source == .claude && $0.phase == .waitingForUser && $0.agentProcessID != nil }
     }
 
     func update(sessions: [SessionSnapshot]) {
-        let wanted = Dictionary(
-            Self.watchableSessions(sessions).compactMap { snapshot in
-                snapshot.agentProcessID.map { (snapshot.id, $0) }
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-        watched = watched.filter { wanted[$0.key] == $0.value.processID }
-        for (id, processID) in wanted where watched[id] == nil {
-            watched[id] = (processID, nil)
-        }
-
-        guard !watched.isEmpty else {
+        let running = timer != nil
+        let answer =
+            RecordWatchCore.update(sessions: sessions, watched: watched, running: running)
+            ?? Swift.update(sessions: sessions, watched: watched, running: running)
+        watched = answer.watched
+        switch answer.change {
+        case .stop:
             stop()
             return
-        }
-        guard timer == nil else {
+        case .keep:
             return
+        case .startAndReadNow:
+            break
         }
         timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
             // Read on the spot. A timer on the main run loop already fires on this actor's
@@ -110,18 +107,59 @@ final class SessionRecordWatcher {
     /// dropped here rather than in the engine, so the debug log is not a heartbeat.
     func poll() {
         let folders = [claudeHome] + extraClaudeFolders()
-        for (id, entry) in watched {
+        for entry in watched {
             guard
                 let record = BackgroundSessionAttach.sessionRecordURL(
                     claudeFolders: folders, agentProcessID: entry.processID),
                 let contents = try? Data(contentsOf: record),
-                let status = ClaudeSessionStatus(sessionRecord: contents),
-                status != entry.announced
+                let status = ClaudeSessionStatus(sessionRecord: contents)
             else {
                 continue
             }
-            watched[id]?.announced = status
-            onStatus(id, status)
+            let answer =
+                RecordWatchCore.reading(status, of: entry.id, processID: entry.processID, watched: watched)
+                ?? Swift.reading(status, of: entry.id, processID: entry.processID, watched: watched)
+            watched = answer.watched
+            if answer.news {
+                onStatus(entry.id, status)
+            }
+        }
+    }
+
+    /// The rules as Swift had them, for when the core is silent; `RecordWatchRulesTests` holds
+    /// them equal to the core's.
+    enum Swift {
+        static func update(
+            sessions: [SessionSnapshot], watched: [RecordWatchCore.Watched], running: Bool
+        ) -> RecordWatchCore.Updated {
+            let wanted = Dictionary(
+                SessionRecordWatcher.watchableSessions(sessions).compactMap { snapshot in
+                    snapshot.agentProcessID.map { (snapshot.id, $0) }
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
+            var kept = watched.filter { wanted[$0.id] == $0.processID }
+            for (id, processID) in wanted where !kept.contains(where: { $0.id == id }) {
+                kept.append(RecordWatchCore.Watched(id: id, processID: processID, announced: nil))
+            }
+            kept.sort { $0.id < $1.id }
+            let change: RecordWatchCore.Change = kept.isEmpty ? .stop : running ? .keep : .startAndReadNow
+            return RecordWatchCore.Updated(change: change, watched: kept)
+        }
+
+        /// A record read before the row moved to another process — an `onStatus` earlier in the
+        /// same poll can move it — says nothing about the row.
+        static func reading(
+            _ status: ClaudeSessionStatus, of id: String, processID: Int32, watched: [RecordWatchCore.Watched]
+        ) -> RecordWatchCore.Read {
+            guard let index = watched.firstIndex(where: { $0.id == id }), watched[index].processID == processID,
+                watched[index].announced != status
+            else {
+                return RecordWatchCore.Read(news: false, watched: watched)
+            }
+            var watched = watched
+            watched[index] = RecordWatchCore.Watched(id: id, processID: watched[index].processID, announced: status)
+            return RecordWatchCore.Read(news: true, watched: watched)
         }
     }
 }

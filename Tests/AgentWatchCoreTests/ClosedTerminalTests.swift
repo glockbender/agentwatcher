@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -29,29 +30,6 @@ final class ClosedTerminalTests: XCTestCase {
         // keeps saying how long the session has been silent.
         XCTAssertEqual(row.lastObservedAt, started + 5)
         XCTAssertEqual(engine.snapshots[waiting.id], row)
-    }
-
-    /// Whatever the row said was running went with the terminal: the agent is hung on its way
-    /// out, and a card still listing a subagent and a background task would be saying the
-    /// opposite of the lamp beside it. The same clearing a closed session gets, through the
-    /// same function every way out of a working phase takes.
-    func testNothingIsLeftRunningOnceTheTerminalIsGone() {
-        var row = testSession(
-            phase: .executing,
-            activities: [SessionActivity(id: "call-1", kind: .shell, startedAt: started)],
-            clientKind: .cli,
-            lastObservedAt: started + 5
-        )
-        row.backgroundWork = [.shell]
-        row.monitoringFault = .unexplainedSilence
-
-        let marked = SessionReducer.reduce(row, event: .terminalClosed)
-
-        XCTAssertEqual(marked.phase, .terminalClosed)
-        XCTAssertEqual(marked.activities, [])
-        XCTAssertNil(marked.backgroundWork)
-        XCTAssertNil(marked.monitoringFault, "nothing claims work, so nothing can be missed")
-        XCTAssertEqual(marked.lastObservedAt, started + 5)
     }
 
     func testMarkingARowAgainChangesNothing() throws {
@@ -105,7 +83,7 @@ final class ClosedTerminalTests: XCTestCase {
     func testTheRowCanBeDismissedAtOnce() {
         let row = testSession(phase: .terminalClosed, lastObservedAt: started)
 
-        XCTAssertEqual(SessionPresence.dismissal(of: row, now: started), .now)
+        XCTAssertEqual(RowCore.dismissals(of: [row], now: started), [.now])
     }
 
     // MARK: - Rows a person took away

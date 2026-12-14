@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -63,7 +64,7 @@ final class SessionLifecycleTests: XCTestCase {
     }
 
     func testSessionEndNormalizesFromTheHookName() throws {
-        let event = try HookEventNormalizer.normalize(
+        let event = try RustCore.event(
             source: .codex,
             declaredEvent: "SessionEnd",
             payload: .object(["session_id": .string("id_alpha")]),
@@ -359,11 +360,11 @@ final class SessionLifecycleTests: XCTestCase {
         let session: JSONValue = .object(["session_id": .string("id_session")])
         for event in ["SessionStart", "UserPromptSubmit"] {
             try engine.ingest(
-                HookEventNormalizer.normalize(
+                RustCore.event(
                     source: .codex, declaredEvent: event, payload: session, observedAt: start))
         }
         let working = try engine.ingest(
-            HookEventNormalizer.normalize(
+            RustCore.event(
                 source: .codex,
                 declaredEvent: "PreToolUse",
                 payload: .object([
@@ -377,7 +378,7 @@ final class SessionLifecycleTests: XCTestCase {
         XCTAssertEqual(working.activities.count, 1)
 
         let cleared = try engine.ingest(
-            HookEventNormalizer.normalize(
+            RustCore.event(
                 source: .codex,
                 declaredEvent: "SessionStart",
                 payload: .object(["session_id": .string("id_session"), "source": .string("clear")]),
@@ -507,7 +508,7 @@ final class SessionLifecycleTests: XCTestCase {
         let decoded = try JSONDecoder().decode(HookIngressRequest.self, from: json)
         XCTAssertEqual(decoded.description?.title, hostile, "the decoder is a plain DTO and does not rewrite values")
 
-        let event = try HookIngressProcessor.normalize(decoded, observedAt: start)
+        let event = try RustCore.event(for: decoded, observedAt: start)
 
         XCTAssertEqual(event.description?.title?.count, 120)
         XCTAssertFalse(event.description?.title?.contains("\n") ?? true)

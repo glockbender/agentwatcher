@@ -202,7 +202,7 @@ final class WorktreeCacheCleanupTests: XCTestCase {
 
         deinit {
             if ProcessInfo.processInfo.environment["AGENT_WATCH_TEST_SCRATCH"] == nil {
-                try? FileManager.default.trashItem(at: root, resultingItemURL: nil)
+                try? FileManager.default.removeItem(at: root)
             }
         }
 

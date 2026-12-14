@@ -1,0 +1,149 @@
+[
+  {
+    "kind" : "sessionStarted",
+    "line" : "Claude · id_one · sessionStarted",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "sessionEnded",
+    "line" : "Claude · id_one · sessionEnded",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "turnStarted",
+    "line" : "Claude · id_one · turnStarted",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "activityStarted",
+    "line" : "Claude · id_one · activityStarted",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "activityCompleted",
+    "line" : "Claude · id_one · activityCompleted",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "activityFailed",
+    "line" : "Claude · id_one · activityFailed",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "userInputRequired",
+    "line" : "Claude · id_one · userInputRequired",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "turnCompleted",
+    "line" : "Claude · id_one · turnCompleted",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "turnFailed",
+    "line" : "Claude · id_one · turnFailed",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "turnRateLimited",
+    "line" : "Claude · id_one · turnRateLimited",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "kind" : "turnInterrupted",
+    "line" : "Claude · id_one · turnInterrupted",
+    "sessionID" : "id_one",
+    "source" : "claude"
+  },
+  {
+    "activityID" : "call_shell",
+    "activityKind" : "shell",
+    "kind" : "activityStarted",
+    "line" : "Codex · id_two · activityStarted shell · call_shell",
+    "sessionID" : "id_two",
+    "source" : "codex"
+  },
+  {
+    "activityID" : "call_subagent",
+    "activityKind" : "subagent",
+    "kind" : "activityStarted",
+    "line" : "Codex · id_two · activityStarted subagent · call_subagent",
+    "sessionID" : "id_two",
+    "source" : "codex"
+  },
+  {
+    "activityID" : "call_backgroundTask",
+    "activityKind" : "backgroundTask",
+    "kind" : "activityStarted",
+    "line" : "Codex · id_two · activityStarted backgroundTask · call_backgroundTask",
+    "sessionID" : "id_two",
+    "source" : "codex"
+  },
+  {
+    "activityID" : "call_compaction",
+    "activityKind" : "compaction",
+    "kind" : "activityStarted",
+    "line" : "Codex · id_two · activityStarted compaction · call_compaction",
+    "sessionID" : "id_two",
+    "source" : "codex"
+  },
+  {
+    "activityID" : "call_advisor",
+    "activityKind" : "advisor",
+    "kind" : "activityStarted",
+    "line" : "Codex · id_two · activityStarted advisor · call_advisor",
+    "sessionID" : "id_two",
+    "source" : "codex"
+  },
+  {
+    "activityID" : "call_elicitation",
+    "activityKind" : "elicitation",
+    "kind" : "activityStarted",
+    "line" : "Codex · id_two · activityStarted elicitation · call_elicitation",
+    "sessionID" : "id_two",
+    "source" : "codex"
+  },
+  {
+    "activityID" : "call_tool",
+    "activityKind" : "tool",
+    "kind" : "activityStarted",
+    "line" : "Codex · id_two · activityStarted tool · call_tool",
+    "sessionID" : "id_two",
+    "source" : "codex"
+  },
+  {
+    "agentID" : "agent_a",
+    "kind" : "userInputRequired",
+    "line" : "Claude · id_three · userInputRequired · from agent_a",
+    "sessionID" : "id_three",
+    "source" : "claude"
+  },
+  {
+    "activityID" : "",
+    "activityKind" : "shell",
+    "agentID" : "",
+    "kind" : "activityCompleted",
+    "line" : "Codex ·  · activityCompleted shell ·  · from ",
+    "sessionID" : "",
+    "source" : "codex"
+  },
+  {
+    "activityID" : "call · 1",
+    "activityKind" : "subagent",
+    "agentID" : "agent · b",
+    "kind" : "activityFailed",
+    "line" : "Claude · id · dot · activityFailed subagent · call · 1 · from agent · b",
+    "sessionID" : "id · dot",
+    "source" : "claude"
+  }
+]

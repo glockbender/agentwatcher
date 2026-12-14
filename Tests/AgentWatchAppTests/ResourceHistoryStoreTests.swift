@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import XCTest
 
@@ -14,7 +15,7 @@ final class ResourceHistoryStoreTests: XCTestCase {
         let store = ResourceHistoryStore(directoryURL: folder)
         let session = measuredSession()
         store.sessionsChanged([session])
-        store.add(reading(of: session, footprint: 612 << 20))
+        store.add(testReport(footprint: 612 << 20, sessions: [session], at: now))
         XCTAssertFalse(fileExists(in: folder), "an open session's figures wait for its end")
 
         var closed = session
@@ -31,7 +32,7 @@ final class ResourceHistoryStoreTests: XCTestCase {
         let store = ResourceHistoryStore(directoryURL: folder)
         let session = measuredSession()
         store.sessionsChanged([session])
-        store.add(reading(of: session, footprint: 1 << 20))
+        store.add(testReport(footprint: 1 << 20, sessions: [session], at: now))
 
         store.sessionsChanged([])
 
@@ -43,7 +44,7 @@ final class ResourceHistoryStoreTests: XCTestCase {
         let store = ResourceHistoryStore(directoryURL: folder)
         let session = measuredSession()
         store.sessionsChanged([session])
-        store.add(reading(of: session, footprint: 1 << 20))
+        store.add(testReport(footprint: 1 << 20, sessions: [session], at: now))
 
         store.save()
 
@@ -51,18 +52,7 @@ final class ResourceHistoryStoreTests: XCTestCase {
     }
 
     private func measuredSession() -> SessionSnapshot {
-        var session = testSession(phase: .executing, lastObservedAt: now)
-        session.agentProcessID = 100
-        return session
-    }
-
-    private func reading(of session: SessionSnapshot, footprint: UInt64) -> ResourceReport {
-        ResourceAttribution.report(
-            table: ProcessTable(
-                sampledAt: now,
-                processes: [SampledProcess(processID: 100, parentProcessID: 1, name: "claude", footprint: footprint)]),
-            sessions: [session],
-            previous: nil)
+        testSession(phase: .executing, agentProcessID: 100, lastObservedAt: now)
     }
 
     private func fileExists(in folder: URL) -> Bool {

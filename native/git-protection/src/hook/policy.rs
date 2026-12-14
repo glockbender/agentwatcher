@@ -20,7 +20,7 @@ struct Repository<'a> {
 
 impl Repository<'_> {
     fn query(&self, args: &[&str]) -> Result<Output, String> {
-        let mut command = Command::new("git");
+        let mut command = Command::new(crate::git::executable()?);
         command.arg("-C").arg(self.path).args(args);
         process::run(&mut command, self.cancel, self.deadline, self.deadline).map_err(|_| {
             if Instant::now() >= self.deadline {
@@ -237,9 +237,13 @@ impl Repository<'_> {
     }
 }
 
+/// Letter case is ignored: a disk that ignores it keeps `Main` and `main` in one file.
 fn protected(name: &str) -> bool {
-    matches!(name, "main" | "master" | "heads/main" | "heads/master")
-        || name.ends_with("/heads/main")
+    let name = name.to_lowercase();
+    matches!(
+        name.as_str(),
+        "main" | "master" | "heads/main" | "heads/master"
+    ) || name.ends_with("/heads/main")
         || name.ends_with("/heads/master")
 }
 
@@ -304,7 +308,7 @@ fn outcome(
     let Some((branch, remote)) = resolve()? else {
         return Ok(Outcome::Checked);
     };
-    let exact_main = matches!(branch.as_str(), "main" | "master");
+    let exact_main = matches!(branch.to_lowercase().as_str(), "main" | "master");
     let depends_on_remote =
         operation != Operation::Push && !exact_main && rules.depends_on_protection(&branch);
     let destination = format!("refs/heads/{branch}");
@@ -437,6 +441,30 @@ impl Context {
         }
         self.switched.clone_from(&target);
         self.targets.push(target);
+    }
+
+    /// What a `checkout`, `switch`, or a deletion of branches or tags leaves for a later push in
+    /// the same command. `exact` says the hook knows which Git runs it; a switch it cannot
+    /// follow leaves the current branch unknown.
+    fn follow(&mut self, subcommand: &str, args: &[String], exact: bool) {
+        match subcommand {
+            "checkout" | "switch" if exact => self.checkout(args),
+            "checkout" | "switch" => self.unsure = true,
+            "branch"
+                if exact
+                    && args
+                        .iter()
+                        .any(|w| matches!(w.as_str(), "-d" | "-D" | "--delete")) =>
+            {
+                self.deleted_branches
+                    .extend(args.iter().filter(|w| !w.starts_with('-')).cloned());
+            }
+            "tag" if exact && args.iter().any(|w| matches!(w.as_str(), "-d" | "--delete")) => {
+                self.deleted_tags
+                    .extend(args.iter().filter(|w| !w.starts_with('-')).cloned());
+            }
+            _ => {}
+        }
     }
 
     /// What an earlier Git command may change for a later push: the branch it goes from, or
@@ -802,51 +830,88 @@ impl<'a> Push<'a> {
         if self.dry {
             return Ok(verdict);
         }
-        // What the hook reads (HEAD, refs, configuration, the folder) must be what the push
-        // will see, so only a lone `git push` of plain options may skip the window.
-        let allow = sole && !self.unusual && context.switched.is_empty() && !context.unsure;
-        let risks = &mut verdict.risks;
         if self.prune {
-            risks.push("push --prune may delete remote branches or tags".into());
+            verdict
+                .risks
+                .push("push --prune may delete remote branches or tags".into());
         }
         if self.all {
-            risks.push("push --all includes main/master".into());
+            verdict.risks.push("push --all includes main/master".into());
         }
         let remote = self.operands.first().copied().or(self.remote_option);
         let refspecs = self.operands.get(1..).unwrap_or_default();
-        let customizable_push = types.has_push_rules();
-        let uses_branch_rules = customizable_push
+        let common = self.common_directory(repo, types, refspecs)?;
+        let destinations = Destinations {
+            repo,
+            context,
+            // What the hook reads (HEAD, refs, configuration, the folder) must be what the push
+            // will see, so only a lone `git push` of plain options may skip the window.
+            allow: sole && !self.unusual && context.switched.is_empty() && !context.unsure,
+            remote,
+            push_rules: types.rules(Operation::Push, common.as_deref()),
+            force_rules: types.rules(Operation::ForcePush, common.as_deref()),
+            delete_rules: types.rules(Operation::Delete, common.as_deref()),
+        };
+        let implicit = refspecs.is_empty() && !self.tags_only && !self.all;
+        if overrides {
+            verdict
+                .risks
+                .push("command-local Git configuration may override push routing".into());
+        }
+        verdict
+            .risks
+            .extend(repo.push_config_risks(remote, refspecs, implicit)?);
+        // A force push goes without a window only when every destination it rewrites is a
+        // branch whose type says `none`; anything unproven keeps the check.
+        let mut forced = self.refspec_outcomes(&destinations, refspecs, &mut verdict)?;
+        if implicit && let Some(decided) = self.implicit_outcome(&destinations, &mut verdict)? {
+            forced.push(decided);
+        }
+        if self.force || (self.tags_only && !self.leases.is_empty()) || !forced.is_empty() {
+            verdict.force(forced, usize::from(self.prune));
+        }
+        Ok(verdict)
+    }
+
+    /// The repository's common folder, read only when the branch rules ask for it: a type
+    /// limited to one repository needs to know which one this is.
+    fn common_directory(
+        &self,
+        repo: &Repository,
+        types: &BranchTypes,
+        refspecs: &[&str],
+    ) -> Result<Option<String>, String> {
+        let uses_branch_rules = types.has_push_rules()
             || self.force
             || !self.leases.is_empty()
             || self.delete
             || refspecs
                 .iter()
                 .any(|reference| reference.len() > 1 && reference.starts_with([':', '+']));
-        let common = if uses_branch_rules && types.has_repository_rules() {
-            let output = repo.query(levels::COMMON_DIRECTORY_ARGS)?;
-            if !output.status.success() {
-                return Err("Git could not identify the repository for the branch rules.".into());
-            }
-            let directory = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
-            Some(levels::canonical_directory(repo.path, directory)?)
-        } else {
-            None
-        };
-        let push_rules = types.rules(Operation::Push, common.as_deref());
-        let force_rules = types.rules(Operation::ForcePush, common.as_deref());
-        let delete_rules = types.rules(Operation::Delete, common.as_deref());
-        let implicit = refspecs.is_empty() && !self.tags_only && !self.all;
-        if overrides {
-            risks.push("command-local Git configuration may override push routing".into());
+        if !(uses_branch_rules && types.has_repository_rules()) {
+            return Ok(None);
         }
-        risks.extend(repo.push_config_risks(remote, refspecs, implicit)?);
-        // A force push goes without a window only when every destination it rewrites is a
-        // branch whose type says `none`; anything unproven keeps the check.
+        let output = repo.query(levels::COMMON_DIRECTORY_ARGS)?;
+        if !output.status.success() {
+            return Err("Git could not identify the repository for the branch rules.".into());
+        }
+        let directory = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
+        Ok(Some(levels::canonical_directory(repo.path, directory)?))
+    }
+
+    /// What each refspec named on the command line rewrites, in order. A `tag` word makes the
+    /// next refspec a tag's.
+    fn refspec_outcomes(
+        &self,
+        to: &Destinations,
+        refspecs: &[&str],
+        verdict: &mut Verdict,
+    ) -> Result<Vec<Outcome>, String> {
         let mut forced = Vec::new();
         let mut tag = false;
         for &reference in refspecs {
             let forced_ref = reference.strip_prefix('+');
-            let mut force = self.force || forced_ref.is_some();
+            let force = self.force || forced_ref.is_some();
             let reference = forced_ref.unwrap_or(reference);
             if reference == "tag" {
                 tag = true;
@@ -861,9 +926,9 @@ impl<'a> Push<'a> {
                 let decided = if tag {
                     Outcome::Checked
                 } else {
-                    deleted(repo, delete_rules, allow, remote, name)?
+                    deleted(to.repo, to.delete_rules, to.allow, to.remote, name)?
                 };
-                verdict.delete(decided, || deletion(repo, context, name, tag))?;
+                verdict.delete(decided, || deletion(to.repo, to.context, name, tag))?;
             } else if reference == ":" || reference.contains('*') {
                 verdict
                     .risks
@@ -871,119 +936,173 @@ impl<'a> Push<'a> {
                 if force {
                     forced.push(Outcome::Checked);
                 }
-            } else {
-                let destination = reference
-                    .split_once(':')
-                    .map_or(
-                        reference,
-                        |(source, dest)| {
-                            if dest.is_empty() { source } else { dest }
-                        },
-                    );
-                let local = !reference.contains(':');
-                if !force && !self.leases.is_empty() {
-                    let full = if !allow {
-                        None
-                    } else if tag && plain(destination) {
-                        Some(format!("refs/tags/{destination}"))
-                    } else if destination.starts_with("refs/") && plain(destination) && !local {
-                        Some(destination.to_owned())
-                    } else if local {
-                        if let Some(branch) = repo.local_ref(destination, "refs/heads/")? {
-                            Some(format!("refs/heads/{branch}"))
-                        } else {
-                            repo.local_ref(destination, "refs/tags/")?
-                                .map(|tag| format!("refs/tags/{tag}"))
-                        }
-                    } else {
-                        None
-                    };
-                    let Some(full) = full else {
-                        forced.push(Outcome::Checked);
-                        tag = false;
-                        continue;
-                    };
-                    force = self.lease_matches(&full);
-                }
-                if force && !self.delete {
-                    forced.push(if tag {
-                        Outcome::Checked
-                    } else {
-                        rewritten(
-                            repo,
-                            force_rules,
-                            allow,
-                            remote,
-                            local,
-                            destination,
-                            Operation::ForcePush,
-                        )?
-                    });
-                } else if push_rules.customized() {
-                    if !(allow && repo.tag_destination(remote, destination, tag, local)?) {
-                        let decided = if tag {
-                            Outcome::Checked
-                        } else {
-                            rewritten(
-                                repo,
-                                push_rules,
-                                allow,
-                                remote,
-                                local,
-                                destination,
-                                Operation::Push,
-                            )?
-                        };
-                        verdict.push(decided);
-                    }
-                } else if protected(destination) {
-                    verdict.risks.push("push targets main/master".into());
-                } else {
-                    if names_current_branch(destination)
-                        || destination.contains("$(")
-                        || destination.contains('`')
-                    {
-                        if context.unsure {
-                            verdict.risks.push(UNSURE.into());
-                        }
-                        let branch = repo.branch(context)?;
-                        if matches!(branch.as_str(), "main" | "master") {
-                            verdict
-                                .risks
-                                .push(format!("pushes the current branch '{branch}' (protected)"));
-                        }
-                    }
-                    if let Some(reason) = self.unshown(repo, context, remote, Some(destination))? {
-                        verdict.risks.push(reason);
-                    }
-                }
+            } else if let Some(decided) =
+                self.destination_outcome(to, reference, force, tag, verdict)?
+            {
+                forced.push(decided);
             }
             tag = false;
         }
-        if implicit && !self.leases.is_empty() && !allow {
-            forced.push(Outcome::Checked);
-        } else if implicit {
-            if context.unsure {
+        Ok(forced)
+    }
+
+    /// One refspec that pushes to a destination: the forced rewrite it makes, if it is one;
+    /// a plain push is decided into `verdict`.
+    fn destination_outcome(
+        &self,
+        to: &Destinations,
+        reference: &str,
+        mut force: bool,
+        tag: bool,
+        verdict: &mut Verdict,
+    ) -> Result<Option<Outcome>, String> {
+        let destination = reference
+            .split_once(':')
+            .map_or(
+                reference,
+                |(source, dest)| {
+                    if dest.is_empty() { source } else { dest }
+                },
+            );
+        let local = !reference.contains(':');
+        if !force && !self.leases.is_empty() {
+            let Some(full) = to.lease_destination(destination, tag, local)? else {
+                return Ok(Some(Outcome::Checked));
+            };
+            force = self.lease_matches(&full);
+        }
+        let rewrite = |rules: BranchRules<'_>, operation: Operation| {
+            rewritten(
+                to.repo,
+                rules,
+                to.allow,
+                to.remote,
+                local,
+                destination,
+                operation,
+            )
+        };
+        if force && !self.delete {
+            return Ok(Some(if tag {
+                Outcome::Checked
+            } else {
+                rewrite(to.force_rules, Operation::ForcePush)?
+            }));
+        }
+        if to.push_rules.customized() {
+            if !(to.allow
+                && to
+                    .repo
+                    .tag_destination(to.remote, destination, tag, local)?)
+            {
+                let decided = if tag {
+                    Outcome::Checked
+                } else {
+                    rewrite(to.push_rules, Operation::Push)?
+                };
+                verdict.push(decided);
+            }
+        } else if protected(destination) {
+            verdict.risks.push("push targets main/master".into());
+        } else {
+            self.plain_destination_risks(to, destination, verdict)?;
+        }
+        Ok(None)
+    }
+
+    /// A destination no branch rule decides: what it may reach that the command does not show.
+    fn plain_destination_risks(
+        &self,
+        to: &Destinations,
+        destination: &str,
+        verdict: &mut Verdict,
+    ) -> Result<(), String> {
+        if names_current_branch(destination)
+            || destination.contains("$(")
+            || destination.contains('`')
+        {
+            if to.context.unsure {
                 verdict.risks.push(UNSURE.into());
             }
-            let branch = repo.branch(context)?;
-            let force = self.force || self.lease_matches(&format!("refs/heads/{branch}"));
-            let rules = if force { force_rules } else { push_rules };
-            if !force
-                && !rules.customized()
-                && let Some(reason) = self.unshown(repo, context, remote, None)?
-            {
-                verdict.risks.push(reason);
-            }
-            let decided = self.current_branch(repo, branch, force, rules, allow, &mut verdict)?;
-            if let Some(decided) = decided {
-                forced.push(decided);
+            let branch = to.repo.branch(to.context)?;
+            if matches!(branch.as_str(), "main" | "master") {
+                verdict
+                    .risks
+                    .push(format!("pushes the current branch '{branch}' (protected)"));
             }
         }
-        if self.force || (self.tags_only && !self.leases.is_empty()) || !forced.is_empty() {
-            verdict.force(forced, usize::from(self.prune));
+        if let Some(reason) = self.unshown(to.repo, to.context, to.remote, Some(destination))? {
+            verdict.risks.push(reason);
         }
-        Ok(verdict)
+        Ok(())
+    }
+
+    /// A push with no refspec, which goes from the current branch: the forced rewrite it
+    /// makes, if it is one.
+    fn implicit_outcome(
+        &self,
+        to: &Destinations,
+        verdict: &mut Verdict,
+    ) -> Result<Option<Outcome>, String> {
+        if !self.leases.is_empty() && !to.allow {
+            return Ok(Some(Outcome::Checked));
+        }
+        if to.context.unsure {
+            verdict.risks.push(UNSURE.into());
+        }
+        let branch = to.repo.branch(to.context)?;
+        let force = self.force || self.lease_matches(&format!("refs/heads/{branch}"));
+        let rules = if force { to.force_rules } else { to.push_rules };
+        if !force
+            && !rules.customized()
+            && let Some(reason) = self.unshown(to.repo, to.context, to.remote, None)?
+        {
+            verdict.risks.push(reason);
+        }
+        self.current_branch(to.repo, &branch, force, rules, to.allow, verdict)
+    }
+}
+
+/// What every destination of one push is checked against: where it runs, what the command
+/// before it left, whether a lone plain push may skip the window, and the rules of each kind
+/// of rewrite.
+struct Destinations<'a> {
+    repo: &'a Repository<'a>,
+    context: &'a Context,
+    allow: bool,
+    remote: Option<&'a str>,
+    push_rules: BranchRules<'a>,
+    force_rules: BranchRules<'a>,
+    delete_rules: BranchRules<'a>,
+}
+
+impl Destinations<'_> {
+    /// The full name a lease is compared with, or `None` when the hook cannot be sure of it.
+    fn lease_destination(
+        &self,
+        destination: &str,
+        tag: bool,
+        local: bool,
+    ) -> Result<Option<String>, String> {
+        if !self.allow {
+            return Ok(None);
+        }
+        if tag && plain(destination) {
+            return Ok(Some(format!("refs/tags/{destination}")));
+        }
+        if destination.starts_with("refs/") && plain(destination) && !local {
+            return Ok(Some(destination.to_owned()));
+        }
+        if !local {
+            return Ok(None);
+        }
+        if let Some(branch) = self.repo.local_ref(destination, "refs/heads/")? {
+            return Ok(Some(format!("refs/heads/{branch}")));
+        }
+        Ok(self
+            .repo
+            .local_ref(destination, "refs/tags/")?
+            .map(|tag| format!("refs/tags/{tag}")))
     }
 }
 
@@ -1108,14 +1227,14 @@ impl Push<'_> {
     fn current_branch(
         &self,
         repo: &Repository,
-        branch: String,
+        branch: &str,
         force: bool,
         rules: BranchRules<'_>,
         allow: bool,
         verdict: &mut Verdict,
     ) -> Result<Option<Outcome>, String> {
         if !force && !rules.customized() {
-            if matches!(branch.as_str(), "main" | "master") {
+            if matches!(branch, "main" | "master") {
                 verdict
                     .risks
                     .push(format!("current branch is '{branch}' (protected)"));
@@ -1134,7 +1253,7 @@ impl Push<'_> {
         let decided = outcome(
             rules,
             allow,
-            Some(&branch),
+            Some(branch),
             || {
                 let Some(branch) = repo.local_ref("HEAD", "refs/heads/")? else {
                     return Ok(None);
@@ -1230,6 +1349,34 @@ pub(super) struct Verdict {
 }
 
 impl Verdict {
+    /// Takes in what one push found, each reason once however many pushes give it.
+    fn absorb(&mut self, found: Verdict, seen: &mut HashSet<String>) {
+        for risk in found.risks {
+            if seen.insert(risk.clone()) {
+                self.risks.push(risk);
+            }
+        }
+        for refusal in found.forbidden {
+            if seen.insert(refusal.clone()) {
+                self.forbidden.push(refusal);
+            }
+        }
+    }
+
+    /// Adds another reading's verdict, each reason once.
+    pub(super) fn merge(&mut self, other: Self) {
+        for (mine, theirs) in [
+            (&mut self.risks, other.risks),
+            (&mut self.forbidden, other.forbidden),
+        ] {
+            for reason in theirs {
+                if !mine.contains(&reason) {
+                    mine.push(reason);
+                }
+            }
+        }
+    }
+
     fn forbid(&mut self, action: &str, branch: &str, kind: Option<String>) {
         let rule = kind.map_or(String::new(), |kind| format!(" by branch rule '{kind}'"));
         self.forbidden
@@ -1310,11 +1457,27 @@ fn deletion(repo: &Repository, context: &Context, name: &str, tag: bool) -> Resu
     ))
 }
 
-fn resolve(path: &str, cwd: &Path, home: &Path) -> PathBuf {
+fn resolve(path: &str, cwd: &Path, home: &Path, drive_paths: bool) -> PathBuf {
     match path {
         "~" => home.to_owned(),
         _ if path.starts_with("~/") => home.join(&path[2..]),
-        _ => cwd.join(path),
+        _ => drive_path(path, drive_paths).map_or_else(|| cwd.join(path), PathBuf::from),
+    }
+}
+
+/// The Windows folder Git Bash finds at `/c` or `/c/x`: `C:/` or `C:/x`. `None` for any other
+/// path, and for every path where Git Bash does not run the command.
+fn drive_path(path: &str, drive_paths: bool) -> Option<String> {
+    let rest = path.strip_prefix('/').filter(|_| drive_paths)?;
+    let mut chars = rest.chars();
+    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+    let after = chars.as_str();
+    if after.is_empty() {
+        Some(format!("{}:/", letter.to_ascii_uppercase()))
+    } else {
+        after
+            .starts_with('/')
+            .then(|| format!("{}:{after}", letter.to_ascii_uppercase()))
     }
 }
 
@@ -1329,7 +1492,13 @@ fn known_only_when_run(path: &str) -> bool {
 
 /// The folder Git works in for this command, or `None` when the command names it through
 /// something the shell works out only when it runs.
-fn repository(here: &Path, home: &Path, prefix: &[String], options: &[String]) -> Option<PathBuf> {
+fn repository(
+    here: &Path,
+    home: &Path,
+    prefix: &[String],
+    options: &[String],
+    drive_paths: bool,
+) -> Option<PathBuf> {
     let mut folder = here.to_owned();
     let mut git_dir = "";
     for word in prefix {
@@ -1345,7 +1514,7 @@ fn repository(here: &Path, home: &Path, prefix: &[String], options: &[String]) -
             if known_only_when_run(path) {
                 return None;
             }
-            folder = resolve(path, &folder, home);
+            folder = resolve(path, &folder, home, drive_paths);
         } else if option == "--git-dir"
             && let Some(path) = value
         {
@@ -1359,24 +1528,30 @@ fn repository(here: &Path, home: &Path, prefix: &[String], options: &[String]) -
     } else if known_only_when_run(git_dir) {
         None
     } else {
-        Some(resolve(git_dir, &folder, home))
+        Some(resolve(git_dir, &folder, home, drive_paths))
     }
 }
 
 /// The folder `cd`, `pushd` or `popd` leaves the shell in, or `None` when it is unknown.
 /// `popd`, and `pushd` without a folder, go back along a stack the hook keeps no record of.
-fn left_in(program: &str, args: &[String], here: Option<&Path>, home: &Path) -> Option<PathBuf> {
+fn left_in(
+    program: &str,
+    args: &[String],
+    here: Option<&Path>,
+    home: &Path,
+    drive_paths: bool,
+) -> Option<PathBuf> {
     match basename(program) {
         "popd" => None,
         "pushd" if !args.iter().any(|w| !w.starts_with(['-', '+'])) => None,
-        _ => moved(args, here, home),
+        _ => moved(args, here, home, drive_paths),
     }
 }
 
 /// The folder `cd` or `pushd` leaves the shell in, or `None` when it is known only when the
 /// command runs: named through the shell, or relative to such a folder. `cd -P dir` and
 /// `cd -- dir` name it after their options, and a bare `cd` goes home.
-fn moved(args: &[String], here: Option<&Path>, home: &Path) -> Option<PathBuf> {
+fn moved(args: &[String], here: Option<&Path>, home: &Path, drive_paths: bool) -> Option<PathBuf> {
     let target = args
         .iter()
         .skip_while(|w| w.starts_with('-') && w.len() > 1 && w.as_str() != "--")
@@ -1384,10 +1559,13 @@ fn moved(args: &[String], here: Option<&Path>, home: &Path) -> Option<PathBuf> {
     match target {
         None => Some(home.to_owned()),
         Some(path) if known_only_when_run(path) => None,
-        Some(path) if path == "~" || path.starts_with("~/") || Path::new(path).is_absolute() => {
-            Some(resolve(path, home, home))
+        Some(path) if drive_path(path, drive_paths).is_some() => {
+            Some(resolve(path, home, home, drive_paths))
         }
-        Some(path) => here.map(|here| resolve(path, here, home)),
+        Some(path) if path == "~" || path.starts_with("~/") || Path::new(path).is_absolute() => {
+            Some(resolve(path, home, home, drive_paths))
+        }
+        Some(path) => here.map(|here| resolve(path, here, home, drive_paths)),
     }
 }
 
@@ -1410,6 +1588,14 @@ pub(super) fn check(
     let mut context = Context::default();
     let mut verdict = Verdict::default();
     let mut seen = HashSet::new();
+    // ADR-0033: what a reading cannot follow may hide a push anywhere, so a push word is enough.
+    if parsed.push_words
+        && let Some(reason) = &parsed.unclear
+    {
+        verdict.risks.push(format!(
+            "the hook cannot read this command for certain: {reason}"
+        ));
+    }
     let alone = literal && parsed.total == 1 && parsed.commands.len() == 1;
     for command in parsed.commands {
         if Instant::now() >= deadline {
@@ -1428,7 +1614,13 @@ pub(super) fn check(
             if args.iter().any(|w| names_git_folder(w)) {
                 context.lost = true;
             }
-            folders[command.scope] = Some(left_in(&command.words[i], args, here.as_deref(), home));
+            folders[command.scope] = Some(left_in(
+                &command.words[i],
+                args,
+                here.as_deref(),
+                home,
+                command.drive_paths,
+            ));
             continue;
         }
         let pos = git_subcommand(args);
@@ -1441,29 +1633,12 @@ pub(super) fn check(
             configured(&args[..pos], &command.words[..i]) || (command.filled && !fixed_route(sub));
         context.note(sub, rest, opaque);
         match sub.as_str() {
-            "checkout" | "switch" if exact => context.checkout(rest),
-            "checkout" | "switch" => context.unsure = true,
-            "branch"
-                if exact
-                    && rest
-                        .iter()
-                        .any(|w| matches!(w.as_str(), "-d" | "-D" | "--delete")) =>
-            {
-                context
-                    .deleted_branches
-                    .extend(rest.iter().filter(|w| !w.starts_with('-')).cloned());
-            }
-            "tag" if exact && rest.iter().any(|w| matches!(w.as_str(), "-d" | "--delete")) => {
-                context
-                    .deleted_tags
-                    .extend(rest.iter().filter(|w| !w.starts_with('-')).cloned());
-            }
             "push" => {
                 let prefix = &command.words[..i];
                 let options = &args[..pos];
                 let path = here
                     .as_deref()
-                    .and_then(|here| repository(here, home, prefix, options));
+                    .and_then(|here| repository(here, home, prefix, options, command.drive_paths));
                 let Some(path) = path else {
                     if seen.insert(UNKNOWN_FOLDER.to_owned()) {
                         verdict.risks.push(UNKNOWN_FOLDER.to_owned());
@@ -1486,18 +1661,9 @@ pub(super) fn check(
                     types,
                     alone && i == 0 && pos == 0 && command.words[0] == "git",
                 )?;
-                for risk in found.risks {
-                    if seen.insert(risk.clone()) {
-                        verdict.risks.push(risk);
-                    }
-                }
-                for refusal in found.forbidden {
-                    if seen.insert(refusal.clone()) {
-                        verdict.forbidden.push(refusal);
-                    }
-                }
+                verdict.absorb(found, &mut seen);
             }
-            _ => {}
+            _ => context.follow(sub, rest, exact),
         }
     }
     Ok(verdict)
@@ -1531,7 +1697,7 @@ mod tests {
         let home = Path::new("/home/me");
         let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
         let folder = |prefix: &[&str], options: &[&str]| {
-            repository(here, home, &words(prefix), &words(options))
+            repository(here, home, &words(prefix), &words(options), false)
         };
         assert_eq!(folder(&[], &["-C", "$D"]), None);
         assert_eq!(folder(&[], &["--git-dir", "$D/.git"]), None);
@@ -1540,6 +1706,66 @@ mod tests {
         assert_eq!(folder(&[], &["-C", "repo"]), Some(here.join("repo")));
         assert_eq!(folder(&["GIT_DIR=x.git"], &[]), Some(here.join("x.git")));
         assert_eq!(folder(&[], &[]), Some(here.to_owned()));
+    }
+
+    #[test]
+    fn git_bash_names_a_drive_by_its_letter_and_nothing_else_does() {
+        for (path, drive) in [
+            ("/c", "C:/"),
+            ("/c/", "C:/"),
+            ("/c/work/repo", "C:/work/repo"),
+            ("/D/work", "D:/work"),
+        ] {
+            assert_eq!(drive_path(path, true).as_deref(), Some(drive), "{path}");
+            assert_eq!(drive_path(path, false), None, "{path}");
+        }
+        for path in [
+            "//server/share",
+            "/cx/y",
+            "/1/x",
+            "/é/x",
+            "c/x",
+            "C:/x",
+            "/",
+            "",
+            "~/x",
+        ] {
+            assert_eq!(drive_path(path, true), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_drive_git_bash_names_is_the_folder_only_where_git_bash_runs() {
+        let here = Path::new("/work/here");
+        let home = Path::new("/home/me");
+        let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        let drive = Some(PathBuf::from("C:/work/repo"));
+        // Where the path stays as written it is rooted, so every folder ends there.
+        let literal = || PathBuf::from("/c/work/repo");
+
+        for drive_paths in [true, false] {
+            let cd = |args: &[&str], here| moved(&words(args), here, home, drive_paths);
+            let git = |prefix: &[&str], options: &[&str]| {
+                repository(here, home, &words(prefix), &words(options), drive_paths)
+            };
+            let expected = |literal: PathBuf| {
+                if drive_paths {
+                    drive.clone()
+                } else {
+                    Some(literal)
+                }
+            };
+            assert_eq!(cd(&["/c/work/repo"], Some(here)), expected(literal()));
+            assert_eq!(cd(&["-P", "/c/work/repo"], Some(here)), expected(literal()));
+            assert_eq!(git(&[], &["-C", "/c/work/repo"]), expected(literal()));
+            assert_eq!(git(&[], &["--git-dir=/c/work/repo"]), expected(literal()));
+            assert_eq!(git(&["GIT_DIR=/c/work/repo"], &[]), expected(literal()));
+            assert_eq!(cd(&["repo"], Some(here)), Some(here.join("repo")));
+            assert_eq!(cd(&["~/repo"], None), Some(home.join("repo")));
+        }
+        // After a folder known only when the command runs, a drive is still a place to stand.
+        assert_eq!(moved(&words(&["/c/work/repo"]), None, home, true), drive);
+        assert_eq!(moved(&words(&["sub"]), None, home, true), None);
     }
 
     fn words(list: &[&str]) -> Vec<String> {

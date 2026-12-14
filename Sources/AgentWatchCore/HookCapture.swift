@@ -97,13 +97,13 @@ public enum HookCaptureRedactor {
                 return .string("<redacted>")
             }
             if requiresStringValue.contains(normalizedKey), !value.isString {
-                return .string("<redacted:invalid-type>")
+                return .string(invalidTypeMarker)
             }
             if numberValueKeys.contains(normalizedKey), !value.isNumber {
-                return .string("<redacted:invalid-type>")
+                return .string(invalidTypeMarker)
             }
             if booleanValueKeys.contains(normalizedKey), !value.isBool {
-                return .string("<redacted:invalid-type>")
+                return .string(invalidTypeMarker)
             }
         }
 
@@ -140,7 +140,17 @@ public enum HookCaptureRedactor {
         }
     }
 
+    /// What stands in for a value of the wrong type. It means no value, and the normalizer
+    /// reads it so.
+    static let invalidTypeMarker = "<redacted:invalid-type>"
+
     private static func redact(_ value: String, key: String?) -> JSONValue {
+        // The app redacts what the sender already redacted. Under an identifier's key the
+        // marker would otherwise be hashed into an ordinary identifier, and under any other
+        // into `<redacted>`, which is a word the normalizer reads.
+        if value == invalidTypeMarker {
+            return .string(value)
+        }
         let normalizedKey = canonicalKey(key ?? "")
 
         if identifierKeys.contains(normalizedKey) {

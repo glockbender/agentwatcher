@@ -14,7 +14,7 @@ public enum SessionThreadKind: String, Codable, Equatable, Sendable {
 
 /// What a session says about itself in its own transcript, beyond the facts that move its
 /// lifecycle.
-public struct TranscriptSignals: Equatable, Sendable {
+public struct TranscriptSignals: Codable, Equatable, Sendable {
     /// The model the session is running on. The one signal both agents write: Claude names it
     /// on every assistant record, Codex on every turn.
     public var modelName: String?

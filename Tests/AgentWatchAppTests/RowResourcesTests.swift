@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import AppKit
 import XCTest
@@ -25,13 +26,13 @@ final class RowResourcesTests: XCTestCase {
         let row = try XCTUnwrap(controller.currentRow(for: session.id))
         XCTAssertEqual(row.shownResources, ["–", "–"], "no reading has named the session yet")
 
-        let first = report(footprint: 612 * megabyte, cpuTime: 10, sessions: [session], at: now)
+        let first = testReport(footprint: 612 * megabyte, cpuTime: 10, sessions: [session], at: now)
         resources.report = first
         controller.resourcesChanged()
         XCTAssertTrue(controller.currentRow(for: session.id) === row, "a reading rebuilt the row")
         XCTAssertEqual(row.shownResources, ["612 MB", "–"], "the first reading has no load to count from")
 
-        resources.report = report(
+        resources.report = testReport(
             footprint: 1536 * megabyte, cpuTime: 12, sessions: [session], previous: first, at: now.addingTimeInterval(5)
         )
         controller.resourcesChanged()
@@ -59,10 +60,6 @@ final class RowResourcesTests: XCTestCase {
     /// Room for every core of a large Mac is a digit in every row that few readings use. The
     /// column keeps room for three digits, and a load past them is written whole.
     func testTheLoadColumnKeepsRoomForThreeDigitsAndALargerLoadIsNotCut() throws {
-        XCTAssertEqual(HUDSessionRowView.widestLoad(cores: 14), "999%")
-        XCTAssertEqual(HUDSessionRowView.widestLoad(cores: 10), "999%")
-        XCTAssertEqual(HUDSessionRowView.widestLoad(cores: 8), "800%")
-
         let row = HUDSessionRowView(
             snapshot: measuredSession(processID: 100), now: now, background: .graphite, lampScheme: LampScheme(),
             layout: Self.layout(.processor), showsResources: true,
@@ -127,7 +124,7 @@ final class RowResourcesTests: XCTestCase {
         var thread = testSession(source: .codex, phase: .executing, clientKind: .desktop, lastObservedAt: now)
         thread.agentProcessID = nil
         let template = Self.layout(.memory)
-        let reading = report(footprint: megabyte, cpuTime: 0, sessions: [measuredSession(processID: 100)], at: now)
+        let reading = testReport(footprint: megabyte, cpuTime: 0, sessions: [measuredSession(processID: 100)], at: now)
         let resources = WidgetResources(isWatching: true, showsInCard: true, report: reading)
 
         XCTAssertTrue(HUDRowModel(snapshot: thread, now: now, layout: template, watchesResources: true).showsResources)
@@ -136,7 +133,7 @@ final class RowResourcesTests: XCTestCase {
             return XCTFail("a reading that does not hold the thread says it runs nothing")
         }
         XCTAssertEqual(
-            resourceCardLines(.measured(session, source: .codex)).first, "Commands only: memory 0 MB")
+            cardResourceLines(.measured(session, source: .codex)).first, "Commands only: memory 0 MB")
     }
 
     func testTheCardNamesTheTotalAndTheHeaviestParts() {
@@ -152,21 +149,21 @@ final class RowResourcesTests: XCTestCase {
             cpuLoad: 0.25)
 
         XCTAssertEqual(
-            resourceCardLines(.measured(claude, source: .claude)),
+            cardResourceLines(.measured(claude, source: .claude)),
             [
                 "Memory 482 MB (300 MB in RAM) · CPU 25%",
                 "plata-mcp 238 MB · agent 237 MB · commands 6 MB",
                 "Subagents run inside the agent and count with it",
             ])
         XCTAssertEqual(
-            resourceCardLines(.measured(claude, source: .codex)).count, 2,
+            cardResourceLines(.measured(claude, source: .codex)).count, 2,
             "Codex's subagents are threads of their own, with rows of their own")
 
         let alone = SessionResources(
             sessionID: "codex:b", parts: [.agent: ResourceUsage(footprint: 200 * megabyte)],
             total: ResourceUsage(footprint: 200 * megabyte, resident: 150 * megabyte))
         XCTAssertEqual(
-            resourceCardLines(.measured(alone, source: .codex)), ["Memory 200 MB (150 MB in RAM)"],
+            cardResourceLines(.measured(alone, source: .codex)), ["Memory 200 MB (150 MB in RAM)"],
             "one part is the total again, and no reading yet has a load")
     }
 
@@ -178,14 +175,14 @@ final class RowResourcesTests: XCTestCase {
             total: ResourceUsage(footprint: 43 * megabyte), cpuLoad: 0.03)
 
         XCTAssertEqual(
-            resourceCardLines(.measured(thread, source: .codex)),
+            cardResourceLines(.measured(thread, source: .codex)),
             ["Commands only: memory 43 MB · CPU 3%", "The agent itself runs inside the app"])
-        XCTAssertEqual(resourceCardLines(.notRead), ["Memory and CPU: not read yet"])
+        XCTAssertEqual(cardResourceLines(.notRead), ["Memory and CPU: not read yet"])
     }
 
     func testTheCardSaysNothingUnlessWatchingAndItsSwitchAreOn() {
         let session = measuredSession(processID: 100)
-        let reading = report(footprint: 612 * megabyte, cpuTime: 1, sessions: [session], at: now)
+        let reading = testReport(footprint: 612 * megabyte, cpuTime: 1, sessions: [session], at: now)
 
         XCTAssertNil(WidgetResources(isWatching: false, showsInCard: true, report: reading).card(for: session))
         XCTAssertNil(WidgetResources(isWatching: true, showsInCard: false, report: reading).card(for: session))
@@ -242,27 +239,7 @@ final class RowResourcesTests: XCTestCase {
     }
 
     private func measuredSession(processID: Int32) -> SessionSnapshot {
-        var session = testSession(title: "меряем", phase: .executing, lastObservedAt: now)
-        session.agentProcessID = processID
-        return session
-    }
-
-    private func report(
-        footprint: UInt64,
-        cpuTime: TimeInterval,
-        sessions: [SessionSnapshot],
-        previous: ResourceReport? = nil,
-        at date: Date
-    ) -> ResourceReport {
-        ResourceAttribution.report(
-            table: ProcessTable(
-                sampledAt: date,
-                processes: [
-                    SampledProcess(
-                        processID: 100, parentProcessID: 1, name: "claude", footprint: footprint, cpuTime: cpuTime)
-                ]),
-            sessions: sessions,
-            previous: previous)
+        testSession(title: "меряем", phase: .executing, agentProcessID: processID, lastObservedAt: now)
     }
 
     private func makeController(resourceStyle: RowLayout.ResourceStyle) throws -> HUDPanelController {

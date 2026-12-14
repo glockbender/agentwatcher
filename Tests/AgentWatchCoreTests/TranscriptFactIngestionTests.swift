@@ -1,10 +1,11 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
 @testable import AgentWatchCore
 
 /// The transcript's way into the engine. What matters here is not that a fact reaches the
-/// reducer — `SessionReducerTests` covers the rules themselves — but that it arrives under
+/// reducer — the core's `reducer` tests cover the rules themselves — but that it arrives under
 /// the same two guards a hook event does. A transcript read is late by construction, so it
 /// is the most likely source of exactly the out-of-order facts those guards exist for.
 final class TranscriptFactIngestionTests: XCTestCase {
@@ -152,6 +153,24 @@ final class TranscriptFactIngestionTests: XCTestCase {
         )
     }
 
+    /// The rule under the engine's: a later reading wins in every field it fills, and an empty
+    /// reading changes nothing in either direction.
+    func testALaterReadingOfTheSignalsWinsOnlyWhereItSaysSomething() {
+        let older = TranscriptSignals(
+            modelName: "older-model", reasoningEffort: "low", contextInputTokens: 1_000,
+            contextWindowTokens: 200_000, gitBranch: "main", threadKind: .user, threadNickname: "older")
+        let newer = TranscriptSignals(
+            modelName: "newer-model", reasoningEffort: "high", contextInputTokens: 2_000,
+            contextWindowTokens: 400_000, gitBranch: "feature", threadKind: .subagent, threadNickname: "newer")
+        let silent = TranscriptSignals()
+
+        XCTAssertTrue(silent.isEmpty)
+        XCTAssertFalse(older.isEmpty)
+        XCTAssertEqual(older.merging(silent), older)
+        XCTAssertEqual(silent.merging(newer), newer)
+        XCTAssertEqual(older.merging(newer), newer)
+    }
+
     /// Not one field here is a lifecycle fact, which is why this is a separate entry point
     /// rather than another case of `apply`.
     func testSignalsMoveNeitherThePhaseNorTheAge() throws {
@@ -183,15 +202,10 @@ final class TranscriptFactIngestionTests: XCTestCase {
     func testGrowthWithNoFactInItStillCountsAsHavingHeardTheSession() throws {
         var engine = SessionStateEngine()
         try engine.ingest(turnStarted())
-        let unheard = try XCTUnwrap(engine.snapshots[sessionID])
-        XCTAssertTrue(
-            SessionSilence.isUnexplained(unheard, now: start + SessionSilence.defaultUnexplainedAfter)
-        )
 
         let heard = try XCTUnwrap(engine.markObserved(at: start + 100, forSessionWithID: sessionID))
 
         XCTAssertEqual(heard.lastObservedAt, start + 100)
-        XCTAssertFalse(SessionSilence.isUnexplained(heard, now: start + SessionSilence.defaultUnexplainedAfter))
     }
 
     func testHearingSomethingOlderThanWhatIsAlreadyKnownChangesNothing() throws {
@@ -326,7 +340,7 @@ final class TranscriptFactIngestionTests: XCTestCase {
         }
     }
 
-    /// The mirror of the rule in `SessionReducer`. That one drops a fault once the phase
+    /// The mirror of the rule in the core's `reducer`. That one drops a fault once the phase
     /// leaves work; this one refuses a fault that was still on its way when it did. The
     /// reader works a poll behind, so a complaint computed while a turn ran can arrive after
     /// it ended — and nothing would ever clear it, because a session at rest is not watched.

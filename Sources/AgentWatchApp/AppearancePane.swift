@@ -8,6 +8,7 @@ struct AppearancePane: View {
     var body: some View {
         let _ = model.revision
         let themes = model.themes
+        let words = SettingsWords.appearance
         Form {
             Section {
                 SampleRowsPreview(
@@ -16,32 +17,34 @@ struct AppearancePane: View {
                 )
                 .frame(height: SampleRowsPreview.phasesHeight)
                 .listRowInsets(EdgeInsets())
-                Picker("Theme", selection: theme) {
+                Picker(words.theme, selection: theme) {
                     ForEach(themes.themes, id: \.name) { theme in
                         Text(theme.name).tag(theme.name)
                     }
                 }
-                Picker("Mode", selection: mode) {
+                Picker(words.mode, selection: mode) {
                     ForEach(ThemeMode.allCases, id: \.self) { mode in
                         Text(mode.name).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
-                PageLink(title: "Edit Theme", detail: themes.theme.name) { model.go(.theme) }
-                PageLink(title: "Your Themes", detail: "\(themes.customThemes.count)") { model.go(.themes) }
+                PageLink(title: SettingsWords.title(of: .theme), detail: themes.theme.name) { model.go(.theme) }
+                PageLink(title: SettingsWords.title(of: .themes), detail: "\(themes.customThemes.count)") {
+                    model.go(.themes)
+                }
             } header: {
-                Text("Theme")
+                Text(words.theme)
             } footer: {
                 SectionButtons(note: themeNote) {
-                    Button("Import…") { model.importTheme() }
-                    Button("Export…") { model.export(themes.theme) }
-                    Button("New Theme") { model.newTheme() }
+                    Button(words.import) { model.importTheme() }
+                    Button(words.export) { model.export(themes.theme) }
+                    Button(words.newTheme) { model.newTheme() }
                 }
             }
-            Section("Widget") {
-                Picker("Size", selection: scale) {
+            Section(words.widget) {
+                Picker(words.size, selection: scale) {
                     ForEach(WidgetSettingsStore.offeredScales, id: \.self) { scale in
-                        Text("\(Int((scale * 100).rounded()))%").tag(scale)
+                        Text(SettingsWords.scaleTitle(scale)).tag(scale)
                     }
                 }
             }
@@ -49,14 +52,9 @@ struct AppearancePane: View {
     }
 
     private var themeNote: String {
-        if let problem = model.themeProblem {
-            return problem
-        }
-        let problems = model.themes.problems
-        guard problems.isEmpty else {
-            return "Some theme files could not be read: " + problems.joined(separator: "; ")
-        }
-        return "A theme holds every colour and animation, the widget's panel included, for light and dark."
+        ThemeEditorRules.notes(
+            problem: model.themeProblem, unreadable: model.themes.problems, inUseName: model.themes.theme.name
+        ).themes
     }
 
     private var theme: Binding<String> {

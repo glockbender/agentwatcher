@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -6,7 +7,7 @@ import XCTest
 
 /// A permission dialog that belongs to a subagent, from the raw hooks to the row's phase.
 ///
-/// The reducer is covered on its own in `SessionReducerTests`; what this file adds is the
+/// The reducer is covered on its own by the core's `reducer` tests; what this file adds is the
 /// path between — that `agent_id` survives redaction, reaches the activity as its parent,
 /// and so lets the wait tell one agent's events from another's. The sequence is the one
 /// measured on the evening the row was wrong.
@@ -184,8 +185,9 @@ final class SubagentDialogTests: XCTestCase {
             payload["tool_use_id"] = .string(toolUseID)
             payload["tool_name"] = .string(tool)
         }
-        return try HookIngressProcessor.normalize(
-            HookIngressRequest(source: .claude, declaredEvent: event, payload: .object(payload)),
+        return try RustCore.event(
+            for:
+                HookIngressRequest(source: .claude, declaredEvent: event, payload: .object(payload)),
             observedAt: start
         )
     }

@@ -117,7 +117,7 @@ final class ToolingCoordinator {
     /// from a listed folder has a working setup with nothing in the default one.
     func complaint() -> String? {
         let folders = agentFolders
-        return toolingComplaint(
+        return ToolingRules.complaint(
             states: AgentSource.allCases.flatMap { source in
                 folders.folders(for: source).map { hookState(for: source, in: $0, folders: folders) }
             })
@@ -280,7 +280,7 @@ final class ToolingCoordinator {
                 // this folder is a fact about records this app put there, which is the only
                 // silence it is entitled to report.
                 heard.recordInstall(source, folder: key)
-                onLog(hooksInstalledMessage(for: source, folder: listed))
+                onLog(ToolingRules.hooksInstalledMessage(for: source, folder: listed))
             } else if allowRemoval {
                 try installer.removeHooks(for: source, in: folder)
                 heard.forgetInstall(source, folder: key)

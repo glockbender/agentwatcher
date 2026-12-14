@@ -18,7 +18,7 @@ final class GitBranchTypesTests: XCTestCase {
             ?? FileManager.default.temporaryDirectory
         let url = parent.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-        addTeardownBlock { try? FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
     }
 
@@ -46,6 +46,31 @@ final class GitBranchTypesTests: XCTestCase {
         ]
         XCTAssertEqual(rules.level(for: .delete, branch: "agent/x", repository: nil).source, "Drafts")
         XCTAssertEqual(rules.level(for: .delete, branch: "feature/y", repository: nil).source, "Locked")
+    }
+
+    /// The hook reads a branch both as written and with letter case ignored and keeps the
+    /// stronger answer (`BranchRules::selected`); the preview has to say what the hook will do.
+    func testLetterCaseCanStrengthenTheLevelButNeverWeakenIt() {
+        var rules = GitProtectionRules()
+        rules.setDefaultLevel(.none, for: .unmatched, operation: .forcePush)
+        rules.global[.forcePush] = [GitBranchType(name: "Releases", patterns: ["release/*"], level: .forbid)]
+        let repository = "/work/agent-watch/.git"
+        var local = GitProtectionRules.Rules()
+        local[.forcePush] = [GitBranchType(name: "Locked", patterns: ["locked"], level: .name)]
+        rules.repositories[repository] = local
+
+        XCTAssertEqual(rules.level(for: .forcePush, branch: "Release/1", repository: nil).level, .forbid)
+        XCTAssertEqual(rules.level(for: .forcePush, branch: "Release/1", repository: nil).source, "Releases")
+        XCTAssertEqual(rules.level(for: .forcePush, branch: "LOCKED", repository: repository).level, .name)
+        XCTAssertEqual(rules.level(for: .forcePush, branch: "LOCKED", repository: repository).source, "Locked")
+
+        // Case-ignored, "Keep" would meet the weaker "keep" first; the exact answer stays.
+        rules.global[.delete] = [
+            GitBranchType(name: "Open", patterns: ["keep"], level: .none),
+            GitBranchType(name: "Kept", patterns: ["Keep"], level: .forbid),
+        ]
+        XCTAssertEqual(rules.level(for: .delete, branch: "Keep", repository: nil).level, .forbid)
+        XCTAssertEqual(rules.level(for: .delete, branch: "Keep", repository: nil).source, "Kept")
     }
 
     func testLevelsAreOrderedWeakestFirst() {

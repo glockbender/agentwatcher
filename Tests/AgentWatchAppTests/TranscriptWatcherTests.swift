@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import XCTest
 
@@ -10,6 +11,11 @@ import XCTest
 @MainActor
 final class TranscriptWatcherTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_788_574_197)
+    /// How long a working session may be quiet before the core calls it silent
+    /// (`silence::DEFAULT_UNEXPLAINED_AFTER`), which the watcher asks after every read. A copy:
+    /// `testSilenceNothingAccountsForIsReported` checks both sides of it, so a change in the core
+    /// fails there.
+    private static let silenceThreshold: TimeInterval = 180
     /// A real session identifier, so the label the locator hashes is a real one too.
     private let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
     private let codexSessionUUID = "01a05e55-adab-7881-abc6-b9fe09056a27"
@@ -521,13 +527,13 @@ final class TranscriptWatcherTests: XCTestCase {
 
         // The back-off is shorter than the silence threshold, so the file is tried again on
         // the way there and fails again, booking another minute.
-        clock = start + SessionSilence.defaultUnexplainedAfter
+        clock = start + Self.silenceThreshold
         let triedAgain = try await poll(watcher)
         XCTAssertEqual(triedAgain.first?.fault, .transcriptUnreadable)
 
         // Now past the threshold and between two attempts, which is the tick that used to
         // report silence over the top of it.
-        clock = start + SessionSilence.defaultUnexplainedAfter + 5
+        clock = start + Self.silenceThreshold + 5
         await pollExpectingNothing(watcher)
     }
 
@@ -539,7 +545,11 @@ final class TranscriptWatcherTests: XCTestCase {
         watcher.update(sessions: [working()])
         _ = try await poll(watcher)
 
-        clock = start + SessionSilence.defaultUnexplainedAfter
+        clock = start + Self.silenceThreshold - 1
+        let before = try await poll(watcher)
+        XCTAssertNil(before.first?.fault, "a second short of the threshold is not silence yet")
+
+        clock = start + Self.silenceThreshold
         let updates = try await poll(watcher)
 
         XCTAssertEqual(updates.first?.fault, .unexplainedSilence)
@@ -561,7 +571,7 @@ final class TranscriptWatcherTests: XCTestCase {
             "content":[{"type":"text","text":"still thinking about it"}]}}
             """
         )
-        clock = start + SessionSilence.defaultUnexplainedAfter
+        clock = start + Self.silenceThreshold
         let updates = try await poll(watcher)
 
         XCTAssertTrue(updates.flatMap(\.facts).isEmpty, "nothing in that line is a fact")
@@ -609,6 +619,21 @@ final class TranscriptWatcherTests: XCTestCase {
         )
 
         XCTAssertEqual(watchable.map(\.arrivalIndex), [0, 2])
+    }
+
+    /// A wait seen before 1677, a moment the core does not hold, is read at the core's first
+    /// moment: as long past the dismiss threshold as any, so it is no longer read, and the other
+    /// session in the call is answered for as usual.
+    func testAWaitSeenBeforeTheCoresFirstMomentIsAnOutwaitedOne() {
+        let watchable = TranscriptWatcher.watchableSessions(
+            [
+                testSession(index: 0, phase: .waitingForUser, lastObservedAt: .distantPast),
+                testSession(index: 1, phase: .waitingForUser, lastObservedAt: start - 1),
+            ],
+            now: start
+        )
+
+        XCTAssertEqual(watchable.map(\.arrivalIndex), [1])
     }
 
     /// The case that was missed: a permission dialog dismissed with Esc. The hooks say
@@ -667,6 +692,33 @@ final class TranscriptWatcherTests: XCTestCase {
 
         XCTAssertTrue(watcher.isPolling, "the finished read scheduled the next one")
         XCTAssertEqual(watcher.nextReadAt, start.addingTimeInterval(6))
+    }
+
+    /// An update can call back into the watcher before the answer that carried it has been run:
+    /// the supervisor hands the rows it changed straight back. The timer that call arms is the
+    /// one the core expects to hear from, so it has to be the one left running — a timer of the
+    /// older answer armed over it would fire unheard, and reading would stop.
+    func testACallBackFromAnUpdateKeepsTheTimerItArmed() async throws {
+        try write(toolResult(id: "call-old"))
+        let reported = expectation(description: "a poll reported back")
+        reported.assertForOverFulfill = false
+        var reentered: TranscriptWatcher?
+        let watcher = TranscriptWatcher(
+            settings: try makeSettings(), home: home, now: { [weak self] in self?.clock ?? Date() },
+            onUpdates: { [weak self] _ in
+                reentered?.noteHook(at: self?.clock ?? Date())
+                reported.fulfill()
+            })
+        reentered = watcher
+        addTeardownBlock { await MainActor.run { watcher.stop() } }
+        watcher.update(sessions: [working()])
+
+        watcher.poll()
+        await fulfillment(of: [reported], timeout: 2)
+        reentered = nil
+        watcher.timerFired()
+
+        XCTAssertNotNil(watcher.readTask, "the timer left running is the one the core asked for")
     }
 
     /// The point of the schedule: a read lands just after something happened, instead of

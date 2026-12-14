@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AppKit
 
 @MainActor
@@ -53,6 +54,15 @@ final class FullScreenDot: NSObject {
         waitingCount: Int, enabled: Bool, scope: WaitingBeaconScope, screens: [Screen],
         fullScreen: ([Screen]) -> [Screen]
     ) -> [Screen] {
+        if !WindowRules.usesSwiftRules,
+            let answer = WindowCore.beaconScreens(waitingCount: waitingCount, enabled: enabled, scope: scope.rawValue)
+        {
+            return switch answer {
+            case .none: []
+            case .all: screens
+            case .fullScreen: fullScreen(screens)
+            }
+        }
         guard enabled, waitingCount > 0 else { return [] }
         return scope == .allModes ? screens : fullScreen(screens)
     }
@@ -67,6 +77,11 @@ final class FullScreenDot: NSObject {
     }
 
     static func frame(on screen: NSRect, menuHeight: CGFloat, right: Bool, inset: CGFloat) -> NSRect {
+        if !WindowRules.usesSwiftRules,
+            let frame = WindowCore.beaconFrame(on: screen, menuHeight: menuHeight, right: right, inset: inset)
+        {
+            return frame
+        }
         let side = WaitingBeaconButton.side
         return NSRect(
             x: right ? screen.maxX - inset - side : screen.minX + inset,
@@ -110,6 +125,13 @@ final class FullScreenDot: NSObject {
     static func isCovered(
         _ frame: CGRect, topInset: CGFloat, primaryHeight: CGFloat, by windows: [(owner: pid_t, bounds: CGRect)]
     ) -> Bool {
+        if !WindowRules.usesSwiftRules,
+            let covered = WindowCore.isCovered(
+                frame, topInset: topInset, primaryHeight: primaryHeight,
+                by: windows.map { WindowCore.OtherWindow(owner: Int64($0.owner), bounds: $0.bounds) })
+        {
+            return covered
+        }
         let top = primaryHeight - frame.maxY
         let bottom = primaryHeight - frame.minY
         let spanning = windows.filter { window in
@@ -215,9 +237,21 @@ final class WaitingBeaconButton: NSButton {
 
     @objc private func openList() { openWaiting(window?.screen) }
 
+    /// What the beacon shows for a count, and what it says to a screen reader: the exact count.
+    static func countWords(_ count: Int) -> (title: String, accessibilityLabel: String) {
+        if !WindowRules.usesSwiftRules, let words = WindowCore.beaconCount(count) {
+            return (words.title, words.accessibilityLabel)
+        }
+        return (
+            count > 99 ? "99+" : String(count),
+            count == 1 ? "1 chat waiting for a reply" : "\(count) chats waiting for a reply"
+        )
+    }
+
     func showCount(_ count: Int) {
-        title = count > 99 ? "99+" : String(count)
-        setAccessibilityLabel(count == 1 ? "1 chat waiting for a reply" : "\(count) chats waiting for a reply")
+        let words = Self.countWords(count)
+        title = words.title
+        setAccessibilityLabel(words.accessibilityLabel)
         needsDisplay = true
     }
 

@@ -10,7 +10,7 @@ final class GitDeletionPreviewTests: XCTestCase {
         let url = parent.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
         if scratch == nil {
-            addTeardownBlock { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+            addTeardownBlock { try FileManager.default.removeItem(at: url) }
         }
         return url
     }

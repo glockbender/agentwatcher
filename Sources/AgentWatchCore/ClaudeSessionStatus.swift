@@ -18,13 +18,13 @@ import Foundation
 /// would do anything with it, and a field crossing into this app with no reader is surface
 /// with no benefit. Its values are written down in `docs/agent-processes.md`,
 /// «Почему живой агент находится только у Claude», instead.
-public struct ClaudeSessionStatus: Equatable, Sendable {
+public struct ClaudeSessionStatus: Codable, Equatable, Sendable {
     /// The four words Claude Code writes, spelled as it spells them.
     ///
     /// Only `waiting` carries meaning here — the rest are "no dialog is up" and are kept
     /// apart because they are what the record says, and collapsing them into a `Bool` would
     /// throw away the difference for the next reader of this file.
-    public enum State: String, Equatable, Sendable {
+    public enum State: String, Codable, Equatable, Sendable {
         case busy
         case idle
         case waiting

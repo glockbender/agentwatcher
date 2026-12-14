@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import Foundation
 import XCTest
@@ -34,8 +35,8 @@ final class SessionHistoryTests: XCTestCase {
 
     /// The lifecycle is the half that cannot survive, and the reason is stronger than the
     /// invariant it also follows from: a session restored as `executing` has an empty
-    /// activity list and an old age, which is exactly the shape `SessionSilence` calls an
-    /// unexplained silence. Every restart would raise a warning triangle on every session
+    /// activity list and an old age, which is exactly the shape the core's silence rule calls
+    /// an unexplained silence. Every restart would raise a warning triangle on every session
     /// that had been working — an alarm that is always wrong.
     func testARestoredSessionKeepsNoLifecycleAndRaisesNoAlarm() {
         var engine = SessionStateEngine()
@@ -60,7 +61,6 @@ final class SessionHistoryTests: XCTestCase {
         XCTAssertEqual(stored?.unansweredDialogs, [])
         XCTAssertNil(stored?.userInputRequestKind)
         XCTAssertNil(stored?.monitoringFault)
-        XCTAssertFalse(SessionSilence.isUnexplained(try XCTUnwrap(stored), now: now))
     }
 
     /// Work the last turn left running goes the same way its activities do, and for the same
@@ -140,6 +140,19 @@ final class SessionHistoryTests: XCTestCase {
             2,
             "two rows on one index leave their order to a rehash"
         )
+    }
+
+    /// A closed session has ended for good, so the memory written for the next launch leaves
+    /// it out; only the sessions still open come back.
+    func testAClosedSessionIsNotKeptForTheNextLaunch() {
+        let open = SessionSnapshot(
+            id: "claude:open", source: .claude, arrivalIndex: 0, phase: .idle, lastObservedAt: now)
+        let closed = SessionSnapshot(
+            id: "claude:closed", source: .claude, arrivalIndex: 1, phase: .sessionClosed, lastObservedAt: now)
+
+        let kept = SessionHistory.records(of: [open, closed])
+
+        XCTAssertEqual(kept.map(\.id), ["claude:open"])
     }
 
     private func remembered(id: String, arrivalIndex: Int) -> SessionSnapshot {

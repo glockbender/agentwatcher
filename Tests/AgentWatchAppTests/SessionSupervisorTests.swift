@@ -476,6 +476,34 @@ final class SessionSupervisorTests: XCTestCase {
         XCTAssertEqual(heard.delivery(for: .claude), .unknown, "and it says nothing about the other agent")
     }
 
+    /// The core decides each refusal now (ADR-0032), and the log still words it as before: a
+    /// protocol version this app does not speak and a hook name it does not handle are both
+    /// refused in Rust, both said out loud, and both still prove the agent reaches the app.
+    func testRefusalsFromTheCoreAreHeardAndWordedAsBefore() throws {
+        let directory = try FileManager.default.url(
+            for: .itemReplacementDirectory,
+            in: .userDomainMask,
+            appropriateFor: FileManager.default.temporaryDirectory,
+            create: true
+        )
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let heard = AgentHeardStore(directoryURL: directory)
+        var logged: [String] = []
+        let supervisor = try makeSupervisor(onNotableEvent: { logged.append($0) }, heard: heard)
+
+        XCTAssertNil(
+            supervisor.ingest(
+                HookIngressRequest(
+                    schemaVersion: 2, source: .codex, declaredEvent: "Stop",
+                    payload: .object(["session_id": .string("alpha")]))))
+        XCTAssertEqual(heard.delivery(for: .codex), .arrived)
+        XCTAssertEqual(logged, ["Codex · refused an event in protocol version 2, which this app does not speak"])
+
+        XCTAssertNil(supervisor.ingest(testRequest(event: "SomethingNobodyRegistered", sessionID: "alpha")))
+        XCTAssertEqual(heard.delivery(for: .claude), .arrived)
+        XCTAssertEqual(logged.last, "Claude · refused a hook name this app does not handle")
+    }
+
     // MARK: - Across a restart
 
     /// The gap this closes: the app learns of a session only from a hook, so after a restart

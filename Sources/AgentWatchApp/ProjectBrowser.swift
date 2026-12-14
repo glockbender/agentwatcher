@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 import SwiftUI
@@ -14,6 +15,16 @@ struct ProjectBrowserEntry: Identifiable, Equatable, Sendable {
             copy?.projectURL.path,
         ]
         return fields.compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(needle) }
+    }
+
+    /// The entry as the core reads it.
+    var core: CatalogCore.Entry {
+        CatalogCore.Entry(
+            session: session,
+            copy: copy.map {
+                CatalogCore.Copy(
+                    commonDirectory: $0.commonDirectory.path, root: $0.root.path, project: $0.projectURL.path)
+            })
     }
 }
 
@@ -36,12 +47,34 @@ enum ProjectBrowserFilter: String, CaseIterable {
 
 enum ProjectBrowserScope: Hashable {
     case recent, project(URL), unknown, profiles
+
+    var core: CatalogCore.Scope {
+        switch self {
+        case .recent: .recent
+        case .project(let commonDirectory): .project(commonDirectory: commonDirectory.path)
+        case .unknown: .unknown
+        case .profiles: .profiles
+        }
+    }
 }
 
 enum WatchDestination: String, CaseIterable {
     case projects, waiting, settings
 
+    /// The page `url` names, asked of the core (`docs/rust-core-decisions.md`, «Каталог чатов»).
     init?(url: URL, development: Bool) {
+        guard !ProjectBrowserCatalog.usesSwiftRules,
+            let answer = CatalogCore.destination(of: url.absoluteString, development: development)
+        else {
+            self.init(swiftRulesFor: url, development: development)
+            return
+        }
+        guard let name = answer, let destination = Self(rawValue: name) else { return nil }
+        self = destination
+    }
+
+    /// The rule as the app had it before the core: the fallback, and what the fixture records.
+    init?(swiftRulesFor url: URL, development: Bool) {
         let prefix = development ? "agentwatch-dev://" : "agentwatch://"
         guard let destination = Self.allCases.first(where: { url.absoluteString == prefix + $0.rawValue })
         else { return nil }
@@ -49,10 +82,30 @@ enum WatchDestination: String, CaseIterable {
     }
 }
 
+/// The chats the window lists, asked of the core first (`docs/rust-core-decisions.md`, «Каталог
+/// чатов»). If the core refuses, a release build falls back on the Swift rules, and a debug build
+/// stops, as on any refusal of the bridge.
 enum ProjectBrowserCatalog {
     static let recentLimit = 20
+    /// The rules the fixture is recorded with (`CatalogFixtureTests`).
+    @TaskLocal static var usesSwiftRules = false
 
     static func visible(
+        _ entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
+        search: String, now: Date
+    ) -> [ProjectBrowserEntry] {
+        guard !usesSwiftRules,
+            let ids = CatalogCore.visibleIDs(
+                of: entries.map(\.core), scope: scope.core, filter: filter.rawValue, search: search, now: now)
+        else {
+            return swiftVisible(entries, scope: scope, filter: filter, search: search, now: now)
+        }
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { byID[$0] }
+    }
+
+    /// The rules as the app had them before the core: the fallback, and what the fixture records.
+    static func swiftVisible(
         _ entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
         search: String, now: Date
     ) -> [ProjectBrowserEntry] {
@@ -76,6 +129,53 @@ enum ProjectBrowserCatalog {
     }
 }
 
+/// The window's last list, so that a redraw with nothing new does not ask the core again: the
+/// window redraws on every event, and a question carries the whole catalog. A chat that works
+/// changes its entry with every event, so then each event still asks once.
+struct VisibleCatalogAnswer {
+    struct Question: Equatable {
+        let entries: [ProjectBrowserEntry]
+        let scope: ProjectBrowserScope
+        let filter: ProjectBrowserFilter
+        let search: String
+        /// Read only by the quiet filter, and only about a chat that claims work; whole seconds,
+        /// since redraws a moment apart would otherwise each ask again.
+        let now: Date?
+
+        init(
+            entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
+            search: String, now: Date
+        ) {
+            self.entries = entries
+            self.scope = scope
+            self.filter = filter
+            self.search = search
+            let readsClock = filter == .quiet && entries.contains { $0.session.phase.claimsWork }
+            self.now =
+                readsClock
+                ? Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down)) : nil
+        }
+    }
+
+    private var last: (question: Question, entries: [ProjectBrowserEntry])?
+    /// How many times it asked; for tests.
+    private(set) var asked = 0
+
+    mutating func entries(
+        for question: Question,
+        listing: ([ProjectBrowserEntry], ProjectBrowserScope, ProjectBrowserFilter, String, Date) ->
+            [ProjectBrowserEntry] = ProjectBrowserCatalog.visible
+    ) -> [ProjectBrowserEntry] {
+        if let last, last.question == question { return last.entries }
+        asked += 1
+        // With no clock in the question, any moment gives the same answer.
+        let visible = listing(
+            question.entries, question.scope, question.filter, question.search, question.now ?? .distantPast)
+        last = (question, visible)
+        return visible
+    }
+}
+
 @MainActor
 final class ProjectBrowserModel: ObservableObject {
     @Published var scope: ProjectBrowserScope? = .recent
@@ -83,6 +183,15 @@ final class ProjectBrowserModel: ObservableObject {
     @Published var search = ""
 
     var showsWaitingChats: Bool { (scope ?? .recent) == .recent && filter == .waiting }
+
+    private var visibleAnswer = VisibleCatalogAnswer()
+
+    /// The chats the window lists at `now`.
+    func visibleEntries(now: Date) -> [ProjectBrowserEntry] {
+        visibleAnswer.entries(
+            for: VisibleCatalogAnswer.Question(
+                entries: entries, scope: scope ?? .recent, filter: filter, search: search, now: now))
+    }
 
     func showRecent(filter: ProjectBrowserFilter) {
         scope = .recent
@@ -110,13 +219,19 @@ final class ProjectBrowserModel: ObservableObject {
     }
     var openLink: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
+    /// The sessions the usage profiles page counts: every Codex session still open. A rule of its
+    /// own so that `CatalogFixtureTests` records the one the window uses.
+    nonisolated static func profileSessions(of sessions: [SessionSnapshot]) -> [SessionSnapshot] {
+        sessions.filter { $0.source == .codex && $0.phase != .sessionClosed }
+    }
+
     /// Live phase/title changes are cheap. Only new identities, a changed host or an explicit
     /// refresh require another disk lookup; no monitor is started for a hidden window.
     func update(
         _ sessions: [SessionSnapshot], folders: AgentFolders, claudeUsage: AgentUsageLimits?,
         readsTranscripts: Bool, refresh: Bool = false
     ) {
-        profileSessions = sessions.filter { $0.source == .codex && $0.phase != .sessionClosed }
+        profileSessions = Self.profileSessions(of: sessions)
         if self.claudeUsage != claudeUsage { self.claudeUsage = claudeUsage }
         let candidates = sessions.filter(ProjectSessionLookup.isCandidate).sorted { $0.id < $1.id }
         let sameIdentities = snapshots.elementsEqual(candidates) {
@@ -354,8 +469,7 @@ private struct ProjectBrowserView: View {
 
     @ViewBuilder
     private func chatList(now: Date) -> some View {
-        let rows = ProjectBrowserCatalog.visible(
-            model.entries, scope: model.scope ?? .recent, filter: model.filter, search: model.search, now: now)
+        let rows = model.visibleEntries(now: now)
         if rows.isEmpty {
             ContentUnavailableView(
                 model.reading ? "Reading projects…" : "No matching chats", systemImage: "bubble.left.and.bubble.right")

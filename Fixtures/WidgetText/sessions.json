@@ -1,0 +1,645 @@
+{
+  "sessions" : [
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 0,
+      "gitBranch" : "main",
+      "id" : "claude:phase-idle",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase idle"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 1,
+      "gitBranch" : "main",
+      "id" : "claude:phase-planning",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "planning",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase planning"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 2,
+      "gitBranch" : "main",
+      "id" : "claude:phase-executing",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "executing",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase executing"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 3,
+      "gitBranch" : "main",
+      "id" : "claude:phase-waitingForUser",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase waitingForUser"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 4,
+      "gitBranch" : "main",
+      "id" : "claude:phase-waitingForChildren",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForChildren",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase waitingForChildren"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 5,
+      "gitBranch" : "main",
+      "id" : "claude:phase-completed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "completed",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase completed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 6,
+      "gitBranch" : "main",
+      "id" : "claude:phase-failed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "failed",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase failed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 7,
+      "gitBranch" : "main",
+      "id" : "claude:phase-rateLimited",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "rateLimited",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase rateLimited"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 8,
+      "gitBranch" : "main",
+      "id" : "claude:phase-terminalClosed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase terminalClosed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 9,
+      "gitBranch" : "main",
+      "id" : "claude:phase-disconnected",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "disconnected",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase disconnected"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4242,
+      "arrivalIndex" : 10,
+      "gitBranch" : "main",
+      "id" : "claude:phase-sessionClosed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "sessionClosed",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "title" : "Phase sessionClosed"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 11,
+      "id" : "claude:asks-approval",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "userInputRequestKind" : "approval"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 12,
+      "id" : "claude:asks-selection",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "userInputRequestKind" : "selection"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 13,
+      "id" : "claude:asks-elicitation",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "projectName" : "agent-watch",
+      "source" : "claude",
+      "userInputRequestKind" : "elicitation"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 14,
+      "gitBranch" : "feature/x",
+      "id" : "claude:no-name",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "plata",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 15,
+      "id" : "claude:no-name-no-project",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 16,
+      "gitBranch" : "main",
+      "id" : "claude:empty-project",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+        {
+          "id" : "s1",
+          "kind" : "shell",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "s2",
+          "kind" : "shell",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "a1",
+          "kind" : "subagent",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : true,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "t1",
+          "kind" : "tool",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "c1",
+          "kind" : "compaction",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "v1",
+          "kind" : "advisor",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "e1",
+          "kind" : "elicitation",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "b1",
+          "kind" : "backgroundTask",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "b2",
+          "kind" : "backgroundTask",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        },
+        {
+          "id" : "b3",
+          "kind" : "backgroundTask",
+          "outlivesItsCall" : false,
+          "outlivesTurn" : false,
+          "startedAt" : 799999970
+        }
+      ],
+      "agentProcessID" : 4243,
+      "arrivalIndex" : 17,
+      "clientKind" : "cli",
+      "contextTelemetry" : {
+        "totalInputTokens" : 123456,
+        "usedPercentage" : 61.5
+      },
+      "gitBranch" : "claude/core-widget-texts",
+      "id" : "claude:busy",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "modelName" : "claude-opus-5-5",
+      "phase" : "executing",
+      "projectName" : "agent-watch",
+      "reasoningEffort" : "high",
+      "source" : "claude",
+      "title" : "Port the widget"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 18,
+      "contextTelemetry" : {
+        "totalInputTokens" : 999
+      },
+      "id" : "claude:small-context",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Small"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 19,
+      "contextTelemetry" : {
+        "totalInputTokens" : 1000000,
+        "usedPercentage" : 100
+      },
+      "id" : "claude:full-context",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Full"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4244,
+      "arrivalIndex" : 20,
+      "backgroundWork" : [
+        "shell",
+        "shell",
+        "subagent",
+        "monitor",
+        "workflow",
+        "other",
+        "other"
+      ],
+      "id" : "claude:background-work",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Background"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 21,
+      "backgroundWork" : [
+        "other"
+      ],
+      "id" : "claude:background-only-other",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Others"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4245,
+      "arrivalIndex" : 22,
+      "clientKind" : "background",
+      "id" : "claude:background-in-terminal",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Attached",
+      "viewerProcessID" : 5555
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4246,
+      "arrivalIndex" : 23,
+      "clientKind" : "background",
+      "id" : "claude:background-alone",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Headless"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 24,
+      "clientKind" : "desktop",
+      "id" : "codex:codex-thread",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "modelName" : "gpt-5.5-codex",
+      "phase" : "executing",
+      "reasoningEffort" : "medium",
+      "source" : "codex",
+      "threadKind" : "subagent",
+      "threadNickname" : "Darwin",
+      "title" : "Review the port"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 25,
+      "clientKind" : "desktop",
+      "id" : "codex:codex-thread-closed",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "sessionClosed",
+      "source" : "codex",
+      "title" : "Closed thread"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4247,
+      "arrivalIndex" : 26,
+      "clientKind" : "cli",
+      "id" : "codex:codex-review",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "agent-watch",
+      "source" : "codex",
+      "threadKind" : "review"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 27,
+      "id" : "codex:codex-user-thread",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "codex",
+      "threadKind" : "user",
+      "threadNickname" : "Ignored",
+      "title" : "Main"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 28,
+      "id" : "claude:fault-transcriptNotFound",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "monitoringFault" : "transcriptNotFound",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Faulted"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 29,
+      "id" : "claude:fault-transcriptUnreadable",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "monitoringFault" : "transcriptUnreadable",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Faulted"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 30,
+      "id" : "claude:fault-transcriptResynchronized",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "monitoringFault" : "transcriptResynchronized",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Faulted"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 31,
+      "id" : "claude:fault-unexplainedSilence",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "monitoringFault" : "unexplainedSilence",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Faulted"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4248,
+      "arrivalIndex" : 32,
+      "discoveredProcess" : {
+        "processID" : 4248,
+        "projectName" : "found",
+        "source" : "claude",
+        "startedAt" : 799999970
+      },
+      "id" : "claude:discovered",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude"
+    },
+    {
+      "activities" : [
+
+      ],
+      "agentProcessID" : 4249,
+      "arrivalIndex" : 33,
+      "discoveredProcess" : {
+        "clientKind" : "cli",
+        "processID" : 4249,
+        "source" : "codex",
+        "startedAt" : 799999970
+      },
+      "id" : "codex:discovered-codex",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "codex"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 34,
+      "id" : "claude:closed-long-ago",
+      "lastObservedAt" : 799910000,
+      "mode" : "unknown",
+      "phase" : "completed",
+      "source" : "claude",
+      "title" : "Done"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 35,
+      "id" : "claude:rate-limited",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "rateLimited",
+      "rateLimitReachedAt" : 800000000,
+      "source" : "claude",
+      "title" : "Limited"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 36,
+      "id" : "claude:title-spaces",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "   ",
+      "source" : "claude",
+      "title" : "   "
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 37,
+      "id" : "claude:title-empty",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "plata",
+      "source" : "claude",
+      "title" : ""
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 38,
+      "gitBranch" : "feature/a-branch-with-a-long-name",
+      "id" : "claude:long-name",
+      "lastObservedAt" : 800000000,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "a-project-with-a-long-name",
+      "source" : "claude",
+      "title" : "Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title Long title "
+    }
+  ]
+}

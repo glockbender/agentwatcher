@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -71,8 +72,9 @@ final class HookModeTransitionTests: XCTestCase {
             "tool_name": .string("Bash"),
         ]
         if let mode { fields["permission_mode"] = .string(mode) }
-        return try HookIngressProcessor.normalize(
-            HookIngressRequest(source: .claude, declaredEvent: event, payload: .object(fields)),
+        return try RustCore.event(
+            for:
+                HookIngressRequest(source: .claude, declaredEvent: event, payload: .object(fields)),
             observedAt: now
         )
     }

@@ -1,0 +1,1085 @@
+[
+  {
+    "answer" : false,
+    "name" : "no rows, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row idle, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "idle"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "one row planning, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "planning"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "one row executing, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "executing"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row waitingForUser, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "waitingForUser"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "one row waitingForChildren, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "waitingForChildren"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row completed, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "completed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row failed, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "failed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row rateLimited, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "rateLimited"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row terminalClosed, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "terminalClosed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row disconnected, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "disconnected"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row sessionClosed, kept until dismissed",
+    "rule" : {
+      "keepClosedFor" : null,
+      "phases" : [
+        "sessionClosed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "no rows, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row idle, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "idle"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "one row planning, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "planning"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "one row executing, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "executing"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row waitingForUser, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "waitingForUser"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "one row waitingForChildren, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "waitingForChildren"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row completed, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "completed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row failed, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "failed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row rateLimited, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "rateLimited"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row terminalClosed, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "terminalClosed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "one row disconnected, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "disconnected"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "one row sessionClosed, kept ten minutes",
+    "rule" : {
+      "keepClosedFor" : 600,
+      "phases" : [
+        "sessionClosed"
+      ],
+      "rule" : "hasMaintenanceWork"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "Claude working: nobody",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "Claude working: a Claude session in a terminal working",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 0,
+          "clientKind" : "cli",
+          "id" : "claude:session-0",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "executing",
+          "source" : "claude",
+          "title" : "Session"
+        }
+      ]
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "Claude working: a Claude session of unknown kind working",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 0,
+          "id" : "claude:session-0",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "executing",
+          "source" : "claude",
+          "title" : "Session"
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "Claude working: a headless Claude run working",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 0,
+          "clientKind" : "headless",
+          "id" : "claude:session-0",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "executing",
+          "source" : "claude",
+          "title" : "Session"
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "Claude working: a Codex thread working",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 0,
+          "clientKind" : "cli",
+          "id" : "codex:session-0",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "executing",
+          "source" : "codex",
+          "title" : "Session"
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "Claude working: a Claude session finished",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 0,
+          "clientKind" : "cli",
+          "id" : "claude:session-0",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "completed",
+          "source" : "claude",
+          "title" : "Session"
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "Claude working: a Claude session waiting for the person",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 0,
+          "clientKind" : "cli",
+          "id" : "claude:session-0",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "waitingForUser",
+          "source" : "claude",
+          "title" : "Session"
+        }
+      ]
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "Claude working: a headless run and a Codex thread working, a Claude session idle",
+    "rule" : {
+      "rule" : "claudeIsWorking",
+      "sessions" : [
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 0,
+          "clientKind" : "headless",
+          "id" : "claude:session-0",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "executing",
+          "source" : "claude",
+          "title" : "Session"
+        },
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 1,
+          "clientKind" : "cli",
+          "id" : "codex:session-1",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "executing",
+          "source" : "codex",
+          "title" : "Session"
+        },
+        {
+          "activities" : [
+
+          ],
+          "agentProcessID" : 4242,
+          "arrivalIndex" : 2,
+          "clientKind" : "cli",
+          "id" : "claude:session-2",
+          "lastObservedAt" : 800000000,
+          "mode" : "unknown",
+          "phase" : "idle",
+          "source" : "claude",
+          "title" : "Session"
+        }
+      ]
+    }
+  },
+  {
+    "answer" : {
+      "name" : "Fix the build",
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: a named session in a terminal",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "projectName" : "app",
+        "source" : "claude",
+        "title" : "Fix the build"
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : "app",
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: an unnamed session in a project",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "projectName" : "app",
+        "source" : "claude"
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : "app",
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: a session named nothing in a project",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "projectName" : "app",
+        "source" : "claude",
+        "title" : ""
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : " ",
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: a session named a space",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "projectName" : "app",
+        "source" : "claude",
+        "title" : " "
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : null,
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: a session with no name and no project",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "projectName" : "",
+        "source" : "claude"
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : "Session",
+      "reason" : "headlessRun"
+    },
+    "name" : "end agent: a headless run",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "headless",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : "Session",
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: a background session with no viewer",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "background",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : "Session",
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: a background session shown in a terminal",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "background",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session",
+        "viewerProcessID" : 777
+      }
+    }
+  },
+  {
+    "answer" : {
+      "name" : "Session",
+      "reason" : "closedTerminal"
+    },
+    "name" : "end agent: a session of unknown kind",
+    "rule" : {
+      "rule" : "endAgentQuestion",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      }
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "may terminate: an agent",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : 7220,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "may terminate: the lowest it may reach",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : 2,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "may terminate: zero, the app's group",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : 0,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "may terminate: launchd",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : 1,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "may terminate: a negative number, a group",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : -7220,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "may terminate: the app itself",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : 100,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "may terminate: the largest number",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : 2147483647,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "may terminate: the smallest number",
+    "rule" : {
+      "ownProcessID" : 100,
+      "processID" : -2147483648,
+      "rule" : "mayTerminate"
+    }
+  },
+  {
+    "answer" : {
+      "kind" : "default"
+    },
+    "name" : "reporting folder: no label",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : null,
+      "rule" : "reportingFolder"
+    }
+  },
+  {
+    "answer" : {
+      "kind" : "default"
+    },
+    "name" : "reporting folder: the default folder's label",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : "id_c8edb2b08a5d7d58",
+      "rule" : "reportingFolder"
+    }
+  },
+  {
+    "answer" : {
+      "kind" : "listed",
+      "label" : "id_0123456789abcdef"
+    },
+    "name" : "reporting folder: a listed folder's label",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : "id_0123456789abcdef",
+      "rule" : "reportingFolder"
+    }
+  },
+  {
+    "answer" : {
+      "kind" : "default"
+    },
+    "name" : "reporting folder: a label with capitals",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : "id_0123456789ABCDEF",
+      "rule" : "reportingFolder"
+    }
+  },
+  {
+    "answer" : {
+      "kind" : "default"
+    },
+    "name" : "reporting folder: a label too short",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : "id_0123",
+      "rule" : "reportingFolder"
+    }
+  },
+  {
+    "answer" : {
+      "kind" : "default"
+    },
+    "name" : "reporting folder: a label of another shape",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : "folder",
+      "rule" : "reportingFolder"
+    }
+  },
+  {
+    "answer" : {
+      "kind" : "default"
+    },
+    "name" : "reporting folder: a label in fullwidth digits",
+    "rule" : {
+      "defaultFolder" : "/var/empty/.claude",
+      "label" : "id_０１２３４５６７８９ａｂｃｄｅｆ",
+      "rule" : "reportingFolder"
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "host alive: a terminal session whose process started before it was heard",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : 799996400
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "host alive: a terminal session whose process started as it was heard",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : 800000000
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "host alive: a terminal session whose process started after",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : 800000000.5
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "host alive: a terminal session whose process is gone",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : null
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "host alive: a terminal session with no process",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : null
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "host alive: a Codex thread in a terminal",
+    "rule" : {
+      "desktopAppRunning" : false,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "cli",
+        "id" : "codex:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "codex",
+        "title" : "Session"
+      },
+      "startedAt" : 799999940
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "host alive: a Codex desktop thread whose app quit while a helper runs",
+    "rule" : {
+      "desktopAppRunning" : false,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "desktop",
+        "id" : "codex:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "codex",
+        "title" : "Session"
+      },
+      "startedAt" : 799999940
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "host alive: a Codex desktop thread whose app runs",
+    "rule" : {
+      "desktopAppRunning" : true,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "desktop",
+        "id" : "codex:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "codex",
+        "title" : "Session"
+      },
+      "startedAt" : null
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "host alive: a Claude desktop chat, vouched for by its process, not an app",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "desktop",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : 799999940
+    }
+  },
+  {
+    "answer" : false,
+    "name" : "host alive: a Claude desktop chat whose process is gone",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "desktop",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : null
+    }
+  },
+  {
+    "answer" : true,
+    "name" : "host alive: a headless run",
+    "rule" : {
+      "desktopAppRunning" : null,
+      "rule" : "isHostAlive",
+      "session" : {
+        "activities" : [
+
+        ],
+        "agentProcessID" : 4242,
+        "arrivalIndex" : 0,
+        "clientKind" : "headless",
+        "id" : "claude:session-0",
+        "lastObservedAt" : 800000000,
+        "mode" : "unknown",
+        "phase" : "executing",
+        "source" : "claude",
+        "title" : "Session"
+      },
+      "startedAt" : 799999940
+    }
+  }
+]

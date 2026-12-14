@@ -17,13 +17,13 @@ struct WidgetPane: View {
                 .frame(height: SampleRowsPreview.pairHeight)
                 .listRowInsets(EdgeInsets())
             } footer: {
-                Footnote("The same session at work and finished. Only a finished row has a ×.")
+                Footnote(SettingsWords.widget.sampleFootnote)
             }
             Section {
-                PageLink(title: "Rows", detail: "\(model.layout.parts.filter { $0 != .gap }.count) parts") {
+                PageLink(title: SettingsPage.rows.title, detail: RowPartText.rowsDetail(of: model.layout)) {
                     model.go(.rows)
                 }
-                PageLink(title: "Order", detail: model.settings.sessionOrder.settingsTitle) {
+                PageLink(title: SettingsPage.order.title, detail: model.settings.sessionOrder.settingsTitle) {
                     model.go(.order)
                 }
             }

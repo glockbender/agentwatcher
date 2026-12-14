@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 pub struct Form {
     pub message: String,
     pub schema: Value,
+    /// Only the Windows window reads it (ADR-0037); a client's form has nothing to open.
+    pub window_accepts_program_input: bool,
 }
 
 fn reference_name(plan: &Plan) -> &str {
@@ -33,7 +35,7 @@ fn action(plan: &Plan) -> String {
 }
 
 fn context(plan: &Plan) -> String {
-    let location = if plan.url.starts_with('/') || plan.url.starts_with("file:///") {
+    let location = if crate::domain::on_this_computer(&plan.url) {
         "на этом компьютере"
     } else {
         &plan.url
@@ -159,11 +161,12 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
             context(plan),
         ),
         schema: json!({"type":"object","properties":{"decision":decision},"required":["decision"]}),
+        window_accepts_program_input: plan.window_accepts_program_input,
     }
 }
 
 fn local_address(plan: &Plan) -> String {
-    if plan.url.starts_with('/') || plan.url.starts_with("file:///") {
+    if crate::domain::on_this_computer(&plan.url) {
         format!("\nАдрес назначения: {}", plan.url)
     } else {
         String::new()
@@ -189,5 +192,6 @@ pub fn execution_form(plan: &Plan) -> Form {
             context(plan),
         ),
         schema: json!({"type":"object","properties":{"repository_name":{"type":"string","title":format!("Для выполнения введите: {}",plan.name),"description":"Введите имя репозитория точно, без пробелов в начале и конце.","minLength":1}},"required":["repository_name"]}),
+        window_accepts_program_input: plan.window_accepts_program_input,
     }
 }

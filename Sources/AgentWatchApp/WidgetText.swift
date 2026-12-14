@@ -1,25 +1,14 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 
-/// Where the session runs, as the card says it.
-///
-/// Words and no picture. It used to be a symbol at the start of every row, beside the
-/// agent's own icon. Folding the two into one glyph — the agent's icon inside a terminal or
-/// a window frame — was drawn into real rows at 18, 20 and 22 points: it reads only from 20,
-/// which costs every row three points of height. Shown that, the owner turned down both the
-/// taller row and the combined glyph, and chose to drop the client from the row altogether.
-/// So no row carries it unless somebody asks for it: it is `RowPart.host`, off by default,
-/// and the hover card names it either way.
-extension SessionClientKind {
-    var displayName: String {
-        switch self {
-        case .desktop: "Desktop"
-        case .cli: "CLI"
-        case .background: "Background"
-        case .headless: "Headless"
-        }
-    }
-}
+// The words of a row — each part's text, the counters, the context, the timer, a session's name
+// and its work — are kept by the Rust core (`widget_text`) and asked through `RowCore`; the
+// functions here say what each answers and why. A row asks for a whole list at once
+// (`RowLayout.rows(of:now:watchesResources:)`), and the hover card and the line of limits are
+// written whole by the core (`CardCore`). These answer for one session: `compactElapsed` for the
+// row's timer, and the rest for the tests that check the words against what the Swift app printed
+// (`Fixtures/WidgetText`).
 
 /// The activity counters a row shows, in a fixed order so they never swap places between
 /// two refreshes.
@@ -27,27 +16,9 @@ extension SessionClientKind {
 /// Returned as counts rather than as one string: each counter carries its own symbol, and
 /// a single label could explain none of them.
 func activityCounts(for snapshot: SessionSnapshot) -> [(kind: ActivityKind, count: Int)] {
-    let grouped = Dictionary(grouping: snapshot.activities, by: \.kind)
-    // An MCP server's question first: the lamp says only that something is being asked, and
-    // this is what. Then compaction and the advisor: while either runs the session is doing
-    // nothing else, and together they are the answer to "why has this row gone quiet".
-    //
-    // Written out rather than taken from `ActivityKind.allCases`, so a kind added there is
-    // drawn nowhere until it is given its place here.
-    return [ActivityKind.elicitation, .compaction, .advisor, .subagent, .shell, .backgroundTask, .tool]
-        .compactMap { kind in
-            if kind == .backgroundTask {
-                let drawn = drawnBackgroundWork(for: snapshot)
-                return drawn.isEmpty ? nil : (kind: kind, count: drawn.count)
-            }
-            // From the open dialogs rather than the calls: the question is something the
-            // session waits on, not work it started.
-            if kind == .elicitation {
-                let asked = snapshot.unansweredDialogs.filter { $0.kind == .elicitation }.count
-                return asked == 0 ? nil : (kind: kind, count: asked)
-            }
-            return grouped[kind].map { (kind: kind, count: $0.count) }
-        }
+    (RowCore.session(snapshot)?.activityCounts ?? []).compactMap { counted in
+        ActivityKind(rawValue: counted.kind).map { (kind: $0, count: counted.count) }
+    }
 }
 
 /// The number beside a counter's symbol, or none when the number can only ever be one.
@@ -55,12 +26,7 @@ func activityCounts(for snapshot: SessionSnapshot) -> [(kind: ActivityKind, coun
 /// A session compacts one context at a time and consults one advisor at a time, so a `1`
 /// there is a digit that never varies — it takes room in every row and answers nothing.
 func counterText(for kind: ActivityKind, count: Int) -> String? {
-    switch kind {
-    // A session's main thread is asked one thing at a time, so the question has no digit
-    // either.
-    case .compaction, .advisor, .elicitation: nil
-    case .subagent, .shell, .backgroundTask, .tool: "\(count)"
-    }
+    RowCore.counterTexts([(kind: kind.rawValue, count: count)])?.first ?? nil
 }
 
 /// What the session is waiting on, as one line: `waiting on 1 subagent · 2 shell commands`.
@@ -77,15 +43,7 @@ func counterText(for kind: ActivityKind, count: Int) -> String? {
 /// opposite of what was true of a turn that had ended. The row's counter still shows it;
 /// the card is where the two can be told apart in words.
 func activitiesText(for snapshot: SessionSnapshot) -> String {
-    let counts = activityCounts(for: snapshot).filter { $0.kind != .backgroundTask }
-    guard !counts.isEmpty else {
-        return ""
-    }
-    let listed =
-        counts
-        .map { ActivityIcon.name(for: $0.kind, count: $0.count) }
-        .joined(separator: " · ")
-    return "waiting on \(listed)"
+    RowCore.session(snapshot)?.activities ?? ""
 }
 
 /// What the last turn left running, as one line: `still running in the background: 1 shell
@@ -99,65 +57,7 @@ func activitiesText(for snapshot: SessionSnapshot) -> String {
 /// "Still running", not "waiting on": the turn is not waiting for any of this. It ended, and
 /// this work carried on past it.
 func backgroundWorkText(for snapshot: SessionSnapshot) -> String {
-    let counts = backgroundWorkCounts(for: snapshot)
-    guard !counts.isEmpty else {
-        return ""
-    }
-    let listed =
-        counts
-        .map { name(for: $0.kind, count: $0.count) }
-        .joined(separator: " · ")
-    return "still running in the background: \(listed)"
-}
-
-/// The background work a row draws, which is deliberately not the whole list the session
-/// reported.
-///
-/// The session's own list replaces the calls this app counted rather than adding to them: a
-/// command the agent sent to the background is one piece of work and is in both, and the
-/// session's list is the complete one — it includes the command Claude Code moved there
-/// itself after its timeout, which started as an ordinary call and was never counted here.
-///
-/// A subagent is dropped from it. Measured on Claude Code 2.1.272: a `Stop` sent while a
-/// spawned agent was still working carried `type: "subagent"` in the same array — and a
-/// subagent already has a symbol in the row and a word in the card, so leaving it in drew one
-/// agent as two pieces of work.
-///
-/// With no list at all — an older Claude Code, or a sender not yet reinstalled — the
-/// background calls this app counted stand in for it. Same work; the only thing missing is
-/// the session's own word for the kind, so they are `other`.
-private func drawnBackgroundWork(for snapshot: SessionSnapshot) -> [BackgroundWorkKind] {
-    let reported =
-        snapshot.backgroundWork
-        ?? snapshot.activities.filter { $0.kind == .backgroundTask }.map { _ in BackgroundWorkKind.other }
-    return reported.filter { $0 != .subagent }
-}
-
-/// The same fixed order the row's counters use, so the card never lists two kinds in an
-/// order the row would not.
-private func backgroundWorkCounts(
-    for snapshot: SessionSnapshot
-) -> [(kind: BackgroundWorkKind, count: Int)] {
-    let grouped = Dictionary(grouping: drawnBackgroundWork(for: snapshot), by: { $0 })
-    return BackgroundWorkKind.allCases.compactMap { kind in
-        grouped[kind].map { (kind: kind, count: $0.count) }
-    }
-}
-
-/// A count and what it counts. `shell` is spelled out as a command because that is the word
-/// for it outside this app — nobody waiting on a script calls it a shell.
-private func name(for kind: BackgroundWorkKind, count: Int) -> String {
-    let noun =
-        switch kind {
-        case .shell: count == 1 ? "shell command" : "shell commands"
-        case .subagent: count == 1 ? "subagent" : "subagents"
-        case .monitor: count == 1 ? "monitor" : "monitors"
-        case .workflow: count == 1 ? "workflow" : "workflows"
-        // A kind this app has no word for. Naming it "other" would say less than the number
-        // does; "task" says what every one of them is.
-        case .other: count == 1 ? "task" : "tasks"
-        }
-    return "\(count) \(noun)"
+    RowCore.session(snapshot)?.backgroundWork ?? ""
 }
 
 /// How much of the context window the session has used, when the provider reported it.
@@ -177,21 +77,14 @@ func widgetContextText(
     for snapshot: SessionSnapshot,
     style: RowLayout.ContextStyle
 ) -> String? {
-    guard let telemetry = snapshot.contextTelemetry else {
-        return nil
-    }
-    let tokens = compactTokenCount(telemetry.totalInputTokens)
-    // A count with nothing to be a fraction of is still worth more than a blank column,
-    // which would read as "context unknown" for a session whose context is known. So a
-    // percentage nobody reported falls back to the count rather than to nothing.
-    guard let percentage = telemetry.usedPercentage else {
-        return tokens
-    }
-    let share = "\(Int(percentage.rounded()))%"
-    switch style {
-    case .percent: return share
-    case .tokens: return tokens
-    case .both: return "\(share) · \(tokens)"
+    RowLayout.standard.changing(contextStyle: style).words(of: snapshot).context
+}
+
+extension RowLayout {
+    /// What one session's row says under this template, for a caller that wants the words
+    /// alone: the decisions in the answer are the ones at the moment the session last spoke.
+    fileprivate func words(of snapshot: SessionSnapshot) -> RowCore.Row {
+        rows(of: [snapshot], now: snapshot.lastObservedAt, watchesResources: false)[0]
     }
 }
 
@@ -218,7 +111,7 @@ func transcriptReadingSummary(interval: TimeInterval?, isReading: Bool, faultedS
     }
     guard isReading else {
         // Not a fault. Nothing is working, so there is nothing a transcript could add — see
-        // `SessionSilence`.
+        // the core's `silence`.
         return "Nothing to read — no session is working"
     }
     guard faultedSessionCount > 0 else {
@@ -271,28 +164,19 @@ func monitoringFaultSummary(for fault: MonitoringFault) -> String {
 /// asks it something — which may be never. Observed sitting in the widget as an empty row
 /// for minutes.
 ///
-/// The card does not do the same, and that is why this rule lives here rather than there: a
-/// card has room for a line naming the project, and a name line repeating it would say the
-/// same word twice.
+/// The card does not do the same: a card has room for a line naming the project, and a name
+/// line repeating it would say the same word twice.
 ///
 /// All of the above describes `NameStyle.fallback`, which is what every row does unless it is
 /// told otherwise. `NameStyle.title` turns the stand-in off and accepts the empty row it
 /// brings back: the control says `Name only`, and a person who wants the project in the row
 /// has a part for it. See ADR-0011.
 ///
-/// - Parameter marked: whether the stand-in ends in `noNameMark`. Off for what VoiceOver
+/// - Parameter marked: whether the stand-in ends in its mark, `ⓘ`. Off for what VoiceOver
 ///   reads, which would otherwise spell out the glyph.
 func rowName(for snapshot: SessionSnapshot, layout: RowLayout, marked: Bool = true) -> String? {
-    guard layout.shows(.name) else {
-        return nil
-    }
-    if let title = snapshot.title?.nonEmpty {
-        return title
-    }
-    guard layout.nameStyle == .fallback else {
-        return nil
-    }
-    return snapshot.projectName?.nonEmpty.map { "\(noNameYet) in \($0)" + (marked ? " \(noNameMark)" : "") }
+    let texts = layout.words(of: snapshot)
+    return marked ? texts.parts[RowPart.name.rawValue] : texts.unmarkedName
 }
 
 /// What one text part of a row says, or nothing when the session has nothing to say there.
@@ -304,45 +188,12 @@ func rowName(for snapshot: SessionSnapshot, layout: RowLayout, marked: Bool = tr
 /// same wording. A row and its card disagreeing about the branch would make one of them
 /// wrong, and there is no way for a reader to tell which.
 func rowPartText(_ part: RowPart, for snapshot: SessionSnapshot, layout: RowLayout) -> String? {
-    switch part {
-    case .name:
-        return rowName(for: snapshot, layout: layout)
-    case .project:
-        return snapshot.projectName?.nonEmpty
-    case .branch:
-        return snapshot.gitBranch?.nonEmpty
-    case .model:
-        guard let model = snapshot.modelName?.nonEmpty else {
-            return nil
-        }
-        // Codex is the only agent that writes an effort, so a Claude row draws the same
-        // thing either way rather than an empty separator.
-        guard layout.modelStyle == .effort, let effort = snapshot.reasoningEffort?.nonEmpty else {
-            return model
-        }
-        return "\(model) · \(effort)"
-    case .host:
-        return snapshot.hostKind?.displayName
-    case .thread:
-        return threadText(for: snapshot)
-    case .timer, .lamp, .agent, .fault, .counters, .context, .resources, .gap:
-        // Not text: a dot, a picture, a number beside a symbol, or the row's slack.
-        return nil
-    }
+    layout.words(of: snapshot).parts[part.rawValue]
 }
 
 /// Stands where a name would be, and is not one. In brackets because nothing an agent
 /// writes arrives in brackets, so the row needs no second reading.
 let noNameYet = "[still no name]"
-
-/// Ends the stand-in in a row to say its hover card explains it. Why a running session has
-/// no name cannot be guessed: it was reported as a bug by somebody whose prompts were too
-/// short for Claude Code to name a session after.
-///
-/// Text rather than a symbol view, so the width the row measures and cuts already includes
-/// it; last, because a row too narrow for its name is cut in the middle and keeps the end.
-/// The menu shows the stand-in without it: a menu has no card to point at.
-let noNameMark = "ⓘ"
 
 /// The first line of the card when the session has no name to put there.
 ///
@@ -352,15 +203,7 @@ let noNameMark = "ⓘ"
 /// re-checked when Claude Code updates. Codex has no rule anybody here has found, so its line
 /// claims none.
 func noNameText(for snapshot: SessionSnapshot) -> String {
-    if snapshot.discoveredProcess != nil {
-        return "No name yet — found by its process; the name comes with the session's first event"
-    }
-    return switch snapshot.source {
-    case .claude:
-        "No name yet — Claude Code names a session after a prompt of 10 or more characters; /rename names it now"
-    case .codex:
-        "No name yet — Codex has not named this thread"
-    }
+    RowCore.session(snapshot)?.noName ?? noNameYet
 }
 
 /// Everything known about a session, as the lines of its hover card.
@@ -370,7 +213,6 @@ func noNameText(for snapshot: SessionSnapshot) -> String {
 /// more work than reading six lines once.
 ///
 /// A line the session cannot answer is left out rather than printed empty.
-@MainActor
 func hoverCardText(
     for snapshot: SessionSnapshot,
     now: Date,
@@ -383,203 +225,48 @@ func hoverCardText(
     /// worth a line.
     reach: SessionReach? = nil,
     /// `nil` says nothing: watching is off, the card is not to show it, or the session has no
-    /// process to measure.
+    /// process to measure (`WidgetResources.card(for:)`).
     resources: CardResources? = nil
 ) -> String {
-    let identity = [
-        AgentIcon.name(for: snapshot.source),
-        // Where the session is read rather than where it runs: a background session on
-        // screen in a terminal says `CLI`, because that terminal is what a click reaches.
-        snapshot.hostKind?.displayName,
-        // Whose thread this is belongs with what it is rather than on a line of its own. A
-        // person reading the top of the card is asking one question, and "Codex · Desktop ·
-        // subagent Darwin · working" answers all of it at once.
-        threadText(for: snapshot),
-        // The wording is never overridden — only the colour and the motion are.
-        SessionLamp.builtInAppearance(for: snapshot).name,
-    ]
-    .compactMap { $0 }
-    .joined(separator: " · ")
-
-    // Its own line: a model name is long, and it belongs to neither the identity above it nor
-    // the place below. No label — a model name reads as nothing else in this card.
-    let model = [snapshot.modelName, snapshot.reasoningEffort]
-        .compactMap { $0 }
-        .joined(separator: " · ")
-
-    let place = [snapshot.projectName, snapshot.gitBranch]
-        .compactMap { $0 }
-        .joined(separator: " · ")
-
-    let work = activitiesText(for: snapshot)
-    // Below what the turn is waiting on, because it is the opposite fact: that list is work
-    // the turn is held up by, this is work it walked away from.
-    let leftRunning = backgroundWorkText(for: snapshot)
-
-    let context = snapshot.contextTelemetry.map { telemetry in
-        let tokens = "\(compactTokenCount(telemetry.totalInputTokens)) tokens in context"
-        return telemetry.usedPercentage.map { "\(Int($0.rounded()))% of context · \(tokens)" } ?? tokens
-    }
-
-    // The setting says "stop showing the topic", and a card that showed it anyway would
-    // keep exactly the promise the rows had just stopped keeping. Nor then does it say why
-    // there is none — but `Name only` does, since its row draws nothing and this is the one
-    // place left to find out.
-    let name = layout.shows(.name) ? snapshot.title?.nonEmpty ?? noNameText(for: snapshot) : nil
-
-    let focus = focusHint(reach, runsWithoutAWindow: snapshot.hostKind == .background)
-    // Below the context, which is also about what the session holds, and above the fault,
-    // which qualifies every line before it.
-    let resourceLines: [String?] = (resources.map(resourceCardLines) ?? []).map { $0 }
-
-    let lines: [String?] = [
-        name,
-        identity,
-        model.isEmpty ? nil : model,
-        place.isEmpty ? nil : place,
-        "Last event \(compactElapsed(now.timeIntervalSince(snapshot.lastObservedAt))) ago",
-        work.isEmpty ? nil : work,
-        leftRunning.isEmpty ? nil : leftRunning,
-        context,
-    ]
-    let closing: [String?] = [
-        // After everything the session itself has to say, because it qualifies all of it: how
-        // much of the lines above is still being watched. The focus hint stays below it, being
-        // the one line that is about the click rather than about the session — and, most
-        // rows, not there at all.
-        snapshot.monitoringFault.map(monitoringFaultText(for:)),
-        focus,
-        dismissHint(SessionPresence.dismissal(of: snapshot, now: now), now: now),
-    ]
-    return (lines + resourceLines + closing)
-        .compactMap { $0 }
-        .joined(separator: "\n")
+    // The core writes every line (`hover_card_text`): the name, what the session is, its model
+    // and place, its age and work, memory, the fault, where a click leads and the `×`. Only the
+    // command that ends an agent by hand is this system's to spell, and it goes in with the reach.
+    CardCore.hoverCard(
+        of: snapshot, template: layout.spelling, now: now, reach: reach.map(CardCore.Reach.init),
+        resources: resources)
+        // A session the core cannot read still gets a card that says which it is — by its
+        // title only where the person's template still names sessions.
+        ?? (layout.shows(.name) ? snapshot.title?.nonEmpty : nil) ?? snapshot.id
 }
 
-/// What the card says about memory and CPU, decided before the text is written.
-enum CardResources: Equatable {
-    /// Watching is on and the session's process runs, but no reading has named it yet.
-    case notRead
-    case measured(SessionResources, source: AgentSource)
-}
-
-/// The session's total, then the parts that hold the most of it: «plata-mcp 238 MB · agent
-/// 237 MB · commands 6 MB». The memory in RAM is Activity Monitor's resident column, beside
-/// the footprint the row shows (ADR-0024).
-///
-/// A Codex thread in ChatGPT.app owns only its commands — the agent is the app's shared
-/// process — and its line says so rather than reading like a light session.
-///
-/// Each line fits the card at its widest values: the card is 340 points, and a qualifier
-/// added to the end of the total wrapped it, so qualifiers stand on a line of their own.
-func resourceCardLines(_ resources: CardResources) -> [String] {
-    guard case let .measured(session, source) = resources else {
-        return ["Memory and CPU: not read yet"]
-    }
-    let processor = session.cpuLoad.map { "CPU \(ResourceFormat.percent($0))" }
-    guard session.hasAgentProcess else {
-        let figures = ["memory \(ResourceFormat.memory(session.total.footprint))", processor]
-            .compactMap { $0 }.joined(separator: " · ")
-        return ["Commands only: \(figures)", "The agent itself runs inside the app"]
-    }
-    let memory =
-        "Memory \(ResourceFormat.memory(session.total.footprint))"
-        + " (\(ResourceFormat.memory(session.total.resident)) in RAM)"
-    let total = [memory, processor].compactMap { $0 }.joined(separator: " · ")
-    let heaviest = session.heaviestParts(3)
-    // One part is the total again.
-    let parts =
-        heaviest.count > 1
-        ? heaviest.map { "\(ResourceFormat.name(of: $0.part)) \(ResourceFormat.memory($0.usage.footprint))" }
-            .joined(separator: " · ")
-        : nil
-    // Claude's subagents run inside the agent's own process, so its figure holds theirs.
-    let subagents = source == .claude ? "Subagents run inside the agent and count with it" : nil
-    return [total, parts, subagents].compactMap { $0 }
-}
-
-/// Why the `×` on this row is greyed, and when it stops being.
-///
-/// Said only in that one case. A button that works needs no sentence, and a row that offers
-/// none is a session still at work — there is nothing there a person is being refused. This
-/// is the whole of "disable and explain": the control stays put, and the card carries the
-/// reason a row has no room for.
-func dismissHint(_ dismissal: RowDismissal, now: Date) -> String? {
-    guard case let .notYet(at) = dismissal else {
-        return nil
-    }
-    return
-        "× in \(compactElapsed(at.timeIntervalSince(now))) — the row is kept until then in case the session speaks again"
-}
-
-/// Said only when a click on the row will not do the ordinary thing.
-///
-/// The sibling of `dismissHint`, and for the same reason it gives: a control that works needs
-/// no sentence. A click raises the session's application, which is what one click teaches
-/// anyway.
-///
-/// What is said are the cases where a click does something else: there is nothing to raise,
-/// there is no window at all and the click opens a terminal tab instead, or the terminal was
-/// closed and the click asks whether to end the agent it left behind.
-func focusHint(_ reach: SessionReach?, runsWithoutAWindow: Bool) -> String? {
-    if case let .closedTerminal(ending) = reach {
-        return closedTerminalHint(ending)
-    }
-    if case let .headlessRun(ending) = reach {
-        return headlessRunHint(ending)
-    }
-    // Nobody asked where the session is, or an application holds it — and an application that
-    // can be brought forward is the ordinary case, which says nothing.
-    guard reach == .nowhere else {
-        return nil
-    }
-    // Two different absences, and the difference is what a person does next. A host that is
-    // gone may come back; a background session never had a window at all, so a click opens
-    // one — a terminal tab with `claude attach` typed into it — and the line names the
-    // command so that a person can do the same by hand anywhere else.
-    return runsWithoutAWindow
-        ? "Click opens it in a new Ghostty tab with `claude attach` — a background session has no window of its own"
-        : "No window to bring forward"
-}
-
-/// What a click on a row whose terminal was closed offers, said before it is made — the one
-/// click in the widget that can end something, and it asks first.
-///
-/// The command is on the card because the card cannot be selected: it takes no mouse events,
-/// so a command a person wants to run somewhere else has to be readable, not copyable.
-func closedTerminalHint(_ ending: AgentEnding?) -> String {
-    switch ending {
-    case nil:
-        return "Nothing here can end it: none of the agent's descriptors names its terminal"
-    case let .discardOutput(devicePath):
-        return """
-            A click asks to end it: the agent is waiting for its closed terminal to take its last output, \
-            and discarding that output lets it exit.
-            By hand:
-            \(ClosedTerminal.releaseCommand(devicePath: devicePath))
-            """
-    case let .hangUp(processIDs):
-        return """
-            A click asks to end it and its shell: Ghostty closed the tab but kept the terminal, and both run on there.
-            By hand:
-            \(ClosedTerminal.hangUpCommand(processIDs: processIDs))
-            """
-    case .terminate:
-        return headlessRunHint(ending)
+extension CardCore.Reach {
+    init(_ reach: SessionReach) {
+        switch reach {
+        case .anApplication: self = .anApplication
+        case .nowhere: self = .nowhere
+        case let .closedTerminal(ending): self = .closedTerminal(ending.map(CardCore.Ending.init))
+        case let .headlessRun(ending): self = .headlessRun(ending.map(CardCore.Ending.init))
+        }
     }
 }
 
-/// What a click on a headless run offers, said before it is made: there is no window, and the
-/// click asks whether to end the run.
-func headlessRunHint(_ ending: AgentEnding?) -> String {
-    guard case let .terminate(processID)? = ending else {
-        return "Nothing here can end it: the run's process is not known, or has gone"
+extension CardCore.Ending {
+    /// The ending with the command that does the same from a terminal: the card cannot be
+    /// selected, so a command a person wants to run somewhere else has to be readable.
+    init(_ ending: AgentEnding) {
+        switch ending {
+        case let .discardOutput(devicePath):
+            self.init(
+                way: .discardOutput(devicePath: devicePath),
+                byHand: ClosedTerminal.releaseCommand(devicePath: devicePath))
+        case let .hangUp(processIDs):
+            self.init(
+                way: .hangUp(processIDs: processIDs), byHand: ClosedTerminal.hangUpCommand(processIDs: processIDs))
+        case let .terminate(processID):
+            self.init(
+                way: .terminate(processID: processID), byHand: HeadlessRun.terminateCommand(processID: processID))
+        }
     }
-    return """
-        A click asks to end it: a headless run has no window to bring forward.
-        By hand:
-        \(HeadlessRun.terminateCommand(processID: processID))
-        """
 }
 
 /// Whose thread a row is, when it is not a person's.
@@ -589,14 +276,7 @@ func headlessRunHint(_ ending: AgentEnding?) -> String {
 /// and never becomes a row of its own. Saying "user thread" on every other row would spend a
 /// line on the absence of news.
 func threadText(for snapshot: SessionSnapshot) -> String? {
-    switch snapshot.threadKind {
-    case .none, .user:
-        return nil
-    case .subagent:
-        return snapshot.threadNickname.map { "subagent \($0)" } ?? "subagent"
-    case .review:
-        return "review thread"
-    }
+    RowCore.session(snapshot)?.thread
 }
 
 /// Time since the session's last event, in three characters: a number and its unit.
@@ -605,19 +285,7 @@ func threadText(for snapshot: SessionSnapshot) -> String? {
 /// minute, then minutes up to an hour, then hours, then days. A clock that ran backwards —
 /// a correction from a time server, typically — reads as `0s` rather than as a negative age.
 func compactElapsed(_ interval: TimeInterval) -> String {
-    let seconds = max(0, Int(interval.rounded()))
-    if seconds < 60 {
-        return "\(seconds)s"
-    }
-    let minutes = seconds / 60
-    if minutes < 60 {
-        return "\(minutes)m"
-    }
-    let hours = minutes / 60
-    if hours < 24 {
-        return "\(hours)h"
-    }
-    return "\(min(99, hours / 24))d"
+    RowCore.elapsed([interval])?.first ?? ""
 }
 
 // No actor: nothing here touches AppKit. It was `@MainActor` only because everything in this
@@ -638,9 +306,18 @@ func widgetUsageText(
     locale: Locale = .current,
     compactAt: Date? = nil
 ) -> String {
-    // The account, not the product: these are the limits of a Claude subscription, not of
-    // Claude Code. `AgentIcon.name` answers the other question and deliberately differs.
-    let source = limits.source == .claude ? "Claude" : "Codex"
+    widgetUsageTexts(for: [limits], timeZone: timeZone, locale: locale, compactAt: compactAt)[0]
+}
+
+/// `widgetUsageText` of each account, in the order given, in one question to the core
+/// (`usage_text`). The core decides every word and which clock each reset gets; the clocks
+/// are written here, in the person's language and time zone.
+func widgetUsageTexts(
+    for limits: [AgentUsageLimits],
+    timeZone: TimeZone = .current,
+    locale: Locale = .current,
+    compactAt: Date? = nil
+) -> [String] {
     func formatter(_ template: String) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = locale
@@ -648,34 +325,25 @@ func widgetUsageText(
         formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter
     }
-    func window(_ name: String, _ window: UsageWindow?, hours: Double) -> String? {
-        guard let window else {
-            return nil
+    let timeOfDay = formatter("jmm")
+    let weekday = formatter("EEE")
+    let answer = CardCore.usageLines(limits, compactAt: compactAt)
+    let lines = answer?.count == limits.count ? answer : nil
+    return limits.indices.map { index in
+        guard let pieces = lines?[index] else {
+            // The account alone, as the line says when it has no figures: limits the core cannot
+            // read are not limits anyone can act on.
+            return limits[index].source == .claude ? "Claude" : "Codex"
         }
-        let used = "\(name) \(Int(window.usedPercentage.rounded()))%"
-        if let compactAt {
-            if let reset = window.resetsAt, reset > limits.observedAt {
-                return reset <= compactAt ? "\(name) expired" : used
+        return pieces.map { piece in
+            switch piece {
+            case let .text(text): text
+            case let .clock(at, .timeOfDay): timeOfDay.string(from: at)
+            case let .clock(at, .weekday): weekday.string(from: at)
             }
-            return compactAt.timeIntervalSince(limits.observedAt) >= hours * 3_600 ? "\(name) stale" : used
         }
-        guard let resetsAt = window.resetsAt, resetsAt > limits.observedAt else {
-            return used
-        }
-        let isWithinADay = resetsAt.timeIntervalSince(limits.observedAt) < 24 * 60 * 60
-        return "\(used) till \(formatter(isWithinADay ? "jmm" : "EEE").string(from: resetsAt))"
+        .joined()
     }
-    let windows = [window("5h", limits.fiveHour, hours: 5), window("7d", limits.sevenDay, hours: 7 * 24)]
-        .compactMap { $0 }
-    if compactAt != nil {
-        return windows.isEmpty ? source : "\(source) \(windows.joined(separator: " · "))"
-    }
-    return ([source] + windows + ["as of \(formatter("jmm").string(from: limits.observedAt))"])
-        .joined(separator: "  ·  ")
-}
-
-private func compactTokenCount(_ value: Int) -> String {
-    value >= 1_000 ? "\(value / 1_000)k" : "\(value)"
 }
 
 extension String {
@@ -747,13 +415,14 @@ extension SessionPhase {
     }
 }
 
-/// How the settings window talks about one part of a row.
+/// How the settings window talks about one part of a row, as this app wrote it before the core
+/// did (`SettingsWords`).
 ///
 /// Every switch here is exhaustive, so a part cannot be added without being named and without
 /// saying when it appears — which is the question the window exists to answer for somebody
 /// placing a part they have never seen in a row.
 extension RowPart {
-    var settingsName: String {
+    var unansweredSettingsName: String {
         switch self {
         case .timer: "Elapsed"
         case .lamp: "Lamp"
@@ -777,7 +446,7 @@ extension RowPart {
     /// Some parts are in every row and some are in almost none, and the name alone does not
     /// say which. Without this the fault marker is the trap: placed from a sample row it
     /// looks like an ordinary part, and then never appears again.
-    var appearsWhen: String {
+    var unansweredAppearsWhen: String {
         switch self {
         case .timer, .lamp, .agent:
             "In every row."
@@ -826,7 +495,7 @@ extension RowPart {
     /// Two lengths rather than one, and found by drawing the window: given the sentence, the
     /// column squeezed it to `Ir` and `C` — a column whose whole job is to warn that a part
     /// is rare, saying nothing at all. The sentence stays, one hover away.
-    var appearsWhenBriefly: String {
+    var unansweredAppearsWhenBriefly: String {
         switch self {
         case .timer, .lamp, .agent, .gap: "always"
         case .fault: "only with a problem"
@@ -845,7 +514,7 @@ extension RowPart {
     /// What this part can be asked to show, and what each choice is called. Empty where there
     /// is nothing to choose — the counter block is the exception with a list of its own, in
     /// `ActivityKind.settingsName`.
-    var variantTitles: [String] {
+    var unansweredVariantTitles: [String] {
         switch self {
         case .name: ["Name, else project", "Name only"]
         case .model: ["Name", "Name · effort"]
@@ -862,7 +531,7 @@ extension RowPart {
 /// what to count is choosing a kind, not looking at one session. Two spellings of one kind —
 /// `tool calls` here and `tool call` there — would read as two different things counted.
 extension ActivityKind {
-    var settingsName: String {
+    var unansweredSettingsName: String {
         switch self {
         case .shell: "Shell commands"
         case .subagent: "Subagents"

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
 
@@ -35,13 +36,6 @@ protocol SettingsHost: AnyObject {
     func checkForUpdates()
     func resetWidgetPosition()
     func resetWidgetSize()
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        /// When the current recording stops, or `nil` when none is running.
-        var rawCaptureExpiry: Date? { get }
-        var recordedPayloadBytes: Int { get }
-        func toggleRawHookCapture()
-        func deleteRawHookRecordings()
-    #endif
 }
 
 /// What the panes read and write: the stores themselves, and one counter that tells SwiftUI a
@@ -84,24 +78,73 @@ final class SettingsModel: ObservableObject {
     var canGoForward: Bool { !forward.isEmpty }
 
     /// Where the window goes next, remembered as System Settings does: back and forward walk
-    /// the pages in the order they were opened.
-    func go(_ page: SettingsPage) {
-        guard page != self.page else { return }
-        back.append(self.page)
-        forward.removeAll()
-        self.page = page
+    /// the pages in the order they were opened. The core walks the history
+    /// (`SettingsWindowCore.history`); the Swift walk below answers when it does not.
+    func go(_ page: SettingsPage) { walk("go", to: page) }
+
+    func goBack() { walk("back") }
+
+    func goForward() { walk("forward") }
+
+    /// The window's history as the core is asked about it.
+    struct History: Equatable, Sendable {
+        var page: SettingsPage
+        var back: [SettingsPage]
+        var forward: [SettingsPage]
     }
 
-    func goBack() {
-        guard let previous = back.popLast() else { return }
-        forward.append(page)
-        page = previous
+    /// One step of the history: the core's, else the Swift walk's. The page is set only when it
+    /// moves, as before: setting it ends a shortcut recording and may read the themes again.
+    private func walk(_ step: String, to target: SettingsPage? = nil) {
+        let now = History(page: page, back: back, forward: forward)
+        let walked = Self.walked(now, step: step, to: target) ?? Self.swiftWalked(now, step: step, to: target)
+        back = walked.back
+        forward = walked.forward
+        if walked.page != page {
+            page = walked.page
+        }
     }
 
-    func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(page)
-        page = next
+    /// The walk as the app took it before the core did.
+    nonisolated static func swiftWalked(_ history: History, step: String, to target: SettingsPage? = nil) -> History {
+        var walked = history
+        switch step {
+        case "go":
+            guard let target, target != walked.page else { break }
+            walked.back.append(walked.page)
+            walked.forward.removeAll()
+            walked.page = target
+        case "back":
+            guard let previous = walked.back.popLast() else { break }
+            walked.forward.append(walked.page)
+            walked.page = previous
+        case "forward":
+            guard let next = walked.forward.popLast() else { break }
+            walked.back.append(walked.page)
+            walked.page = next
+        default:
+            break
+        }
+        return walked
+    }
+
+    /// The history after one step as the core walks it; `nil` when it does not answer, or
+    /// answers with a page this app does not have.
+    nonisolated static func walked(_ history: History, step: String, to target: SettingsPage? = nil) -> History? {
+        let asked = SettingsWindowCore.History(
+            page: history.page.rawValue, back: history.back.map(\.rawValue),
+            forward: history.forward.map(\.rawValue))
+        guard let answer = SettingsWindowCore.history(asked, step: step, to: target?.rawValue),
+            let page = SettingsPage(rawValue: answer.page)
+        else {
+            return nil
+        }
+        let back = answer.back.compactMap(SettingsPage.init(rawValue:))
+        let forward = answer.forward.compactMap(SettingsPage.init(rawValue:))
+        guard back.count == answer.back.count, forward.count == answer.forward.count else {
+            return nil
+        }
+        return History(page: page, back: back, forward: forward)
     }
     /// What the last key press was refused for, shown in place of the status until something
     /// else happens.
@@ -163,16 +206,30 @@ final class SettingsModel: ObservableObject {
     }
 
     func countActivity(_ kind: ActivityKind, _ counted: Bool) {
-        var kinds = layout.counterKinds
-        if counted { kinds.insert(kind) } else { kinds.remove(kind) }
-        setLayout(layout.changing(counterKinds: kinds))
+        setLayout(RowPartText.layout(layout, counting: kind, counted))
     }
 
     func restoreOrderDefaults() {
+        let defaults = Self.orderDefaults
         update {
-            settings.setSessionOrder(.arrival)
-            settings.setSessionBlockOrder(SessionBlock.defaultOrder)
+            settings.setSessionOrder(defaults.order)
+            settings.setSessionBlockOrder(defaults.blocks)
         }
+    }
+
+    /// What Restore Defaults on the Order page sets: the core's, else the arrival order and the
+    /// blocks' first order.
+    nonisolated static var orderDefaults: (order: SessionOrder, blocks: [SessionBlock]) {
+        guard let answer = SettingsWindowCore.orderDefaults(), let order = SessionOrder(rawValue: answer.order)
+        else {
+            return unansweredOrderDefaults
+        }
+        let blocks = answer.blocks.compactMap(SessionBlock.init(rawValue:))
+        return blocks.count == answer.blocks.count ? (order, blocks) : unansweredOrderDefaults
+    }
+
+    nonisolated static var unansweredOrderDefaults: (order: SessionOrder, blocks: [SessionBlock]) {
+        (.arrival, SessionBlock.defaultOrder)
     }
 
     func restoreRowDefaults() {
@@ -184,8 +241,9 @@ final class SettingsModel: ObservableObject {
     /// somewhere else — and left alone when they agree, which keeps the switched-off parts
     /// where a drag put them.
     private func syncListedParts() {
-        if listedParts.isEmpty || RowPartList.parts(from: listedParts, in: layout) != layout.parts {
-            listedParts = RowPartList.listed(for: layout)
+        let synced = RowPartList.synced(listedParts, in: layout)
+        if synced != listedParts {
+            listedParts = synced
         }
     }
 
@@ -256,13 +314,7 @@ final class SettingsModel: ObservableObject {
     enum ThemeScope: String, CaseIterable {
         case both, light, dark
 
-        var name: String {
-            switch self {
-            case .both: "Light and Dark"
-            case .light: "Light"
-            case .dark: "Dark"
-            }
-        }
+        @MainActor var name: String { ThemeEditorRules.scope(self).title }
     }
 
     @Published var themeScope: ThemeScope = .both
@@ -272,31 +324,22 @@ final class SettingsModel: ObservableObject {
     /// The look the editor shows: the one it writes into, or the one on screen when it writes
     /// into both.
     var editedLook: WidgetTheme.Look {
-        switch themeScope {
-        case .both: themes.look
-        case .light: themes.theme.light
-        case .dark: themes.theme.dark
-        }
+        editedLookIsDark ? themes.theme.dark : themes.theme.light
     }
 
     var editedLookIsDark: Bool {
-        switch themeScope {
-        case .both: themes.isDark
-        case .light: false
-        case .dark: true
-        }
+        let scope = ThemeEditorRules.scope(themeScope)
+        return themes.isDark ? scope.showsDarkOnDark : scope.showsDarkOnLight
     }
 
     /// Changes the theme in use — a copy of it first, when it is the built-in one.
     func editTheme(_ change: (inout WidgetTheme.Look) -> Void) {
+        let scope = ThemeEditorRules.scope(themeScope)
         changeTheme { theme in
-            switch themeScope {
-            case .both:
+            if scope.writesLight {
                 change(&theme.light)
-                change(&theme.dark)
-            case .light:
-                change(&theme.light)
-            case .dark:
+            }
+            if scope.writesDark {
                 change(&theme.dark)
             }
         }
@@ -366,9 +409,7 @@ final class SettingsModel: ObservableObject {
         attempt { try themes.export(theme, to: url) }
     }
 
-    var themeFolderNote: String {
-        "Themes are JSON files in the Themes folder, so they can also be shared and edited by hand."
-    }
+    var themeFolderNote: String { ThemeEditorRules.vocabulary.folderNote }
 
     /// Runs a change to the themes, and keeps what it was refused for to show.
     @discardableResult
@@ -397,24 +438,6 @@ final class SettingsModel: ObservableObject {
     func toggleEventLog() {
         update { host?.toggleEventDebug() }
     }
-
-    #if AGENT_WATCH_DEBUG_CAPTURE
-        var rawCaptureExpiry: Date? {
-            host?.rawCaptureExpiry
-        }
-
-        var recordedPayloadBytes: Int {
-            host?.recordedPayloadBytes ?? 0
-        }
-
-        func toggleRawHookCapture() {
-            update { host?.toggleRawHookCapture() }
-        }
-
-        func deleteRawHookRecordings() {
-            update { host?.deleteRawHookRecordings() }
-        }
-    #endif
 
     // MARK: - The shortcut
 

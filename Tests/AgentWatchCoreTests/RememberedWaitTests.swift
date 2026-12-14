@@ -1,3 +1,4 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
@@ -164,7 +165,7 @@ final class RememberedWaitTests: XCTestCase {
     }
 
     /// Every other phase is still left behind, for the reason it always was: a phase claiming
-    /// work with no activities and an old age is what `SessionSilence` reports as a fault.
+    /// work with no activities and an old age is what the core's silence rule reports as a fault.
     func testNoOtherPhaseIsKept() {
         for phase in SessionPhase.allCases where phase != .waitingForUser {
             var snapshot = waiting()

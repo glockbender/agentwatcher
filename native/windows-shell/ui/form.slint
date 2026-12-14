@@ -1,0 +1,191 @@
+// The parts of a settings page that several pages share: a group with its heading and
+// footnote, a group's footer with buttons, a switch with a line under it, and a line that opens
+// another page.
+
+import { Switch, Palette } from "std-widgets.slint";
+
+// A group of a page: its heading above, with a line under the heading where the group has one,
+// as a section header with a subtitle does on macOS, and its footnote below.
+export component Group inherits VerticalLayout {
+    in property <string> heading;
+    in property <string> subheading;
+    in property <string> footnote;
+    spacing: 6px;
+    if heading != "": VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: heading;
+            font-size: 13px;
+            font-weight: 600;
+            color: Palette.foreground;
+            accessible-role: text;
+        }
+        if subheading != "": Text {
+            text: subheading;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+        }
+    }
+    Rectangle {
+        background: Palette.alternate-background;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Palette.border;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            @children
+        }
+    }
+    if footnote != "": Text {
+        text: footnote;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+        accessible-role: text;
+    }
+}
+
+// A group's footer with buttons, as Swift's `SectionButtons`: the note across the whole width,
+// then the buttons at the right under it.
+export component SectionButtons inherits VerticalLayout {
+    in property <string> note;
+    spacing: 10px;
+    if note != "": Text {
+        text: note;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+        accessible-role: text;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        @children
+    }
+}
+
+// A switch with a line under it that says what it is for.
+export component Explained inherits VerticalLayout {
+    in property <string> text;
+    in property <string> help;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    spacing: 2px;
+    Switch {
+        text: root.text;
+        checked <=> root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+    if help != "": Text {
+        text: help;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+    }
+}
+
+// A line that opens another page: its title, what it says after it, and a chevron, as Swift's
+// `PageLink`. A screen reader hears one button, "Rows, 7 parts".
+export component PageLink inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback chosen();
+    height: 30px;
+    border-radius: 4px;
+    background: touch.has-hover && enabled ? Palette.foreground.with-alpha(0.06) : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if (enabled) {
+            root.chosen();
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.chosen(); }
+    }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 8px;
+        Text {
+            text: title;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            color: enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+        }
+        Text {
+            text: detail;
+            vertical-alignment: center;
+            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
+        }
+        Text {
+            text: "›";
+            vertical-alignment: center;
+            color: Palette.foreground.with-alpha(enabled ? 0.65 : 0.3);
+        }
+    }
+}
+
+// The shortcut's recorder, as Swift's `ShortcutRecorderButton`: a click starts listening, the
+// next combination pressed is handed on as the key's text, and losing the focus stops it. Which
+// key was pressed the app reads from the keyboard itself, not from the text.
+export component ShortcutField inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <bool> recording;
+    in property <bool> enabled: true;
+    callback start();
+    callback stop();
+    width: 168px;
+    height: 28px;
+    border-radius: 4px;
+    border-width: recording ? 2px : 1px;
+    border-color: recording ? Palette.accent-background : Palette.border;
+    background: Palette.control-background;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if (enabled) {
+            scope.focus();
+            root.start();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            // The key itself is heard from the window's messages (`system::hear_key_presses`);
+            // here it is only kept from moving the focus or pressing a button while listening.
+            if (root.recording) {
+                return accept;
+            }
+            return reject;
+        }
+        changed has-focus => {
+            if (!self.has-focus) {
+                root.stop();
+            }
+        }
+    }
+    Text {
+        text: root.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: enabled ? Palette.control-foreground : Palette.control-foreground.with-alpha(0.4);
+    }
+    // Over the focus scope, which would take the click for its own focus and keep it from here.
+    TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            scope.focus();
+            root.start();
+        }
+    }
+}

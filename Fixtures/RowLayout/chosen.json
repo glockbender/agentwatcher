@@ -1,0 +1,10 @@
+{
+  "rowLayout.contextStyle" : "both",
+  "rowLayout.counterKinds" : "shell,tool",
+  "rowLayout.flexible" : "branch",
+  "rowLayout.modelStyle" : "effort",
+  "rowLayout.nameStyle" : "title",
+  "rowLayout.parts" : "lamp,name,gap,branch,resources",
+  "rowLayout.reservesDismissColumn" : true,
+  "rowLayout.resourceStyle" : "processor"
+}

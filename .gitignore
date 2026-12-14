@@ -1,7 +1,7 @@
 .DS_Store
 .build/
-# Everything Xcode keeps for the package is local, except the shared scheme: it is what
-# builds AgentWatchSend alongside the app, and Xcode builds only the products a scheme names.
+# Everything Xcode keeps for the package is local, except the shared scheme: it names the
+# test targets Xcode runs.
 .swiftpm/*
 !.swiftpm/xcode/
 .swiftpm/xcode/*
@@ -24,3 +24,4 @@ ide-plugin/.intellijPlatform/
 # Local products of the development tools.
 __pycache__/
 native/*/target/
+native/shell-probe/*/target/

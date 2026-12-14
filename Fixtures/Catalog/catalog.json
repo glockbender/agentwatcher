@@ -1,0 +1,3740 @@
+{
+  "candidates" : [
+    "claude:session-1",
+    "claude:session-10",
+    "claude:session-11",
+    "claude:session-12",
+    "claude:session-13",
+    "claude:session-14",
+    "claude:session-15",
+    "claude:session-16",
+    "claude:session-17",
+    "claude:session-18",
+    "claude:session-19",
+    "claude:session-2",
+    "claude:session-20",
+    "claude:session-21",
+    "claude:session-22",
+    "claude:session-23",
+    "claude:session-24",
+    "claude:session-25",
+    "claude:session-26",
+    "claude:session-27",
+    "claude:session-3",
+    "claude:session-30",
+    "claude:session-31",
+    "claude:session-4",
+    "claude:session-5",
+    "claude:session-6",
+    "claude:session-7",
+    "claude:session-8",
+    "claude:session-9",
+    "codex:session-29"
+  ],
+  "destinations" : [
+    {
+      "destination" : "projects",
+      "development" : false,
+      "link" : "agentwatch://projects"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://projects"
+    },
+    {
+      "destination" : "waiting",
+      "development" : false,
+      "link" : "agentwatch://waiting"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://waiting"
+    },
+    {
+      "destination" : "settings",
+      "development" : false,
+      "link" : "agentwatch://settings"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://settings"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch://projects/"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://projects/"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch://projects?x=1"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://projects?x=1"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch://waiting#top"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://waiting#top"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch://Projects"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://Projects"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "AGENTWATCH://projects"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "AGENTWATCH://projects"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch-dev://waiting"
+    },
+    {
+      "destination" : "waiting",
+      "development" : true,
+      "link" : "agentwatch-dev://waiting"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch-dev://settings"
+    },
+    {
+      "destination" : "settings",
+      "development" : true,
+      "link" : "agentwatch-dev://settings"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch://"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch:projects"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch:projects"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch://projects/extra"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://projects/extra"
+    },
+    {
+      "destination" : null,
+      "development" : false,
+      "link" : "agentwatch://waiting%20"
+    },
+    {
+      "destination" : null,
+      "development" : true,
+      "link" : "agentwatch://waiting%20"
+    }
+  ],
+  "entries" : [
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-1"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-2"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-3"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-4"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-5"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-6"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-7"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-8"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-9"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-10"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-11"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-12"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-13"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-14"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-15"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-16"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-17"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-18"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-19"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-20"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-21"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-22"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-23"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-24"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-25"
+    },
+    {
+      "copy" : null,
+      "id" : "claude:session-26"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-27"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-28"
+    },
+    {
+      "copy" : null,
+      "id" : "codex:session-29"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "project" : "/w/alpha",
+        "root" : "/w/alpha-wt"
+      },
+      "id" : "claude:session-30"
+    },
+    {
+      "copy" : {
+        "commonDirectory" : "/srv/beta.git",
+        "project" : "/srv/beta.git",
+        "root" : "/srv/beta-main"
+      },
+      "id" : "claude:session-31"
+    }
+  ],
+  "now" : 800001000,
+  "profileSessions" : [
+    "codex:session-29",
+    "codex:session-34",
+    "codex:session-38"
+  ],
+  "sessions" : [
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 1,
+      "clientKind" : "desktop",
+      "id" : "claude:session-1",
+      "lastObservedAt" : 800000990,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 1"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 2,
+      "clientKind" : "desktop",
+      "id" : "claude:session-2",
+      "lastObservedAt" : 800000980,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 2"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 3,
+      "clientKind" : "desktop",
+      "id" : "claude:session-3",
+      "lastObservedAt" : 800000970,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "alpha",
+      "source" : "claude",
+      "title" : "Task 3"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 4,
+      "clientKind" : "desktop",
+      "id" : "claude:session-4",
+      "lastObservedAt" : 800000960,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 4"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 5,
+      "clientKind" : "desktop",
+      "id" : "claude:session-5",
+      "lastObservedAt" : 800000950,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 5"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 6,
+      "clientKind" : "desktop",
+      "id" : "claude:session-6",
+      "lastObservedAt" : 800000940,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "alpha",
+      "source" : "claude",
+      "title" : "Task 6"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 7,
+      "clientKind" : "desktop",
+      "id" : "claude:session-7",
+      "lastObservedAt" : 800000930,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 7"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 8,
+      "clientKind" : "desktop",
+      "id" : "claude:session-8",
+      "lastObservedAt" : 800000920,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 8"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 9,
+      "clientKind" : "desktop",
+      "id" : "claude:session-9",
+      "lastObservedAt" : 800000910,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "alpha",
+      "source" : "claude",
+      "title" : "Task 9"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 10,
+      "clientKind" : "desktop",
+      "id" : "claude:session-10",
+      "lastObservedAt" : 800000900,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 10"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 11,
+      "clientKind" : "desktop",
+      "id" : "claude:session-11",
+      "lastObservedAt" : 800000890,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 11"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 12,
+      "clientKind" : "desktop",
+      "id" : "claude:session-12",
+      "lastObservedAt" : 800000880,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "alpha",
+      "source" : "claude",
+      "title" : "Task 12"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 13,
+      "clientKind" : "desktop",
+      "id" : "claude:session-13",
+      "lastObservedAt" : 800000870,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 13"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 14,
+      "clientKind" : "desktop",
+      "id" : "claude:session-14",
+      "lastObservedAt" : 800000860,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 14"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 15,
+      "clientKind" : "desktop",
+      "id" : "claude:session-15",
+      "lastObservedAt" : 800000850,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "alpha",
+      "source" : "claude",
+      "title" : "Task 15"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 16,
+      "clientKind" : "desktop",
+      "id" : "claude:session-16",
+      "lastObservedAt" : 800000840,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 16"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 17,
+      "clientKind" : "desktop",
+      "id" : "claude:session-17",
+      "lastObservedAt" : 800000830,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 17"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 18,
+      "clientKind" : "desktop",
+      "id" : "claude:session-18",
+      "lastObservedAt" : 800000820,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "alpha",
+      "source" : "claude",
+      "title" : "Task 18"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 19,
+      "clientKind" : "desktop",
+      "id" : "claude:session-19",
+      "lastObservedAt" : 800000810,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 19"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 20,
+      "clientKind" : "desktop",
+      "id" : "claude:session-20",
+      "lastObservedAt" : 800000800,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 20"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 21,
+      "clientKind" : "desktop",
+      "id" : "claude:session-21",
+      "lastObservedAt" : 800000790,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "alpha",
+      "source" : "claude",
+      "title" : "Task 21"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 22,
+      "clientKind" : "desktop",
+      "id" : "claude:session-22",
+      "lastObservedAt" : 800000780,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "projectName" : "beta",
+      "source" : "claude",
+      "title" : "Task 22"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 23,
+      "clientKind" : "desktop",
+      "id" : "claude:session-23",
+      "lastObservedAt" : 800000999,
+      "mode" : "unknown",
+      "phase" : "completed",
+      "source" : "claude",
+      "title" : "Done"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 24,
+      "clientKind" : "desktop",
+      "id" : "claude:session-24",
+      "lastObservedAt" : 800000941,
+      "mode" : "unknown",
+      "phase" : "executing",
+      "source" : "claude",
+      "title" : "Busy 24"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 25,
+      "clientKind" : "desktop",
+      "id" : "claude:session-25",
+      "lastObservedAt" : 800000940,
+      "mode" : "unknown",
+      "phase" : "executing",
+      "source" : "claude",
+      "title" : "Busy 25"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 26,
+      "clientKind" : "desktop",
+      "id" : "claude:session-26",
+      "lastObservedAt" : 800000939,
+      "mode" : "unknown",
+      "phase" : "executing",
+      "source" : "claude",
+      "title" : "Busy 26"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 27,
+      "clientKind" : "desktop",
+      "id" : "claude:session-27",
+      "lastObservedAt" : 800000100,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "source" : "claude",
+      "title" : "Needs you"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 28,
+      "clientKind" : "headless",
+      "id" : "claude:session-28",
+      "lastObservedAt" : 800000050,
+      "mode" : "unknown",
+      "phase" : "waitingForUser",
+      "source" : "claude",
+      "title" : "Headless"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 29,
+      "clientKind" : "desktop",
+      "id" : "codex:session-29",
+      "lastObservedAt" : 800000030,
+      "mode" : "unknown",
+      "pendingCodexQuestions" : {
+        "question-1" : 800000020
+      },
+      "phase" : "executing",
+      "source" : "codex",
+      "title" : "Ёлка план"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 30,
+      "clientKind" : "desktop",
+      "gitBranch" : "feature/tie-30",
+      "id" : "claude:session-30",
+      "lastObservedAt" : 800000500,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Tie"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 31,
+      "clientKind" : "desktop",
+      "gitBranch" : "feature/tie-31",
+      "id" : "claude:session-31",
+      "lastObservedAt" : 800000500,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Tie"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 32,
+      "clientKind" : "cli",
+      "id" : "claude:session-32",
+      "lastObservedAt" : 800000995,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Terminal"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 33,
+      "clientKind" : "desktop",
+      "id" : "claude:session-33",
+      "lastObservedAt" : 800000995,
+      "mode" : "unknown",
+      "phase" : "sessionClosed",
+      "source" : "claude",
+      "title" : "Session"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 34,
+      "clientKind" : "desktop",
+      "id" : "codex:session-34",
+      "lastObservedAt" : 800000995,
+      "mode" : "unknown",
+      "phase" : "terminalClosed",
+      "source" : "codex",
+      "title" : "Session"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 35,
+      "clientKind" : "desktop",
+      "id" : "claude:session-35",
+      "lastObservedAt" : 800000995,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "threadKind" : "subagent",
+      "title" : "Session"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 36,
+      "clientKind" : "background",
+      "id" : "claude:session-36",
+      "lastObservedAt" : 800000995,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "claude",
+      "title" : "Session",
+      "viewerProcessID" : 4242
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 37,
+      "clientKind" : "desktop",
+      "id" : "codex:session-37",
+      "lastObservedAt" : 800000995,
+      "mode" : "unknown",
+      "phase" : "sessionClosed",
+      "source" : "codex",
+      "title" : "Session"
+    },
+    {
+      "activities" : [
+
+      ],
+      "arrivalIndex" : 38,
+      "clientKind" : "cli",
+      "id" : "codex:session-38",
+      "lastObservedAt" : 800000995,
+      "mode" : "unknown",
+      "phase" : "idle",
+      "source" : "codex",
+      "title" : "Session"
+    }
+  ],
+  "visible" : [
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-2",
+        "claude:session-3",
+        "claude:session-4",
+        "claude:session-5",
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-6",
+        "claude:session-26",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-9",
+        "claude:session-10",
+        "claude:session-11",
+        "claude:session-12",
+        "claude:session-13",
+        "claude:session-14",
+        "claude:session-15",
+        "claude:session-16",
+        "claude:session-17"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-10",
+        "claude:session-11",
+        "claude:session-12",
+        "claude:session-13",
+        "claude:session-14",
+        "claude:session-15",
+        "claude:session-16",
+        "claude:session-17",
+        "claude:session-18",
+        "claude:session-19"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-2",
+        "claude:session-3",
+        "claude:session-4",
+        "claude:session-5",
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-6",
+        "claude:session-26",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-9",
+        "claude:session-10",
+        "claude:session-11",
+        "claude:session-12",
+        "claude:session-13",
+        "claude:session-14",
+        "claude:session-15",
+        "claude:session-16",
+        "claude:session-17"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-2",
+        "claude:session-20",
+        "claude:session-21",
+        "claude:session-22"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-31"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-26",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-26"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27",
+        "claude:session-28",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25",
+        "claude:session-26",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25",
+        "claude:session-26"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "recent"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-21"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/w/alpha/.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-22"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-31"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "commonDirectory" : "/srv/beta.git",
+        "kind" : "project"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-2",
+        "claude:session-5",
+        "claude:session-26",
+        "claude:session-8",
+        "claude:session-11",
+        "claude:session-14",
+        "claude:session-17",
+        "claude:session-20",
+        "codex:session-29",
+        "claude:session-23"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-11",
+        "claude:session-14",
+        "claude:session-17"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-2",
+        "claude:session-5",
+        "claude:session-26",
+        "claude:session-8",
+        "claude:session-11",
+        "claude:session-14",
+        "claude:session-17",
+        "claude:session-20",
+        "claude:session-23"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-2",
+        "claude:session-20"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-26",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-26"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-26",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-26"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "unknown"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-2",
+        "claude:session-3",
+        "claude:session-4",
+        "claude:session-5",
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-6",
+        "claude:session-26",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-9",
+        "claude:session-10",
+        "claude:session-11",
+        "claude:session-12",
+        "claude:session-13",
+        "claude:session-14",
+        "claude:session-15",
+        "claude:session-16",
+        "claude:session-17",
+        "claude:session-18",
+        "claude:session-19",
+        "claude:session-20",
+        "claude:session-21",
+        "claude:session-22",
+        "claude:session-30",
+        "claude:session-31",
+        "claude:session-27",
+        "claude:session-28",
+        "codex:session-29",
+        "claude:session-23"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-10",
+        "claude:session-11",
+        "claude:session-12",
+        "claude:session-13",
+        "claude:session-14",
+        "claude:session-15",
+        "claude:session-16",
+        "claude:session-17",
+        "claude:session-18",
+        "claude:session-19"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-2",
+        "claude:session-3",
+        "claude:session-4",
+        "claude:session-5",
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-6",
+        "claude:session-26",
+        "claude:session-7",
+        "claude:session-8",
+        "claude:session-9",
+        "claude:session-10",
+        "claude:session-11",
+        "claude:session-12",
+        "claude:session-13",
+        "claude:session-14",
+        "claude:session-15",
+        "claude:session-16",
+        "claude:session-17",
+        "claude:session-18",
+        "claude:session-19",
+        "claude:session-20",
+        "claude:session-21",
+        "claude:session-22",
+        "claude:session-30",
+        "claude:session-31",
+        "claude:session-27",
+        "claude:session-28",
+        "claude:session-23"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-3",
+        "claude:session-24",
+        "claude:session-6",
+        "claude:session-9",
+        "claude:session-12",
+        "claude:session-15",
+        "claude:session-18",
+        "claude:session-21",
+        "claude:session-30",
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-1",
+        "claude:session-4",
+        "claude:session-25",
+        "claude:session-7",
+        "claude:session-10",
+        "claude:session-13",
+        "claude:session-16",
+        "claude:session-19",
+        "claude:session-22",
+        "claude:session-31",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-2",
+        "claude:session-20",
+        "claude:session-21",
+        "claude:session-22"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+        "claude:session-31"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "All",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-26",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24",
+        "claude:session-25",
+        "claude:session-26"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-24"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Working",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27",
+        "claude:session-28",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27",
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-27"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "claude:session-28"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "Waiting for you",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "zzz"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25",
+        "claude:session-26",
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ""
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "  task 1 "
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25",
+        "claude:session-26"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "CLAUDE"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "codex"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha-wt"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "/w/alpha"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : ".git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "claude:session-25"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "beta.git"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+        "codex:session-29"
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "ёлка"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "　Task 2"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "tie-31"
+    },
+    {
+      "filter" : "No recent activity",
+      "ids" : [
+
+      ],
+      "scope" : {
+        "kind" : "profiles"
+      },
+      "search" : "zzz"
+    }
+  ]
+}
