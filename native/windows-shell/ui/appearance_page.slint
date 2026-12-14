@@ -50,19 +50,20 @@ export component AppearancePage inherits VerticalLayout {
     spacing: 18px;
     padding-right: 12px;
 
-    SamplePanel {
-        rows: phase-rows;
-        surface: sample-surface;
-        secondary: sample-secondary;
-        lamp-trip(tick, cycle) => {
-            return root.lamp-trip(tick, cycle);
-        }
-    }
     // The themes and, under them as Swift's section footer, the note and the buttons.
     VerticalLayout {
         spacing: 6px;
         Group {
             heading: theme-heading;
+            // The samples open the group, under its heading, as Swift's page has them.
+            SamplePanel {
+                rows: phase-rows;
+                surface: sample-surface;
+                secondary: sample-secondary;
+                lamp-trip(tick, cycle) => {
+                    return root.lamp-trip(tick, cycle);
+                }
+            }
             HorizontalLayout {
                 spacing: 12px;
                 Text {
