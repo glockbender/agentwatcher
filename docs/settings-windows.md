@@ -220,6 +220,10 @@
   всю ширину и под ней справа `Import…`, `New Theme`, `Show Theme Folder`. Допустимо: `Edit` серая,
   пока на Windows нет `Edit Theme`.
 
+Остальные страницы — `General`, `Tray Icon`, `Waiting Beacon`, `Widget`, `Rows`, `Order` — со
+снимками ещё не сверены: сценарий снимает их не с умолчаниями, а после своих записей в файл. Видно
+уже одно отличие: на `Widget` образцы у macOS лежат в рамке группы, у Windows — без неё.
+
 ## Проверка
 
 `settings-check.ps1` рядом с `check.ps1` запускает отладочную копию с ключом `--settings`: только
