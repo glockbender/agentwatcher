@@ -38,6 +38,16 @@ pub const REJECTED_MALFORMED: &str = "Rejected malformed local hook event";
 /// What the log says about a request that became no event.
 pub const REJECTED_UNSUPPORTED: &str = "Rejected unsupported local hook event";
 
+/// The Diagnostics page's one row, as Swift's `DiagnosticsPane` words it: its title, its button
+/// while the log's window is away and while it is open, and the note under it.
+pub const ROW_TITLE: &str = "Event log";
+pub const SHOW_TITLE: &str = "Show Event Log";
+pub const HIDE_TITLE: &str = "Hide Event Log";
+pub const ROW_FOOTNOTE: &str = "Every hook event Agent Watch receives, as it arrives.";
+
+/// The title of the log's own window.
+pub const WINDOW_TITLE: &str = "Agent Watch Event Debug";
+
 /// One log line per accepted event, naming the session it belongs to: `Claude · id ·
 /// activityStarted shell · call · from agent`.
 ///

@@ -29,6 +29,8 @@ pub mod console_window;
 #[cfg(windows)]
 pub mod disk_usage;
 #[cfg(windows)]
+pub mod event_log_file;
+#[cfg(windows)]
 pub mod git_command;
 #[cfg(windows)]
 pub mod git_hook;
@@ -52,5 +54,7 @@ pub mod worktree_report;
 pub use system::global_shortcut;
 #[cfg(windows)]
 pub use system::home_folder;
+#[cfg(windows)]
+pub use system::local_time_of_day;
 #[cfg(windows)]
 pub use system::{choose_file_to_open, choose_file_to_save};

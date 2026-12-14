@@ -229,7 +229,7 @@ function Get-Title {
     # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
     # Appearance before Widget: its group of the widget's size is headed Widget.
     # Appearance before Your Themes: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon') {
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -405,9 +405,9 @@ try {
             [System.Windows.Automation.ControlType]::ListItem))))
     $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
-    Test-That "the sidebar lists the core's pages in order, General, Appearance, Tray Icon, Waiting Beacon and Widget open: $titles; open: $enabled" (
+    Test-That "the sidebar lists the core's pages in order, the drawn ones open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Appearance,Tray Icon,Waiting Beacon,Widget')
+        $enabled -eq 'General,Appearance,Tray Icon,Waiting Beacon,Widget,Diagnostics')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -1395,6 +1395,39 @@ try {
     $before = (Get-Widget) -ne [IntPtr]::Zero
     Send-Combination $controlShiftK
     Test-That 'cleared, the combination no longer reaches the widget' ($before -and (Get-Widget) -ne [IntPtr]::Zero)
+
+    # Diagnostics (`ui/event_log_window.slint`): its one row opens the event log's window, which
+    # holds the line the app wrote when it began to listen, and puts it away again. The file in
+    # the support folder holds the same line.
+    Open-Page 'Diagnostics'
+    Test-That "Diagnostics has its row, its button and its note: $(Get-Title)" (
+        (Get-Title) -eq 'Diagnostics' -and (Get-Text 'Event log') -and
+        (Find-Element 'Show Event Log' ([System.Windows.Automation.ControlType]::Button)) -and
+        (Get-Text 'Every hook event Agent Watch receives, as it arrives.'))
+    Press 'Show Event Log'
+    $log = [SettingsCheck]::Titled($process.Id, 'Agent Watch Event Debug')
+    $logged = ''
+    if ($log -ne [IntPtr]::Zero) {
+        foreach ($element in [System.Windows.Automation.AutomationElement]::FromHandle($log).FindAll(
+                [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            $value = $null
+            if ($element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) {
+                $logged += $value.Current.Value
+            }
+        }
+        [SettingsCheck]::Shot($log, ($Picture -replace '\.png$', '-event-log.png'))
+    }
+    Test-That "Show Event Log opens the log's window with the line of the listener: '$($logged.Trim())'" (
+        $log -ne [IntPtr]::Zero -and $logged -match '^\d\d:\d\d:\d\d  Listening for local hook events')
+    Test-That 'the button then says Hide Event Log' (
+        Find-Element 'Hide Event Log' ([System.Windows.Automation.ControlType]::Button))
+    Press 'Hide Event Log'
+    Test-That 'Hide Event Log puts the window away and the button says Show again' (
+        [SettingsCheck]::Titled($process.Id, 'Agent Watch Event Debug') -eq [IntPtr]::Zero -and
+        (Find-Element 'Show Event Log' ([System.Windows.Automation.ControlType]::Button)))
+    $logFile = Join-Path $appFolder 'event-debug.log'
+    Test-That 'the support folder keeps the log in event-debug.log' (
+        (Test-Path $logFile) -and (Get-Content -Raw $logFile) -match 'Listening for local hook events')
 
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()

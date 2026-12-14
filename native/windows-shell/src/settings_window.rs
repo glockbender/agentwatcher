@@ -3,6 +3,7 @@
 //! opening it, writing and applying a write are `main.rs`'s, which holds the app.
 
 use agent_watch_core::JsonValue;
+use agent_watch_core::event_log;
 use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::{ActivityKind, SessionAttention};
@@ -43,8 +44,9 @@ const ICON_HOME: IconHome = IconHome::Tray;
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 8] = [
+const DRAWN: [SettingsPage; 9] = [
     SettingsPage::General,
+    SettingsPage::Diagnostics,
     SettingsPage::Appearance,
     SettingsPage::Themes,
     SettingsPage::MenuBar,
@@ -92,6 +94,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::MenuBar => 5,
         SettingsPage::Appearance => 6,
         SettingsPage::Themes => 7,
+        SettingsPage::Diagnostics => 8,
         _ => 0,
     }
 }
@@ -471,6 +474,8 @@ pub fn label(window: &SettingsWindow) {
     window.set_reset_position_text(general::RESET_POSITION.into());
     window.set_reset_size_text(general::RESET_SIZE.into());
     window.set_shortcut_heading(virtual_key_shortcut::SECTION_TITLE.into());
+    window.set_event_log_text(event_log::ROW_TITLE.into());
+    window.set_event_log_footnote(event_log::ROW_FOOTNOTE.into());
     window.set_shortcut_row_text(virtual_key_shortcut::ROW_TITLE.into());
     window.set_shortcut_clear_text(virtual_key_shortcut::CLEAR_TITLE.into());
     window.set_headless_heading(general::HEADLESS_RUNS.into());
@@ -622,6 +627,8 @@ pub struct Shown<'a> {
     pub settings_note: &'a str,
     /// The shortcut's recorder and how the shortcut stands.
     pub shortcuts: &'a crate::shortcut::Shortcuts,
+    /// The Diagnostics page's button, which says whether the event log's window is open.
+    pub event_log_button: &'static str,
 }
 
 pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
@@ -637,6 +644,7 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_locks_size(settings.locks_size);
     window.set_shows_headless_runs(settings.shows_headless_runs());
     window.set_shortcut_recorder_text(shown.shortcuts.recorder_text().into());
+    window.set_event_log_button(shown.event_log_button.into());
     window.set_shortcut_recording(shown.shortcuts.is_recording());
     window.set_shortcut_status(shown.shortcuts.note().into());
     window.set_shortcut_clearable(shown.shortcuts.wanted().is_some());

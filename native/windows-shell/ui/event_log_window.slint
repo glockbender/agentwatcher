@@ -1,0 +1,41 @@
+// The event log's own window, Swift's `EventDebugWindowController`: every hook event the app
+// receives, one line each, in a fixed-width face, newest at the bottom. The text can be selected
+// and copied, never edited. `src/main.rs` fills it and scrolls it to the end as lines arrive.
+
+import { ScrollView, Palette } from "std-widgets.slint";
+
+export component EventLogWindow inherits Window {
+    in property <string> window-title;
+    in property <string> text;
+    title: window-title;
+    preferred-width: 480px;
+    preferred-height: 300px;
+    min-width: 240px;
+    min-height: 120px;
+    background: Palette.background;
+
+    // To the newest line: called after each line arrives while the window is open, and when it
+    // opens, since a person opens it to read what came last.
+    public function scroll-to-end() {
+        lines.viewport-y = min(0px, lines.visible-height - lines.viewport-height);
+    }
+
+    lines := ScrollView {
+        viewport-width: self.visible-width;
+        viewport-height: max(self.visible-height, log.preferred-height + 12px);
+        log := TextInput {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            text: root.text;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            font-family: "Consolas";
+            font-size: 12px;
+            color: Palette.foreground;
+            accessible-role: text-input;
+            accessible-label: root.window-title;
+        }
+    }
+}

@@ -49,6 +49,10 @@ export component SettingsWindow inherits Window {
     in property <string> reset-size-text;
     // The Shortcut group: the recorder, its Clear and the note on how the shortcut stands.
     in property <string> shortcut-heading;
+    in property <string> event-log-text;
+    in property <string> event-log-button;
+    in property <string> event-log-footnote;
+    callback event-log-toggled();
     in property <string> shortcut-row-text;
     in property <string> shortcut-recorder-text;
     in property <bool> shortcut-recording;
@@ -582,6 +586,27 @@ export component SettingsWindow inherits Window {
                         lists-switched(on) => { root.switched(5, on); }
                         menu-state-switched(index, on) => { root.menu-state-switched(index, on); }
                         beacon-chosen => { root.link-chosen(2); }
+                    }
+                }
+            }
+            if root.page-shown == 8: ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    Group {
+                        footnote: event-log-footnote;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: event-log-text;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                color: Palette.foreground;
+                            }
+                            Button {
+                                text: event-log-button;
+                                clicked => { root.event-log-toggled(); }
+                            }
+                        }
                     }
                 }
             }

@@ -556,6 +556,23 @@ fn app_variable(name: &str) -> Option<String> {
     }
 }
 
+/// The hour, minute and second of the local clock now, as the event log stamps an entry.
+pub fn local_time_of_day() -> (u16, u16, u16) {
+    let mut time = windows_sys::Win32::Foundation::SYSTEMTIME {
+        wYear: 0,
+        wMonth: 0,
+        wDayOfWeek: 0,
+        wDay: 0,
+        wHour: 0,
+        wMinute: 0,
+        wSecond: 0,
+        wMilliseconds: 0,
+    };
+    // SAFETY: the system fills the structure it is handed, which outlives the call.
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&raw mut time) };
+    (time.wHour, time.wMinute, time.wSecond)
+}
+
 /// The account's home folder, which holds the agents' `.claude` and `.codex`: asked of the shell,
 /// as both agents find it. With `debug`, `AGENT_WATCH_HOME_DIR` stands in for it, as in a debug
 /// build of the Swift app.

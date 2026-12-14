@@ -45,6 +45,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::end_agent_question;
 use agent_watch_core::event::normalize_request;
+use agent_watch_core::event_log;
 use agent_watch_core::geometry::Rect;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
@@ -64,23 +65,24 @@ use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text}
 use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
 use agent_watch_core::widget_row::{RowLayout, RowPart};
 use agent_watch_core::widget_settings::{ClosedSessionRetention, SettingWrite, set_flag};
-use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
+use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind};
 use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
 use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
 use agent_watch_windows::channel::{
     ListenError, Received, Server, channel_endpoint, support_folder,
 };
-use agent_watch_windows::home_folder;
+use agent_watch_windows::event_log_file::EventLogFile;
 use agent_watch_windows::run_ending::{RunEnding, end_run};
 use agent_watch_windows::theme_files;
 use agent_watch_windows::transcript_files::TranscriptRoots;
+use agent_watch_windows::{home_folder, local_time_of_day};
 use slint::winit_030::{WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
 use settings::Settings;
 use ui::{
-    Badge, Band, Beacon, Card, Cell as UiCell, MenuLine, PlacedRow, Row, SettingsWindow, Tray,
-    Widget,
+    Badge, Band, Beacon, Card, Cell as UiCell, EventLogWindow, MenuLine, PlacedRow, Row,
+    SettingsWindow, Tray, Widget,
 };
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
@@ -163,6 +165,10 @@ struct App {
     question: Option<Question>,
     /// The widget's shortcut and the General page's recorder.
     shortcuts: shortcut::Shortcuts,
+    /// The event log and its file; `None` without a support folder, when nothing is logged.
+    event_log: Option<EventLogFile>,
+    /// The event log's window, made when the Diagnostics page first asks for it.
+    event_window: Option<EventLogWindow>,
 }
 
 /// The question about ending an agent, while it is open over the rows.
@@ -802,6 +808,15 @@ fn fill_settings_window(app: &mut App) {
             moving_beacon: app.moving_beacon,
             settings_note: &SETTINGS_NOTE.with(|note| note.borrow().clone()),
             shortcuts: &app.shortcuts,
+            event_log_button: if app
+                .event_window
+                .as_ref()
+                .is_some_and(|window| window.window().is_visible())
+            {
+                event_log::HIDE_TITLE
+            } else {
+                event_log::SHOW_TITLE
+            },
         },
     );
 }
@@ -958,6 +973,7 @@ fn wire_shortcut(window: &SettingsWindow) {
         with_shortcuts(shortcut::Shortcuts::stop_recording);
         refresh();
     });
+    window.on_event_log_toggled(toggle_event_log);
     window.on_shortcut_cleared(|| {
         with_shortcuts(|shortcuts| {
             shortcuts.clear_refusal();
@@ -1236,8 +1252,12 @@ fn main() -> Result<(), slint::PlatformError> {
             moving_beacon: None,
             question: None,
             shortcuts,
+            event_log: support_folder(DEBUG).and_then(|folder| EventLogFile::open(&folder)),
+            event_window: None,
         });
     });
+    // The channel listens from here on: the only way this copy gets this far.
+    log_event(event_log::LISTENING);
     refresh();
     // A debug build started with `--settings` opens the window at once: how `settings-check.ps1`
     // reaches it, since no script presses the icon's menu.
@@ -1394,35 +1414,108 @@ fn make_beacon() -> Option<Beacon> {
 
 /// One request off the channel: a second copy asking for the widget, or a hook's request, read,
 /// made an event by the core and given to the engine. A request the core does not take changes
-/// nothing.
+/// nothing. The event log says what came, as the core words it.
 fn receive(bytes: &[u8]) {
-    let Ok(request) = HookIngressRequest::from_message(bytes) else {
-        return;
-    };
-    if control::is_reveal_existing_instance(&request) {
-        reveal();
-        return;
+    let request = HookIngressRequest::from_message(bytes).ok();
+    let mut steps = None;
+    let message = event_log::handle(
+        request.as_ref(),
+        |request| {
+            let event = normalize_request(request, now()).ok()?;
+            steps = APP.with(|app| {
+                let mut app = app.borrow_mut();
+                let app = app.as_mut()?;
+                let change = app.engine.receive(&event).ok()?;
+                for departure in &change.rows_that_left {
+                    app.exits.unwatch(departure.row.id());
+                }
+                if let Some(row) = &change.row {
+                    app.watch_agent(row);
+                }
+                // The agent writes its record before it runs the hook: the next read comes
+                // sooner.
+                Some(app.transcripts.note_hook(event.observed_at, now()))
+            });
+            Some(event)
+        },
+        reveal,
+    );
+    if let Some(message) = message {
+        log_event(&message);
     }
-    let Ok(event) = normalize_request(&request, now()) else {
-        return;
-    };
-    let steps = APP.with(|app| {
-        let mut app = app.borrow_mut();
-        let app = app.as_mut()?;
-        let change = app.engine.receive(&event).ok()?;
-        for departure in &change.rows_that_left {
-            app.exits.unwatch(departure.row.id());
-        }
-        if let Some(row) = &change.row {
-            app.watch_agent(row);
-        }
-        // The agent writes its record before it runs the hook: the next read comes sooner.
-        Some(app.transcripts.note_hook(event.observed_at, now()))
-    });
     if let Some(steps) = steps {
         run_transcript_steps(steps);
         refresh();
     }
+}
+
+/// One line into the event log, stamped with the local time as Swift's `HH:mm:ss`, and into its
+/// window when that is open.
+fn log_event(message: &str) {
+    let (hour, minute, second) = local_time_of_day();
+    let entry = event_log::entry(&format!("{hour:02}:{minute:02}:{second:02}"), message);
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        let Some(log) = app.event_log.as_mut() else {
+            return;
+        };
+        log.append(&entry);
+        if let Some(window) = app
+            .event_window
+            .as_ref()
+            .filter(|window| window.window().is_visible())
+        {
+            window.set_text(log_text(log).into());
+            window.invoke_scroll_to_end();
+        }
+    });
+}
+
+/// The log's lines as its window shows them, each ended by a line feed.
+fn log_text(log: &EventLogFile) -> String {
+    log.recent_entries().fold(String::new(), |mut text, entry| {
+        text.push_str(entry);
+        text.push('\n');
+        text
+    })
+}
+
+/// The Diagnostics page's button: opens the event log's window at its newest line, or puts it
+/// away.
+fn toggle_event_log() {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        if app.event_window.is_none() {
+            let Ok(window) = EventLogWindow::new() else {
+                return;
+            };
+            window.set_window_title(event_log::WINDOW_TITLE.into());
+            // Its close button puts it away; the page's button then says so.
+            window.window().on_close_requested(|| {
+                let _ = slint::invoke_from_event_loop(refresh);
+                slint::CloseRequestResponse::HideWindow
+            });
+            app.event_window = Some(window);
+        }
+        let Some(window) = app.event_window.as_ref() else {
+            return;
+        };
+        if window.window().is_visible() {
+            let _ = window.hide();
+        } else {
+            let text = app.event_log.as_ref().map(log_text).unwrap_or_default();
+            window.set_text(text.into());
+            let _ = window.show();
+            window.invoke_scroll_to_end();
+        }
+    });
+    refresh();
 }
 
 impl App {
