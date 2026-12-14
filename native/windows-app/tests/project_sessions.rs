@@ -42,7 +42,7 @@ fn folder() -> Scratch {
 fn record(folder: &Scratch, file_process: i32, session: &str, started_seconds: i64) {
     let record = serde_json::json!({
         "pid": 357, "startedAt": started_seconds * 1_000, "entrypoint": "claude-desktop",
-        "sessionId": session, "hostSessionId": "local_example",
+        "sessionId": session, "hostSessionId": "local_example", "cwd": r"C:\Work\app",
     });
     std::fs::write(
         folder
@@ -77,8 +77,8 @@ fn claude_requires_matching_session_and_live_process() {
     let found = locations(std::slice::from_ref(&row), &folders, &started());
     let location = found.get(row.id()).unwrap();
     assert_eq!(Some(location.link.clone()), claude("local_example"));
-    // Windows does not give another process's folder (ADR-0040).
-    assert_eq!(location.directory, None);
+    // Windows does not give another process's folder (ADR-0040): the record's `cwd` names it.
+    assert_eq!(location.directory, Some(PathBuf::from(r"C:\Work\app")));
 
     record(&folder, 357, "other-session", 1_000);
     assert!(locations(std::slice::from_ref(&row), &folders, &started()).is_empty());

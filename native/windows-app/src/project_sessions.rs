@@ -4,10 +4,12 @@
 //! `desktop_session_link::claude_for_record`); this reads Claude Code's record of the process.
 //!
 //! Two differences from macOS, both because Windows does not answer:
-//! - No chat has a working folder here. Swift asks the system for the folder of the chat's
-//!   process; Windows gives another process's folder only from that process's memory, which
-//!   ADR-0040 does not read. A cleanup that needs the folder stays undecided, as Swift has it
-//!   for any folder it cannot learn.
+//! - A chat's working folder comes from Claude Code's record, its `cwd`
+//!   (`ClaudeSessionRecord::desktop_folder`), by the owner's decision of 14 December 2026. Swift
+//!   asks the system for the folder of the chat's process; Windows gives another process's folder
+//!   only from that process's memory, which ADR-0040 does not read. A record with no absolute
+//!   folder leaves a cleanup that needs it undecided, as Swift has it for any folder it cannot
+//!   learn.
 //! - Codex Desktop has no location. Its rows are not recognised as desktop rows on Windows
 //!   (`docs/windows-findings.md`), and where its transcripts lie there is not measured.
 
@@ -25,7 +27,7 @@ use agent_watch_core::working_copies::is_project_candidate;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectSessionLocation {
     pub link: String,
-    /// Always `None` on Windows, for now: see the module's opening.
+    /// The folder the chat works in, as its record names it: see the module's opening.
     pub directory: Option<PathBuf>,
 }
 
@@ -80,10 +82,10 @@ fn location(
             let record =
                 record_of_live_process(claude_folders, session.agent_process_id?, start_time)?;
             let link = claude_for_record(&record, session.transcript_label())?;
-            Some(ProjectSessionLocation {
-                link,
-                directory: None,
-            })
+            let directory = record
+                .desktop_folder(|path| Path::new(path).is_absolute())
+                .map(PathBuf::from);
+            Some(ProjectSessionLocation { link, directory })
         }
         AgentSource::Codex => None,
     }

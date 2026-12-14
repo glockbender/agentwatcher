@@ -229,6 +229,10 @@ pub struct ClaudeSessionRecord {
     /// a session Claude.app started: the field means "the host's name for me", and another host
     /// would name it in a scheme of its own.
     pub desktop_session_id: Option<String>,
+    /// The folder the session works in, `cwd`, raw, read only for a session Claude.app started:
+    /// Windows takes a desktop chat's folder from here, since it gives another process's folder
+    /// only from that process's memory (ADR-0040). Swift asks the system instead.
+    pub desktop_working_directory: Option<String>,
 }
 
 impl ClaudeSessionRecord {
@@ -254,7 +258,20 @@ impl ClaudeSessionRecord {
             desktop_session_id: is_desktop_session
                 .then(|| foreign_json::as_str(document.get("hostSessionId")).map(str::to_owned))
                 .flatten(),
+            desktop_working_directory: is_desktop_session
+                .then(|| foreign_json::as_str(document.get("cwd")).map(str::to_owned))
+                .flatten(),
         })
+    }
+
+    /// The folder a chat in Claude.app works in, as its record names it: only a folder the
+    /// caller calls absolute and with no NUL in it, as a Codex chat's folder is read
+    /// (`working_copies::codex_working_directory`). A relative or broken one would let a cleanup
+    /// decide about a folder nobody named.
+    pub fn desktop_folder(&self, is_absolute: impl Fn(&str) -> bool) -> Option<&str> {
+        self.desktop_working_directory
+            .as_deref()
+            .filter(|path| is_absolute(path) && !path.contains('\0'))
     }
 
     /// The session the process runs, as the label a row and a hook know it by: the identifier

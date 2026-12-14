@@ -175,3 +175,25 @@ fn a_windows_file_time_is_read_by_one_rule() {
     );
     assert_eq!(Moment::from_windows_file_time(u64::MAX), None);
 }
+
+/// Windows takes a desktop chat's folder from its record, since it cannot ask the system for
+/// another process's folder (ADR-0040); Swift asks the system, so this case is Windows' only. The
+/// folder is read only from a record Claude.app wrote, and only when the caller calls it absolute
+/// and it holds no NUL. `cwd` is the session's folder: measured on Claude Code 2.1.335, Windows
+/// 10.0.22621.
+#[test]
+fn a_desktop_chats_folder_is_read_from_its_record_when_absolute() {
+    let record = |text: &str| ClaudeSessionRecord::from_bytes(text.as_bytes()).expect("a record");
+    let absolute = |path: &str| path.get(1..3) == Some(":\\");
+    let desktop = record(r#"{"pid":7,"entrypoint":"claude-desktop","cwd":"C:\\Work\\app"}"#);
+    assert_eq!(desktop.desktop_folder(absolute), Some("C:\\Work\\app"));
+    let terminal = record(r#"{"pid":7,"entrypoint":"cli","cwd":"C:\\Work\\app"}"#);
+    assert_eq!(terminal.desktop_working_directory, None);
+    assert_eq!(terminal.desktop_folder(absolute), None);
+    let relative = record(r#"{"pid":7,"entrypoint":"claude-desktop","cwd":"Work\\app"}"#);
+    assert_eq!(relative.desktop_folder(absolute), None);
+    let broken = record(r#"{"pid":7,"entrypoint":"claude-desktop","cwd":"C:\\Work\\a\u0000b"}"#);
+    assert_eq!(broken.desktop_folder(absolute), None);
+    let missing = record(r#"{"pid":7,"entrypoint":"claude-desktop"}"#);
+    assert_eq!(missing.desktop_folder(absolute), None);
+}

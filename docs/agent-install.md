@@ -64,8 +64,11 @@ Codex прислал `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop` и
 `codex exec` (замер: Codex 0.174.0-alpha.17, Windows 10.0.22621). Claude Code прислал
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUseFailure`, `Stop` и `SessionEnd` из
 `claude -p` с этими записями в `.claude/settings.json` проекта (замер: Claude Code 2.1.335,
-Windows 10.0.22621). Плагин из `.claude/skills/` проекта `claude -p` не загрузил, а
-`~/.claude/skills/` человека пробы не трогают, поэтому запись в плагине на Windows не проверена.
+Windows 10.0.22621). Плагин из `.claude/skills/` проекта `claude -p` не загрузил; плагин в
+`~/.claude/skills/agent-watch/`, который поставил писатель приложения (с разрешения владельца, один
+раз), загрузил: его хуки прислали `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop` и
+`SessionEnd`, а снятие тем же писателем оставило папку пустой (замер: Claude Code 2.1.334,
+Windows 10.0.22621).
 Запуск Windows PowerShell с отправителем занимает около 0,28 с при сроке хука в три секунды
 на машине, где Defender выключен (замер: Windows 10.0.22621).
 
@@ -99,8 +102,8 @@ Windows: формы команд обоих агентов и занятый з�
 чужих групп и сохранил копию. Затем `codex exec` прислал `SessionStart`, `UserPromptSubmit`,
 `Stop` и `SessionEnd` серверу канала из `native/windows-app`. После снятия документ остался прежним,
 изменился только порядок ключей (замер: Codex 0.174.0-alpha.17, Windows 10.0.22621). Плагин
-Claude, который записал этот писатель, Claude Code ещё не загружал: это та же проверка в
-`~/.claude/skills/` владельца.
+Claude, который записал этот писатель, Claude Code загрузил, а снятие убрало его каталог (замер:
+Claude Code 2.1.334, Windows 10.0.22621).
 
 ---
 
