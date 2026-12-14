@@ -8,7 +8,8 @@ use agent_watch_core::resources::{MachineMemory, ProcessorTicks};
 use windows_sys::Win32::Foundation::{FILETIME, HANDLE};
 use windows_sys::Win32::Security::{GetLengthSid, GetTokenInformation, TOKEN_QUERY, TokenUser};
 use windows_sys::Win32::System::ProcessStatus::{
-    EnumProcesses, GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
+    EnumProcesses, GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+    PROCESS_MEMORY_COUNTERS_EX2,
 };
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::{
@@ -31,8 +32,9 @@ pub(crate) struct Basics {
 pub(crate) struct Usage {
     /// `PrivateWorkingSetSize`: the process's private memory in RAM now, the number Task
     /// Manager's Memory column shows. Answered through a handle opened for limited information,
-    /// equal to the performance counter `WorkingSetPrivate`: measured on Windows 10.0.22621.
-    pub(crate) private_working_set: u64,
+    /// equal to the performance counter `WorkingSetPrivate`: measured on Windows 10.0.22621. On a
+    /// Windows that does not answer it, `PrivateUsage`, the private memory paged out included.
+    pub(crate) private: u64,
     /// `WorkingSetSize`: the part of its memory in RAM now.
     pub(crate) working_set: u64,
     /// Kernel and user time, in seconds.
@@ -91,28 +93,57 @@ pub(crate) fn own_account() -> Option<String> {
 }
 
 fn usage_of(handle: HANDLE) -> Option<Usage> {
-    // SAFETY: plain data, for which all zeroes is a valid value.
-    let mut counters: PROCESS_MEMORY_COUNTERS_EX2 = unsafe { std::mem::zeroed() };
-    let size = u32::try_from(size_of::<PROCESS_MEMORY_COUNTERS_EX2>()).ok()?;
-    counters.cb = size;
-    // SAFETY: `counters` is a live `PROCESS_MEMORY_COUNTERS_EX2` of the size passed, which starts
-    // as the `PROCESS_MEMORY_COUNTERS` the signature names; the handle is open.
-    let answered = unsafe {
-        GetProcessMemoryInfo(
-            handle,
-            (&raw mut counters).cast::<PROCESS_MEMORY_COUNTERS>(),
-            size,
-        )
-    };
-    if answered == 0 {
-        return None;
-    }
+    let (private, working_set) = memory_of(handle)?;
     let (_, kernel, user) = times_of(handle)?;
     Some(Usage {
-        private_working_set: counters.PrivateWorkingSetSize as u64,
-        working_set: counters.WorkingSetSize as u64,
+        private,
+        working_set,
         cpu_seconds: seconds(kernel.saturating_add(user)),
     })
+}
+
+/// The process's memory as `Usage` counts it: the private working set where Windows answers it,
+/// else `PrivateUsage` (ADR-0054), and the working set.
+fn memory_of(handle: HANDLE) -> Option<(u64, u64)> {
+    // SAFETY: plain data, for which all zeroes is a valid value.
+    let mut counters: PROCESS_MEMORY_COUNTERS_EX2 = unsafe { std::mem::zeroed() };
+    if ask_memory(handle, &mut counters, size_of::<PROCESS_MEMORY_COUNTERS_EX2>())
+        // A process in RAM has private pages there: a zero is a Windows that filled only the
+        // older part of the structure.
+        && (counters.PrivateWorkingSetSize != 0 || counters.WorkingSetSize == 0)
+    {
+        return Some((
+            counters.PrivateWorkingSetSize as u64,
+            counters.WorkingSetSize as u64,
+        ));
+    }
+    // Windows answers the private working set only from Windows 10 22H2 and Windows 11 22H2 with
+    // the update of September 2023, by Microsoft's page of the structure.
+    // SAFETY: plain data, for which all zeroes is a valid value.
+    let mut counters: PROCESS_MEMORY_COUNTERS_EX = unsafe { std::mem::zeroed() };
+    if !ask_memory(
+        handle,
+        &mut counters,
+        size_of::<PROCESS_MEMORY_COUNTERS_EX>(),
+    ) {
+        return None;
+    }
+    Some((counters.PrivateUsage as u64, counters.WorkingSetSize as u64))
+}
+
+/// `GetProcessMemoryInfo` into `counters`, one of the structures that start as
+/// `PROCESS_MEMORY_COUNTERS` with `cb` first, of `size` bytes.
+fn ask_memory<T>(handle: HANDLE, counters: &mut T, size: usize) -> bool {
+    let Ok(size) = u32::try_from(size) else {
+        return false;
+    };
+    let counters = std::ptr::from_mut(counters).cast::<PROCESS_MEMORY_COUNTERS>();
+    // SAFETY: `counters` points at a live structure of `size` bytes that starts as the
+    // `PROCESS_MEMORY_COUNTERS` the signature names, its `cb` first; the handle is open.
+    unsafe {
+        (*counters).cb = size;
+        GetProcessMemoryInfo(handle, counters, size) != 0
+    }
 }
 
 fn times(handle: &OwnedHandle) -> Option<(u64, u64, u64)> {

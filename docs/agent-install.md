@@ -65,8 +65,8 @@ Codex прислал `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop` и
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUseFailure`, `Stop` и `SessionEnd` из
 `claude -p` с этими записями в `.claude/settings.json` проекта (замер: Claude Code 2.1.335,
 Windows 10.0.22621). Плагин из `.claude/skills/` проекта `claude -p` не загрузил; плагин в
-`~/.claude/skills/agent-watch/`, который поставил писатель приложения (с разрешения владельца, один
-раз), загрузил: его хуки прислали `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop` и
+`~/.claude/skills/agent-watch/`, который поставил писатель приложения (с разрешения владельца;
+три запуска `claude -p`, два первых — с ошибкой в стенде, а не в плагине), загрузил: его хуки прислали `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop` и
 `SessionEnd`, а снятие тем же писателем оставило папку пустой (замер: Claude Code 2.1.334,
 Windows 10.0.22621).
 Запуск Windows PowerShell с отправителем занимает около 0,28 с при сроке хука в три секунды

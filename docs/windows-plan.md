@@ -297,7 +297,10 @@ ADR о защите Git — граница и `unsafe`, окно, разбор P
 1. Цифра памяти в строке на Windows — частный рабочий набор, как колонка «Память» Диспетчера
    задач, если Windows отдаёт его при ограниченном доступе к процессу; иначе — `PrivateUsage` с
    подписью в карточке. Отдаёт (замер: Windows 10.0.22621)
-   ([ADR-0054](adr/0054-windows-counts-memory-as-the-private-working-set.md)).
+   ([ADR-0054](adr/0054-windows-counts-memory-as-the-private-working-set.md)). На Windows без
+   `PROCESS_MEMORY_COUNTERS_EX2` (до 22H2 с обновлением сентября 2023 года) число остаётся
+   `PrivateUsage`, и подписи о нём в карточке ещё нет — открыто. Когда карточка Windows покажет
+   ресурсы, строка «Memory X (Y in RAM)» пойдёт без скобки (ADR-0054, «Последствия»).
 2. Сочетание клавиш на Windows хранится своим ключом: виртуальная клавиша и модификаторы
    (`ctrl+alt+W`); ключ macOS не трогается. Поведение при смене раскладки на лету замеряется.
 3. Доски виджетов Windows 11 нет — отказ в [ADR-0053](adr/0053-windows-has-no-widget-on-the-widgets-board.md) (шаг 6.5).

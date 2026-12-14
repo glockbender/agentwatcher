@@ -54,7 +54,9 @@ Codex.
 1601 года ([процессы агентов на Windows](agent-processes-windows.md)). Swift такого `procStart` не
 встречает и брал бы `startedAt`. Случаи `DesktopSessionLinkTests` о записи и случай чтения старта
 из `BackgroundSessionAttachTests` есть на обеих сторонах; в `tests/claude_record.rs` только у Rust
-— старт Windows, номер процесса, `entrypoint`, нечитаемый старт и допуск в минуту. Не сверено
+— старт Windows, номер процесса, `entrypoint`, нечитаемый старт, допуск в минуту и папка чата
+Claude Desktop из `cwd` записи (`a_desktop_chats_folder_is_read_from_its_record_when_absolute`):
+Swift спрашивает о папке систему, а Windows её не отдаёт. Не сверено
 пробой на Mac: Rust не спрашивает, совпадает ли день недели в `procStart` с датой, а как к такому
 тексту относится `DateFormatter` Swift, не измерено.
 

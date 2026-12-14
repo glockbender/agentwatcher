@@ -18,9 +18,6 @@ fn live_kernel_reports_this_process() {
     let basics = (kernel.basics)(own()).unwrap();
 
     assert!(usage.footprint > 0 && usage.resident > 0);
-    // The footprint is the private working set, Task Manager's Memory: a part of the working set,
-    // never more than it.
-    assert!(usage.footprint <= usage.resident, "{usage:?}");
     // Work until the processor time moves: Windows counts it in scheduler ticks of about 15 ms,
     // so a short burst of work may not show at all.
     let started = std::time::Instant::now();
