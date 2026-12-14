@@ -8,7 +8,7 @@ use agent_watch_core::resources::{MachineMemory, ProcessorTicks};
 use windows_sys::Win32::Foundation::{FILETIME, HANDLE};
 use windows_sys::Win32::Security::{GetLengthSid, GetTokenInformation, TOKEN_QUERY, TokenUser};
 use windows_sys::Win32::System::ProcessStatus::{
-    EnumProcesses, GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+    EnumProcesses, GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
 };
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::{
@@ -29,8 +29,10 @@ pub(crate) struct Basics {
 
 /// What a process costs.
 pub(crate) struct Usage {
-    /// `PrivateUsage`: the process's private memory, the part paged out included.
-    pub(crate) private: u64,
+    /// `PrivateWorkingSetSize`: the process's private memory in RAM now, the number Task
+    /// Manager's Memory column shows. Answered through a handle opened for limited information,
+    /// equal to the performance counter `WorkingSetPrivate`: measured on Windows 10.0.22621.
+    pub(crate) private_working_set: u64,
     /// `WorkingSetSize`: the part of its memory in RAM now.
     pub(crate) working_set: u64,
     /// Kernel and user time, in seconds.
@@ -90,10 +92,10 @@ pub(crate) fn own_account() -> Option<String> {
 
 fn usage_of(handle: HANDLE) -> Option<Usage> {
     // SAFETY: plain data, for which all zeroes is a valid value.
-    let mut counters: PROCESS_MEMORY_COUNTERS_EX = unsafe { std::mem::zeroed() };
-    let size = u32::try_from(size_of::<PROCESS_MEMORY_COUNTERS_EX>()).ok()?;
+    let mut counters: PROCESS_MEMORY_COUNTERS_EX2 = unsafe { std::mem::zeroed() };
+    let size = u32::try_from(size_of::<PROCESS_MEMORY_COUNTERS_EX2>()).ok()?;
     counters.cb = size;
-    // SAFETY: `counters` is a live `PROCESS_MEMORY_COUNTERS_EX` of the size passed, which starts
+    // SAFETY: `counters` is a live `PROCESS_MEMORY_COUNTERS_EX2` of the size passed, which starts
     // as the `PROCESS_MEMORY_COUNTERS` the signature names; the handle is open.
     let answered = unsafe {
         GetProcessMemoryInfo(
@@ -107,7 +109,7 @@ fn usage_of(handle: HANDLE) -> Option<Usage> {
     }
     let (_, kernel, user) = times_of(handle)?;
     Some(Usage {
-        private: counters.PrivateUsage as u64,
+        private_working_set: counters.PrivateWorkingSetSize as u64,
         working_set: counters.WorkingSetSize as u64,
         cpu_seconds: seconds(kernel.saturating_add(user)),
     })

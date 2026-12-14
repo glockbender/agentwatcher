@@ -121,7 +121,7 @@ impl ProcessKernel {
                     machine::usage(number(process_id)?)
                 }?;
                 Some(ProcessUsage {
-                    footprint: found.private,
+                    footprint: found.private_working_set,
                     resident: found.working_set,
                     cpu_time: found.cpu_seconds,
                     // Windows keeps no time of children that have ended.
