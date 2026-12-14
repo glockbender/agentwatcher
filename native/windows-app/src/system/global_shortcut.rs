@@ -12,7 +12,8 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{ERROR_HOTKEY_ALREADY_REGISTERED, GetLastError};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey,
+    GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey,
+    UnregisterHotKey, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_APP, WM_HOTKEY, WM_QUIT,
@@ -59,6 +60,26 @@ impl Modifiers {
 pub struct Shortcut {
     pub modifiers: Modifiers,
     pub virtual_key: u32,
+}
+
+/// The modifiers down as the key message the calling thread is handling saw them: for a window
+/// procedure that keeps a key press for later, since the keyboard's state moves on with the queue.
+pub fn held_modifiers() -> Modifiers {
+    // SAFETY: no pointer is passed; the high bit of the answer says the key is down.
+    let down = |key: u16| unsafe { GetKeyState(i32::from(key)) } < 0;
+    let mut modifiers = Modifiers::NONE;
+    for (key, modifier) in [
+        (VK_CONTROL, Modifiers::CONTROL),
+        (VK_MENU, Modifiers::ALT),
+        (VK_SHIFT, Modifiers::SHIFT),
+        (VK_LWIN, Modifiers::WINDOWS),
+        (VK_RWIN, Modifiers::WINDOWS),
+    ] {
+        if down(key) {
+            modifiers = modifiers.with(modifier);
+        }
+    }
+    modifiers
 }
 
 /// What the system said about a combination.

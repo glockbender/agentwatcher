@@ -71,6 +71,13 @@ public static class SettingsCheck {
       ((GetAsyncKeyState(1) & 0x8000) != 0) + " front " + GetForegroundWindow();
   }
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  // Holds the keys down in order and lets them go in reverse: virtual keys, so the combination
+  // is the same whatever layout the machine types in.
+  public static void Keys(byte[] keys) {
+    foreach (byte key in keys) { keybd_event(key, 0, 0, UIntPtr.Zero); }
+    for (int i = keys.Length - 1; i >= 0; i--) { keybd_event(keys[i], 0, 2, UIntPtr.Zero); }
+  }
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
   [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO info);
@@ -405,12 +412,16 @@ try {
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
 
-    Test-That "the controls stand as a fresh file says: widget on, no locks, no headless runs, $(Get-Choice 'Closed sessions'), $(Get-Choice 'Read transcripts')" (
-        (Get-Switch 'Show widget') -and -not (Get-Switch 'Lock position') -and -not (Get-Switch 'Lock size') -and
-        -not (Get-Switch 'Show headless runs') -and (Get-Choice 'Closed sessions') -eq 'Remove after 2 minutes' -and
-        (Get-Choice 'Read transcripts') -eq 'At most every 5 seconds')
+    # The page is taller than the window: UI Automation sees only what is in view, so the top
+    # is read, pictured, and the page wheeled down to the lists, which are pictured too.
+    $top = (Get-Switch 'Show widget') -and -not (Get-Switch 'Lock position') -and -not (Get-Switch 'Lock size')
     [SettingsCheck]::Shot($settings, $Picture)
     "picture of the settings window: $Picture"
+    Show-Element 'Read transcripts' ([System.Windows.Automation.ControlType]::ComboBox) -5 | Out-Null
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-lower.png'))
+    Test-That "the controls stand as a fresh file says: widget on, no locks, no headless runs, $(Get-Choice 'Closed sessions'), $(Get-Choice 'Read transcripts')" (
+        $top -and -not (Get-Switch 'Show headless runs') -and (Get-Choice 'Closed sessions') -eq 'Remove after 2 minutes' -and
+        (Get-Choice 'Read transcripts') -eq 'At most every 5 seconds')
 
     # The Widget page, and the history the window keeps of the pages opened.
     Open-Page 'Widget'
@@ -1226,7 +1237,8 @@ try {
     Switch-Over 'Show headless runs'
     Test-That "Show headless runs writes showsHeadlessRuns: $((Read-Settings).showsHeadlessRuns)" ((Read-Settings).showsHeadlessRuns -eq $true)
 
-    # The lists, with a real click on the open list's entry.
+    # The lists, with a real click on the open list's entry, wheeled into view first.
+    Show-Element 'Read transcripts' ([System.Windows.Automation.ControlType]::ComboBox) -5 | Out-Null
     Choose 'Closed sessions' 'Keep until dismissed'
     Test-That "Closed sessions writes the retention: $((Read-Settings).closedSessionRetentionSeconds), shown $(Get-Choice 'Closed sessions')" (
         (Read-Settings).closedSessionRetentionSeconds -eq 0 -and (Get-Choice 'Closed sessions') -eq 'Keep until dismissed')
@@ -1236,7 +1248,8 @@ try {
     Test-That "Read transcripts off writes 0 and the app stops reading: $before -> $after" (
         (Read-Settings).transcriptPollIntervalSeconds -eq 0 -and $before -and $after)
 
-    # The resets.
+    # The resets, at the top of the page again.
+    Show-Element 'Reset Size' ([System.Windows.Automation.ControlType]::Button) 5 | Out-Null
     Press 'Reset Size'
     Start-Sleep -Milliseconds 500
     [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
@@ -1322,6 +1335,66 @@ try {
     finally { $held.Close() }
     Test-That "the file held open is still the one written by hand: $((Get-Content -Raw $file).Trim())" (
         (Get-Content -Raw $file).Trim() -eq $junk)
+
+    # The shortcut. A debug build has none until one is recorded; the recorder takes the keys
+    # the keyboard says are down, writes them, and the combination then shows and hides the
+    # widget from anywhere. Keys are sent to the window in front: this one.
+    [IO.File]::WriteAllText($file, '{}', (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'General'
+    Add-Type -AssemblyName System.Windows.Forms
+    # Virtual keys, not SendKeys' text: SendKeys looks a letter up in the layout the machine types
+    # in, and on a Russian one there is no 'k' to press.
+    function Send-Combination([byte[]] $keys) {
+        [SettingsCheck]::SetForegroundWindow($settings) | Out-Null
+        [SettingsCheck]::Keys($keys)
+        Start-Sleep -Milliseconds 800
+    }
+    $controlShiftK = [byte[]](0x11, 0x10, 0x4B)
+    function Get-Recorder($shown) {
+        Find-Element "Show and hide widget, $shown" ([System.Windows.Automation.ControlType]::Button)
+    }
+    # A real click, as a person starts the recorder: it brings the window forward and gives the
+    # field the keyboard, which a program's Invoke does not do for keys sent afterwards.
+    function Start-Recording($shown) {
+        $recorder = Get-Recorder $shown
+        if ($recorder) {
+            $box = $recorder.Current.BoundingRectangle
+            Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        }
+    }
+    Test-That "with no shortcut in the file a debug build has none: $(Get-Text 'No shortcut')" (
+        (Get-Recorder 'Click to record') -and (Get-Text 'No shortcut.') -and
+        -not (Find-Element 'Clear' ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled)
+    Start-Recording 'Click to record'
+    Test-That "listening, the recorder asks for a combination and the note says what one may be" (
+        (Get-Recorder "Press a combination$([char]0x2026)") -and (Get-Text 'A function key but F12 works alone.'))
+    Send-Combination ([byte[]](0x11, 0xBC))
+    Test-That "a punctuation key is refused and the recorder keeps listening: $((Read-Settings).toggleWidgetVirtualKeyShortcut)" (
+        $null -eq (Read-Settings).toggleWidgetVirtualKeyShortcut -and (Get-Recorder "Press a combination$([char]0x2026)") -and
+        (Get-Text 'A function key but F12 works alone.'))
+    Send-Combination $controlShiftK
+    Test-That "Ctrl+Shift+K is recorded and written: $((Read-Settings).toggleWidgetVirtualKeyShortcut), $(Get-Text 'Ctrl+Shift+K')" (
+        (Read-Settings).toggleWidgetVirtualKeyShortcut -eq 'ctrl+shift+K' -and (Get-Recorder 'Ctrl+Shift+K') -and
+        (Get-Text 'Ctrl+Shift+K shows and hides the widget from any application.'))
+    $before = (Get-Widget) -ne [IntPtr]::Zero
+    Send-Combination $controlShiftK
+    $pressed = (Get-Widget) -ne [IntPtr]::Zero
+    Send-Combination $controlShiftK
+    $again = (Get-Widget) -ne [IntPtr]::Zero
+    Test-That "the combination hides the widget and shows it again: $before, $pressed, $again, showsWidget $((Read-Settings).showsWidget)" (
+        $before -and -not $pressed -and $again -and (Read-Settings).showsWidget -eq $true)
+    Start-Recording 'Ctrl+Shift+K'
+    Send-Combination ([byte[]](0x1B))
+    Test-That "Escape stops listening and keeps the shortcut: $((Read-Settings).toggleWidgetVirtualKeyShortcut)" (
+        (Read-Settings).toggleWidgetVirtualKeyShortcut -eq 'ctrl+shift+K' -and (Get-Recorder 'Ctrl+Shift+K'))
+    $clear = Find-Element 'Clear' ([System.Windows.Automation.ControlType]::Button)
+    if ($clear -and $clear.Current.IsEnabled) { Press 'Clear' }
+    Test-That "Clear writes no shortcut and the note says so: '$((Read-Settings).toggleWidgetVirtualKeyShortcut)'" (
+        (Read-Settings).toggleWidgetVirtualKeyShortcut -eq '' -and (Get-Recorder 'Click to record') -and
+        (Get-Text 'No shortcut.'))
+    $before = (Get-Widget) -ne [IntPtr]::Zero
+    Send-Combination $controlShiftK
+    Test-That 'cleared, the combination no longer reaches the widget' ($before -and (Get-Widget) -ne [IntPtr]::Zero)
 
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()

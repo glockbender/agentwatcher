@@ -147,6 +147,11 @@ Swift есть подписи значков контекста и памяти 
 страница значка называется `Tray Icon` (`title_for`); у Swift трея нет, и случай
 `the_icons_page_is_named_after_where_the_icon_lives` только в Rust.
 
+Сочетание клавиш Windows (`virtual_key_shortcut`) — свой ключ `toggleWidgetVirtualKeyShortcut`,
+его чтение, запись, правила клавиш, строка меню и слова группы `Shortcut`. У Swift сочетание по коду
+места, поэтому случаи `tests/virtual_key_shortcut.rs` только в Rust; последний из них держит ключ
+macOS и значения свежей установки байт в байт прежними.
+
 ## Чем проверено
 
 Под именами Swift перенесены случаи `PreferenceFileTests` о значениях и два случая
@@ -342,7 +347,7 @@ Swift ещё не спрашивает, и образца в `Fixtures/Settings/
 | Страница | Слова | Модуль ядра |
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
-| General | сочетание клавиш и сноска о нём | шаг 5.7 |
+| General | сочетание клавиш и сноска о нём | у Windows `virtual_key_shortcut`; у Swift свои (`ShortcutText.swift`) |
 
 ## Что осталось
 
@@ -351,10 +356,10 @@ Swift ещё не спрашивает, и образца в `Fixtures/Settings/
   именами Swift не перенесены; засев проверяют случаи `settings_file` и `widget_settings` под
   своими именами. Её четыре случая о месте и размере виджета перенесены в
   [геометрии окон](rust-core-windows.md).
-- Сочетание клавиш: как оно хранится — `opt+cmd+13` с кодом клавиши macOS — и как показывается.
-  Это шаг 5.7: на Windows сочетание хранится своим ключом ([план](windows-plan.md), «Решения
-  владельца от 14 декабря 2026»); ядро передаёт записанный текст как есть.
-- Что значит каждое нажатие при записи сочетания и строки о нём — шаг 5.7. Какие виды темы пишет
+- Сочетание клавиш macOS — `opt+cmd+13` с кодом клавиши — разбирает и показывает Swift; ядро
+  передаёт его текст как есть. Сочетание Windows — свой ключ и свой модуль ядра
+  (`virtual_key_shortcut`, [ADR-0055](adr/0055-windows-keeps-the-shortcut-as-a-virtual-key-under-its-own-key.md)).
+- Что значит каждое нажатие при записи сочетания macOS и строки о нём — в Swift. Какие виды темы пишет
   правка и какой показывает редактор, приложение спрашивает у ядра
   ([темы](rust-core-themes.md), «Окно настроек»).
 - Порядок, в котором оболочка отвечает на каждую объявленную настройку (`settingChanged` в

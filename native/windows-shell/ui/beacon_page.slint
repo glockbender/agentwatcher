@@ -75,7 +75,8 @@ export component BeaconPage inherits VerticalLayout {
     }
     Group {
         heading: root.size-heading;
-        footnote: root.size-hint;
+        // Under the heading, as macOS's section subtitle has it.
+        subheading: root.size-hint;
         Labeled {
             text: root.corner-text;
             ComboBox {

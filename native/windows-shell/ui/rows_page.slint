@@ -5,6 +5,7 @@
 import { Button, CheckBox, ComboBox, Switch, Palette } from "std-widgets.slint";
 import { Row, SamplePanel } from "row.slint";
 import { Drag, DragLine } from "drag.slint";
+import { Group } from "form.slint";
 
 // One line of the list. A part that is not the gap has a switch; `kind` numbers the part as the
 // core's `RowPart::ALL` does, for the choices it offers.
@@ -184,12 +185,15 @@ export component RowsPage inherits VerticalLayout {
     alignment: start;
     spacing: 18px;
     padding-right: 12px;
-    SamplePanel {
-        rows: sample-rows;
-        surface: sample-surface;
-        secondary: sample-secondary;
-        lamp-trip(tick, cycle) => {
-            return root.lamp-trip(tick, cycle);
+    // The samples in a group's frame, as macOS's form section holds them.
+    Group {
+        SamplePanel {
+            rows: sample-rows;
+            surface: sample-surface;
+            secondary: sample-secondary;
+            lamp-trip(tick, cycle) => {
+                return root.lamp-trip(tick, cycle);
+            }
         }
     }
     VerticalLayout {

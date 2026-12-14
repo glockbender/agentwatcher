@@ -199,6 +199,7 @@ pub mod transcript_watcher;
 mod transcript_watcher_bridge;
 pub mod usage;
 pub mod usage_profiles;
+pub mod virtual_key_shortcut;
 pub mod waiting_beacon;
 mod waiting_bridge;
 pub mod waiting_chats;

@@ -6,6 +6,7 @@
 import { Button, Palette } from "std-widgets.slint";
 import { OrderPanel, PlacedRow } from "row.slint";
 import { Drag, DragLine } from "drag.slint";
+import { Group } from "form.slint";
 
 // An order or a block: its name, and what it means.
 export struct NamedLine {
@@ -42,8 +43,9 @@ export component OrderPage inherits VerticalLayout {
     alignment: start;
     spacing: 18px;
     padding-right: 12px;
-    VerticalLayout {
-        spacing: 6px;
+    // The list and the four orders in groups' frames, as macOS's form sections hold them.
+    Group {
+        footnote: caption;
         OrderPanel {
             rows: placed-rows;
             surface: sample-surface;
@@ -53,23 +55,9 @@ export component OrderPage inherits VerticalLayout {
                 return root.lamp-trip(tick, cycle);
             }
         }
-        Text {
-            text: caption;
-            font-size: 11px;
-            wrap: word-wrap;
-            color: Palette.foreground.with-alpha(0.65);
-            accessible-role: text;
-        }
     }
-    VerticalLayout {
-        spacing: 6px;
-        Text {
-            text: order-heading;
-            font-size: 13px;
-            font-weight: 600;
-            color: Palette.foreground;
-            accessible-role: text;
-        }
+    Group {
+        heading: order-heading;
         // One choice among four, each with what it does said beside it rather than on hover.
         // Selectable list items: a screen reader hears which one is chosen.
         for order[i] in orders: Rectangle {

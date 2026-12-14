@@ -6,7 +6,7 @@ import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint
 import { PlacedRow, Row, SamplePanel } from "row.slint";
 import { NamedLine, OrderPage } from "order_page.slint";
 import { BeaconField, BeaconPage } from "beacon_page.slint";
-import { Explained, Group, PageLink } from "form.slint";
+import { Explained, Group, PageLink, ShortcutField } from "form.slint";
 import { MenuBarPage, StateLine } from "menu_bar_page.slint";
 import { AppearancePage } from "appearance_page.slint";
 import { Question, ThemeLine, ThemesPage } from "themes_page.slint";
@@ -47,6 +47,17 @@ export component SettingsWindow inherits Window {
     in property <string> lock-size-help;
     in property <string> reset-position-text;
     in property <string> reset-size-text;
+    // The Shortcut group: the recorder, its Clear and the note on how the shortcut stands.
+    in property <string> shortcut-heading;
+    in property <string> shortcut-row-text;
+    in property <string> shortcut-recorder-text;
+    in property <bool> shortcut-recording;
+    in property <string> shortcut-status;
+    in property <string> shortcut-clear-text;
+    in property <bool> shortcut-clearable;
+    callback shortcut-record-started();
+    callback shortcut-record-stopped();
+    callback shortcut-cleared();
     in property <string> headless-heading;
     in property <string> show-headless-text;
     in property <string> headless-footnote;
@@ -332,6 +343,31 @@ export component SettingsWindow inherits Window {
                         }
                     }
                     Group {
+                        heading: shortcut-heading;
+                        footnote: shortcut-status;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: shortcut-row-text;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                color: Palette.foreground;
+                            }
+                            ShortcutField {
+                                text: shortcut-recorder-text;
+                                label: shortcut-row-text + ", " + shortcut-recorder-text;
+                                recording: shortcut-recording;
+                                start => { root.shortcut-record-started(); }
+                                stop => { root.shortcut-record-stopped(); }
+                            }
+                            Button {
+                                text: shortcut-clear-text;
+                                enabled: shortcut-clearable;
+                                clicked => { root.shortcut-cleared(); }
+                            }
+                        }
+                    }
+                    Group {
                         heading: headless-heading;
                         footnote: headless-footnote;
                         Switch {
@@ -382,8 +418,9 @@ export component SettingsWindow inherits Window {
                     alignment: start;
                     spacing: 18px;
                     padding-right: 12px;
-                    VerticalLayout {
-                        spacing: 6px;
+                    // The samples in a group's frame, as macOS's form section holds them.
+                    Group {
+                        footnote: sample-footnote;
                         SamplePanel {
                             rows: sample-rows;
                             surface: sample-surface;
@@ -391,13 +428,6 @@ export component SettingsWindow inherits Window {
                             lamp-trip(tick, cycle) => {
                                 return root.lamp-trip(tick, cycle);
                             }
-                        }
-                        Text {
-                            text: sample-footnote;
-                            font-size: 11px;
-                            wrap: word-wrap;
-                            color: Palette.foreground.with-alpha(0.65);
-                            accessible-role: text;
                         }
                     }
                     Group {

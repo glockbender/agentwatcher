@@ -24,6 +24,7 @@ mod place;
 mod rows;
 mod settings;
 mod settings_window;
+mod shortcut;
 mod silence;
 mod sphere;
 mod style;
@@ -58,6 +59,7 @@ use agent_watch_core::settings_window::{
 use agent_watch_core::theme::{LampMotion, Look, Theme};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::theme_store::{NEW_NAME, ThemeShelf};
+use agent_watch_core::virtual_key_shortcut;
 use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
 use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
 use agent_watch_core::widget_row::{RowLayout, RowPart};
@@ -159,6 +161,8 @@ struct App {
     moving_beacon: Option<(i32, f32)>,
     /// The question over the rows, while it is open.
     question: Option<Question>,
+    /// The widget's shortcut and the General page's recorder.
+    shortcuts: shortcut::Shortcuts,
 }
 
 /// The question about ending an agent, while it is open over the rows.
@@ -657,6 +661,7 @@ fn write_settings(writes: &[SettingWrite]) {
         let poll_changed = poll != app.settings.transcript_poll;
         let resized = settings.style() != app.settings.style();
         app.settings = settings;
+        app.shortcuts.apply(app.settings.toggle_shortcut);
         // A new size is drawn at once, rows, floor and all, as Swift's `setScale` does: a hand-
         // chosen size under the new floor is drawn at the floor and kept in the file as chosen.
         if resized {
@@ -796,6 +801,7 @@ fn fill_settings_window(app: &mut App) {
             theme_problem: &app.theme_problem,
             moving_beacon: app.moving_beacon,
             settings_note: &SETTINGS_NOTE.with(|note| note.borrow().clone()),
+            shortcuts: &app.shortcuts,
         },
     );
 }
@@ -809,6 +815,12 @@ fn open_settings() {
             let window = SettingsWindow::new().ok()?;
             settings_window::label(&window);
             wire_settings(&window);
+            // Closing the window stops the recorder, which would otherwise keep the shortcut let go.
+            window.window().on_close_requested(|| {
+                with_shortcuts(shortcut::Shortcuts::stop_recording);
+                refresh();
+                slint::CloseRequestResponse::HideWindow
+            });
             app.settings_window = Some(window);
         }
         app.settings_window.as_ref().map(ComponentHandle::as_weak)
@@ -862,6 +874,7 @@ fn wire_settings(window: &SettingsWindow) {
         }
     });
     window.on_reset_position(reset_position);
+    wire_shortcut(window);
     window.on_reset_size(|| {
         write_settings(&settings_window::reset_size_writes());
         APP.with(|app| {
@@ -923,6 +936,60 @@ fn wire_settings(window: &SettingsWindow) {
     window.on_mode_chosen(|index| {
         if let Some(write) = settings_window::mode_write(index) {
             write_settings(&[write]);
+        }
+    });
+}
+
+/// The General page's recorder: listening lets the combination go, a press is heard from the
+/// window's messages and written, and Clear writes none.
+fn wire_shortcut(window: &SettingsWindow) {
+    let watched = window.as_weak();
+    window.on_shortcut_record_started(move || {
+        // The recorder hears each key from the window's own messages. Asked here, where the
+        // window surely exists: right after `show` winit may not have made it yet. Asking again
+        // replaces the same subclass.
+        if let Some(window) = watched.upgrade() {
+            system::hear_key_presses(window.window(), record_key);
+        }
+        with_shortcuts(shortcut::Shortcuts::start_recording);
+        refresh();
+    });
+    window.on_shortcut_record_stopped(|| {
+        with_shortcuts(shortcut::Shortcuts::stop_recording);
+        refresh();
+    });
+    window.on_shortcut_cleared(|| {
+        with_shortcuts(|shortcuts| {
+            shortcuts.clear_refusal();
+            shortcuts.stop_recording();
+        });
+        write_settings(&[virtual_key_shortcut::set_shortcut(None)]);
+    });
+}
+
+/// A key that went down in the settings window: the recorder takes it when it listens.
+fn record_key(pressed: agent_watch_windows::global_shortcut::Shortcut) {
+    let outcome = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.shortcuts.record(Some(pressed)))
+    });
+    match outcome {
+        Some(shortcut::Press::Taken(shortcut)) => {
+            write_settings(&[virtual_key_shortcut::set_shortcut(Some(shortcut))]);
+        }
+        Some(shortcut::Press::Cleared) => {
+            write_settings(&[virtual_key_shortcut::set_shortcut(None)]);
+        }
+        Some(shortcut::Press::Cancelled | shortcut::Press::Refused) => refresh(),
+        Some(shortcut::Press::Ignored) | None => {}
+    }
+}
+
+fn with_shortcuts(change: impl FnOnce(&mut shortcut::Shortcuts)) {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            change(&mut app.shortcuts);
         }
     });
 }
@@ -1017,6 +1084,8 @@ fn walk(step: impl FnOnce(&mut SettingsHistory)) {
         let app = app.as_mut()?;
         let mut history = app.history.clone();
         step(&mut history);
+        // The recorder goes with its page and stops listening, as on macOS.
+        app.shortcuts.stop_recording();
         if settings_window::is_drawn(history.page()) {
             app.history = history;
         }
@@ -1115,6 +1184,11 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     let tray = make_tray()?;
+    // A press arrives on the registrar's thread; the widget lives on the event loop.
+    let mut shortcuts = shortcut::Shortcuts::new(|| {
+        let _ = slint::invoke_from_event_loop(toggle_widget);
+    });
+    shortcuts.apply(settings.toggle_shortcut);
 
     // The agents' folders in the account's home, or a debug build's `AGENT_WATCH_HOME_DIR`.
     let transcripts = transcripts::Transcripts::new(
@@ -1161,6 +1235,7 @@ fn main() -> Result<(), slint::PlatformError> {
             deleting: None,
             moving_beacon: None,
             question: None,
+            shortcuts,
         });
     });
     refresh();
@@ -1501,7 +1576,13 @@ fn refresh() {
             .show(&snapshots, &app.settings, make_beacon, refresh);
         let shows = !app.hidden && (!views.is_empty() || app.revealed);
         sync_card(app, now, shows);
-        app.tray.set_widget_line(widget_line_title(shows).into());
+        app.tray.set_widget_line(
+            virtual_key_shortcut::menu_line(
+                widget_line_title(shows),
+                app.shortcuts.active().as_ref(),
+            )
+            .into(),
+        );
         fill_settings_window(app);
         show_widget(app, shows);
         steps

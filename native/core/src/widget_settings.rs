@@ -497,7 +497,7 @@ pub struct SettingWrite {
 }
 
 impl SettingWrite {
-    fn new(key: &'static str, value: JsonValue) -> Self {
+    pub(crate) fn new(key: &'static str, value: JsonValue) -> Self {
         Self { key, value }
     }
 }
@@ -678,7 +678,7 @@ pub fn announced_setting(key: &str) -> Option<WidgetSetting> {
         key::CLOSED_SESSION_RETENTION => WidgetSetting::ClosedSessionRetention,
         key::TRANSCRIPT_POLL_INTERVAL => WidgetSetting::TranscriptPollInterval,
         key::SCALE => WidgetSetting::Scale,
-        key::TOGGLE_SHORTCUT => WidgetSetting::ToggleShortcut,
+        key::TOGGLE_SHORTCUT | crate::virtual_key_shortcut::KEY => WidgetSetting::ToggleShortcut,
         key::MENU_BAR_ICON_STYLE
         | key::MENU_BAR_ICON_ATTENTIONS
         | key::SHOWS_FULL_SCREEN_DOT

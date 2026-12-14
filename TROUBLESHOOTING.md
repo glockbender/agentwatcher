@@ -265,3 +265,14 @@ change the applicable rule and retry.
 
 **Checked on:** not recorded. Tests with local repositories cover the hook and `AgentWatchGit
 push`; a live Claude Code or Codex session has not been tried yet.
+
+## The widget hides or shows when I type AltGr+W on Windows
+
+**Why:** Windows reports AltGr as Ctrl and Alt held together, so on a layout with AltGr (French,
+German, Polish and others) AltGr+W is the widget's shortcut, Ctrl+Alt+W. Windows hands the press
+to Agent Watch, and a character that layout puts on AltGr+W is not typed.
+
+**What to do:** Open **Settings… → General → Shortcut**, click the field and press another
+combination, for example Ctrl+Shift+W, or press **Clear** to have none.
+
+**Checked on:** Windows 10.0.22621, keys sent by scan code in Windows Sandbox.

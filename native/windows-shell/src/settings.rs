@@ -14,6 +14,7 @@ use agent_watch_core::session::SessionAttention;
 use agent_watch_core::settings_file::read_settings;
 use agent_watch_core::theme::{Look, Theme, ThemeMode};
 use agent_watch_core::theme_store::{self, ThemeShelf};
+use agent_watch_core::virtual_key_shortcut::{self, VirtualKeyShortcut};
 use agent_watch_core::widget_frame::{key as frame_key, saved_origin, size, size_follows_sessions};
 use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
@@ -49,6 +50,10 @@ pub struct Settings {
     /// The themes on offer and the files that are not themes, as the folder held them when this
     /// was read: what the Appearance page lists.
     pub shelf: ThemeShelf,
+    /// The widget's shortcut (`toggleWidgetVirtualKeyShortcut`): the file's, or `Ctrl+Alt+W`
+    /// when it holds none — none in a debug build, as Swift's development build has none, so
+    /// that a copy under test never takes the installed copy's combination.
+    pub toggle_shortcut: Option<VirtualKeyShortcut>,
     values: BTreeMap<String, JsonValue>,
 }
 
@@ -114,6 +119,7 @@ impl Settings {
             locks_position: locks_position(&values),
             beacon: shows_full_screen_dot(&values).then(|| waiting_beacon_scope(&values)),
             shelf: shelf.clone(),
+            toggle_shortcut: virtual_key_shortcut::shortcut(&values, !cfg!(debug_assertions)),
             values,
         }
     }

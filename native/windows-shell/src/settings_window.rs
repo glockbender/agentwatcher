@@ -19,6 +19,7 @@ use agent_watch_core::settings_window::{
 use agent_watch_core::theme::{DotTiming, Theme, ThemeMode, ThemeRefusal, TimingField};
 use agent_watch_core::theme_editor::{FOLDER_NOTE, corner_title, corner_written, themes_note};
 use agent_watch_core::theme_store;
+use agent_watch_core::virtual_key_shortcut;
 use agent_watch_core::widget_card::{transcript_interval_title, transcript_reading_summary};
 use agent_watch_core::widget_frame::{key as frame_key, reset_size};
 use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
@@ -469,6 +470,9 @@ pub fn label(window: &SettingsWindow) {
     window.set_lock_size_help(general::LOCK_SIZE_HELP.into());
     window.set_reset_position_text(general::RESET_POSITION.into());
     window.set_reset_size_text(general::RESET_SIZE.into());
+    window.set_shortcut_heading(virtual_key_shortcut::SECTION_TITLE.into());
+    window.set_shortcut_row_text(virtual_key_shortcut::ROW_TITLE.into());
+    window.set_shortcut_clear_text(virtual_key_shortcut::CLEAR_TITLE.into());
     window.set_headless_heading(general::HEADLESS_RUNS.into());
     window.set_show_headless_text(general::SHOW_HEADLESS_RUNS.into());
     window.set_headless_footnote(general::HEADLESS_RUNS_FOOTNOTE.into());
@@ -616,6 +620,8 @@ pub struct Shown<'a> {
     pub moving_beacon: Option<(i32, f32)>,
     /// What is said about the settings file: where one that did not read was moved, or nothing.
     pub settings_note: &'a str,
+    /// The shortcut's recorder and how the shortcut stands.
+    pub shortcuts: &'a crate::shortcut::Shortcuts,
 }
 
 pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
@@ -630,6 +636,10 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_locks_position(settings.locks_position);
     window.set_locks_size(settings.locks_size);
     window.set_shows_headless_runs(settings.shows_headless_runs());
+    window.set_shortcut_recorder_text(shown.shortcuts.recorder_text().into());
+    window.set_shortcut_recording(shown.shortcuts.is_recording());
+    window.set_shortcut_status(shown.shortcuts.note().into());
+    window.set_shortcut_clearable(shown.shortcuts.wanted().is_some());
     window.set_retention_index(index_of(
         &OFFERED_CLOSED_SESSION_RETENTIONS,
         &settings.retention,

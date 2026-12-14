@@ -22,11 +22,64 @@ use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindow, MA_NOACTIVATE,
     STYLESTRUCT, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    WM_MOUSEACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_KEYDOWN,
+    WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 
+use agent_watch_windows::global_shortcut::{Shortcut, held_modifiers};
+
 const SUBCLASS_ID: usize = 0x4157;
+const KEYS_SUBCLASS_ID: usize = 0x4158;
+
+thread_local! {
+    /// Who hears the keys that go down in a watched window.
+    static KEY_HEARER: std::cell::Cell<Option<fn(Shortcut)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Hands each key that goes down in `window`, with the modifiers held as Windows hands over its
+/// message, to `hear` on the event loop. The shortcut's recorder listens here, not to Slint's key
+/// event, which carries the typed text and no virtual key: a `Ц` would say nothing of the `W` key
+/// it is. False while the window does not exist yet.
+pub fn hear_key_presses(window: &slint::Window, hear: fn(Shortcut)) -> bool {
+    let handle = window.window_handle();
+    let Ok(handle) = handle.window_handle() else {
+        return false;
+    };
+    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
+        return false;
+    };
+    let hwnd = win32.hwnd.get() as HWND;
+    KEY_HEARER.with(|hearer| hearer.set(Some(hear)));
+    // SAFETY: `hwnd` is the live window Slint handed out, on the thread that owns it; the
+    // subclass procedure lives for the whole program.
+    unsafe { SetWindowSubclass(hwnd, Some(key_subclass), KEYS_SUBCLASS_ID, 0) != 0 }
+}
+
+unsafe extern "system" fn key_subclass(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    if message == WM_KEYDOWN || message == WM_SYSKEYDOWN {
+        // The virtual key is the low word of `WPARAM`; Ctrl with Alt arrives as `WM_KEYDOWN`,
+        // Alt alone as `WM_SYSKEYDOWN`.
+        let key = Shortcut {
+            modifiers: held_modifiers(),
+            virtual_key: u32::try_from(wparam & 0xFFFF).unwrap_or(0),
+        };
+        // Heard after the message is handled, on the event loop, so the hearer may borrow
+        // whatever this message's handling holds.
+        if let Some(hear) = KEY_HEARER.with(std::cell::Cell::get) {
+            let _ = slint::invoke_from_event_loop(move || hear(key));
+        }
+    }
+    // SAFETY: the arguments are the ones the system gave this procedure.
+    unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
 
 /// Keeps the window from ever taking focus. False while the window does not exist yet.
 pub fn never_activate(window: &slint::Window) -> bool {
