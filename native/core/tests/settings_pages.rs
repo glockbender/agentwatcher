@@ -1,7 +1,7 @@
 //! The settings window's sidebar and its walk back and forward: the cases of Swift's
 //! `SettingsWindowTests` and `SettingsModelHistoryTests` that pin them, under their names.
 
-use agent_watch_core::settings_pages::{SIDEBAR, SettingsHistory, SettingsPage};
+use agent_watch_core::settings_pages::{IconHome, SIDEBAR, SettingsHistory, SettingsPage};
 
 #[test]
 fn the_sidebar_lists_the_pages_in_the_chosen_order() {
@@ -21,6 +21,26 @@ fn the_sidebar_lists_the_pages_in_the_chosen_order() {
             "Diagnostics",
         ]
     );
+}
+
+/// Where the icon lives in the tray, its page is `Tray Icon`; every other title is the same, and
+/// the menu bar's are Swift's. Windows' only: Swift has no tray.
+#[test]
+fn the_icons_page_is_named_after_where_the_icon_lives() {
+    assert_eq!(SettingsPage::MenuBar.title_for(IconHome::Tray), "Tray Icon");
+    assert_eq!(
+        SettingsPage::MenuBar.title_for(IconHome::MenuBar),
+        "Menu Bar"
+    );
+    for page in SIDEBAR
+        .iter()
+        .filter(|page| **page != SettingsPage::MenuBar)
+    {
+        assert_eq!(page.title_for(IconHome::Tray), page.title());
+    }
+    for page in SIDEBAR {
+        assert_eq!(page.title_for(IconHome::MenuBar), page.title());
+    }
 }
 
 #[test]

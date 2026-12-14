@@ -7,8 +7,8 @@ use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::session::{ActivityKind, SessionAttention};
 use agent_watch_core::settings_pages::{
-    SIDEBAR, SettingsHistory, SettingsPage, appearance, general, menu_bar, order, rows, themes,
-    waiting_beacon, widget,
+    IconHome, SIDEBAR, SettingsHistory, SettingsPage, appearance, general, menu_bar, order, rows,
+    themes, waiting_beacon, widget,
 };
 use agent_watch_core::settings_window::{
     OrderDemo, activity_settings_name, block_explanation, block_title, choosing_variant,
@@ -36,6 +36,9 @@ use crate::ui::{
     BeaconField, KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, StateLine, ThemeLine,
     VariantSet,
 };
+
+/// The app's icon lives in the notification area, so its page is `Tray Icon`.
+const ICON_HOME: IconHome = IconHome::Tray;
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
@@ -453,7 +456,7 @@ pub fn label(window: &SettingsWindow) {
         SIDEBAR
             .iter()
             .map(|page| SidebarEntry {
-                title: page.title().into(),
+                title: page.title_for(ICON_HOME).into(),
                 enabled: DRAWN.contains(page),
             })
             .collect::<Vec<_>>(),
@@ -618,7 +621,7 @@ pub struct Shown<'a> {
 pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     let page = shown.history.page();
     window.set_selected(index_of(&SIDEBAR, &page.parent()));
-    window.set_page_title(page.title().into());
+    window.set_page_title(page.title_for(ICON_HOME).into());
     window.set_page_shown(page_shown(page));
     window.set_can_go_back(shown.history.can_go_back());
     window.set_can_go_forward(shown.history.can_go_forward());

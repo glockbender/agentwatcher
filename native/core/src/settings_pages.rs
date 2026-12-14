@@ -26,6 +26,16 @@ pub enum SettingsPage {
     Diagnostics,
 }
 
+/// Where the app's icon lives, which names the page of its settings: the menu bar, or the
+/// notification area at the end of the taskbar, the tray. The shell says which; the core names no
+/// system. The owner chose `Tray Icon` for the tray (`docs/windows-plan.md`, «Решения владельца
+/// от 14 декабря 2026»).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconHome {
+    MenuBar,
+    Tray,
+}
+
 /// The sidebar, top to bottom: the order the owner chose, with Diagnostics, which they did not
 /// place, last. A page missing here is reached from the page it belongs under.
 pub const SIDEBAR: [SettingsPage; 10] = [
@@ -52,8 +62,15 @@ impl SettingsPage {
         }
     }
 
+    /// The page's title where the icon lives in the menu bar, as Swift's page says it.
     pub const fn title(self) -> &'static str {
+        self.title_for(IconHome::MenuBar)
+    }
+
+    /// The page's title where the icon lives in `home`: only the icon's own page changes.
+    pub const fn title_for(self, home: IconHome) -> &'static str {
         match self {
+            Self::MenuBar if matches!(home, IconHome::Tray) => "Tray Icon",
             Self::Widget => "Widget",
             Self::Rows => "Rows",
             Self::Order => "Order",

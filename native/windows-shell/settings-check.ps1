@@ -219,10 +219,10 @@ function Get-Text($start) {
 }
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
-    # Menu Bar before Waiting Beacon: its link to that page has the page's name as its title.
+    # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
     # Appearance before Widget: its group of the widget's size is headed Widget.
     # Appearance before Your Themes: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Menu Bar', 'Waiting Beacon') {
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -398,9 +398,9 @@ try {
             [System.Windows.Automation.ControlType]::ListItem))))
     $titles = ($entries | ForEach-Object { $_.Current.Name }) -join ','
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
-    Test-That "the sidebar lists the core's pages in order, General, Appearance, Menu Bar, Waiting Beacon and Widget open: $titles; open: $enabled" (
-        $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Menu Bar,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Appearance,Menu Bar,Waiting Beacon,Widget')
+    Test-That "the sidebar lists the core's pages in order, General, Appearance, Tray Icon, Waiting Beacon and Widget open: $titles; open: $enabled" (
+        $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Resources,Diagnostics' -and
+        $enabled -eq 'General,Appearance,Tray Icon,Waiting Beacon,Widget')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -649,9 +649,9 @@ try {
         (Read-Settings).sessionOrder -eq 'arrival' -and ((Read-Settings).sessionBlockOrder -join ',') -eq 'active,inactive,broken,closed' -and
         (Get-BlockOrder) -eq 'active,inactive,broken,closed')
 
-    # The Menu Bar page: the icon's states and the menu's, both lists named alike, the icon's
+    # The Tray Icon page (Swift's Menu Bar): the icon's states and the menu's, both lists named alike, the icon's
     # first. A fresh file shows every state in the icon and lists Needs You and Done.
-    Open-Page 'Menu Bar'
+    Open-Page 'Tray Icon'
     function Get-States {
         @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
@@ -675,15 +675,15 @@ try {
         Start-Sleep -Milliseconds 800
     }
     $menuFootnote = Get-Text 'Listed sessions'
-    Test-That "the sidebar opens Menu Bar as a fresh file says, without the style, the scrolling and the menu details: title $(Get-Title), marked $(Get-Marked), states $(Get-StateMarks), listed $(Get-Switch 'List sessions in the menu'), footnote '$menuFootnote'" (
-        (Get-Title) -eq 'Menu Bar' -and (Get-Marked) -eq 'Menu Bar' -and
+    Test-That "the sidebar opens Tray Icon as a fresh file says, without the style, the scrolling and the menu details: title $(Get-Title), marked $(Get-Marked), states $(Get-StateMarks), listed $(Get-Switch 'List sessions in the menu'), footnote '$menuFootnote'" (
+        (Get-Title) -eq 'Tray Icon' -and (Get-Marked) -eq 'Tray Icon' -and
         (Get-StateMarks) -eq '1,1,1,1,1,0,1,0' -and (Get-Switch 'List sessions in the menu') -and
         $menuFootnote -eq 'Listed sessions appear under the summary line; clicking one brings its window forward.' -and
         (Get-Text 'At least one state stays in the icon.') -ne $null -and
         $null -eq (Get-Text 'Style') -and $null -eq (Get-Text 'Sessions before scrolling') -and
         $null -eq (Get-Text 'Menu details') -and $null -eq (Get-Text 'Account limits'))
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-menubar.png'))
-    "picture of the Menu Bar page: $($Picture -replace '\.png$', '-menubar.png')"
+    "picture of the Tray Icon page: $($Picture -replace '\.png$', '-menubar.png')"
     Switch-State 1
     Test-That "the icon's Working writes the states left: $((Read-Settings).menuBarIconAttentions -join ','); $(Get-StateMarks)" (
         ((Read-Settings).menuBarIconAttentions -join ',') -eq 'needsPerson,done,quiet' -and
@@ -708,9 +708,9 @@ try {
     Press $link
     $linked = "$(Get-Title)/$(Get-Marked)"
     Press 'Back'
-    Test-That "the menu's states turn again, and the link opens Waiting Beacon with Menu Bar one step back: listed $((Read-Settings).listsSessionsInMenu), $(Get-StateMarks), $linked, back on $(Get-Title)" (
+    Test-That "the menu's states turn again, and the link opens Waiting Beacon with Tray Icon one step back: listed $((Read-Settings).listsSessionsInMenu), $(Get-StateMarks), $linked, back on $(Get-Title)" (
         (Read-Settings).listsSessionsInMenu -eq $true -and (Get-StateMarks) -eq '0,0,0,1-,1,0,1,1' -and
-        $linked -eq 'Waiting Beacon/Waiting Beacon' -and (Get-Title) -eq 'Menu Bar')
+        $linked -eq 'Waiting Beacon/Waiting Beacon' -and (Get-Title) -eq 'Tray Icon')
 
     # The Waiting Beacon page: the file says nothing of the beacon, the theme is the built-in one.
     Open-Page 'Waiting Beacon'
