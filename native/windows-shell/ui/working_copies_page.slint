@@ -1,0 +1,312 @@
+// The Working Copies page, Swift's `WorktreeDiskView`: a repository chosen, its working copies
+// scanned, and each copy with its owner, its local work and its build folders. Nothing is moved
+// to the Recycle Bin: Windows offers no cache cleanup (ADR-0042). `src/working_copies.rs` fills
+// the `WorkingCopies` global and hears its presses; every word comes from there.
+
+import { Button, Palette, Spinner } from "std-widgets.slint";
+import { Group } from "form.slint";
+
+// One build or cache folder of a copy.
+export struct WorkingCopyFolder {
+    name: string,
+    size: string,
+    evidence: string,
+    concern: string,
+    path: string,
+}
+
+// One working copy.
+export struct WorkingCopy {
+    title: string,
+    path: string,
+    // The first concern, under the path while the copy is folded.
+    summary: string,
+    size: string,
+    expanded: bool,
+    owner: string,
+    owner-evidence: string,
+    local-work: string,
+    history: string,
+    concerns: [string],
+    folders: [WorkingCopyFolder],
+}
+
+export global WorkingCopies {
+    in property <string> repository-title;
+    // The chosen folder, or the words that ask for one; on the button, its end when it is long.
+    in property <string> folder-button;
+    in property <string> folder-label;
+    in property <string> scan-button;
+    in property <bool> can-scan;
+    in property <bool> busy;
+    in property <string> progress;
+    in property <string> error;
+    in property <bool> has-report;
+    in property <string> by-size;
+    in property <string> measured-title;
+    in property <string> measured-size;
+    in property <string> measured-note;
+    in property <[WorkingCopy]> copies;
+    in property <string> owner-title;
+    in property <string> local-work-title;
+    in property <string> no-folders;
+    in property <string> show-button;
+    in property <string> copy-button;
+    callback choose-folder();
+    callback scan();
+    callback toggle(int);
+    callback show(string);
+}
+
+component Quiet inherits Text {
+    font-size: 11px;
+    wrap: word-wrap;
+    color: Palette.foreground.with-alpha(0.65);
+}
+
+// A path that may be longer than the window: it breaks anywhere, and a reader can select it.
+component PathText inherits TextInput {
+    read-only: true;
+    wrap: char-wrap;
+    min-width: 0;
+    font-size: 11px;
+    color: Palette.foreground.with-alpha(0.65);
+    accessible-role: text;
+    accessible-label: self.text;
+}
+
+// A label with its value at the right, as Swift's `LabeledContent`.
+component Labeled inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> value;
+    spacing: 12px;
+    Text {
+        text: root.title;
+        horizontal-stretch: 1;
+        color: Palette.foreground;
+    }
+    Text {
+        text: root.value;
+        horizontal-alignment: right;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.8);
+        accessible-role: text;
+        accessible-label: root.title + ": " + root.value;
+    }
+}
+
+// `Show in Explorer` and `Copy Path` for one folder. The path is copied through a hidden field:
+// Slint's own clipboard, so nothing else is needed for it.
+component FolderActions inherits HorizontalLayout {
+    in property <string> path;
+    alignment: start;
+    spacing: 8px;
+    Button {
+        text: WorkingCopies.show-button;
+        accessible-label: WorkingCopies.show-button + " " + root.path;
+        clicked => { WorkingCopies.show(root.path); }
+    }
+    Button {
+        text: WorkingCopies.copy-button;
+        accessible-label: WorkingCopies.copy-button + " " + root.path;
+        clicked => {
+            hidden.select-all();
+            hidden.copy();
+            hidden.clear-selection();
+        }
+    }
+    hidden := TextInput {
+        text: root.path;
+        read-only: true;
+        width: 0px;
+        height: 0px;
+        visible: false;
+        accessible-role: none;
+    }
+}
+
+// A copy's line, which folds and unfolds the rest, as a disclosure group does.
+component CopyHeader inherits Rectangle {
+    in property <WorkingCopy> copy;
+    in property <int> index;
+    accessible-role: button;
+    accessible-label: root.copy.title + ", " + root.copy.size;
+    accessible-expandable: true;
+    accessible-expanded: root.copy.expanded;
+    accessible-action-default => { WorkingCopies.toggle(root.index); }
+    accessible-action-expand => { WorkingCopies.toggle(root.index); }
+    touch := TouchArea {
+        clicked => { WorkingCopies.toggle(root.index); }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.copy.expanded ? "\u{2304}" : "\u{203A}";
+            width: 12px;
+            vertical-alignment: top;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.copy.title;
+                font-weight: 600;
+                wrap: char-wrap;
+                color: Palette.foreground;
+            }
+            PathText {
+                text: root.copy.path;
+            }
+            if root.copy.summary != "": Quiet {
+                text: "\u{26A0} " + root.copy.summary;
+            }
+        }
+        Text {
+            text: root.copy.size;
+            horizontal-alignment: right;
+            color: Palette.foreground;
+        }
+    }
+}
+
+component CopyDetails inherits VerticalLayout {
+    in property <WorkingCopy> copy;
+    padding-left: 20px;
+    spacing: 8px;
+    VerticalLayout {
+        spacing: 1px;
+        Labeled {
+            title: WorkingCopies.owner-title;
+            value: root.copy.owner;
+        }
+        Quiet {
+            text: root.copy.owner-evidence;
+            horizontal-alignment: right;
+        }
+    }
+    Labeled {
+        title: WorkingCopies.local-work-title;
+        value: root.copy.local-work;
+    }
+    if root.copy.history != "": Text {
+        text: root.copy.history;
+        wrap: word-wrap;
+        font-size: 12px;
+        color: Palette.foreground;
+    }
+    for concern in root.copy.concerns: Quiet {
+        text: "\u{26A0} " + concern;
+    }
+    FolderActions {
+        path: root.copy.path;
+    }
+    if root.copy.folders.length == 0: Quiet {
+        text: WorkingCopies.no-folders;
+    }
+    for folder in root.copy.folders: VerticalLayout {
+        spacing: 4px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: folder.name;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                color: Palette.foreground;
+            }
+            Text {
+                text: folder.size;
+                font-weight: 600;
+                color: Palette.foreground;
+            }
+        }
+        Text {
+            text: folder.evidence;
+            wrap: word-wrap;
+            font-size: 12px;
+            color: Palette.foreground;
+        }
+        if folder.concern != "": Quiet {
+            text: folder.concern;
+        }
+        FolderActions {
+            path: folder.path;
+        }
+    }
+}
+
+export component WorkingCopiesPage inherits VerticalLayout {
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+    Group {
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: WorkingCopies.repository-title;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                color: Palette.foreground;
+            }
+            Button {
+                text: WorkingCopies.folder-button;
+                enabled: !WorkingCopies.busy;
+                accessible-label: WorkingCopies.repository-title + ": " + WorkingCopies.folder-label;
+                clicked => { WorkingCopies.choose-folder(); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Button {
+                text: WorkingCopies.scan-button;
+                enabled: WorkingCopies.can-scan && !WorkingCopies.busy;
+                clicked => { WorkingCopies.scan(); }
+            }
+            if WorkingCopies.progress != "": Spinner {
+                indeterminate: true;
+                width: 16px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+            }
+            if WorkingCopies.progress != "": Text {
+                text: WorkingCopies.progress;
+                vertical-alignment: center;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+        }
+    }
+    if WorkingCopies.error != "": TextInput {
+        text: WorkingCopies.error;
+        read-only: true;
+        wrap: word-wrap;
+        color: #d13438;
+        accessible-role: text;
+        accessible-label: self.text;
+    }
+    if WorkingCopies.has-report: Group {
+        heading: WorkingCopies.by-size;
+        VerticalLayout {
+            spacing: 2px;
+            Labeled {
+                title: WorkingCopies.measured-title;
+                value: WorkingCopies.measured-size;
+            }
+            Quiet {
+                text: WorkingCopies.measured-note;
+            }
+        }
+        for copy[index] in WorkingCopies.copies: VerticalLayout {
+            spacing: 8px;
+            CopyHeader {
+                copy: copy;
+                index: index;
+            }
+            if copy.expanded: CopyDetails {
+                copy: copy;
+            }
+        }
+    }
+}

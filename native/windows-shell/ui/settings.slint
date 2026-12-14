@@ -13,6 +13,7 @@ import { Question, ThemeLine, ThemesPage } from "themes_page.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 import { ToolingPage } from "tooling_page.slint";
 import { GitProtectionOverlays, GitProtectionPage } from "git_protection_page.slint";
+import { WorkingCopiesPage } from "working_copies_page.slint";
 
 export struct SidebarEntry {
     title: string,
@@ -642,6 +643,11 @@ export component SettingsWindow inherits Window {
                     GitProtectionPage {
                         preview-asked => { git-scroll.viewport-y = min(0px, git-scroll.visible-height - git-scroll.viewport-height); }
                     }
+                }
+            }
+            if root.page-shown == 11: ScrollView {
+                VerticalLayout {
+                    WorkingCopiesPage {}
                 }
             }
             if root.page-shown == 8: ScrollView {

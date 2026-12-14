@@ -61,6 +61,20 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll') {
     $path = Join-Path $env:windir "System32\$dll"
     if (Test-Path $path) { Copy-Item $path $in }
 }
+# This machine's Git, read-only, for the Working Copies page's scan: a clean Windows has none,
+# and nothing is downloaded for the check. Without it the page's scan cases say so and fail.
+$gitHome = $null
+$gitCommand = Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+# Git for Windows answers from `cmd`, `bin` or `mingw64\bin`: its home is the folder above that
+# holds `cmd\git.exe`.
+if ($gitCommand) {
+    $folder = Split-Path $gitCommand.Source -Parent
+    while ($folder -and -not (Test-Path (Join-Path $folder 'cmd\git.exe'))) { $folder = Split-Path $folder -Parent }
+    $gitHome = $folder
+}
+$gitMapping = if ($gitHome) {
+    "<MappedFolder><HostFolder>$gitHome</HostFolder><SandboxFolder>C:\aw\git</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>"
+} else { '' }
 $appName = Split-Path $App -Leaf
 $senderName = Split-Path $Sender -Leaf
 # What the sandbox runs at logon: both checks, from the read-only folder, writing only to `out`,
@@ -102,6 +116,7 @@ $wsb = Join-Path $run 'check.wsb'
   <MappedFolders>
     <MappedFolder><HostFolder>$in</HostFolder><SandboxFolder>C:\aw\in</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
     <MappedFolder><HostFolder>$out</HostFolder><SandboxFolder>C:\aw\out</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
+    $gitMapping
   </MappedFolders>
   <LogonCommand><Command>powershell -NoProfile -ExecutionPolicy Bypass -File C:\aw\in\run.ps1</Command></LogonCommand>
 </Configuration>

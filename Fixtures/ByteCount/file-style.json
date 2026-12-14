@@ -1,0 +1,163 @@
+{
+  "countStyle": "file",
+  "locale": "en_US",
+  "measuredOn": "macOS 27.2",
+  "cases": [
+    {
+      "bytes": 0,
+      "text": "Zero KB"
+    },
+    {
+      "bytes": 1,
+      "text": "1 byte"
+    },
+    {
+      "bytes": 2,
+      "text": "2 bytes"
+    },
+    {
+      "bytes": 999,
+      "text": "999 bytes"
+    },
+    {
+      "bytes": 1000,
+      "text": "1 KB"
+    },
+    {
+      "bytes": 1001,
+      "text": "1 KB"
+    },
+    {
+      "bytes": 1499,
+      "text": "1 KB"
+    },
+    {
+      "bytes": 1500,
+      "text": "2 KB"
+    },
+    {
+      "bytes": 1501,
+      "text": "2 KB"
+    },
+    {
+      "bytes": 9999,
+      "text": "10 KB"
+    },
+    {
+      "bytes": 10000,
+      "text": "10 KB"
+    },
+    {
+      "bytes": 99999,
+      "text": "100 KB"
+    },
+    {
+      "bytes": 999499,
+      "text": "999 KB"
+    },
+    {
+      "bytes": 999500,
+      "text": "1 MB"
+    },
+    {
+      "bytes": 999999,
+      "text": "1 MB"
+    },
+    {
+      "bytes": 1000000,
+      "text": "1 MB"
+    },
+    {
+      "bytes": 1049999,
+      "text": "1 MB"
+    },
+    {
+      "bytes": 1050000,
+      "text": "1.1 MB"
+    },
+    {
+      "bytes": 1234567,
+      "text": "1.2 MB"
+    },
+    {
+      "bytes": 9950000,
+      "text": "10 MB"
+    },
+    {
+      "bytes": 9999999,
+      "text": "10 MB"
+    },
+    {
+      "bytes": 12345678,
+      "text": "12.3 MB"
+    },
+    {
+      "bytes": 99999999,
+      "text": "100 MB"
+    },
+    {
+      "bytes": 999949999,
+      "text": "999.9 MB"
+    },
+    {
+      "bytes": 999950000,
+      "text": "1 GB"
+    },
+    {
+      "bytes": 1000000000,
+      "text": "1 GB"
+    },
+    {
+      "bytes": 1234567890,
+      "text": "1.23 GB"
+    },
+    {
+      "bytes": 1005000000,
+      "text": "1.01 GB"
+    },
+    {
+      "bytes": 1010000000,
+      "text": "1.01 GB"
+    },
+    {
+      "bytes": 12345678901,
+      "text": "12.35 GB"
+    },
+    {
+      "bytes": 123456789012,
+      "text": "123.46 GB"
+    },
+    {
+      "bytes": 999999999999,
+      "text": "1 TB"
+    },
+    {
+      "bytes": 1000000000000,
+      "text": "1 TB"
+    },
+    {
+      "bytes": 1234567890123,
+      "text": "1.23 TB"
+    },
+    {
+      "bytes": 1000000000000000,
+      "text": "1 PB"
+    },
+    {
+      "bytes": 1000000000000000000,
+      "text": "1 EB"
+    },
+    {
+      "bytes": -1,
+      "text": "-1 byte"
+    },
+    {
+      "bytes": -1500,
+      "text": "-2 KB"
+    },
+    {
+      "bytes": 9223372036854775807,
+      "text": "9.22 EB"
+    }
+  ]
+}

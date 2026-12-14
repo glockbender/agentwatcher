@@ -52,10 +52,11 @@ const CHECK_AUTOMATICALLY: &str = "Check for updates automatically";
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 11] = [
+const DRAWN: [SettingsPage; 12] = [
     SettingsPage::General,
     SettingsPage::Tooling,
     SettingsPage::GitProtection,
+    SettingsPage::WorktreeDisk,
     SettingsPage::Diagnostics,
     SettingsPage::Appearance,
     SettingsPage::Themes,
@@ -107,6 +108,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::Diagnostics => 8,
         SettingsPage::Tooling => 9,
         SettingsPage::GitProtection => 10,
+        SettingsPage::WorktreeDisk => 11,
         _ => 0,
     }
 }
@@ -996,7 +998,7 @@ mod tests {
         assert_eq!(page_at(0), Some(SettingsPage::General));
         assert_eq!(page_at(1), Some(SettingsPage::Tooling));
         assert_eq!(page_at(2), Some(SettingsPage::GitProtection));
-        assert_eq!(page_at(3), None);
+        assert_eq!(page_at(3), Some(SettingsPage::WorktreeDisk));
         assert_eq!(page_at(4), Some(SettingsPage::Appearance));
         assert_eq!(page_at(7), Some(SettingsPage::Widget));
         assert_eq!(page_at(8), None);

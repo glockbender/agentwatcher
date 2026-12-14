@@ -249,40 +249,54 @@ Test-That "with nothing newer the check says so: $said" ($said -like "*up-to-dat
 Press 'OK'
 Stop-App
 
-# Hooks for the uninstall to take out: the agents' through --connect, as the empty widget's
-# Tooling does, and Git protection's in both profiles through its page, both naming the programs
-# in `current`. Nothing here is the person's: the sandbox's account has no agents.
+# Hooks for the uninstall to take out, written as a person writes them: Claude's through the
+# Tooling page's guide, and Git protection's in both profiles through its page, both naming the
+# programs in `current`. Nothing here is the person's: the sandbox's account has no agents.
+# Claude's: Agent Watch's hooks in their own file, Git protection's in settings.json.
+$claudeHooks = Join-Path $env:USERPROFILE '.claude\skills\agent-watch\hooks\hooks.json'
 $claudeFile = Join-Path $env:USERPROFILE '.claude\settings.json'
 $codexHooks = Join-Path $env:USERPROFILE '.codex\hooks.json'
 $codexRule = Join-Path $env:USERPROFILE '.codex\rules\agent-watch-git.rules'
 function Read-Profile($path) { if (Test-Path $path) { Get-Content -Raw $path } else { '' } }
-$connect = Start-Process (Join-Path $current 'AgentWatch.exe') -ArgumentList '--connect', 'claude' -PassThru -Wait
+function Open-Page($name) {
+    $entry = $null
+    for ($try = 0; $try -lt 20 -and -not $entry; $try++) {
+        $entry = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+        if (-not $entry) { Start-Sleep -Milliseconds 250 }
+    }
+    if ($entry) { $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+    Start-Sleep -Seconds 1
+}
 Start-Settings
-$entry = Find-Element 'Git Protection' ([System.Windows.Automation.ControlType]::ListItem)
-if ($entry) { $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
-Start-Sleep -Seconds 1
+Open-Page 'Tooling'
+Press 'Set Up Claude Code'
+Press 'Install Connection'
+Open-Page 'Git Protection'
 $install = [string]::Concat('Install', [char]0x2026)
 Press $install
 Press $install
 Stop-App
+$hooksBefore = Read-Profile $claudeHooks
 $claudeBefore = Read-Profile $claudeFile
 $codexBefore = Read-Profile $codexHooks
-Test-That "before the uninstall Claude's file names the sender and the executor in current (connect $($connect.ExitCode))" (
-    $claudeBefore.Contains('agent-watch-send.exe') -and $claudeBefore.Contains('agent-watch-git.exe') -and
-    $claudeBefore.Contains('\\current\\'))
-Test-That 'and Codex has the executor''s hook and its rule' (
-    $codexBefore.Contains('agent-watch-git.exe') -and (Test-Path $codexRule))
+Test-That 'before the uninstall the guide wrote Claude''s hooks naming the sender in current' (
+    $hooksBefore.Contains('agent-watch-send.exe') -and $hooksBefore.Contains('\\current\\'))
+Test-That 'and Git Protection the executor into Claude''s settings.json and Codex''s hooks, with Codex''s rule' (
+    $claudeBefore.Contains('agent-watch-git.exe') -and $codexBefore.Contains('agent-watch-git.exe') -and
+    (Test-Path $codexRule))
 
 # Uninstalling, as Installed apps does: the program goes, the person's settings stay.
 Test-That 'the support folder holds the event log before the uninstall' (Test-Path (Join-Path $support 'event-debug.log'))
 $uninstaller = Start-Process (Join-Path $root 'Update.exe') -ArgumentList '--uninstall', '--silent' -PassThru -Wait
 Test-That "the uninstall ends well: $($uninstaller.ExitCode)" ($uninstaller.ExitCode -eq 0)
 Start-Sleep -Seconds 2
+$hooksAfter = Read-Profile $claudeHooks
 $claudeAfter = Read-Profile $claudeFile
 $codexAfter = Read-Profile $codexHooks
-Test-That 'the uninstall takes Agent Watch''s hooks and Git protection''s out of Claude''s file' (
-    $claudeAfter -ne '' -and -not $claudeAfter.Contains('agent-watch-send.exe') -and
-    -not $claudeAfter.Contains('agent-watch-git.exe'))
+Test-That 'the uninstall takes Agent Watch''s hooks out of Claude''s profile' (
+    -not $hooksAfter.Contains('agent-watch-send.exe'))
+Test-That 'and Git protection''s hook out of Claude''s settings.json' (
+    $claudeAfter -ne '' -and -not $claudeAfter.Contains('agent-watch-git.exe'))
 Test-That 'and Git protection''s hook and rule out of Codex''s profile' (
     -not $codexAfter.Contains('agent-watch-git.exe') -and -not (Test-Path $codexRule))
 Test-That 'the program is gone' (-not (Test-Path (Join-Path $current 'AgentWatch.exe')))

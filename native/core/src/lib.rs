@@ -111,6 +111,7 @@
 pub mod agent_folders;
 pub mod agent_install;
 pub mod agents_heard;
+pub mod byte_count;
 mod calendar;
 pub mod capture;
 mod card_bridge;
@@ -215,6 +216,7 @@ pub mod widget_text;
 mod window_bridge;
 pub mod wire;
 pub mod working_copies;
+pub mod working_copies_page;
 
 pub use capture::{HookCaptureError, Redacted, label_for_raw_identifier, redact};
 pub use claude_usage::{ClaudeUsageProbePolicy, ClaudeUsageReply};

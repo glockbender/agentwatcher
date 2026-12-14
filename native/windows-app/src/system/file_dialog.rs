@@ -48,11 +48,12 @@ pub fn choose_file_to_save(owner: isize, title: &str, suggested: &str) -> Option
 
 /// The folder a person chose, or nothing when they cancelled: Windows' folder browser in its
 /// newer form, folders of the file system only, as Swift's `NSOpenPanel` with
-/// `canChooseDirectories` for an agent's other folder and a repository.
+/// `canChooseDirectories` for an agent's other folder and a repository. Its `Folder` field takes
+/// a path typed or pasted, as the path field of `NSOpenPanel` does after Shift-Command-G.
 pub fn choose_folder(owner: isize, title: &str) -> Option<PathBuf> {
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::UI::Shell::{
-        BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
+        BIF_EDITBOX, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
         SHGetPathFromIDListEx,
     };
     let title: Vec<u16> = title.encode_utf16().chain([0]).collect();
@@ -61,7 +62,7 @@ pub fn choose_folder(owner: isize, title: &str) -> Option<PathBuf> {
         hwndOwner: owner as _,
         pszDisplayName: name.as_mut_ptr(),
         lpszTitle: title.as_ptr(),
-        ulFlags: BIF_NEWDIALOGSTYLE | BIF_RETURNONLYFSDIRS,
+        ulFlags: BIF_NEWDIALOGSTYLE | BIF_RETURNONLYFSDIRS | BIF_EDITBOX,
         ..Default::default()
     };
     // SAFETY: as in `ask`: the newer dialog wants an apartment on this thread.

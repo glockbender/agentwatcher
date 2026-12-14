@@ -33,6 +33,7 @@ mod system;
 mod tooling;
 mod transcripts;
 mod update;
+mod working_copies;
 
 #[allow(
     clippy::all,
@@ -178,6 +179,8 @@ struct App {
     tooling: tooling::Tooling,
     /// The Git Protection page's state (`src/git_protection.rs`).
     git_protection: git_protection::GitPage,
+    /// The Working Copies page's state (`src/working_copies.rs`).
+    working_copies: working_copies::WorkingCopiesPage,
 }
 
 /// The question about ending an agent, while it is open over the rows.
@@ -943,6 +946,7 @@ fn wire_settings(window: &SettingsWindow) {
     window.on_lamp_trip(rows::lamp_trip);
     wire_tooling_page(window);
     git_protection::wire(window);
+    working_copies::wire(window);
     wire_rows_page(window);
     window.on_order_chosen(|index| {
         if let Some(write) = settings_window::order_write(index) {
@@ -1142,6 +1146,9 @@ fn walk(step: impl FnOnce(&mut SettingsHistory)) {
     }
     if page == Some(agent_watch_core::settings_pages::SettingsPage::GitProtection) {
         git_protection::opened();
+    }
+    if page == Some(agent_watch_core::settings_pages::SettingsPage::WorktreeDisk) {
+        working_copies::opened();
     }
     // A page that shows themes reads their folder again, as Swift's does: a file dropped in or
     // corrected there by hand is listed.
@@ -1556,6 +1563,7 @@ fn main() -> Result<(), slint::PlatformError> {
             version: None,
             tooling: tooling::Tooling::new(home_folder(DEBUG), support_folder(DEBUG).as_deref()),
             git_protection: git_protection::GitPage::new(support_folder(DEBUG).as_deref()),
+            working_copies: working_copies::WorkingCopiesPage::default(),
         });
     });
     started(listening.is_some());

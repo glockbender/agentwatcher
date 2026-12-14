@@ -125,10 +125,10 @@ public static class SettingsCheck {
     }, IntPtr.Zero);
     return found;
   }
-  // The edit box of the name field: under the list of names (id 1148) in the Open dialog, or
-  // the Save dialog's own (id 1001).
+  // The edit box of the name field: under the list of names (id 1148) in the Open dialog, the
+  // Save dialog's own (id 1001), or the folder browser's Folder field (id 14148).
   static IntPtr NameBox(IntPtr dialog) {
-    foreach (int id in new[] { 1148, 1001 }) {
+    foreach (int id in new[] { 1148, 1001, 14148 }) {
       IntPtr field = Part(dialog, id, null);
       if (field == IntPtr.Zero) continue;
       var s = new System.Text.StringBuilder(64); GetClassName(field, s, 64);
@@ -156,6 +156,13 @@ public static class SettingsCheck {
     return PostMessage(dialog, 0x0111, (IntPtr)1, IntPtr.Zero);
   }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetLongPathName(string s, System.Text.StringBuilder l, uint n);
+  // The long form of a path: TEMP in Windows Sandbox is `WDAGUT~1`, while the folder browser and
+  // Git answer with the long name.
+  public static string LongPath(string path) {
+    var s = new System.Text.StringBuilder(1024);
+    return GetLongPathName(path, s, 1024) > 0 ? s.ToString() : path;
+  }
   public static bool CancelDialog(IntPtr dialog) { return PostMessage(dialog, 0x0111, (IntPtr)2, IntPtr.Zero); }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
@@ -222,7 +229,9 @@ function Get-Text($start) {
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
                 [System.Windows.Automation.ControlType]::Text)))) {
-        if ($element.Current.Name.StartsWith($start)) { return $element.Current.Name }
+        # An element the window drew anew during the walk answers with no name: it is passed over.
+        $name = try { $element.Current.Name } catch { $null }
+        if ($name -and $name.StartsWith($start)) { return $name }
     }
     $null
 }
@@ -231,7 +240,7 @@ function Get-Title {
     # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
     # Appearance before Widget: its group of the widget's size is headed Widget.
     # Appearance before Your Themes: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection') {
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection', 'Working Copies') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -395,6 +404,13 @@ $start.UseShellExecute = $false
 $start.Arguments = '--settings'
 $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
 $start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+# In Windows Sandbox, the host's Git that sandbox-check.ps1 maps read-only, for the Working Copies
+# page; on a machine, its own.
+$sandboxGit = 'C:\aw\git\cmd'
+if (Test-Path (Join-Path $sandboxGit 'git.exe')) {
+    $env:PATH = "$sandboxGit;$env:PATH"
+    $start.EnvironmentVariables['PATH'] = $env:PATH
+}
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 2500
@@ -414,7 +430,7 @@ try {
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
     Test-That "the sidebar lists the core's pages in order, the drawn ones open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Tooling,Git Protection,Appearance,Tray Icon,Waiting Beacon,Widget,Diagnostics')
+        $enabled -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Diagnostics')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -1567,6 +1583,81 @@ try {
     Press 'Remove Rule'
     Test-That "Remove Rule$ellipsis asks, then the rule leaves the file" (
         $rules.global.delete.Count -eq 1 -and $asked -and (Read-Rules).global.delete.Count -eq 0)
+
+    # Working Copies: a repository with a build folder Git ignores and a second working copy
+    # with a file Git does not know, chosen in Windows' folder browser by its Folder field, then
+    # scanned with the Git on PATH.
+    $repo = Join-Path $support 'wc-check'
+    $branchCopy = Join-Path $support 'wc-feature'
+    $gitReady = [bool](Get-Command git.exe -ErrorAction SilentlyContinue)
+    # Git's warnings go to its error stream, which Windows PowerShell turns into an error that
+    # stops this script: they are let through, and the line endings left alone.
+    function Invoke-Git {
+        $before = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & git.exe -c core.autocrlf=false @args 2>&1 | Out-Null
+        $ErrorActionPreference = $before
+    }
+    if ($gitReady) {
+        Invoke-Git init -q -b main $repo
+        [IO.File]::WriteAllText((Join-Path $repo '.gitignore'), "target/`n")
+        New-Item -ItemType Directory -Force (Join-Path $repo 'target') | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $repo 'target\blob.bin'), (New-Object byte[] 300000))
+        Invoke-Git -C $repo add .gitignore
+        Invoke-Git -C $repo -c user.name=check -c user.email=check@example.invalid commit -q -m one
+        Invoke-Git -C $repo worktree add -q -b feature $branchCopy
+        [IO.File]::WriteAllText((Join-Path $branchCopy 'note.txt'), 'x')
+        $repo = [SettingsCheck]::LongPath($repo)
+    } else {
+        $script:notes += 'no Git on PATH: the Working Copies scan cases cannot pass'
+    }
+    Open-Page 'Working Copies'
+    $scanButton = Find-Element 'Scan Working Copies' ([System.Windows.Automation.ControlType]::Button)
+    Test-That 'Working Copies opens asking for a repository, Scan grey until one is chosen' (
+        (Get-Title) -eq 'Working Copies' -and $scanButton -and -not $scanButton.Current.IsEnabled -and
+        (Find-Element "Repository: Choose Folder$ellipsis" ([System.Windows.Automation.ControlType]::Button)))
+    Press "Repository: Choose Folder$ellipsis"
+    $dialog = Wait-Dialog
+    $answered = $dialog -and [SettingsCheck]::AnswerDialog((Get-DialogNumber $dialog), $repo)
+    Start-Sleep -Milliseconds 1500
+    Test-That "the folder browser's Folder field chooses the repository, and its button names it: answered $answered" (
+        (Find-Element "Repository: $repo" ([System.Windows.Automation.ControlType]::Button)) -ne $null)
+    Press 'Scan Working Copies'
+    for ($wait = 0; $wait -lt 60 -and -not (Get-Text 'Working copies by size'); $wait++) { Start-Sleep -Milliseconds 500 }
+    # A copy's line, found again each time: unfolding one draws the list anew, and an element
+    # found before is gone.
+    function Find-Copy($name) {
+        $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+            Where-Object { $_.Current.Name -like "$name, *" } | Select-Object -First 1
+    }
+    function Switch-Copy($name) {
+        $line = Find-Copy $name
+        if ($line) { $line.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() }
+        Start-Sleep -Milliseconds 800
+    }
+    $mainCopy = Find-Copy 'main'
+    $featureCopy = Find-Copy 'feature'
+    Test-That "the scan lists both copies by size, the main one first: $($mainCopy.Current.Name); $($featureCopy.Current.Name)" (
+        $mainCopy -and $featureCopy -and $mainCopy.Current.Name -match '^main, 3\d\d KB$' -and
+        $mainCopy.Current.BoundingRectangle.Y -lt $featureCopy.Current.BoundingRectangle.Y -and
+        (Get-Text 'Known build and cache folders: 3'))
+    # The second copy unfolded first, while the main copy above it is folded and its lines are in
+    # view: UI Automation sees only what is in the window. Then the main one, which pushes the
+    # second down.
+    Switch-Copy 'feature'
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-working-copies-feature.png'))
+    Test-That "the second copy says the file Git does not know, and to keep its files: $(Get-Text 'Local work: ')" (
+        (Get-Text 'Local work: untracked files') -and
+        (Get-Text ([string][char]0x26A0 + ' This working copy has local changes. Keep its files in place.')))
+    Switch-Copy 'main'
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-working-copies.png'))
+    Test-That 'unfolded, the main copy says its owner, its local work, its history and its build folder in Swift''s words' (
+        (Get-Text 'Owner: Unknown') -and (Get-Text 'Local work: No pending Git changes') -and
+        (Get-Text 'No locally recorded remote branch contains this commit') -and
+        (Get-Text 'Ignored by Git; no tracked files.'))
+    Press "Copy Path $repo"
+    $copied = try { Get-Clipboard } catch { $null }
+    Test-That "Copy Path puts the copy's folder, with backslashes, on the clipboard: $copied" ($copied -eq $repo)
 
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()

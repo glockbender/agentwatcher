@@ -462,6 +462,7 @@
 | 27.2 | Вопрос о видимых чатах несёт весь каталог: при трёхстах записях он занимает 3,2 мс против 0,3 мс в Swift, с поиском — 6,2 мс против 3,6 мс, в отладочной сборке. | [rust-core-decisions.md, «Каталог чатов»](rust-core-decisions.md#каталог-чатов) |
 | 27.2 | Поиск сравнивает так, как `localizedCaseInsensitiveContains`, когда язык системы английский; от региона ответ не зависит. | [rust-core-decisions.md, «Каталог чатов»](rust-core-decisions.md#каталог-чатов) |
 | 27.2 | С тем, что Swift пишет сам, журнал сверен по `Fixtures/EventLog/`: их записал `EventLogFixtureTests` на настоящем файле, а `event_log_fixture` в ядре проигрывает те же шаги на `Disk`. | [rust-core-decisions.md, «Чем проверено»](rust-core-decisions.md#чем-проверено) |
+| 27.2 | Слова страницы `Working Copies` — `working_copies_page`, а размер словами `ByteCountFormatter` Swift со стилем `.file` — `byte_count`: его сверяет таблица, которую Mac напечатал в `Fixtures/ByteCount`. | [rust-core-files.md, «Проекты и рабочие копии»](rust-core-files.md#проекты-и-рабочие-копии) |
 | 27.2 | - Имя копии — момент, округлённый до миллисекунды (половина — вверх), и секунда, в которую он попадает: так пишет `ISO8601DateFormatter`, и `…29,9995` у него уже `…30` — тринадцать моментов по обе стороны границ. | [rust-core-files.md, «Установка в агентов»](rust-core-files.md#установка-в-агентов) |
 | 27.2 | `JSONEncoder` с `.sortedKeys` ставит их по скалярам Юникода: заглавные перед строчными, `item10` перед `item2`, `é` после всех ASCII — так же, как здесь. | [rust-core-files.md, «Установка в агентов»](rust-core-files.md#установка-в-агентов) |
 | 27.2 | В `Fixtures/Install/` лежат четыре файла, которые записал установщик Swift: манифест и `hooks.json` плагина Claude и `hooks.json` Codex до и после установки поверх чужого файла с пустой группой, пустым объектом и пустым списком. | [rust-core-files.md, «Установка в агентов»](rust-core-files.md#установка-в-агентов) |
@@ -549,6 +550,7 @@
 | 27.2 | A fraction below `1e-4` as `JSONEncoder` writes it: the shortest digits that read back as the same number, in exponent form with at least two digits, `1e-05`, `1.5e-07`, `5e-324`; serde writes `0.00001` and `1e-7` (measured on macOS 27.2). | `native/core/src/agent_install.rs` |
 | 27.2 | The bytes of a configuration file the app writes, in the form `JSONEncoder` with `.prettyPrinted` and `.sortedKeys` gives it: keys sorted, indented by two spaces, `": "` between a key and its value, `/` escaped, an empty container opened… | `native/core/src/agent_install.rs` |
 | 27.2 | `JSONSerialization` with `.withoutEscapingSlashes`: `/` as it is, and a fraction with seventeen significant digits, so `0.1` is written `0.10000000000000001` (Measured on macOS 27.2). | `native/core/src/agent_install.rs` |
+| 27.2 | table a Mac printed (Measured on macOS 27.2): under `ru_RU` the separator is a comma, which ! | `native/core/src/byte_count.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a boolean takes exactly these. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a list of objects refuses such a list whole. | `native/core/src/foreign_json.rs` |
 | 27.2 | Measured on macOS 27.2: the Swift app's cast to a number takes exactly these. | `native/core/src/foreign_json.rs` |
@@ -824,8 +826,8 @@
 | 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
-| 10.0.22621 | 126 из 126 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows.md, «Проверка»](settings-windows.md#проверка) |
-| 10.0.22621 | «Сохранить» так закрывается, ничего не записав, — путь в нём набирается с клавиатуры, как рукой; | [settings-windows.md, «Проверка»](settings-windows.md#проверка) |
+| 10.0.22621 | 132 из 132 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
+| 10.0.22621 | «Сохранить» так закрывается, ничего не записав, — путь в нём набирается с клавиатуры, как рукой; | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | Без этого свойства Slint 1.19.1 отдаёт пункту только `Invoke`, и выбранную страницу диктор не слышит. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Не меню Windows: родное меню Slint показывает галочки, но UI Automation не находит в нём ни одного пункта, и диктор не смог бы снять вид. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Прокрутка страницы не видна UI Automation: у `ScrollView` Slint 1.19.1 нет `Scroll`, а элемент вне вида не попадает в дерево. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
