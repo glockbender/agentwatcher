@@ -315,6 +315,43 @@ $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
 # The app reads transcripts under the agents' folders in this home: the scratch folder's, never
 # the account's own `.claude\projects`.
 $start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+# With no agent connected the empty widget is shown and says what to do, as macOS's does. Then
+# Claude is connected by the app's own writer (`--connect`, a debug copy's), as the guide does it,
+# and remembered as heard from, as after a person's first session: every case after this runs
+# with an agent that reports, and an empty widget hides.
+$process = [System.Diagnostics.Process]::Start($start)
+Start-Sleep -Milliseconds 1500
+$asking = [WidgetCheck]::Widest($process.Id, 300)
+Test-That 'with no agent connected the empty widget shows, asking for one' ($asking -ne [IntPtr]::Zero)
+if ($asking -ne [IntPtr]::Zero) {
+    [WidgetCheck]::Shot($asking, ($EmptyPicture -replace '\.png$', '-connect.png'))
+    # A real click on it opens the settings window, on Tooling, as `Connect Agent` does on macOS.
+    $edges = New-Object WidgetCheck+RECT
+    [WidgetCheck]::GetWindowRect($asking, [ref]$edges) | Out-Null
+    [WidgetCheck]::SetCursorPos([int](($edges.L + $edges.R) / 2), [int](($edges.T + $edges.B) / 2)) | Out-Null
+    [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+    $opened = [IntPtr]::Zero
+    for ($wait = 0; $wait -lt 20 -and $opened -eq [IntPtr]::Zero; $wait++) {
+        Start-Sleep -Milliseconds 250
+        $opened = [WidgetCheck]::Titled($process.Id, 'Agent Watch Settings')
+    }
+    Test-That 'a click on the asking widget opens the settings window' ($opened -ne [IntPtr]::Zero)
+}
+$process.Kill(); $process.WaitForExit()
+$connect = New-Object System.Diagnostics.ProcessStartInfo $App
+$connect.UseShellExecute = $false
+$connect.Arguments = '--connect claude'
+$connect.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+$connect.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+$connector = [System.Diagnostics.Process]::Start($connect)
+Test-That 'a debug copy with --connect claude writes Claude''s hooks into the scratch home and leaves' (
+    $connector.WaitForExit(10000) -and $connector.ExitCode -eq 0 -and
+    (Test-Path (Join-Path $support '.claude\skills\agent-watch\hooks\hooks.json')))
+New-Item -ItemType Directory -Force (Join-Path $support 'AgentWatch') | Out-Null
+$heardAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+[IO.File]::WriteAllText((Join-Path $support 'AgentWatch\agents-heard.json'),
+    "{`"heard`":{`"claude`":$heardAt},`"installed`":[`"claude`"]}", (New-Object System.Text.UTF8Encoding $false))
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 1500
@@ -377,8 +414,11 @@ try {
     [WidgetCheck]::GetWindowRect($widget, [ref]$after) | Out-Null
     Test-That 'a click did not move the widget' (($after.L -eq $r.L) -and ($after.T -eq $r.T))
 
-    # A real drag: press, move in steps, release.
+    # A real drag: press, move in steps, release. The press is given a moment before the first
+    # move, as a hand gives it: once in Windows Sandbox the press reached the widget where the
+    # first jump had already put the pointer, and the drag came out a step short.
     [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 60
     foreach ($step in 1..8) {
         [WidgetCheck]::SetCursorPos($x - 10 * $step, $y + 5 * $step) | Out-Null
         Start-Sleep -Milliseconds 30

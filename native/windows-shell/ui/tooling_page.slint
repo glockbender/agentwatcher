@@ -1,0 +1,308 @@
+// The Tooling page, Swift's `ToolingPane`: everything Agent Watch has written into other
+// programs and the presses that change it, or the step-by-step guide that connects the first
+// agent. `src/tooling.rs` fills the `Tooling` global from the core's `ToolingModel` and the disk,
+// and hears its presses; every word comes from there.
+
+import { Button, ScrollView, Palette } from "std-widgets.slint";
+import { Group } from "form.slint";
+
+export struct ToolingAction {
+    title: string,
+    enabled: bool,
+    hint: string,
+    // The press, by its place in the list `src/tooling.rs` keeps for this drawing.
+    index: int,
+}
+
+export struct ToolingRow {
+    title: string,
+    state: string,
+    details: [string],
+    next-step: string,
+    actions: [ToolingAction],
+}
+
+export struct ToolingSection {
+    title: string,
+    hint: string,
+    rows: [ToolingRow],
+}
+
+// One agent the guide offers in its first step.
+export struct AgentChoice {
+    name: string,
+    logo: image,
+    installed: string,
+    path: string,
+    connection: string,
+    button: string,
+}
+
+export global Tooling {
+    // The guide is drawn instead of the overview while it is under way.
+    in property <bool> guiding;
+    in property <[ToolingSection]> sections;
+    in property <string> error;
+    in property <string> setup-title;
+    in property <string> setup-button;
+    in property <string> setup-footnote;
+    // The guide: its heading and steps, 0 choose, 1 connect, 2 try it, 3 heard from.
+    in property <int> step;
+    in property <string> guide-heading;
+    in property <string> guide-title;
+    in property <string> guide-text;
+    in property <[string]> step-titles;
+    in property <[AgentChoice]> choices;
+    // The step's own group, with its heading and lines; a button when the step offers one.
+    in property <string> step-heading;
+    in property <[string]> step-lines;
+    in property <string> step-detail;
+    in property <string> step-button;
+    // The groups under it on the last steps, heading and text each.
+    in property <[ToolingRow]> step-notes;
+    in property <string> back-text;
+    in property <string> finish-text;
+    in property <string> continue-text;
+    in property <bool> can-continue;
+    callback pressed(int);
+    callback start-setup();
+    callback choose(int);
+    callback connect();
+    callback back();
+    callback finish();
+    callback continue-on();
+}
+
+// One integration: what it is, where it stands, the file, what is left to do, and its buttons
+// beside it rather than under it.
+component RowView inherits HorizontalLayout {
+    in property <ToolingRow> item;
+    callback pressed(int);
+    spacing: 16px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 3px;
+        Text {
+            text: item.title;
+            font-weight: 600;
+            wrap: word-wrap;
+            color: Palette.foreground;
+        }
+        TextInput {
+            text: item.state;
+            read-only: true;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+            accessible-label: item.state;
+        }
+        // A path has no spaces to break at: it breaks anywhere rather than push the buttons out.
+        for detail in item.details: TextInput {
+            text: detail;
+            read-only: true;
+            wrap: char-wrap;
+            font-family: "Consolas";
+            font-size: 11px;
+            color: Palette.foreground.with-alpha(0.65);
+            accessible-role: text;
+            accessible-label: detail;
+        }
+        // The one thing on the row addressed to the person, so the one thing not grey.
+        if item.next-step != "": TextInput {
+            text: item.next-step;
+            read-only: true;
+            wrap: word-wrap;
+            color: Palette.foreground;
+            accessible-role: text;
+            accessible-label: item.next-step;
+        }
+    }
+    if item.actions.length > 0: VerticalLayout {
+        alignment: start;
+        spacing: 6px;
+        for action in item.actions: Button {
+            text: action.title;
+            enabled: action.enabled;
+            accessible-description: action.hint;
+            clicked => { root.pressed(action.index); }
+        }
+    }
+}
+
+export component ToolingPage inherits VerticalLayout {
+    spacing: 18px;
+    padding-right: 12px;
+    alignment: start;
+    if !Tooling.guiding: VerticalLayout {
+        spacing: 18px;
+        Group {
+            footnote: Tooling.setup-footnote;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: Tooling.setup-title;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
+                Button {
+                    text: Tooling.setup-button;
+                    clicked => { Tooling.start-setup(); }
+                }
+            }
+        }
+        for section in Tooling.sections: Group {
+            heading: section.title;
+            subheading: section.hint;
+            for row[index] in section.rows: VerticalLayout {
+                spacing: 10px;
+                if index > 0: Rectangle {
+                    height: 1px;
+                    background: Palette.border;
+                }
+                RowView {
+                    item: row;
+                    pressed(press) => { Tooling.pressed(press); }
+                }
+            }
+        }
+    }
+    if Tooling.guiding: VerticalLayout {
+        spacing: 18px;
+        Group {
+            heading: Tooling.guide-heading;
+            Text {
+                text: Tooling.guide-title;
+                font-size: 17px;
+                font-weight: 600;
+                color: Palette.foreground;
+            }
+            Text {
+                text: Tooling.guide-text;
+                wrap: word-wrap;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+            HorizontalLayout {
+                spacing: 28px;
+                alignment: start;
+                for title[index] in Tooling.step-titles: Text {
+                    text: title;
+                    font-weight: index == min(Tooling.step, 2) ? 700 : 400;
+                    color: index == min(Tooling.step, 2) ? Palette.accent-background : Palette.foreground.with-alpha(0.65);
+                }
+            }
+        }
+        if Tooling.step == 0: VerticalLayout {
+            spacing: 18px;
+            for choice[index] in Tooling.choices: Group {
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    // Without the agent's app on this PC there is no logo to draw, and no gap.
+                    if choice.logo.width > 0: Image {
+                        source: choice.logo;
+                        width: 28px;
+                        height: 28px;
+                    }
+                    Text {
+                        text: choice.name;
+                        font-size: 15px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        color: Palette.foreground;
+                    }
+                }
+                Text {
+                    text: choice.installed;
+                    wrap: word-wrap;
+                    color: Palette.foreground;
+                }
+                if choice.path != "": TextInput {
+                    text: choice.path;
+                    read-only: true;
+                    wrap: char-wrap;
+                    font-size: 11px;
+                    color: Palette.foreground.with-alpha(0.65);
+                    accessible-role: text;
+                    accessible-label: choice.path;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: choice.connection;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                        color: Palette.foreground;
+                    }
+                    Button {
+                        text: choice.button;
+                        clicked => { Tooling.choose(index); }
+                    }
+                }
+            }
+        }
+        if Tooling.step > 0: Group {
+            heading: Tooling.step-heading;
+            for line in Tooling.step-lines: Text {
+                text: line;
+                wrap: word-wrap;
+                color: Palette.foreground;
+            }
+            if Tooling.step-detail != "" || Tooling.step-button != "": HorizontalLayout {
+                spacing: 8px;
+                TextInput {
+                    text: Tooling.step-detail;
+                    read-only: true;
+                    wrap: char-wrap;
+                    min-width: 0;
+                    horizontal-stretch: 1;
+                    font-size: 11px;
+                    color: Palette.foreground.with-alpha(0.65);
+                    accessible-role: text;
+                    accessible-label: Tooling.step-detail;
+                }
+                if Tooling.step-button != "": Button {
+                    text: Tooling.step-button;
+                    clicked => { Tooling.connect(); }
+                }
+            }
+        }
+        for note in Tooling.step-notes: Group {
+            heading: note.title;
+            Text {
+                text: note.state;
+                wrap: word-wrap;
+                color: Palette.foreground;
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if Tooling.step > 0: Button {
+                text: Tooling.back-text;
+                clicked => { Tooling.back(); }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: Tooling.finish-text;
+                clicked => { Tooling.finish(); }
+            }
+            if Tooling.step == 1: Button {
+                text: Tooling.continue-text;
+                enabled: Tooling.can-continue;
+                primary: true;
+                clicked => { Tooling.continue-on(); }
+            }
+        }
+    }
+    if Tooling.error != "": TextInput {
+        text: Tooling.error;
+        read-only: true;
+        wrap: word-wrap;
+        color: #d13438;
+        accessible-role: text;
+        accessible-label: Tooling.error;
+    }
+}

@@ -57,7 +57,7 @@ mod process_group;
 mod recycle_bin;
 mod terminate;
 mod top_windows;
-pub use file_dialog::{choose_file_to_open, choose_file_to_save};
+pub use file_dialog::{choose_file_to_open, choose_file_to_save, choose_folder};
 pub use file_facts::{FileFacts, file_facts};
 pub use packages::package_folder;
 pub use process_group::ProcessGroup;
@@ -730,6 +730,26 @@ fn wide(text: &str) -> Vec<u16> {
 fn last_error() -> u32 {
     // SAFETY: reads the calling thread's last error; no arguments.
     unsafe { GetLastError() }
+}
+
+/// 32 bytes from the system's random number generator, as a new private key of the update feed
+/// is made from; `None` when the system would not give them.
+pub fn random_bytes() -> Option<[u8; 32]> {
+    use windows_sys::Win32::Security::Cryptography::{
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+    };
+    let mut bytes = [0u8; 32];
+    // SAFETY: the buffer is 32 bytes long, as the length says, and outlives the call; the
+    // preferred generator needs no algorithm handle.
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            bytes.as_mut_ptr(),
+            32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    (status == 0).then_some(bytes)
 }
 
 #[cfg(test)]

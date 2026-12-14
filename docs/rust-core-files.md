@@ -116,8 +116,11 @@ Codex не идут нигде, кроме Swift. Не перенесено в �
 девять случаев идут под теми же именами в `native/windows-app/tests/agent_install.rs`, у писателя
 на Windows ([установка в агентов](agent-install.md), «Запись на Windows»). Установка
 плагина IDE (`IDEPluginInstallation`) не перенесена: она опирается на адрес IDE (`JetBrainsFocus`) и
-сравнение версий (`ReleaseVersion`) и переносится вместе с ними в шаге 5.6 плана переноса на
-Windows. Профили защиты Git — шаг 1.6
+переносится вместе с ним, когда плагин придёт на Windows (после 0.8.0). Сравнение версий
+(`ReleaseVersion`, в ядре `release_version`) и непрочитанная часть списка изменений
+(`Changelog.unseen`, в ядре `changelog`) перенесены раньше, для окна обновления Windows: случаи
+`ReleaseVersionTests` и `ChangelogTests` идут под теми же именами в `native/core/tests/`, а Swift
+пока пользуется своими. Профили защиты Git — шаг 1.6
 [плана переноса на Windows](windows-plan.md).
 
 Файл приложение пишет так, как его пишет `JSONEncoder` с `.prettyPrinted` и `.sortedKeys`: отступ в два
@@ -274,3 +277,15 @@ Codex в его `rules/` пишет ядро (`GitHookCommand::WindowsExecutor`,
 `matcher` по-прежнему считается изменённой человеком. Файл правил веток на
 Windows лежит в `AppData\Roaming\AgentWatch` учётной записи ([защита Git](git-protection.md)); туда
 же его пишет приложение этапа 5.
+## Правила веток защиты Git
+
+`git_rules` — это `GitBranchTypes` и слова `GitProtectionPane` Swift: файл
+`git-branch-types.json` версии 2 и его перевод из версии 1, уровни трёх операций по шаблонам,
+правила по умолчанию, порядок и правка правил, превью ветки и слова страницы. Читает файл и
+пишет его `git_rules_file` из `windows-app`, а Git о репозитории и ветке спрашивает его
+`git_preview`. Байты файла — как у `JSONEncoder` Swift: ключи по порядку байтов, ` : `, `/` без
+экранирования. Тот же файл и те же правила читает исполнитель (`native/git-protection`), поэтому
+тесты ядра читают его образцы из `native/git-protection/tests/fixtures` под именами
+`GitBranchTypesTests`. Только в Rust: байты файла по умолчанию, поле `windowAcceptsProgramInput`
+([ADR-0037](adr/0037-the-windows-confirmation-window-takes-program-input-by-a-setting.md)) — его
+пишет только Windows, — правка правил и слова превью.

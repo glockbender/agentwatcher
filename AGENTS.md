@@ -125,7 +125,9 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   everywhere it holds the resource sampler's pass over a kernel of functions (`resource_sampler`),
   with a live kernel for Windows.
 - `windows-app` — the Windows app's own code under its shell (ADR-0034): so far the channel hooks
-  send to (ADR-0036), the writer of the agents' hooks, the writer of Git protection's hook, the
+  send to (ADR-0036), the writer of the agents' hooks, the writer of Git protection's hook and of
+  its rules file (`git_rules_file`), what Git says of a branch for the rules' preview
+  (`git_preview`), the
   search for the window that shows a process's console, Git run in a job with a time limit
   (`git_command`, the twin of Swift's `GitCommand`), the disk walk of a working copy
   (`disk_usage`), the report of a repository's working copies (`worktree_report`), the working
@@ -134,8 +136,10 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   of the transcript watcher (`transcript_files`), the agents' logos read from their packages
   (`agent_icon`), the writer of the settings file (`settings_file`), the event log's file (`event_log_file`), the writer of the theme
   files, which adds, imports, exports, edits and deletes them to the Recycle Bin (`theme_files`),
-  Windows' Open and Save dialogs (`choose_file_to_open`, `choose_file_to_save`) and the ending of a headless
-  run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
+  Windows' Open, Save and folder dialogs (`choose_file_to_open`, `choose_file_to_save`,
+  `choose_folder`), where an agent's program is installed (`agent_programs`), the Ed25519 signature
+  of the update feed (`update_feed`, ADR-0057) with its key tool `agent-watch-feed-key`, and the
+  ending of a headless run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
   request, of that search, of which logo file a package names and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
   `tests/console_window.rs` opens a console for a few seconds: run it by hand.
@@ -147,7 +151,10 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
   widget fed by the hook channel, whose rows close when their agent's process ends, whose working
   sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
-  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, whose click raises the agent's console window (`docs/widget-windows.md`), and whose shortcut shows and hides it (`src/shortcut.rs`, ADR-0055); and the settings window with its General, Appearance, Your Themes, Menu Bar, Waiting Beacon, Widget, Rows, Order and Diagnostics pages and the event log's window, opened from the icon's menu (`docs/settings-windows.md`); `src/system.rs` is the only place
+  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, whose click raises the agent's console window (`docs/widget-windows.md`), and whose shortcut shows and hides it (`src/shortcut.rs`, ADR-0055); and the settings window with its General, Tooling, Git Protection, Appearance, Your Themes, Menu Bar, Waiting Beacon, Widget, Rows, Order and Diagnostics pages and the event log's window, opened from the icon's menu (`docs/settings-windows.md`);
+  its updates through Velopack from a signed feed (`src/update.rs`, ADR-0046, ADR-0057), packed by
+  `release.ps1` and checked in Windows Sandbox by `update-sandbox.ps1`
+  (`docs/distribution-windows.md`); `src/system.rs` is the only place
   of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
   `check.ps1`, a real click included, which also takes the widget's picture. It starts copies of
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The

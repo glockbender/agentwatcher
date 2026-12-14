@@ -11,6 +11,8 @@ import { MenuBarPage, StateLine } from "menu_bar_page.slint";
 import { AppearancePage } from "appearance_page.slint";
 import { Question, ThemeLine, ThemesPage } from "themes_page.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
+import { ToolingPage } from "tooling_page.slint";
+import { GitProtectionOverlays, GitProtectionPage } from "git_protection_page.slint";
 
 export struct SidebarEntry {
     title: string,
@@ -50,6 +52,14 @@ export component SettingsWindow inherits Window {
     // The Shortcut group: the recorder, its Clear and the note on how the shortcut stands.
     in property <string> shortcut-heading;
     in property <string> event-log-text;
+    in property <string> updates-heading;
+    in property <string> version-label;
+    in property <string> version-text;
+    in property <string> check-now-text;
+    in property <string> check-automatically-text;
+    in property <bool> updatable;
+    in-out property <bool> checks-for-updates;
+    callback check-now();
     in property <string> event-log-button;
     in property <string> event-log-footnote;
     callback event-log-toggled();
@@ -94,6 +104,8 @@ export component SettingsWindow inherits Window {
     in property <bool> theme-editable;
     in property <string> theme-problem;
     in property <string> settings-note;
+    // The same with places to break, which the window draws.
+    in property <string> settings-note-shown;
     in-out property <bool> shows-beacon;
     in-out property <int> scope-index;
     in-out property <int> corner-index;
@@ -304,10 +316,11 @@ export component SettingsWindow inherits Window {
                 accessible-role: text;
             }
             if root.settings-note != "": Text {
-                text: root.settings-note;
+                text: root.settings-note-shown;
                 wrap: word-wrap;
                 color: Palette.foreground;
                 accessible-role: text;
+                accessible-label: root.settings-note;
             }
             if root.page-shown == 0: ScrollView {
                 VerticalLayout {
@@ -413,6 +426,34 @@ export component SettingsWindow inherits Window {
                                 accessible-label: read-transcripts-text;
                                 selected => { root.transcript-chosen(self.current-index); }
                             }
+                        }
+                    }
+                    Group {
+                        heading: updates-heading;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: version-label;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                color: updatable ? Palette.foreground : Palette.foreground.transparentize(0.5);
+                            }
+                            Text {
+                                text: version-text;
+                                vertical-alignment: center;
+                                color: updatable ? Palette.foreground : Palette.foreground.transparentize(0.5);
+                            }
+                            Button {
+                                text: check-now-text;
+                                enabled: updatable;
+                                clicked => { root.check-now(); }
+                            }
+                        }
+                        Switch {
+                            text: check-automatically-text;
+                            enabled: updatable;
+                            checked <=> root.checks-for-updates;
+                            toggled => { root.switched(6, self.checked); }
                         }
                     }
                 }
@@ -589,6 +630,20 @@ export component SettingsWindow inherits Window {
                     }
                 }
             }
+            // Each page in a layout of its own, as Rows says: without one the scroll view takes
+            // the page as tall as its window, and the wheel had nothing to scroll.
+            if root.page-shown == 9: ScrollView {
+                VerticalLayout {
+                    ToolingPage {}
+                }
+            }
+            if root.page-shown == 10: git-scroll := ScrollView {
+                VerticalLayout {
+                    GitProtectionPage {
+                        preview-asked => { git-scroll.viewport-y = min(0px, git-scroll.visible-height - git-scroll.viewport-height); }
+                    }
+                }
+            }
             if root.page-shown == 8: ScrollView {
                 VerticalLayout {
                     alignment: start;
@@ -703,6 +758,10 @@ export component SettingsWindow inherits Window {
             font-size: 12px;
             color: Palette.foreground;
         }
+    }
+    if root.page-shown == 10: GitProtectionOverlays {
+        width: root.width;
+        height: root.height;
     }
     if root.asking: Question {
         width: root.width;

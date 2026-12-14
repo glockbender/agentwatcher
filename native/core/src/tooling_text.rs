@@ -6,6 +6,7 @@
 
 use crate::agent_folders::variable_name;
 use crate::agent_install::InstallationState;
+use crate::settings_pages::IconHome;
 use crate::wire::AgentSource;
 
 /// How far Agent Watch got into one agent's hooks, in one line.
@@ -199,21 +200,29 @@ pub fn hooks_installed_message(source: AgentSource, folder: Option<&str>) -> Str
     }
 }
 
-/// Whether the agent's program was found, under its name in the guide and the overview.
-pub const fn agent_installation_text(path: Option<&str>) -> &'static str {
-    match path {
-        None => "○ Not found in common locations · you can still connect it",
-        Some(_) => "✓ Installed on this Mac",
+/// Whether the agent's program was found, under its name in the guide and the overview. The
+/// machine is named as the system names it: where the icon lives says which system that is.
+pub const fn agent_installation_text(path: Option<&str>, home: IconHome) -> &'static str {
+    match (path, home) {
+        (None, _) => "○ Not found in common locations · you can still connect it",
+        (Some(_), IconHome::MenuBar) => "✓ Installed on this Mac",
+        (Some(_), IconHome::Tray) => "✓ Installed on this PC",
     }
 }
 
 /// How the guide says the widget is shown and hidden. The combination only while it works: a
 /// guide that printed a dead one would promise what the menu, for the same reason, will not.
-pub fn setup_widget_toggle_text(shortcut: Option<&str>) -> String {
+/// Without one, the menu that brings the widget back is the icon's, wherever the icon lives.
+pub fn setup_widget_toggle_text(shortcut: Option<&str>, home: IconHome) -> String {
     match shortcut {
-        None => "Show Widget in the menu bar brings the widget back. A shortcut can be set in \
-                 Settings → General."
-            .to_owned(),
+        None => format!(
+            "Show Widget in the {} brings the widget back. A shortcut can be set in \
+             Settings → General.",
+            match home {
+                IconHome::MenuBar => "menu bar",
+                IconHome::Tray => "tray icon's menu",
+            }
+        ),
         Some(shortcut) => format!(
             "{shortcut} shows or hides the widget (you can change it in Settings → General)."
         ),

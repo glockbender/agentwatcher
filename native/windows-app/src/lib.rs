@@ -24,6 +24,8 @@
 pub mod agent_icon;
 #[cfg(windows)]
 pub mod agent_install;
+#[cfg(windows)]
+pub mod agent_programs;
 pub mod channel;
 pub mod console_window;
 #[cfg(windows)]
@@ -34,6 +36,10 @@ pub mod event_log_file;
 pub mod git_command;
 #[cfg(windows)]
 pub mod git_hook;
+#[cfg(windows)]
+pub mod git_preview;
+#[cfg(windows)]
+pub mod git_rules_file;
 #[cfg(windows)]
 pub mod git_working_copy;
 #[cfg(windows)]
@@ -47,6 +53,7 @@ mod system;
 #[cfg(windows)]
 pub mod theme_files;
 pub mod transcript_files;
+pub mod update_feed;
 #[cfg(windows)]
 pub mod worktree_report;
 
@@ -55,6 +62,6 @@ pub use system::global_shortcut;
 #[cfg(windows)]
 pub use system::home_folder;
 #[cfg(windows)]
-pub use system::local_time_of_day;
+pub use system::{choose_file_to_open, choose_file_to_save, choose_folder};
 #[cfg(windows)]
-pub use system::{choose_file_to_open, choose_file_to_save};
+pub use system::{local_time_of_day, random_bytes};

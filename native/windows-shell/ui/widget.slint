@@ -3,10 +3,13 @@
 
 export { SettingsWindow, SidebarEntry } from "settings.slint";
 export { EventLogWindow } from "event_log_window.slint";
+export { NoteLine, UpdateWindow } from "update_window.slint";
 export { KindLine, PartLine, VariantSet } from "rows_page.slint";
 export { NamedLine } from "order_page.slint";
 export { BeaconField } from "beacon_page.slint";
 export { StateLine } from "menu_bar_page.slint";
+export { AgentChoice, Tooling, ToolingAction, ToolingRow, ToolingSection } from "tooling_page.slint";
+export { GitDefaultRow, GitProfile, GitProtection, GitRuleRow } from "git_protection_page.slint";
 import { Cell, Row, RowLine } from "row.slint";
 export { Cell, PlacedRow, Row } from "row.slint";
 
@@ -71,6 +74,10 @@ export component Widget inherits Window {
     }
     // What the widget says when it is shown with no rows.
     in property <string> empty-text;
+    // Nothing can report to the app: the empty widget says so in the colour of something to act
+    // on, as Swift's `HUDEmptyStateView`, and a click on it opens the Tooling page.
+    in property <bool> asks-to-connect;
+    callback connect-clicked();
     // The theme's colours, as the core picks them for its background (`text_colours`).
     in property <color> surface: #006996d1;
     in property <color> text: #FFFFFF;
@@ -183,8 +190,10 @@ export component Widget inherits Window {
         height: row-height;
         text: empty-text;
         vertical-alignment: center;
+        wrap: word-wrap;
+        overflow: elide;
         font-size: pt(14px);
-        color: secondary;
+        color: asks-to-connect ? text : secondary;
     }
 
     // The rows, cut at the list's ends: a row scrolled half away shows its half.
@@ -324,6 +333,8 @@ export component Widget inherits Window {
                     }
                 } else if (row-at(self.mouse-y) >= 0 && row-at(self.mouse-y) < rows.length) {
                     root.row-clicked(row-at(self.mouse-y));
+                } else if (rows.length == 0 && asks-to-connect) {
+                    root.connect-clicked();
                 }
             }
         }

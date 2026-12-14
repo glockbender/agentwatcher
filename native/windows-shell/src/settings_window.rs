@@ -42,10 +42,20 @@ use crate::ui::{
 /// The app's icon lives in the notification area, so its page is `Tray Icon`.
 const ICON_HOME: IconHome = IconHome::Tray;
 
+/// The General page's Updates group, in Swift's `GeneralPane` words. A copy Velopack did not
+/// install says it is a development build, as a macOS build that is never updated does.
+const UPDATES_HEADING: &str = "Updates";
+const VERSION_LABEL: &str = "Version";
+const DEVELOPMENT_BUILD: &str = "Development build";
+const CHECK_NOW: &str = "Check Now";
+const CHECK_AUTOMATICALLY: &str = "Check for updates automatically";
+
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 9] = [
+const DRAWN: [SettingsPage; 11] = [
     SettingsPage::General,
+    SettingsPage::Tooling,
+    SettingsPage::GitProtection,
     SettingsPage::Diagnostics,
     SettingsPage::Appearance,
     SettingsPage::Themes,
@@ -95,6 +105,8 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::Appearance => 6,
         SettingsPage::Themes => 7,
         SettingsPage::Diagnostics => 8,
+        SettingsPage::Tooling => 9,
+        SettingsPage::GitProtection => 10,
         _ => 0,
     }
 }
@@ -108,6 +120,7 @@ pub enum Switch {
     ShowsHeadlessRuns,
     ShowsBeacon,
     ListsSessions,
+    ChecksForUpdates,
 }
 
 impl Switch {
@@ -119,6 +132,7 @@ impl Switch {
             3 => Some(Self::ShowsHeadlessRuns),
             4 => Some(Self::ShowsBeacon),
             5 => Some(Self::ListsSessions),
+            6 => Some(Self::ChecksForUpdates),
             _ => None,
         }
     }
@@ -133,6 +147,7 @@ impl Switch {
             Self::ShowsHeadlessRuns => key::SHOWS_HEADLESS_RUNS,
             Self::ShowsBeacon => key::SHOWS_FULL_SCREEN_DOT,
             Self::ListsSessions => key::LISTS_SESSIONS_IN_MENU,
+            Self::ChecksForUpdates => key::CHECKS_FOR_UPDATES_ON_LAUNCH,
         };
         set_flag(key, is_on)
     }
@@ -474,8 +489,7 @@ pub fn label(window: &SettingsWindow) {
     window.set_reset_position_text(general::RESET_POSITION.into());
     window.set_reset_size_text(general::RESET_SIZE.into());
     window.set_shortcut_heading(virtual_key_shortcut::SECTION_TITLE.into());
-    window.set_event_log_text(event_log::ROW_TITLE.into());
-    window.set_event_log_footnote(event_log::ROW_FOOTNOTE.into());
+    label_updates_and_diagnostics(window);
     window.set_shortcut_row_text(virtual_key_shortcut::ROW_TITLE.into());
     window.set_shortcut_clear_text(virtual_key_shortcut::CLEAR_TITLE.into());
     window.set_headless_heading(general::HEADLESS_RUNS.into());
@@ -558,6 +572,16 @@ pub fn label(window: &SettingsWindow) {
 }
 
 /// The Appearance page's words, the core's.
+/// The General page's Updates group and the Diagnostics page's row.
+fn label_updates_and_diagnostics(window: &SettingsWindow) {
+    window.set_updates_heading(UPDATES_HEADING.into());
+    window.set_version_label(VERSION_LABEL.into());
+    window.set_check_now_text(CHECK_NOW.into());
+    window.set_check_automatically_text(CHECK_AUTOMATICALLY.into());
+    window.set_event_log_text(event_log::ROW_TITLE.into());
+    window.set_event_log_footnote(event_log::ROW_FOOTNOTE.into());
+}
+
 fn label_appearance(window: &SettingsWindow) {
     window.set_theme_heading(appearance::THEME.into());
     window.set_theme_text(appearance::THEME.into());
@@ -629,6 +653,8 @@ pub struct Shown<'a> {
     pub shortcuts: &'a crate::shortcut::Shortcuts,
     /// The Diagnostics page's button, which says whether the event log's window is open.
     pub event_log_button: &'static str,
+    /// The running version, or nothing in a copy Velopack did not install.
+    pub version: Option<&'a str>,
 }
 
 pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
@@ -645,6 +671,9 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_shows_headless_runs(settings.shows_headless_runs());
     window.set_shortcut_recorder_text(shown.shortcuts.recorder_text().into());
     window.set_event_log_button(shown.event_log_button.into());
+    window.set_updatable(shown.version.is_some());
+    window.set_version_text(shown.version.unwrap_or(DEVELOPMENT_BUILD).into());
+    window.set_checks_for_updates(settings.checks_for_updates(shown.version.is_none()));
     window.set_shortcut_recording(shown.shortcuts.is_recording());
     window.set_shortcut_status(shown.shortcuts.note().into());
     window.set_shortcut_clearable(shown.shortcuts.wanted().is_some());
@@ -671,6 +700,15 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     window.set_theme_editable(shown.themes_writable);
     window.set_theme_problem(shown.theme_problem.into());
     window.set_settings_note(shown.settings_note.into());
+    window.set_settings_note_shown(breakable(shown.settings_note).into());
+}
+
+/// `text` with a place to break after every hyphen. A kept file's name holds a time and an
+/// identifier, `…-2026-12-14T16-47-28Z-7039ED58-…`, and Unicode's line breaking keeps a hyphen
+/// with the digit after it, so the name was one word wider than the window, and the page under it
+/// grew past the window's edge. A screen reader is given the text as it is.
+fn breakable(text: &str) -> String {
+    text.replace('-', "-\u{200b}")
 }
 
 /// The Menu Bar page as the settings say. The lists are refreshed in place, so a switch a hand
@@ -893,7 +931,7 @@ mod tests {
 
     #[test]
     fn each_switch_writes_its_own_key() {
-        let keys: Vec<&str> = (0..6)
+        let keys: Vec<&str> = (0..7)
             .filter_map(Switch::from_index)
             .map(|switch| switch.write(true).key)
             .collect();
@@ -905,10 +943,11 @@ mod tests {
                 key::LOCKS_SIZE,
                 key::SHOWS_HEADLESS_RUNS,
                 key::SHOWS_FULL_SCREEN_DOT,
-                key::LISTS_SESSIONS_IN_MENU
+                key::LISTS_SESSIONS_IN_MENU,
+                key::CHECKS_FOR_UPDATES_ON_LAUNCH
             ]
         );
-        assert_eq!(Switch::from_index(6), None);
+        assert_eq!(Switch::from_index(7), None);
         assert_eq!(Switch::LocksSize.write(false).value, JsonValue::Bool(false));
     }
 
@@ -944,9 +983,20 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_file_s_long_name_can_break_after_its_hyphens() {
+        assert_eq!(
+            breakable("kept as settings.json.unreadable-2026-12-14T16"),
+            "kept as settings.json.unreadable-\u{200b}2026-\u{200b}12-\u{200b}14T16"
+        );
+        assert_eq!(breakable("no hyphen"), "no hyphen");
+    }
+
+    #[test]
     fn only_a_drawn_page_is_opened_from_the_sidebar() {
         assert_eq!(page_at(0), Some(SettingsPage::General));
-        assert_eq!(page_at(1), None);
+        assert_eq!(page_at(1), Some(SettingsPage::Tooling));
+        assert_eq!(page_at(2), Some(SettingsPage::GitProtection));
+        assert_eq!(page_at(3), None);
         assert_eq!(page_at(4), Some(SettingsPage::Appearance));
         assert_eq!(page_at(7), Some(SettingsPage::Widget));
         assert_eq!(page_at(8), None);

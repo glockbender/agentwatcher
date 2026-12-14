@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agent_install::{InstallationState, SetupJourney, SetupStep};
+use crate::settings_pages::IconHome;
 use crate::tooling_page::{
     Action, FolderReading, Press, Row, RowStatus, Section, ToolingModel, ToolingReading,
     agent_sections, sender_note,
@@ -214,9 +215,14 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 folder.as_deref()
             ))
         }
-        Rule::AgentInstallationText { path } => json!(agent_installation_text(path.as_deref())),
+        Rule::AgentInstallationText { path } => {
+            json!(agent_installation_text(path.as_deref(), IconHome::MenuBar))
+        }
         Rule::SetupWidgetToggleText { shortcut } => {
-            json!(setup_widget_toggle_text(shortcut.as_deref()))
+            json!(setup_widget_toggle_text(
+                shortcut.as_deref(),
+                IconHome::MenuBar
+            ))
         }
         Rule::SetupConnectionText { state } => json!(setup_connection_text(&state_of(&state)?)),
         Rule::Guide {

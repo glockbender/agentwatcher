@@ -1,0 +1,580 @@
+// The Git Protection page, Swift's `GitProtectionPane` with its profiles and its two editors: the
+// switch, the hook in each agent profile, the branch rules of each operation and the preview of
+// one branch. `src/git_protection.rs` fills the `GitProtection` global and hears its presses;
+// every word comes from there.
+
+import { Button, ComboBox, LineEdit, Palette, Spinner, Switch } from "std-widgets.slint";
+import { Group } from "form.slint";
+import { Question } from "themes_page.slint";
+
+// One agent profile's Git hook.
+export struct GitProfile {
+    client: string,
+    path: string,
+    status: string,
+    // 0 quiet, 1 installed, 2 needs repair: the dot's colour.
+    tone: int,
+    button: string,
+    busy: bool,
+    error: string,
+    note: string,
+}
+
+// A default rule's row: its title, the line under it, and the level it asks for.
+export struct GitDefaultRow {
+    title: string,
+    hint: string,
+    level: string,
+}
+
+// A pattern rule's row.
+export struct GitRuleRow {
+    patterns: string,
+    level: string,
+}
+
+export global GitProtection {
+    // The switch, which Rust sets back while it asks before turning protection off.
+    in property <string> switch-title;
+    in property <string> switch-hint;
+    in-out property <bool> enabled: true;
+    // False while the rules file cannot be read: nothing on the page writes then.
+    in property <bool> readable: true;
+    in property <string> settings-error;
+    in property <string> switch-footnote;
+    // ADR-0037: the confirmation window takes a program's input.
+    in property <string> program-title;
+    in property <string> program-hint;
+    in-out property <bool> program-input;
+    in property <string> profiles-heading;
+    in property <[GitProfile]> profiles;
+    in property <string> rules-heading;
+    in property <string> preview-button;
+    in property <[string]> operations;
+    in property <int> operation;
+    in property <string> scope-label;
+    in property <[string]> scopes;
+    in property <int> scope;
+    in property <string> repository-label;
+    in property <string> rules-repository;
+    in property <string> rules-folder-error;
+    in property <bool> choosing-folder;
+    in property <[GitDefaultRow]> defaults;
+    in property <bool> defaults-editable;
+    in property <string> edit-text;
+    in property <[GitRuleRow]> rules;
+    in property <string> add-rule;
+    in property <bool> can-add;
+    in property <string> rules-footnote;
+    in property <string> preview-heading;
+    in property <string> preview-repository;
+    in property <string> preview-folder-error;
+    in property <string> branch-label;
+    in property <string> branch-prompt;
+    in-out property <string> branch;
+    // What the preview shows: a level and why, an error, the reading, or the prompt.
+    in property <string> preview-title;
+    in property <string> preview-text;
+    in property <string> preview-error;
+    in property <bool> reading;
+    in property <string> preview-prompt;
+    in property <string> project-rule-button;
+    // A question over the whole window.
+    in property <bool> asking;
+    in property <string> question-title;
+    in property <string> question-message;
+    in property <string> question-confirm;
+    in property <string> question-cancel;
+    // The editor of a pattern rule or of a default rule, over the page.
+    in property <bool> editing;
+    in property <bool> editing-rule;
+    in property <string> editor-title;
+    in property <string> editor-place;
+    in property <string> pattern-label;
+    in property <string> pattern-prompt;
+    in-out property <string> editor-patterns;
+    in property <string> action-label;
+    in property <[string]> editor-levels;
+    in-out property <int> editor-level;
+    in property <string> editor-note;
+    in property <string> editor-error;
+    in property <bool> editor-existing;
+    in property <bool> can-move-earlier;
+    in property <bool> can-move-later;
+    in property <string> move-earlier;
+    in property <string> move-later;
+    in property <string> remove-rule;
+    in property <string> original-text;
+    in property <bool> can-use-original;
+    in property <string> cancel-text;
+    in property <string> save-text;
+    in property <bool> can-save;
+    callback enabled-toggled(bool);
+    callback program-toggled(bool);
+    callback profile-pressed(int);
+    callback operation-chosen(int);
+    callback scope-chosen(int);
+    callback choose-rules-folder();
+    callback choose-preview-folder();
+    callback edit-default(int);
+    callback edit-rule(int);
+    callback add-rule-pressed();
+    callback branch-edited(string);
+    callback project-rule-pressed();
+    callback question-confirmed();
+    callback question-cancelled();
+    callback patterns-edited(string);
+    callback level-chosen(int);
+    callback editor-saved();
+    callback editor-cancelled();
+    callback editor-moved(int);
+    callback editor-remove();
+    callback editor-original();
+}
+
+// A line that says what something is, with a quieter line under it.
+component Heading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    spacing: 1px;
+    Text {
+        text: root.title;
+        wrap: word-wrap;
+        color: Palette.foreground;
+    }
+    if root.hint != "": Text {
+        text: root.hint;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+    }
+}
+
+component ErrorLine inherits TextInput {
+    read-only: true;
+    wrap: word-wrap;
+    font-size: 11px;
+    color: #d13438;
+    accessible-role: text;
+    accessible-label: self.text;
+}
+
+// A profile's row: the agent and its folder, the hook's state with its dot, the one button.
+component ProfileRow inherits VerticalLayout {
+    in property <GitProfile> item;
+    in property <int> index;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                text: root.item.client;
+                color: Palette.foreground;
+            }
+            TextInput {
+                text: root.item.path;
+                read-only: true;
+                wrap: char-wrap;
+                min-width: 0;
+                font-size: 11px;
+                color: Palette.foreground.with-alpha(0.65);
+                accessible-role: text;
+                accessible-label: root.item.path;
+            }
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: root.item.tone == 1 ? #2ea043 : root.item.tone == 2 ? #d18616 : Palette.foreground.with-alpha(0.45);
+                }
+            }
+            Text {
+                text: root.item.status;
+                font-size: 11px;
+                vertical-alignment: center;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+        }
+        if root.item.button != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: root.item.button;
+                enabled: !root.item.busy;
+                clicked => { GitProtection.profile-pressed(root.index); }
+            }
+        }
+    }
+    if root.item.error != "": ErrorLine {
+        text: root.item.error;
+    }
+    if root.item.error == "" && root.item.note != "": Text {
+        text: root.item.note;
+        font-size: 11px;
+        wrap: word-wrap;
+        color: Palette.foreground.with-alpha(0.65);
+    }
+}
+
+// The button that names a repository, or asks for one.
+component FolderButton inherits Button {
+    enabled: !GitProtection.choosing-folder;
+}
+
+// Swift's rule editor and default editor: a sheet over the page, its buttons at the bottom.
+component Editor inherits Rectangle {
+    background: #00000060;
+    TouchArea { }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(460px, parent.width - 32px);
+        height: panel.preferred-height;
+        background: Palette.background;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Palette.border;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000060;
+        accessible-role: groupbox;
+        accessible-label: GitProtection.editor-title;
+        panel := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            VerticalLayout {
+                spacing: 4px;
+                Text {
+                    text: GitProtection.editor-title;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: GitProtection.editor-place;
+                    color: Palette.foreground.with-alpha(0.65);
+                }
+            }
+            if GitProtection.editing-rule: HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: GitProtection.pattern-label;
+                    min-width: 110px;
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                LineEdit {
+                    text <=> GitProtection.editor-patterns;
+                    placeholder-text: GitProtection.pattern-prompt;
+                    accessible-label: GitProtection.pattern-label;
+                    edited(text) => { GitProtection.patterns-edited(text); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: GitProtection.action-label;
+                    min-width: 110px;
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                ComboBox {
+                    model: GitProtection.editor-levels;
+                    current-index <=> GitProtection.editor-level;
+                    accessible-label: GitProtection.action-label;
+                    selected => { GitProtection.level-chosen(self.current-index); }
+                }
+            }
+            if GitProtection.editor-note != "": Text {
+                text: GitProtection.editor-note;
+                font-size: 11px;
+                wrap: word-wrap;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+            if GitProtection.editor-error != "": ErrorLine {
+                text: GitProtection.editor-error;
+            }
+            if GitProtection.editing-rule && GitProtection.editor-existing: HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: GitProtection.move-earlier;
+                    enabled: GitProtection.can-move-earlier;
+                    clicked => { GitProtection.editor-moved(-1); }
+                }
+                Button {
+                    text: GitProtection.move-later;
+                    enabled: GitProtection.can-move-later;
+                    clicked => { GitProtection.editor-moved(1); }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: GitProtection.remove-rule;
+                    clicked => { GitProtection.editor-remove(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                if !GitProtection.editing-rule: Button {
+                    text: GitProtection.original-text;
+                    enabled: GitProtection.can-use-original;
+                    clicked => { GitProtection.editor-original(); }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: GitProtection.cancel-text;
+                    clicked => { GitProtection.editor-cancelled(); }
+                }
+                Button {
+                    text: GitProtection.save-text;
+                    primary: true;
+                    enabled: GitProtection.can-save;
+                    clicked => { GitProtection.editor-saved(); }
+                }
+            }
+        }
+    }
+}
+
+export component GitProtectionPage inherits VerticalLayout {
+    // `Preview a Branch`: the window turns its page to the preview at the bottom.
+    callback preview-asked();
+    spacing: 18px;
+    alignment: start;
+    Group {
+        footnote: GitProtection.switch-footnote;
+        Switch {
+            text: GitProtection.switch-title;
+            enabled: GitProtection.readable;
+            checked <=> GitProtection.enabled;
+            toggled => { GitProtection.enabled-toggled(self.checked); }
+        }
+        Text {
+            text: GitProtection.switch-hint;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+        if GitProtection.settings-error != "": ErrorLine {
+            text: GitProtection.settings-error;
+        }
+        Switch {
+            text: GitProtection.program-title;
+            enabled: GitProtection.readable;
+            checked <=> GitProtection.program-input;
+            toggled => { GitProtection.program-toggled(self.checked); }
+        }
+        Text {
+            text: GitProtection.program-hint;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+    }
+    Group {
+        heading: GitProtection.profiles-heading;
+        for profile[index] in GitProtection.profiles: ProfileRow {
+            item: profile;
+            index: index;
+        }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            Text {
+                text: GitProtection.rules-heading;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                color: Palette.foreground;
+            }
+            Button {
+                text: GitProtection.preview-button;
+                clicked => { root.preview-asked(); }
+            }
+        }
+        Group {
+            footnote: GitProtection.rules-footnote;
+            HorizontalLayout {
+                spacing: 4px;
+                for title[index] in GitProtection.operations: Button {
+                    text: title;
+                    checkable: true;
+                    checked: index == GitProtection.operation;
+                    clicked => { GitProtection.operation-chosen(index); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: GitProtection.scope-label;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
+                ComboBox {
+                    model: GitProtection.scopes;
+                    current-index: GitProtection.scope;
+                    accessible-label: GitProtection.scope-label;
+                    selected => { GitProtection.scope-chosen(self.current-index); }
+                }
+            }
+            if GitProtection.scope == 1: HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: GitProtection.repository-label;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
+                FolderButton {
+                    text: GitProtection.rules-repository;
+                    clicked => { GitProtection.choose-rules-folder(); }
+                }
+            }
+            if GitProtection.scope == 1 && GitProtection.rules-folder-error != "": ErrorLine {
+                text: GitProtection.rules-folder-error;
+            }
+            for row[index] in GitProtection.defaults: HorizontalLayout {
+                spacing: 12px;
+                Heading {
+                    title: row.title;
+                    hint: row.hint;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: row.level;
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+                if GitProtection.defaults-editable: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: GitProtection.edit-text;
+                        enabled: GitProtection.readable;
+                        accessible-label: GitProtection.edit-text + " " + row.title;
+                        clicked => { GitProtection.edit-default(index); }
+                    }
+                }
+            }
+            for rule[index] in GitProtection.rules: HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: rule.patterns;
+                    font-family: "Consolas";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: char-wrap;
+                    color: Palette.foreground;
+                }
+                Text {
+                    text: rule.level;
+                    vertical-alignment: center;
+                    color: Palette.foreground.with-alpha(0.65);
+                }
+                Button {
+                    text: GitProtection.edit-text;
+                    enabled: GitProtection.readable;
+                    accessible-label: GitProtection.edit-text + " " + rule.patterns;
+                    clicked => { GitProtection.edit-rule(index); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: GitProtection.add-rule;
+                    enabled: GitProtection.can-add;
+                    clicked => { GitProtection.add-rule-pressed(); }
+                }
+            }
+        }
+    }
+    Group {
+        heading: GitProtection.preview-heading;
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: GitProtection.repository-label;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                color: Palette.foreground;
+            }
+            FolderButton {
+                text: GitProtection.preview-repository;
+                clicked => { GitProtection.choose-preview-folder(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: GitProtection.branch-label;
+                vertical-alignment: center;
+                color: Palette.foreground;
+            }
+            LineEdit {
+                text <=> GitProtection.branch;
+                placeholder-text: GitProtection.branch-prompt;
+                accessible-label: GitProtection.branch-label;
+                horizontal-stretch: 1;
+                edited(text) => { GitProtection.branch-edited(text); }
+            }
+        }
+        if GitProtection.preview-error != "": ErrorLine {
+            text: GitProtection.preview-error;
+        }
+        if GitProtection.preview-error == "" && GitProtection.reading: HorizontalLayout {
+            alignment: start;
+            Spinner {
+                indeterminate: true;
+                width: 16px;
+                height: 16px;
+            }
+        }
+        if GitProtection.preview-error == "" && !GitProtection.reading && GitProtection.preview-title != "": Heading {
+            title: GitProtection.preview-title;
+            hint: GitProtection.preview-text;
+        }
+        if GitProtection.preview-error == "" && !GitProtection.reading && GitProtection.project-rule-button != "": HorizontalLayout {
+            alignment: start;
+            Button {
+                text: GitProtection.project-rule-button;
+                clicked => { GitProtection.project-rule-pressed(); }
+            }
+        }
+        if GitProtection.preview-error == "" && !GitProtection.reading && GitProtection.preview-title == "": Text {
+            text: GitProtection.preview-prompt;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+    }
+}
+
+// The sheet and the question, over the whole window as Swift's are over the pane. The question
+// stands over the editor, where `Remove Rule…` asks it.
+export component GitProtectionOverlays inherits Rectangle {
+    if GitProtection.editing: Editor {
+        width: root.width;
+        height: root.height;
+    }
+    if GitProtection.asking: Question {
+        width: root.width;
+        height: root.height;
+        title: GitProtection.question-title;
+        message: GitProtection.question-message;
+        confirm-text: GitProtection.question-confirm;
+        cancel-text: GitProtection.question-cancel;
+        confirmed => { GitProtection.question-confirmed(); }
+        cancelled => { GitProtection.question-cancelled(); }
+    }
+}

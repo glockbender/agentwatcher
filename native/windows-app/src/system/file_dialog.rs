@@ -46,6 +46,55 @@ pub fn choose_file_to_save(owner: isize, title: &str, suggested: &str) -> Option
     )
 }
 
+/// The folder a person chose, or nothing when they cancelled: Windows' folder browser in its
+/// newer form, folders of the file system only, as Swift's `NSOpenPanel` with
+/// `canChooseDirectories` for an agent's other folder and a repository.
+pub fn choose_folder(owner: isize, title: &str) -> Option<PathBuf> {
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{
+        BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
+        SHGetPathFromIDListEx,
+    };
+    let title: Vec<u16> = title.encode_utf16().chain([0]).collect();
+    let mut name = vec![0_u16; LONGEST];
+    let info = BROWSEINFOW {
+        hwndOwner: owner as _,
+        pszDisplayName: name.as_mut_ptr(),
+        lpszTitle: title.as_ptr(),
+        ulFlags: BIF_NEWDIALOGSTYLE | BIF_RETURNONLYFSDIRS,
+        ..Default::default()
+    };
+    // SAFETY: as in `ask`: the newer dialog wants an apartment on this thread.
+    let initialized =
+        unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) } >= 0;
+    // SAFETY: `info` names buffers above that outlive the call; the display-name buffer is far
+    // longer than the MAX_PATH the call writes into it.
+    let list = unsafe { SHBrowseForFolderW(&raw const info) };
+    let mut path = vec![0_u16; LONGEST];
+    let found = !list.is_null()
+        // SAFETY: `list` is the item the dialog answered, and `path` holds `LONGEST` units.
+        && unsafe {
+            SHGetPathFromIDListEx(list, path.as_mut_ptr(), u32::try_from(LONGEST).ok()?, 0)
+        } != 0;
+    if !list.is_null() {
+        // SAFETY: the dialog's item is the caller's to free, once, with the task allocator.
+        unsafe { CoTaskMemFree(list.cast()) };
+    }
+    if initialized {
+        // SAFETY: pairs the successful `CoInitializeEx` above, on the same thread.
+        unsafe { CoUninitialize() };
+    }
+    if !found {
+        return None;
+    }
+    let length = path
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(path.len());
+    let path = PathBuf::from(OsString::from_wide(path.get(..length)?));
+    path.is_absolute().then_some(path)
+}
+
 fn ask(
     owner: isize,
     title: &str,

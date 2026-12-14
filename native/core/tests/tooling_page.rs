@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use agent_watch_core::agent_install::{InstallationState, SetupStep};
+use agent_watch_core::settings_pages::IconHome;
 use agent_watch_core::tooling_page::{
     Action, FolderReading, Press, Row, Section, ToolingModel, ToolingReading, agent_sections,
     sender_note,
@@ -489,14 +490,27 @@ fn the_sender_is_shown_only_when_the_hooks_name_this_copy() {
 #[test]
 fn the_guide_names_the_shortcut_only_while_it_works() {
     assert_eq!(
-        setup_widget_toggle_text(Some("⌃⌥K")),
+        setup_widget_toggle_text(Some("⌃⌥K"), IconHome::MenuBar),
         "⌃⌥K shows or hides the widget (you can change it in Settings → General)."
     );
-    let without = setup_widget_toggle_text(None);
+    let without = setup_widget_toggle_text(None, IconHome::MenuBar);
     assert!(!without.contains("⌥⌘W"), "{without}");
     assert!(
         without.starts_with("Show Widget in the menu bar"),
         "{without}"
+    );
+}
+
+/// Windows has no menu bar: the guide sends a person to the tray icon's menu and names the PC.
+#[test]
+fn windows_names_its_own_machine_and_menu() {
+    assert!(
+        setup_widget_toggle_text(None, IconHome::Tray)
+            .starts_with("Show Widget in the tray icon's menu brings the widget back.")
+    );
+    assert_eq!(
+        agent_installation_text(Some(r"C:\Users\a\.local\bin\claude.exe"), IconHome::Tray),
+        "✓ Installed on this PC"
     );
 }
 
@@ -834,11 +848,11 @@ fn the_message_after_an_install_says_what_is_left() {
 #[test]
 fn the_guide_says_what_the_swift_app_says() {
     assert_eq!(
-        agent_installation_text(None),
+        agent_installation_text(None, IconHome::MenuBar),
         "○ Not found in common locations · you can still connect it"
     );
     assert_eq!(
-        agent_installation_text(Some("/bin/codex")),
+        agent_installation_text(Some("/bin/codex"), IconHome::MenuBar),
         "✓ Installed on this Mac"
     );
     assert_eq!(
@@ -861,7 +875,7 @@ fn the_guide_says_what_the_swift_app_says() {
         ]
     );
     assert_eq!(
-        setup_widget_toggle_text(None),
+        setup_widget_toggle_text(None, IconHome::MenuBar),
         "Show Widget in the menu bar brings the widget back. A shortcut can be set in Settings → \
          General."
     );

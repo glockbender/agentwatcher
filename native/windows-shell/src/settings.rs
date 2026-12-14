@@ -130,6 +130,12 @@ impl Settings {
         &self.values
     }
 
+    /// `checksForUpdatesOnLaunch`: the app looks for an update by itself; never in a copy that is
+    /// never updated, one Velopack did not install.
+    pub fn checks_for_updates(&self, never_updated: bool) -> bool {
+        agent_watch_core::widget_settings::checks_for_updates_on_launch(&self.values, never_updated)
+    }
+
     /// `listsSessionsInMenu`: the icon's menu lists sessions at all.
     pub fn lists_sessions(&self) -> bool {
         lists_sessions_in_menu(&self.values)

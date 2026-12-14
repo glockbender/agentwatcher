@@ -7,7 +7,8 @@
 
 ## Что есть
 
-Нарисованы окно, его боковая панель и страницы `General`, `Appearance`, `Your Themes`,
+Нарисованы окно, его боковая панель и страницы `General`, `Tooling`, `Git Protection`,
+`Appearance`, `Your Themes`,
 `Tray Icon`, `Waiting Beacon`, `Widget`, `Rows`, `Order` и `Diagnostics`. Остальных страниц ещё
 нет.
 
@@ -18,11 +19,9 @@
   `SettingsModel` на macOS.
 - **Боковая панель и история.** Порядок и названия страниц, страница, под которой стоит
   подстраница, и история ‹ › — ядра (`settings_pages`). Все десять страниц боковой панели стоят на
-  своих местах, но открыты только `General`, `Appearance`, `Tray Icon`, `Waiting Beacon`,
-  `Widget` и `Diagnostics`, `Rows` и `Order` открываются ссылками с `Widget`, а `Your Themes` — с `Appearance`:
-  остальные серые и не нажимаются. На `Rows` и `Order` панель отмечает `Widget`, как на
-  macOS. ‹ ›
-  ходят между открытыми страницами в том порядке, в каком их открывали. Выбор через UI Automation
+  своих местах, но серы и не нажимаются `Working Copies` и `Resources`; `Rows` и `Order`
+  открываются ссылками с `Widget`, а `Your Themes` — с `Appearance`. На `Rows` и `Order` панель
+  отмечает `Widget`, как на macOS. ‹ › ходят между открытыми страницами в том порядке, в каком их открывали. Выбор через UI Automation
   пункта, который уже отмечен, — `Widget` на `Rows` и `Order`, — страницы не открывает, поэтому
   проверка возвращается на `Widget` через `General`; щелчок мышью по нему идёт тем же переходом
   истории, что и по неотмеченному, — это прочитано в коде, не замерено. Пункт панели для диктора
@@ -30,8 +29,11 @@
   страницу выбором (`SelectionItem.Select`), а серый пункт выбор отвергает. Без этого свойства
   Slint 1.19.1 отдаёт пункту только `Invoke`, и выбранную страницу диктор не слышит
   (замер: Windows 10.0.22621).
-- **`General`.** Без обновлений: на Windows их пока нет. Остальное — как на macOS, словами
-  ядра:
+- **`General`.** Как на macOS, словами ядра:
+  - группа `Updates` последней: строка `Version` с версией и кнопкой `Check Now` и переключатель
+    `Check for updates automatically`, который пишет `checkForUpdatesOnLaunch`. В копии, которую
+    поставил не Velopack, вместо версии `Development build`, и группа серая, как в отладочной
+    сборке macOS. Что делают проверка и окно обновления — [дистрибуция на Windows](distribution-windows.md);
   - группа `Shortcut` между `Widget` и `Headless runs`: строка `Show and hide widget`, поле записи и
     `Clear`, под ними — как стоит сочетание или, пока поле слушает и после отказа, какие клавиши
     можно. Сочетание Windows хранит своим ключом, виртуальной клавишей
@@ -172,6 +174,37 @@
   решил владелец ([план](windows-plan.md), «Решения владельца от 14 декабря 2026»). Название —
   ядра: оболочка говорит, что значок живёт в трее (`IconHome::Tray`), и
   `SettingsPage::title_for` отвечает `Tray Icon`; остальные названия те же, что на macOS.
+- **`Tooling`** (`ui/tooling_page.slint`, `src/tooling.rs`). Хуки агентов и мастер их
+  подключения, как `ToolingPane` macOS. Какие строки, их слова и кнопки и куда идёт мастер — ядра
+  (`tooling_page`, `tooling_text`); что записать в файл агента — ядра и `agent_install` из
+  `windows-app`. Пока ни один агент не подключён, страница открывается мастером: `Choose` с обоими
+  агентами, их логотипами и тем, найдена ли их программа (`agent_programs` ищет в `PATH`, в
+  `.local\bin`, `npm` профиля, `.volta\bin`, `.bun\bin` и у Claude в `.claude\local`), затем
+  `Connect` с кнопкой записи и путём файла, затем `Try it`, который сам переходит к «✓ Your agent
+  has reported», когда от агента приходит первое событие. Иначе — обзор: `Step-by-step setup` с
+  `Set Up Again…`, раздел каждого агента со строкой папки по умолчанию, строками перечисленных
+  папок и `Add Folder…` (окно выбора папки Windows), раздел `JetBrains IDEs` со словами, что
+  плагина на Windows ещё нет, и строка отправителя, когда хуки называют не установленную копию.
+  Отличия от macOS, у каждого своя причина:
+  - машина — «this PC», а меню, которое возвращает виджет, — меню значка в трее: ядро говорит это
+    по `IconHome::Tray`;
+  - в мастере нет группы `Using a JetBrains terminal?`: плагина на Windows ещё нет;
+  - хуки называют `agent-watch-send.exe` рядом с приложением, в папке `current` Velopack, а не
+    стабильную ссылку: путь переживает обновления
+    ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)).
+  Каждое пришедшее событие отмечается в `agents-heard.json` в папке поддержки, тем же файлом и по
+  тем же правилам, что у Swift (`agents_heard`): только он говорит, что хуки хоть раз сработали.
+  Удаление приложения убирает хуки из всех папок обоих агентов, а с ними хук защиты Git.
+- **`Git Protection`** (`ui/git_protection_page.slint`, `src/git_protection.rs`). Как
+  `GitProtectionPane` macOS: переключатель, хук в каждой папке агента (`Install…`, `Repair…`,
+  `Remove…` с вопросом), правила веток трёх операций для всех репозиториев или одного, правила по
+  умолчанию со своим редактором и вопросом, превью ветки. Правила, их файл и слова — ядра
+  (`git_rules`), запись хука — `git_hook` из `windows-app`, вопросы к Git — его `git_preview`.
+  Отличия от macOS: второй переключатель `Accept confirmations typed by other programs` пишет
+  `windowAcceptsProgramInput` после вопроса
+  ([ADR-0037](adr/0037-the-windows-confirmation-window-takes-program-input-by-a-setting.md));
+  папка профиля показана полным путём, а не `~/…`; хук называет `agent-watch-git.exe` в `current`
+  Velopack ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)).
 - **`Diagnostics`.** Одна строка `Event log` с кнопкой `Show Event Log` и сноской ядра
   (`event_log`), как у macOS. Кнопка открывает окно `Agent Watch Event Debug`
   (`ui/event_log_window.slint`) — 480 на 300, растягивается, — с последними строками журнала,
@@ -239,7 +272,7 @@
   и нижняя половина `settings-lower.png`). Совпадать обязаны: группы `Widget`, `Shortcut`,
   `Headless runs`, `Closed sessions`, `Transcripts` в этом порядке; под `Widget` — `Reset Position`
   и `Reset Size`; в `Shortcut` — `Show and hide widget`, поле записи и `Clear`, под ними строка о
-  сочетании. Допустимы отличия: группы `Updates` нет, пока на Windows нет обновлений; у замков
+  сочетании; последней — `Updates`. Допустимы отличия: у замков
   подпись под переключателем, а не подсказка при наведении; страница выше окна и прокручивается,
   как у macOS.
 - **`Tray Icon`** (`menu-bar-*.png`, целиком `drawn/menu-bar-default-*.png`). Совпадать обязаны:
@@ -258,6 +291,17 @@
 - **`Order`** (`order-*.png`). Совпадать обязаны: выдуманный список в рамке группы и сноска под
   ней; `Order rows by` — четыре порядка с объяснением в рамке группы; `Blocks` с подсказкой и
   четыре блока.
+- **`Tooling`** (`tooling-*.png`; у Windows `settings-tooling-guide.png`,
+  `settings-tooling-ready.png` и `settings-tooling.png`). Совпадать обязаны: мастер с заголовком,
+  тремя шагами, выбором агента с логотипом и кнопками `Back`, `Finish Later` или `Done` и
+  `Continue →`; обзор с `Step-by-step setup`, разделом на агента и кнопками справа от строки.
+  Допустимы отличия выше: «this PC», меню значка, раздел IDE без плагина.
+- **`Git Protection`** (`git-protection-*.png`; у Windows `settings-git.png`,
+  `settings-git-question.png`, `settings-git-editor.png`). Совпадать обязаны: переключатель со
+  строкой и сноской, `Agent profiles` с точкой состояния и кнопкой справа, `Branch rules` с
+  `Preview a Branch`, три операции, `Rule scope`, два правила по умолчанию с `Edit…`,
+  `Add Deletion Rule…`, `Preview a branch`. Допустимы отличия выше; редактор и вопрос стоят над
+  всем окном.
 - **`Diagnostics`** (`diagnostics-*.png`, окно журнала — `drawn/event-log-*.png`). Совпадать
   обязаны: одна строка `Event log` с кнопкой справа в рамке группы, сноска под ней; окно журнала
   с заголовком `Agent Watch Event Debug`, моноширинный текст по строке на событие. Допустимо:
@@ -277,7 +321,7 @@ Windows. Картинки Windows сняты после записей сцен�
 нажимает элементы через UI Automation, а пункт списка выбирает настоящим щелчком мыши: списки
 Slint 1.19.1 не принимают выбор от UI Automation — ни `Select` у пункта, ни `SetValue` у списка.
 Затем он спрашивает файл, что записано, а виджет — что изменилось. Минуту, пока идёт проверка,
-мышь не трогать; в Windows Sandbox это не нужно. Проверяются 105 случаев:
+мышь не трогать; в Windows Sandbox это не нужно. Проверяются 126 случаев:
 
 - окно открывается, обычное, на панели задач;
 - боковая панель повторяет порядок ядра, и открыты в ней `General`, `Appearance`, `Tray Icon`,
@@ -396,9 +440,20 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
   котором есть строка о том, что приложение слушает, и тогда кнопка называется `Hide Event Log`;
   она прячет окно, и кнопка снова `Show Event Log`; файл `event-debug.log` в папке поддержки
   держит ту же строку;
+- `Updates` у отладочной копии говорит `Development build`, `Check Now` и переключатель серые;
+- `Tooling` без подключённых агентов открывается мастером с обоими агентами; `Set Up Codex`
+  ведёт к записи, `Continue →` ждёт её; `Install Connection` пишет `hooks.json` Codex в папку,
+  данную копии, с отправителем рядом с приложением, и `Continue →` открывается; первое событие
+  Codex само ведёт к «✓ Your agent has reported»; `Done` показывает обзор с `Remove`, разделом IDE,
+  а `agents-heard.json` помнит Codex; `Remove` убирает записи из файла;
+- `Git Protection`: `Install…` пишет исполнитель в `settings.json` Claude, `Remove…` спрашивает и
+  убирает его; выключение защиты спрашивает, `Cancel` ничего не пишет, `Turn Off Protection` пишет
+  `"enabled" : false`, включение не спрашивает; ввод программ спрашивает и пишет
+  `windowAcceptsProgramInput`, выключенный убирает поле; набранный шаблон становится правилом
+  удаления с именем шаблонов, `Remove Rule…` спрашивает и убирает его;
 - закрытое окно оставляет приложение и виджет.
 
-89 из 89 в Windows Sandbox через `sandbox-check.ps1`, как описано в
+126 из 126 в Windows Sandbox через `sandbox-check.ps1`, как описано в
 [проверке виджета](widget-windows.md); до страницы `Widget` — 20 из 20 и на машине (замер: Windows
 10.0.22621). Негативные прогоны:
 

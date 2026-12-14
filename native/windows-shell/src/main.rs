@@ -18,6 +18,7 @@ mod beacon;
 mod card;
 mod click;
 mod edges;
+mod git_protection;
 mod login;
 mod overflow;
 mod place;
@@ -29,7 +30,9 @@ mod silence;
 mod sphere;
 mod style;
 mod system;
+mod tooling;
 mod transcripts;
+mod update;
 
 #[allow(
     clippy::all,
@@ -81,8 +84,8 @@ use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Time
 
 use settings::Settings;
 use ui::{
-    Badge, Band, Beacon, Card, Cell as UiCell, EventLogWindow, MenuLine, PlacedRow, Row,
-    SettingsWindow, Tray, Widget,
+    AgentChoice, Badge, Band, Beacon, Card, Cell as UiCell, EventLogWindow, MenuLine, PlacedRow,
+    Row, SettingsWindow, Tooling, ToolingAction, ToolingRow, ToolingSection, Tray, Widget,
 };
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
@@ -169,6 +172,12 @@ struct App {
     event_log: Option<EventLogFile>,
     /// The event log's window, made when the Diagnostics page first asks for it.
     event_window: Option<EventLogWindow>,
+    /// The running version, or nothing in a copy Velopack did not install (`update.rs`).
+    version: Option<String>,
+    /// The Tooling page's reading, its guide and the heard file (`src/tooling.rs`).
+    tooling: tooling::Tooling,
+    /// The Git Protection page's state (`src/git_protection.rs`).
+    git_protection: git_protection::GitPage,
 }
 
 /// The question about ending an agent, while it is open over the rows.
@@ -652,6 +661,18 @@ fn note_kept(kept: Option<&std::path::Path>) {
 
 /// `writes` put into the settings file, when there are any, and the app read again from the
 /// support folder: the settings file and the themes.
+/// The updater, with the version it found and the checks the settings ask of it.
+fn start_updates() {
+    let version = update::start();
+    let checks = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        app.version = version;
+        Some(app.settings.checks_for_updates(app.version.is_none()))
+    });
+    update::schedule(checks.unwrap_or(false));
+}
+
 fn write_settings(writes: &[SettingWrite]) {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
@@ -666,8 +687,13 @@ fn write_settings(writes: &[SettingWrite]) {
         let poll = settings.transcript_poll;
         let poll_changed = poll != app.settings.transcript_poll;
         let resized = settings.style() != app.settings.style();
+        let updates_changed = settings.checks_for_updates(app.version.is_none())
+            != app.settings.checks_for_updates(app.version.is_none());
         app.settings = settings;
         app.shortcuts.apply(app.settings.toggle_shortcut);
+        if updates_changed {
+            update::schedule(app.settings.checks_for_updates(app.version.is_none()));
+        }
         // A new size is drawn at once, rows, floor and all, as Swift's `setScale` does: a hand-
         // chosen size under the new floor is drawn at the floor and kept in the file as chosen.
         if resized {
@@ -817,6 +843,7 @@ fn fill_settings_window(app: &mut App) {
             } else {
                 event_log::SHOW_TITLE
             },
+            version: app.version.as_deref(),
         },
     );
 }
@@ -914,6 +941,8 @@ fn wire_settings(window: &SettingsWindow) {
         }
     });
     window.on_lamp_trip(rows::lamp_trip);
+    wire_tooling_page(window);
+    git_protection::wire(window);
     wire_rows_page(window);
     window.on_order_chosen(|index| {
         if let Some(write) = settings_window::order_write(index) {
@@ -974,6 +1003,7 @@ fn wire_shortcut(window: &SettingsWindow) {
         refresh();
     });
     window.on_event_log_toggled(toggle_event_log);
+    window.on_check_now(|| update::check(true));
     window.on_shortcut_cleared(|| {
         with_shortcuts(|shortcuts| {
             shortcuts.clear_refusal();
@@ -1107,6 +1137,12 @@ fn walk(step: impl FnOnce(&mut SettingsHistory)) {
         }
         Some(app.history.page())
     });
+    if page == Some(agent_watch_core::settings_pages::SettingsPage::Tooling) {
+        tooling_page_opened();
+    }
+    if page == Some(agent_watch_core::settings_pages::SettingsPage::GitProtection) {
+        git_protection::opened();
+    }
     // A page that shows themes reads their folder again, as Swift's does: a file dropped in or
     // corrected there by hand is listed.
     if page.is_some_and(settings_window::shows_themes) {
@@ -1114,6 +1150,281 @@ fn walk(step: impl FnOnce(&mut SettingsHistory)) {
     } else {
         refresh();
     }
+}
+
+/// The Tooling page came on screen: the disk read again, and the guide started when nothing is
+/// connected.
+fn tooling_page_opened() {
+    with_tooling(tooling::Tooling::page_opened);
+}
+
+/// A change to the Tooling page's state, then the page drawn again from it.
+fn with_tooling(
+    change: impl FnOnce(
+        &mut tooling::Tooling,
+        &std::collections::BTreeMap<String, agent_watch_core::JsonValue>,
+    ),
+) {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return;
+        };
+        let values = app.settings.values().clone();
+        change(&mut app.tooling, &values);
+        fill_tooling(app);
+    });
+}
+
+/// A press of the Tooling page that writes, its lines into the event log and a setting it
+/// changes into the file; then the disk read again, since every row can change with any press.
+fn tooling_press(press: &agent_watch_core::tooling_page::Press) {
+    use agent_watch_core::tooling_page::Press;
+    if let Press::AddFolder(source) = press {
+        add_agent_folder(*source);
+        return;
+    }
+    let outcome = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        let values = app.settings.values().clone();
+        Some(app.tooling.press(press, &values))
+    });
+    let Some((lines, write)) = outcome else {
+        return;
+    };
+    for line in &lines {
+        log_event(line);
+    }
+    if let Some(write) = write {
+        write_settings(&[write]);
+    }
+    with_tooling(tooling::Tooling::reread);
+}
+
+/// `Add Folder…`: Windows' folder browser on a thread of its own, as a theme's import, and the
+/// chosen folder listed.
+fn add_agent_folder(source: AgentSource) {
+    let owner = settings_owner();
+    std::thread::spawn(move || {
+        let title = format!("Choose a folder {} is started with", source.shown_name());
+        let Some(chosen) = agent_watch_windows::choose_folder(owner.unwrap_or(0), &title) else {
+            return;
+        };
+        let _ = slint::invoke_from_event_loop(move || {
+            let outcome = APP.with(|app| {
+                let app = app.borrow();
+                let app = app.as_ref()?;
+                Some(
+                    app.tooling
+                        .add_folder(source, &chosen, app.settings.values()),
+                )
+            });
+            let Some((line, write)) = outcome else {
+                return;
+            };
+            log_event(&line);
+            if let Some(write) = write {
+                write_settings(&[write]);
+            }
+            with_tooling(tooling::Tooling::reread);
+        });
+    });
+}
+
+/// The agent of `--connect claude` or `--connect codex`.
+fn connect_argument() -> Option<AgentSource> {
+    let arguments: Vec<String> = std::env::args().collect();
+    let at = arguments
+        .iter()
+        .position(|argument| argument == "--connect")?;
+    let name = arguments.get(at + 1)?;
+    AgentSource::ALL
+        .into_iter()
+        .find(|source| source.log_name().eq_ignore_ascii_case(name))
+}
+
+/// A debug copy started with `--connect <agent>` installs that agent's hooks into its home with
+/// the Tooling page's own press, and leaves: how `check.ps1` gives its scratch home an agent
+/// that can report, as a person has one after the guide. Answers the exit code.
+fn connect_and_leave(source: AgentSource) -> i32 {
+    let support = support_folder(DEBUG);
+    let values = support
+        .as_deref()
+        .map(|folder| Settings::read(folder).0)
+        .unwrap_or_default();
+    let mut tooling = tooling::Tooling::new(home_folder(DEBUG), support.as_deref());
+    let (lines, _) = tooling.press(
+        &agent_watch_core::tooling_page::Press::InstallHooks(source),
+        &values,
+    );
+    for line in &lines {
+        println!("{line}");
+    }
+    i32::from(tooling.last_error().is_some())
+}
+
+/// The uninstaller's last call into the app (Velopack's `--veloapp-uninstall`): Agent Watch's
+/// hooks and Git protection's hook, with Codex's rule, out of every folder of both agents, since
+/// the programs they name are about to go.
+fn remove_hooks_on_uninstall() {
+    let home = home_folder(DEBUG);
+    let support = support_folder(DEBUG);
+    let values = support
+        .as_deref()
+        .map(|folder| Settings::read(folder).0)
+        .unwrap_or_default();
+    let tooling = tooling::Tooling::new(home, support.as_deref());
+    tooling.remove_everything(&values);
+    git_protection::GitPage::new(support.as_deref())
+        .remove_every_hook(tooling.agent_profiles(&values));
+}
+
+fn wire_tooling_page(window: &SettingsWindow) {
+    let page = window.global::<Tooling>();
+    page.on_pressed(|index| {
+        let press = TOOLING_PRESSES.with(|presses| {
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| presses.borrow().get(index).cloned())
+        });
+        if let Some(press) = press {
+            tooling_press(&press);
+        }
+    });
+    page.on_start_setup(|| with_tooling(|tooling, _| tooling.start_setup()));
+    page.on_choose(|index| {
+        with_tooling(|tooling, _| tooling.choose(usize::try_from(index).unwrap_or(usize::MAX)));
+    });
+    page.on_back(|| with_tooling(|tooling, _| tooling.back()));
+    page.on_finish(|| with_tooling(|tooling, _| tooling.finish()));
+    page.on_continue_on(|| with_tooling(|tooling, _| tooling.continue_on()));
+    page.on_connect(|| {
+        let press = APP.with(|app| app.borrow().as_ref()?.tooling.connect_press());
+        if let Some(press) = press {
+            tooling_press(&press);
+        }
+    });
+}
+
+thread_local! {
+    /// The presses of the Tooling page as last drawn, by the index each button carries.
+    static TOOLING_PRESSES: RefCell<Vec<agent_watch_core::tooling_page::Press>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// The Tooling page drawn from the reading in hand. Only after a change, never on the clock: a
+/// list made again under a press would lose the press.
+fn fill_tooling(app: &mut App) {
+    let Some(window) = &app.settings_window else {
+        return;
+    };
+    let shortcut = app
+        .shortcuts
+        .active()
+        .map(virtual_key_shortcut::VirtualKeyShortcut::displayed);
+    let drawing = app.tooling.drawing(shortcut.as_deref());
+    let page = window.global::<Tooling>();
+    let mut index = 0;
+    let sections: Vec<ToolingSection> = drawing
+        .sections
+        .iter()
+        .enumerate()
+        .map(|(position, section)| ToolingSection {
+            title: section.title.as_str().into(),
+            hint: AgentSource::ALL
+                .get(position)
+                .map_or("", |source| app.tooling.installation_hint(*source))
+                .into(),
+            rows: std::rc::Rc::new(slint::VecModel::from(
+                section
+                    .rows
+                    .iter()
+                    .map(|row| tooling_row(row, &mut index))
+                    .collect::<Vec<_>>(),
+            ))
+            .into(),
+        })
+        .collect();
+    TOOLING_PRESSES.with(|presses| *presses.borrow_mut() = drawing.presses);
+    page.set_sections(std::rc::Rc::new(slint::VecModel::from(sections)).into());
+    page.set_error(app.tooling.last_error().unwrap_or_default().into());
+    page.set_setup_title(tooling::SETUP_TITLE.into());
+    page.set_setup_button(tooling::SETUP_BUTTON.into());
+    page.set_setup_footnote(tooling::SETUP_FOOTNOTE.into());
+    page.set_guiding(drawing.guide.is_some());
+    let Some(guide) = drawing.guide else {
+        return;
+    };
+    let dark = app.settings.is_dark(system::taskbar_is_dark());
+    let pixels = agent_icons::pixels(window.window().scale_factor(), 28.0);
+    page.set_guide_heading(tooling::GUIDE_HEADING.into());
+    page.set_guide_title(tooling::GUIDE_TITLE.into());
+    page.set_guide_text(tooling::GUIDE_TEXT.into());
+    page.set_step_titles(strings_model(tooling::STEP_TITLES.iter().copied()));
+    page.set_step(guide.step);
+    let choices: Vec<AgentChoice> = guide
+        .choices
+        .iter()
+        .map(|choice| AgentChoice {
+            name: choice.source.shown_name().into(),
+            logo: app.agent_icons.image(choice.source, dark, pixels),
+            installed: choice.installed.into(),
+            path: choice.path.as_str().into(),
+            connection: choice.connection.into(),
+            button: choice.button.as_str().into(),
+        })
+        .collect();
+    page.set_choices(std::rc::Rc::new(slint::VecModel::from(choices)).into());
+    page.set_step_heading(guide.heading.as_str().into());
+    page.set_step_lines(strings_model(guide.lines.iter().map(String::as_str)));
+    page.set_step_detail(guide.detail.as_str().into());
+    page.set_step_button(guide.button.as_str().into());
+    let notes: Vec<ToolingRow> = guide
+        .notes
+        .iter()
+        .map(|(heading, text)| ToolingRow {
+            title: heading.as_str().into(),
+            state: text.as_str().into(),
+            ..ToolingRow::default()
+        })
+        .collect();
+    page.set_step_notes(std::rc::Rc::new(slint::VecModel::from(notes)).into());
+    page.set_back_text(tooling::BACK.into());
+    page.set_finish_text(guide.finish.into());
+    page.set_continue_text(tooling::CONTINUE.into());
+    page.set_can_continue(guide.can_continue);
+}
+
+fn tooling_row(row: &agent_watch_core::tooling_page::Row, index: &mut i32) -> ToolingRow {
+    let actions: Vec<ToolingAction> = row
+        .actions
+        .iter()
+        .map(|action| {
+            let made = ToolingAction {
+                title: action.title.as_str().into(),
+                enabled: action.is_enabled,
+                hint: action.hint.as_deref().unwrap_or_default().into(),
+                index: *index,
+            };
+            *index += 1;
+            made
+        })
+        .collect();
+    ToolingRow {
+        title: row.title.as_str().into(),
+        state: row.state.as_str().into(),
+        details: strings_model(row.details.iter().map(String::as_str)),
+        next_step: row.next_step.as_deref().unwrap_or_default().into(),
+        actions: std::rc::Rc::new(slint::VecModel::from(actions)).into(),
+    }
+}
+
+fn strings_model<'a>(lines: impl Iterator<Item = &'a str>) -> slint::ModelRc<slint::SharedString> {
+    std::rc::Rc::new(slint::VecModel::from(
+        lines.map(slint::SharedString::from).collect::<Vec<_>>(),
+    ))
+    .into()
 }
 
 /// `Reset Position`: the widget to the middle of the main screen's work area, where a lost
@@ -1144,32 +1455,20 @@ fn reset_position() {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    update::run_installer_hooks(remove_hooks_on_uninstall);
+    if DEBUG && let Some(source) = connect_argument() {
+        std::process::exit(connect_and_leave(source));
+    }
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .with_winit_window_attributes_hook(window_attributes)
         .select()?;
 
-    // The channel first, so a second copy leaves before it has made a window or an icon: it asks
-    // the copy holding the channel to show its widget (ADR-0047). The channel's thread hands each
-    // request to the event loop, which runs them once the app below exists; the engine lives
-    // there alone.
-    let Some(name) = channel_endpoint(DEBUG) else {
-        return Ok(());
+    let listening = match listen() {
+        Listening::Leave => return Ok(()),
+        Listening::Started(server) => Some(server),
+        Listening::Unavailable => None,
     };
-    let server = Server::start(&name, |received| {
-        if let Received::Message(bytes) = received {
-            let _ = slint::invoke_from_event_loop(move || receive(&bytes));
-        }
-    });
-    let _server = match server {
-        Ok(server) => server,
-        Err(ListenError::NameTaken) => {
-            agent_watch_sender::request_reveal_existing_instance(&name);
-            return Ok(());
-        }
-        Err(_) => return Ok(()),
-    };
-
     let widget = make_widget()?;
     CREATING_WIDGET.with(|creating| creating.set(true));
     let card_window = Card::new();
@@ -1254,17 +1553,67 @@ fn main() -> Result<(), slint::PlatformError> {
             shortcuts,
             event_log: support_folder(DEBUG).and_then(|folder| EventLogFile::open(&folder)),
             event_window: None,
+            version: None,
+            tooling: tooling::Tooling::new(home_folder(DEBUG), support_folder(DEBUG).as_deref()),
+            git_protection: git_protection::GitPage::new(support_folder(DEBUG).as_deref()),
         });
     });
-    // The channel listens from here on: the only way this copy gets this far.
-    log_event(event_log::LISTENING);
+    started(listening.is_some());
+    let result = slint::run_event_loop_until_quit();
+    drop(listening);
+    result
+}
+
+/// The app made: what is read once, the updater, the log's first line and the first drawing.
+fn started(listening: bool) {
+    // Read once at the start: the empty widget's sentence needs it before the page is opened.
+    with_tooling(tooling::Tooling::reread);
+    start_updates();
+    log_event(if listening {
+        event_log::LISTENING
+    } else {
+        event_log::LISTENER_UNAVAILABLE
+    });
     refresh();
-    // A debug build started with `--settings` opens the window at once: how `settings-check.ps1`
-    // reaches it, since no script presses the icon's menu.
-    if DEBUG && std::env::args().any(|argument| argument == "--settings") {
+    // A debug build, or a test build of the installer, started with `--settings` opens the window
+    // at once: how `settings-check.ps1` and `update-check.ps1` reach it, since no script presses
+    // the icon's menu.
+    if (DEBUG || update::IS_TEST_BUILD) && std::env::args().any(|argument| argument == "--settings")
+    {
         open_settings();
     }
-    slint::run_event_loop_until_quit()
+}
+
+/// How the hook channel started.
+enum Listening {
+    /// Another copy holds it and was asked to show its widget (ADR-0047): this one leaves.
+    Leave,
+    Started(Server),
+    /// No address, or the listener would not start: the app runs on without it and its event log
+    /// says so, as Swift's does — monitoring is fail-open.
+    Unavailable,
+}
+
+/// The channel, first of all, so a second copy leaves before it has made a window or an icon.
+/// The channel's thread hands each request to the event loop, which runs them once the app
+/// exists; the engine lives there alone.
+fn listen() -> Listening {
+    let Some(name) = channel_endpoint(DEBUG) else {
+        return Listening::Unavailable;
+    };
+    let server = Server::start(&name, |received| {
+        if let Received::Message(bytes) = received {
+            let _ = slint::invoke_from_event_loop(move || receive(&bytes));
+        }
+    });
+    match server {
+        Ok(server) => Listening::Started(server),
+        Err(ListenError::NameTaken) => {
+            agent_watch_sender::request_reveal_existing_instance(&name);
+            Listening::Leave
+        }
+        Err(_) => Listening::Unavailable,
+    }
 }
 
 /// The widget's window, never activated, with its drag and its click wired and placed in the
@@ -1274,7 +1623,6 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     let widget = Widget::new();
     CREATING_WIDGET.with(|creating| creating.set(false));
     let widget = widget?;
-    widget.set_empty_text(NO_ACTIVE_SESSIONS.into());
     // The lit edge is drawn in the account's accent, as Swift's in `controlAccentColor`, at 0.9.
     let accent = system::accent_colour().unwrap_or(0x0000_78D4);
     let [_, red, green, blue] = accent.to_be_bytes();
@@ -1337,6 +1685,10 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         }
     });
     widget.on_row_clicked(click_row);
+    widget.on_connect_clicked(|| {
+        open_settings();
+        walk(|history| history.go(agent_watch_core::settings_pages::SettingsPage::Tooling));
+    });
     widget.on_row_dismissed(dismiss_row);
     widget.on_answered(answered);
     widget.on_hover_changed(hover_changed);
@@ -1421,6 +1773,17 @@ fn receive(bytes: &[u8]) {
     let message = event_log::handle(
         request.as_ref(),
         |request| {
+            // Before anything is made of it: the arrival proves the agent's hooks reach the app,
+            // and an event refused below arrived just the same.
+            let first = APP.with(|app| {
+                let mut app = app.borrow_mut();
+                let app = app.as_mut()?;
+                app.tooling.heard_from(request, now());
+                Some(app.tooling.wants_reading())
+            });
+            if first == Some(true) {
+                with_tooling(tooling::Tooling::reread);
+            }
             let event = normalize_request(request, now()).ok()?;
             steps = APP.with(|app| {
                 let mut app = app.borrow_mut();
@@ -1667,7 +2030,13 @@ fn refresh() {
         // full screen tells nothing, and the clock runs while anyone waits.
         app.beacons
             .show(&snapshots, &app.settings, make_beacon, refresh);
-        let shows = !app.hidden && (!views.is_empty() || app.revealed);
+        // Nothing can report to the app: the empty widget is shown with the sentence that says
+        // so, the one thing it asks for, as on macOS; hidden by hand, it stays hidden.
+        let asks = app.tooling.complaint();
+        app.widget
+            .set_empty_text(asks.unwrap_or(NO_ACTIVE_SESSIONS).into());
+        app.widget.set_asks_to_connect(asks.is_some());
+        let shows = !app.hidden && (!views.is_empty() || app.revealed || asks.is_some());
         sync_card(app, now, shows);
         app.tray.set_widget_line(
             virtual_key_shortcut::menu_line(

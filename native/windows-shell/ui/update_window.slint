@@ -1,0 +1,97 @@
+// The update window, which on macOS is Sparkle's: a newer version with what changed since the
+// running one, its download with progress, and the one-line answers of a check a person asked
+// for. `src/update.rs` fills it; every word comes from there.
+
+import { Button, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
+
+// One line of what changed: a heading of the changelog drawn bold, or a line of text.
+export struct NoteLine {
+    text: string,
+    heading: bool,
+}
+
+export component UpdateWindow inherits Window {
+    in property <string> window-title;
+    // 0: a newer version is offered; 1: it is being downloaded; 2: one message and OK.
+    in property <int> stage;
+    in property <string> heading;
+    in property <string> detail;
+    // What changed, one logical line of the changelog each.
+    in property <[NoteLine]> notes;
+    in property <float> progress;
+    in property <string> later-text;
+    in property <string> install-text;
+    in property <string> cancel-text;
+    in property <string> ok-text;
+    callback later();
+    callback install();
+    callback cancel();
+    callback ok();
+    title: window-title;
+    preferred-width: 520px;
+    preferred-height: stage == 0 ? 420px : 160px;
+    min-width: 360px;
+    background: Palette.background;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+        Text {
+            text: heading;
+            font-size: 15px;
+            font-weight: 600;
+            wrap: word-wrap;
+            color: Palette.foreground;
+        }
+        Text {
+            text: detail;
+            wrap: word-wrap;
+            color: Palette.foreground;
+        }
+        if stage == 0: Rectangle {
+            vertical-stretch: 1;
+            border-width: 1px;
+            border-color: Palette.border;
+            border-radius: 4px;
+            ScrollView {
+                // At the top, line under line: a short list must not spread over the box.
+                VerticalLayout {
+                    alignment: start;
+                    padding: 10px;
+                    spacing: 4px;
+                    for line in notes: Text {
+                        text: line.text;
+                        wrap: word-wrap;
+                        font-weight: line.heading ? 600 : 400;
+                        color: Palette.foreground;
+                    }
+                }
+            }
+        }
+        if stage == 1: ProgressIndicator {
+            progress: progress;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            if stage == 0: Button {
+                text: later-text;
+                clicked => { root.later(); }
+            }
+            if stage == 0: Button {
+                text: install-text;
+                primary: true;
+                clicked => { root.install(); }
+            }
+            if stage == 1: Button {
+                text: cancel-text;
+                clicked => { root.cancel(); }
+            }
+            if stage == 2: Button {
+                text: ok-text;
+                primary: true;
+                clicked => { root.ok(); }
+            }
+        }
+    }
+}

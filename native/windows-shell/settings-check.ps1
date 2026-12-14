@@ -207,6 +207,8 @@ function Switch-Over($name) {
 }
 function Press($name) {
     $element = Find-Element $name ([System.Windows.Automation.ControlType]::Button)
+    # A button out of view or not drawn fails the case that wanted it, not the run.
+    if ($null -eq $element) { $script:notes += "no button '$name' in view"; return }
     $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Start-Sleep -Milliseconds 800
 }
@@ -229,7 +231,7 @@ function Get-Title {
     # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
     # Appearance before Widget: its group of the widget's size is headed Widget.
     # Appearance before Your Themes: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics') {
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -283,6 +285,9 @@ function Switch-Part($name) {
 # A real turn of the wheel over the page: Slint 1.19.1's scroll view offers UI Automation no
 # scrolling, and an element out of view is not in its tree.
 function Send-Wheel($x, $y, $notches) {
+    # The wheel goes to the window under the pointer: the settings window first, in case a
+    # dialog or Explorer window of an earlier case is still over it.
+    [SettingsCheck]::SetForegroundWindow($settings) | Out-Null
     Set-Pointer ($x) ($y)
     Start-Sleep -Milliseconds 200
     $delta = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int](120 * $notches)), 0)
@@ -362,6 +367,8 @@ function Send-Click($x, $y) {
 function Choose($list, $item, $open = 600) {
     $element = Find-Element $list ([System.Windows.Automation.ControlType]::ComboBox)
     if ($null -eq $element) { return }
+    # The list's popup takes a real click: the settings window in front first, as for the wheel.
+    [SettingsCheck]::SetForegroundWindow($settings) | Out-Null
     $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     Start-Sleep -Milliseconds $open
     $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
@@ -369,10 +376,10 @@ function Choose($list, $item, $open = 600) {
     $box = $entry.Current.BoundingRectangle
     Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
 }
-function Send-Hook($event, $json) {
+function Send-Hook($event, $json, $source = 'claude') {
     $hook = Join-Path $support 'hook.json'
     [IO.File]::WriteAllText($hook, $json, (New-Object System.Text.UTF8Encoding $false))
-    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& set CODEX_HOME=$support\.codex&& `"$Sender`" --source claude --event $event < `"$hook`""
+    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& set CODEX_HOME=$support\.codex&& `"$Sender`" --source $source --event $event < `"$hook`""
     Remove-Item $hook
 }
 function Get-Widget { [SettingsCheck]::Titled($process.Id, 'Agent Watch widget') }
@@ -407,7 +414,7 @@ try {
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
     Test-That "the sidebar lists the core's pages in order, the drawn ones open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Appearance,Tray Icon,Waiting Beacon,Widget,Diagnostics')
+        $enabled -eq 'General,Tooling,Git Protection,Appearance,Tray Icon,Waiting Beacon,Widget,Diagnostics')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -422,6 +429,12 @@ try {
     Test-That "the controls stand as a fresh file says: widget on, no locks, no headless runs, $(Get-Choice 'Closed sessions'), $(Get-Choice 'Read transcripts')" (
         $top -and -not (Get-Switch 'Show headless runs') -and (Get-Choice 'Closed sessions') -eq 'Remove after 2 minutes' -and
         (Get-Choice 'Read transcripts') -eq 'At most every 5 seconds')
+    # Updates, last on the page: a debug copy is no installed one, so it says so and offers no
+    # check.
+    $checkNow = Show-Element 'Check Now' ([System.Windows.Automation.ControlType]::Button) -5
+    Test-That "Updates says a development build and its check is off: $(Get-Text 'Development build')" (
+        $checkNow -and -not $checkNow.Current.IsEnabled -and (Get-Text 'Development build') -and
+        -not (Get-Switch 'Check for updates automatically'))
 
     # The Widget page, and the history the window keeps of the pages opened.
     Open-Page 'Widget'
@@ -1428,6 +1441,132 @@ try {
     $logFile = Join-Path $appFolder 'event-debug.log'
     Test-That 'the support folder keeps the log in event-debug.log' (
         (Test-Path $logFile) -and (Get-Content -Raw $logFile) -match 'Listening for local hook events')
+
+    # Tooling (`ui/tooling_page.slint`): with nothing connected the visit starts the guide. Codex
+    # is connected through it into the home the copy was given, and reports from there.
+    Open-Page 'Tooling'
+    $arrow = [char]0x2192; $half = [char]0x25D1; $tick = [char]0x2713; $dot = [char]0xB7
+    $continueName = "Continue $arrow"
+    $codexHooks = Join-Path $support '.codex\hooks.json'
+    Test-That "with nothing connected, Tooling opens on the guide's first step: $(Get-Title)" (
+        (Get-Title) -eq 'Tooling' -and (Get-Text 'One place to see who needs you') -and
+        (Find-Element 'Set Up Claude Code' ([System.Windows.Automation.ControlType]::Button)) -and
+        (Find-Element 'Set Up Codex' ([System.Windows.Automation.ControlType]::Button)) -and
+        (Get-Text "$([char]0x25CB) Not found in common locations") -and -not (Test-Path $codexHooks))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-guide.png'))
+    Press 'Set Up Codex'
+    $continue = Find-Element $continueName ([System.Windows.Automation.ControlType]::Button)
+    Test-That 'Set Up Codex goes to its connection, and Continue waits for it' (
+        (Get-Text 'Hooks send small local signals') -and (Get-Text 'Writes ') -and
+        (Find-Element 'Install Connection' ([System.Windows.Automation.ControlType]::Button)) -and
+        $continue -and -not $continue.Current.IsEnabled)
+    Press 'Install Connection'
+    $written = if (Test-Path $codexHooks) { Get-Content -Raw $codexHooks } else { '' }
+    $continue = Find-Element $continueName ([System.Windows.Automation.ControlType]::Button)
+    Test-That "Install Connection writes Codex's hooks against the sender beside the app, and Continue opens" (
+        $written.Contains((Split-Path $Sender -Leaf)) -and $written.Contains('SessionStart') -and
+        (Get-Text "$half Connection installed") -and $continue -and $continue.Current.IsEnabled)
+    Press $continueName
+    Test-That 'Continue asks to try the agent and waits for its signal' (
+        (Get-Text 'Try your first session') -and (Get-Text 'Open Codex and accept its trust prompts') -and
+        (Get-Text 'Waiting for a signal') -and (Get-Text "Working $arrow Needs you $arrow Done"))
+    # The sender passes on a Codex thread a person started: one its index names, as Codex names
+    # a thread in its first turn.
+    [IO.File]::AppendAllText((Join-Path $support '.codex\session_index.jsonl'),
+        "{`"id`":`"55555555-5555-4555-8555-555555555555`",`"thread_name`":`"Try Codex`"}`n",
+        (New-Object System.Text.UTF8Encoding $false))
+    Send-Hook 'Stop' "{`"session_id`":`"55555555-5555-4555-8555-555555555555`",`"cwd`":`"C:\\work\\tooling`",`"hook_event_name`":`"Stop`"}" 'codex'
+    Start-Sleep -Milliseconds 1500
+    Test-That "Codex's first event moves the guide on by itself" (
+        (Get-Text "$tick Your agent has reported") -and (Find-Element 'Done' ([System.Windows.Automation.ControlType]::Button)))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-ready.png'))
+    Press 'Done'
+    $heard = Join-Path $appFolder 'agents-heard.json'
+    Test-That "Done leaves for the overview, with Codex's section and its Remove, and the heard file says so" (
+        (Get-Text 'Step-by-step setup') -and (Get-Text "Installed $dot events are arriving") -and
+        (Find-Element 'Remove' ([System.Windows.Automation.ControlType]::Button)) -and
+        (Test-Path $heard) -and (Get-Content -Raw $heard) -match '"codex"')
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling.png'))
+    # The IDE's section stands under both agents, out of view: the page is turned to its end, since
+    # the row's title can come into view before its state does.
+    $page = [System.Windows.Automation.AutomationElement]::FromHandle($settings).Current.BoundingRectangle
+    Send-Wheel ([int]($page.X + 330)) ([int]($page.Y + $page.Height / 2)) -20
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-end.png'))
+    Test-That 'under the agents, the IDE section says the plugin is not on Windows yet' (
+        Get-Text 'The IDE plugin is not available on Windows yet')
+    Show-Element 'Step-by-step setup' ([System.Windows.Automation.ControlType]::Text) 10 | Out-Null
+    Press 'Remove'
+    $left = if (Test-Path $codexHooks) { Get-Content -Raw $codexHooks } else { '' }
+    Test-That "Remove takes Agent Watch's entries out of Codex's file again" (
+        -not $left.Contains((Split-Path $Sender -Leaf)) -and
+        (Find-Element 'Install' ([System.Windows.Automation.ControlType]::Button)))
+
+    # Git Protection: the switch, the hook in each agent profile, and a rule of the operation shown.
+    $ellipsis = [char]0x2026
+    $rulesFile = Join-Path $appFolder 'git-branch-types.json'
+    $claudeProfile = Join-Path $support '.claude\settings.json'
+    $executorLeaf = 'agent-watch-git.exe'
+    function Read-Rules { if (Test-Path $rulesFile) { Get-Content -Raw $rulesFile | ConvertFrom-Json } else { $null } }
+    Open-Page 'Git Protection'
+    Test-That 'Git Protection opens with its switch on and both profiles without the hook' (
+        (Get-Title) -eq 'Git Protection' -and (Get-Switch 'Protect Git commands') -and
+        -not (Get-Switch 'Accept confirmations typed by other programs') -and
+        (Get-Text 'Checks Git commands from connected agent profiles') -and
+        (Find-Element "Install$ellipsis" ([System.Windows.Automation.ControlType]::Button)))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-git.png'))
+    Press "Install$ellipsis"
+    $written = if (Test-Path $claudeProfile) { Get-Content -Raw $claudeProfile } else { '' }
+    Test-That "Install$ellipsis writes the executor beside the app into Claude's settings.json, and the row says so" (
+        $written.Contains($executorLeaf) -and $written.Contains('PreToolUse') -and
+        (Get-Text 'Open a new Claude Code chat to load the installed hook'))
+    Press "Remove$ellipsis"
+    Test-That "Remove$ellipsis asks before the hook goes" (Get-Text 'Remove Git hook?')
+    Press 'Remove Hook'
+    $written = if (Test-Path $claudeProfile) { Get-Content -Raw $claudeProfile } else { '' }
+    Test-That 'Remove Hook takes it out of the profile again' (
+        -not $written.Contains($executorLeaf) -and -not (Get-Text 'Open a new Claude Code chat'))
+    Switch-Over 'Protect Git commands'
+    Test-That 'turning protection off asks first, and the switch stands until it is answered' (
+        (Get-Text 'Turn off Git Protection?') -and (Get-Switch 'Protect Git commands'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-git-question.png'))
+    Press 'Cancel'
+    Test-That 'Cancel leaves protection on and writes nothing' (
+        (Get-Switch 'Protect Git commands') -and -not (Test-Path $rulesFile))
+    Switch-Over 'Protect Git commands'
+    Press 'Turn Off Protection'
+    Test-That 'Turn Off Protection writes it into the rules file the executor reads' (
+        (Read-Rules).enabled -eq $false -and -not (Get-Switch 'Protect Git commands') -and
+        (Get-Text 'Protection is off for all profiles'))
+    Switch-Over 'Protect Git commands'
+    Test-That 'turning it on again asks nothing' ((Read-Rules).enabled -eq $true -and -not (Get-Text 'Turn off Git Protection?'))
+    Switch-Over 'Accept confirmations typed by other programs'
+    Press 'Accept Program Input'
+    Test-That "program input is asked about, then written for the confirmation window (ADR-0037)" (
+        (Read-Rules).windowAcceptsProgramInput -eq $true)
+    Switch-Over 'Accept confirmations typed by other programs'
+    Test-That 'turned off, the field leaves the file' (
+        $null -eq (Read-Rules).PSObject.Properties['windowAcceptsProgramInput'])
+    $add = Show-Element "Add Deletion Rule$ellipsis" ([System.Windows.Automation.ControlType]::Button) -5
+    Press "Add Deletion Rule$ellipsis"
+    $field = Find-Element 'Branch pattern' ([System.Windows.Automation.ControlType]::Edit)
+    # Written through UI Automation, as a screen reader does: SendKeys looks each letter up in the
+    # keyboard layout, and in the sandbox only `* /*` arrived.
+    if ($field) {
+        $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('release/* hotfix/*')
+        Start-Sleep -Milliseconds 500
+    }
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-git-editor.png'))
+    Press 'Add Rule'
+    $rules = Read-Rules
+    Test-That 'a typed pattern becomes a deletion rule, named by its patterns, at the level the editor offered' (
+        $rules.global.delete.Count -eq 1 -and $rules.global.delete[0].name -eq 'release/* hotfix/*' -and
+        $rules.global.delete[0].level -eq 'click' -and (Get-Text 'release/* hotfix/*'))
+    Press "Edit$ellipsis release/* hotfix/*"
+    Press "Remove Rule$ellipsis"
+    $asked = Get-Text 'Remove this branch rule?'
+    Press 'Remove Rule'
+    Test-That "Remove Rule$ellipsis asks, then the rule leaves the file" (
+        $rules.global.delete.Count -eq 1 -and $asked -and (Read-Rules).global.delete.Count -eq 0)
 
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
