@@ -819,13 +819,7 @@ try {
     Open-Page 'General'
 
     # The Appearance page, after the beacon's cases: the theme in use is their copy, so the list
-    # has two themes to choose between. The Rows cases left the row only its name; a template
-    # with a lamp, written into the file by hand, is read when the page opens, so the samples
-    # show the theme's lamps.
-    $byHand = Read-Settings
-    $byHand | Add-Member -Force -NotePropertyName 'rowLayout.parts' -NotePropertyValue 'lamp,name,timer,gap'
-    [IO.File]::WriteAllText($file, ($byHand | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
-    Open-Page 'Appearance'
+    # has two themes to choose between.
     function Get-Mode {
         foreach ($name in 'Auto', 'Light', 'Dark') {
             $line = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
@@ -838,16 +832,44 @@ try {
         if ($line) { $line.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
         Start-Sleep -Milliseconds 800
     }
+    # First the pictures that stand beside macOS's reference ones: the standard template, as a
+    # fresh copy has it, in the light look and the dark one. The samples' lamps move as the
+    # widget's do, so two pictures a moment apart differ.
+    $standard = Read-Settings
+    $standard | Add-Member -Force -NotePropertyName 'rowLayout.parts' -NotePropertyValue 'timer,lamp,agent,fault,name,gap,counters,context'
+    [IO.File]::WriteAllText($file, ($standard | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'Appearance'
+    Set-Mode 'Light'
+    $light = $Picture -replace '\.png$', '-appearance-light.png'
+    $moved = $Picture -replace '\.png$', '-appearance-light-later.png'
+    [SettingsCheck]::Shot($settings, $light)
+    Start-Sleep -Milliseconds 450
+    [SettingsCheck]::Shot($settings, $moved)
+    $first = (Get-FileHash $light).Hash
+    $later = (Get-FileHash $moved).Hash
+    Remove-Item $moved
+    Test-That "the samples' lamps move as the widget's do: two pictures 450 ms apart differ $($first -ne $later)" ($first -ne $later)
+    Set-Mode 'Dark'
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-appearance-dark.png'))
+    Set-Mode 'Auto'
+    "pictures of the Appearance page for macOS's: $light and -appearance-dark.png"
+    # The Rows cases left the row only its name; a template with a lamp, written into the file by
+    # hand, is read when the page opens, so the samples show the theme's lamps.
+    $byHand = Read-Settings
+    $byHand | Add-Member -Force -NotePropertyName 'rowLayout.parts' -NotePropertyValue 'lamp,name,timer,gap'
+    [IO.File]::WriteAllText($file, ($byHand | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+    Open-Page 'Appearance'
     $editLink = Find-Element 'Edit Theme, Default copy' ([System.Windows.Automation.ControlType]::Button)
     $keptLink = Find-Element 'Your Themes, 1' ([System.Windows.Automation.ControlType]::Button)
     $plainNote = "A theme holds every colour and animation, the widget's panel included, for light and dark."
-    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, Edit Theme greyed and Your Themes open, without the buttons: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
+    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, Edit Theme greyed, Your Themes open and the buttons under the themes: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
         (Get-Title) -eq 'Appearance' -and (Get-Marked) -eq 'Appearance' -and
         (Get-Choice 'Theme') -eq 'Default copy' -and (Get-Mode) -eq 'Auto' -and
         $editLink -and -not $editLink.Current.IsEnabled -and $keptLink -and $keptLink.Current.IsEnabled -and
         (Get-Text $plainNote) -ne $null -and (Get-Choice 'Size') -eq '100%' -and
-        $null -eq (Find-Element 'New Theme' ([System.Windows.Automation.ControlType]::Button)) -and
-        $null -eq (Find-Element "Import$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)))
+        $null -ne (Find-Element 'New Theme' ([System.Windows.Automation.ControlType]::Button)) -and
+        $null -ne (Find-Element "Export$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)) -and
+        $null -ne (Find-Element "Import$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)))
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-appearance.png'))
     "picture of the Appearance page: $($Picture -replace '\.png$', '-appearance.png')"
     Choose 'Theme' 'Default'
@@ -1057,6 +1079,39 @@ try {
     Press "Delete$([char]0x2026) Shared"
     Press 'Move to Recycle Bin'
     # Appearance is marked on Your Themes, and choosing a marked entry opens nothing.
+    Open-Page 'General'
+    Open-Page 'Appearance'
+    Choose 'Theme' 'Default copy'
+    Start-Sleep -Milliseconds 600
+    # Appearance's own buttons, as Swift's: Export... sends out the theme in use, New Theme adds
+    # one and puts it in use. The new theme goes again afterwards.
+    Press "Export$([char]0x2026)"
+    $dialog = Wait-Dialog
+    $offered = if ($dialog) { [SettingsCheck]::DialogName((Get-DialogNumber $dialog)) } else { $null }
+    $inUse = Join-Path $elsewhere 'InUse.json'
+    if ($dialog) {
+        [SettingsCheck]::SetForegroundWindow((Get-DialogNumber $dialog)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [System.Windows.Forms.SendKeys]::SendWait(($inUse -replace '[+^%~(){}\[\]]', '{$0}') + '{ENTER}')
+        Start-Sleep -Milliseconds 1500
+    }
+    $sent = try { Get-Content -Raw $inUse | ConvertFrom-Json } catch { $null }
+    if (-not $sent) {
+        $still = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+            [System.Windows.Automation.TreeScope]::Children,
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+        if ($still) { [SettingsCheck]::CancelDialog((Get-DialogNumber $still)) | Out-Null; Start-Sleep -Milliseconds 800 }
+    }
+    Test-That "Appearance's Export$([char]0x2026) writes the theme in use where the Save dialog says: offered '$offered', written $($sent.name)" (
+        $offered -in 'Default copy', 'Default copy.json' -and $sent.name -eq 'Default copy')
+    Press 'New Theme'
+    Start-Sleep -Milliseconds 600
+    Test-That "Appearance's New Theme adds a theme and puts it in use: theme $((Read-Settings).theme), shown $(Get-Choice 'Theme')" (
+        (Read-Settings).theme -eq 'New Theme' -and (Get-Choice 'Theme') -eq 'New Theme')
+    Press 'Your Themes, 2'
+    Press "Delete$([char]0x2026) New Theme"
+    Press 'Move to Recycle Bin'
     Open-Page 'General'
     Open-Page 'Appearance'
     Choose 'Theme' 'Default copy'

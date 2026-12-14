@@ -149,6 +149,8 @@ export component SettingsWindow inherits Window {
     callback show-folder();
     callback theme-imported();
     callback theme-exported(int);
+    // Appearance's Export…: the theme in use, the built-in one included, as Swift's.
+    callback theme-in-use-exported();
     callback delete-confirmed();
     callback delete-cancelled();
     in property <string> scale-heading;
@@ -493,6 +495,13 @@ export component SettingsWindow inherits Window {
                         mode-chosen(index) => { root.mode-chosen(index); }
                         scale-chosen(index) => { root.scale-chosen(index); }
                         link-chosen(index) => { root.link-chosen(index); }
+                        import-text: root.import-text;
+                        export-text: root.export-text;
+                        new-text: root.new-theme-text;
+                        writable: root.theme-editable;
+                        import => { root.theme-imported(); }
+                        export => { root.theme-in-use-exported(); }
+                        new-theme => { root.new-theme(); }
                     }
                 }
             }

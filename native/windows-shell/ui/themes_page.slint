@@ -3,7 +3,7 @@
 // through `src/settings_window.rs`, and a delete asks first in the window's own question.
 
 import { Button, Palette } from "std-widgets.slint";
-import { Group } from "form.slint";
+import { Group, SectionButtons } from "form.slint";
 
 // One theme of the folder: its name and whether it is the one in use.
 export struct ThemeLine {
@@ -89,38 +89,23 @@ export component ThemesPage inherits VerticalLayout {
             }
         }
     }
-    // Under the list, as Swift's section footer: the note on the left, the buttons on the right.
-    HorizontalLayout {
-        spacing: 8px;
-        Text {
-            text: root.note;
-            font-size: 11px;
-            wrap: word-wrap;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            color: Palette.foreground.with-alpha(0.65);
+    // Under the list, as Swift's section footer: the note, then the buttons at the right.
+    SectionButtons {
+        note: root.note;
+        Button {
+            text: root.import-text;
+            enabled: root.import-enabled && root.writable;
+            clicked => { root.import(); }
         }
-        // At their own height beside a note of several lines, as Swift's buttons are.
-        VerticalLayout {
-            alignment: center;
-            HorizontalLayout {
-                spacing: 8px;
-                Button {
-                    text: root.import-text;
-                    enabled: root.import-enabled && root.writable;
-                    clicked => { root.import(); }
-                }
-                Button {
-                    text: root.new-text;
-                    enabled: root.writable;
-                    clicked => { root.new-theme(); }
-                }
-                Button {
-                    text: root.folder-text;
-                    enabled: root.writable;
-                    clicked => { root.show-folder(); }
-                }
-            }
+        Button {
+            text: root.new-text;
+            enabled: root.writable;
+            clicked => { root.new-theme(); }
+        }
+        Button {
+            text: root.folder-text;
+            enabled: root.writable;
+            clicked => { root.show-folder(); }
         }
     }
 }

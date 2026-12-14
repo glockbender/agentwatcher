@@ -376,7 +376,7 @@ fn hide_widget() {
 /// in use; a slider is held where the hand has it until it is let go.
 /// The Your Themes page: a theme added under a free name and put in use, as Swift's `ThemeStore`
 /// does; a delete asked first, then the file handed to the Recycle Bin; the folder opened in
-/// Explorer.
+/// Explorer. Appearance's `Import…`, `Export…` and `New Theme` come here too.
 fn wire_themes_page(window: &SettingsWindow) {
     window.on_new_theme(|| {
         act_on_themes(|themes, shelf, _| {
@@ -421,6 +421,7 @@ fn wire_themes_page(window: &SettingsWindow) {
     });
     window.on_theme_imported(import_theme_file);
     window.on_theme_exported(export_kept_theme);
+    window.on_theme_in_use_exported(export_theme_in_use);
     window.on_show_folder(|| {
         let Some(folder) =
             APP.with(|app| app.borrow().as_ref().and_then(|app| app.support.clone()))
@@ -461,15 +462,28 @@ fn import_theme_file() {
     });
 }
 
-/// `Export…`: the theme at `index` of the list written where Windows' Save dialog says.
+/// Your Themes' `Export…`: the theme at `index` of the list.
 fn export_kept_theme(index: i32) {
-    let Some(owner) = settings_owner() else {
-        return;
-    };
-    let Some(theme) = APP.with(|app| {
+    let theme = APP.with(|app| {
         let app = app.borrow();
         settings_window::kept_theme(&app.as_ref()?.settings, index).cloned()
-    }) else {
+    });
+    if let Some(theme) = theme {
+        export_theme_file(theme);
+    }
+}
+
+/// Appearance's `Export…`: the theme in use, the built-in one included, as Swift's.
+fn export_theme_in_use() {
+    let theme = APP.with(|app| Some(app.borrow().as_ref()?.settings.theme.clone()));
+    if let Some(theme) = theme {
+        export_theme_file(theme);
+    }
+}
+
+/// A theme written where Windows' Save dialog says.
+fn export_theme_file(theme: Theme) {
+    let Some(owner) = settings_owner() else {
         return;
     };
     std::thread::spawn(move || {
