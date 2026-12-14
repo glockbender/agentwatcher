@@ -10,7 +10,9 @@ mod support;
 use std::collections::BTreeMap;
 
 use agent_watch_core::resource_attribution;
-use agent_watch_core::widget_card::{hover_card_text, resource_card_lines};
+use agent_watch_core::widget_card::{
+    CardMemory, hover_card_text, resource_card_lines, resource_card_lines_counting,
+};
 use agent_watch_core::widget_row::{
     CardResources, ResourceStyle, RowLayout, RowLayoutChange, RowModel, RowPart, WidgetResources,
 };
@@ -204,6 +206,32 @@ fn the_card_names_the_total_and_the_heaviest_parts() {
         resource_card_lines(&measured(alone, AgentSource::Codex)),
         ["Memory 200 MB (150 MB in RAM)"],
         "one part is the total again, and no reading yet has a load"
+    );
+}
+
+/// Windows only: the private working set is memory in RAM itself, so nothing in RAM stands beside
+/// it (ADR-0054).
+#[test]
+fn on_windows_the_card_names_the_memory_without_a_figure_in_ram() {
+    let claude = resources(
+        "claude:a",
+        vec![
+            (ResourcePart::Agent, usage(237, 0)),
+            (ResourcePart::Commands, usage(6, 0)),
+        ],
+        usage(243, 300),
+        Some(0.25),
+    );
+    assert_eq!(
+        resource_card_lines_counting(
+            &measured(claude, AgentSource::Claude),
+            CardMemory::PrivateWorkingSet
+        ),
+        [
+            "Memory 243 MB · CPU 25%",
+            "agent 237 MB · commands 6 MB",
+            "Subagents run inside the agent and count with it",
+        ]
     );
 }
 

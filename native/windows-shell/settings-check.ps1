@@ -240,7 +240,7 @@ function Get-Title {
     # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
     # Appearance before Widget: its group of the widget's size is headed Widget.
     # Appearance before Your Themes: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection', 'Working Copies') {
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection', 'Working Copies', 'Resources') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -430,7 +430,7 @@ try {
     $enabled = ($entries | Where-Object { $_.Current.IsEnabled } | ForEach-Object { $_.Current.Name }) -join ','
     Test-That "the sidebar lists the core's pages in order, the drawn ones open: $titles; open: $enabled" (
         $titles -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Resources,Diagnostics' -and
-        $enabled -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Diagnostics')
+        $enabled -eq 'General,Tooling,Git Protection,Working Copies,Appearance,Tray Icon,Waiting Beacon,Widget,Resources,Diagnostics')
     $back = Find-Element 'Back' ([System.Windows.Automation.ControlType]::Button)
     $forward = Find-Element 'Forward' ([System.Windows.Automation.ControlType]::Button)
     Test-That 'back and forward have nowhere to go' (-not $back.Current.IsEnabled -and -not $forward.Current.IsEnabled)
@@ -1658,6 +1658,36 @@ try {
     Press "Copy Path $repo"
     $copied = try { Get-Clipboard } catch { $null }
     Test-That "Copy Path puts the copy's folder, with backslashes, on the clipboard: $copied" ($copied -eq $repo)
+
+    # Resources: off until a person turns it on, every line saying so; on, the open stand-in
+    # sessions are read every five seconds and the lines show what the machine reads.
+    Open-Page 'Resources'
+    Test-That "Resources opens off, every line of This PC now saying so, its two places grey: $(Get-Text 'Memory in use: ')" (
+        (Get-Title) -eq 'Resources' -and -not (Get-Switch 'Watch what agents use') -and
+        (Get-Text 'This PC now') -and (Get-Text 'Memory in use: Off') -and (Get-Text 'Agent Watch: Off') -and
+        -not (Find-Element "Beside the menu's summary" ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled)
+    Switch-Over 'Watch what agents use'
+    $watched = Read-Settings
+    $reading = $null
+    for ($wait = 0; $wait -lt 30; $wait++) {
+        $reading = Get-Text 'Memory in use: '
+        if ($reading -and $reading -notmatch 'Off|Reading|No session open') { break }
+        Start-Sleep -Milliseconds 500
+    }
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-resources.png'))
+    Test-That "watching writes resources.enabled, and the open sessions are read within seconds: $reading; $(Get-Text 'Agent Watch: ')" (
+        $watched.'resources.enabled' -eq $true -and $reading -match ' of ' -and
+        (Get-Text 'Agent Watch: ') -match 'MB' -and (Get-Text 'A row shows its own figures'))
+    # Both places are on by default, as on macOS: the first turn writes off, the second on.
+    Switch-Over "In a widget row's card"
+    $cardOff = (Read-Settings).'resources.showsInCard'
+    Switch-Over "In a widget row's card"
+    Test-That "the card's switch, open once watching is on, writes resources.showsInCard: $cardOff, then $((Read-Settings).'resources.showsInCard')" (
+        $cardOff -eq $false -and (Read-Settings).'resources.showsInCard' -eq $true)
+    Switch-Over 'Watch what agents use'
+    Start-Sleep -Milliseconds 600
+    Test-That 'watching off writes it, and every line says Off again' (
+        (Read-Settings).'resources.enabled' -eq $false -and (Get-Text 'Memory in use: Off'))
 
     # Closing the window leaves the app and its widget.
     $root.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()

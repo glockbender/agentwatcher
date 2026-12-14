@@ -14,15 +14,17 @@ use agent_watch_core::settings_window::{
 use agent_watch_core::theme::{LampMotion, Look, ThemeRole, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{LampShape, lamp_shape};
-use agent_watch_core::widget_row::RowPart;
+use agent_watch_core::widget_row::{
+    ResourceStyle, RowPart, WidgetResources, can_measure_resources,
+};
 use agent_watch_core::widget_row_parts::{
-    TimerTone, accessible_row_name, drawn_parts, row_counters, timer_tone,
+    TimerTone, accessible_row_name, drawn_parts, resource_texts, row_counters, timer_tone,
 };
 use agent_watch_core::widget_text::{
     compact_elapsed_between, counter_text, row_part_text, widget_context_text,
 };
 use agent_watch_core::wire::AgentSource;
-use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot};
+use agent_watch_core::{Moment, ResourceFigure, SessionOrdering, SessionSnapshot};
 
 use crate::settings::Settings;
 
@@ -151,6 +153,10 @@ pub mod glyph {
     pub const FAULT: char = '\u{E814}';
     /// `brain`, whose place a gauge takes.
     pub const CONTEXT: char = '\u{EC4A}';
+    /// `memorychip`: a memory module.
+    pub const MEMORY: char = '\u{E964}';
+    /// `cpu`: a chip with its pins.
+    pub const PROCESSOR: char = '\u{E950}';
 
     pub const fn activity(kind: ActivityKind) -> char {
         match kind {
@@ -180,19 +186,29 @@ const fn agent_colour(source: AgentSource) -> u32 {
     }
 }
 
+/// What the widget's list stands on besides the sessions: the rows on screen while the pointer
+/// is over them, and what is known of memory and CPU.
+#[derive(Clone, Copy)]
+pub struct Listing<'a> {
+    /// The list on screen while the pointer is over it: its rows keep their places, as Swift's
+    /// widget keeps them, and a new one goes last.
+    pub held: Option<&'a [String]>,
+    pub resources: &'a WidgetResources,
+}
+
 /// The rows of `sessions`, in the order the settings name. The order is remembered across calls
 /// by `ordering`, as the core asks; the colours are `look`'s, the text's those the core picks
-/// for the widget's background (`colours`). `held` is the list on screen while the pointer is
-/// over it: its rows keep their places, as Swift's widget keeps them, and a new one goes last.
+/// for the widget's background (`colours`).
 pub fn rows<'a>(
     sessions: impl IntoIterator<Item = &'a SessionSnapshot>,
     ordering: &mut SessionOrdering,
-    held: Option<&[String]>,
+    listing: Listing<'_>,
     settings: &Settings,
     look: &Look,
     colours: &TextColours,
     now: Moment,
 ) -> Vec<RowView> {
+    let Listing { held, resources } = listing;
     let ordered = ordering.order(sessions, settings.order, &settings.blocks, now);
     let ordered = match held {
         Some(shown) => SessionOrdering::holding_places(shown, &ordered),
@@ -202,7 +218,14 @@ pub fn rows<'a>(
         .into_iter()
         .map(|snapshot| RowView {
             id: snapshot.id().to_owned(),
-            cells: cells(snapshot, settings, look, colours, now),
+            cells: cells(
+                snapshot,
+                figure_of(resources, snapshot),
+                settings,
+                look,
+                colours,
+                now,
+            ),
             spoken: accessible_row_name(snapshot, &settings.layout),
             dismiss: Dismiss::of(snapshot, settings, now),
             urgent: snapshot.attention() == SessionAttention::NeedsPerson,
@@ -230,11 +253,13 @@ fn samples(
     colours: &TextColours,
 ) -> Vec<RowView> {
     let now = SAMPLE_HEARD_AT.after(SAMPLE_SHOWN_AFTER);
+    // While watching is on, a sample shows Swift's made-up figure (`SampleRowsPreview`).
+    let figure = settings.watches_resources().then_some(Some(SAMPLE_FIGURE));
     sessions
         .into_iter()
         .map(|(sample, offers_dismiss)| RowView {
             id: sample.id().to_owned(),
-            cells: cells(&sample, settings, look, colours, now),
+            cells: cells(&sample, figure, settings, look, colours, now),
             spoken: accessible_row_name(&sample, &settings.layout),
             dismiss: if offers_dismiss {
                 Dismiss::Now
@@ -248,10 +273,26 @@ fn samples(
         .collect()
 }
 
-/// The parts the core says the row draws, each with what it says. Memory and processor are
-/// not measured on Windows yet, so the resources part draws nothing.
+/// The figure a sample row shows: Swift's `SampleRowsPreview.sampleFigure`.
+const SAMPLE_FIGURE: ResourceFigure = ResourceFigure {
+    footprint: 612 << 20,
+    cpu_load: Some(0.4),
+};
+
+/// What a row's resources part shows: `None` draws no part — watching is off, or the session
+/// has no process to measure — and `Some(None)` draws the part with no figure yet.
+pub type RowFigure = Option<Option<ResourceFigure>>;
+
+/// The session's figure, as the core's `WidgetResources` answers it.
+pub fn figure_of(resources: &WidgetResources, snapshot: &SessionSnapshot) -> RowFigure {
+    (resources.is_watching && can_measure_resources(snapshot)).then(|| resources.figure(snapshot))
+}
+
+/// The parts the core says the row draws, each with what it says. `figure` is what its memory
+/// and processor part reads (`figure_of`).
 pub fn cells(
     snapshot: &SessionSnapshot,
+    figure: RowFigure,
     settings: &Settings,
     look: &Look,
     colours: &TextColours,
@@ -261,7 +302,7 @@ pub fn cells(
     let text = rgb(&colours.text);
     let secondary = rgb(&colours.secondary);
     let mut cells = Vec::new();
-    for part in drawn_parts(snapshot, layout, false) {
+    for part in drawn_parts(snapshot, layout, figure.is_some()) {
         match part {
             RowPart::Timer => {
                 let tone = match timer_tone(snapshot, now) {
@@ -292,7 +333,18 @@ pub fn cells(
                     cells.push(Cell::symbol(glyph::CONTEXT, Some(context), text));
                 }
             }
-            RowPart::Resources => {}
+            RowPart::Resources => {
+                // Memory before processor, each beside its symbol, as Swift's `makeResources`.
+                let style = layout.resource_style();
+                let texts = resource_texts(style, figure.flatten());
+                let glyphs = [
+                    (style != ResourceStyle::Processor).then_some(glyph::MEMORY),
+                    (style != ResourceStyle::Memory).then_some(glyph::PROCESSOR),
+                ];
+                for (glyph, figure) in glyphs.into_iter().flatten().zip(texts) {
+                    cells.push(Cell::symbol(glyph, Some(figure), text));
+                }
+            }
             RowPart::Name
             | RowPart::Project
             | RowPart::Branch
@@ -467,7 +519,10 @@ mod tests {
             rows(
                 &sessions,
                 &mut SessionOrdering::new(),
-                held,
+                Listing {
+                    held,
+                    resources: &WidgetResources::default(),
+                },
                 &settings,
                 &look,
                 &colours,
@@ -504,7 +559,10 @@ mod tests {
         let rows = rows(
             &sessions,
             &mut SessionOrdering::new(),
-            None,
+            Listing {
+                held: None,
+                resources: &WidgetResources::default(),
+            },
             &settings,
             &look,
             &colours,
@@ -627,7 +685,7 @@ mod tests {
         });
         let (settings, look, colours) = standard();
         let now = Moment::from_unix_seconds(1_700_000_001);
-        let cells = cells(&snapshot, &settings, &look, &colours, now);
+        let cells = cells(&snapshot, None, &settings, &look, &colours, now);
         let symbols: Vec<(String, String)> = cells
             .iter()
             .filter(|cell| cell.kind == CellKind::Symbol)
@@ -652,6 +710,46 @@ mod tests {
     }
 
     #[test]
+    fn the_resources_part_draws_memory_then_cpu_beside_their_symbols() {
+        let mut values = std::collections::BTreeMap::new();
+        values.insert(
+            "rowLayout.parts".to_owned(),
+            agent_watch_core::JsonValue::String("name, resources".to_owned()),
+        );
+        // Both figures: a row's default is memory alone, as on macOS.
+        values.insert(
+            "rowLayout.resourceStyle".to_owned(),
+            agent_watch_core::JsonValue::String("both".to_owned()),
+        );
+        let settings = Settings::from_values_for_test(values);
+        let look = settings.look(true).clone();
+        let colours = look.text_colours(
+            &look.text_background(true, false),
+            &settings.theme.timing.widget,
+        );
+        let snapshot = session("a", 1, SessionPhase::Executing, Some("Tidy"));
+        let now = Moment::from_unix_seconds(1_700_000_001);
+        let symbols = |figure: RowFigure| -> Vec<(String, String)> {
+            cells(&snapshot, figure, &settings, &look, &colours, now)
+                .into_iter()
+                .filter(|cell| cell.kind == CellKind::Symbol)
+                .map(|cell| (cell.glyph, cell.text))
+                .collect()
+        };
+        let pair = |glyph: char, text: &str| (glyph.to_string(), text.to_owned());
+        assert_eq!(
+            symbols(Some(Some(SAMPLE_FIGURE))),
+            [pair(glyph::MEMORY, "612 MB"), pair(glyph::PROCESSOR, "40%")]
+        );
+        assert_eq!(
+            symbols(Some(None)),
+            [pair(glyph::MEMORY, "–"), pair(glyph::PROCESSOR, "–")],
+            "no reading has named the session yet"
+        );
+        assert!(symbols(None).is_empty(), "watching is off");
+    }
+
+    #[test]
     fn the_template_from_the_settings_orders_the_parts() {
         let mut values = std::collections::BTreeMap::new();
         values.insert(
@@ -666,7 +764,7 @@ mod tests {
         );
         let snapshot = session("a", 1, SessionPhase::Idle, Some("Tidy"));
         let now = Moment::from_unix_seconds(1_700_000_001);
-        let cells = cells(&snapshot, &settings, &look, &colours, now);
+        let cells = cells(&snapshot, None, &settings, &look, &colours, now);
         let kinds: Vec<CellKind> = cells.iter().map(|cell| cell.kind).collect();
         assert_eq!(
             kinds,

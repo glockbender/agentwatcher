@@ -14,6 +14,7 @@ import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
 import { ToolingPage } from "tooling_page.slint";
 import { GitProtectionOverlays, GitProtectionPage } from "git_protection_page.slint";
 import { WorkingCopiesPage } from "working_copies_page.slint";
+import { ResourcesPage } from "resources_page.slint";
 
 export struct SidebarEntry {
     title: string,
@@ -648,6 +649,13 @@ export component SettingsWindow inherits Window {
             if root.page-shown == 11: ScrollView {
                 VerticalLayout {
                     WorkingCopiesPage {}
+                }
+            }
+            if root.page-shown == 12: ScrollView {
+                VerticalLayout {
+                    ResourcesPage {
+                        switched(index, on) => { root.switched(index, on); }
+                    }
                 }
             }
             if root.page-shown == 8: ScrollView {

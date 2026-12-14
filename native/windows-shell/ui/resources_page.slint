@@ -1,0 +1,80 @@
+// The Resources page, Swift's `ResourcesPane`: whether the app watches what the agents use, where
+// it shows the figures, and what the machine reads now. `src/settings_window.rs` fills the
+// `ResourcesShown` global with the core's words (`resources_page`); each switch goes back through
+// `switched` with the index `settings_window::Switch` names.
+
+import { Switch, Palette } from "std-widgets.slint";
+import { Group } from "form.slint";
+
+// One line of what the machine reads now.
+export struct ResourceLine {
+    title: string,
+    value: string,
+}
+
+export global ResourcesShown {
+    in property <string> watch-text;
+    in property <string> watch-note;
+    in-out property <bool> watching;
+    in property <string> show-heading;
+    in property <string> menu-text;
+    in-out property <bool> shows-in-menu;
+    in property <string> card-text;
+    in-out property <bool> shows-in-card;
+    in property <string> show-note;
+    in property <string> machine-heading;
+    in property <string> machine-note;
+    in property <[ResourceLine]> lines;
+}
+
+export component ResourcesPage inherits VerticalLayout {
+    // The switch at `index` was turned: 7 watching, 8 the menu's figure, 9 the card's.
+    callback switched(int, bool);
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+
+    Group {
+        footnote: ResourcesShown.watch-note;
+        Switch {
+            text: ResourcesShown.watch-text;
+            checked <=> ResourcesShown.watching;
+            toggled => { root.switched(7, self.checked); }
+        }
+    }
+    Group {
+        heading: ResourcesShown.show-heading;
+        footnote: ResourcesShown.show-note;
+        Switch {
+            text: ResourcesShown.menu-text;
+            checked <=> ResourcesShown.shows-in-menu;
+            enabled: ResourcesShown.watching;
+            toggled => { root.switched(8, self.checked); }
+        }
+        Switch {
+            text: ResourcesShown.card-text;
+            checked <=> ResourcesShown.shows-in-card;
+            enabled: ResourcesShown.watching;
+            toggled => { root.switched(9, self.checked); }
+        }
+    }
+    Group {
+        heading: ResourcesShown.machine-heading;
+        footnote: ResourcesShown.machine-note;
+        for line in ResourcesShown.lines: HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: line.title;
+                horizontal-stretch: 1;
+                color: Palette.foreground;
+            }
+            Text {
+                text: line.value;
+                horizontal-alignment: right;
+                color: Palette.foreground.with-alpha(0.65);
+                accessible-role: text;
+                accessible-label: line.title + ": " + line.value;
+            }
+        }
+    }
+}

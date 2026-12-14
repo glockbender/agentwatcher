@@ -384,6 +384,25 @@ pub fn hover_card_text(
     focus: Option<&str>,
     resources: Option<&CardResources>,
 ) -> String {
+    hover_card_text_counting(
+        snapshot,
+        now,
+        layout,
+        focus,
+        resources,
+        CardMemory::FootprintInRam,
+    )
+}
+
+/// `hover_card_text` on a system whose memory figure is counted as `memory` says.
+pub fn hover_card_text_counting(
+    snapshot: &SessionSnapshot,
+    now: Moment,
+    layout: &RowLayout,
+    focus: Option<&str>,
+    resources: Option<&CardResources>,
+    memory: CardMemory,
+) -> String {
     let identity = [
         Some(snapshot.source().shown_name().to_owned()),
         // Where the session is read rather than where it runs: a background session on screen
@@ -445,7 +464,11 @@ pub fn hover_card_text(
     lines.extend(context);
     // Below the context, which is also about what the session holds, and above the fault,
     // which qualifies every line before it.
-    lines.extend(resources.map(resource_card_lines).unwrap_or_default());
+    lines.extend(
+        resources
+            .map(|resources| resource_card_lines_counting(resources, memory))
+            .unwrap_or_default(),
+    );
     lines.extend(
         snapshot
             .monitoring_fault
@@ -526,6 +549,22 @@ fn headless_run_hint(
 /// process — and its lines say so rather than read like a light session. Each qualifier stands
 /// on a line of its own, so no line is wider than the card at its widest figures.
 pub fn resource_card_lines(resources: &CardResources) -> Vec<String> {
+    resource_card_lines_counting(resources, CardMemory::FootprintInRam)
+}
+
+/// What a system's memory figure is, for the card's line of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardMemory {
+    /// macOS: the footprint, with the memory in RAM beside it — `Memory 238 MB (190 MB in RAM)`
+    /// (ADR-0024).
+    FootprintInRam,
+    /// Windows: the private working set, which is itself memory in RAM and a part of the working
+    /// set, so no figure in RAM stands beside it — `Memory 238 MB` (ADR-0054).
+    PrivateWorkingSet,
+}
+
+/// `resource_card_lines` on a system whose memory figure is counted as `memory` says.
+pub fn resource_card_lines_counting(resources: &CardResources, memory: CardMemory) -> Vec<String> {
     let CardResources::Measured { session, source } = resources else {
         return vec!["Memory and CPU: not read yet".to_owned()];
     };
@@ -540,11 +579,16 @@ pub fn resource_card_lines(resources: &CardResources) -> Vec<String> {
             "The agent itself runs inside the app".to_owned(),
         ];
     }
-    let memory = format!(
-        "Memory {} ({} in RAM)",
-        format::memory(session.total.footprint),
-        format::memory(session.total.resident)
-    );
+    let memory = match memory {
+        CardMemory::FootprintInRam => format!(
+            "Memory {} ({} in RAM)",
+            format::memory(session.total.footprint),
+            format::memory(session.total.resident)
+        ),
+        CardMemory::PrivateWorkingSet => {
+            format!("Memory {}", format::memory(session.total.footprint))
+        }
+    };
     let total = joined(std::iter::once(memory).chain(processor));
     let heaviest = session.heaviest_parts(3);
     // One part is the total again.

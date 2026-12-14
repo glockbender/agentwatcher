@@ -22,6 +22,7 @@ mod git_protection;
 mod login;
 mod overflow;
 mod place;
+mod resources;
 mod rows;
 mod settings;
 mod settings_window;
@@ -65,8 +66,11 @@ use agent_watch_core::theme::{LampMotion, Look, Theme};
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::theme_store::{NEW_NAME, ThemeShelf};
 use agent_watch_core::virtual_key_shortcut;
-use agent_watch_core::widget_card::{HoverCardAction, LampShape, hover_card_text};
+use agent_watch_core::widget_card::{
+    CardMemory, HoverCardAction, LampShape, hover_card_text_counting,
+};
 use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
+use agent_watch_core::widget_row::WidgetResources;
 use agent_watch_core::widget_row::{RowLayout, RowPart};
 use agent_watch_core::widget_settings::{ClosedSessionRetention, SettingWrite, set_flag};
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind};
@@ -142,6 +146,8 @@ struct App {
     painted: Option<(Vec<IconCell>, bool)>,
     /// Each working session's transcript, read on the core's schedule.
     transcripts: transcripts::Transcripts,
+    /// What the agents use, read every five seconds while watching is on and a row is open.
+    resources: resources::Resources,
     /// The agents' logos, read once per background and size.
     agent_icons: agent_icons::AgentIcons,
     /// The card under a hovered row, and the row the pointer is on: -1 for none.
@@ -702,11 +708,18 @@ fn write_settings(writes: &[SettingWrite]) {
         if resized {
             fit_size(&app.widget, &app.settings);
         }
-        poll_changed.then(|| app.transcripts.set_poll(poll, now()))
+        let watching = app
+            .resources
+            .set_enabled(app.settings.watches_resources(), now());
+        Some((
+            poll_changed.then(|| app.transcripts.set_poll(poll, now())),
+            watching,
+        ))
     });
     refresh();
-    if let Some(steps) = steps {
-        run_transcript_steps(steps);
+    if let Some((steps, watching)) = steps {
+        run_transcript_steps(steps.unwrap_or_default());
+        run_resource_steps(watching);
     }
 }
 
@@ -741,7 +754,11 @@ fn fill_order_demo(app: &mut App, look: &Look, colours: &TextColours, dark: bool
     let views = rows::rows(
         demo.sessions(),
         &mut app.demo_ordering,
-        None,
+        // The made-up sessions have no process: their resources part draws nothing.
+        rows::Listing {
+            held: None,
+            resources: &WidgetResources::default(),
+        },
         &app.settings,
         look,
         colours,
@@ -832,6 +849,10 @@ fn fill_settings_window(app: &mut App) {
             widget_on: !app.hidden,
             is_reading: app.transcripts.is_polling(),
             faulted_sessions,
+            resources: settings_window::ResourcesNow {
+                report: app.resources.report(),
+                is_reading: app.resources.is_reading(),
+            },
             themes_writable: app.support.is_some(),
             theme_problem: &app.theme_problem,
             moving_beacon: app.moving_beacon,
@@ -1517,6 +1538,7 @@ fn main() -> Result<(), slint::PlatformError> {
         settings.transcript_poll,
         home_folder(DEBUG).map(|home| TranscriptRoots::in_home(&home)),
     );
+    let watches_resources = settings.watches_resources();
     APP.with(|app| {
         *app.borrow_mut() = Some(App {
             engine: SessionStateEngine::new(),
@@ -1543,6 +1565,7 @@ fn main() -> Result<(), slint::PlatformError> {
             menu_ids: Vec::new(),
             painted: None,
             transcripts,
+            resources: resources::Resources::new(watches_resources),
             agent_icons: agent_icons::AgentIcons::default(),
             card: card::HoverCard::new(card_window),
             beacons: beacon::Beacons::default(),
@@ -1947,7 +1970,7 @@ fn refresh() {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
         let now = now();
         // A closed session's row goes after the retention the settings name, as on macOS; kept
@@ -1968,6 +1991,10 @@ fn refresh() {
         let steps = app
             .transcripts
             .update(app.engine.snapshots().values().cloned().collect(), now);
+        // And so does the resource monitor, which keeps them while it is off.
+        let watching = app
+            .resources
+            .update(app.engine.snapshots().values().cloned().collect(), now);
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
@@ -1986,10 +2013,14 @@ fn refresh() {
         let screen = app.widget.window().scale_factor();
         let pixels = agent_icons::pixels(screen, app.settings.style().scale());
         let sample_pixels = agent_icons::pixels(screen, style::WidgetStyle::STANDARD.scale());
+        let resources = widget_resources(app);
         let views = rows::rows(
             &snapshots,
             &mut app.ordering,
-            app.held.as_deref(),
+            rows::Listing {
+                held: app.held.as_deref(),
+                resources: &resources,
+            },
             &app.settings,
             &look,
             &colours,
@@ -2003,28 +2034,7 @@ fn refresh() {
         if app.held.is_some() {
             app.held = Some(app.ids.clone());
         }
-        // The menu lists the sessions where the widget has their rows.
-        let ordered: Vec<SessionSnapshot> = app
-            .ids
-            .iter()
-            .filter_map(|id| app.engine.snapshot(id).cloned())
-            .collect();
-        let lines = rows::menu_lines(&ordered, &app.settings, click::can_end);
-        app.menu_ids = lines.iter().map(|line| line.session_id.clone()).collect();
-        let menu: Vec<MenuLine> = lines
-            .iter()
-            .map(|line| MenuLine {
-                title: line.title.as_str().into(),
-                enabled: line.is_enabled,
-            })
-            .collect();
-        app.tray.set_sessions(ModelRc::new(VecModel::from(menu)));
-        let cells = rows::icon_cells(&ordered, &app.settings, &look);
-        if app.painted.as_ref() != Some(&(cells.clone(), taskbar_dark)) {
-            let ink = app.settings.theme.timing.menu_bar.empty_mark;
-            app.tray.set_sphere(sphere(&cells, taskbar_dark, ink));
-            app.painted = Some((cells, taskbar_dark));
-        }
+        fill_tray(app, &look, taskbar_dark);
 
         // The clock runs while a row shows a time, shown or not, and while a hidden run has a row:
         // it also retires closed rows.
@@ -2055,9 +2065,87 @@ fn refresh() {
         );
         fill_settings_window(app);
         show_widget(app, shows);
-        steps
+        (steps, watching)
     });
+    let (steps, watching) = steps;
     run_transcript_steps(steps);
+    run_resource_steps(watching);
+}
+
+/// The icon's menu and sphere: the menu lists the sessions where the widget has their rows, and
+/// the sphere is painted again only when its marks or the taskbar's shade changed.
+fn fill_tray(app: &mut App, look: &Look, taskbar_dark: bool) {
+    let ordered: Vec<SessionSnapshot> = app
+        .ids
+        .iter()
+        .filter_map(|id| app.engine.snapshot(id).cloned())
+        .collect();
+    let lines = rows::menu_lines(&ordered, &app.settings, click::can_end);
+    app.menu_ids = lines.iter().map(|line| line.session_id.clone()).collect();
+    let menu: Vec<MenuLine> = lines
+        .iter()
+        .map(|line| MenuLine {
+            title: line.title.as_str().into(),
+            enabled: line.is_enabled,
+        })
+        .collect();
+    app.tray.set_sessions(ModelRc::new(VecModel::from(menu)));
+    let cells = rows::icon_cells(&ordered, &app.settings, look);
+    if app.painted.as_ref() != Some(&(cells.clone(), taskbar_dark)) {
+        let ink = app.settings.theme.timing.menu_bar.empty_mark;
+        app.tray.set_sphere(sphere(&cells, taskbar_dark, ink));
+        app.painted = Some((cells, taskbar_dark));
+    }
+}
+
+/// What the widget says about memory and CPU now: the settings' switches and the latest report.
+fn widget_resources(app: &App) -> WidgetResources {
+    WidgetResources {
+        is_watching: app.settings.watches_resources(),
+        shows_in_card: app.settings.shows_resources_in_card(),
+        report: app.resources.report().cloned(),
+    }
+}
+
+/// Runs the resource monitor's steps with the app borrowed only while they are taken: logs what
+/// it asks to, and redraws when a report came or went.
+fn run_resource_steps(steps: resources::Steps) {
+    if steps.is_empty() {
+        return;
+    }
+    let shown = APP.with(|app| {
+        app.borrow_mut().as_mut().map(|app| {
+            app.resources
+                .run(steps, resource_timer_fired, resource_pass_finished)
+        })
+    });
+    let Some(shown) = shown else {
+        return;
+    };
+    for line in &shown.log {
+        log_event(line);
+    }
+    if shown.changed {
+        refresh();
+    }
+}
+
+fn resource_timer_fired() {
+    let steps = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.resources.tick(now()))
+    });
+    run_resource_steps(steps.unwrap_or_default());
+}
+
+fn resource_pass_finished(finished: resources::Finished) {
+    let steps = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.resources.finish(finished, now()))
+    });
+    run_resource_steps(steps.unwrap_or_default());
 }
 
 /// The row under the pointer changed: its index, or -1 for none.
@@ -2136,8 +2224,8 @@ fn act_on_card(app: &mut App, action: HoverCardAction, now: Moment) {
     }
 }
 
-/// The card for `session_id` under its row, in the widget's colours. The line about where a click
-/// leads and the lines about memory and processor are not said yet.
+/// The card for `session_id` under its row, in the widget's colours, with the line about where a
+/// click leads and, while watching and the card's switch are on, the session's memory and CPU.
 fn present_card(app: &mut App, session_id: &str, now: Moment) {
     let Some(index) = app.ids.iter().position(|id| id == session_id) else {
         return;
@@ -2146,7 +2234,17 @@ fn present_card(app: &mut App, session_id: &str, now: Moment) {
         return;
     };
     let hint = click::card_hint(snapshot);
-    let text = hover_card_text(snapshot, now, &app.settings.layout, hint.as_deref(), None);
+    let resources = widget_resources(app).card(snapshot);
+    // Windows counts memory as the private working set, which is memory in RAM itself: the line
+    // names it without a figure in RAM beside it (ADR-0054).
+    let text = hover_card_text_counting(
+        snapshot,
+        now,
+        &app.settings.layout,
+        hint.as_deref(),
+        resources.as_ref(),
+        CardMemory::PrivateWorkingSet,
+    );
     let window = app.widget.window();
     let scale = f64::from(window.scale_factor());
     let style = widget_style(&app.widget);

@@ -146,6 +146,21 @@ impl Settings {
         shows_headless_runs(&self.values)
     }
 
+    /// `resources.enabled`: the app reads what the agents use.
+    pub fn watches_resources(&self) -> bool {
+        agent_watch_core::widget_settings::watches_resources(&self.values)
+    }
+
+    /// `resources.showsInMenu`: the agents' figure beside the menu's summary, while watching.
+    pub fn shows_resources_in_menu(&self) -> bool {
+        agent_watch_core::widget_settings::shows_resources_in_menu(&self.values)
+    }
+
+    /// `resources.showsInCard`: the session's figures in its hover card, while watching.
+    pub fn shows_resources_in_card(&self) -> bool {
+        agent_watch_core::widget_settings::shows_resources_in_card(&self.values)
+    }
+
     /// Where the widget was left, as the file keeps it: the window's top-left corner in physical
     /// pixels (`place`).
     pub fn saved_place(&self) -> Option<(f64, f64)> {

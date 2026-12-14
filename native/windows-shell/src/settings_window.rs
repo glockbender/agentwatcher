@@ -2,10 +2,10 @@
 //! each of its controls writes into the settings file — on the Rows page, the whole template. The window itself is `ui/settings.slint`;
 //! opening it, writing and applying a write are `main.rs`'s, which holds the app.
 
-use agent_watch_core::JsonValue;
 use agent_watch_core::event_log;
 use agent_watch_core::menu::attention_name;
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
+use agent_watch_core::resources_page;
 use agent_watch_core::session::{ActivityKind, SessionAttention};
 use agent_watch_core::settings_pages::{
     IconHome, SIDEBAR, SettingsHistory, SettingsPage, appearance, general, menu_bar, order, rows,
@@ -30,13 +30,14 @@ use agent_watch_core::widget_settings::{
     set_menu_bar_icon_shows, set_menu_lists, set_scale, set_session_block_order, set_session_order,
     set_transcript_poll_interval, set_waiting_beacon_scope,
 };
+use agent_watch_core::{JsonValue, ResourceReport};
 use agent_watch_windows::theme_files::EditError;
-use slint::{Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
 use crate::ui::{
-    BeaconField, KindLine, NamedLine, PartLine, SettingsWindow, SidebarEntry, StateLine, ThemeLine,
-    VariantSet,
+    BeaconField, KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, SettingsWindow,
+    SidebarEntry, StateLine, ThemeLine, VariantSet,
 };
 
 /// The app's icon lives in the notification area, so its page is `Tray Icon`.
@@ -52,11 +53,12 @@ const CHECK_AUTOMATICALLY: &str = "Check for updates automatically";
 
 /// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
 /// is greyed too.
-const DRAWN: [SettingsPage; 12] = [
+const DRAWN: [SettingsPage; 13] = [
     SettingsPage::General,
     SettingsPage::Tooling,
     SettingsPage::GitProtection,
     SettingsPage::WorktreeDisk,
+    SettingsPage::Resources,
     SettingsPage::Diagnostics,
     SettingsPage::Appearance,
     SettingsPage::Themes,
@@ -66,10 +68,6 @@ const DRAWN: [SettingsPage; 12] = [
     SettingsPage::Rows,
     SettingsPage::Order,
 ];
-
-/// Whether Windows watches what agents use: not yet, so a row draws nothing in the resources
-/// part, and the Rows page says so beside its switch.
-const WATCHES_RESOURCES: bool = false;
 
 /// Whether Windows draws `page`.
 pub fn is_drawn(page: SettingsPage) -> bool {
@@ -109,11 +107,13 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::Tooling => 9,
         SettingsPage::GitProtection => 10,
         SettingsPage::WorktreeDisk => 11,
+        SettingsPage::Resources => 12,
         _ => 0,
     }
 }
 
-/// A switch of the General page, as the window numbers it.
+/// A switch that writes one flag, as the window numbers it: the General page's, the Tray Icon
+/// page's list, and the Resources page's three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
     ShowsWidget,
@@ -123,6 +123,9 @@ pub enum Switch {
     ShowsBeacon,
     ListsSessions,
     ChecksForUpdates,
+    WatchesResources,
+    ResourcesInMenu,
+    ResourcesInCard,
 }
 
 impl Switch {
@@ -135,6 +138,9 @@ impl Switch {
             4 => Some(Self::ShowsBeacon),
             5 => Some(Self::ListsSessions),
             6 => Some(Self::ChecksForUpdates),
+            7 => Some(Self::WatchesResources),
+            8 => Some(Self::ResourcesInMenu),
+            9 => Some(Self::ResourcesInCard),
             _ => None,
         }
     }
@@ -150,6 +156,9 @@ impl Switch {
             Self::ShowsBeacon => key::SHOWS_FULL_SCREEN_DOT,
             Self::ListsSessions => key::LISTS_SESSIONS_IN_MENU,
             Self::ChecksForUpdates => key::CHECKS_FOR_UPDATES_ON_LAUNCH,
+            Self::WatchesResources => key::RESOURCES_ENABLED,
+            Self::ResourcesInMenu => key::RESOURCES_IN_MENU,
+            Self::ResourcesInCard => key::RESOURCES_IN_CARD,
         };
         set_flag(key, is_on)
     }
@@ -396,7 +405,11 @@ pub fn moved_rows(
 }
 
 /// The lines of the Rows page's list, in the list's order.
-pub fn part_lines(listed: &[RowPart], layout: &RowLayout) -> Vec<PartLine> {
+pub fn part_lines(
+    listed: &[RowPart],
+    layout: &RowLayout,
+    watches_resources: bool,
+) -> Vec<PartLine> {
     listed
         .iter()
         .map(|part| PartLine {
@@ -407,7 +420,7 @@ pub fn part_lines(listed: &[RowPart], layout: &RowLayout) -> Vec<PartLine> {
                 .unwrap_or(-1),
             name: part_settings_name(*part).into(),
             help: rows::part_help(*part).into(),
-            note: part_note(*part, layout, WATCHES_RESOURCES).into(),
+            note: part_note(*part, layout, watches_resources).into(),
             shown: layout.shows(*part),
             switchable: !is_last_part(*part, layout),
             gap: *part == RowPart::Gap,
@@ -631,6 +644,15 @@ pub fn kept_theme(settings: &Settings, index: i32) -> Option<&Theme> {
         .nth(usize::try_from(index).ok()?)
 }
 
+/// What the resource monitor holds now, for the Resources page.
+#[derive(Clone, Copy)]
+pub struct ResourcesNow<'a> {
+    /// The latest report, while watching is on and a row is open.
+    pub report: Option<&'a ResourceReport>,
+    /// Whether a reading is coming: watching is on and a row is open.
+    pub is_reading: bool,
+}
+
 /// What the window shows of the app as it now is: the page, and every control as the settings
 /// file says, so a write that failed puts its control back.
 pub struct Shown<'a> {
@@ -643,6 +665,7 @@ pub struct Shown<'a> {
     pub widget_on: bool,
     pub is_reading: bool,
     pub faulted_sessions: usize,
+    pub resources: ResourcesNow<'a>,
     /// Whether there is a support folder to write themes into.
     pub themes_writable: bool,
     /// Why the last change to the theme was not made, or nothing.
@@ -694,7 +717,13 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     let order = order_title(settings.order);
     window.set_order_label(widget::link_label(SettingsPage::Order.title(), order).into());
     window.set_order_detail(order.into());
-    fill_rows(window, shown.listed, &settings.layout);
+    fill_rows(
+        window,
+        shown.listed,
+        &settings.layout,
+        settings.watches_resources(),
+    );
+    fill_resources(window, settings, shown.resources);
     fill_order(window, settings);
     fill_beacon(window, settings, shown.moving_beacon);
     fill_menu_bar(window, settings);
@@ -711,6 +740,37 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
 /// grew past the window's edge. A screen reader is given the text as it is.
 fn breakable(text: &str) -> String {
     text.replace('-', "-\u{200b}")
+}
+
+/// The Resources page as the settings and the latest report say, in the core's words for a PC.
+/// The lines are the same whatever the state, so nothing moves when watching is switched.
+fn fill_resources(window: &SettingsWindow, settings: &Settings, now: ResourcesNow<'_>) {
+    let ResourcesNow { report, is_reading } = now;
+    let shown = window.global::<ResourcesShown>();
+    let is_on = settings.watches_resources();
+    shown.set_watch_text(resources_page::WATCH_SWITCH.into());
+    shown.set_watch_note(resources_page::WATCH_NOTE.into());
+    shown.set_watching(is_on);
+    shown.set_show_heading(resources_page::SHOW_HEADER.into());
+    shown.set_menu_text(resources_page::MENU_SWITCH.into());
+    shown.set_shows_in_menu(settings.shows_resources_in_menu());
+    shown.set_card_text(resources_page::CARD_SWITCH.into());
+    shown.set_shows_in_card(settings.shows_resources_in_card());
+    shown.set_show_note(resources_page::show_note(is_on).into());
+    shown.set_machine_heading(resources_page::machine_header(ICON_HOME).into());
+    shown.set_machine_note(resources_page::machine_note(ICON_HOME).into());
+    // Off, every line says so whatever the report holds, as Swift's pane does.
+    let lines: Vec<ResourceLine> =
+        resources_page::lines(report.filter(|_| is_on), is_on, is_reading)
+            .into_iter()
+            .map(|line| ResourceLine {
+                title: line.title.into(),
+                value: line.value.into(),
+            })
+            .collect();
+    if let Some(model) = refreshed(&shown.get_lines(), lines) {
+        shown.set_lines(model);
+    }
 }
 
 /// The Menu Bar page as the settings say. The lists are refreshed in place, so a switch a hand
@@ -900,8 +960,14 @@ pub fn places(fixed: &[&str], ordered: &[&str]) -> Vec<i32> {
         .collect()
 }
 
-fn fill_rows(window: &SettingsWindow, listed: &[RowPart], layout: &RowLayout) {
-    if let Some(model) = refreshed(&window.get_parts(), part_lines(listed, layout)) {
+fn fill_rows(
+    window: &SettingsWindow,
+    listed: &[RowPart],
+    layout: &RowLayout,
+    watches_resources: bool,
+) {
+    let lines = part_lines(listed, layout, watches_resources);
+    if let Some(model) = refreshed(&window.get_parts(), lines) {
         window.set_parts(model);
     }
     if let Some(model) = refreshed(&window.get_kinds(), kind_lines(layout)) {
@@ -933,7 +999,7 @@ mod tests {
 
     #[test]
     fn each_switch_writes_its_own_key() {
-        let keys: Vec<&str> = (0..7)
+        let keys: Vec<&str> = (0..10)
             .filter_map(Switch::from_index)
             .map(|switch| switch.write(true).key)
             .collect();
@@ -946,10 +1012,13 @@ mod tests {
                 key::SHOWS_HEADLESS_RUNS,
                 key::SHOWS_FULL_SCREEN_DOT,
                 key::LISTS_SESSIONS_IN_MENU,
-                key::CHECKS_FOR_UPDATES_ON_LAUNCH
+                key::CHECKS_FOR_UPDATES_ON_LAUNCH,
+                key::RESOURCES_ENABLED,
+                key::RESOURCES_IN_MENU,
+                key::RESOURCES_IN_CARD
             ]
         );
-        assert_eq!(Switch::from_index(7), None);
+        assert_eq!(Switch::from_index(10), None);
         assert_eq!(Switch::LocksSize.write(false).value, JsonValue::Bool(false));
     }
 
@@ -1001,7 +1070,9 @@ mod tests {
         assert_eq!(page_at(3), Some(SettingsPage::WorktreeDisk));
         assert_eq!(page_at(4), Some(SettingsPage::Appearance));
         assert_eq!(page_at(7), Some(SettingsPage::Widget));
-        assert_eq!(page_at(8), None);
+        assert_eq!(page_at(8), Some(SettingsPage::Resources));
+        assert_eq!(page_at(9), Some(SettingsPage::Diagnostics));
+        assert_eq!(page_at(10), None);
         assert_eq!(page_at(-1), None);
         assert_eq!(page_at(99), None);
     }
@@ -1184,7 +1255,7 @@ mod tests {
     fn the_rows_list_has_a_line_for_every_part_and_the_last_part_stays() {
         let layout = RowLayout::new(&[RowPart::Name, RowPart::Gap]);
         let listed = agent_watch_core::settings_window::listed_parts(&layout);
-        let lines = part_lines(&listed, &layout);
+        let lines = part_lines(&listed, &layout, false);
         assert_eq!(lines.len(), RowPart::ALL.len());
         let name = &lines[0];
         assert_eq!(name.name, "Name");

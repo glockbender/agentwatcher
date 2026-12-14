@@ -8,6 +8,7 @@
 use crate::resource_figures::ResourceFigure;
 use crate::resource_figures::format::{memory, memory_in_use, share, short};
 use crate::resources::ResourceReport;
+use crate::settings_pages::IconHome;
 
 pub const WATCH_SWITCH: &str = "Watch what agents use";
 pub const WATCH_NOTE: &str = "Every 5 seconds while a session is open, Agent Watch reads the memory \
@@ -20,6 +21,28 @@ pub const MACHINE_HEADER: &str = "This Mac now";
 pub const MACHINE_NOTE: &str = "Memory is what Activity Monitor shows for each process, and the \
      parts can add up to more than is in use when memory is compressed or swapped. CPU counts one \
      busy core as 100%, as Activity Monitor does.";
+
+/// The machine's group heading: the Mac's above, the PC's where the icon lives in a tray.
+pub const fn machine_header(home: IconHome) -> &'static str {
+    match home {
+        IconHome::MenuBar => MACHINE_HEADER,
+        IconHome::Tray => "This PC now",
+    }
+}
+
+/// The note under the machine's group. On Windows memory is the private working set, the figure
+/// of Task Manager's Memory column (ADR-0054), and Task Manager counts all cores as 100% where
+/// this page counts one.
+pub const fn machine_note(home: IconHome) -> &'static str {
+    match home {
+        IconHome::MenuBar => MACHINE_NOTE,
+        IconHome::Tray => {
+            "Memory is each process's private working set, as Task Manager's Memory column shows \
+             it; memory processes share is not counted. CPU counts one busy core as 100%, where \
+             Task Manager counts all cores as 100%."
+        }
+    }
+}
 
 /// The note under the two switches of where figures show: one line in both states, so the page
 /// does not move when watching is switched.

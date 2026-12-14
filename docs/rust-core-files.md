@@ -72,6 +72,14 @@ Git, и что говорит против того, чтобы её трога�
 напечатал в `Fixtures/ByteCount` (замер: macOS 27.2). Под `ru_RU` у Swift дробь пишется через
 запятую, а английский текст ядра этого не повторяет.
 
+Слова страницы `Resources` — `resources_page`. Заголовок группы о машине и сноска под ней
+зависят от того, где живёт значок (`machine_header`, `machine_note`): на Windows это
+`This PC now` и память как частный рабочий набор. Карточка строки пишет память по `CardMemory`:
+`FootprintInRam` — «Memory X (Y in RAM)» Swift, `PrivateWorkingSet` — «Memory X» Windows
+([ADR-0054](adr/0054-windows-counts-memory-as-the-private-working-set.md)). Только у Rust два
+случая — `the_machine_group_names_the_pc_where_the_icon_lives_in_a_tray` и
+`on_windows_the_card_names_the_memory_without_a_figure_in_ram`: их слова есть только у Windows.
+
 `testPorcelainPreservesNewlinesAndSpacesInPathsAndLockReasons` перенесён целиком. Ещё пять
 случаев `WorktreeDiskReportTests` и два `ProjectSessionLookupTests` проверяют настоящий Git и
 файлы; под тем же именем перенесена их половина — вывод из ответов. Случаи о том, как спрашивают

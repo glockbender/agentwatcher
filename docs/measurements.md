@@ -826,7 +826,7 @@
 | 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
-| 10.0.22621 | 132 из 132 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
+| 10.0.22621 | 136 из 136 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | «Сохранить» так закрывается, ничего не записав, — путь в нём набирается с клавиатуры, как рукой; | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | Без этого свойства Slint 1.19.1 отдаёт пункту только `Invoke`, и выбранную страницу диктор не слышит. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Не меню Windows: родное меню Slint показывает галочки, но UI Automation не находит в нём ни одного пункта, и диктор не смог бы снять вид. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
@@ -933,4 +933,3 @@
 | 10.0.22621 | winit sets the layered mark and nothing else, and Windows does not put a layered window on the screen until it is given its attributes: the card reported none, flags 0, while a `PrintWindow` picture of it still showed its text (Measured… | `native/windows-shell/src/system.rs` |
 | версия не записана | The command lines are the ones measured on Windows ! | `native/core/tests/windows_process_reading.rs` |
 | версия не записана | document and which works with `PROCESS_QUERY_LIMITED_INFORMATION` (measured on Windows ! | `native/lookup/src/system/windows.rs` |
-| версия не записана | Memory and processor are not measured on Windows yet, so the resources part draws nothing. | `native/windows-shell/src/rows.rs` |

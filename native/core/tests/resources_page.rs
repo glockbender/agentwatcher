@@ -6,7 +6,10 @@
 mod support;
 
 use agent_watch_core::resource_attribution::report;
-use agent_watch_core::resources_page::{TITLES, lines, show_note};
+use agent_watch_core::resources_page::{
+    MACHINE_HEADER, MACHINE_NOTE, TITLES, lines, machine_header, machine_note, show_note,
+};
+use agent_watch_core::settings_pages::IconHome;
 use agent_watch_core::{
     DesktopApplication, MachineMemory, MemoryPressure, ProcessTable, ProcessorTicks,
     ResourceReport, ResourceUsage,
@@ -224,4 +227,14 @@ fn the_note_under_the_switches_says_what_to_do_in_both_states() {
         show_note(false),
         "Turn on watching above to show the figures."
     );
+}
+
+/// Windows only: the machine's group names the PC and says what Windows counts as memory and CPU.
+#[test]
+fn the_machine_group_names_the_pc_where_the_icon_lives_in_a_tray() {
+    assert_eq!(machine_header(IconHome::MenuBar), MACHINE_HEADER);
+    assert_eq!(machine_note(IconHome::MenuBar), MACHINE_NOTE);
+    assert_eq!(machine_header(IconHome::Tray), "This PC now");
+    assert!(machine_note(IconHome::Tray).contains("Task Manager"));
+    assert!(!machine_note(IconHome::Tray).contains("Activity Monitor"));
 }
