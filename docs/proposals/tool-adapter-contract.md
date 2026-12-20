@@ -5,10 +5,12 @@
 какой файл состояния пишет инструмент, как устроен выпуск и как меняется сертификат издателя, как
 называются держатели и чего для этого не хватает у dev-cache. Документ общий
 для обеих сторон: по нему dev-cache реализует свою часть. Чего здесь нет: страница `Adapters`,
-каталог, скачивание, хук агентов и меню — [tool-adapters.md](tool-adapters.md); как устроен сам
-dev-cache — его `DESIGN.md` в репозитории `glockbender/dev-cache`.
+каталог, скачивание, хук агентов и меню — [tool-adapters.md](tool-adapters.md); что действиям дают
+сессии агентов — [tool-adapters-sessions.md](tool-adapters-sessions.md); как устроен сам dev-cache —
+его `DESIGN.md` в репозитории `glockbender/dev-cache`.
 
-**Статус:** предложение, 2026-12-20; версия договора 1 — черновик. Кода нет ни у одной стороны.
+**Статус:** принят владельцем 2026-12-20; до кода версия 1 ещё может меняться без нового номера.
+Кода нет ни у одной стороны.
 Прочитаны Agent Watch на `cf7658c` и dev-cache на `d8bd0b2`; на `3e82a99` у dev-cache договорной
 части тоже нет. Слова «инструмент», «адаптер», «служба инструмента», «держатель» и «постоянное
 место» — как в [«Слова»](tool-adapters.md#слова).
@@ -44,7 +46,7 @@ dev-cache — его `DESIGN.md` в репозитории `glockbender/dev-cach
 - **Окружение собирается заново, а не наследуется:** `HOME`, `USER`, `LOGNAME`, `TMPDIR`,
   `LANG=en_US.UTF-8` и `PATH`. `HOME` — `AgentWatchPaths.homeDirectory()`: домашняя папка учётной
   записи, у отладочной сборки — `AGENT_WATCH_HOME_DIR`, у сборки для разработки без неё —
-  `<папка поддержки>/Home`. `PATH` — как у `ClaudeUsageProbe` (рекомендация, принята 20.12): папка
+  `<папка поддержки>/Home`. `PATH` — как у `ClaudeUsageProbe` (принято владельцем 20.12): папка
   самой программы, затем папки Homebrew, затем системные.
 - **Программы вне `PATH` инструмент находит сам** и называет в `describe` (`requirements`):
   `cargo` и `rustup` обычно лежат в `~/.cargo/bin`, которого в этом `PATH` нет.
@@ -217,7 +219,8 @@ Agent Watch решает по последней строке, `result`. Её п
      {"id": "tart", "title": "tart VMs", "state": "off", "note": "Stays on the internal disk."}]},
    {"id": "volume", "kind": "text", "title": "Volume name", "default": "devcache"}]},
  "actions": [
-   {"id": "eject", "title": "Eject devcache", "menu": true, "touches_removable_volume": true},
+   {"id": "eject", "title": "Eject devcache", "menu": true, "touches_removable_volume": true,
+    "deferrable": true},
    {"id": "eject-force", "title": "Eject devcache Forcefully…", "menu": true,
     "touches_removable_volume": true, "may_stop_processes": true},
    {"id": "doctor", "title": "Check Setup", "touches_removable_volume": true},
@@ -238,7 +241,8 @@ Agent Watch решает по последней строке, `result`. Её п
 - **Действия:** `menu` — показывать в подменю строки; `touches_removable_volume` — в меню серое,
   пока доступ не выдан ([«Меню»](tool-adapters.md#меню)); `may_stop_processes` — действие может
   остановить держателей после подтверждения
-  ([ADR-0059](../adr/0059-a-tools-action-may-stop-processes-on-a-confirmed-click.md)).
+  ([ADR-0059](../adr/0059-a-tools-action-may-stop-processes-on-a-confirmed-click.md));
+  `deferrable` — меню предлагает и пункт «… When Agents Finish» ([ADR-0063](../adr/0063-an-eject-may-wait-until-the-agents-finish-their-turns.md)).
 - **Хук агентов** необязателен: `optional: true` значит, что инструмент работает и без него, и
   страница предлагает оба варианта. В версии 1 `triggers` — непустой набор из `tool_failure`
   (упала команда `Bash` агента) и `turn_start` (человек отправил сообщение), `timeout` — не
@@ -264,7 +268,7 @@ Agent Watch решает по последней строке, `result`. Её п
   не за ссылкой `~/dev-cache`.
 - **Кто пишет:** только инструмент — в начале и в конце каждой изменяющей команды, в начале и в
   конце каждого запуска службы и при каждом замеченном изменении (у dev-cache: ссылка переключилась,
-  том появился или пропал, замечено отключение без `eject`). Запись атомарная: временный файл в той
+  том появился или пропал, замечено отключение без `eject`, служба ждёт держателей). Запись атомарная: временный файл в той
   же папке и `rename`.
 - **Отдельно от внутреннего файла инструмента.** Формат `state.json` dev-cache — его дело, формат
   этого файла — часть договора, и он зависит от версии договора, а не от версии инструмента.
@@ -284,6 +288,8 @@ Agent Watch решает по последней строке, `result`. Её п
              {"id": "prune", "enabled": false, "reason": "Cargo builds are running"}],
  "last_action": {"id": "eject", "started_at": 1797699000, "ended_at": 1797699030,
                  "outcome": "done", "text": "Ejected devcache"},
+ "holders": null,
+ "unclean_detach": {"seen_at": 1797690020, "noticed_at": 1797690075, "recovered_at": 1797698000},
  "facts": [{"label": "Link", "value": "/Volumes/devcache/dev-cache"},
            {"label": "Recovery owed", "value": "no"}]}
 ```
@@ -301,6 +307,8 @@ Agent Watch решает по последней строке, `result`. Её п
 | `repair_reason` | почему нужна починка |
 | `actions` | доступно ли каждое действие и почему нет |
 | `last_action` | последняя изменяющая команда: в начале без `ended_at` и `outcome`, в конце с ними — даже если Agent Watch к тому времени вышел |
+| `holders` | `null` или процессы, которые важны без команды Agent Watch: `reason` — `in_use` (пишут через ссылку на том; перед отключением нужен `eject`), `switch` или `recovery` (их ждёт служба), `since` и `list` с полями держателя (ниже, «Держатели»). Служба переписывает поле на каждом запуске ([tool-adapters-sessions.md](tool-adapters-sessions.md)) |
+| `unclean_detach` | `null` или последнее отключение без `eject`: `seen_at` — когда служба последний раз видела том в работе (может быть `null`), `noticed_at` — когда заметила отключение, `recovered_at` — когда восстановила том, иначе `null` |
 | `facts` | пары «название — значение» для страницы; Agent Watch их не толкует |
 
 - Уровень Agent Watch показывает значком и словом, не одним цветом
@@ -323,8 +331,9 @@ Agent Watch решает по последней строке, `result`. Её п
   меню и страница добавляют: запуск идёт N минут, macOS, возможно, ждёт ответа о доступе к съёмным
   томам. То же предупреждает `dev-cache doctor`, но без чтения тома. Это запасной признак на
   случай, когда инструмент не успел записать `not_answering_since`.
-- **Как Agent Watch читает:** при открытии меню и при заходе на страницу, без таймера и без
-  наблюдения за файлом ([ADR-0061](../adr/0061-adapter-state-is-read-when-the-menu-opens.md)).
+- **Как Agent Watch читает:** при открытии меню, страницы и карточки сессии, когда вызов `Bash`
+  сессии упал или затих и когда сессия, которую ждёт извлечение, кончила ход — без таймера и без
+  наблюдения за файлом ([ADR-0061](../adr/0061-adapter-state-is-read-on-events-not-on-a-timer.md)).
   `O_NOFOLLOW` защищает только последнюю часть пути, поэтому Agent Watch открывает и папки пути по
   одной без перехода по ссылкам. Принимается обычный файл этой учётной записи не больше 64 КБ.
 - Нет файла, а программа на месте — стадия «установлен» ([«Жизненный
@@ -396,9 +405,11 @@ Agent Watch решает по последней строке, `result`. Её п
 Это предложение, не готовый путь. Правила записаны в `native/core/src/resource_attribution.rs`, но
 его `report` работает над всей выборкой процессов, которую собирает учёт ресурсов, а тот по
 умолчанию выключен. Держателям нужна своя точка входа — несколько номеров без включённого учёта;
-вживую это не проверено. Держатель показывается так: «Codex · t1-testify-discovery · go», с
-командной строкой, где Agent Watch может её прочесть, и кнопкой `Show Session`, которая открывает
-окно сессии ([session-focus.md](../session-focus.md)). Чего так не узнать:
+вживую это не проверено. Держатель показывается с занятием сессии
+([tool-adapters-sessions.md](tool-adapters-sessions.md)): «Codex · t1-testify-discovery · go —
+working · Bash · 3 min», с командной строкой, где Agent Watch может её прочесть, и кнопкой
+`Show Session`, которая открывает окно сессии ([session-focus.md](../session-focus.md)). Чего так не
+узнать:
 
 - субагент Claude считается своей родительской сессией;
 - MCP-серверы Codex в ChatGPT.app привязаны только к папке, не к треду;
@@ -467,6 +478,8 @@ Agent Watch решает по последней строке, `result`. Её п
 | Песочница | `DEV_CACHE_SANDBOX` (служба, процессы) и `DEV_CACHE_VOLUMES_DIR` (тома) для своих тестов | обе по `AGENT_WATCH_ADAPTER_SANDBOX`, `"sandbox": true` |
 | Замок | каждая команда, которая его берёт, ждёт до 30 секунд; служба держит его весь запуск, и пока ждёт окна тоже | не дольше 10 секунд, затем `busy`; итог `grant-access` — без предела |
 | Держатели | отказ `eject` называет процессы в своём формате | поля выше, событие `holders` |
+| `holders` и `unclean_detach` в файле состояния | во внутреннем `events.json`: отключение — событие `detached`, кого ждёт служба — `deferred` | `in_use` — `ps` тех же программ, что ждёт переключение, без обращения к тому; `switch` и `recovery`; времена отключения и восстановления |
+| `deferrable` у `eject` | нет | в `describe`; принудительный `eject` его не получает |
 | Принудительный `eject` | нет, есть в плане | действие с `may_stop_processes`; останавливает только подтверждённых |
 | Уведомление об отключении без `eject` | нет, есть в плане | не часть договора; без Agent Watch остаётся у dev-cache |
 | `hook` | нет; назначение решено 20.12; своего установщика нет, описан фрагмент для ручной вставки | поводы `tool_failure` и `turn_start`; раз на событие в сессии, при поводе, который раньше, — заметка в `hookSpecificOutput.additionalContext` об отключении без `eject` или принудительном `eject`, иначе молчит, в том числе на `PostToolUse` Codex после удачной команды; ответ — JSON с `hookEventName` пришедшего события; `output_reaches_agent: true`; всегда код 0, не дольше 5 секунд, не трогает том и не ждёт замок |
