@@ -70,11 +70,10 @@ ADR-0058–0062 не приняты. Кода нет. Прочитаны Agent W
   dev-cache: том перестал отвечать — ссылка уходит на локальную папку, приходит уведомление.
 - **Копию ключа подписи не хранят.** При потере — новый сертификат ([«Смена сертификата
   издателя»](tool-adapter-contract.md#смена-сертификата-издателя)).
-- **Хук dev-cache для агентов нужен, и пишет его Agent Watch:** `dev-cache hook` — `PostToolUse` с
-  `matcher` `Bash` у Claude Code и Codex. Агент узнаёт об отключении тома без `eject` или о
-  принудительном `eject` из заметки рядом со своей упавшей командой (ниже, «Хук агентов»). Правило
-  в инструкциях пользователя вместо хука владелец отклонил: долгая сессия читает их один раз и
-  забывает.
+- **Хук dev-cache для агентов нужен, и пишет его Agent Watch:** `dev-cache hook` у Claude Code и
+  Codex. Агент узнаёт об отключении тома без `eject` или о принудительном `eject` из заметки у
+  своей упавшей команды или в начале хода (ниже, «Хук агентов»). Правило в инструкциях
+  пользователя вместо хука владелец отклонил: долгая сессия читает их один раз и забывает.
 - **Команды, которые трогают том, Agent Watch запускает с отказом от ответственности,** чтобы macOS
   засчитала доступ инструменту (`posix_spawn` с `responsibility_spawnattrs_setdisclaim`). Решение
   ждёт проверки: её проведёт на настоящем Mac при владельце сессия, пишущая dev-cache (ниже,
@@ -301,26 +300,27 @@ Agent Watch, подлинность держит только шаг 5. Agent Wa
 Если в `describe` есть `agent_hook`, на странице появляется ряд для каждого профиля агента — те же
 папки, что на странице `Tooling`: папки по умолчанию, `claudeFolders` и `codexFolders`. Ряд
 называет цену и `purpose`, кнопки `Install` и `Remove` — для каждого профиля
-([ADR-0060](../adr/0060-a-tool-may-ask-for-post-tool-use-in-a-group-of-its-own.md)). Хук
+([ADR-0060](../adr/0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md)). Хук
 необязателен, и страница говорит, что инструмент работает без него.
 
 **Хук dev-cache** (решено 20.12) раз на событие в каждой сессии добавляет заметку в
 `hookSpecificOutput.additionalContext`, когда том отключили без `eject` или принудительный `eject`
-остановил команду этой сессии. Например: «devcache was detached without eject at HH:MM:SS; errors
-like SIGBUS, `package … is not in std`, build-cache errors or missing files under ~/dev-cache come
-from that. Rerun the command, fix nothing». В остальное время хук молчит. Своего установщика хука у
-dev-cache нет: он описывает фрагмент для ручной вставки, а с Agent Watch запись пишет Agent Watch.
+остановил команду этой сессии, — у упавшей команды `Bash` или в начале хода, смотря что раньше:
+«devcache was detached without eject at HH:MM:SS; errors like SIGBUS, `package … is not in std`,
+build-cache errors or missing files under ~/dev-cache come from that. Rerun the command, fix
+nothing». Иначе хук молчит. Поводы `tool_failure` и `turn_start` Agent Watch переводит в события
+агентов по таблице [ADR-0060](../adr/0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md).
+Своего установщика хука у dev-cache нет: он описывает фрагмент для ручной вставки.
 
-**Цена.** Агент ждёт хук `PostToolUse`, прежде чем идти дальше. Сколько это стоит для программы
-dev-cache, не замерено. Хук Agent Watch стоил 0,78 с на вызов, почти всё — запуск процесса, на
-машине с корпоративным агентом безопасности, который проверяет каждый запуск программы
-([«Отклонено: `PostToolUse`»](../agent-events.md#отклонено-posttooluse)); без такого агента запуск
-дешевле.
+**Цена.** Агент ждёт хук: у Claude Code — после упавшей команды `Bash` и сообщения человека, у
+Codex — после каждой команды `Bash` и сообщения. Для программы dev-cache цена не замерена. Хук
+Agent Watch стоил 0,78 с на вызов, почти всё — запуск процесса, на машине с корпоративным агентом
+безопасности ([«Отклонено: `PostToolUse`»](../agent-events.md#отклонено-posttooluse)).
 
 **Куда пишется.**
 
 - **Claude** — свой плагин инструмента `<папка>/skills/agent-watch-<id>/` с манифестом и
-  `hooks/hooks.json`, в котором одна группа `PostToolUse` с `matcher` `Bash`. Механизм тот же, что
+  `hooks/hooks.json`, в котором группы событий по таблице ADR-0060. Механизм тот же, что
   у хуков наблюдения ([«Claude: свой плагин»](../agent-install.md#claude-свой-плагин)):
   `settings.json` не пишется, снятие — удаление папки, если в ней наш манифест. Действует после
   `/reload-plugins` или в новой сессии. Плагин отдельный от `agent-watch`, поэтому список хуков
@@ -335,9 +335,9 @@ dev-cache, не замерено. Хук Agent Watch стоил 0,78 с на в�
   — по точной команде хука инструмента — а не писать третий писатель. `GitHookInstaller` тоже
   оставляет пустую группу, но резервной копии не делает. Доверие подтверждается в `/hooks` для
   каждой папки отдельно, и страница это говорит.
-- **Тесты писателя:** группа инструмента не попадает в плагин `agent-watch`; `matcher` — ровно
-  `Bash`; чужие группы не сдвигаются; снятие у Codex оставляет пустую группу, если за ней есть
-  чужие; перед записью делается копия; каждая папка профиля пишется под своим замком.
+- **Тесты писателя:** группа инструмента не попадает в плагин `agent-watch`; события и `matcher` —
+  ровно по таблице ADR-0060; чужие группы не сдвигаются; снятие у Codex оставляет пустую группу,
+  если за ней есть чужие; перед записью делается копия; каждая папка профиля — под своим замком.
 - Правила правки — где стоит группа, что считается нашим — могут жить в `native/core` рядом с
   `agent_install`; замок, копию и запись там оставляют вызывающему (`agent_install.rs`). Windows не
   входит.
@@ -346,16 +346,17 @@ dev-cache, не замерено. Хук Agent Watch стоил 0,78 с на в�
 `'…/Application Support/AgentWatch/Tools/dev-cache/dev-cache' hook || :`. Каждое слово — путь и
 каждый аргумент — проходит через `ShellWord.quoted`, а аргументы ещё и через шаблон
 `[a-z0-9-]{1,32}` ([«Запуск»](tool-adapter-contract.md#запуск)): текст инструмента не становится
-командой оболочки. `event` и `matcher` договор 1 фиксирует: `PostToolUse` и `Bash`. Путь с пробелом
-без кавычек уже ломал хуки (`testTheHookCommandNamesTheSenderAsOneWordForAShell`). Хвост `|| :`
+командой оболочки. Поводов договор 1 знает два, события по ним выбирает Agent Watch. Путь с
+пробелом без кавычек уже ломал хуки (`testTheHookCommandNamesTheSenderAsOneWordForAShell`). Хвост `|| :`
 нужен, чтобы удалённая или сломанная программа не показывала агенту ошибку. У защиты Git хвост
 обратный — он печатает отказ, потому что та защита закрывается при сбое, а этот хук открыт.
 
 **Что договор требует от хука:** код 0 при любой ошибке, срок не больше 5 секунд, съёмный том не
 трогает и замок инструмента не ждёт — `eject` держит его минутами, и каждая команда `Bash` ждала
-бы до срока. Окружение у хука — агента, не договора. Хук молчит, если `describe` не объявил
-`output_reaches_agent: true`; если объявил, ряд говорит, что хук может добавлять текст в контекст
-агента. `Remove…` снимает группы хука раньше, чем запускает `uninstall`.
+бы до срока. Ответ — всегда JSON с `hookEventName` пришедшего события: простой текст Codex на
+`PostToolUse` отбрасывает. Окружение у хука — агента, не договора. Хук молчит, если `describe` не
+объявил `output_reaches_agent: true`; если объявил, ряд говорит, что хук может добавлять текст в
+контекст агента. `Remove…` снимает группы хука раньше, чем запускает `uninstall`.
 
 ## Меню
 
@@ -385,7 +386,7 @@ dev-cache, не замерено. Хук Agent Watch стоил 0,78 с на в�
 |---|---|---|
 | состав меню | [ADR-0016](../adr/0016-every-setting-lives-in-one-window.md) | [ADR-0058](../adr/0058-an-adapter-row-in-the-menu-holds-the-tools-actions.md) |
 | «не должно … автоматически завершать процессы» | [«Границы продукта»](../architecture.md#границы-продукта) | [ADR-0059](../adr/0059-a-tools-action-may-stop-processes-on-a-confirmed-click.md) |
-| `PostToolUse` не запрашивается | `testNeitherAgentIsAskedForPostToolUse`; [«Энергоэффективность»](../architecture.md#энергоэффективность); [«Отклонено: `PostToolUse`»](../agent-events.md#отклонено-posttooluse) | [ADR-0060](../adr/0060-a-tool-may-ask-for-post-tool-use-in-a-group-of-its-own.md) |
+| `PostToolUse` не запрашивается | `testNeitherAgentIsAskedForPostToolUse`; [«Энергоэффективность»](../architecture.md#энергоэффективность); [«Отклонено: `PostToolUse`»](../agent-events.md#отклонено-posttooluse) | [ADR-0060](../adr/0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md) |
 | «Avoid polling while there are no active sessions» | `AGENTS.md` | [ADR-0061](../adr/0061-adapter-state-is-read-when-the-menu-opens.md) |
 | внешние программы — через `BoundedCommand` | `Sources/AgentWatchGit/GitCommand.swift` | [ADR-0062](../adr/0062-a-tools-long-action-runs-outside-boundedcommand.md) |
 | «Наружу приложение обращается только ради обновления» | [«Обновление»](../distribution.md#обновление) | уточнить фразу в коммите с кодом, без ADR: и ради выпусков поставленных инструментов, тем же путём и по тем же правилам |

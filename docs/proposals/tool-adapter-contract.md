@@ -222,9 +222,9 @@ Agent Watch решает по последней строке, `result`. Её п
     "touches_removable_volume": true, "may_stop_processes": true},
    {"id": "doctor", "title": "Check Setup", "touches_removable_volume": true},
    {"id": "prune", "title": "Remove Old Cargo Build Folders…", "touches_removable_volume": true}],
- "agent_hook": {"event": "PostToolUse", "matcher": "Bash", "arguments": ["hook"], "timeout": 5,
+ "agent_hook": {"triggers": ["tool_failure", "turn_start"], "arguments": ["hook"], "timeout": 5,
                 "output_reaches_agent": true, "optional": true,
-                "purpose": "Tells agents when a failed command came from an unclean detach"},
+                "purpose": "Tells agents when the cache disk was detached without eject"},
  "rollback_floor": null}
 ```
 
@@ -240,10 +240,15 @@ Agent Watch решает по последней строке, `result`. Её п
   остановить держателей после подтверждения
   ([ADR-0059](../adr/0059-a-tools-action-may-stop-processes-on-a-confirmed-click.md)).
 - **Хук агентов** необязателен: `optional: true` значит, что инструмент работает и без него, и
-  страница предлагает оба варианта. В версии 1 `event` — только `PostToolUse`, `matcher` — только
-  `Bash`, `timeout` — не больше 5; другое значение отвергает `describe`. `purpose` — зачем хук
-  нужен, одной фразой для страницы. У dev-cache хук добавляет агенту заметку рядом с упавшей
-  командой ([«Хук агентов»](tool-adapters.md#хук-агентов)).
+  страница предлагает оба варианта. В версии 1 `triggers` — непустой набор из `tool_failure`
+  (упала команда `Bash` агента) и `turn_start` (человек отправил сообщение), `timeout` — не
+  больше 5; другое значение отвергает `describe`. События агентов по поводу выбирает Agent Watch
+  ([ADR-0060](../adr/0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md)): у Codex
+  `tool_failure` — это `PostToolUse`, который приходит и после удачной команды, поэтому хук решает
+  по своему файлу событий. Ответ хука — JSON: `hookSpecificOutput.hookEventName` пришедшего события
+  и `additionalContext`. `purpose` — зачем хук нужен, одной фразой для страницы. У dev-cache хук
+  добавляет агенту заметку у упавшей команды или в начале хода
+  ([«Хук агентов»](tool-adapters.md#хук-агентов)).
 - `rollback_floor` — самая ранняя версия, к которой можно откатиться с файлами этой версии; `null`
   — к любой прежней (ниже, «Совместимость при откате»).
 - **Путь к файлу состояния `describe` не называет, его задаёт каталог.** Схема 20.12 клала путь в
@@ -464,7 +469,7 @@ Agent Watch решает по последней строке, `result`. Её п
 | Держатели | отказ `eject` называет процессы в своём формате | поля выше, событие `holders` |
 | Принудительный `eject` | нет, есть в плане | действие с `may_stop_processes`; останавливает только подтверждённых |
 | Уведомление об отключении без `eject` | нет, есть в плане | не часть договора; без Agent Watch остаётся у dev-cache |
-| `hook` | нет; назначение решено 20.12; своего установщика нет, описан фрагмент для ручной вставки | раз на событие в сессии — заметка в `hookSpecificOutput.additionalContext` об отключении без `eject` или принудительном `eject`, иначе молчит; `output_reaches_agent: true`; всегда код 0, не дольше 5 секунд, не трогает том и не ждёт замок |
+| `hook` | нет; назначение решено 20.12; своего установщика нет, описан фрагмент для ручной вставки | поводы `tool_failure` и `turn_start`; раз на событие в сессии, при поводе, который раньше, — заметка в `hookSpecificOutput.additionalContext` об отключении без `eject` или принудительном `eject`, иначе молчит, в том числе на `PostToolUse` Codex после удачной команды; ответ — JSON с `hookEventName` пришедшего события; `output_reaches_agent: true`; всегда код 0, не дольше 5 секунд, не трогает том и не ждёт замок |
 | Две копии | служба запускает копию, которая её поставила; `doctor` сообщает Fail, если служба запускает другую | изменяющие команды копии, которую служба не запускает, отказывают с `other_copy`; только `setup` переводит службу на себя, спросив подтверждение |
 | Отмена | нет | ловить `SIGINT`; без `unsafe` для этого нужна библиотека, а `DESIGN.md` («Implementation») допускает небольшую только для интерактивного списка — решать на стороне dev-cache |
 | Закрытый вывод | не проверялось | вывод с обработкой `EPIPE`, итог в `last_action` |
