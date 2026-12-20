@@ -68,7 +68,8 @@
 **Одно изменяющее действие на инструмент за раз.** Пока оно идёт, кнопки других изменяющих команд
 серые. `describe` можно вызывать и во время действия, поэтому он не берёт замок инструмента. Если
 замок инструмента занят кем-то ещё (у dev-cache — `flock` на `~/.dev-cache.lock`, его держат
-служба, `eject` и `prune`), команда завершается с кодом 75 и `code` `busy`.
+служба, `eject`, `prune` и каждая команда, которая меняет настройки), команда завершается с кодом 75
+и `code` `busy`.
 
 ## Команды
 
@@ -107,11 +108,11 @@ Agent Watch не верит ни одному и пишет «нарушен д�
 ## `describe`
 
 `describe` быстр, ничего не меняет, не берёт замок и никогда не трогает съёмный том, поэтому
-страница вызывает его при каждом заходе. Печатает одну строку JSON, как и остальные команды; ниже
-она разбита для чтения. Пример для dev-cache:
+страница вызывает его при каждом заходе. Он печатает две строки: описание с `"type": "describe"`
+и затем `result`. Ниже описание для dev-cache, разбитое для чтения:
 
 ```json
-{"contract": 1, "tool": {"id": "dev-cache", "version": "0.4.0"}, "sandbox": true,
+{"type": "describe", "contract": 1, "tool": {"id": "dev-cache", "version": "0.4.0"}, "sandbox": true,
  "service": {"kind": "launchd", "label": "io.github.glockbender.dev-cache"},
  "requirements": [{"program": "go", "found": "/opt/homebrew/bin/go"},
                   {"program": "cargo", "found": null, "needed_for": ["cargo-build"]}],
@@ -229,6 +230,7 @@ Agent Watch не верит ни одному и пишет «нарушен д�
 
 | `type` | Поля |
 |---|---|
+| `describe` | только у команды `describe`: описание, поля — выше |
 | `progress` | `text`, необязательные `step` и `steps` |
 | `holders` | `holders` — весь текущий список, заменяет прежний |
 | `log` | `text`, `level` (`info`, `warning`, `error`) |
