@@ -10,7 +10,8 @@
 его `DESIGN.md` в репозитории `glockbender/dev-cache`.
 
 **Статус:** принят владельцем 2026-12-20; до кода версия 1 ещё может меняться без нового номера.
-Кода нет ни у одной стороны.
+Поля `held_by`, `unclean_detach`, `deferrable` и код `held` добавлены при записи связи с сессиями,
+владелец их не разбирал ([tool-adapters-sessions.md](tool-adapters-sessions.md)). Кода нет ни у одной стороны.
 Прочитаны Agent Watch на `cf7658c` и dev-cache на `d8bd0b2`; на `3e82a99` у dev-cache договорной
 части тоже нет. Слова «инструмент», «адаптер», «служба инструмента», «держатель» и «постоянное
 место» — как в [«Слова»](tool-adapters.md#слова).
@@ -124,12 +125,12 @@
 
 Agent Watch решает по последней строке, `result`. Её поля: `outcome` (`done`, `refused`, `failed`,
 `needs_confirmation`, `cancelled`), `text`, необязательный `code`, а при `needs_confirmation` —
-`token`, `expires_at` и `holders`.
+`token`, `expires_at` и `holders`. Отказ из-за держателей — `refused` с `code` `held` и `holders`.
 
 | Код выхода | `outcome` | `code` |
 |---|---|---|
 | 0 | `done`, `needs_confirmation` | — |
-| 1 | `refused`, `failed` | `not_set_up` — сначала нужна настройка; `other_copy` — службу запускает другая копия; `sandbox` — отказ в тестовой копии; `answers` — неверный ответ; `no_access` — нет доступа к тому для текущей подписи; `no_volume` — тома нет; `denied` — macOS отказал в доступе; `unanswered` — на окно macOS не ответили за срок; другие значения идут только в журнал |
+| 1 | `refused`, `failed` | `not_set_up` — сначала нужна настройка; `other_copy` — службу запускает другая копия; `sandbox` — отказ в тестовой копии; `answers` — неверный ответ; `no_access` — нет доступа к тому для текущей подписи; `no_volume` — тома нет; `denied` — macOS отказал в доступе; `unanswered` — на окно macOS не ответили за срок; `held` — том держат процессы из `holders`; другие значения идут только в журнал |
 | 2 | `refused` | `arguments` — неверные аргументы |
 | 64 | `refused` | `contract` — версия договора не поддерживается |
 | 75 | `refused` | `busy` — замок занят дольше 10 секунд |
@@ -242,7 +243,8 @@ Agent Watch решает по последней строке, `result`. Её п
   пока доступ не выдан ([«Меню»](tool-adapters.md#меню)); `may_stop_processes` — действие может
   остановить держателей после подтверждения
   ([ADR-0059](../adr/0059-a-tools-action-may-stop-processes-on-a-confirmed-click.md));
-  `deferrable` — меню предлагает и пункт «… When Agents Finish» ([ADR-0063](../adr/0063-an-eject-may-wait-until-the-agents-finish-their-turns.md)).
+  `deferrable` — меню предлагает и пункт «… When Agents Finish»: на отказ с `held` Agent Watch ждёт
+  конца хода сессий держателей и повторяет ([ADR-0063](../adr/0063-an-eject-may-wait-until-the-agents-finish-their-turns.md)).
 - **Хук агентов** необязателен: `optional: true` значит, что инструмент работает и без него, и
   страница предлагает оба варианта. В версии 1 `triggers` — непустой набор из `tool_failure`
   (упала команда `Bash` агента) и `turn_start` (человек отправил сообщение), `timeout` — не
@@ -288,7 +290,7 @@ Agent Watch решает по последней строке, `result`. Её п
              {"id": "prune", "enabled": false, "reason": "Cargo builds are running"}],
  "last_action": {"id": "eject", "started_at": 1797699000, "ended_at": 1797699030,
                  "outcome": "done", "text": "Ejected devcache"},
- "holders": null,
+ "held_by": null,
  "unclean_detach": {"seen_at": 1797690020, "noticed_at": 1797690075, "recovered_at": 1797698000},
  "facts": [{"label": "Link", "value": "/Volumes/devcache/dev-cache"},
            {"label": "Recovery owed", "value": "no"}]}
@@ -307,7 +309,7 @@ Agent Watch решает по последней строке, `result`. Её п
 | `repair_reason` | почему нужна починка |
 | `actions` | доступно ли каждое действие и почему нет |
 | `last_action` | последняя изменяющая команда: в начале без `ended_at` и `outcome`, в конце с ними — даже если Agent Watch к тому времени вышел |
-| `holders` | `null` или процессы, которые важны без команды Agent Watch: `reason` — `in_use` (пишут через ссылку на том; перед отключением нужен `eject`), `switch` или `recovery` (их ждёт служба), `since` и `list` с полями держателя (ниже, «Держатели»). Служба переписывает поле на каждом запуске ([tool-adapters-sessions.md](tool-adapters-sessions.md)) |
+| `held_by` | `null` или процессы, которые важны без команды Agent Watch: `reason` — `in_use` (процессы программ, которые могут писать через ссылку, пока она на томе; перед отключением нужен `eject`), `switch` или `recovery` (их ждёт служба), `since` и `list` с полями держателя (ниже, «Держатели»). Служба переписывает поле на каждом запуске; держателя, которого уже нет в списке процессов, Agent Watch не показывает ([tool-adapters-sessions.md](tool-adapters-sessions.md)) |
 | `unclean_detach` | `null` или последнее отключение без `eject`: `seen_at` — когда служба последний раз видела том в работе (может быть `null`), `noticed_at` — когда заметила отключение, `recovered_at` — когда восстановила том, иначе `null` |
 | `facts` | пары «название — значение» для страницы; Agent Watch их не толкует |
 
@@ -477,11 +479,11 @@ working · Bash · 3 min», с командной строкой, где Agent W
 | Чужие программы | `go`, `rustup` и `cargo` запускаются по имени (`src/sys.rs`) | находит сам, `describe` — по файлам, называет в `requirements` |
 | Песочница | `DEV_CACHE_SANDBOX` (служба, процессы) и `DEV_CACHE_VOLUMES_DIR` (тома) для своих тестов | обе по `AGENT_WATCH_ADAPTER_SANDBOX`, `"sandbox": true` |
 | Замок | каждая команда, которая его берёт, ждёт до 30 секунд; служба держит его весь запуск, и пока ждёт окна тоже | не дольше 10 секунд, затем `busy`; итог `grant-access` — без предела |
-| Держатели | отказ `eject` называет процессы в своём формате | поля выше, событие `holders` |
-| `holders` и `unclean_detach` в файле состояния | во внутреннем `events.json`: отключение — событие `detached`, кого ждёт служба — `deferred` | `in_use` — `ps` тех же программ, что ждёт переключение, без обращения к тому; `switch` и `recovery`; времена отключения и восстановления |
+| Держатели | отказ `eject` называет процессы в своём формате | поля выше, событие `holders`; отказ `eject` — `refused` с `held` и `holders` |
+| `held_by` и `unclean_detach` в файле состояния | во внутреннем `events.json`: отключение — событие `detached`, кого ждёт служба — `deferred` | `in_use` — `ps` тех же программ, что ждёт переключение, без обращения к тому; `switch` и `recovery`; времена отключения и восстановления |
 | `deferrable` у `eject` | нет | в `describe`; принудительный `eject` его не получает |
 | Принудительный `eject` | нет, есть в плане | действие с `may_stop_processes`; останавливает только подтверждённых |
-| Уведомление об отключении без `eject` | нет, есть в плане | не часть договора; без Agent Watch остаётся у dev-cache |
+| Уведомление об отключении без `eject` | на ветке `claude/volume-safety-net`, не в `main`: каждое переключение и `eject` показывает новые события одним уведомлением macOS | не часть договора; без Agent Watch остаётся у dev-cache |
 | `hook` | нет; назначение решено 20.12; своего установщика нет, описан фрагмент для ручной вставки | поводы `tool_failure` и `turn_start`; раз на событие в сессии, при поводе, который раньше, — заметка в `hookSpecificOutput.additionalContext` об отключении без `eject` или принудительном `eject`, иначе молчит, в том числе на `PostToolUse` Codex после удачной команды; ответ — JSON с `hookEventName` пришедшего события; `output_reaches_agent: true`; всегда код 0, не дольше 5 секунд, не трогает том и не ждёт замок |
 | Две копии | служба запускает копию, которая её поставила; `doctor` сообщает Fail, если служба запускает другую | изменяющие команды копии, которую служба не запускает, отказывают с `other_copy`; только `setup` переводит службу на себя, спросив подтверждение |
 | Отмена | нет | ловить `SIGINT`; без `unsafe` для этого нужна библиотека, а `DESIGN.md` («Implementation») допускает небольшую только для интерактивного списка — решать на стороне dev-cache |
