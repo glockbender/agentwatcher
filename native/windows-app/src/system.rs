@@ -471,7 +471,6 @@ pub fn pipe_descriptor(name: &str) -> Option<String> {
         .access_mode(GENERIC_WRITE | READ_CONTROL)
         .open(name)
         .ok()?;
-    let information = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
     let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     // SAFETY: the handle is open; the owner and list pointers may be null, and `descriptor` is a
     // live place for the descriptor the call allocates.
@@ -479,7 +478,7 @@ pub fn pipe_descriptor(name: &str) -> Option<String> {
         GetSecurityInfo(
             pipe.as_raw_handle(),
             SE_KERNEL_OBJECT,
-            information,
+            OWNER_AND_LIST,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
             std::ptr::null_mut(),
@@ -490,15 +489,30 @@ pub fn pipe_descriptor(name: &str) -> Option<String> {
     if status != 0 {
         return None;
     }
-    let descriptor = LocalMemory(descriptor);
+    owner_and_list(&LocalMemory(descriptor))
+}
+
+/// The descriptor `sddl` describes, written as `pipe_descriptor` writes the pipe's. Windows
+/// writes a well-known account by its alias whatever form it was given in — the machine's
+/// built-in Administrator as `LA` — so a test compares the pipe's text with this, not with the
+/// text it wrote.
+pub fn descriptor_as_read(sddl: &str) -> Option<String> {
+    owner_and_list(&LocalMemory::descriptor(sddl)?)
+}
+
+/// The parts of a descriptor the pipe's text holds: its owner and its access list.
+const OWNER_AND_LIST: u32 = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+
+/// The owner and access list of `descriptor` as SDDL text.
+fn owner_and_list(descriptor: &LocalMemory) -> Option<String> {
     let mut text: *mut u16 = std::ptr::null_mut();
-    // SAFETY: the descriptor is the one the system just gave; `text` is a live place for the
-    // string, and its length is not asked.
+    // SAFETY: the descriptor is one the system gave; `text` is a live place for the string, and
+    // its length is not asked.
     let converted = unsafe {
         ConvertSecurityDescriptorToStringSecurityDescriptorW(
             descriptor.0,
             SDDL_REVISION_1,
-            information,
+            OWNER_AND_LIST,
             &raw mut text,
             std::ptr::null_mut(),
         )

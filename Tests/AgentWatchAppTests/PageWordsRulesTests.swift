@@ -8,6 +8,7 @@ import XCTest
 /// from the core; a core that does not answer leaves the words this app wrote before. The two
 /// must say the same. Every comparison asks `PageWordsCore` itself, not the app's wrapper, which
 /// would take the fallback silently.
+@MainActor
 final class PageWordsRulesTests: XCTestCase {
     private let megabyte: UInt64 = 1 << 20
 
