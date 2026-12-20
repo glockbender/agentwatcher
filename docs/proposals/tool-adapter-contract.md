@@ -44,8 +44,8 @@ dev-cache — его `DESIGN.md` в репозитории `glockbender/dev-cach
 - **Окружение собирается заново, а не наследуется:** `HOME`, `USER`, `LOGNAME`, `TMPDIR`,
   `LANG=en_US.UTF-8` и `PATH`. `HOME` — `AgentWatchPaths.homeDirectory()`: домашняя папка учётной
   записи, у отладочной сборки — `AGENT_WATCH_HOME_DIR`, у сборки для разработки без неё —
-  `<папка поддержки>/Home`. `PATH` — как у `ClaudeUsageProbe` (закрыто 20.12): папка самой
-  программы, затем папки Homebrew, затем системные.
+  `<папка поддержки>/Home`. `PATH` — как у `ClaudeUsageProbe` (рекомендация, принята 20.12): папка
+  самой программы, затем папки Homebrew, затем системные.
 - **Программы вне `PATH` инструмент находит сам** и называет в `describe` (`requirements`):
   `cargo` и `rustup` обычно лежат в `~/.cargo/bin`, которого в этом `PATH` нет.
   `describe` ищет их по файлам и ничего не запускает: `go env` может скачать набор инструментов в
