@@ -18,13 +18,13 @@ use windows_sys::Win32::System::Registry::{
     RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
-use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindow, MA_NOACTIVATE,
-    STYLESTRUCT, SW_RESTORE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_KEYDOWN,
-    WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    ASFW_ANY, AllowSetForegroundWindow, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId,
+    IsIconic, IsWindow, MA_NOACTIVATE, STYLESTRUCT, SW_RESTORE, SW_SHOWNORMAL, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, WM_KEYDOWN, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_SYSKEYDOWN,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 use agent_watch_windows::global_shortcut::{Shortcut, held_modifiers};
@@ -173,8 +173,6 @@ pub fn raise_window(window: isize, process_id: u32) -> bool {
     }
 }
 
-/// Whether the taskbar is dark: `SystemUsesLightTheme` under the account's personalization is
-/// zero, or missing, as it is on a system that never offered the choice.
 /// Whether Segoe Fluent Icons is installed: Windows 11 ships it, Windows 10 only its
 /// predecessor, Segoe MDL2 Assets, which keeps the same code points for the symbols a row draws.
 pub fn has_fluent_icons() -> bool {
@@ -186,6 +184,31 @@ pub fn has_fluent_icons() -> bool {
     })
 }
 
+/// Opens `address` with the program Windows has for its scheme — `claude://` goes to Claude
+/// Desktop — and lets that program take the foreground: the widget never takes focus, so without
+/// leave the window it raises would only flash on the taskbar. True when Windows started the
+/// opening; whether the program found what the address names is not said.
+pub fn open_address(address: &str) -> bool {
+    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+    let target: Vec<u16> = address.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: both strings end in a zero and live across the call; the rest are null or flags.
+    let started = unsafe {
+        AllowSetForegroundWindow(ASFW_ANY);
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // Above 32 is success, by the function's own convention.
+    started as isize > 32
+}
+
+/// Whether the taskbar is dark: `SystemUsesLightTheme` under the account's personalization is
+/// zero, or missing, as it is on a system that never offered the choice.
 pub fn taskbar_is_dark() -> bool {
     let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
         .encode_utf16()

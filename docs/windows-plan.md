@@ -66,7 +66,7 @@
 | Виджет поверх окон | есть, второй монитор не проверен | тесты `src/place.rs`, `edges.rs`, `overflow.rs`, `style.rs`; `check.ps1` | `HUD*Tests`, `Widget*Tests`, `RowLayout*Tests` |
 | Значок и меню | есть: `src/sphere.rs`, меню значка | тесты `src/sphere.rs`, `src/rows.rs`; меню — руками | `StatusMenuTests`, `MenuBarIconTests`, `MenuFixtureTests` |
 | Окно настроек | есть, все страницы macOS ([окно настроек на Windows](settings-windows.md)) | тесты `src/settings_window.rs`, `theme_editor.rs`; `settings-check.ps1` | `SettingsWindowTests`, `PreferenceFileTests`, `Theme*Tests` |
-| Возврат к сессии по клику | частично: консоль и окно Windows Terminal, без вкладки ([ADR-0041](adr/0041-a-click-raises-the-windows-terminal-window-not-its-tab.md)); настольные клиенты — до 0.8.0 | `windows-app/tests/console_window.rs`; `check.ps1`, щелчок по `conhost` | `ReachFixtureTests`, `ClickFixtureTests`, `SessionFocusWindowsTests` |
+| Возврат к сессии по клику | частично: консоль и окно Windows Terminal, без вкладки ([ADR-0041](adr/0041-a-click-raises-the-windows-terminal-window-not-its-tab.md)); чат Claude Desktop по ссылке `claude://`; тред Codex Desktop — нет: его строка не распознаётся | `windows-app/tests/console_window.rs`; `check.ps1`, щелчок по `conhost` | `ReachFixtureTests`, `ClickFixtureTests`, `SessionFocusWindowsTests` |
 | Глобальное сочетание клавиш | есть ([ADR-0055](adr/0055-windows-keeps-the-shortcut-as-a-virtual-key-under-its-own-key.md)) | тесты `src/shortcut.rs`, `windows-app/tests/global_shortcut.rs`; `settings-check.ps1` | `WidgetShortcutTests`, `ShortcutSettingTests` |
 | Рабочие копии и место на диске | есть, без очистки кэша ([ADR-0042](adr/0042-windows-offers-no-cache-cleanup-until-it-can-tell-the-cache-is-unused.md)) | `windows-app/tests/worktree_report.rs`, `disk_usage.rs`, `git_command.rs`; `settings-check.ps1` | `WorkingCopyInventoryTests`, `WorktreeDiskReportTests` |
 | Окно проектов и недавних чатов | нет, до 0.8.0; `git_working_copy` и `project_sessions` написаны без вызова | `windows-app/tests/git_working_copy.rs`, `project_sessions.rs` | `ProjectBrowserTests` |
@@ -401,7 +401,7 @@ flowchart LR
 | Учётные записи в клиентах на Windows | Шаг 1.7 и этап 7 |
 | Сертификат для подписи | Шаг 6.2 |
 | Запущенная сессия на Mac | Проверки macOS на каждом этапе |
-| Один щелчок по ссылкам `claude://code/continue?session=…` и `codex://threads/…` на Windows: открывают ли они сессию | Шаг 5.6 |
+| Щелчок по ссылке `codex://threads/…` на Windows: открывает ли он тред (`claude://` проверена 22 декабря 2026) | Когда строки Codex Desktop станут распознаваться |
 | Вернуться к [ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md) (принято: окружение и папку чужого процесса не читать), когда будет изучен Codex Desktop на Windows: владелец просил не забыть | Этап 7, перед выпуском |
 
 ## Что известно и не сделано

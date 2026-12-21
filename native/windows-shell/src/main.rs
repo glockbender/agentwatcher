@@ -285,8 +285,15 @@ fn click_session(
                 .mark_terminal_closed(session_id)
         })
     }
-    let mut clicker = click::Clicker::new(mark as fn(&str) -> Option<SessionSnapshot>);
-    if let SessionClick::AsksToEndAgent(_) = click(&mut clicker) {
+    let mut clicker = click::Clicker::new(
+        mark as fn(&str) -> Option<SessionSnapshot>,
+        home_folder(DEBUG).as_deref(),
+    );
+    let asks = matches!(click(&mut clicker), SessionClick::AsksToEndAgent(_));
+    for note in &clicker.notes {
+        log_event(note);
+    }
+    if asks {
         APP.with(|app| {
             if let Some(app) = app.borrow_mut().as_mut() {
                 ask(app, session_id);
@@ -350,8 +357,14 @@ fn answered(yes: bool) {
         fn mark(_session_id: &str) -> Option<SessionSnapshot> {
             None
         }
-        let mut clicker = click::Clicker::new(mark as fn(&str) -> Option<SessionSnapshot>);
+        let mut clicker = click::Clicker::new(
+            mark as fn(&str) -> Option<SessionSnapshot>,
+            home_folder(DEBUG).as_deref(),
+        );
         let ending = session_reach::end_agent(&session_id, session.as_ref(), &mut clicker);
+        for note in &clicker.notes {
+            log_event(note);
+        }
         let sent = match (ending, &session) {
             (Some(AgentEnding::Terminate { process_id }), Some(session)) => {
                 end_run(process_id, session.last_observed_at) == RunEnding::Ended

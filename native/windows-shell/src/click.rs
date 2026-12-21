@@ -1,30 +1,48 @@
 //! A click on a row. The core decides what it does (`session_reach::click`); this module answers
 //! the core's questions about Windows and raises the window.
 //!
-//! What a click reaches so far: the console window of the agent's process, found by
-//! `console_window` of `native/windows-app` — a classic console's own window, or the Windows
-//! Terminal window that draws it, whose tab stays as it was (ADR-0041) — and, for a headless
-//! run, the question that ends it, which the widget puts (ADR-0051). A desktop client's chat and
-//! a closed terminal are not reached yet: Windows does not say when a console is lost.
+//! What a click reaches: the console window of the agent's process, found by `console_window` of
+//! `native/windows-app` — a classic console's own window, or the Windows Terminal window that
+//! draws it, whose tab stays as it was (ADR-0041); for a headless run, the question that ends it,
+//! which the widget puts (ADR-0051); and a Claude Desktop chat, through the `claude://` link
+//! Claude Code's record of its process gives. A Codex Desktop thread and a closed terminal are not
+//! reached: Windows does not tell the first apart as a desktop row, nor say when a console is lost.
 
 use agent_watch_core::session_reach::{
     self, AgentEnding, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, TabFocusAttempt,
     TabRoute, TerminalState,
 };
+use std::path::{Path, PathBuf};
+
+use agent_watch_core::agent_folders::default_folder_name;
+use agent_watch_core::desktop_session_link::claude_for_record;
 use agent_watch_core::widget_card;
+use agent_watch_core::wire::{AgentSource, SessionClientKind};
 use agent_watch_core::{Moment, SessionSnapshot};
 use agent_watch_windows::console_window::console_window;
+use agent_watch_windows::project_sessions::record_of_live_process;
 
 use crate::system;
 
 /// The core's host for one click. `mark` marks a row as having lost its terminal in the engine.
 pub struct Clicker<M> {
     mark: M,
+    /// Where Claude Code keeps its records of live processes: `.claude` in the account's home.
+    claude_folders: Vec<PathBuf>,
+    /// The event log's lines the click wrote, for the caller.
+    pub notes: Vec<String>,
 }
 
 impl<M: FnMut(&str) -> Option<SessionSnapshot>> Clicker<M> {
-    pub fn new(mark: M) -> Self {
-        Self { mark }
+    pub fn new(mark: M, home: Option<&Path>) -> Self {
+        Self {
+            mark,
+            claude_folders: home
+                .map(|home| home.join(default_folder_name(AgentSource::Claude)))
+                .into_iter()
+                .collect(),
+            notes: Vec::new(),
+        }
     }
 
     /// Does what the core decides for a click on `session`'s row.
@@ -101,6 +119,27 @@ impl<M: FnMut(&str) -> Option<SessionSnapshot>> ClickHost for Clicker<M> {
     }
 
     fn focus_host(&mut self, session: &SessionSnapshot) -> FocusOutcome {
+        // A desktop client's chat has no console: its link is the way in, and nothing else is
+        // raised, since the application alone would show whichever chat it had open.
+        if session.host_kind() == Some(SessionClientKind::Desktop) {
+            let route = desktop_route(session, &self.claude_folders);
+            return session_reach::focus_by_route(
+                session,
+                Some(route),
+                true,
+                true,
+                |_every_window| false,
+                |route| match route {
+                    TabRoute::DesktopClient(link) if system::open_address(link) => {
+                        TabFocusAttempt::Asked
+                    }
+                    TabRoute::DesktopClient(_) => {
+                        TabFocusAttempt::Missing("Windows did not open the chat's link".to_owned())
+                    }
+                    _ => TabFocusAttempt::Unaddressable,
+                },
+            );
+        }
         let window = session
             .agent_process_id
             .and_then(|process_id| u32::try_from(process_id).ok())
@@ -127,6 +166,126 @@ impl<M: FnMut(&str) -> Option<SessionSnapshot>> ClickHost for Clicker<M> {
         false
     }
 
-    /// The event log comes with the settings window; until then the line has nowhere to go.
-    fn note(&mut self, _line: String) {}
+    /// Kept for the caller, who writes them into the event log once the app is free again.
+    fn note(&mut self, line: String) {
+        self.notes.push(line);
+    }
+}
+
+/// The link a desktop client answers with this chat, as Swift's `claudeDesktopRoute` finds it:
+/// Claude Code's record of the chat's process, read now, since it is there only while the process
+/// lives and a link to a chat that is gone would open Claude Desktop's start page instead.
+///
+/// A Codex Desktop thread has none on Windows: its rows are not told apart as desktop rows there
+/// (`docs/windows-findings.md`), so this is never asked for one.
+fn desktop_route(session: &SessionSnapshot, claude_folders: &[PathBuf]) -> TabRoute {
+    let (AgentSource::Claude, Some(process_id)) = (session.source(), session.agent_process_id)
+    else {
+        return TabRoute::NoTab(TabFocusAttempt::Unaddressable);
+    };
+    let Some(record) =
+        record_of_live_process(claude_folders, process_id, &agent_watch_lookup::start_time)
+    else {
+        return TabRoute::NoTab(TabFocusAttempt::Missing(format!(
+            "Claude Code keeps no record of process {process_id}"
+        )));
+    };
+    // `claude` typed into the app's own terminal pane: Claude Code's session, not the app's chat.
+    if !record.is_desktop_session {
+        return TabRoute::NoTab(TabFocusAttempt::Unaddressable);
+    }
+    claude_for_record(&record, session.transcript_label()).map_or_else(
+        || {
+            TabRoute::NoTab(TabFocusAttempt::Missing(format!(
+                "Claude Code's record of process {process_id} names no session of this row's"
+            )))
+        },
+        TabRoute::DesktopClient,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agent_watch_core::capture::label_for_raw_identifier;
+
+    const THREAD: &str = "b328413e-5219-4a09-a31d-fa7339d39d6e";
+
+    /// A home of the test's own holding Claude Code's record of this very process, which is
+    /// alive and started when the system says: the record is read as a live one.
+    struct Home(PathBuf);
+
+    impl Home {
+        fn with_record(name: &str, entrypoint: &str) -> Self {
+            let home = std::env::temp_dir()
+                .join(format!("agent-watch-click-{name}-{}", std::process::id()));
+            let sessions = home.join(".claude").join("sessions");
+            std::fs::create_dir_all(&sessions).unwrap();
+            let own = own_process();
+            let started = agent_watch_lookup::start_time(own).unwrap();
+            let record = format!(
+                r#"{{"pid":{own},"startedAt":{},"entrypoint":"{entrypoint}","sessionId":"{THREAD}","hostSessionId":"local_example"}}"#,
+                started.unix_nanoseconds() / 1_000_000
+            );
+            std::fs::write(sessions.join(format!("{own}.json")), record).unwrap();
+            Self(home)
+        }
+    }
+
+    impl Drop for Home {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn own_process() -> i32 {
+        i32::try_from(std::process::id()).unwrap()
+    }
+
+    fn desktop_chat() -> SessionSnapshot {
+        let id = SessionSnapshot::id_for(AgentSource::Claude, &label_for_raw_identifier(THREAD));
+        let mut session =
+            SessionSnapshot::new(&id, AgentSource::Claude, 0, Moment::from_unix_seconds(0));
+        session.agent_process_id = Some(own_process());
+        session.client_kind = Some(SessionClientKind::Desktop);
+        session
+    }
+
+    fn route(home: &Home) -> TabRoute {
+        desktop_route(&desktop_chat(), &[home.0.join(".claude")])
+    }
+
+    #[test]
+    fn a_claude_desktop_chat_is_reached_by_the_link_its_record_gives() {
+        let home = Home::with_record("desktop", "claude-desktop");
+        assert_eq!(
+            route(&home),
+            TabRoute::DesktopClient("claude://code/continue?session=local_example".to_owned())
+        );
+    }
+
+    #[test]
+    fn claude_typed_into_the_app_s_terminal_pane_has_no_link() {
+        let home = Home::with_record("cli", "cli");
+        assert_eq!(
+            route(&home),
+            TabRoute::NoTab(TabFocusAttempt::Unaddressable)
+        );
+    }
+
+    #[test]
+    fn no_record_says_so_and_a_codex_thread_is_not_asked() {
+        let empty = std::env::temp_dir().join("agent-watch-click-no-such-home");
+        assert!(matches!(
+            desktop_route(&desktop_chat(), &[empty]),
+            TabRoute::NoTab(TabFocusAttempt::Missing(_))
+        ));
+        let mut thread = desktop_chat();
+        thread = SessionSnapshot::new(thread.id(), AgentSource::Codex, 0, thread.last_observed_at);
+        thread.agent_process_id = Some(own_process());
+        assert_eq!(
+            desktop_route(&thread, &[]),
+            TabRoute::NoTab(TabFocusAttempt::Unaddressable)
+        );
+    }
 }
