@@ -18,6 +18,8 @@ final class SettingsWordsRulesTests: XCTestCase {
         XCTAssertEqual(core.order, swift.order)
         XCTAssertEqual(core.waitingBeacon, swift.waitingBeacon)
         XCTAssertEqual(core.widget, swift.widget)
+        XCTAssertEqual(core.theme, swift.theme)
+        XCTAssertEqual(core.timing, swift.timing)
         XCTAssertEqual(core.menuBar, swift.menuBar)
         XCTAssertEqual(core.appearance, swift.appearance)
         for part in RowPart.allCases {
@@ -143,7 +145,7 @@ final class SettingsWordsRulesTests: XCTestCase {
         SettingsWindowCore.Words(
             pages: pages ?? base.pages, sidebar: sidebar ?? base.sidebar, general: base.general, rows: base.rows,
             order: base.order, waitingBeacon: base.waitingBeacon, widget: base.widget, menuBar: base.menuBar,
-            appearance: base.appearance,
+            appearance: base.appearance, theme: base.theme, timing: base.timing,
             parts: parts ?? base.parts,
             activityKinds: base.activityKinds, orders: base.orders, blocks: base.blocks,
             beaconScopes: beaconScopes ?? base.beaconScopes, corners: corners ?? base.corners)
