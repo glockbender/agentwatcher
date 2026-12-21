@@ -11,7 +11,7 @@ macOS и сценарий проверки — в [проверке окна н�
 Нарисованы окно, его боковая панель и страницы `General`, `Tooling`, `Git Protection`,
 `Working Copies`, `Appearance`, `Edit Theme`, `Timing`, `Your Themes`,
 `Tray Icon`, `Waiting Beacon`, `Widget`, `Rows`, `Order`, `Resources` и `Diagnostics` — все
-страницы macOS; на `Edit Theme` пока не все её группы.
+страницы macOS; на `Edit Theme` нет только того, чего не рисует значок Windows (ниже).
 
 - **Окно.** Пункт `Settings…` меню значка открывает окно `Agent Watch Settings` (`ui/settings.slint`)
   или выводит его вперёд. В отличие от виджета, его карточки и маяка, это обычное окно: оно

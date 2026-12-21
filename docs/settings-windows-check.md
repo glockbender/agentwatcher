@@ -36,7 +36,7 @@
   состояния с `Color from` и колодцем и сфера на тёмной и светлой панели; таблицы движения меток и
   групп `Sphere` и `Menu` у Windows нет;
   группа `Other colours` (у Windows `settings-colours.png`) — семь колодцев в порядке macOS, без
-  `Highlight outline` и обоих `Glass`; `Menu bar`, `Sphere`, `Menu` и `Other colours` ещё нет; в `Widget` нет `Material`, ползунок без
+  `Highlight outline` и обоих `Glass`; в `Widget` нет `Material`, ползунок без
   значков по краям, а сноска говорит о непрозрачности, не о материале
   ([ADR-0064](adr/0064-windows-edits-a-themes-colours-in-the-system-colour-dialog.md)); ссылка `Timing`
   стоит сразу под `Widget` — у macOS она в конце редактора.

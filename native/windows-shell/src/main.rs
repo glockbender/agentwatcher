@@ -2715,8 +2715,8 @@ fn resize_step(widget: &Widget) -> Option<card::ScreenRect> {
 /// The resize let go: the widget takes its last step, and the file keeps its size, in logical
 /// pixels, and its place, which a drag on the left or the top edge moves. The core's `save_size`
 /// ends the following, so a new session does not resize what a hand has just sized. A press that
-/// changed nothing writes nothing and gives the following back: Swift saves even then, but it has
-/// Reset Size to undo it, and Windows has no way back yet but editing the file.
+/// changed nothing writes nothing and gives the following back: Swift saves even then, and both
+/// return to following through Reset Size in the settings window.
 fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
     let frame = resize_step(widget);
     let start = RESIZE.with(Cell::take);
