@@ -4,7 +4,9 @@
 //!   yet and prints its public key, the one the app is built with;
 //! - `agent-watch-feed-key public <key file>` prints the public key of a key file;
 //! - `agent-watch-feed-key sign <key file> <feed>` writes the feed's signature beside it, as
-//!   `<feed>.sig`, and checks it against the public key before saying it is done.
+//!   `<feed>.sig`, and checks it against the public key before saying it is done;
+//! - `agent-watch-feed-key verify <public key> <feed>` checks `<feed>.sig` against a public key,
+//!   as the app does, and prints `verified`; the Mac's release probe runs it on a published feed.
 
 use std::fs;
 use std::io::Write;
@@ -19,8 +21,11 @@ fn main() -> ExitCode {
         ["public", key_file] => read_key(key_file)
             .and_then(|seed| public_key(&seed).ok_or_else(|| format!("{key_file} holds no key"))),
         ["sign", key_file, feed] => sign_feed(key_file, feed),
+        ["verify", key, feed] => verify_feed(key, feed),
         _ => Err(
-            "usage: agent-watch-feed-key new|public <key file> | sign <key file> <feed>".to_owned(),
+            "usage: agent-watch-feed-key new|public <key file> | sign <key file> <feed> \
+             | verify <public key> <feed>"
+                .to_owned(),
         ),
     };
     match answer {
@@ -66,4 +71,12 @@ fn sign_feed(key_file: &str, feed: &str) -> Result<String, String> {
     let target = format!("{feed}{SIGNATURE_SUFFIX}");
     fs::write(&target, &signature).map_err(|error| format!("{target}: {error}"))?;
     Ok(format!("signed {feed} for public key {public}"))
+}
+
+fn verify_feed(public: &str, feed: &str) -> Result<String, String> {
+    let bytes = fs::read(feed).map_err(|error| format!("{feed}: {error}"))?;
+    let source = format!("{feed}{SIGNATURE_SUFFIX}");
+    let signature = fs::read_to_string(&source).map_err(|error| format!("{source}: {error}"))?;
+    verify(&bytes, &signature, public).map_err(|refusal| refusal.text().to_owned())?;
+    Ok("verified".to_owned())
 }
