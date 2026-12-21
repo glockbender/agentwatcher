@@ -5,9 +5,10 @@
 //! Git protection's hook, the search for the window that shows a process's console, Git run with
 //! a time limit, the disk walk and report of working copies, the working copy a folder belongs
 //! to, where a desktop chat can be opened, the global shortcut's registration, the writer of the
-//! theme files and the file half of the transcript watcher. On every other system it builds to
-//! the rules of reading a message, of that search and the transcript files' plain `std::fs` half,
-//! so the checks of every package run everywhere.
+//! theme files, Windows' Color dialog and the file half of the transcript watcher. On every other
+//! system it builds to the rules of reading a message, of that search, of a colour as the dialog
+//! holds it and the transcript files' plain `std::fs` half, so the checks of every package run
+//! everywhere.
 
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 // A panic on the app's listening thread would end the listening without a word.
@@ -27,6 +28,7 @@ pub mod agent_install;
 #[cfg(windows)]
 pub mod agent_programs;
 pub mod channel;
+pub mod colour_ref;
 pub mod console_window;
 #[cfg(windows)]
 pub mod disk_usage;
@@ -62,6 +64,6 @@ pub use system::global_shortcut;
 #[cfg(windows)]
 pub use system::home_folder;
 #[cfg(windows)]
-pub use system::{choose_file_to_open, choose_file_to_save, choose_folder};
+pub use system::{choose_colour, choose_file_to_open, choose_file_to_save, choose_folder};
 #[cfg(windows)]
 pub use system::{local_time_of_day, random_bytes};

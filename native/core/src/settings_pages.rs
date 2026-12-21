@@ -341,6 +341,21 @@ pub mod theme {
     pub const NAME: &str = "Name";
     pub const CHANGES_GO_INTO: &str = "Changes go into";
 
+    /// The group of the widget's panel: its sample rows, background, material and opacity. The
+    /// note under it is `theme_editor::material_note`, for a widget drawn with a material.
+    pub const WIDGET: &str = "Widget";
+    pub const BACKGROUND: &str = "Background";
+    pub const MATERIAL: &str = "Material";
+    pub const OPACITY: &str = "Opacity";
+    /// The note under the group for a widget drawn in its background colour alone, with no
+    /// material to choose: what the opacity does.
+    pub const PLAIN_PANEL_NOTE: &str = "The widget is drawn in this colour at this opacity: the lower it is, the more of the \
+         desktop shows through.";
+
+    /// Under the link to the Timing page.
+    pub const TIMING_NOTE: &str =
+        "How long things take and how far they fade. The same in light and dark.";
+
     /// What the link to the Timing page says after its title: the groups that page holds.
     pub const fn timing_detail(home: IconHome) -> &'static str {
         match home {

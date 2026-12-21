@@ -767,6 +767,14 @@ fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, p
     window.set_phase_rows(row_model(&phases, &mut app.agent_icons, dark, pixels));
     window.set_sample_surface(app.widget.get_surface());
     window.set_sample_secondary(app.widget.get_secondary());
+    let edited = theme_editor::Edited {
+        scope: app.theme_scope,
+        dark_on_screen: dark,
+    };
+    theme_editor::panel_samples(window, &app.settings, edited, |look, colours| {
+        let rows = rows::phase_rows(&app.settings, look, colours);
+        row_model(&rows, &mut app.agent_icons, edited.dark(), pixels)
+    });
     fill_order_demo(app, look, colours, dark, pixels);
 }
 
@@ -888,7 +896,10 @@ fn fill_settings_window(app: &mut App) {
             themes_writable: app.support.is_some(),
             theme_problem: &app.theme_problem,
             held_number: app.held_number,
-            theme_scope: app.theme_scope,
+            edited: theme_editor::Edited {
+                scope: app.theme_scope,
+                dark_on_screen: app.settings.is_dark(system::taskbar_is_dark()),
+            },
             settings_note: &SETTINGS_NOTE.with(|note| note.borrow().clone()),
             shortcuts: &app.shortcuts,
             event_log_button: if app

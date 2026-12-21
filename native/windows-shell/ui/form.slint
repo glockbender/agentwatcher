@@ -133,6 +133,45 @@ export component PageLink inherits Rectangle {
     }
 }
 
+// A colour a press changes, as Swift's `ColorPicker` well: a swatch of the colour that opens
+// Windows' Color dialog. A screen reader hears a button named for the colour's role, its value the
+// colour as the theme writes it.
+export component ColourWell inherits Rectangle {
+    in property <color> colour;
+    in property <string> label;
+    in property <string> spelling;
+    in property <bool> enabled: true;
+    callback chosen();
+    width: 44px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: Palette.control-background;
+    opacity: enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-value: spelling;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if (enabled) {
+            root.chosen();
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { root.chosen(); }
+    }
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: self.height / 2;
+        background: root.colour;
+    }
+}
+
 // The shortcut's recorder, as Swift's `ShortcutRecorderButton`: a click starts listening, the
 // next combination pressed is handed on as the key's text, and losing the focus stops it. Which
 // key was pressed the app reads from the keyboard itself, not from the text.

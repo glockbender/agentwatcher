@@ -576,6 +576,11 @@ fn page_words() -> Value {
             "name": theme::NAME,
             "changesGoInto": theme::CHANGES_GO_INTO,
             "timingDetail": theme::timing_detail(IconHome::MenuBar),
+            "timingNote": theme::TIMING_NOTE,
+            "widget": theme::WIDGET,
+            "background": theme::BACKGROUND,
+            "material": theme::MATERIAL,
+            "opacity": theme::OPACITY,
         },
         "timing": {
             "widget": timing::WIDGET,

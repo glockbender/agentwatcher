@@ -164,6 +164,19 @@ public static class SettingsCheck {
     return GetLongPathName(path, s, 1024) > 0 ? s.ToString() : path;
   }
   public static bool CancelDialog(IntPtr dialog) { return PostMessage(dialog, 0x0111, (IntPtr)2, IntPtr.Zero); }
+
+  // Windows' Color dialog answered as a hand would: red, green and blue typed into its mixer's
+  // fields (ids 706, 707, 708), which the dialog reads as they change, and OK pressed.
+  [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr d, int id);
+  public static bool AnswerColour(IntPtr dialog, int red, int green, int blue) {
+    int[] values = { red, green, blue };
+    for (int i = 0; i < 3; i++) {
+      IntPtr field = GetDlgItem(dialog, 706 + i);
+      if (field == IntPtr.Zero) return false;
+      SendMessage(field, 0x000C, IntPtr.Zero, values[i].ToString());
+    }
+    return PostMessage(dialog, 0x0111, (IntPtr)1, IntPtr.Zero);
+  }
   public static void Shot(IntPtr h, string path) {
     RECT r; GetWindowRect(h, out r);
     using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
@@ -956,6 +969,26 @@ try {
         (Read-Settings).theme -eq 'Default copy' -and (Get-Choice 'Theme') -eq 'Default copy' -and
         (Get-Text $plainNote) -ne $null)
 
+    # Windows' own dialogs belong to the settings window and run on a thread of the app's own:
+    # found among the app's windows by their class.
+    function Wait-Dialog {
+        $mine = New-Object System.Windows.Automation.AndCondition(
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)),
+            (New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
+        for ($wait = 0; $wait -lt 40; $wait++) {
+            $found = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+                [System.Windows.Automation.TreeScope]::Descendants, $mine)
+            if ($found) { Start-Sleep -Milliseconds 500; return $found }
+            Start-Sleep -Milliseconds 250
+        }
+        $null
+    }
+    # UI Automation sees the dialog's parts only as panes, so they are reached as windows: the
+    # dialog's number from UI Automation, the rest by `SettingsCheck`'s Win32 calls.
+    function Get-DialogNumber($dialog) { [IntPtr]$dialog.Current.NativeWindowHandle }
+
     # The Edit Theme page, from Appearance's link, on the copy in use: its name, which looks a
     # change goes into, and the link to Timing.
     function Get-Name {
@@ -988,7 +1021,49 @@ try {
     Start-Sleep -Milliseconds 800
     Test-That "Light chosen as a screen reader chooses it stays chosen through the window's refresh: $(Get-Scope)" (
         (Get-Scope) -eq 'Light')
-    Press $timingLink
+    # The Widget group, from the look a change goes into: Light shows the light look.
+    function Get-Well {
+        $well = Get-Button 'Background'
+        if ($well) { $well.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    }
+    function Select-Scope($name) {
+        $line = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+        if ($line) { $line.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+        Start-Sleep -Milliseconds 800
+    }
+    function Set-Background($red, $green, $blue) {
+        Press 'Background'
+        $dialog = Wait-Dialog
+        $answered = $dialog -and [SettingsCheck]::AnswerColour((Get-DialogNumber $dialog), $red, $green, $blue)
+        if ($dialog -and -not $answered) { [SettingsCheck]::CancelDialog((Get-DialogNumber $dialog)) | Out-Null }
+        Start-Sleep -Milliseconds 1200
+        $answered
+    }
+    function Set-Opacity($value) {
+        $slider = Find-Element 'Opacity' ([System.Windows.Automation.ControlType]::Slider)
+        if ($slider) { $slider.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue($value) }
+        Start-Sleep -Milliseconds 800
+    }
+    $panelNote = 'The widget is drawn in this colour at this opacity'
+    Test-That "the Widget group shows the look's background and opacity, and says what the opacity does, with no material: well $(Get-Well), opacity $(Get-Round 'Opacity'), note $($null -ne (Get-Text $panelNote)), material $($null -ne (Get-Text 'Material'))" (
+        (Get-Well) -eq '#E3EAF2' -and (Get-Round 'Opacity') -eq 0.82 -and $null -ne (Get-Text '82%') -and
+        $null -ne (Get-Text $panelNote) -and $null -eq (Get-Text 'Material'))
+    Select-Scope 'Dark'
+    $darkWell = Get-Well
+    $answered = Set-Background 18 52 86
+    Test-That "with Dark chosen the well shows the dark look, and Windows' Color dialog writes the colour into it alone: before $darkWell, answered $answered, dark $((Read-Theme).dark.background), light $((Read-Theme).light.background), well $(Get-Well)" (
+        $darkWell -eq '#006996' -and $answered -and (Read-Theme).dark.background -eq '#123456' -and
+        (Read-Theme).light.background -eq '#E3EAF2' -and (Get-Well) -eq '#123456')
+    Set-Opacity 0.5
+    Test-That "the opacity is written into the dark look alone, in whole percents: dark $((Read-Theme).dark.opacity), light $((Read-Theme).light.opacity), shown $($null -ne (Get-Text '50%'))" (
+        (Read-Theme).dark.opacity -eq 0.5 -and (Read-Theme).light.opacity -eq 0.82 -and $null -ne (Get-Text '50%'))
+    # Put back for the cases after these, which read the copy's looks.
+    Set-Background 0 105 150 | Out-Null
+    Set-Opacity 0.82
+    Test-That "the dark look is put back: background $((Read-Theme).dark.background), opacity $((Read-Theme).dark.opacity)" (
+        (Read-Theme).dark.background -eq '#006996' -and (Read-Theme).dark.opacity -eq 0.82)
+    Select-Scope 'Light'
+    if (-not (Get-Button $timingLink)) { Show-Element $timingLink ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null }    Press $timingLink
     $widgetSliders = @('Row card opens after', 'Row moves in', 'Order example changes every', 'Dimming disc lamp fades to',
         'Dimming ring lamp fades to', 'Hovered row wash, light', 'Hovered row wash, dark', 'Counter border, needs you',
         'Counter border, otherwise' | ForEach-Object { Get-Round $_ })
@@ -1135,23 +1210,6 @@ try {
     # Import and Export answer Windows' own Open and Save dialogs, which belong to the settings
     # window and run on a thread of the app's own: found among the app's windows by their class
     # and answered as Win32 windows, since UI Automation sees their parts only as panes.
-    function Wait-Dialog {
-        $mine = New-Object System.Windows.Automation.AndCondition(
-            (New-Object System.Windows.Automation.PropertyCondition(
-                [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)),
-            (New-Object System.Windows.Automation.PropertyCondition(
-                [System.Windows.Automation.AutomationElement]::ClassNameProperty, '#32770')))
-        for ($wait = 0; $wait -lt 40; $wait++) {
-            $found = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
-                [System.Windows.Automation.TreeScope]::Descendants, $mine)
-            if ($found) { Start-Sleep -Milliseconds 500; return $found }
-            Start-Sleep -Milliseconds 250
-        }
-        $null
-    }
-    # UI Automation sees the dialog's parts only as panes, so they are reached as windows: the
-    # dialog's number from UI Automation, the rest by `SettingsCheck`'s Win32 calls.
-    function Get-DialogNumber($dialog) { [IntPtr]$dialog.Current.NativeWindowHandle }
     function Answer-Dialog($dialog, $path) {
         if (-not [SettingsCheck]::AnswerDialog((Get-DialogNumber $dialog), $path)) {
             # Put away, so the window it holds closed takes input again.

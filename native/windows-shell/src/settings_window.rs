@@ -18,7 +18,6 @@ use agent_watch_core::settings_window::{
     variant_index,
 };
 use agent_watch_core::theme::{Theme, ThemeMode, ThemeRefusal};
-use agent_watch_core::theme_editor::ThemeScope;
 use agent_watch_core::theme_editor::{FOLDER_NOTE, corner_title, corner_written, themes_note};
 use agent_watch_core::theme_store;
 use agent_watch_core::virtual_key_shortcut;
@@ -36,7 +35,7 @@ use agent_watch_windows::theme_files::EditError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
-use crate::theme_editor::{self, EditorShown, HeldNumber, beacon_lines};
+use crate::theme_editor::{self, Edited, EditorShown, HeldNumber, beacon_lines};
 use crate::ui::{
     KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, SettingsWindow, SidebarEntry,
     StateLine, ThemeLine, VariantSet,
@@ -654,8 +653,8 @@ pub struct Shown<'a> {
     pub theme_problem: &'a str,
     /// The theme's slider a hand holds, and where, until it is let go.
     pub held_number: Option<HeldNumber>,
-    /// Which of the theme's looks the Edit Theme page changes.
-    pub theme_scope: ThemeScope,
+    /// Which of the theme's looks the Edit Theme page changes, and which one it shows.
+    pub edited: Edited,
     /// What is said about the settings file: where one that did not read was moved, or nothing.
     pub settings_note: &'a str,
     /// The shortcut's recorder and how the shortcut stands.
@@ -714,7 +713,7 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
         window,
         &EditorShown {
             theme: &settings.theme,
-            scope: shown.theme_scope,
+            edited: shown.edited,
             editable: shown.themes_writable,
             problem: shown.theme_problem,
             held: shown.held_number,

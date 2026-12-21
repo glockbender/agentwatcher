@@ -75,6 +75,9 @@ fn the_timing_words_follow_where_the_icon_lives_and_what_the_widget_draws() {
         timing::widget_hint(false),
         "The row card, the rows' moves, the lamps' dimming."
     );
+    // A widget with no material to choose says what its opacity does instead.
+    assert!(theme::PLAIN_PANEL_NOTE.contains("desktop shows through"));
+    assert!(!theme::PLAIN_PANEL_NOTE.contains(theme::MATERIAL));
 }
 
 #[test]

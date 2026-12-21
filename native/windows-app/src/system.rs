@@ -49,6 +49,7 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::channel::{READ_TIMEOUT, Reading, Received};
 
+mod colour_dialog;
 mod file_dialog;
 mod file_facts;
 pub mod global_shortcut;
@@ -57,6 +58,7 @@ mod process_group;
 mod recycle_bin;
 mod terminate;
 mod top_windows;
+pub use colour_dialog::choose_colour;
 pub use file_dialog::{choose_file_to_open, choose_file_to_save, choose_folder};
 pub use file_facts::{FileFacts, file_facts};
 pub use packages::package_folder;

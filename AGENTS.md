@@ -136,8 +136,8 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   of the transcript watcher (`transcript_files`), the agents' logos read from their packages
   (`agent_icon`), the writer of the settings file (`settings_file`), the event log's file (`event_log_file`), the writer of the theme
   files, which adds, imports, exports, edits and deletes them to the Recycle Bin (`theme_files`),
-  Windows' Open, Save and folder dialogs (`choose_file_to_open`, `choose_file_to_save`,
-  `choose_folder`), where an agent's program is installed (`agent_programs`), the Ed25519 signature
+  Windows' Open, Save, folder and Color dialogs (`choose_file_to_open`, `choose_file_to_save`,
+  `choose_folder`, `choose_colour`), where an agent's program is installed (`agent_programs`), the Ed25519 signature
   of the update feed (`update_feed`, ADR-0057) with its key tool `agent-watch-feed-key`, and the
   ending of a headless run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
   request, of that search, of which logo file a package names and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of

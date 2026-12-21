@@ -666,7 +666,11 @@ export component SettingsWindow inherits Window {
             }
             if root.page-shown == 13: ScrollView {
                 VerticalLayout {
-                    ThemeEditorPage { }
+                    ThemeEditorPage {
+                        lamp-trip(tick, cycle) => {
+                            return root.lamp-trip(tick, cycle);
+                        }
+                    }
                 }
             }
             if root.page-shown == 14: ScrollView {

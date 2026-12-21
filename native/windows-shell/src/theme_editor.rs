@@ -7,9 +7,10 @@ use agent_watch_core::settings_pages::{
     IconHome, SettingsPage, theme as words, timing, waiting_beacon, widget,
 };
 use agent_watch_core::theme::{
-    DotTiming, MenuBarTiming, Theme, Timing, TimingField, TimingUnit, WidgetTiming,
+    DotTiming, Look, MenuBarTiming, OPACITY_RANGE, Theme, Timing, TimingField, TimingUnit,
+    WidgetTiming, srgb_bytes,
 };
-use agent_watch_core::theme_editor::{ThemeScope, name_note};
+use agent_watch_core::theme_editor::{ThemeScope, name_note, opacity_text};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::ui::{NumberLine, SettingsWindow, ThemeEditorShown};
@@ -33,16 +34,64 @@ pub enum NumberGroup {
     Widget,
     Icon,
     Beacon,
+    /// The Edit Theme page's Widget group: the look's opacity.
+    Panel,
 }
 
 impl NumberGroup {
-    /// As the Timing page numbers its groups: 0 the widget's, 1 the icon's. The beacon's have a
-    /// page of their own.
+    /// As the pages number their groups: 0 the Timing page's widget numbers, 1 its icon's, 2
+    /// the Edit Theme page's opacity. The beacon's have a page of their own.
     pub const fn from_index(index: i32) -> Option<Self> {
         match index {
             0 => Some(Self::Widget),
             1 => Some(Self::Icon),
+            2 => Some(Self::Panel),
             _ => None,
+        }
+    }
+}
+
+/// Which of the theme's looks a change goes into, and whether the system is dark now: together
+/// they name the look the Edit Theme page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Edited {
+    pub scope: ThemeScope,
+    pub dark_on_screen: bool,
+}
+
+impl Edited {
+    /// The look the page shows: the one a change goes into, or the one on screen for both.
+    pub fn look(self, theme: &Theme) -> &Look {
+        self.scope.edited_look(theme, self.dark_on_screen)
+    }
+
+    /// Whether that look is the dark one.
+    pub const fn dark(self) -> bool {
+        self.scope.shows_dark(self.dark_on_screen)
+    }
+}
+
+/// A number's unit: one of the Timing page's, or a whole percent, as the opacity is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unit {
+    Timing(TimingUnit),
+    Percent,
+}
+
+impl Unit {
+    fn text(self, value: f64) -> String {
+        match self {
+            Self::Timing(unit) => unit.text(value),
+            Self::Percent => opacity_text(value),
+        }
+    }
+
+    /// The number written for a slider at `value`: in the unit's steps, so the file holds what
+    /// the text beside the slider says.
+    fn written(self, value: f64) -> f64 {
+        match self {
+            Self::Timing(unit) => unit.written(value),
+            Self::Percent => (value * 100.0).round() / 100.0,
         }
     }
 }
@@ -70,19 +119,21 @@ type Writer = Box<dyn Fn(&mut Theme, f64)>;
 /// One of the theme's numbers: what it is now, its unit, and how a new value is put into a theme.
 struct Number {
     now: f64,
-    unit: TimingUnit,
+    unit: Unit,
     write: Writer,
 }
 
-/// The number at `index` of `group`, read from `timing`.
-fn number(group: NumberGroup, index: usize, timing: &Timing) -> Option<Number> {
+/// The number at `index` of `group`, read from `theme`: from the look `edited` names for the
+/// panel's opacity, which a change writes into the looks its scope names.
+fn number(group: NumberGroup, index: usize, theme: &Theme, edited: Edited) -> Option<Number> {
+    let timing = theme.timing.clamped();
     match group {
         NumberGroup::Widget => {
             let field = widget_fields().into_iter().nth(index)?;
             let set = field.set;
             Some(Number {
                 now: (field.get)(&timing.widget),
-                unit: field.unit,
+                unit: Unit::Timing(field.unit),
                 write: Box::new(move |theme: &mut Theme, value| {
                     set(&mut theme.timing.widget, value);
                 }),
@@ -93,7 +144,7 @@ fn number(group: NumberGroup, index: usize, timing: &Timing) -> Option<Number> {
             let set = field.set;
             Some(Number {
                 now: (field.get)(&timing.menu_bar),
-                unit: field.unit,
+                unit: Unit::Timing(field.unit),
                 write: Box::new(move |theme: &mut Theme, value| {
                     set(&mut theme.timing.menu_bar, value);
                 }),
@@ -104,12 +155,21 @@ fn number(group: NumberGroup, index: usize, timing: &Timing) -> Option<Number> {
             let set = field.set;
             Some(Number {
                 now: (field.get)(&timing.dot),
-                unit: field.unit,
+                unit: Unit::Timing(field.unit),
                 write: Box::new(move |theme: &mut Theme, value| {
                     set(&mut theme.timing.dot, value);
                 }),
             })
         }
+        NumberGroup::Panel => (index == 0).then(|| Number {
+            now: edited.look(theme).widget_opacity(),
+            unit: Unit::Percent,
+            write: Box::new(move |theme: &mut Theme, value| {
+                edited
+                    .scope
+                    .apply(theme, |look| look.set_widget_opacity(value));
+            }),
+        }),
     }
 }
 
@@ -132,7 +192,7 @@ fn as_slider(number: f64) -> f32 {
 }
 
 /// What a moving slider says beside it: the number it will write.
-fn moving_text(unit: TimingUnit, value: f32) -> String {
+fn moving_text(unit: Unit, value: f32) -> String {
     unit.text(unit.written(slider_number(value)))
 }
 
@@ -144,8 +204,9 @@ pub fn number_change(
     index: i32,
     value: f32,
     theme: &Theme,
+    edited: Edited,
 ) -> Option<impl Fn(&mut Theme) + use<>> {
-    let number = number(group, usize::try_from(index).ok()?, &theme.timing.clamped())?;
+    let number = number(group, usize::try_from(index).ok()?, theme, edited)?;
     if value.to_bits() == as_slider(number.now).to_bits() {
         return None;
     }
@@ -170,12 +231,32 @@ fn lines<G>(values: &G, fields: &[TimingField<G>], held: Option<(usize, f32)>) -
                 text: held
                     .map_or_else(
                         || field.unit.text(now),
-                        |value| moving_text(field.unit, value),
+                        |value| moving_text(Unit::Timing(field.unit), value),
                     )
                     .into(),
             }
         })
         .collect()
+}
+
+/// The Edit Theme page's opacity line, from the look it shows; where the hand has it, if held.
+fn panel_lines(look: &Look, held: Option<HeldNumber>) -> Vec<NumberLine> {
+    let now = look.widget_opacity();
+    let held = held_in(held, NumberGroup::Panel)
+        .filter(|(at, _)| *at == 0)
+        .map(|(_, value)| value);
+    vec![NumberLine {
+        title: words::OPACITY.into(),
+        value: held.unwrap_or_else(|| as_slider(now)),
+        minimum: as_slider(*OPACITY_RANGE.start()),
+        maximum: as_slider(*OPACITY_RANGE.end()),
+        text: held
+            .map_or_else(
+                || opacity_text(now),
+                |value| moving_text(Unit::Percent, value),
+            )
+            .into(),
+    }]
 }
 
 /// Where the held slider is, when it is one of `group`'s.
@@ -199,6 +280,7 @@ fn model_of(window: &SettingsWindow, group: NumberGroup) -> ModelRc<NumberLine> 
         NumberGroup::Widget => window.global::<ThemeEditorShown>().get_widget_lines(),
         NumberGroup::Icon => window.global::<ThemeEditorShown>().get_icon_lines(),
         NumberGroup::Beacon => window.get_beacon_fields(),
+        NumberGroup::Panel => window.global::<ThemeEditorShown>().get_panel_lines(),
     }
 }
 
@@ -208,9 +290,14 @@ pub fn moved(window: &SettingsWindow, group: NumberGroup, index: i32, value: f32
         return;
     };
     let model = model_of(window, group);
-    if let (Some(mut line), Some(number)) =
-        (model.row_data(row), number(group, row, &Timing::default()))
-    {
+    let edited = Edited {
+        scope: ThemeScope::Both,
+        dark_on_screen: false,
+    };
+    if let (Some(mut line), Some(number)) = (
+        model.row_data(row),
+        number(group, row, &Theme::standard(), edited),
+    ) {
         line.text = moving_text(number.unit, value).into();
         line.value = value;
         model.set_row_data(row, line);
@@ -220,7 +307,7 @@ pub fn moved(window: &SettingsWindow, group: NumberGroup, index: i32, value: f32
 /// What the pages show of the theme in use.
 pub struct EditorShown<'a> {
     pub theme: &'a Theme,
-    pub scope: ThemeScope,
+    pub edited: Edited,
     /// Whether there is a themes folder to write a change into.
     pub editable: bool,
     /// Why the last change to the theme was not made, or nothing.
@@ -251,7 +338,7 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     editor.set_scope_index(
         ThemeScope::ALL
             .iter()
-            .position(|scope| *scope == shown.scope)
+            .position(|scope| *scope == shown.edited.scope)
             .and_then(|index| i32::try_from(index).ok())
             .unwrap_or(0),
     );
@@ -262,6 +349,21 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     editor.set_timing_title(title.into());
     editor.set_timing_detail(detail.into());
     editor.set_timing_label(widget::link_label(title, detail).into());
+    editor.set_timing_note(words::TIMING_NOTE.into());
+
+    // The Widget group, from the look a change goes into. Windows draws the panel in its
+    // colour at its opacity alone, so there is no material to choose (ADR-0064); a theme's
+    // material is kept as the file has it.
+    let look = shown.edited.look(theme);
+    editor.set_panel_heading(words::WIDGET.into());
+    editor.set_background_text(words::BACKGROUND.into());
+    let background = look.widget_background();
+    editor.set_background(crate::colour(&background, 1.0));
+    editor.set_background_spelling(background.as_str().into());
+    if let Some(model) = refreshed(&editor.get_panel_lines(), panel_lines(look, shown.held)) {
+        editor.set_panel_lines(model);
+    }
+    editor.set_panel_note(words::PLAIN_PANEL_NOTE.into());
 
     let timing_now = theme.timing.clamped();
     editor.set_widget_heading(timing::WIDGET.into());
@@ -324,6 +426,7 @@ pub fn wire(window: &SettingsWindow) {
         }
     });
     editor.on_timing_chosen(|| crate::walk(|history| history.go(SettingsPage::Timing)));
+    editor.on_background_chosen(choose_background);
     editor.on_beacon_chosen(|| crate::walk(|history| history.go(SettingsPage::WaitingBeacon)));
     editor.on_restore(|| crate::change_theme(|theme| theme.timing = Timing::default()));
     let weak = window.as_weak();
@@ -350,7 +453,8 @@ pub fn released(group: NumberGroup, index: i32, value: f32) {
     crate::hold_number(None);
     let change = crate::APP.with(|app| {
         let app = app.borrow();
-        number_change(group, index, value, &app.as_ref()?.settings.theme)
+        let app = app.as_ref()?;
+        number_change(group, index, value, &app.settings.theme, edited_now(app))
     });
     match change {
         Some(change) => crate::change_theme(change),
@@ -358,9 +462,73 @@ pub fn released(group: NumberGroup, index: i32, value: f32) {
     }
 }
 
+/// The look the Edit Theme page edits now.
+fn edited_now(app: &crate::App) -> Edited {
+    Edited {
+        scope: app.theme_scope,
+        dark_on_screen: app.settings.is_dark(crate::system::taskbar_is_dark()),
+    }
+}
+
+/// The background's well pressed: Windows' Color dialog opened on the look's background, on a
+/// thread of its own as the file dialogs are, and the colour chosen written into the looks the
+/// scope names. A colour the look already has changes nothing.
+fn choose_background() {
+    let Some(owner) = crate::settings_owner() else {
+        return;
+    };
+    let Some((scope, [red, green, blue, _])) = crate::APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        let edited = edited_now(app);
+        Some((
+            edited.scope,
+            srgb_bytes(&edited.look(&app.settings.theme).widget_background())?,
+        ))
+    }) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let Some(chosen) = agent_watch_windows::choose_colour(owner, [red, green, blue]) else {
+            return;
+        };
+        let spelling = agent_watch_windows::colour_ref::hex(chosen);
+        let _ = slint::invoke_from_event_loop(move || {
+            crate::change_theme(|theme| scope.apply(theme, |look| look.set_background(&spelling)));
+        });
+    });
+}
+
+/// The Edit Theme page's sample rows, in the look it shows, as the widget would draw them in it:
+/// the look's background at its opacity, and the text the core picks for that background.
+pub fn panel_samples(
+    window: &SettingsWindow,
+    settings: &crate::settings::Settings,
+    edited: Edited,
+    rows: impl FnOnce(&Look, &agent_watch_core::theme_look::TextColours) -> ModelRc<crate::ui::Row>,
+) {
+    let look = edited.look(&settings.theme);
+    let colours = look.text_colours(
+        &look.text_background(edited.dark(), false),
+        &settings.theme.timing.widget,
+    );
+    let editor = window.global::<ThemeEditorShown>();
+    editor.set_panel_rows(rows(look, &colours));
+    editor.set_panel_surface(crate::colour(
+        &look.widget_background(),
+        look.widget_opacity(),
+    ));
+    editor.set_panel_secondary(crate::colour(&colours.secondary, 1.0));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const BOTH: Edited = Edited {
+        scope: ThemeScope::Both,
+        dark_on_screen: false,
+    };
 
     #[test]
     fn the_timing_page_leaves_out_what_windows_does_not_draw() {
@@ -390,11 +558,19 @@ mod tests {
     #[test]
     fn a_slider_writes_the_decimal_it_shows_not_the_float_behind_it() {
         assert!((slider_number(0.45) - 0.45).abs() < f64::EPSILON);
-        assert_eq!(moving_text(TimingUnit::Seconds, 0.45), "0.5 s");
-        assert_eq!(moving_text(TimingUnit::Fraction, 0.6), "0.60 ");
+        assert_eq!(
+            moving_text(Unit::Timing(TimingUnit::Seconds), 0.45),
+            "0.5 s"
+        );
+        assert_eq!(
+            moving_text(Unit::Timing(TimingUnit::Fraction), 0.6),
+            "0.60 "
+        );
         let mut theme = Theme::standard();
         // "Row moves in", the second of the widget's numbers on Windows.
-        (number_change(NumberGroup::Widget, 1, 0.7, &theme).expect("a moved slider"))(&mut theme);
+        (number_change(NumberGroup::Widget, 1, 0.7, &theme, BOTH).expect("a moved slider"))(
+            &mut theme,
+        );
         assert!((theme.timing.widget.row_move_seconds - 0.7).abs() < f64::EPSILON);
     }
 
@@ -402,21 +578,23 @@ mod tests {
     fn a_slider_let_go_where_it_was_changes_nothing() {
         let theme = Theme::standard();
         let now = theme.timing.widget.row_move_seconds;
-        assert!(number_change(NumberGroup::Widget, 1, as_slider(now), &theme).is_none());
+        assert!(number_change(NumberGroup::Widget, 1, as_slider(now), &theme, BOTH).is_none());
         let empty = theme.timing.menu_bar.empty_mark;
-        assert!(number_change(NumberGroup::Icon, 0, as_slider(empty), &theme).is_none());
-        assert!(number_change(NumberGroup::Icon, 3, 0.5, &theme).is_none());
-        assert!(number_change(NumberGroup::Widget, -1, 0.5, &theme).is_none());
+        assert!(number_change(NumberGroup::Icon, 0, as_slider(empty), &theme, BOTH).is_none());
+        assert!(number_change(NumberGroup::Icon, 3, 0.5, &theme, BOTH).is_none());
+        assert!(number_change(NumberGroup::Widget, -1, 0.5, &theme, BOTH).is_none());
     }
 
     #[test]
     fn the_beacon_is_changed_in_whole_points() {
         let mut theme = Theme::standard();
-        (number_change(NumberGroup::Beacon, 0, 29.6, &theme).expect("the ring"))(&mut theme);
-        (number_change(NumberGroup::Beacon, 1, 12.2, &theme).expect("the distance"))(&mut theme);
+        (number_change(NumberGroup::Beacon, 0, 29.6, &theme, BOTH).expect("the ring"))(&mut theme);
+        (number_change(NumberGroup::Beacon, 1, 12.2, &theme, BOTH).expect("the distance"))(
+            &mut theme,
+        );
         assert!((theme.timing.dot.ring_diameter - 30.0).abs() < f64::EPSILON);
         assert!((theme.timing.dot.inset - 12.0).abs() < f64::EPSILON);
-        assert!(number_change(NumberGroup::Beacon, 2, 1.0, &theme).is_none());
+        assert!(number_change(NumberGroup::Beacon, 2, 1.0, &theme, BOTH).is_none());
     }
 
     #[test]
@@ -449,10 +627,48 @@ mod tests {
     }
 
     #[test]
+    fn the_opacity_is_written_in_whole_percents_into_the_looks_the_scope_names() {
+        let mut theme = Theme::standard();
+        let light = Edited {
+            scope: ThemeScope::Light,
+            dark_on_screen: true,
+        };
+        // The page shows the light look though the system is dark: that is the one it edits.
+        assert!(!light.dark());
+        assert_eq!(
+            panel_lines(light.look(&theme), None)[0].text.as_str(),
+            "82%"
+        );
+        (number_change(NumberGroup::Panel, 0, 0.634, &theme, light).expect("a moved slider"))(
+            &mut theme,
+        );
+        assert!((theme.light.widget_opacity() - 0.63).abs() < f64::EPSILON);
+        assert!((theme.dark.widget_opacity() - 0.82).abs() < f64::EPSILON);
+        assert_eq!(
+            panel_lines(light.look(&theme), None)[0].text.as_str(),
+            "63%"
+        );
+        // Let go where the look's opacity stands, or past the one line: nothing to write.
+        assert!(number_change(NumberGroup::Panel, 0, as_slider(0.63), &theme, light).is_none());
+        assert!(number_change(NumberGroup::Panel, 1, 0.5, &theme, light).is_none());
+        // A held slider says the percent it will write.
+        let held = panel_lines(
+            light.look(&theme),
+            Some(HeldNumber {
+                group: NumberGroup::Panel,
+                index: 0,
+                value: 0.456,
+            }),
+        );
+        assert_eq!(held[0].text.as_str(), "46%");
+    }
+
+    #[test]
     fn the_groups_and_scopes_are_numbered_as_the_page_numbers_them() {
         assert_eq!(NumberGroup::from_index(0), Some(NumberGroup::Widget));
         assert_eq!(NumberGroup::from_index(1), Some(NumberGroup::Icon));
-        assert_eq!(NumberGroup::from_index(2), None);
+        assert_eq!(NumberGroup::from_index(2), Some(NumberGroup::Panel));
+        assert_eq!(NumberGroup::from_index(3), None);
         assert_eq!(scope_at(0), Some(ThemeScope::Both));
         assert_eq!(scope_at(2), Some(ThemeScope::Dark));
         assert_eq!(scope_at(3), None);

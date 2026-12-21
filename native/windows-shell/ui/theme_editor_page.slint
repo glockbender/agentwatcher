@@ -4,7 +4,8 @@
 // every change goes into the theme in use, a copy of the built-in one first.
 
 import { LineEdit, Button, Palette } from "std-widgets.slint";
-import { Group, PageLink, SectionButtons, Segments } from "form.slint";
+import { ColourWell, Group, PageLink, SectionButtons, Segments } from "form.slint";
+import { Row, SamplePanel } from "row.slint";
 import { Labeled, NumberLine, NumberLines } from "number_line.slint";
 
 export global ThemeEditorShown {
@@ -23,6 +24,19 @@ export global ThemeEditorShown {
     in property <string> timing-title;
     in property <string> timing-detail;
     in property <string> timing-label;
+    // The Widget group: the sample rows in the look a change goes into, its background and its
+    // opacity, the opacity told apart from the Timing page's numbers as group 2.
+    in property <string> panel-heading;
+    in property <[Row]> panel-rows;
+    in property <color> panel-surface;
+    in property <color> panel-secondary;
+    in property <string> background-text;
+    in property <color> background;
+    in property <string> background-spelling;
+    in property <[NumberLine]> panel-lines;
+    in property <string> panel-note;
+    in property <string> timing-note;
+    callback background-chosen();
     callback renamed(string);
     callback scope-chosen(int);
     callback timing-chosen();
@@ -47,6 +61,7 @@ export global ThemeEditorShown {
 }
 
 export component ThemeEditorPage inherits VerticalLayout {
+    pure callback lamp-trip(duration, float) -> float;
     alignment: start;
     spacing: 18px;
     padding-right: 12px;
@@ -77,6 +92,36 @@ export component ThemeEditorPage inherits VerticalLayout {
         }
     }
     Group {
+        heading: ThemeEditorShown.panel-heading;
+        footnote: ThemeEditorShown.panel-note;
+        // The samples open the group, under its heading, as Swift's editor has them.
+        SamplePanel {
+            rows: ThemeEditorShown.panel-rows;
+            surface: ThemeEditorShown.panel-surface;
+            secondary: ThemeEditorShown.panel-secondary;
+            lamp-trip(tick, cycle) => {
+                return root.lamp-trip(tick, cycle);
+            }
+        }
+        Labeled {
+            text: ThemeEditorShown.background-text;
+            ColourWell {
+                colour: ThemeEditorShown.background;
+                label: ThemeEditorShown.background-text;
+                spelling: ThemeEditorShown.background-spelling;
+                enabled: ThemeEditorShown.editable;
+                chosen => { ThemeEditorShown.background-chosen(); }
+            }
+        }
+        NumberLines {
+            lines: ThemeEditorShown.panel-lines;
+            enabled: ThemeEditorShown.editable;
+            moved(index, value) => { ThemeEditorShown.moved(2, index, value); }
+            released(index, value) => { ThemeEditorShown.released(2, index, value); }
+        }
+    }
+    Group {
+        footnote: ThemeEditorShown.timing-note;
         PageLink {
             title: ThemeEditorShown.timing-title;
             detail: ThemeEditorShown.timing-detail;

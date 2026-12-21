@@ -799,6 +799,7 @@
 | 10.0.22621 | - Windows 10.0.22621 пишет `CON.json` и остальные имена устройств с расширением как обычные файлы, так что третье правило нужно Windows 10 и папке тем, перенесённой туда. | [0052-windows-theme-file-names-replace-what-windows-refuses.md, «Последствия»](adr/0052-windows-theme-file-names-replace-what-windows-refuses.md#последствия) |
 | 10.0.22621 | Отдаёт: `GetProcessMemoryInfo` ответил им для процесса той же учётной записи, и оно совпало со счётчиком производительности `WorkingSetPrivate`, по которому считает диспетчер. | [0054-windows-counts-memory-as-the-private-working-set.md, «Решение»](adr/0054-windows-counts-memory-as-the-private-working-set.md#решение) |
 | 10.0.22621 | Замер в Windows Sandbox, нажатия скан-кодами, как их шлёт клавиатура: | [0055-windows-keeps-the-shortcut-as-a-virtual-key-under-its-own-key.md, «Решение»](adr/0055-windows-keeps-the-shortcut-as-a-virtual-key-under-its-own-key.md#решение) |
+| 10.0.22621 | `COLORREF` хранит красный в младшем байте, `0x00BBGGRR`; перевод — `agent_watch_windows::colour_ref`, проверяемый везде. | [0064-windows-edits-a-themes-colours-in-the-system-colour-dialog.md, «Решение»](adr/0064-windows-edits-a-themes-colours-in-the-system-colour-dialog.md#решение) |
 | 10.0.22621 | The widget hides or shows when I type AltGr+W on Windows | [TROUBLESHOOTING.md, «The widget hides or shows when I type AltGr+W on Windows»](../TROUBLESHOOTING.md#the-widget-hides-or-shows-when-i-type-altgrw-on-windows) |
 | 10.0.22621 | Плагин Claude, который записал этот писатель, Claude Code загрузил, а снятие убрало его каталог. | [agent-install.md, «Запись на Windows»](agent-install.md#запись-на-windows) |
 | 10.0.22621 | После снятия документ остался прежним, изменился только порядок ключей. | [agent-install.md, «Запись на Windows»](agent-install.md#запись-на-windows) |
@@ -837,7 +838,7 @@
 | 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
-| 10.0.22621 | 147 из 147 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
+| 10.0.22621 | 151 из 151 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | «Сохранить» так закрывается, ничего не записав, — путь в нём набирается с клавиатуры, как рукой; | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | Без этого свойства Slint 1.19.1 отдаёт пункту только `Invoke`, и выбранную страницу диктор не слышит. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
 | 10.0.22621 | Не меню Windows: родное меню Slint показывает галочки, но UI Automation не находит в нём ни одного пункта, и диктор не смог бы снять вид. | [settings-windows.md, «Что есть»](settings-windows.md#что-есть) |
@@ -933,6 +934,7 @@
 | 10.0.22621 | Answered through a handle opened for limited information, equal to the performance counter `WorkingSetPrivate`: measured on Windows 10.0.22621. | `native/lookup/src/system/windows/machine.rs` |
 | 10.0.22621 | No process has this number: error 87 `ERROR_INVALID_PARAMETER`, as for a number never used (measured on Windows 10.0.22621). | `native/lookup/src/system/windows/process_wait.rs` |
 | 10.0.22621 | The System process (4) refuses even `PROCESS_SYNCHRONIZE` to a standard account (measured on Windows 10.0.22621); an elevated one may open it. | `native/lookup/tests/exit_watcher.rs` |
+| 10.0.22621 | Measured on Windows 10.0.22621: red 18, green 52, blue 86 typed into the dialog came back as 0x563412. | `native/windows-app/src/colour_ref.rs` |
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
 | 10.0.22621 | Unlike macOS, Windows refuses a combination another process holds (measured on Windows 10.0.22621). | `native/windows-app/src/system/global_shortcut.rs` |
 | 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
