@@ -683,6 +683,18 @@ fn a_lamp_is_drawn_as_the_file_spells_it_and_written_as_swift_writes_it() {
 }
 
 #[test]
+fn a_colour_chosen_without_alpha_keeps_the_roles_alpha() {
+    let mut look = standard_dark();
+    // Secondary text on dark is translucent by default, `#FFFFFFAD`.
+    look.set_color_keeping_alpha(ThemeRole::InkSecondaryOnDark, "#123456");
+    assert_eq!(look.color(ThemeRole::InkSecondaryOnDark), "#123456AD");
+    // An opaque role stays opaque and is written without alpha.
+    look.set_color_keeping_alpha(ThemeRole::TimerQuiet, "#abcdef80");
+    assert_eq!(look.color(ThemeRole::TimerQuiet), "#ABCDEF");
+    look.set_color_keeping_alpha(ThemeRole::TimerQuiet, "not a colour");
+    assert_eq!(look.color(ThemeRole::TimerQuiet), "#ABCDEF");
+}
+#[test]
 fn a_mark_and_a_background_are_written_without_alpha_and_a_role_with_it() {
     let mut look = standard_dark();
     look.set_background("#11223380");

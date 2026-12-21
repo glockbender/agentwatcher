@@ -10,8 +10,8 @@ use agent_watch_core::settings_pages::{
 };
 use agent_watch_core::theme::{
     ANIMATION_CYCLE_RANGE, DotTiming, LampMotion, Look, MenuBarTiming, OPACITY_RANGE, Theme,
-    Timing, TimingField, TimingUnit, WidgetTiming, phase_explanation, phase_settings_name,
-    srgb_bytes,
+    ThemeRole, Timing, TimingField, TimingUnit, WidgetTiming, phase_explanation,
+    phase_settings_name, rgba_hex, srgb_bytes,
 };
 use agent_watch_core::theme_editor::{
     PREVIEW_COUNTS, PREVIEW_COUNTS_SECONDS, ThemeScope, cycle_applies, fade_to_applies, name_note,
@@ -21,10 +21,20 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use agent_watch_core::theme_look::{ColourSource, IconCell, PhaseCounts, icon_cells, phases_of};
 
-use crate::ui::{LampLine, NumberLine, SettingsWindow, StateColourLine, ThemeEditorShown};
+use crate::ui::{
+    LampLine, NumberLine, RoleLine, SettingsWindow, StateColourLine, ThemeEditorShown,
+};
 
 /// The app's icon lives in the notification area.
 const ICON_HOME: IconHome = IconHome::Tray;
+
+/// The theme's other marks Windows does not draw, so Edit Theme leaves out their colours: the
+/// outline that marks a row and the glass of both modes, for the reasons `UNDRAWN` gives.
+const UNDRAWN_ROLES: [ThemeRole; 3] = [
+    ThemeRole::Highlight,
+    ThemeRole::GlassLight,
+    ThemeRole::GlassDark,
+];
 
 /// The widget's numbers Windows does not draw with, so its Timing page leaves them out: the
 /// outline that marks a row and its pulse — Windows marks none (`docs/widget-windows.md`) — and
@@ -457,6 +467,10 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
 
     fill_lamps(&editor, look, theme, shown.held);
     fill_states(&editor, look, shown);
+    editor.set_other_heading(words::OTHER_COLOURS.into());
+    if let Some(model) = refreshed(&editor.get_role_lines(), role_lines(look)) {
+        editor.set_role_lines(model);
+    }
 
     let timing_now = theme.timing.clamped();
     editor.set_widget_heading(timing::WIDGET.into());
@@ -730,6 +744,7 @@ pub fn wire(window: &SettingsWindow) {
     });
     editor.on_restore_lamps(|| edit_looks(Look::restore_default_lamps));
     wire_states(&editor);
+    editor.on_role_colour_chosen(choose_role_colour);
     editor.on_beacon_chosen(|| crate::walk(|history| history.go(SettingsPage::WaitingBeacon)));
     editor.on_restore(|| crate::change_theme(|theme| theme.timing = Timing::default()));
     let weak = window.as_weak();
@@ -752,6 +767,42 @@ pub fn wire(window: &SettingsWindow) {
             released(group, index, value);
         }
     });
+}
+
+/// The roles Windows draws, in Swift's order: the lines of the Other colours group.
+fn drawn_roles() -> impl Iterator<Item = ThemeRole> {
+    ThemeRole::ALL
+        .into_iter()
+        .filter(|role| !UNDRAWN_ROLES.contains(role))
+}
+
+/// The Other colours group's lines, each colour with its alpha, from the look the page shows.
+fn role_lines(look: &Look) -> Vec<RoleLine> {
+    drawn_roles()
+        .map(|role| {
+            let colour = look.color(role);
+            let [red, green, blue, alpha] = srgb_bytes(&colour).unwrap_or([0, 0, 0, u8::MAX]);
+            RoleLine {
+                title: role.title().into(),
+                colour: slint::Color::from_argb_u8(alpha, red, green, blue),
+                spelling: rgba_hex(&colour).unwrap_or(colour).into(),
+            }
+        })
+        .collect()
+}
+
+/// A role's well pressed: the Color dialog on its colour, which keeps the role's alpha, as the
+/// dialog has none (ADR-0064).
+fn choose_role_colour(index: i32) {
+    if let Some(role) = usize::try_from(index)
+        .ok()
+        .and_then(|index| drawn_roles().nth(index))
+    {
+        choose_look_colour(
+            move |look| look.color(role),
+            move |look, spelling| look.set_color_keeping_alpha(role, spelling),
+        );
+    }
 }
 
 /// The states' group: the one switch, each state's source and its own colour.
@@ -1092,6 +1143,29 @@ mod tests {
             sources_of(SessionAttention::NeedsPerson).get(2),
             Some(&ColourSource::Lamp(SessionPhase::WaitingForUser))
         );
+    }
+
+    #[test]
+    fn the_other_colours_are_the_marks_windows_draws_each_with_its_alpha() {
+        let look = Theme::standard().dark;
+        let lines = role_lines(&look);
+        let titles: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "Timer, quiet",
+                "Timer, silent too long",
+                "Text on light",
+                "Secondary text on light",
+                "Secondary text on dark",
+                "Warning on light",
+                "Warning on dark",
+            ]
+        );
+        let secondary = &lines[4];
+        assert_eq!(secondary.spelling.as_str(), "#FFFFFFAD");
+        assert_eq!(secondary.colour.alpha(), 0xAD);
+        assert_eq!(lines[0].spelling.as_str(), "#FFD60A");
     }
 
     #[test]

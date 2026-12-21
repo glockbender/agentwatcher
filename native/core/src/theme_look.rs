@@ -125,6 +125,16 @@ impl Look {
             self.colors.insert(role.name().to_owned(), spelling);
         }
     }
+    /// A colour chosen where alpha cannot be, as in Windows' Color dialog: its red, green and
+    /// blue, with the alpha the role has now (ADR-0064). A colour that is not one changes
+    /// nothing.
+    pub fn set_color_keeping_alpha(&mut self, role: ThemeRole, colour: &str) {
+        let Some([red, green, blue, _]) = srgb_bytes(colour) else {
+            return;
+        };
+        let alpha = srgb_bytes(&self.color(role)).map_or(u8::MAX, |[.., alpha]| alpha);
+        self.set_color(role, &format!("#{red:02X}{green:02X}{blue:02X}{alpha:02X}"));
+    }
 
     /// The state's own colour, whether or not it follows a lamp at the moment — what the editor
     /// shows under the switch, and what the state goes back to.

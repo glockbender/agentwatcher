@@ -414,6 +414,10 @@ pub mod theme {
         }
     }
 
+    /// The group of the widget's other marks, each a colour well under the role's title
+    /// (`ThemeRole::title`).
+    pub const OTHER_COLOURS: &str = "Other colours";
+
     /// Under the link to the Timing page.
     pub const TIMING_NOTE: &str =
         "How long things take and how far they fade. The same in light and dark.";

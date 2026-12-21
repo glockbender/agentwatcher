@@ -1121,8 +1121,9 @@ try {
         (Lamps-Json 'light') -eq (Lamps-Json 'dark') -and (Read-Theme).light.lamps.executing.motion -eq 'dim')
     # The states' group: where each of the tray icon's states takes its colour from.
     $follows = 'Match the tray icon to the lamps'
-    # The page's end, where the group stands high enough for its lists to open inside the window.
+    # The group high in the window, so its lists open inside it: past it, then back to its switch.
     Show-Element 'Idle, Color from' ([System.Windows.Automation.ControlType]::ComboBox) -15 | Out-Null
+    if (-not (Find-Element $follows $button)) { Show-Element $follows $button 2 | Out-Null }
     $ownNeeds = (Read-Theme).light.attention.needsPerson
     Test-That "the tray icon's group gives each state its own colour at first, the switch off, the motion left out: switch $(Get-Switch $follows), needs you $(Get-Choice 'Needs You, Color from') $(Get-Value 'Needs You, Color' $button), well open $(Get-Enabled 'Needs You, Color' $button), idle $(Get-Choice 'Idle, Color from'), note $($null -ne (Get-Text 'A state can take the colour'))" (
         (Get-Switch $follows) -eq $false -and (Get-Choice 'Needs You, Color from') -eq 'Its own' -and
@@ -1162,6 +1163,29 @@ try {
     Test-That "the switch turned off gives every state its own colour again, and the colour is put back: answered $answered, lamps $leftCount, menu $((Read-Theme).light.menu.colors), needs you $((Read-Theme).light.attention.needsPerson)" (
         $answered -and $leftCount -eq 0 -and
         (Read-Theme).light.menu.colors -eq 'state' -and (Read-Theme).light.attention.needsPerson -eq $ownNeeds)
+    # The Other colours group: the marks Windows draws, at the page's end.
+    $secondary = 'Secondary text on dark'
+    Show-Element $secondary $button -15 | Out-Null
+    $darkColours = (Read-Theme).dark.colors | ConvertTo-Json -Compress
+    Test-That "Other colours gives a well to each mark Windows draws, a translucent one with its alpha, and none to the outline or the glass: quiet $(Get-Value 'Timer, quiet' $button), secondary $(Get-Value $secondary $button), outline $($null -ne (Find-Element 'Highlight outline' $button)), glass $($null -ne (Find-Element 'Glass, light mode' $button))" (
+        (Get-Value 'Timer, quiet' $button) -eq (Read-Theme).light.colors.timerQuiet -and (Get-Value $secondary $button) -eq '#FFFFFFAD' -and
+        $null -eq (Find-Element 'Highlight outline' $button) -and $null -eq (Find-Element 'Glass, light mode' $button) -and
+        $null -eq (Find-Element 'Glass, dark mode' $button))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-colours.png'))
+    "picture of the Other colours group: $($Picture -replace '\.png$', '-colours.png')"
+    Press $secondary
+    $dialog = Wait-Dialog
+    $answered = $dialog -and [SettingsCheck]::AnswerColour((Get-DialogNumber $dialog), 18, 52, 86)
+    Start-Sleep -Milliseconds 1200
+    Test-That "a colour chosen in the Color dialog keeps the role's alpha and goes into the light look alone: answered $answered, light $((Read-Theme).light.colors.inkSecondaryOnDark), well $(Get-Value $secondary $button), dark kept $(((Read-Theme).dark.colors | ConvertTo-Json -Compress) -eq $darkColours)" (
+        $answered -and (Read-Theme).light.colors.inkSecondaryOnDark -eq '#123456AD' -and (Get-Value $secondary $button) -eq '#123456AD' -and
+        ((Read-Theme).dark.colors | ConvertTo-Json -Compress) -eq $darkColours)
+    Press $secondary
+    $dialog = Wait-Dialog
+    $answered = $dialog -and [SettingsCheck]::AnswerColour((Get-DialogNumber $dialog), 255, 255, 255)
+    Start-Sleep -Milliseconds 1200
+    Test-That "the role's colour is put back with its alpha: answered $answered, light $((Read-Theme).light.colors.inkSecondaryOnDark)" (
+        $answered -and (Read-Theme).light.colors.inkSecondaryOnDark -eq '#FFFFFFAD')
     if (-not (Get-Button $timingLink)) { Show-Element $timingLink ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null }    Press $timingLink
     $widgetSliders = @('Row card opens after', 'Row moves in', 'Order example changes every', 'Dimming disc lamp fades to',
         'Dimming ring lamp fades to', 'Hovered row wash, light', 'Hovered row wash, dark', 'Counter border, needs you',

@@ -504,7 +504,7 @@ fn words() -> Value {
 /// The words each page says beside its settings' own titles.
 fn page_words() -> Value {
     use settings_pages::{
-        IconHome, appearance, general, menu_bar, order, rows, theme, timing, waiting_beacon, widget,
+        IconHome, appearance, general, menu_bar, order, rows, timing, waiting_beacon, widget,
     };
     json!({
         "general": {
@@ -570,34 +570,8 @@ fn page_words() -> Value {
             "resourcesDetail": menu_bar::RESOURCES_DETAIL,
             "beaconDetail": menu_bar::BEACON_DETAIL,
         },
-        // The bridge serves the Mac: its icon lives in the menu bar, and its widget draws the
-        // outline the timing hint names.
-        "theme": {
-            "name": theme::NAME,
-            "changesGoInto": theme::CHANGES_GO_INTO,
-            "timingDetail": theme::timing_detail(IconHome::MenuBar),
-            "timingNote": theme::TIMING_NOTE,
-            "widget": theme::WIDGET,
-            "background": theme::BACKGROUND,
-            "material": theme::MATERIAL,
-            "opacity": theme::OPACITY,
-            "lamps": theme::LAMPS,
-            "lampsHint": theme::LAMPS_HINT,
-            "lampColumns": theme::LAMP_COLUMNS,
-            "lampsNote": theme::LAMPS_NOTE,
-            "restoreLamps": theme::RESTORE_LAMPS,
-            "fadeToHelp": theme::FADE_TO_HELP,
-            "cycleHelp": theme::CYCLE_HELP,
-            "statesHint": theme::states_hint(IconHome::MenuBar),
-            "followsLamps": theme::follows_lamps_title(IconHome::MenuBar),
-            "stateColumns": theme::STATE_COLUMNS,
-            "motionColumns": theme::MOTION_COLUMNS,
-            "ownColour": theme::OWN_COLOUR,
-            "mostSessions": theme::MOST_SESSIONS,
-            "oneLamp": theme::ONE_LAMP,
-            "sourceHelp": theme::SOURCE_HELP,
-            "statesNote": theme::states_note(IconHome::MenuBar),
-        },
+        // Its widget draws the outline the timing hint names.
+        "theme": theme_words(),
         "timing": {
             "widget": timing::WIDGET,
             "restore": timing::RESTORE,
@@ -605,6 +579,38 @@ fn page_words() -> Value {
             "iconHeading": timing::icon_heading(IconHome::MenuBar),
             "iconHint": timing::ICON_HINT,
         },
+    })
+}
+
+/// The Edit Theme page's words. The bridge serves the Mac: its icon lives in the menu bar.
+fn theme_words() -> Value {
+    use crate::settings_pages::{IconHome, theme};
+    json!({
+        "name": theme::NAME,
+        "changesGoInto": theme::CHANGES_GO_INTO,
+        "timingDetail": theme::timing_detail(IconHome::MenuBar),
+        "timingNote": theme::TIMING_NOTE,
+        "widget": theme::WIDGET,
+        "background": theme::BACKGROUND,
+        "material": theme::MATERIAL,
+        "opacity": theme::OPACITY,
+        "lamps": theme::LAMPS,
+        "lampsHint": theme::LAMPS_HINT,
+        "lampColumns": theme::LAMP_COLUMNS,
+        "lampsNote": theme::LAMPS_NOTE,
+        "restoreLamps": theme::RESTORE_LAMPS,
+        "fadeToHelp": theme::FADE_TO_HELP,
+        "cycleHelp": theme::CYCLE_HELP,
+        "statesHint": theme::states_hint(IconHome::MenuBar),
+        "followsLamps": theme::follows_lamps_title(IconHome::MenuBar),
+        "stateColumns": theme::STATE_COLUMNS,
+        "motionColumns": theme::MOTION_COLUMNS,
+        "ownColour": theme::OWN_COLOUR,
+        "mostSessions": theme::MOST_SESSIONS,
+        "oneLamp": theme::ONE_LAMP,
+        "sourceHelp": theme::SOURCE_HELP,
+        "statesNote": theme::states_note(IconHome::MenuBar),
+        "otherColours": theme::OTHER_COLOURS,
     })
 }
 

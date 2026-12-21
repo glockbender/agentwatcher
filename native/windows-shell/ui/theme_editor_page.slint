@@ -39,6 +39,13 @@ export struct StateColourLine {
     colour-help: string,
 }
 
+// One of the widget's other marks: its title and its colour, alpha and all, as the theme writes it.
+export struct RoleLine {
+    title: string,
+    colour: color,
+    spelling: string,
+}
+
 export global ThemeEditorShown {
     // Whether there is a themes folder to write a change into.
     in property <bool> editable;
@@ -103,6 +110,11 @@ export global ThemeEditorShown {
     callback follows-switched(bool);
     callback state-source-chosen(int, int);
     callback state-colour-chosen(int);
+
+    // The other colours: the marks Windows draws, each by its place in `role-lines`.
+    in property <string> other-heading;
+    in property <[RoleLine]> role-lines;
+    callback role-colour-chosen(int);
     callback renamed(string);
     callback scope-chosen(int);
     callback timing-chosen();
@@ -371,6 +383,19 @@ export component ThemeEditorPage inherits VerticalLayout {
                     height: 24px;
                     image-rendering: smooth;
                 }
+            }
+        }
+    }
+    Group {
+        heading: ThemeEditorShown.other-heading;
+        for line[index] in ThemeEditorShown.role-lines: Labeled {
+            text: line.title;
+            ColourWell {
+                colour: line.colour;
+                label: line.title;
+                spelling: line.spelling;
+                enabled: ThemeEditorShown.editable;
+                chosen => { ThemeEditorShown.role-colour-chosen(index); }
             }
         }
     }
