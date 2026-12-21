@@ -74,7 +74,7 @@
 | Обновление приложения | есть: Velopack и подпись ленты ([ADR-0046](adr/0046-windows-installs-per-user-without-administrator-rights.md), [ADR-0057](adr/0057-the-windows-update-feed-carries-an-ed25519-signature.md)); выпуск ждёт ключа владельца | `windows-app/tests/feed_key.rs`; `update-sandbox.ps1` | `ReleaseVersionTests`, `task e2e-update`, `task probe-update` |
 | Один экземпляр, запуск при входе | есть ([ADR-0047](adr/0047-a-second-windows-copy-wakes-the-first-and-exits.md)) | `windows-app/tests/channel.rs`, тесты `src/login.rs`; `check.ps1`, вторая копия; запуск при входе — руками | `SingleInstanceCoordinatorTests` |
 | Виджеты Центра уведомлений | не будет ([ADR-0053](adr/0053-windows-has-no-widget-on-the-widgets-board.md)) | — | нет |
-| Восстановление сессий после перезапуска | нет, до 0.8.0 | тесты ядра `history`, `memory_files`, `codex_recovery` | `SessionHistoryStoreTests`, `MemoryFilesRulesTests` |
+| Восстановление сессий после перезапуска | есть: `src/memory.rs`, `windows-app` `session_memory`, хвост транскрипта при догоне | тесты ядра `history`, `memory_files`; `windows-app/tests/session_memory.rs`; `check.ps1`, перезапуск | `SessionHistoryStoreTests`, `MemoryFilesRulesTests` |
 | Завершение агента по клику | запуск без окна ([ADR-0051](adr/0051-a-headless-run-on-windows-ends-by-terminating-its-process.md)); закрытого терминала у Windows нет | `windows-app/tests/run_ending.rs`; `check.ps1` | `EndAgentDialogTests`, `HeadlessRunRowTests` |
 | Скрытые запуски без окна | есть | тесты ядра `headless_runs`; `check.ps1` | `HeadlessRunsTests` |
 | Карточка сессии при наведении | есть, без строки о том, куда ведёт щелчок | тесты `src/card.rs`; `check.ps1` | `SessionHoverCardTests` |

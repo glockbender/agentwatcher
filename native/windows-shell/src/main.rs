@@ -20,6 +20,7 @@ mod click;
 mod edges;
 mod git_protection;
 mod login;
+mod memory;
 mod overflow;
 mod place;
 mod resources;
@@ -138,6 +139,8 @@ struct App {
     revealed: bool,
     /// The agents' processes, watched for their end by session.
     exits: ExitWatcher,
+    /// The sessions and pairings kept for the next launch (`src/memory.rs`).
+    memory: memory::Memory,
     /// The silence after which a session nobody watches says "no signal" (`silence`).
     disconnect_after: Duration,
     /// The sessions of the rows on the screen, in their order: what a click's index names.
@@ -1605,6 +1608,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let session_id = session_id.to_owned();
                 let _ = slint::invoke_from_event_loop(move || agent_exited(&session_id));
             }),
+            memory: memory::Memory::open(support_folder(DEBUG)),
             disconnect_after: silence::threshold(DEBUG),
             ids: Vec::new(),
             menu_ids: Vec::new(),
@@ -1651,6 +1655,9 @@ fn started(listening: bool) {
     } else {
         event_log::LISTENER_UNAVAILABLE
     });
+    // Before the first drawing, which is also the first write of the memory: written first, it
+    // would hold none of the sessions about to come back.
+    restore_remembered_sessions();
     refresh();
     // A debug build, or a test build of the installer, started with `--settings` opens the window
     // at once: how `settings-check.ps1` and `update-check.ps1` reach it, since no script presses
@@ -1658,6 +1665,55 @@ fn started(listening: bool) {
     if (DEBUG || update::IS_TEST_BUILD) && std::env::args().any(|argument| argument == "--settings")
     {
         open_settings();
+    }
+}
+
+/// Puts back the sessions the last launch knew about whose agent still runs, as Swift's
+/// `restoreRememberedSessions`: each comes back with no phase but a remembered wait under check,
+/// is watched for its end as a heard one is and paired with its process; the first drawing writes
+/// the memory without the rest; and the transcripts are asked once how long ago each did
+/// something and whether a remembered wait still holds. A wait no read was started for is
+/// answered with nothing, so its row does not stay `no signal` for good.
+fn restore_remembered_sessions() {
+    let restored = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        let remembered = app.memory.take_remembered();
+        if remembered.is_empty() {
+            return None;
+        }
+        let alive: Vec<SessionSnapshot> = remembered
+            .iter()
+            .filter(|session| memory::Memory::is_host_alive(session))
+            .cloned()
+            .collect();
+        let restored = app.engine.restore(&alive);
+        for row in &restored {
+            app.watch_agent(row);
+            app.memory.remember_process(row);
+        }
+        Some((restored, remembered.len()))
+    });
+    let Some((restored, remembered)) = restored else {
+        return;
+    };
+    refresh();
+    let steps = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        let waits = app.engine.remembered_waits_awaiting_evidence().clone();
+        let (asked, steps) = app.transcripts.catch_up(&restored, &waits, now());
+        for id in waits.keys().filter(|id| !asked.contains(*id)) {
+            app.engine.confirm_remembered_wait(id, None);
+        }
+        Some(steps)
+    });
+    log_event(&format!(
+        "restored {} of {remembered} session(s) from the last launch",
+        restored.len()
+    ));
+    if let Some(steps) = steps {
+        run_transcript_steps(steps);
     }
 }
 
@@ -1871,6 +1927,7 @@ fn receive(bytes: &[u8]) {
                 }
                 if let Some(row) = &change.row {
                     app.watch_agent(row);
+                    app.memory.remember_process(row);
                 }
                 // The agent writes its record before it runs the hook: the next read comes
                 // sooner.
@@ -1986,9 +2043,11 @@ impl App {
 /// A refusal to watch is no end, so only a real one comes here (`ExitWatcher`).
 fn agent_exited(session_id: &str) {
     let changed = APP.with(|app| {
-        app.borrow_mut()
-            .as_mut()
-            .is_some_and(|app| app.engine.mark_session_closed(session_id, now()).is_some())
+        app.borrow_mut().as_mut().is_some_and(|app| {
+            // Its pairing goes with it, so the next launch does not ask about it.
+            app.memory.forget_ended_processes();
+            app.engine.mark_session_closed(session_id, now()).is_some()
+        })
     });
     if changed {
         refresh();
@@ -2033,6 +2092,12 @@ fn refresh() {
         // signal", as on macOS; the clock below ticks while it has a row, so nothing else waits.
         silence::mark_silent(&mut app.engine, &app.exits, now, app.disconnect_after);
         settle_the_question(app);
+        // The memory too, as Swift's history on publish, with the waits still under check.
+        app.memory.update(
+            app.engine.snapshots().values(),
+            app.engine.remembered_waits_awaiting_evidence(),
+            now,
+        );
         // The transcript watcher hears of every change of the rows, as Swift's does on publish.
         let steps = app
             .transcripts
@@ -2350,6 +2415,7 @@ fn run_transcript_steps(steps: transcripts::Steps) {
     if steps.is_empty() {
         return;
     }
+    let mut notes = Vec::new();
     let changed = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
@@ -2361,8 +2427,11 @@ fn run_transcript_steps(steps: transcripts::Steps) {
             transcript_timer_fired,
             transcript_read_finished,
         );
-        transcripts::apply(&mut app.engine, &updates)
+        transcripts::apply(&mut app.engine, &updates, &mut notes)
     });
+    for note in &notes {
+        log_event(note);
+    }
     if changed {
         refresh();
     }

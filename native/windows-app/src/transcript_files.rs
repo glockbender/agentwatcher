@@ -19,13 +19,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
 
 use agent_watch_core::agent_folders::{default_folder_name, transcript_root_name};
+use agent_watch_core::codex_recovery;
 use agent_watch_core::session::MonitoringFault;
+use agent_watch_core::session_description::{
+    TRANSCRIPT_TAIL_BYTE_COUNT, claude_description_in_transcript_tail,
+};
+use agent_watch_core::text::sanitized_description;
 use agent_watch_core::time::Moment;
 use agent_watch_core::transcript::TranscriptSignals;
 use agent_watch_core::transcript_locator::locate;
 use agent_watch_core::transcript_reader::{OPENING_BYTE_COUNT, read_opening};
 use agent_watch_core::transcript_watch::{
-    TranscriptRead, first_read, first_read_start, ordinary, resynchronized,
+    TranscriptRead, codex_wait_evidence, first_read, first_read_start, ordinary, resynchronized,
+    tail_wait_evidence,
 };
 use agent_watch_core::transcript_watcher::{ReadJob, ReadKind, ReadRequest, ReadResult};
 use agent_watch_core::wire::AgentSource;
@@ -208,20 +214,64 @@ fn read_on(job: &ReadJob<PathBuf>, file: &Path, observed_at: Moment) -> ReadResu
     }
 }
 
-/// Catching up after a restart: the file found and when it was last written, which for a
-/// transcript is when its session last said anything. The tail's description, wait and quota
-/// come with the remembered sessions, which the Windows app does not keep yet.
+/// Catching up after a restart, as Swift's `locateAndDate`: the file found and when it was last
+/// written, which for a transcript is when its session last said anything; then from one tail
+/// what a Claude session calls itself and what the file says of the wait it was remembered in,
+/// with a Codex wait's questions read back from the end. The Codex quota and a Codex thread's
+/// name from its index are not read on Windows yet.
 fn locate_and_date(
     job: &ReadJob<PathBuf>,
     roots: &[PathBuf],
     cancelled: &AtomicBool,
 ) -> ReadResult<PathBuf> {
     let mut result = locate_at_end(job, roots, cancelled);
-    if let Some(file) = &result.file {
-        result.newest_record_at = modified(file);
+    let Some(file) = result.file.clone() else {
+        return result;
+    };
+    result.newest_record_at = modified(&file);
+    if cancelled.load(Ordering::Relaxed) {
+        return result;
+    }
+    let tail = (job.source == AgentSource::Claude
+        || job
+            .remembered_wait
+            .as_ref()
+            .is_some_and(|wait| !wait.dialogs.is_empty()))
+    .then(|| bytes_between(&file, result.offset.saturating_sub(TAIL), result.offset).ok())
+    .flatten();
+    if job.source == AgentSource::Claude {
+        result.description = sanitized_description(
+            tail.as_deref()
+                .map(claude_description_in_transcript_tail)
+                .as_ref(),
+        );
+    }
+    if let Some(wait) = &job.remembered_wait {
+        let evidence = tail_wait_evidence(tail.as_deref(), wait, job.source);
+        result.wait_evidence =
+            if job.source == AgentSource::Codex && !wait.codex_questions.is_empty() {
+                let questions = wait.codex_questions.keys().cloned().collect();
+                let recovered = codex_recovery::read(result.offset, &questions, |start, count| {
+                    bytes_between(
+                        &file,
+                        start,
+                        start + u64::try_from(count).unwrap_or(u64::MAX),
+                    )
+                })
+                .ok();
+                if let Some(recovered) = &recovered {
+                    result.offset = recovered.offset;
+                }
+                Some(codex_wait_evidence(evidence, recovered.as_ref()))
+            } else {
+                evidence
+            };
     }
     result
 }
+
+/// The tail a catch-up reads: the one the description is read from, as on macOS.
+const TAIL: u64 = TRANSCRIPT_TAIL_BYTE_COUNT as u64;
 
 /// The bytes from `start` to `end`, or the step that failed.
 fn bytes_between(file: &Path, start: u64, end: u64) -> Result<Vec<u8>, (&'static str, io::Error)> {
@@ -477,6 +527,94 @@ mod tests {
             fs::metadata(home.transcript()).unwrap().len()
         );
         assert_eq!(facts, [TranscriptFact::TurnInterrupted { at: at(10) }]);
+    }
+
+    #[test]
+    fn a_catch_up_dates_the_file_and_reads_the_remembered_wait_from_its_tail() {
+        let home = Home::new("catch-up");
+        home.append(&interruption("2027-01-15T08:00:10Z"));
+        let mut watcher = TranscriptWatcher::new(Some(Duration::from_secs(5)));
+        let restored = working();
+        let wait = agent_watch_core::history::RememberedWait {
+            dialogs: Vec::new(),
+            observed_at: at(0),
+            codex_questions: std::collections::BTreeMap::new(),
+        };
+        let waits = std::collections::BTreeMap::from([(restored.id().to_owned(), wait)]);
+        let catch_up = watcher.catch_up(std::slice::from_ref(&restored), &waits, at(20));
+        assert!(catch_up.taken.contains(restored.id()));
+        let request = request(catch_up.steps);
+        let results = perform(
+            &request,
+            &TranscriptRoots::in_home(&home.0),
+            at(20),
+            &AtomicBool::new(false),
+        );
+        assert!(results[0].newest_record_at.is_some());
+        let evidence = results[0]
+            .wait_evidence
+            .as_ref()
+            .expect("the wait answered");
+        assert_eq!(evidence.newest_interruption_at, Some(at(10)));
+    }
+
+    #[test]
+    fn a_catch_up_reads_a_codex_wait_s_questions_back_from_the_end() {
+        let home = Home::new("codex-questions");
+        let file = home
+            .0
+            .join(".codex")
+            .join("sessions")
+            .join("2026")
+            .join("09")
+            .join("05")
+            .join(format!("rollout-2026-09-05T00-00-00-{RAW}.jsonl"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let question = |index: u32| {
+            label_for_raw_identifier(&format!("request_user_input_async:call_saved:{index}"))
+        };
+        let asked = r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"call_saved","delivery":"async","questions":[{"title":"First"},{"title":"Second"}]}}}"#;
+        // As the core's own cases build it: Codex names a call `call_…`, and the reply names its
+        // question inside a JSON text.
+        let question_id =
+            serde_json::json!(["request_user_input_async", "call_saved", 1]).to_string();
+        let answers = serde_json::json!([{"questionItemId": question_id, "answer": "ok"}]);
+        let text = format!(
+            "<send_user_message_question_reply>\n{answers}\n</send_user_message_question_reply>\n"
+        );
+        let reply = serde_json::json!({"type": "event_msg", "payload": {"type": "item_completed", "item": {
+            "type": "UserMessage", "id": "item_reply", "content": [{"type": "text", "text": text}],
+        }}});
+        let opening = r#"{"type":"session_meta","timestamp":"2026-09-05T00:00:00.000Z","payload":{"session_id":"s"}}"#;
+        fs::write(&file, format!("{opening}\n{asked}\n{reply}\n")).unwrap();
+
+        let id = SessionSnapshot::id_for(AgentSource::Codex, &label_for_raw_identifier(RAW));
+        let restored = SessionSnapshot::new(&id, AgentSource::Codex, 1, at(0));
+        let wait = agent_watch_core::history::RememberedWait {
+            dialogs: Vec::new(),
+            observed_at: at(0),
+            codex_questions: std::collections::BTreeMap::from([
+                (question(0), at(0)),
+                (question(1), at(0)),
+            ]),
+        };
+        let waits = std::collections::BTreeMap::from([(id.clone(), wait)]);
+        let mut watcher = TranscriptWatcher::new(Some(Duration::from_secs(5)));
+        let catch_up = watcher.catch_up(std::slice::from_ref(&restored), &waits, at(20));
+        let results = perform(
+            &request(catch_up.steps),
+            &TranscriptRoots::in_home(&home.0),
+            at(20),
+            &AtomicBool::new(false),
+        );
+        let evidence = results[0]
+            .wait_evidence
+            .as_ref()
+            .expect("the wait answered");
+        assert_eq!(
+            evidence.open_codex_questions,
+            std::collections::BTreeSet::from([question(0)])
+        );
     }
 
     #[test]

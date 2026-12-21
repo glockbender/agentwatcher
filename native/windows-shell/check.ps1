@@ -862,6 +862,24 @@ try {
         $quiet = Get-DismissButtons $process.Id
         Test-That 'one hook brings the silent session back to work, its × gone' ($quiet.Count -eq 0)
     }
+
+    # A restart brings back the session whose agent still runs and leaves the one nobody can vouch
+    # for: the quiet session named no process (`sessions-remembered.json`, docs/session-recovery.md).
+    $process.Kill(); $process.WaitForExit()
+    $memoryFile = Join-Path $appFolder 'sessions-remembered.json'
+    $remembered = if (Test-Path $memoryFile) { [IO.File]::ReadAllText($memoryFile) } else { '' }
+    # The file names a session by its hashed label (ADR-0001); its project's name is plain.
+    Test-That 'the memory file holds both sessions of the run before' (
+        $remembered.Contains('"projectName":"living"') -and $remembered.Contains('"projectName":"quiet"'))
+    $process = [System.Diagnostics.Process]::Start($quietStart)
+    Start-Sleep -Milliseconds 2500
+    $names = Get-RowNames $process.Id
+    "rows after the restart: $($names -join ' | ')"
+    Test-That 'after a restart only the row whose agent still runs comes back' (
+        -not $living.HasExited -and $names.Count -eq 1 -and $names[0] -match 'living')
+    $remembered = [IO.File]::ReadAllText($memoryFile)
+    Test-That 'the restart rewrote the memory without the session nobody vouched for' (
+        $remembered.Contains('"projectName":"living"') -and -not $remembered.Contains('"projectName":"quiet"'))
     if (-not $living.HasExited) { $living.Kill() }
 
     # A full-screen application: a borderless window of the check's own over the whole primary
@@ -1489,6 +1507,9 @@ $form.Add_Shown({
     Test-That "a headless run has no row until asked for: $($names.Count) row, $($names -join ' | ')" (
         $names.Count -eq 1 -and ($names -join '') -match 'person')
     $process.Kill(); $process.WaitForExit()
+    # The first run lives on and would come back with the restart (`sessions-remembered.json`);
+    # this case counts the second alone.
+    Remove-Item (Join-Path $appFolder 'sessions-remembered.json') -ErrorAction SilentlyContinue
     [IO.File]::WriteAllText($file, '{"showsHeadlessRuns": true}', (New-Object System.Text.UTF8Encoding $false))
     $process = [System.Diagnostics.Process]::Start($start)
     Start-Sleep -Milliseconds 1500

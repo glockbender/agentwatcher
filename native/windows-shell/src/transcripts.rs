@@ -8,12 +8,15 @@
 //! through the event loop and borrows the app again. A read always comes back, cancelled or
 //! not, because the watcher keeps it in flight until `finish` hears of it.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use agent_watch_core::history::RememberedWait;
+use agent_watch_core::supervisor_log;
 use agent_watch_core::transcript_watcher::{
     ReadRequest, ReadResult, TranscriptUpdate, TranscriptWatcher, WatcherStep,
 };
@@ -71,6 +74,19 @@ impl Transcripts {
         self.poll.is_some()
             && self.roots.is_some()
             && (self.timer.running() || self.cancel.is_some())
+    }
+
+    /// Sessions restored from the last launch, read once: when each last did something, and what
+    /// its file says of a remembered wait. Answers which sessions a read was started for: a wait
+    /// of one left out is settled by the caller at once.
+    pub fn catch_up(
+        &mut self,
+        restored: &[SessionSnapshot],
+        waits: &BTreeMap<String, RememberedWait>,
+        now: Moment,
+    ) -> (BTreeSet<String>, Steps) {
+        let catch_up = self.watcher.catch_up(restored, waits, now);
+        (catch_up.taken, catch_up.steps)
     }
 
     /// A hook arrived at `at`: its record is probably in the file already.
@@ -150,9 +166,15 @@ impl Transcripts {
 }
 
 /// What the reads found, given to the engine in Swift's order (`applyTranscript`): the facts,
-/// then the newest record's age, the signals, the description, and last the fault, which alone
-/// may move a phase and is always set, so one that cleared is cleared. True when a row changed.
-pub fn apply(engine: &mut SessionStateEngine, updates: &[TranscriptUpdate]) -> bool {
+/// then the newest record's age, the signals, the description, a remembered wait the file answered,
+/// and last the fault, which with the wait alone may move a phase and is always set, so one that
+/// cleared is cleared. True when a row changed.
+/// The event log's lines for what was read go into `notes`.
+pub fn apply(
+    engine: &mut SessionStateEngine,
+    updates: &[TranscriptUpdate],
+    notes: &mut Vec<String>,
+) -> bool {
     let mut changed = false;
     for update in updates {
         let id = update.session_id.as_str();
@@ -168,6 +190,16 @@ pub fn apply(engine: &mut SessionStateEngine, updates: &[TranscriptUpdate]) -> b
         changed |= engine.apply_signals(&update.signals, id).is_some();
         if let Some(description) = &update.description {
             changed |= engine.apply_description(description, id).is_some();
+        }
+        // On what the three above have just read out of the same file, as Swift's.
+        if engine.remembered_waits_awaiting_evidence().contains_key(id)
+            && let Some(waiting) = engine.confirm_remembered_wait(id, update.wait_evidence.as_ref())
+        {
+            changed = true;
+            notes.push(format!(
+                "{} · still waiting for you, as its transcript agrees",
+                supervisor_log::label(&waiting)
+            ));
         }
         changed |= engine.set_monitoring_fault(update.fault, id).is_some();
     }
