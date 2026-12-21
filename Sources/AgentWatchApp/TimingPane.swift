@@ -7,12 +7,13 @@ struct TimingPane: View {
 
     var body: some View {
         let _ = model.revision
+        let words = SettingsWords.timing
         Form {
             ThemeTimingSection(
-                title: "Widget", hint: "The outline, the row card, the rows' moves, the lamps' dimming.",
+                title: words.widget, hint: words.widgetHint,
                 fields: WidgetTheme.Timing.Widget.fields, group: \.widget, model: model)
             ThemeTimingSection(
-                title: "Menu bar", hint: "The Counts icon's empty marks, and how far its marks dim.",
+                title: words.iconHeading, hint: words.iconHint,
                 fields: WidgetTheme.Timing.MenuBar.fields, group: \.menuBar, model: model)
             Section {
                 PageLink(title: "Waiting Beacon", detail: "Size and position") { model.go(.waitingBeacon) }
@@ -20,7 +21,7 @@ struct TimingPane: View {
             Section {
             } footer: {
                 SectionButtons(note: model.themeProblem) {
-                    Button("Restore Default Timing") { model.changeTheme { $0.timing = WidgetTheme.Timing() } }
+                    Button(words.restore) { model.changeTheme { $0.timing = WidgetTheme.Timing() } }
                 }
             }
         }

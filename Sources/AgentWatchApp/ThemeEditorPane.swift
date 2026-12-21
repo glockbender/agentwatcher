@@ -57,7 +57,9 @@ struct ThemeEditorPane: View {
                 }
             }
             Section {
-                PageLink(title: "Timing", detail: "Widget, menu bar, waiting beacon") { model.go(.timing) }
+                PageLink(title: SettingsWords.title(of: .timing), detail: SettingsWords.theme.timingDetail) {
+                    model.go(.timing)
+                }
             } footer: {
                 Footnote("How long things take and how far they fade. The same in light and dark.")
             }
@@ -96,9 +98,9 @@ private struct ThemeNameSection: View {
 
     var body: some View {
         Section {
-            TextField("Name", text: $name)
+            TextField(SettingsWords.theme.name, text: $name)
                 .onSubmit { rename() }
-            Picker("Changes go into", selection: $model.themeScope) {
+            Picker(SettingsWords.theme.changesGoInto, selection: $model.themeScope) {
                 ForEach(SettingsModel.ThemeScope.allCases, id: \.self) { scope in
                     Text(scope.name).tag(scope)
                 }
