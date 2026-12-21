@@ -18,6 +18,8 @@ public enum SettingsWindowCore {
         public let widget: Widget
         public let menuBar: MenuBar
         public let appearance: Appearance
+        public let theme: Theme
+        public let timing: Timing
         public let parts: [String: Part]
         public let activityKinds: [String: String]
         public let orders: [String: Titled]
@@ -29,6 +31,7 @@ public enum SettingsWindowCore {
         public init(
             pages: [Page], sidebar: [String], general: General, rows: Rows, order: Order,
             waitingBeacon: WaitingBeacon, widget: Widget, menuBar: MenuBar, appearance: Appearance,
+            theme: Theme, timing: Timing,
             parts: [String: Part],
             activityKinds: [String: String],
             orders: [String: Titled], blocks: [String: Titled], beaconScopes: [String: String],
@@ -43,6 +46,8 @@ public enum SettingsWindowCore {
             self.widget = widget
             self.menuBar = menuBar
             self.appearance = appearance
+            self.theme = theme
+            self.timing = timing
             self.parts = parts
             self.activityKinds = activityKinds
             self.orders = orders
@@ -186,6 +191,30 @@ public enum SettingsWindowCore {
             self.newTheme = newTheme
             self.widget = widget
             self.size = size
+        }
+    }
+
+    /// The Edit Theme page: the name field, the scope picker and the link to Timing.
+    public struct Theme: Codable, Equatable, Sendable {
+        public let name, changesGoInto, timingDetail: String
+
+        public init(name: String, changesGoInto: String, timingDetail: String) {
+            self.name = name
+            self.changesGoInto = changesGoInto
+            self.timingDetail = timingDetail
+        }
+    }
+
+    /// The Timing page: its two groups and the button that restores them.
+    public struct Timing: Codable, Equatable, Sendable {
+        public let widget, restore, widgetHint, iconHeading, iconHint: String
+
+        public init(widget: String, restore: String, widgetHint: String, iconHeading: String, iconHint: String) {
+            self.widget = widget
+            self.restore = restore
+            self.widgetHint = widgetHint
+            self.iconHeading = iconHeading
+            self.iconHint = iconHint
         }
     }
 

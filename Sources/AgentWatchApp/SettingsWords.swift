@@ -16,6 +16,8 @@ enum SettingsWords {
     static var widget: SettingsWindowCore.Widget { current.widget }
     static var menuBar: SettingsWindowCore.MenuBar { current.menuBar }
     static var appearance: SettingsWindowCore.Appearance { current.appearance }
+    static var theme: SettingsWindowCore.Theme { current.theme }
+    static var timing: SettingsWindowCore.Timing { current.timing }
 
     /// A size on offer as the Appearance page's list names it. The sizes on offer never change,
     /// so their names are asked once.
@@ -140,6 +142,11 @@ enum SettingsWords {
         appearance: .init(
             theme: "Theme", mode: "Mode", import: "Import…", export: "Export…", newTheme: "New Theme",
             widget: "Widget", size: "Size"),
+        theme: .init(name: "Name", changesGoInto: "Changes go into", timingDetail: "Widget, menu bar, waiting beacon"),
+        timing: .init(
+            widget: "Widget", restore: "Restore Default Timing",
+            widgetHint: "The outline, the row card, the rows' moves, the lamps' dimming.",
+            iconHeading: "Menu bar", iconHint: "The Counts icon's empty marks, and how far its marks dim."),
         parts: Dictionary(uniqueKeysWithValues: RowPart.allCases.map { ($0.rawValue, unansweredPart($0)) }),
         activityKinds: Dictionary(
             uniqueKeysWithValues: ActivityKind.allCases.map { ($0.rawValue, $0.unansweredSettingsName) }),
