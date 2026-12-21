@@ -50,7 +50,7 @@
 Скрипты: `check.ps1` — виджет ([проверка виджета](widget-windows-check.md)), `settings-check.ps1` —
 окно настроек ([проверка окна настроек](settings-windows-check.md)), `update-sandbox.ps1` — установка
 и обновление ([дистрибуция на Windows](distribution-windows.md)). Тесты macOS названы по именам
-файлов `Tests/`. «Решает владелец» — функции нет на Windows, и решения о ней ещё нет.
+файлов `Tests/`. «До 0.8.0» — функции на Windows ещё нет, и она делается до выпуска (решение 9 ниже).
 
 | Что видит человек | На Windows | Проверка на Windows | Проверка на macOS |
 |---|---|---|---|
@@ -58,31 +58,31 @@
 | Приём событий от агентов | есть: канал `windows-app`, `native/sender` | `windows-app/tests/channel.rs`, `sender/tests/executable.rs`; `check.ps1` шлёт настоящим отправителем | `AgentWatchIngressTests`, `HookIngressControllerTests`, `WireFixtureTests` |
 | Чтение транскриптов | частично: без добавленных папок, без догона после перезапуска, без квоты и имени треда Codex | тесты ядра `transcript_*`, `windows-app` `transcript_files`; `check.ps1`, прерванный ход | `TranscriptWatcherTests`, `TranscriptReaderTests`, `TranscriptLocatorTests` |
 | Выход процесса агента, «нет связи» | есть: `lookup::exit_watcher`, `src/silence.rs` | `lookup/tests/exit_watcher.rs`; `check.ps1`, смерть без `SessionEnd` | `SessionProcessExitWatcherTests`, `SessionHostLivenessTests` |
-| Агенты без хуков | нет: решает владелец; узнавание по папке ждёт [ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md) | нет | `AgentProcessScannerTests`, `DiscoveredProcessRowTests` |
+| Агенты без хуков | нет, до 0.8.0; узнавание по папке ждёт [ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md) | нет | `AgentProcessScannerTests`, `DiscoveredProcessRowTests` |
 | Расход ресурсов | есть ([ADR-0054](adr/0054-windows-counts-memory-as-the-private-working-set.md)), по дереву процессов | `lookup/tests/resource_sampler.rs`, `live_kernel.rs`; `settings-check.ps1`, `Resources`; меню значка — руками | `ResourceMonitorTests`, `ProcessResourceSamplerTests` |
-| Лимиты и подписки | нет: решает владелец | тесты ядра `usage_*`, `claude_usage` | `ClaudeUsageFeedTests`, `UsageProfilesViewTests`, `RateLimitTests` |
+| Лимиты и подписки | нет, до 0.8.0 | тесты ядра `usage_*`, `claude_usage` | `ClaudeUsageFeedTests`, `UsageProfilesViewTests`, `RateLimitTests` |
 | Установка в агентов | есть: `windows-app` `agent_install`, страница `Tooling` | `windows-app/tests/agent_install.rs`; `settings-check.ps1`, мастер `Tooling`; `update-sandbox.ps1` | `ToolingInstallerTests`, `ToolingCoordinatorTests`, `InstallFixtureTests` |
 | Защита Git | есть: `native/git-protection`, страница `Git Protection` | `git-protection/tests/*`, окно — руками; `settings-check.ps1`; `update-sandbox.ps1` | `AgentWatchGitTests`, `GitHookInstallerTests`, `task test-native-git` |
 | Виджет поверх окон | есть, второй монитор не проверен | тесты `src/place.rs`, `edges.rs`, `overflow.rs`, `style.rs`; `check.ps1` | `HUD*Tests`, `Widget*Tests`, `RowLayout*Tests` |
 | Значок и меню | есть: `src/sphere.rs`, меню значка | тесты `src/sphere.rs`, `src/rows.rs`; меню — руками | `StatusMenuTests`, `MenuBarIconTests`, `MenuFixtureTests` |
 | Окно настроек | есть, все страницы macOS ([окно настроек на Windows](settings-windows.md)) | тесты `src/settings_window.rs`, `theme_editor.rs`; `settings-check.ps1` | `SettingsWindowTests`, `PreferenceFileTests`, `Theme*Tests` |
-| Возврат к сессии по клику | частично: консоль и окно Windows Terminal, без вкладки ([ADR-0041](adr/0041-a-click-raises-the-windows-terminal-window-not-its-tab.md)); настольные клиенты — решает владелец | `windows-app/tests/console_window.rs`; `check.ps1`, щелчок по `conhost` | `ReachFixtureTests`, `ClickFixtureTests`, `SessionFocusWindowsTests` |
+| Возврат к сессии по клику | частично: консоль и окно Windows Terminal, без вкладки ([ADR-0041](adr/0041-a-click-raises-the-windows-terminal-window-not-its-tab.md)); настольные клиенты — до 0.8.0 | `windows-app/tests/console_window.rs`; `check.ps1`, щелчок по `conhost` | `ReachFixtureTests`, `ClickFixtureTests`, `SessionFocusWindowsTests` |
 | Глобальное сочетание клавиш | есть ([ADR-0055](adr/0055-windows-keeps-the-shortcut-as-a-virtual-key-under-its-own-key.md)) | тесты `src/shortcut.rs`, `windows-app/tests/global_shortcut.rs`; `settings-check.ps1` | `WidgetShortcutTests`, `ShortcutSettingTests` |
 | Рабочие копии и место на диске | есть, без очистки кэша ([ADR-0042](adr/0042-windows-offers-no-cache-cleanup-until-it-can-tell-the-cache-is-unused.md)) | `windows-app/tests/worktree_report.rs`, `disk_usage.rs`, `git_command.rs`; `settings-check.ps1` | `WorkingCopyInventoryTests`, `WorktreeDiskReportTests` |
-| Окно проектов и недавних чатов | нет: решает владелец; `git_working_copy` и `project_sessions` написаны без вызова | `windows-app/tests/git_working_copy.rs`, `project_sessions.rs` | `ProjectBrowserTests` |
+| Окно проектов и недавних чатов | нет, до 0.8.0; `git_working_copy` и `project_sessions` написаны без вызова | `windows-app/tests/git_working_copy.rs`, `project_sessions.rs` | `ProjectBrowserTests` |
 | Плагин IDE | после 0.8.0, решение владельца | нет | `IDEPluginInstallationTests`, `task plugin-check` |
 | Обновление приложения | есть: Velopack и подпись ленты ([ADR-0046](adr/0046-windows-installs-per-user-without-administrator-rights.md), [ADR-0057](adr/0057-the-windows-update-feed-carries-an-ed25519-signature.md)); выпуск ждёт ключа владельца | `windows-app/tests/feed_key.rs`; `update-sandbox.ps1` | `ReleaseVersionTests`, `task e2e-update`, `task probe-update` |
 | Один экземпляр, запуск при входе | есть ([ADR-0047](adr/0047-a-second-windows-copy-wakes-the-first-and-exits.md)) | `windows-app/tests/channel.rs`, тесты `src/login.rs`; `check.ps1`, вторая копия; запуск при входе — руками | `SingleInstanceCoordinatorTests` |
 | Виджеты Центра уведомлений | не будет ([ADR-0053](adr/0053-windows-has-no-widget-on-the-widgets-board.md)) | — | нет |
-| Восстановление сессий после перезапуска | нет: решает владелец | тесты ядра `history`, `memory_files`, `codex_recovery` | `SessionHistoryStoreTests`, `MemoryFilesRulesTests` |
+| Восстановление сессий после перезапуска | нет, до 0.8.0 | тесты ядра `history`, `memory_files`, `codex_recovery` | `SessionHistoryStoreTests`, `MemoryFilesRulesTests` |
 | Завершение агента по клику | запуск без окна ([ADR-0051](adr/0051-a-headless-run-on-windows-ends-by-terminating-its-process.md)); закрытого терминала у Windows нет | `windows-app/tests/run_ending.rs`; `check.ps1` | `EndAgentDialogTests`, `HeadlessRunRowTests` |
 | Скрытые запуски без окна | есть | тесты ядра `headless_runs`; `check.ps1` | `HeadlessRunsTests` |
 | Карточка сессии при наведении | есть, без строки о том, куда ведёт щелчок | тесты `src/card.rs`; `check.ps1` | `SessionHoverCardTests` |
 | Маячок ожидающих чатов | есть, без меню по правому щелчку | тесты `src/beacon.rs`; `check.ps1`; `settings-check.ps1` | `FullScreenDotTests` |
-| Список ждущих чатов | нет: решает владелец | нет | `WaitingChatsTests` |
+| Список ждущих чатов | нет, до 0.8.0 | нет | `WaitingChatsTests` |
 | Другие папки агента | частично: `Add Folder…` ставит хуки, транскрипты оттуда не читаются | тесты ядра `agent_folders` | `AgentFoldersTests` |
 | Журнал событий для отладки | есть | тесты `windows-app` `event_log_file`; `settings-check.ps1` | `EventDebugLogTests` |
-| Адреса `agentwatch://` | нет: решает владелец | тесты ядра `catalog_fixture` | `CatalogFixtureTests` |
+| Адреса `agentwatch://` | нет, до 0.8.0 | тесты ядра `catalog_fixture` | `CatalogFixtureTests` |
 | Постоянная ссылка на отправитель | не нужна: хуки называют программы папки `current` ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)) | `update-sandbox.ps1` | `SenderLinkTests` |
 | Запуск доверенной программы | ни на одной системе, после этапа 7 | — | проба `scripts/probe-trusted-program.py` |
 
@@ -355,6 +355,14 @@ Windows можно поставить целиком: серые страниц�
    приняла: драйвер виртуального монитора ставится, но сеанс песочницы видит только экран своего
    удалённого адаптера ([виджет на Windows](widget-windows.md), «Несколько мониторов»), так что
    второй монитор остаётся непроверенным.
+
+22 декабря 2026, по сверке таблицы «Что есть сейчас», владелец решил:
+
+9. До 0.8.0 Windows получает всё, что есть на Mac, кроме плагина IDE: восстановление сессий после
+   перезапуска, щелчок в настольные клиенты по ссылкам `claude://` и `codex://`, лимиты и подписки,
+   окно проектов и недавних чатов, список ждущих чатов, адреса `agentwatch://` и агентов без хуков.
+10. Окружение и память чужого процесса в 0.8.0 не читаются: [ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md)
+    остаётся, к нему возвращаются после 0.8.0, с пробой на живом Codex Desktop.
 
 ## Этап 7. Сверка и выпуск
 
