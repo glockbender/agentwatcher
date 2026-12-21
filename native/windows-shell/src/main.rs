@@ -53,12 +53,13 @@ use agent_watch_core::event::normalize_request;
 use agent_watch_core::event_log;
 use agent_watch_core::geometry::Rect;
 use agent_watch_core::geometry::Size;
-use agent_watch_core::menu::{NO_ACTIVE_SESSIONS, widget_line_title};
+use agent_watch_core::menu::{self, NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::presence::{self, RowDismissal};
+use agent_watch_core::resource_figures;
 use agent_watch_core::session::{self, SessionAttention};
 use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason, SessionClick};
-use agent_watch_core::settings_pages::SettingsHistory;
+use agent_watch_core::settings_pages::{IconHome, SettingsHistory};
 use agent_watch_core::settings_window::{
     OrderDemo, listed_parts, row_layout_writes, synced_listed_parts,
 };
@@ -74,7 +75,9 @@ use agent_watch_core::widget_row::WidgetResources;
 use agent_watch_core::widget_row::{RowLayout, RowPart};
 use agent_watch_core::widget_settings::{ClosedSessionRetention, SettingWrite, set_flag};
 use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind};
-use agent_watch_core::{Moment, SessionOrdering, SessionSnapshot, SessionStateEngine};
+use agent_watch_core::{
+    Moment, ResourceReport, SessionOrdering, SessionSnapshot, SessionStateEngine,
+};
 use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
 use agent_watch_windows::channel::{
     ListenError, Received, Server, channel_endpoint, support_folder,
@@ -2090,12 +2093,36 @@ fn fill_tray(app: &mut App, look: &Look, taskbar_dark: bool) {
         })
         .collect();
     app.tray.set_sessions(ModelRc::new(VecModel::from(menu)));
+    let (figure, machine) = tray_resources(&app.settings, app.resources.report());
+    app.tray.set_figure(figure.into());
+    app.tray.set_machine_line(machine.into());
     let cells = rows::icon_cells(&ordered, &app.settings, look);
     if app.painted.as_ref() != Some(&(cells.clone(), taskbar_dark)) {
         let ink = app.settings.theme.timing.menu_bar.empty_mark;
         app.tray.set_sphere(sphere(&cells, taskbar_dark, ink));
         app.painted = Some((cells, taskbar_dark));
     }
+}
+
+/// What the icon's menu says about memory and CPU, as Swift's `StatusMenu` does: the agents'
+/// figure beside the summary, and the PC's line above the widget's, each while watching and its
+/// switch are on and a report holds it; an empty text for nothing. Windows' menu has no
+/// tooltips, so the PC's swap and pressure are left to the Resources page.
+fn tray_resources(settings: &Settings, report: Option<&ResourceReport>) -> (String, String) {
+    let Some(report) = report.filter(|_| settings.watches_resources()) else {
+        return (String::new(), String::new());
+    };
+    let figure = if settings.shows_resources_in_menu() {
+        resource_figures::format::short(report.agents())
+    } else {
+        String::new()
+    };
+    let machine = report
+        .machine_figure()
+        .filter(|_| settings.shows_machine_resources_in_menu())
+        .map(|figure| menu::machine_line(IconHome::Tray.machine_name(), &figure).title)
+        .unwrap_or_default();
+    (figure, machine)
 }
 
 /// What the widget says about memory and CPU now: the settings' switches and the latest report.

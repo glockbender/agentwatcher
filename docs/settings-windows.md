@@ -159,17 +159,19 @@ macOS и сценарий проверки — в [проверке окна н�
   остаётся всегда. Под `Menu` — `List sessions in the menu` (`listsSessionsInMenu`) и те же
   четыре состояния для строк меню (`menuSessionAttentions`, `set_menu_lists`), серые, пока меню
   не перечисляет сессий; выключенный список убирает из меню значка все строки сессий, как
-  `StatusMenu` Swift. Ниже — ссылка `Waiting Beacon, When and where to show it`. Списки
-  переключателей обновляются на месте, как на `Rows`. Против macOS трёх вещей нет, у каждой ничего
-  за ней на Windows:
+  `StatusMenu` Swift. Под `Menu details` — `Agents’ memory and CPU` (тот же
+  `resources.showsInMenu`, что на `Resources`) и `PC memory and CPU`
+  (`showsMachineResourcesInMenu`, `menu_bar::machine_resources`), серые, пока наблюдение за
+  расходом выключено, а под ними тогда — ссылка `Resources, Turn on resource monitoring`. Ниже —
+  ссылка `Waiting Beacon, When and where to show it`. Списки переключателей обновляются на месте,
+  как на `Rows`. Против macOS трёх вещей нет, у каждой ничего за ней на Windows:
   - `Style` со сферой и счётом: значок области уведомлений — квадрат в 16 логических пикселей,
     строку меток со счётом macOS туда не поставить, и Windows рисует только сферу;
   - `Sessions before scrolling`: меню значка — родное меню Windows, оно перечисляет строки без
     предела и не прокручивает их часть ([виджет на Windows](widget-windows.md)). Поэтому и сноска
     группы — только первая фраза ядра: о прокрутке и о стрелках, которые обходят список, на
     Windows неправда;
-  - `Menu details`: лимитов учётной записи и расхода памяти и процессора в меню Windows пока нет,
-    а «Mac memory and CPU» здесь и не скажешь так.
+  - `Account limits` в `Menu details`: лимитов учётной записи в меню Windows пока нет.
 
   Страница называется `Tray Icon`, а не `Menu Bar`, как на macOS: строки меню у Windows нет, и так
   решил владелец ([план](windows-plan.md), «Решения владельца от 14 декабря 2026»). Название —

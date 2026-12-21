@@ -157,7 +157,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   `release.ps1` and checked in Windows Sandbox by `update-sandbox.ps1`
   (`docs/distribution-windows.md`); `src/system.rs` is the only place
   of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
-  `check.ps1`, a real click included, which also takes the widget's picture. It starts copies of
+  `check.ps1` (`docs/widget-windows-check.md`), a real click included, which also takes the widget's picture. It starts copies of
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The
   settings window is checked by `settings-check.ps1`, which starts the debug build with `--settings`.
   `sandbox-check.ps1` runs both in Windows Sandbox, where neither a hand on the mouse nor another
