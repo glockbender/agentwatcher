@@ -5,7 +5,9 @@
 import { Button, Switch, ComboBox, ScrollView, Palette } from "std-widgets.slint";
 import { PlacedRow, Row, SamplePanel } from "row.slint";
 import { NamedLine, OrderPage } from "order_page.slint";
-import { BeaconField, BeaconPage } from "beacon_page.slint";
+import { BeaconPage } from "beacon_page.slint";
+import { NumberLine } from "number_line.slint";
+import { ThemeEditorPage, TimingPage } from "theme_editor_page.slint";
 import { Explained, Group, PageLink, ShortcutField } from "form.slint";
 import { MenuBarPage, StateLine } from "menu_bar_page.slint";
 import { AppearancePage } from "appearance_page.slint";
@@ -102,7 +104,7 @@ export component SettingsWindow inherits Window {
     in property <string> size-hint;
     in property <string> corner-text;
     in property <[string]> corner-titles;
-    in property <[BeaconField]> beacon-fields;
+    in property <[NumberLine]> beacon-fields;
     in property <bool> theme-editable;
     in property <string> theme-problem;
     in property <string> settings-note;
@@ -172,6 +174,7 @@ export component SettingsWindow inherits Window {
     in property <string> question-message;
     in property <string> question-confirm;
     in property <string> question-cancel;
+    callback theme-edit(int);
     callback theme-duplicated(int);
     callback theme-delete-asked(int);
     callback new-theme();
@@ -601,6 +604,7 @@ export component SettingsWindow inherits Window {
                         note: root.kept-note;
                         writable: root.theme-editable;
                         lines: root.theme-lines;
+                        edit(index) => { root.theme-edit(index); }
                         duplicate(index) => { root.theme-duplicated(index); }
                         delete(index) => { root.theme-delete-asked(index); }
                         new-theme => { root.new-theme(); }
@@ -658,6 +662,16 @@ export component SettingsWindow inherits Window {
                     ResourcesPage {
                         switched(index, on) => { root.switched(index, on); }
                     }
+                }
+            }
+            if root.page-shown == 13: ScrollView {
+                VerticalLayout {
+                    ThemeEditorPage { }
+                }
+            }
+            if root.page-shown == 14: ScrollView {
+                VerticalLayout {
+                    TimingPage { }
                 }
             }
             if root.page-shown == 8: ScrollView {

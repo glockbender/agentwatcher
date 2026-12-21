@@ -1,0 +1,129 @@
+// The Edit Theme page, Swift's `ThemeEditorPane`, and its Timing page, Swift's `TimingPane`.
+// `src/theme_editor.rs` fills the `ThemeEditorShown` global with the core's words
+// (`settings_pages::theme`, `settings_pages::timing`, `theme_editor`) and answers its callbacks;
+// every change goes into the theme in use, a copy of the built-in one first.
+
+import { LineEdit, Button, Palette } from "std-widgets.slint";
+import { Group, PageLink, SectionButtons, Segments } from "form.slint";
+import { Labeled, NumberLine, NumberLines } from "number_line.slint";
+
+export global ThemeEditorShown {
+    // Whether there is a themes folder to write a change into.
+    in property <bool> editable;
+    // The theme's name, which of its looks a change goes into, and the note under them: why the
+    // last change was refused, else what a change does.
+    in property <string> name-text;
+    in-out property <string> name;
+    // The theme's name as it was last put in: `name` is put in again only when it changes.
+    in property <string> theme-name;
+    in property <string> scope-text;
+    in property <[string]> scope-titles;
+    in property <int> scope-index;
+    in property <string> name-note;
+    in property <string> timing-title;
+    in property <string> timing-detail;
+    in property <string> timing-label;
+    callback renamed(string);
+    callback scope-chosen(int);
+    callback timing-chosen();
+
+    // The Timing page: the widget's numbers and the icon's, told apart as group 0 and 1.
+    in property <string> widget-heading;
+    in property <string> widget-hint;
+    in property <[NumberLine]> widget-lines;
+    in property <string> icon-heading;
+    in property <string> icon-hint;
+    in property <[NumberLine]> icon-lines;
+    in property <string> beacon-title;
+    in property <string> beacon-detail;
+    in property <string> beacon-label;
+    in property <string> restore-text;
+    // Why the last change was refused, or nothing.
+    in property <string> problem;
+    callback moved(int, int, float);
+    callback released(int, int, float);
+    callback beacon-chosen();
+    callback restore();
+}
+
+export component ThemeEditorPage inherits VerticalLayout {
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+    Group {
+        footnote: ThemeEditorShown.name-note;
+        Labeled {
+            text: ThemeEditorShown.name-text;
+            LineEdit {
+                width: 220px;
+                text <=> ThemeEditorShown.name;
+                enabled: ThemeEditorShown.editable;
+                accessible-label: ThemeEditorShown.name-text;
+                accepted(text) => { ThemeEditorShown.renamed(text); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: ThemeEditorShown.scope-text;
+                vertical-alignment: center;
+                color: Palette.foreground;
+            }
+            Segments {
+                titles: ThemeEditorShown.scope-titles;
+                index: ThemeEditorShown.scope-index;
+                chosen(i) => { ThemeEditorShown.scope-chosen(i); }
+            }
+        }
+    }
+    Group {
+        PageLink {
+            title: ThemeEditorShown.timing-title;
+            detail: ThemeEditorShown.timing-detail;
+            label: ThemeEditorShown.timing-label;
+            chosen => { ThemeEditorShown.timing-chosen(); }
+        }
+    }
+}
+
+export component TimingPage inherits VerticalLayout {
+    alignment: start;
+    spacing: 18px;
+    padding-right: 12px;
+    Group {
+        heading: ThemeEditorShown.widget-heading;
+        subheading: ThemeEditorShown.widget-hint;
+        NumberLines {
+            lines: ThemeEditorShown.widget-lines;
+            enabled: ThemeEditorShown.editable;
+            moved(index, value) => { ThemeEditorShown.moved(0, index, value); }
+            released(index, value) => { ThemeEditorShown.released(0, index, value); }
+        }
+    }
+    Group {
+        heading: ThemeEditorShown.icon-heading;
+        subheading: ThemeEditorShown.icon-hint;
+        NumberLines {
+            lines: ThemeEditorShown.icon-lines;
+            enabled: ThemeEditorShown.editable;
+            moved(index, value) => { ThemeEditorShown.moved(1, index, value); }
+            released(index, value) => { ThemeEditorShown.released(1, index, value); }
+        }
+    }
+    Group {
+        PageLink {
+            title: ThemeEditorShown.beacon-title;
+            detail: ThemeEditorShown.beacon-detail;
+            label: ThemeEditorShown.beacon-label;
+            chosen => { ThemeEditorShown.beacon-chosen(); }
+        }
+    }
+    SectionButtons {
+        note: ThemeEditorShown.problem;
+        Button {
+            text: ThemeEditorShown.restore-text;
+            enabled: ThemeEditorShown.editable;
+            clicked => { ThemeEditorShown.restore(); }
+        }
+    }
+}

@@ -5,7 +5,7 @@
 
 import { Button, ComboBox, Palette } from "std-widgets.slint";
 import { Row, SamplePanel } from "row.slint";
-import { Group, PageLink, SectionButtons } from "form.slint";
+import { Group, PageLink, SectionButtons, Segments } from "form.slint";
 
 export component AppearancePage inherits VerticalLayout {
     in property <[Row]> phase-rows;
@@ -85,38 +85,10 @@ export component AppearancePage inherits VerticalLayout {
                     vertical-alignment: center;
                     color: Palette.foreground;
                 }
-                // One choice of three side by side, as Swift's segmented picker. Selectable list
-                // items: a screen reader hears which one is chosen, and chooses one.
-                Rectangle {
-                    horizontal-stretch: 1;
-                    height: 28px;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: Palette.border;
-                    HorizontalLayout {
-                        padding: 2px;
-                        spacing: 2px;
-                        for title[i] in mode-titles: Rectangle {
-                            horizontal-stretch: 1;
-                            border-radius: 4px;
-                            background: i == root.mode-index ? Palette.accent-background
-                                : touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
-                            accessible-role: list-item;
-                            accessible-label: title;
-                            accessible-item-selectable: true;
-                            accessible-item-selected: i == root.mode-index;
-                            accessible-action-default => { root.mode-chosen(i); }
-                            touch := TouchArea {
-                                clicked => { root.mode-chosen(i); }
-                            }
-                            Text {
-                                text: title;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                color: i == root.mode-index ? Palette.accent-foreground : Palette.foreground;
-                            }
-                        }
-                    }
+                Segments {
+                    titles: root.mode-titles;
+                    index: root.mode-index;
+                    chosen(i) => { root.mode-chosen(i); }
                 }
             }
             PageLink {

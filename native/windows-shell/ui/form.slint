@@ -1,6 +1,6 @@
 // The parts of a settings page that several pages share: a group with its heading and
 // footnote, a group's footer with buttons, a switch with a line under it, and a line that opens
-// another page.
+// another page, and a choice of a few side by side.
 
 import { Switch, Palette } from "std-widgets.slint";
 
@@ -186,6 +186,43 @@ export component ShortcutField inherits Rectangle {
         clicked => {
             scope.focus();
             root.start();
+        }
+    }
+}
+
+// One choice of a few side by side, as Swift's segmented picker. Selectable list items: a screen
+// reader hears which one is chosen, and chooses one.
+export component Segments inherits Rectangle {
+    in property <[string]> titles;
+    in property <int> index;
+    callback chosen(int);
+    horizontal-stretch: 1;
+    height: 28px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Palette.border;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for title[i] in root.titles: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 4px;
+            background: i == root.index ? Palette.accent-background
+                : touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+            accessible-role: list-item;
+            accessible-label: title;
+            accessible-item-selectable: true;
+            accessible-item-selected: i == root.index;
+            accessible-action-default => { root.chosen(i); }
+            touch := TouchArea {
+                clicked => { root.chosen(i); }
+            }
+            Text {
+                text: title;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: i == root.index ? Palette.accent-foreground : Palette.foreground;
+            }
         }
     }
 }

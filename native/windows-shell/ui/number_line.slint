@@ -1,0 +1,60 @@
+// A theme's numbers as sliders, Swift's `CycleSlider` lines: a name on the left, the slider and
+// the number in its unit on the right. A slider says its number as it moves and writes it when
+// let go — by the pointer, a key or a screen reader. The Waiting Beacon and Timing pages share it.
+
+import { Slider, Palette } from "std-widgets.slint";
+
+// One of the theme's numbers: its name, its range, and the number in its unit as the page shows
+// it.
+export struct NumberLine {
+    title: string,
+    value: float,
+    minimum: float,
+    maximum: float,
+    text: string,
+}
+
+// A name on the left and its control on the right, as a grouped form's row.
+export component Labeled inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 12px;
+    Text {
+        text: root.text;
+        vertical-alignment: center;
+        color: Palette.foreground;
+        horizontal-stretch: 1;
+    }
+    @children
+}
+
+// The lines of one group, told apart by their place in it.
+export component NumberLines inherits VerticalLayout {
+    in property <[NumberLine]> lines;
+    in property <bool> enabled: true;
+    // A slider's number while it moves, and once it is let go.
+    callback moved(int, float);
+    callback released(int, float);
+    spacing: 10px;
+    for line[index] in root.lines: Labeled {
+        text: line.title;
+        Slider {
+            width: 160px;
+            minimum: line.minimum;
+            maximum: line.maximum;
+            value <=> line.value;
+            enabled: root.enabled;
+            accessible-label: line.title;
+            changed(value) => { root.moved(index, value); }
+            released(value) => { root.released(index, value); }
+        }
+        Text {
+            min-width: 44px;
+            text: line.text;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            color: Palette.foreground;
+            accessible-role: text;
+            accessible-description: line.title;
+        }
+    }
+}

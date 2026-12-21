@@ -333,6 +333,53 @@ pub mod themes {
     pub const SHOW_FOLDER: &str = "Show Theme Folder";
 }
 
+/// The Edit Theme page: the theme's name, which of its looks a change goes into, and its groups.
+/// The scopes' names are `ThemeScope::title`, the note under the name `theme_editor::name_note`.
+pub mod theme {
+    use super::IconHome;
+
+    pub const NAME: &str = "Name";
+    pub const CHANGES_GO_INTO: &str = "Changes go into";
+
+    /// What the link to the Timing page says after its title: the groups that page holds.
+    pub const fn timing_detail(home: IconHome) -> &'static str {
+        match home {
+            IconHome::MenuBar => "Widget, menu bar, waiting beacon",
+            IconHome::Tray => "Widget, tray icon, waiting beacon",
+        }
+    }
+}
+
+/// The Timing page: how long things take and how far they fade, in the theme's groups. The
+/// fields are `WidgetTiming::fields` and `MenuBarTiming::fields`; the link to the beacon's is
+/// `SettingsPage::WaitingBeacon` with `waiting_beacon::SIZE_AND_POSITION`.
+pub mod timing {
+    use super::IconHome;
+
+    pub const WIDGET: &str = "Widget";
+    pub const RESTORE: &str = "Restore Default Timing";
+
+    /// What the widget's group holds. A widget drawn without the outline that marks a row has no
+    /// outline to time.
+    pub const fn widget_hint(draws_outline: bool) -> &'static str {
+        if draws_outline {
+            "The outline, the row card, the rows' moves, the lamps' dimming."
+        } else {
+            "The row card, the rows' moves, the lamps' dimming."
+        }
+    }
+
+    /// The icon's group, named after where the icon lives.
+    pub const fn icon_heading(home: IconHome) -> &'static str {
+        match home {
+            IconHome::MenuBar => "Menu bar",
+            IconHome::Tray => "Tray icon",
+        }
+    }
+
+    pub const ICON_HINT: &str = "The Counts icon's empty marks, and how far its marks dim.";
+}
+
 /// The Menu Bar page: which states the icon shows, which sessions the menu lists, and what else
 /// the menu says. The states' names are `menu::attention_name`, the styles'
 /// `MenuBarIconStyle::title`.
