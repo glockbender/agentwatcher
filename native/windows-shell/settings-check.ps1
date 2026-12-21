@@ -396,7 +396,7 @@ function Choose($list, $item, $open = 600) {
     $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     Start-Sleep -Milliseconds $open
     $entry = Find-Element $item ([System.Windows.Automation.ControlType]::ListItem)
-    if ($null -eq $entry) { return }
+    if ($null -eq $entry) { $script:notes += "no entry '$item' in the list '$list'"; return }
     $box = $entry.Current.BoundingRectangle
     Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
 }
@@ -1095,6 +1095,10 @@ try {
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-lamps.png'))
     "picture of the Lamps group: $($Picture -replace '\.png$', '-lamps.png')"
     $darkLamps = Lamps-Json 'dark'
+    # Working's line, above the last ones in view: its list opens downward, inside the window.
+    if (-not (Find-Element 'Working, Motion' ([System.Windows.Automation.ControlType]::ComboBox))) {
+        Show-Element 'Working, Motion' ([System.Windows.Automation.ControlType]::ComboBox) 2 | Out-Null
+    }
     Choose 'Working, Motion' 'Two-color fade'
     Start-Sleep -Milliseconds 800
     Test-That "a motion chosen from the list goes into the light look alone and opens the second colour: light $((Read-Theme).light.lamps.executing.motion), dark $((Read-Theme).dark.lamps.executing.motion), to color $(Get-Enabled 'Working, To color' $button)" (
@@ -1115,6 +1119,49 @@ try {
     Press 'Restore Default Lamps'
     Test-That "Restore Default Lamps puts the light look's lamps back as the dark look has them: same $((Lamps-Json 'light') -eq (Lamps-Json 'dark')), motion $((Read-Theme).light.lamps.executing.motion)" (
         (Lamps-Json 'light') -eq (Lamps-Json 'dark') -and (Read-Theme).light.lamps.executing.motion -eq 'dim')
+    # The states' group: where each of the tray icon's states takes its colour from.
+    $follows = 'Match the tray icon to the lamps'
+    # The page's end, where the group stands high enough for its lists to open inside the window.
+    Show-Element 'Idle, Color from' ([System.Windows.Automation.ControlType]::ComboBox) -15 | Out-Null
+    $ownNeeds = (Read-Theme).light.attention.needsPerson
+    Test-That "the tray icon's group gives each state its own colour at first, the switch off, the motion left out: switch $(Get-Switch $follows), needs you $(Get-Choice 'Needs You, Color from') $(Get-Value 'Needs You, Color' $button), well open $(Get-Enabled 'Needs You, Color' $button), idle $(Get-Choice 'Idle, Color from'), note $($null -ne (Get-Text 'A state can take the colour'))" (
+        (Get-Switch $follows) -eq $false -and (Get-Choice 'Needs You, Color from') -eq 'Its own' -and
+        (Get-Value 'Needs You, Color' $button) -eq $ownNeeds -and (Get-Enabled 'Needs You, Color' $button) -and
+        (Get-Choice 'Idle, Color from') -eq 'Its own' -and $null -ne (Get-Text 'A state can take the colour') -and
+        $null -eq (Find-Element 'Needs You, Motion' ([System.Windows.Automation.ControlType]::ComboBox)))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-states.png'))
+    "picture of the tray icon's group: $($Picture -replace '\.png$', '-states.png')"
+    Choose 'Needs You, Color from' 'Failed'
+    Start-Sleep -Milliseconds 800
+    $failedLamp = (Read-Theme).light.lamps.failed.color
+    Test-That "a lamp chosen as a state's source goes into the light look alone and closes its well on the lamp's colour: light $((Read-Theme).light.attentionLamps.needsPerson), dark $((Read-Theme).dark.attentionLamps.needsPerson), well $(Get-Value 'Needs You, Color' $button) open $(Get-Enabled 'Needs You, Color' $button)" (
+        (Read-Theme).light.attentionLamps.needsPerson -eq 'failed' -and $null -eq (Read-Theme).dark.attentionLamps.needsPerson -and
+        (Get-Value 'Needs You, Color' $button) -eq $failedLamp -and (Get-Enabled 'Needs You, Color' $button) -eq $false)
+    Choose 'Needs You, Color from' 'Its own'
+    Start-Sleep -Milliseconds 800
+    Press 'Needs You, Color'
+    $dialog = Wait-Dialog
+    $answered = $dialog -and [SettingsCheck]::AnswerColour((Get-DialogNumber $dialog), 18, 52, 86)
+    Start-Sleep -Milliseconds 1200
+    Test-That "the state's own colour comes back with its source and is chosen in the Color dialog: answered $answered, light $((Read-Theme).light.attention.needsPerson), dark $((Read-Theme).dark.attention.needsPerson), lamp $((Read-Theme).light.attentionLamps.needsPerson)" (
+        $answered -and (Read-Theme).light.attention.needsPerson -eq '#123456' -and
+        (Read-Theme).dark.attention.needsPerson -ne '#123456' -and $null -eq (Read-Theme).light.attentionLamps.needsPerson)
+    Switch-Over $follows
+    $lamps = (Read-Theme).light.attentionLamps
+    Test-That "the switch gives every state the lamp most of its sessions are in, and the menu its lamps: $($lamps | ConvertTo-Json -Compress), menu $((Read-Theme).light.menu.colors), idle $(Get-Choice 'Idle, Color from')" (
+        $lamps.needsPerson -eq 'mostSessions' -and $lamps.working -eq 'mostSessions' -and $lamps.done -eq 'mostSessions' -and
+        $lamps.quiet -eq 'mostSessions' -and (Read-Theme).light.menu.colors -eq 'lamp' -and (Get-Choice 'Idle, Color from') -eq 'Most sessions')
+    Switch-Over $follows
+    Press 'Needs You, Color'
+    $dialog = Wait-Dialog
+    $bytes = @(1, 3, 5) | ForEach-Object { [Convert]::ToInt32($ownNeeds.Substring($_, 2), 16) }
+    $answered = $dialog -and [SettingsCheck]::AnswerColour((Get-DialogNumber $dialog), $bytes[0], $bytes[1], $bytes[2])
+    Start-Sleep -Milliseconds 1200
+    $left = (Read-Theme).light.attentionLamps
+    $leftCount = if ($left) { @($left.PSObject.Properties).Count } else { 0 }
+    Test-That "the switch turned off gives every state its own colour again, and the colour is put back: answered $answered, lamps $leftCount, menu $((Read-Theme).light.menu.colors), needs you $((Read-Theme).light.attention.needsPerson)" (
+        $answered -and $leftCount -eq 0 -and
+        (Read-Theme).light.menu.colors -eq 'state' -and (Read-Theme).light.attention.needsPerson -eq $ownNeeds)
     if (-not (Get-Button $timingLink)) { Show-Element $timingLink ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null }    Press $timingLink
     $widgetSliders = @('Row card opens after', 'Row moves in', 'Order example changes every', 'Dimming disc lamp fades to',
         'Dimming ring lamp fades to', 'Hovered row wash, light', 'Hovered row wash, dark', 'Counter border, needs you',

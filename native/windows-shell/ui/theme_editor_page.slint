@@ -3,7 +3,7 @@
 // (`settings_pages::theme`, `settings_pages::timing`, `theme_editor`) and answers its callbacks;
 // every change goes into the theme in use, a copy of the built-in one first.
 
-import { LineEdit, Button, ComboBox, Slider, Palette } from "std-widgets.slint";
+import { LineEdit, Button, ComboBox, Slider, Switch, Palette } from "std-widgets.slint";
 import { ColourWell, Group, PageLink, SectionButtons, Segments } from "form.slint";
 import { Cell, LampDot, Row, SamplePanel } from "row.slint";
 
@@ -25,6 +25,19 @@ export struct LampLine {
     swatch: Cell,
 }
 import { Labeled, NumberLine, NumberLines } from "number_line.slint";
+
+// One of the four states the tray icon shows: its name, where its colour comes from by its place
+// among `sources` (its own, most sessions, then its own phases' lamps), the colour it is drawn in
+// and whether that colour is its own to choose, with what the help says of it.
+export struct StateColourLine {
+    name: string,
+    sources: [string],
+    source: int,
+    colour: color,
+    colour-spelling: string,
+    own: bool,
+    colour-help: string,
+}
 
 export global ThemeEditorShown {
     // Whether there is a themes folder to write a change into.
@@ -74,6 +87,22 @@ export global ThemeEditorShown {
     callback lamp-fade-chosen(int);
     callback lamp-motion-chosen(int, int);
     callback restore-lamps();
+
+    // The states' group: the one switch, each state's colour and the icon drawn on a dark and a
+    // light taskbar.
+    in property <string> states-heading;
+    in property <string> states-hint;
+    in property <string> follows-text;
+    in-out property <bool> follows;
+    in property <[string]> state-columns;
+    in property <[StateColourLine]> state-lines;
+    in property <string> source-help;
+    in property <string> states-note;
+    in property <image> sphere-dark;
+    in property <image> sphere-light;
+    callback follows-switched(bool);
+    callback state-source-chosen(int, int);
+    callback state-colour-chosen(int);
     callback renamed(string);
     callback scope-chosen(int);
     callback timing-chosen();
@@ -274,6 +303,74 @@ export component ThemeEditorPage inherits VerticalLayout {
                 text: ThemeEditorShown.restore-lamps-text;
                 enabled: ThemeEditorShown.editable;
                 clicked => { ThemeEditorShown.restore-lamps(); }
+            }
+        }
+    }
+    Group {
+        heading: ThemeEditorShown.states-heading;
+        subheading: ThemeEditorShown.states-hint;
+        footnote: ThemeEditorShown.states-note;
+        Switch {
+            text: ThemeEditorShown.follows-text;
+            checked <=> ThemeEditorShown.follows;
+            enabled: ThemeEditorShown.editable;
+            toggled => { ThemeEditorShown.follows-switched(self.checked); }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            for title[column] in ThemeEditorShown.state-columns: Text {
+                width: column == 0 ? 96px : column == 1 ? 170px : 40px;
+                text: title;
+                font-size: 11px;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+        }
+        for line[index] in ThemeEditorShown.state-lines: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Text {
+                width: 96px;
+                text: line.name;
+                vertical-alignment: center;
+                color: Palette.foreground;
+            }
+            ComboBox {
+                width: 170px;
+                model: line.sources;
+                current-index: line.source;
+                enabled: ThemeEditorShown.editable;
+                accessible-label: line.name + ", " + ThemeEditorShown.state-columns[1];
+                accessible-description: ThemeEditorShown.source-help;
+                selected => { ThemeEditorShown.state-source-chosen(index, self.current-index); }
+            }
+            VerticalLayout {
+                alignment: center;
+                ColourWell {
+                    width: 40px;
+                    colour: line.colour;
+                    label: line.name + ", " + ThemeEditorShown.state-columns[2];
+                    spelling: line.colour-spelling;
+                    enabled: ThemeEditorShown.editable && line.own;
+                    accessible-description: line.colour-help;
+                    chosen => { ThemeEditorShown.state-colour-chosen(index); }
+                }
+            }
+        }
+        // The icon as the tray shows it, on a dark taskbar and a light one.
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            for picture[i] in [ThemeEditorShown.sphere-dark, ThemeEditorShown.sphere-light]: Rectangle {
+                width: 100px;
+                height: 40px;
+                border-radius: 5px;
+                background: i == 0 ? #292929 : #EDEDED;
+                Image {
+                    source: picture;
+                    width: 24px;
+                    height: 24px;
+                    image-rendering: smooth;
+                }
             }
         }
     }

@@ -717,6 +717,7 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
             editable: shown.themes_writable,
             problem: shown.theme_problem,
             held: shown.held_number,
+            icon_attentions: &settings.icon_attentions,
         },
     );
     fill_menu_bar(window, settings);

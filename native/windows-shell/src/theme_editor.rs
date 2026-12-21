@@ -3,7 +3,8 @@
 //! put into `ThemeEditorShown`, and the change each control makes to the theme in use. The pages
 //! themselves are `ui/theme_editor_page.slint`.
 
-use agent_watch_core::session::SessionPhase;
+use agent_watch_core::menu::attention_name;
+use agent_watch_core::session::{SessionAttention, SessionPhase};
 use agent_watch_core::settings_pages::{
     IconHome, SettingsPage, theme as words, timing, waiting_beacon, widget,
 };
@@ -13,11 +14,14 @@ use agent_watch_core::theme::{
     srgb_bytes,
 };
 use agent_watch_core::theme_editor::{
-    ThemeScope, cycle_applies, fade_to_applies, name_note, opacity_text,
+    PREVIEW_COUNTS, PREVIEW_COUNTS_SECONDS, ThemeScope, cycle_applies, fade_to_applies, name_note,
+    opacity_text, state_colour_help,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use crate::ui::{LampLine, NumberLine, SettingsWindow, ThemeEditorShown};
+use agent_watch_core::theme_look::{ColourSource, IconCell, PhaseCounts, icon_cells, phases_of};
+
+use crate::ui::{LampLine, NumberLine, SettingsWindow, StateColourLine, ThemeEditorShown};
 
 /// The app's icon lives in the notification area.
 const ICON_HOME: IconHome = IconHome::Tray;
@@ -397,6 +401,8 @@ pub struct EditorShown<'a> {
     /// Why the last change to the theme was not made, or nothing.
     pub problem: &'a str,
     pub held: Option<HeldNumber>,
+    /// The states the tray icon shows, which its example draws.
+    pub icon_attentions: &'a [SessionAttention],
 }
 
 /// The Edit Theme and Timing pages as the theme in use says, in the core's words.
@@ -449,32 +455,8 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     }
     editor.set_panel_note(words::PLAIN_PANEL_NOTE.into());
 
-    editor.set_lamps_heading(words::LAMPS.into());
-    editor.set_lamps_hint(words::LAMPS_HINT.into());
-    let columns: Vec<SharedString> = words::LAMP_COLUMNS
-        .iter()
-        .map(|&title| title.into())
-        .collect();
-    if let Some(model) = refreshed(&editor.get_lamp_columns(), columns) {
-        editor.set_lamp_columns(model);
-    }
-    let motions: Vec<SharedString> = MOTIONS.iter().map(|motion| motion.title().into()).collect();
-    if let Some(model) = refreshed(&editor.get_motion_titles(), motions) {
-        editor.set_motion_titles(model);
-    }
-    editor.set_cycle_minimum(as_slider(*ANIMATION_CYCLE_RANGE.start()));
-    editor.set_cycle_maximum(as_slider(*ANIMATION_CYCLE_RANGE.end()));
-    editor.set_fade_help(words::FADE_TO_HELP.into());
-    editor.set_cycle_help(words::CYCLE_HELP.into());
-    editor.set_lamps_note(words::LAMPS_NOTE.into());
-    editor.set_restore_lamps_text(words::RESTORE_LAMPS.into());
-    editor.set_swatch_background(crate::colour(&look.widget_background(), 1.0));
-    let lamps = lamp_lines(look, &theme.timing.widget, shown.held, &|cell| {
-        crate::cell(cell, slint::Image::default())
-    });
-    if let Some(model) = refreshed(&editor.get_lamp_lines(), lamps) {
-        editor.set_lamp_lines(model);
-    }
+    fill_lamps(&editor, look, theme, shown.held);
+    fill_states(&editor, look, shown);
 
     let timing_now = theme.timing.clamped();
     editor.set_widget_heading(timing::WIDGET.into());
@@ -503,6 +485,173 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     editor.set_beacon_label(widget::link_label(beacon, waiting_beacon::SIZE_AND_POSITION).into());
     editor.set_restore_text(timing::RESTORE.into());
     editor.set_problem(shown.problem.into());
+}
+
+/// The Lamps group, from the look the page shows.
+fn fill_lamps(editor: &ThemeEditorShown<'_>, look: &Look, theme: &Theme, held: Option<HeldNumber>) {
+    editor.set_lamps_heading(words::LAMPS.into());
+    editor.set_lamps_hint(words::LAMPS_HINT.into());
+    let columns: Vec<SharedString> = words::LAMP_COLUMNS
+        .iter()
+        .map(|&title| title.into())
+        .collect();
+    if let Some(model) = refreshed(&editor.get_lamp_columns(), columns) {
+        editor.set_lamp_columns(model);
+    }
+    let motions: Vec<SharedString> = MOTIONS.iter().map(|motion| motion.title().into()).collect();
+    if let Some(model) = refreshed(&editor.get_motion_titles(), motions) {
+        editor.set_motion_titles(model);
+    }
+    editor.set_cycle_minimum(as_slider(*ANIMATION_CYCLE_RANGE.start()));
+    editor.set_cycle_maximum(as_slider(*ANIMATION_CYCLE_RANGE.end()));
+    editor.set_fade_help(words::FADE_TO_HELP.into());
+    editor.set_cycle_help(words::CYCLE_HELP.into());
+    editor.set_lamps_note(words::LAMPS_NOTE.into());
+    editor.set_restore_lamps_text(words::RESTORE_LAMPS.into());
+    editor.set_swatch_background(crate::colour(&look.widget_background(), 1.0));
+    let lamps = lamp_lines(look, &theme.timing.widget, held, &|cell| {
+        crate::cell(cell, slint::Image::default())
+    });
+    if let Some(model) = refreshed(&editor.get_lamp_lines(), lamps) {
+        editor.set_lamp_lines(model);
+    }
+}
+
+/// The states' group, from the look the page shows.
+fn fill_states(editor: &ThemeEditorShown<'_>, look: &Look, shown: &EditorShown<'_>) {
+    let theme = shown.theme;
+    // The states' group: their colours alone. Windows' icon stands still and its menu draws no
+    // marks, so the marks' motion, the sphere's movements and the menu's marks have nothing to
+    // act on here.
+    editor.set_states_heading(timing::icon_heading(ICON_HOME).into());
+    editor.set_states_hint(words::states_hint(ICON_HOME).into());
+    editor.set_follows_text(words::follows_lamps_title(ICON_HOME).into());
+    editor.set_follows(look.follows_lamps());
+    let columns: Vec<SharedString> = words::STATE_COLUMNS
+        .iter()
+        .map(|&title| title.into())
+        .collect();
+    if let Some(model) = refreshed(&editor.get_state_columns(), columns) {
+        editor.set_state_columns(model);
+    }
+    if let Some(model) = refreshed(&editor.get_state_lines(), state_lines(look)) {
+        editor.set_state_lines(model);
+    }
+    editor.set_source_help(words::SOURCE_HELP.into());
+    editor.set_states_note(words::states_note(ICON_HOME).into());
+    let cells = preview_cells(look, shown.icon_attentions, &theme.timing.clamped());
+    PAINTED.with(|painted| {
+        let mut painted = painted.borrow_mut();
+        if painted.as_ref() != Some(&cells) {
+            let ink = theme.timing.clamped().menu_bar.empty_mark;
+            editor.set_sphere_dark(sphere_picture(&cells, true, ink));
+            editor.set_sphere_light(sphere_picture(&cells, false, ink));
+            *painted = Some(cells);
+        }
+    });
+}
+
+thread_local! {
+    /// The cells the icon's example was last painted from: painted again only when they change.
+    static PAINTED: std::cell::RefCell<Option<Vec<IconCell>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The icon's example, Swift's `MenuBarIconPreview`: the core's made-up day, a count every few
+/// seconds, in the states the settings show and the look's colours. The phases are none, so a
+/// state that takes the lamp most of its sessions are in shows its lead phase's.
+fn preview_cells(look: &Look, shown: &[SessionAttention], timing: &Timing) -> Vec<IconCell> {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64());
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a whole number of the example's steps since 1970, positive"
+    )]
+    let step = (seconds / PREVIEW_COUNTS_SECONDS) as usize % PREVIEW_COUNTS.len();
+    let counts = PREVIEW_COUNTS.get(step).copied().unwrap_or_default();
+    icon_cells(counts, shown, look, &PhaseCounts::new(), &timing.menu_bar)
+}
+
+/// The sphere as the tray paints it, at the example's 24 logical pixels.
+fn sphere_picture(cells: &[IconCell], dark: bool, empty_ink: f64) -> slint::Image {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "twenty-four logical pixels at a scale of a few times"
+    )]
+    let size = (24.0 * crate::system::system_scale().max(1.0)).round() as u32;
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(size, size);
+    let painted = crate::sphere::paint(cells, size, dark, empty_ink);
+    for (pixel, [r, g, b, a]) in buffer.make_mut_slice().iter_mut().zip(painted) {
+        *pixel = slint::Rgba8Pixel { r, g, b, a };
+    }
+    slint::Image::from_rgba8(buffer)
+}
+
+/// Where a state's colour can come from, in the order its list names them: its own, the lamp
+/// most of its sessions are in, then each of its own phases' lamps.
+fn sources_of(attention: SessionAttention) -> Vec<ColourSource> {
+    [ColourSource::Own, ColourSource::MostSessions]
+        .into_iter()
+        .chain(phases_of(attention).map(ColourSource::Lamp))
+        .collect()
+}
+
+thread_local! {
+    /// Each state's list of sources, made once: a list made anew would be a new model at every
+    /// refresh, and the rows drawn again under an open list would close it before its click.
+    static SOURCE_TITLES: Vec<ModelRc<SharedString>> = SessionAttention::COUNTED
+        .into_iter()
+        .map(|attention| {
+            let titles: Vec<SharedString> = sources_of(attention)
+                .iter()
+                .map(|source| match source {
+                    ColourSource::Own => words::OWN_COLOUR.into(),
+                    ColourSource::MostSessions => words::MOST_SESSIONS.into(),
+                    ColourSource::Lamp(phase) => phase_settings_name(*phase).into(),
+                })
+                .collect();
+            ModelRc::new(VecModel::from(titles))
+        })
+        .collect();
+}
+
+/// The list of sources of a state the page shows, the same model every time.
+fn source_titles(attention: SessionAttention) -> ModelRc<SharedString> {
+    let at = SessionAttention::COUNTED
+        .iter()
+        .position(|counted| *counted == attention);
+    SOURCE_TITLES.with(|titles| {
+        at.and_then(|at| titles.get(at).cloned())
+            .unwrap_or_default()
+    })
+}
+
+/// The four states' lines, from the look the page shows.
+fn state_lines(look: &Look) -> Vec<StateColourLine> {
+    let phases = PhaseCounts::new();
+    SessionAttention::COUNTED
+        .into_iter()
+        .map(|attention| {
+            let sources = sources_of(attention);
+            let lamp = look.lamp_for(attention, &phases);
+            let colour = look.accent(attention, &phases);
+            StateColourLine {
+                name: attention_name(attention).into(),
+                sources: source_titles(attention),
+                source: sources
+                    .iter()
+                    .position(|source| *source == look.colour_source(attention))
+                    .and_then(|at| i32::try_from(at).ok())
+                    .unwrap_or(0),
+                colour: crate::colour(&colour, 1.0),
+                colour_spelling: rgb_spelling(&colour).into(),
+                own: lamp.is_none(),
+                colour_help: state_colour_help(lamp).into(),
+            }
+        })
+        .collect()
 }
 
 /// `lines` as a model for the window, or nothing when the one it shows already holds them, so a
@@ -580,6 +729,7 @@ pub fn wire(window: &SettingsWindow) {
         }
     });
     editor.on_restore_lamps(|| edit_looks(Look::restore_default_lamps));
+    wire_states(&editor);
     editor.on_beacon_chosen(|| crate::walk(|history| history.go(SettingsPage::WaitingBeacon)));
     editor.on_restore(|| crate::change_theme(|theme| theme.timing = Timing::default()));
     let weak = window.as_weak();
@@ -600,6 +750,36 @@ pub fn wire(window: &SettingsWindow) {
     editor.on_released(|group, index, value| {
         if let Some(group) = NumberGroup::from_index(group) {
             released(group, index, value);
+        }
+    });
+}
+
+/// The states' group: the one switch, each state's source and its own colour.
+fn wire_states(editor: &ThemeEditorShown<'_>) {
+    editor.on_follows_switched(|on| edit_looks(move |look| look.set_follows_lamps(on)));
+    editor.on_state_source_chosen(|index, chosen| {
+        let attention = usize::try_from(index)
+            .ok()
+            .and_then(|index| SessionAttention::COUNTED.get(index).copied());
+        let Some(attention) = attention else {
+            return;
+        };
+        let source = usize::try_from(chosen)
+            .ok()
+            .and_then(|chosen| sources_of(attention).get(chosen).copied());
+        if let Some(source) = source {
+            edit_looks(move |look| look.set_colour_source(attention, source));
+        }
+    });
+    editor.on_state_colour_chosen(|index| {
+        if let Some(&attention) = usize::try_from(index)
+            .ok()
+            .and_then(|index| SessionAttention::COUNTED.get(index))
+        {
+            choose_look_colour(
+                move |look| look.own_accent(attention),
+                move |look, spelling| look.set_own_accent(attention, spelling),
+            );
         }
     });
 }
@@ -873,6 +1053,62 @@ mod tests {
         );
         assert!(number_change(NumberGroup::Lamp, 2, 3.7, &theme, dark).is_none());
         assert!(number_change(NumberGroup::Lamp, 11, 1.0, &theme, dark).is_none());
+    }
+
+    #[test]
+    fn a_states_colour_comes_from_its_own_lamps_and_its_well_is_open_only_for_its_own() {
+        let mut look = Theme::standard().light;
+        look.set_follows_lamps(false);
+        let lines = state_lines(&look);
+        let names: Vec<&str> = lines.iter().map(|line| line.name.as_str()).collect();
+        assert_eq!(names, ["Needs You", "Working", "Done", "Idle"]);
+        let needs_you = &lines[0];
+        let sources: Vec<SharedString> = needs_you.sources.iter().collect();
+        assert_eq!(sources[0].as_str(), "Its own");
+        assert_eq!(sources[1].as_str(), "Most sessions");
+        // Only the state's own phases follow: its first is waiting for you.
+        assert_eq!(sources[2].as_str(), "Waiting for you");
+        assert!(!sources.iter().any(|source| source.as_str() == "Working"));
+        assert_eq!(needs_you.source, 0);
+        assert!(needs_you.own);
+
+        look.set_colour_source(
+            SessionAttention::NeedsPerson,
+            ColourSource::Lamp(SessionPhase::WaitingForUser),
+        );
+        let again = state_lines(&look);
+        // The same lists, so the rows are not drawn again under an open one.
+        assert_eq!(again[0].sources, lines[0].sources);
+        let needs_you = &again[0];
+        assert_eq!(needs_you.source, 2);
+        assert!(!needs_you.own);
+        assert_eq!(needs_you.colour_spelling.as_str(), "#FF9F0A");
+        assert_eq!(
+            needs_you.colour_help.as_str(),
+            "Taken from the Waiting for you lamp."
+        );
+        // The list's places are the sources the callback writes.
+        assert_eq!(
+            sources_of(SessionAttention::NeedsPerson).get(2),
+            Some(&ColourSource::Lamp(SessionPhase::WaitingForUser))
+        );
+    }
+
+    #[test]
+    fn the_icons_example_draws_the_states_the_settings_show() {
+        let theme = Theme::standard();
+        let cells = preview_cells(
+            &theme.light,
+            &[SessionAttention::NeedsPerson, SessionAttention::Working],
+            &theme.timing,
+        );
+        let states: Vec<SessionAttention> = cells.iter().map(|cell| cell.attention).collect();
+        assert_eq!(
+            states,
+            [SessionAttention::NeedsPerson, SessionAttention::Working]
+        );
+        // Every step of the made-up day has work under way.
+        assert_eq!(cells[1].count, 3);
     }
 
     #[test]

@@ -81,6 +81,24 @@ fn the_timing_words_follow_where_the_icon_lives_and_what_the_widget_draws() {
 }
 
 #[test]
+fn the_states_words_name_where_the_icon_lives_and_what_its_menu_draws() {
+    use agent_watch_core::settings_pages::theme;
+    assert_eq!(
+        theme::follows_lamps_title(IconHome::MenuBar),
+        "Match the menu bar and the menu to the lamps"
+    );
+    // Windows' menu draws no marks, and its icon is a sphere that stands still.
+    assert_eq!(
+        theme::follows_lamps_title(IconHome::Tray),
+        "Match the tray icon to the lamps"
+    );
+    assert!(theme::states_hint(IconHome::MenuBar).contains("Motion"));
+    assert!(!theme::states_hint(IconHome::Tray).contains("Motion"));
+    assert!(theme::states_note(IconHome::MenuBar).ends_with("on a light menu bar too."));
+    assert!(theme::states_note(IconHome::Tray).ends_with("on a light taskbar too."));
+}
+
+#[test]
 fn a_sub_page_highlights_the_entry_it_sits_under() {
     assert_eq!(SettingsPage::Rows.parent(), SettingsPage::Widget);
     assert_eq!(SettingsPage::Order.parent(), SettingsPage::Widget);

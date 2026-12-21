@@ -366,6 +366,54 @@ pub mod theme {
     /// What hovering a cycle's slider says.
     pub const CYCLE_HELP: &str = "Seconds for one complete animation, out and back.";
 
+    /// The group of the four states the icon counts: where each takes its colour from, and on
+    /// macOS how its mark moves. Its heading is `timing::icon_heading`, the states' names
+    /// `menu::attention_name`, the help on a state's own colour `theme_editor::state_colour_help`.
+    pub const fn states_hint(home: IconHome) -> &'static str {
+        match home {
+            IconHome::MenuBar => {
+                "The four states the menu bar icon counts. Motion is the Counts icon's, and the menu's if asked."
+            }
+            IconHome::Tray => "The four states the tray icon's sphere shows, each in its colour.",
+        }
+    }
+
+    /// The one switch that gives every state a lamp's colour, and on macOS the menu's lines
+    /// their own session's lamp; Windows' menu draws no marks.
+    pub const fn follows_lamps_title(home: IconHome) -> &'static str {
+        match home {
+            IconHome::MenuBar => "Match the menu bar and the menu to the lamps",
+            IconHome::Tray => "Match the tray icon to the lamps",
+        }
+    }
+
+    /// The headings of the states' colours, and on macOS of their marks' motion.
+    pub const STATE_COLUMNS: [&str; 3] = ["State", "Color from", "Color"];
+    pub const MOTION_COLUMNS: [&str; 4] = ["State", "Motion", "To color", "Full cycle"];
+    /// Where a state's colour comes from, ahead of its own phases' lamps under `ONE_LAMP`.
+    pub const OWN_COLOUR: &str = "Its own";
+    pub const MOST_SESSIONS: &str = "Most sessions";
+    pub const ONE_LAMP: &str = "One lamp";
+    /// What hovering a state's source says.
+    pub const SOURCE_HELP: &str =
+        "Most sessions: the lamp of the phase most of this state's sessions are in right now.";
+
+    /// Under the group: which lamps a state can take, and where to check them.
+    pub const fn states_note(home: IconHome) -> &'static str {
+        match home {
+            IconHome::MenuBar => {
+                "A state can take the colour of one of its own lamps: Needs You from Waiting for you, Failed or \
+                 Terminal closed, and so on. Lamp colours were chosen for the widget's background, so check \
+                 them on a light menu bar too."
+            }
+            IconHome::Tray => {
+                "A state can take the colour of one of its own lamps: Needs You from Waiting for you, Failed or \
+                 Terminal closed, and so on. Lamp colours were chosen for the widget's background, so check \
+                 them on a light taskbar too."
+            }
+        }
+    }
+
     /// Under the link to the Timing page.
     pub const TIMING_NOTE: &str =
         "How long things take and how far they fade. The same in light and dark.";

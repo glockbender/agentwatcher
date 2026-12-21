@@ -588,6 +588,15 @@ fn page_words() -> Value {
             "restoreLamps": theme::RESTORE_LAMPS,
             "fadeToHelp": theme::FADE_TO_HELP,
             "cycleHelp": theme::CYCLE_HELP,
+            "statesHint": theme::states_hint(IconHome::MenuBar),
+            "followsLamps": theme::follows_lamps_title(IconHome::MenuBar),
+            "stateColumns": theme::STATE_COLUMNS,
+            "motionColumns": theme::MOTION_COLUMNS,
+            "ownColour": theme::OWN_COLOUR,
+            "mostSessions": theme::MOST_SESSIONS,
+            "oneLamp": theme::ONE_LAMP,
+            "sourceHelp": theme::SOURCE_HELP,
+            "statesNote": theme::states_note(IconHome::MenuBar),
         },
         "timing": {
             "widget": timing::WIDGET,
@@ -1043,6 +1052,16 @@ mod tests {
             "Widget, menu bar, waiting beacon"
         );
         assert_eq!(words()["timing"]["iconHeading"], "Menu bar");
+        // The states' group speaks of the menu bar, its note of a light menu bar.
+        assert_eq!(
+            words()["theme"]["followsLamps"],
+            "Match the menu bar and the menu to the lamps"
+        );
+        assert!(
+            words()["theme"]["statesNote"]
+                .as_str()
+                .is_some_and(|note| note.ends_with("on a light menu bar too."))
+        );
         assert_eq!(
             words()["timing"]["widgetHint"],
             "The outline, the row card, the rows' moves, the lamps' dimming."
