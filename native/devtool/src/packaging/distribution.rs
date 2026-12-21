@@ -296,6 +296,12 @@ impl Release {
         })
     }
 
+    fn has(&self, name: &str) -> bool {
+        self.assets
+            .as_array()
+            .is_some_and(|assets| assets.iter().any(|asset| asset["name"] == name))
+    }
+
     fn fetch(&self, dir: &Path, name: &str) -> Result<bool> {
         let Some(asset) = self
             .assets
@@ -371,11 +377,29 @@ fn inspect(root: &Path, work: &Path, release: &Release) -> Result {
         return Err(format!("archive version does not match {}", release.tag));
     }
     println!("Verified {name}, its checksum, bundle signature and version.");
+    inspect_windows(root, work, release, version)?;
     if !release.fetch(work, "appcast.xml")? {
         println!("This release has no Sparkle update feed.");
         return Ok(());
     }
     let feed = work.join("appcast.xml");
+    // Installed Macs take whatever the feed offers: a second item or enclosure, such as a
+    // Windows file, would be offered to them too.
+    for (what, xpath) in [
+        ("item", "count(/rss/channel/item)"),
+        ("enclosure", "count(//enclosure)"),
+    ] {
+        let count = output(
+            cmd("xmllint")
+                .args(["--nonet", "--xpath", xpath])
+                .arg(&feed),
+        )?;
+        if count != "1" {
+            return Err(format!(
+                "the Sparkle feed has {count} {what}s, not the Mac zip's one"
+            ));
+        }
+    }
     let ns = "http://www.andymatuschak.org/xml-namespaces/sparkle";
     if feed_field(
         &feed,
@@ -404,10 +428,237 @@ fn inspect(root: &Path, work: &Path, release: &Release) -> Result {
     Ok(())
 }
 
+/// The first version that ships for Windows too. From it on a release without the Windows files
+/// would, once marked latest, leave every installed Windows copy without updates: the app reads
+/// its feed from the latest release.
+const WINDOWS_FROM: [u64; 3] = [0, 8, 0];
+
+/// What `vpk pack` writes beside the release files that must stay out of the release
+/// (`docs/distribution-windows.md`).
+const WINDOWS_LEFT_OUT: [&str; 3] = ["AgentWatch-win-Portable.zip", "RELEASES", "assets.win.json"];
+
+/// Where the public half of the Windows feed key is kept, as the Windows app is built with it.
+const WINDOWS_FEED_KEY: &str = "native/windows-shell/feed-key.pub";
+
+/// The release files of Windows: the installer, the package, the feed and its signature.
+fn windows_assets(version: &str) -> [String; 4] {
+    [
+        format!("AgentWatch-{version}-windows-x64-Setup.exe"),
+        format!("AgentWatch-{version}-full.nupkg"),
+        "releases.win.json".into(),
+        "releases.win.json.sig".into(),
+    ]
+}
+
+/// Whether `version` is one that must carry the Windows files. A version whose numbers cannot be
+/// read is held to it, so that a typo does not skip the check.
+fn requires_windows(version: &str) -> bool {
+    let numbers: Vec<Option<u64>> = version
+        .split(['-', '+'])
+        .next()
+        .unwrap_or_default()
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect();
+    match numbers[..] {
+        [Some(major), Some(minor), Some(patch)] => [major, minor, patch] >= WINDOWS_FROM,
+        _ => true,
+    }
+}
+
+/// Whether the Velopack feed describes exactly this release's package: one full package of
+/// Agent Watch at this version, under its file name, with its size and SHA-256. The app takes
+/// the package only by that SHA-256, so a feed without it, or with another, is refused.
+fn check_windows_feed(
+    feed: &[u8],
+    version: &str,
+    package: &str,
+    sha256: &str,
+    size: u64,
+) -> Result {
+    let value: Value =
+        serde_json::from_slice(feed).map_err(|e| format!("releases.win.json is not JSON: {e}"))?;
+    let assets = value["Assets"]
+        .as_array()
+        .ok_or("releases.win.json has no Assets")?;
+    let [asset] = &assets[..] else {
+        return Err(format!(
+            "releases.win.json lists {} packages, not one",
+            assets.len()
+        ));
+    };
+    let field = |name: &str| asset[name].as_str().unwrap_or_default();
+    let wrong = [
+        ("PackageId", field("PackageId") == "AgentWatch"),
+        ("Version", field("Version") == version),
+        ("Type", field("Type") == "Full"),
+        ("FileName", field("FileName") == package),
+        ("SHA256", field("SHA256").eq_ignore_ascii_case(sha256)),
+        ("Size", asset["Size"].as_u64() == Some(size)),
+    ]
+    .into_iter()
+    .filter(|(_, right)| !right)
+    .map(|(name, _)| name)
+    .collect::<Vec<_>>();
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "releases.win.json does not match {package}: {}",
+            wrong.join(", ")
+        ))
+    }
+}
+
+/// The Windows half of a release, as installed Windows copies take it: the four files are there
+/// and nothing `vpk` leaves out, the feed is signed by the key the app is built with, and it
+/// names the package in the release by its size and SHA-256.
+fn inspect_windows(root: &Path, work: &Path, release: &Release, version: &str) -> Result {
+    if let Some(stray) = WINDOWS_LEFT_OUT.iter().find(|name| release.has(name)) {
+        return Err(format!(
+            "{} carries {stray}, which stays out of a release",
+            release.tag
+        ));
+    }
+    let names = windows_assets(version);
+    let missing: Vec<&str> = names
+        .iter()
+        .filter(|name| !release.has(name))
+        .map(String::as_str)
+        .collect();
+    if missing.len() == names.len() && !requires_windows(version) {
+        println!("This release has no Windows files.");
+        return Ok(());
+    }
+    if !missing.is_empty() {
+        return Err(format!("{} lacks {}", release.tag, missing.join(", ")));
+    }
+    let key_file = root.join(WINDOWS_FEED_KEY);
+    let key = io(fs::read_to_string(&key_file), &key_file)?;
+    let key = key.trim_ascii();
+    if key.is_empty() {
+        return Err(format!(
+            "{WINDOWS_FEED_KEY} holds no key, so the Windows feed's signature cannot be checked"
+        ));
+    }
+    let [_, package, feed_name, signature] = &names;
+    let windows = work.join("windows");
+    dirs(&windows)?;
+    for name in [package, feed_name, signature] {
+        release.fetch(&windows, name)?;
+    }
+    let feed = windows.join(feed_name);
+    let mut verify = cmd("rustup");
+    verify
+        .args([
+            "run",
+            "1.98.1",
+            "cargo",
+            "run",
+            "--quiet",
+            "--offline",
+            "--locked",
+        ])
+        .arg("--manifest-path")
+        .arg(root.join("native/windows-app/Cargo.toml"))
+        .args(["--bin", "agent-watch-feed-key", "--", "verify", key])
+        .arg(&feed);
+    if std::env::var_os("CARGO_TARGET_DIR").is_none_or(|dir| dir.is_empty()) {
+        verify.env("CARGO_TARGET_DIR", root.join(".build/devtool"));
+    }
+    output(&mut verify).map_err(|e| format!("the Windows feed's signature: {e}"))?;
+    let package_file = windows.join(package);
+    check_windows_feed(
+        &io(fs::read(&feed), &feed)?,
+        version,
+        package,
+        &digest(&package_file)?,
+        io(fs::metadata(&package_file), &package_file)?.len(),
+    )?;
+    println!("Verified the Windows update feed, its signature and package.");
+    Ok(())
+}
+
 pub(super) fn probe(root: &Path, tag: Option<&str>) -> Result {
     let release = Release::load(tag)?;
     let work = scratch(&std::env::temp_dir())?;
     println!("Checking {}", release.tag);
     inspect(root, &work, &release).map_err(|e| format!("{e}\nProbe files: {}", work.display()))?;
     trash(&work)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PACKAGE: &str = "AgentWatch-0.7.91-full.nupkg";
+    const SHA256: &str = "B776724FC3D0BD76957294E3FC5CF405631FCC550B9C73109B52649BE9FC0EE8";
+
+    /// The feed `release.ps1` wrote for the 0.7.91 test build in Windows Sandbox, its notes cut.
+    fn feed() -> String {
+        format!(
+            r##"{{"Assets":[{{"PackageId":"AgentWatch","Version":"0.7.91","Type":"Full","FileName":"{PACKAGE}","SHA1":"1A4E573219A4612CDFA2ED6C9FCA35575EBEDA05","SHA256":"{SHA256}","Size":13909776,"NotesMarkdown":"# Changelog","NotesHTML":"<h1>Changelog</h1>"}}]}}"##
+        )
+    }
+
+    #[test]
+    fn windows_files_are_required_from_the_first_release_that_ships_them() {
+        for version in [
+            "0.8.0",
+            "0.8.1",
+            "0.10.0",
+            "1.0.0",
+            "0.8.0-rc.1",
+            "0.8",
+            "next",
+        ] {
+            assert!(requires_windows(version), "{version}");
+        }
+        for version in ["0.7.0", "0.7.91", "0.6.1"] {
+            assert!(!requires_windows(version), "{version}");
+        }
+    }
+
+    #[test]
+    fn the_feed_of_the_package_in_the_release_is_taken() {
+        let sha256 = SHA256.to_ascii_lowercase();
+        assert_eq!(
+            check_windows_feed(feed().as_bytes(), "0.7.91", PACKAGE, &sha256, 13_909_776),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn a_feed_of_another_package_names_what_differs() {
+        assert_eq!(
+            check_windows_feed(feed().as_bytes(), "0.8.0", PACKAGE, "00", 1),
+            Err(format!(
+                "releases.win.json does not match {PACKAGE}: Version, SHA256, Size"
+            ))
+        );
+        let without_hash = feed().replace(&format!(r#""SHA256":"{SHA256}","#), "");
+        assert!(
+            check_windows_feed(
+                without_hash.as_bytes(),
+                "0.7.91",
+                PACKAGE,
+                SHA256,
+                13_909_776
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_feed_of_two_packages_or_none_is_refused() {
+        let feed = feed();
+        let asset = &feed[r#"{"Assets":["#.len()..feed.len() - 2];
+        let two = format!(r#"{{"Assets":[{asset},{asset}]}}"#);
+        assert_eq!(
+            check_windows_feed(two.as_bytes(), "0.7.91", PACKAGE, SHA256, 13_909_776),
+            Err("releases.win.json lists 2 packages, not one".into())
+        );
+        assert!(check_windows_feed(b"{}", "0.7.91", PACKAGE, SHA256, 1).is_err());
+        assert!(check_windows_feed(b"not json", "0.7.91", PACKAGE, SHA256, 1).is_err());
+    }
 }

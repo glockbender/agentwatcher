@@ -34,6 +34,9 @@ IDE не выпускает: у него `publish-plugin.yml` и свой тек
   `Resources/Info.plist` — `SUPublicEDKey`. Нет — `docs/distribution.md`, «Ключ подписи
   обновлений»: это делает владелец.
 - `tart list` содержит `aw-golden` (`.claude/skills/readme-media/vm.md`).
+- `native/windows-shell/feed-key.pub` не пуст: с 0.8.0 проверка черновика сверяет по нему подпись
+  ленты Windows. Пуст — ключ ещё не создан; это делает владелец
+  (`docs/distribution-windows.md`, «Ключ ленты»).
 - Последний тег — `git describe --tags --abbrev=0 --match 'v*'`, последний опубликованный —
   `gh release view --repo glockbender/agentwatcher --json tagName`. Если они разные (тег без
   релиза, как `v0.2.0`, или висящий черновик), выяснить это с владельцем до раздела.
@@ -86,8 +89,12 @@ IDE не выпускает: у него `publish-plugin.yml` и свой тек
 5. `git tag -a vX.Y.Z -m "Agent Watch X.Y.Z"`, затем `git push origin vX.Y.Z`.
 6. `release.yml`: id из `gh run list --workflow release.yml --limit 1`, затем
    `gh run watch <id> --exit-status`.
-7. Черновик: `./scripts/probe-release.sh vX.Y.Z` — архив, его сумма, `--strict`, фид с версией,
-   адресом архива и подписью под `SUPublicEDKey`. Текст —
+7. Файлы Windows: попросить сессию на машине Windows собрать выпуск из коммита версии
+   (`release.ps1`, `docs/distribution-windows.md`) и загрузить в черновик четыре файла. Сессия
+   Windows отвечает, что загрузила; это не ответ владельца и не вопрос ему.
+8. Черновик: `./scripts/probe-release.sh vX.Y.Z` — архив, его сумма, `--strict`, фид с версией,
+   адресом архива и подписью под `SUPublicEDKey`, единственная запись фида; файлы Windows, подпись
+   их ленты и пакет, который она называет. Текст —
    `gh release view vX.Y.Z --json body`: начинается с `## What changed` и раздела.
 
 ## Публикация

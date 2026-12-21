@@ -2,7 +2,7 @@
 
 {changes}
 
-## Install
+## Install on macOS
 
 1. Download `AgentWatch-{version}.dmg`, open it and drag Agent Watch to the
    Applications folder beside it.
@@ -25,7 +25,23 @@ SHA-256, in the format `shasum -a 256 -c` reads:
 The `.zip` holds the same app, and `appcast.xml` tells installed copies about it: an
 installed Agent Watch offers this version itself and lists what changed.
 
-Then open Settings → Tooling and install the hooks for whichever agents you use.
+## Install on Windows
+
+Agent Watch runs on Windows 11 on x64. Download `AgentWatch-{version}-windows-x64-Setup.exe`
+and run it. It installs Agent Watch for your account alone, needs no administrator rights,
+and adds it to the Start menu.
+
+The installer is not signed with a code-signing certificate, so SmartScreen warns about an
+unknown publisher the first time: choose More info, then Run anyway. Updates install
+without that warning.
+
+`AgentWatch-{version}-full.nupkg`, `releases.win.json` and `releases.win.json.sig` are for
+installed copies: an installed Agent Watch finds this version itself and checks that the
+update comes from its maker.
+
+## After installing
+
+Open Settings → Tooling and install the hooks for whichever agents you use.
 Nothing is written to any agent's configuration until you press install there.
 
 ## JetBrains IDE plugin
