@@ -45,7 +45,7 @@
 - **`Tray Icon`** (`menu-bar-*.png`, целиком `drawn/menu-bar-default-*.png`). Совпадать обязаны:
   группы `Icon` и `Menu` с четырьмя состояниями в одном порядке и их сноски, ссылка
   `Menu details` с двумя переключателями расхода, ссылка `Waiting Beacon, When and where to show
-  it`; с наблюдением — `settings-menubar-details.png`. Допустимы отличия, у каждого своя причина
+  it`; с наблюдением — `settings-menubar-details.png` против `drawn/menu-bar-watching-*.png`, где включены только расходы агентов, а на снимке Windows проверка уже включила и строку PC. Допустимы отличия, у каждого своя причина
   (выше): нет `Style`, `Sessions before scrolling` и `Account limits`, сноска `Menu` — первая фраза,
   машина — `PC`.
 - **`Waiting Beacon`** (`waiting-beacon-*.png`). Совпадать обязаны: `Show waiting beacon` и

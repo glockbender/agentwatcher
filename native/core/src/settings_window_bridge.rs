@@ -503,7 +503,9 @@ fn words() -> Value {
 
 /// The words each page says beside its settings' own titles.
 fn page_words() -> Value {
-    use settings_pages::{appearance, general, menu_bar, order, rows, waiting_beacon, widget};
+    use settings_pages::{
+        IconHome, appearance, general, menu_bar, order, rows, theme, timing, waiting_beacon, widget,
+    };
     json!({
         "general": {
             "showWidget": general::SHOW_WIDGET,
@@ -567,6 +569,20 @@ fn page_words() -> Value {
             "machineResources": menu_bar::MACHINE_RESOURCES,
             "resourcesDetail": menu_bar::RESOURCES_DETAIL,
             "beaconDetail": menu_bar::BEACON_DETAIL,
+        },
+        // The bridge serves the Mac: its icon lives in the menu bar, and its widget draws the
+        // outline the timing hint names.
+        "theme": {
+            "name": theme::NAME,
+            "changesGoInto": theme::CHANGES_GO_INTO,
+            "timingDetail": theme::timing_detail(IconHome::MenuBar),
+        },
+        "timing": {
+            "widget": timing::WIDGET,
+            "restore": timing::RESTORE,
+            "widgetHint": timing::widget_hint(true),
+            "iconHeading": timing::icon_heading(IconHome::MenuBar),
+            "iconHint": timing::ICON_HINT,
         },
     })
 }
@@ -1008,6 +1024,16 @@ mod tests {
             "Listed sessions appear under the summary line; clicking one brings its window forward. \
              Past the number above, the list scrolls. Arrow keys skip the list, so a session is \
              chosen with the pointer."
+        );
+        // The Mac's icon lives in the menu bar, and its widget draws the outline.
+        assert_eq!(
+            words()["theme"]["timingDetail"],
+            "Widget, menu bar, waiting beacon"
+        );
+        assert_eq!(words()["timing"]["iconHeading"], "Menu bar");
+        assert_eq!(
+            words()["timing"]["widgetHint"],
+            "The outline, the row card, the rows' moves, the lamps' dimming."
         );
     }
 
