@@ -245,8 +245,29 @@ fn read_event(cancel: &Cancellation, deadline: Instant) -> Result<Value, String>
     serde_json::from_slice(&bytes).map_err(|_| "The hook could not read the event.".into())
 }
 
+/// How long the hook may spend on one command: six seconds, inside the ten the installed hook
+/// entry gives the agent, so that a slow repository ends in this hook's own denial rather than
+/// in the agent stopping the hook.
+const BUDGET: Duration = Duration::from_secs(6);
+
+/// The hook's budget. Only a build outside the app bundle, which is what the tests run, takes
+/// another from `AGENT_WATCH_HOOK_SECONDS`: under a loaded machine Git can miss six seconds, and
+/// a missed proof keeps the check, which a test of the rules reads as a wrong verdict. Such a
+/// build already reads its rules from the folder `HOME` names, so the variable gives nothing
+/// the environment did not already have; a packaged helper never reads it.
+fn budget() -> Duration {
+    if option_env!("AGENT_WATCH_BUNDLE").is_some() {
+        return BUDGET;
+    }
+    std::env::var("AGENT_WATCH_HOOK_SECONDS")
+        .ok()
+        .and_then(|text| text.parse::<u64>().ok())
+        .filter(|seconds| (1..=300).contains(seconds))
+        .map_or(BUDGET, Duration::from_secs)
+}
+
 fn inspect_event(host: Option<&str>) -> Result<Option<String>, String> {
-    let deadline = Instant::now() + Duration::from_secs(6);
+    let deadline = Instant::now() + budget();
     let rules = BranchTypes::load();
     if !rules.enabled() {
         return Ok(None);
@@ -287,6 +308,13 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The installed hook entry gives the agent ten seconds (`GitHookInstaller.swift`); a budget
+    /// at or past them would let the agent stop the hook, which lets the command through.
+    #[test]
+    fn the_budget_ends_before_the_agent_stops_the_hook() {
+        assert!(BUDGET < Duration::from_secs(10));
+    }
 
     /// What the hook makes of `command` in one reading: whether it would refuse it.
     fn refused(command: &str, shell: &Shells) -> bool {
