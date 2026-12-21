@@ -200,7 +200,14 @@ final class SettingsWordsFixtureTests: XCTestCase {
             rows.append(sample(row))
             return
         }
-        let word = said(by: object)
+        var word = said(by: object)
+        // A help that repeats the word just before it says nothing new. SwiftUI gives a slider
+        // the help of the field it sits in, after that field's label, on one macOS and not on
+        // another, so the recorded words leave it out on both. Measured on macOS 26.7.3 with
+        // Xcode 26.6 (the help is there) and macOS 27.2 with Xcode 27.2 (it is not).
+        if let help = word.help, let last = words.last, help == last.label || help == last.value {
+            word = Word(role: word.role, label: word.label, value: word.value, help: nil)
+        }
         let says = word.label != nil || word.value != nil || word.help != nil
         // A text inside a text that says the same is one word on the screen.
         let repeats = parent.map { $0.label == word.label && $0.value == word.value } ?? false

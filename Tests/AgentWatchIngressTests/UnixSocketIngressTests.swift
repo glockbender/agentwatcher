@@ -756,9 +756,14 @@ final class UnixSocketIngressTests: XCTestCase {
         process.standardInput = inputPipe
         process.standardOutput = outputPipe
         process.standardError = errorPipe
+        // A sender that refuses an invocation exits without reading its input, and may do so
+        // before the input is written. Writing to that closed pipe then raises SIGPIPE, which
+        // killed the whole test process; ignoring it turns the write into an error, and the
+        // exit status below says what the sender did.
+        signal(SIGPIPE, SIG_IGN)
         try process.run()
-        inputPipe.fileHandleForWriting.write(input)
-        try inputPipe.fileHandleForWriting.close()
+        try? inputPipe.fileHandleForWriting.write(contentsOf: input)
+        try? inputPipe.fileHandleForWriting.close()
         process.waitUntilExit()
 
         return SenderRun(

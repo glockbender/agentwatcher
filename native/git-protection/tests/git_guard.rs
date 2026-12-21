@@ -39,11 +39,18 @@ impl Bundle {
     }
 
     /// The executable in a folder of its own whose path has no space, as the Codex advice
-    /// needs (ADR-0038).
+    /// needs (ADR-0038). The temporary folder may be named in 8.3 form, `C:\Users\RUNNER~1\…` on
+    /// GitHub's runners, and the advice keeps the pipe for a path with `~` in it; so the folder
+    /// is named in its long form, as an installed copy is.
     #[cfg(windows)]
     fn new() -> Self {
         let root = TestDirectory::new("guard");
-        let cli = root.path().join("bin").join("agent-watch-git.exe");
+        // `canonicalize` gives the long names, in the form `\\?\C:\…`.
+        let resolved = root.path().canonicalize().unwrap();
+        let text = resolved.to_str().unwrap();
+        let cli = Path::new(text.strip_prefix(r"\\?\").unwrap_or(text))
+            .join("bin")
+            .join("agent-watch-git.exe");
         std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_agent-watch-git"), &cli).unwrap();
         Self { root, cli }
