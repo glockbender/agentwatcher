@@ -629,6 +629,8 @@ export component SettingsWindow inherits Window {
                         lists-switched(on) => { root.switched(5, on); }
                         menu-state-switched(index, on) => { root.menu-state-switched(index, on); }
                         beacon-chosen => { root.link-chosen(2); }
+                        switched(index, on) => { root.switched(index, on); }
+                        resources-chosen => { root.link-chosen(5); }
                     }
                 }
             }

@@ -43,6 +43,17 @@ fn the_icons_page_is_named_after_where_the_icon_lives() {
     }
 }
 
+/// The machine is a Mac in the menu bar, as Swift's menu line and switch say, and a PC in the
+/// tray. Windows' only: Swift has no tray.
+#[test]
+fn the_machine_is_named_after_where_the_icon_lives() {
+    use agent_watch_core::settings_pages::menu_bar::{MACHINE_RESOURCES, machine_resources};
+    assert_eq!(IconHome::MenuBar.machine_name(), "Mac");
+    assert_eq!(IconHome::Tray.machine_name(), "PC");
+    assert_eq!(machine_resources(IconHome::MenuBar), MACHINE_RESOURCES);
+    assert_eq!(machine_resources(IconHome::Tray), "PC memory and CPU");
+}
+
 #[test]
 fn a_sub_page_highlights_the_entry_it_sits_under() {
     assert_eq!(SettingsPage::Rows.parent(), SettingsPage::Widget);

@@ -715,13 +715,12 @@ try {
         Start-Sleep -Milliseconds 800
     }
     $menuFootnote = Get-Text 'Listed sessions'
-    Test-That "the sidebar opens Tray Icon as a fresh file says, without the style, the scrolling and the menu details: title $(Get-Title), marked $(Get-Marked), states $(Get-StateMarks), listed $(Get-Switch 'List sessions in the menu'), footnote '$menuFootnote'" (
+    Test-That "the sidebar opens Tray Icon as a fresh file says, without the style and the scrolling: title $(Get-Title), marked $(Get-Marked), states $(Get-StateMarks), listed $(Get-Switch 'List sessions in the menu'), footnote '$menuFootnote'" (
         (Get-Title) -eq 'Tray Icon' -and (Get-Marked) -eq 'Tray Icon' -and
         (Get-StateMarks) -eq '1,1,1,1,1,0,1,0' -and (Get-Switch 'List sessions in the menu') -and
         $menuFootnote -eq 'Listed sessions appear under the summary line; clicking one brings its window forward.' -and
         (Get-Text 'At least one state stays in the icon.') -ne $null -and
-        $null -eq (Get-Text 'Style') -and $null -eq (Get-Text 'Sessions before scrolling') -and
-        $null -eq (Get-Text 'Menu details') -and $null -eq (Get-Text 'Account limits'))
+        $null -eq (Get-Text 'Style') -and $null -eq (Get-Text 'Sessions before scrolling'))
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-menubar.png'))
     "picture of the Tray Icon page: $($Picture -replace '\.png$', '-menubar.png')"
     Switch-State 1
@@ -751,6 +750,21 @@ try {
     Test-That "the menu's states turn again, and the link opens Waiting Beacon with Tray Icon one step back: listed $((Read-Settings).listsSessionsInMenu), $(Get-StateMarks), $linked, back on $(Get-Title)" (
         (Read-Settings).listsSessionsInMenu -eq $true -and (Get-StateMarks) -eq '0,0,0,1-,1,0,1,1' -and
         $linked -eq 'Waiting Beacon/Waiting Beacon' -and (Get-Title) -eq 'Tray Icon')
+    # Menu details, below: no account limits, as Windows reads none; the two figures grey while
+    # nothing is watched, and a link to Resources under them.
+    $agentsText = "Agents$([char]0x2019) memory and CPU"
+    $resourcesLink = 'Resources, Turn on resource monitoring'
+    $link = Show-Element $resourcesLink ([System.Windows.Automation.ControlType]::Button) -5
+    $agents = Find-Element $agentsText ([System.Windows.Automation.ControlType]::Button)
+    $pc = Find-Element 'PC memory and CPU' ([System.Windows.Automation.ControlType]::Button)
+    Test-That "Menu details has the agents' and the PC's figures, grey while nothing is watched, and the link to Resources: agents $($agents.Current.IsEnabled), PC $($pc.Current.IsEnabled), link $($null -ne $link)" (
+        (Get-Text 'Menu details') -and $null -eq (Get-Text 'Account limits') -and
+        $agents -and -not $agents.Current.IsEnabled -and $pc -and -not $pc.Current.IsEnabled -and $link)
+    Press $resourcesLink
+    $linked = "$(Get-Title)/$(Get-Marked)"
+    Press 'Back'
+    Test-That "the link opens Resources, and Back returns to Tray Icon: $linked, back on $(Get-Title)" (
+        $linked -eq 'Resources/Resources' -and (Get-Title) -eq 'Tray Icon')
 
     # The Waiting Beacon page: the file says nothing of the beacon, the theme is the built-in one.
     Open-Page 'Waiting Beacon'
@@ -1675,6 +1689,16 @@ try {
         Start-Sleep -Milliseconds 500
     }
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-resources.png'))
+    # Watching on, Tray Icon's two figures open, and the PC's line is written; the link is gone.
+    Open-Page 'Tray Icon'
+    $pc = Show-Element 'PC memory and CPU' ([System.Windows.Automation.ControlType]::Button) -5
+    $agentsOpen = (Find-Element "Agents$([char]0x2019) memory and CPU" ([System.Windows.Automation.ControlType]::Button)).Current.IsEnabled
+    Switch-Over 'PC memory and CPU'
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-menubar-details.png'))
+    Test-That "watching on opens Menu details, the PC's switch writes showsMachineResourcesInMenu and the link is gone: agents $agentsOpen, PC $($pc.Current.IsEnabled), written $((Read-Settings).showsMachineResourcesInMenu)" (
+        $agentsOpen -and $pc.Current.IsEnabled -and (Read-Settings).showsMachineResourcesInMenu -eq $true -and
+        $null -eq (Find-Element 'Resources, Turn on resource monitoring' ([System.Windows.Automation.ControlType]::Button)))
+    Open-Page 'Resources'
     Test-That "watching writes resources.enabled, and the open sessions are read within seconds: $reading; $(Get-Text 'Agent Watch: ')" (
         $watched.'resources.enabled' -eq $true -and $reading -match ' of ' -and
         (Get-Text 'Agent Watch: ') -match 'MB' -and (Get-Text 'A row shows its own figures'))

@@ -2,7 +2,7 @@
 
 Здесь — как окно настроек на Windows сверяется со снимками macOS и как его проверяет сценарий
 `settings-check.ps1`. Чего здесь нет: что окно умеет и чем отличается от macOS —
-[окно настроек на Windows](settings-windows.md); проверка виджета — [виджет на Windows](widget-windows.md).
+[окно настроек на Windows](settings-windows.md); проверка виджета — [проверка виджета на Windows](widget-windows-check.md).
 
 ## Сверка с macOS
 
@@ -36,8 +36,10 @@
   как у macOS.
 - **`Tray Icon`** (`menu-bar-*.png`, целиком `drawn/menu-bar-default-*.png`). Совпадать обязаны:
   группы `Icon` и `Menu` с четырьмя состояниями в одном порядке и их сноски, ссылка
-  `Waiting Beacon, When and where to show it`. Допустимы отличия, у каждого своя причина (выше):
-  нет `Style`, `Sessions before scrolling` и группы `Menu details`, сноска `Menu` — первая фраза.
+  `Menu details` с двумя переключателями расхода, ссылка `Waiting Beacon, When and where to show
+  it`; с наблюдением — `settings-menubar-details.png`. Допустимы отличия, у каждого своя причина
+  (выше): нет `Style`, `Sessions before scrolling` и `Account limits`, сноска `Menu` — первая фраза,
+  машина — `PC`.
 - **`Waiting Beacon`** (`waiting-beacon-*.png`). Совпадать обязаны: `Show waiting beacon` и
   `Show in` в одной группе, под ней фраза о кольце; заголовок `Size and position` и под ним
   «Saved with the current theme.»; `Corner` и два ползунка с числом в pt.
@@ -89,7 +91,7 @@ Windows. Картинки Windows сняты после записей сцен�
 нажимает элементы через UI Automation, а пункт списка выбирает настоящим щелчком мыши: списки
 Slint 1.19.1 не принимают выбор от UI Automation — ни `Select` у пункта, ни `SetValue` у списка.
 Затем он спрашивает файл, что записано, а виджет — что изменилось. Минуту, пока идёт проверка,
-мышь не трогать; в Windows Sandbox это не нужно. Проверяются 136 случаев:
+мышь не трогать; в Windows Sandbox это не нужно. Проверяются 139 случаев:
 
 - окно открывается, обычное, на панели задач;
 - боковая панель повторяет порядок ядра, и открыты в ней все десять страниц; ‹ › серые;
@@ -131,13 +133,16 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
 - указатель на блоке показывает его объяснение подсказкой;
 - `Restore Defaults` пишет порядок по приходу и начальные блоки;
 - `Tray Icon` из боковой панели показывает все состояния в значке, а в меню — `Needs You` и
-  `Done`, список включён, сноска меню — одна первая фраза, а `Style`, строки прокрутки и
-  `Menu details` нет;
+  `Done`, список включён, сноска меню — одна первая фраза, а `Style` и строки прокрутки нет;
 - выключенный `Working` значка записан; после `Needs You` и `Done` остаётся `Idle`, его
   переключатель серый, и файл держит одно это состояние;
 - `Idle` меню записан;
 - выключенный `List sessions in the menu` записан, а переключатели состояний меню серые; включённый
   снова открывает их, ссылка открывает `Waiting Beacon`, а ‹ возвращает на `Tray Icon`;
+- в `Menu details` без наблюдения нет `Account limits`, оба переключателя расхода серые, а ссылка
+  `Resources, Turn on resource monitoring` открывает `Resources`, и ‹ возвращает назад; с
+  наблюдением оба открыты, ссылки нет, а `PC memory and CPU` пишет
+  `showsMachineResourcesInMenu`;
 - `Waiting Beacon` из боковой панели показывает выключенный маяк, `Full screen only`, угол
   `Top right` и числа темы `24 pt` и `28 pt`, угол и ползунки открыты, папки тем нет;
   переключатель пишет `showsFullScreenDot`, а `All modes` из списка — `waitingBeaconScope`;
@@ -233,8 +238,8 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
   пишет `Off` в каждой строке;
 - закрытое окно оставляет приложение и виджет.
 
-136 из 136 в Windows Sandbox через `sandbox-check.ps1`, как описано в
-[проверке виджета](widget-windows.md); до страницы `Widget` — 20 из 20 и на машине (замер: Windows
+139 из 139 в Windows Sandbox через `sandbox-check.ps1`, как описано в
+[проверке виджета](widget-windows-check.md); до страницы `Widget` — 20 из 20 и на машине (замер: Windows
 10.0.22621). Негативные прогоны:
 
 - без записи переключателя падают пять случаев: три ключа, край при замке и нечитаемый файл;

@@ -655,6 +655,11 @@ export struct MenuLine {
 export component Tray inherits SystemTrayIcon {
     in property <image> sphere;
     in property <string> summary;
+    // The agents' memory and CPU beside the summary, or nothing: after a tab, which Windows
+    // draws at the menu's right edge, where a shortcut would stand.
+    in property <string> figure;
+    // The PC's memory and CPU above the widget's line, or nothing.
+    in property <string> machine-line;
     // The sessions, in the widget's order.
     in property <[MenuLine]> sessions;
     // "Show Widget" or "Hide Widget", as the core says for the widget's state.
@@ -673,7 +678,7 @@ export component Tray inherits SystemTrayIcon {
 
     Menu {
         MenuItem {
-            title: summary;
+            title: figure == "" ? summary : summary + "\u{9}" + figure;
             enabled: false;
         }
         for line[i] in sessions: MenuItem {
@@ -682,6 +687,10 @@ export component Tray inherits SystemTrayIcon {
             activated => { session-clicked(i); }
         }
         MenuSeparator { }
+        if machine-line != "": MenuItem {
+            title: machine-line;
+            enabled: false;
+        }
         MenuItem {
             title: widget-line;
             activated => { toggle-widget(); }

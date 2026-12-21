@@ -89,6 +89,7 @@ pub const fn link_target(index: i32) -> Option<SettingsPage> {
         2 => Some(SettingsPage::WaitingBeacon),
         3 => Some(SettingsPage::Theme),
         4 => Some(SettingsPage::Themes),
+        5 => Some(SettingsPage::Resources),
         _ => None,
     }
 }
@@ -113,7 +114,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
 }
 
 /// A switch that writes one flag, as the window numbers it: the General page's, the Tray Icon
-/// page's list, and the Resources page's three.
+/// page's list and its PC line, and the Resources page's three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
     ShowsWidget,
@@ -126,6 +127,7 @@ pub enum Switch {
     WatchesResources,
     ResourcesInMenu,
     ResourcesInCard,
+    MachineInMenu,
 }
 
 impl Switch {
@@ -141,6 +143,7 @@ impl Switch {
             7 => Some(Self::WatchesResources),
             8 => Some(Self::ResourcesInMenu),
             9 => Some(Self::ResourcesInCard),
+            10 => Some(Self::MachineInMenu),
             _ => None,
         }
     }
@@ -159,6 +162,7 @@ impl Switch {
             Self::WatchesResources => key::RESOURCES_ENABLED,
             Self::ResourcesInMenu => key::RESOURCES_IN_MENU,
             Self::ResourcesInCard => key::RESOURCES_IN_CARD,
+            Self::MachineInMenu => key::SHOWS_MACHINE_RESOURCES_IN_MENU,
         };
         set_flag(key, is_on)
     }
@@ -757,6 +761,14 @@ fn fill_resources(window: &SettingsWindow, settings: &Settings, now: ResourcesNo
     shown.set_card_text(resources_page::CARD_SWITCH.into());
     shown.set_shows_in_card(settings.shows_resources_in_card());
     shown.set_show_note(resources_page::show_note(is_on).into());
+    shown.set_details_heading(menu_bar::MENU_DETAILS.into());
+    shown.set_agents_text(menu_bar::AGENT_RESOURCES.into());
+    shown.set_machine_text(menu_bar::machine_resources(ICON_HOME).into());
+    shown.set_shows_machine(settings.shows_machine_resources_in_menu());
+    let page = SettingsPage::Resources.title();
+    shown.set_link_title(page.into());
+    shown.set_link_detail(menu_bar::RESOURCES_DETAIL.into());
+    shown.set_link_label(widget::link_label(page, menu_bar::RESOURCES_DETAIL).into());
     shown.set_machine_heading(resources_page::machine_header(ICON_HOME).into());
     shown.set_machine_note(resources_page::machine_note(ICON_HOME).into());
     // Off, every line says so whatever the report holds, as Swift's pane does.
@@ -999,7 +1011,7 @@ mod tests {
 
     #[test]
     fn each_switch_writes_its_own_key() {
-        let keys: Vec<&str> = (0..10)
+        let keys: Vec<&str> = (0..11)
             .filter_map(Switch::from_index)
             .map(|switch| switch.write(true).key)
             .collect();
@@ -1015,10 +1027,11 @@ mod tests {
                 key::CHECKS_FOR_UPDATES_ON_LAUNCH,
                 key::RESOURCES_ENABLED,
                 key::RESOURCES_IN_MENU,
-                key::RESOURCES_IN_CARD
+                key::RESOURCES_IN_CARD,
+                key::SHOWS_MACHINE_RESOURCES_IN_MENU
             ]
         );
-        assert_eq!(Switch::from_index(10), None);
+        assert_eq!(Switch::from_index(11), None);
         assert_eq!(Switch::LocksSize.write(false).value, JsonValue::Bool(false));
     }
 
@@ -1087,7 +1100,8 @@ mod tests {
         assert_eq!(link_target(3), Some(SettingsPage::Theme));
         assert_eq!(link_target(4), Some(SettingsPage::Themes));
         assert!(!is_drawn(SettingsPage::Theme) && is_drawn(SettingsPage::Themes));
-        assert_eq!(link_target(5), None);
+        assert_eq!(link_target(5), Some(SettingsPage::Resources));
+        assert_eq!(link_target(6), None);
         assert_eq!(page_shown(SettingsPage::General), 0);
         assert_eq!(page_shown(SettingsPage::Widget), 1);
         assert!(is_drawn(SettingsPage::Rows));

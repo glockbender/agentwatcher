@@ -36,6 +36,17 @@ pub enum IconHome {
     Tray,
 }
 
+impl IconHome {
+    /// What the machine is called where its icon lives: "Mac" in the menu bar, as Swift's menu
+    /// names it, and "PC" in the tray.
+    pub const fn machine_name(self) -> &'static str {
+        match self {
+            Self::MenuBar => "Mac",
+            Self::Tray => "PC",
+        }
+    }
+}
+
 /// The sidebar, top to bottom: the order the owner chose, with Diagnostics, which they did not
 /// place, last. A page missing here is reached from the page it belongs under.
 pub const SIDEBAR: [SettingsPage; 10] = [
@@ -345,6 +356,14 @@ pub mod menu_bar {
     pub const ACCOUNT_LIMITS: &str = "Account limits";
     pub const AGENT_RESOURCES: &str = "Agents’ memory and CPU";
     pub const MACHINE_RESOURCES: &str = "Mac memory and CPU";
+
+    /// The machine's switch where the icon lives in `home`: `MACHINE_RESOURCES` in the menu bar.
+    pub const fn machine_resources(home: super::IconHome) -> &'static str {
+        match home {
+            super::IconHome::MenuBar => MACHINE_RESOURCES,
+            super::IconHome::Tray => "PC memory and CPU",
+        }
+    }
     /// What the link to the Resources page says while resources are not watched.
     pub const RESOURCES_DETAIL: &str = "Turn on resource monitoring";
     /// What the link to the Waiting Beacon page says.

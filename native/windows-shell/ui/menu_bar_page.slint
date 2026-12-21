@@ -4,6 +4,7 @@
 
 import { Switch } from "std-widgets.slint";
 import { Group, PageLink } from "form.slint";
+import { ResourcesShown } from "resources_page.slint";
 
 // One state's switch: its name, whether it is shown or listed, and whether it can be turned.
 export struct StateLine {
@@ -29,6 +30,9 @@ export component MenuBarPage inherits VerticalLayout {
     callback lists-switched(bool);
     callback menu-state-switched(int, bool);
     callback beacon-chosen();
+    // A Menu details switch: 8 the agents' figure, 10 the PC's line.
+    callback switched(int, bool);
+    callback resources-chosen();
     alignment: start;
     spacing: 18px;
     padding-right: 12px;
@@ -56,6 +60,28 @@ export component MenuBarPage inherits VerticalLayout {
             checked <=> state.on;
             enabled: state.enabled;
             toggled => { root.menu-state-switched(i, self.checked); }
+        }
+    }
+    Group {
+        heading: ResourcesShown.details-heading;
+        Switch {
+            text: ResourcesShown.agents-text;
+            checked <=> ResourcesShown.shows-in-menu;
+            enabled: ResourcesShown.watching;
+            toggled => { root.switched(8, self.checked); }
+        }
+        Switch {
+            text: ResourcesShown.machine-text;
+            checked <=> ResourcesShown.shows-machine;
+            enabled: ResourcesShown.watching;
+            toggled => { root.switched(10, self.checked); }
+        }
+        if !ResourcesShown.watching: PageLink {
+            title: ResourcesShown.link-title;
+            detail: ResourcesShown.link-detail;
+            label: ResourcesShown.link-label;
+            enabled: true;
+            chosen => { root.resources-chosen(); }
         }
     }
     Group {
