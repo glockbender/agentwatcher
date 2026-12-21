@@ -6,7 +6,8 @@
 //! profiles page. Reading the tail and deciding which folder is the default one are the caller's.
 //!
 //! A record is read whole or not at all, as Swift's `Decodable` reads it: a field of the wrong
-//! type anywhere in the parts read costs the record, not just the field.
+//! type anywhere in the parts read costs the record, not just the field. How Swift takes a whole
+//! number written as a float, or a fraction, was probed on a Mac (`Fixtures/CodexQuota`).
 
 use serde::Deserialize;
 
@@ -62,11 +63,19 @@ fn reading(line: &[u8], session_label: &str) -> Option<CodexProfileUsage> {
     }
     let observed_at = timestamp(&record.timestamp)?;
     let windows = [limits.primary, limits.secondary];
+    // A fraction of a minute is a field Swift's `Int` refuses, and that refusal costs the record.
+    if windows.iter().flatten().any(|window| {
+        window
+            .window_minutes
+            .is_some_and(|minutes| minutes.fract() != 0.0)
+    }) {
+        return None;
+    }
     let window = |minutes: i64| {
         windows
             .iter()
             .flatten()
-            .find(|window| window.window_minutes == Some(minutes))
+            .find(|window| window.minutes() == Some(minutes))
             .and_then(RateWindow::usage)
     };
     let five_hour = window(FIVE_HOURS_IN_MINUTES);
@@ -132,11 +141,23 @@ struct Limits {
 #[derive(Deserialize)]
 struct RateWindow {
     used_percent: f64,
-    window_minutes: Option<i64>,
+    /// A number, as `JSONDecoder` reads one into an `Int`: `300.0` and `3e2` are 300.
+    window_minutes: Option<f64>,
     resets_at: Option<f64>,
 }
 
 impl RateWindow {
+    /// The window's length in whole minutes; a fraction was refused with its record already.
+    fn minutes(&self) -> Option<i64> {
+        let minutes = self.window_minutes?;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number, compared with two small lengths"
+        )]
+        let whole = minutes as i64;
+        (minutes.fract() == 0.0).then_some(whole)
+    }
+
     /// A share outside 0–100 is no reading of this window.
     fn usage(&self) -> Option<UsageWindow> {
         (0.0..=100.0)

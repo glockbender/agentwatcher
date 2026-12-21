@@ -1,0 +1,35 @@
+{
+  "measured": "JSONDecoder with the settings of CodexProfileUsage, Swift 6.4.2 on macOS 27.2, probed by the Mac session on 22 December 2026",
+  "cases": [
+    {
+      "note": "a whole number written as a float",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300.0}}}}",
+      "kept": true
+    },
+    {
+      "note": "a whole number in exponent form",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":3e2}}}}",
+      "kept": true
+    },
+    {
+      "note": "a fraction drops the whole record",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300.5}}}}",
+      "kept": false
+    },
+    {
+      "note": "a string drops the whole record",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":\"300\"}}}}",
+      "kept": false
+    },
+    {
+      "note": "a numeric limit_id drops the whole record",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"limit_id\":7,\"primary\":{\"used_percent\":12,\"window_minutes\":300}}}}",
+      "kept": false
+    },
+    {
+      "note": "a null limit_id is the default limit",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"limit_id\":null,\"primary\":{\"used_percent\":12,\"window_minutes\":300}}}}",
+      "kept": true
+    }
+  ]
+}
