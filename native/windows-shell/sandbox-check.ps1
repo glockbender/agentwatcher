@@ -13,8 +13,9 @@
 # once the checks inside it have the pointer (-Show keeps it in front); they run on the
 # sandbox's own desktop all the same.
 # When they are done this script ends the sandbox from here: a shutdown inside it leaves a
-# "shutting down" message on the host that waits for OK. The logs and pictures land in the
-# run's `out` folder, which is printed.
+# "shutting down" message on the host that waits for OK. It ends only the processes its own
+# launch started (sandbox-lifecycle.ps1), so another program's sandbox is left alone. The logs
+# and pictures land in the run's `out` folder, which is printed.
 # Exit code 0 when both checks passed, 4 when the sandbox lost its input twice: a sandbox now and
 # then starts with no input desktop, and such a run is repeated once.
 param(
@@ -31,12 +32,12 @@ param(
     [switch]$Repeated
 )
 $ErrorActionPreference = 'Stop'
-$sandbox = Join-Path $env:windir 'System32\WindowsSandbox.exe'
-if (-not (Test-Path $sandbox)) {
+. (Join-Path $PSScriptRoot 'sandbox-lifecycle.ps1')
+if (-not (Test-Path $SandboxExe)) {
     'Windows Sandbox is not installed: enable Containers-DisposableClientVM and restart'
     exit 2
 }
-if (Get-Process WindowsSandbox, WindowsSandboxClient -ErrorAction SilentlyContinue) {
+if (Test-AnySandbox) {
     'a sandbox is already running: Windows runs one at a time'
     exit 2
 }
@@ -130,13 +131,7 @@ $last = New-Object SandboxCheck.Win+LastInput
 $last.Size = 8
 [SandboxCheck.Win]::GetLastInputInfo([ref]$last) | Out-Null
 "this machine idle for $([int](([Environment]::TickCount - $last.Time) / 1000)) s at launch"
-$launched = Get-Date
-Start-Process $sandbox -ArgumentList "`"$wsb`""
-# The sandbox's processes this run started, and only those: they are what it ends.
-function Get-OwnSandbox {
-    Get-Process WindowsSandboxClient, WindowsSandbox -ErrorAction SilentlyContinue |
-        Where-Object { $_.StartTime -ge $launched.AddSeconds(-2) }
-}
+Start-OwnSandbox $wsb
 $clock = [Diagnostics.Stopwatch]::StartNew()
 if (-not $Show) {
     $window = [IntPtr]::Zero
@@ -165,18 +160,16 @@ if (-not $Show) {
     } else { 'the sandbox showed no window to put behind' }
 }
 $done = Join-Path $out 'done.txt'
-while (-not (Test-Path $done) -and $clock.Elapsed.TotalMinutes -lt $Minutes) { Start-Sleep -Seconds 5 }
+Wait-SandboxDone $done $Minutes | Out-Null
 # Ended from here, the sandbox closes without the message a shutdown inside it leaves.
 if (-not $Show -and $window -ne [IntPtr]::Zero) {
     "sandbox window at the end: minimized $([SandboxCheck.Win]::IsIconic($window)), in front $([SandboxCheck.Win]::GetForegroundWindow() -eq $window)"
 }
-Get-OwnSandbox | Stop-Process -Force -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 3
-if (Get-OwnSandbox) { 'a process of the sandbox is still running' }
+Stop-OwnSandbox
 # The copies of the programs are the run's only large files; the logs and pictures stay.
 Remove-Item -Recurse -Force $in -ErrorAction SilentlyContinue
 if (-not (Test-Path $done)) {
-    "no result after $Minutes minutes; whatever was written is in $out"
+    "no result; whatever was written is in $out"
     exit 3
 }
 $result = (Get-Content $done) -split ' '

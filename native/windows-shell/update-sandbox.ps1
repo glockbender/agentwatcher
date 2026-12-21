@@ -19,8 +19,8 @@ param(
     [int]$Minutes = 15
 )
 $ErrorActionPreference = 'Stop'
-$sandbox = Join-Path $env:windir 'System32\WindowsSandbox.exe'
-if (Get-Process WindowsSandbox, WindowsSandboxClient -ErrorAction SilentlyContinue) {
+. (Join-Path $PSScriptRoot 'sandbox-lifecycle.ps1')
+if (Test-AnySandbox) {
     'a sandbox is already running: Windows runs one at a time'
     exit 2
 }
@@ -74,16 +74,13 @@ $wsb = Join-Path $run 'update.wsb'
 "@ | Out-File -Encoding utf8 $wsb
 
 "run folder: $run"
-$launched = Get-Date
-Start-Process $sandbox -ArgumentList "`"$wsb`""
+Start-OwnSandbox $wsb
 $done = Join-Path $out 'done.txt'
-$clock = [Diagnostics.Stopwatch]::StartNew()
-while (-not (Test-Path $done) -and $clock.Elapsed.TotalMinutes -lt $Minutes) { Start-Sleep -Seconds 5 }
-Get-Process WindowsSandboxClient, WindowsSandbox -ErrorAction SilentlyContinue |
-    Where-Object { $_.StartTime -ge $launched.AddSeconds(-2) } | Stop-Process -Force -ErrorAction SilentlyContinue
+Wait-SandboxDone $done $Minutes | Out-Null
+Stop-OwnSandbox
 Remove-Item -Recurse -Force $in -ErrorAction SilentlyContinue
 if (-not (Test-Path $done)) {
-    "no result after $Minutes minutes; whatever was written is in $out"
+    "no result; whatever was written is in $out"
     exit 3
 }
 $lines = Get-Content (Join-Path $out 'update-check.log')
