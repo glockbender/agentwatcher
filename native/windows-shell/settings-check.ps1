@@ -1010,10 +1010,9 @@ try {
     }
     Press 'Edit Theme, Default copy'
     $timingLink = 'Timing, Widget, tray icon, waiting beacon'
-    Test-That "Appearance's link opens Edit Theme on the theme in use, both looks chosen: title $(Get-Title), marked $(Get-Marked), name $(Get-Name), scope $(Get-Scope), note $($null -ne (Get-Text 'Every change is used and saved at once.')), link $($null -ne (Get-Button $timingLink))" (
+    Test-That "Appearance's link opens Edit Theme on the theme in use, both looks chosen: title $(Get-Title), marked $(Get-Marked), name $(Get-Name), scope $(Get-Scope), note $($null -ne (Get-Text 'Every change is used and saved at once.'))" (
         (Get-Title) -eq 'Edit Theme' -and (Get-Marked) -eq 'Appearance' -and (Get-Name) -eq 'Default copy' -and
-        (Get-Scope) -eq 'Light and Dark' -and $null -ne (Get-Text 'Every change is used and saved at once.') -and
-        $null -ne (Get-Button $timingLink))
+        (Get-Scope) -eq 'Light and Dark' -and $null -ne (Get-Text 'Every change is used and saved at once.'))
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-theme.png'))
     "picture of the Edit Theme page: $($Picture -replace '\.png$', '-theme.png')"
     $light = Find-Element 'Light' ([System.Windows.Automation.ControlType]::ListItem)
@@ -1063,6 +1062,59 @@ try {
     Test-That "the dark look is put back: background $((Read-Theme).dark.background), opacity $((Read-Theme).dark.opacity)" (
         (Read-Theme).dark.background -eq '#006996' -and (Read-Theme).dark.opacity -eq 0.82)
     Select-Scope 'Light'
+    # The Lamps group, a line for each phase, below the Widget group: in view once scrolled.
+    function Get-Value($name, $type) {
+        $element = Find-Element $name $type
+        if ($element) { try { $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { $null } }
+    }
+    function Get-Enabled($name, $type) {
+        $element = Find-Element $name $type
+        if ($element) { $element.Current.IsEnabled }
+    }
+    function Lamps-Json($look) { (Read-Theme).$look.lamps | ConvertTo-Json -Compress -Depth 4 }
+    $button = [System.Windows.Automation.ControlType]::Button
+    $slider = [System.Windows.Automation.ControlType]::Slider
+    Show-Element 'Session closed' $button -5 | Out-Null
+    # A phase's explanation is said under the table while the pointer is over its name.
+    $waitingName = Find-Element 'Waiting for you' ([System.Windows.Automation.ControlType]::Text)
+    $waitingHelp = $null
+    if ($waitingName) {
+        $box = $waitingName.Current.BoundingRectangle
+        [SettingsCheck]::SetCursorPos([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2)) | Out-Null
+        Start-Sleep -Milliseconds 600
+        $waitingHelp = Get-Text 'The turn has stopped'
+        $page = [System.Windows.Automation.AutomationElement]::FromHandle($settings).Current.BoundingRectangle
+        [SettingsCheck]::SetCursorPos([int]($page.X + 100), [int]($page.Y + 15)) | Out-Null
+        Start-Sleep -Milliseconds 300
+    }
+    Test-That "the Lamps group gives each phase its colour, motion, second colour and cycle, open only where the motion uses them: waiting $(Get-Value 'Waiting for you' $button)/$(Get-Choice 'Waiting for you, Motion')/$(Get-Value 'Waiting for you, To color' $button), completed to color $(Get-Enabled 'Completed, To color' $button), cycle $(Get-Enabled 'Completed, Full cycle' $slider), said '$waitingHelp'" (
+        (Get-Value 'Waiting for you' $button) -eq '#FF9F0A' -and (Get-Choice 'Waiting for you, Motion') -eq 'Two-color fade' -and
+        (Get-Value 'Waiting for you, To color' $button) -eq '#FFFB00' -and (Get-Enabled 'Waiting for you, To color' $button) -and
+        (Get-Enabled 'Completed, To color' $button) -eq $false -and (Get-Enabled 'Completed, Full cycle' $slider) -eq $false -and
+        $null -ne $waitingHelp -and $waitingHelp.StartsWith('The turn has stopped until you answer'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-lamps.png'))
+    "picture of the Lamps group: $($Picture -replace '\.png$', '-lamps.png')"
+    $darkLamps = Lamps-Json 'dark'
+    Choose 'Working, Motion' 'Two-color fade'
+    Start-Sleep -Milliseconds 800
+    Test-That "a motion chosen from the list goes into the light look alone and opens the second colour: light $((Read-Theme).light.lamps.executing.motion), dark $((Read-Theme).dark.lamps.executing.motion), to color $(Get-Enabled 'Working, To color' $button)" (
+        (Read-Theme).light.lamps.executing.motion -eq 'gradient' -and (Read-Theme).dark.lamps.executing.motion -eq 'dim' -and
+        (Get-Enabled 'Working, To color' $button))
+    Press 'Working'
+    $dialog = Wait-Dialog
+    $answered = $dialog -and [SettingsCheck]::AnswerColour((Get-DialogNumber $dialog), 18, 52, 86)
+    Start-Sleep -Milliseconds 1200
+    $cycle = Find-Element 'Working, Full cycle' $slider
+    if ($cycle) { $cycle.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(3.7) }
+    Start-Sleep -Milliseconds 800
+    Test-That "the Color dialog and the cycle's slider change the lamp, the rest of it kept: answered $answered, colour $((Read-Theme).light.lamps.executing.color), cycle $((Read-Theme).light.lamps.executing.cycle), fade $((Read-Theme).light.lamps.executing.fadeTo), well $(Get-Value 'Working' $button), shown $($null -ne (Get-Text '3.7 s'))" (
+        $answered -and (Read-Theme).light.lamps.executing.color -eq '#123456' -and (Read-Theme).light.lamps.executing.cycle -eq 3.7 -and
+        (Read-Theme).light.lamps.executing.fadeTo -eq '#00A900' -and (Get-Value 'Working' $button) -eq '#123456' -and
+        $null -ne (Get-Text '3.7 s') -and (Lamps-Json 'dark') -eq $darkLamps)
+    if (-not (Get-Button 'Restore Default Lamps')) { Show-Element 'Restore Default Lamps' $button -5 | Out-Null }
+    Press 'Restore Default Lamps'
+    Test-That "Restore Default Lamps puts the light look's lamps back as the dark look has them: same $((Lamps-Json 'light') -eq (Lamps-Json 'dark')), motion $((Read-Theme).light.lamps.executing.motion)" (
+        (Lamps-Json 'light') -eq (Lamps-Json 'dark') -and (Read-Theme).light.lamps.executing.motion -eq 'dim')
     if (-not (Get-Button $timingLink)) { Show-Element $timingLink ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null }    Press $timingLink
     $widgetSliders = @('Row card opens after', 'Row moves in', 'Order example changes every', 'Dimming disc lamp fades to',
         'Dimming ring lamp fades to', 'Hovered row wash, light', 'Hovered row wash, dark', 'Counter border, needs you',

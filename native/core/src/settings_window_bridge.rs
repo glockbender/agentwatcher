@@ -581,6 +581,13 @@ fn page_words() -> Value {
             "background": theme::BACKGROUND,
             "material": theme::MATERIAL,
             "opacity": theme::OPACITY,
+            "lamps": theme::LAMPS,
+            "lampsHint": theme::LAMPS_HINT,
+            "lampColumns": theme::LAMP_COLUMNS,
+            "lampsNote": theme::LAMPS_NOTE,
+            "restoreLamps": theme::RESTORE_LAMPS,
+            "fadeToHelp": theme::FADE_TO_HELP,
+            "cycleHelp": theme::CYCLE_HELP,
         },
         "timing": {
             "widget": timing::WIDGET,

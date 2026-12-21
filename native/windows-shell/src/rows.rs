@@ -11,7 +11,7 @@ use agent_watch_core::session::{
 use agent_watch_core::settings_window::{
     SAMPLE_HEARD_AT, SAMPLE_SHOWN_AFTER, sample_pair, sample_phases,
 };
-use agent_watch_core::theme::{LampMotion, Look, ThemeRole, srgb_bytes};
+use agent_watch_core::theme::{LampMotion, Look, ThemeRole, WidgetTiming, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{LampShape, lamp_shape};
 use agent_watch_core::widget_row::{
@@ -371,6 +371,12 @@ pub fn cells(
 /// The lamp of `phase`. A gradient between a colour and itself is no motion: it would only ask
 /// for frames that change nothing.
 fn lamp(phase: SessionPhase, settings: &Settings, look: &Look) -> Cell {
+    lamp_swatch(phase, &settings.theme.timing.widget, look)
+}
+
+/// The lamp of `phase` in `look`, as a row draws it: also the Edit Theme page's lamp beside each
+/// phase's settings.
+pub fn lamp_swatch(phase: SessionPhase, timing: &WidgetTiming, look: &Look) -> Cell {
     let style = look.lamp_style(phase);
     let colour = rgb(&style.color);
     let fade_to = rgb(&style.fade_to);
@@ -379,7 +385,6 @@ fn lamp(phase: SessionPhase, settings: &Settings, look: &Look) -> Cell {
         motion => motion,
     };
     let shape = lamp_shape(phase);
-    let timing = &settings.theme.timing.widget;
     Cell {
         lamp: Some(Lamp {
             motion,

@@ -3,9 +3,27 @@
 // (`settings_pages::theme`, `settings_pages::timing`, `theme_editor`) and answers its callbacks;
 // every change goes into the theme in use, a copy of the built-in one first.
 
-import { LineEdit, Button, Palette } from "std-widgets.slint";
+import { LineEdit, Button, ComboBox, Slider, Palette } from "std-widgets.slint";
 import { ColourWell, Group, PageLink, SectionButtons, Segments } from "form.slint";
-import { Row, SamplePanel } from "row.slint";
+import { Cell, LampDot, Row, SamplePanel } from "row.slint";
+
+// One phase's lamp as the Lamps group shows it: the phase's name and when it happens, its colour
+// and second colour as the theme writes them, its motion by its place among the motions, its
+// cycle with the number the page says, and the lamp drawn as a row draws it.
+export struct LampLine {
+    title: string,
+    explanation: string,
+    colour: color,
+    colour-spelling: string,
+    motion: int,
+    fade-to: color,
+    fade-spelling: string,
+    fade-applies: bool,
+    cycle: float,
+    cycle-text: string,
+    cycle-applies: bool,
+    swatch: Cell,
+}
 import { Labeled, NumberLine, NumberLines } from "number_line.slint";
 
 export global ThemeEditorShown {
@@ -37,6 +55,25 @@ export global ThemeEditorShown {
     in property <string> panel-note;
     in property <string> timing-note;
     callback background-chosen();
+
+    // The Lamps group: a line for each phase, its cycles told apart as group 3 by the phase's
+    // place.
+    in property <string> lamps-heading;
+    in property <string> lamps-hint;
+    in property <[string]> lamp-columns;
+    in property <[LampLine]> lamp-lines;
+    in property <[string]> motion-titles;
+    in property <float> cycle-minimum;
+    in property <float> cycle-maximum;
+    in property <string> fade-help;
+    in property <string> cycle-help;
+    in property <string> lamps-note;
+    in property <string> restore-lamps-text;
+    in property <color> swatch-background;
+    callback lamp-colour-chosen(int);
+    callback lamp-fade-chosen(int);
+    callback lamp-motion-chosen(int, int);
+    callback restore-lamps();
     callback renamed(string);
     callback scope-chosen(int);
     callback timing-chosen();
@@ -118,6 +155,126 @@ export component ThemeEditorPage inherits VerticalLayout {
             enabled: ThemeEditorShown.editable;
             moved(index, value) => { ThemeEditorShown.moved(2, index, value); }
             released(index, value) => { ThemeEditorShown.released(2, index, value); }
+        }
+    }
+    lamps := Group {
+        heading: ThemeEditorShown.lamps-heading;
+        subheading: ThemeEditorShown.lamps-hint;
+        // The name hovered, whose explanation is said under the table, as Swift's help on it.
+        property <string> hovered;
+        // The headings over the columns below, as wide as they are.
+        HorizontalLayout {
+            spacing: 5px;
+            for title[column] in ThemeEditorShown.lamp-columns: Text {
+                width: column == 0 ? 78px : column == 2 ? 126px : column == 4 ? 77px : 40px;
+                text: title;
+                font-size: 11px;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+        }
+        for line[index] in ThemeEditorShown.lamp-lines: HorizontalLayout {
+            spacing: 5px;
+            Text {
+                width: 78px;
+                text: line.title;
+                vertical-alignment: center;
+                overflow: elide;
+                color: Palette.foreground;
+                accessible-role: text;
+                accessible-description: line.explanation;
+                TouchArea {
+                    changed has-hover => {
+                        if (self.has-hover) {
+                            lamps.hovered = line.explanation;
+                        } else if (lamps.hovered == line.explanation) {
+                            lamps.hovered = "";
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                ColourWell {
+                    width: 40px;
+                    colour: line.colour;
+                    label: line.title;
+                    spelling: line.colour-spelling;
+                    enabled: ThemeEditorShown.editable;
+                    chosen => { ThemeEditorShown.lamp-colour-chosen(index); }
+                }
+            }
+            ComboBox {
+                width: 126px;
+                model: ThemeEditorShown.motion-titles;
+                current-index: line.motion;
+                enabled: ThemeEditorShown.editable;
+                accessible-label: line.title + ", " + ThemeEditorShown.lamp-columns[2];
+                selected => { ThemeEditorShown.lamp-motion-chosen(index, self.current-index); }
+            }
+            VerticalLayout {
+                alignment: center;
+                ColourWell {
+                    width: 40px;
+                    colour: line.fade-to;
+                    label: line.title + ", " + ThemeEditorShown.lamp-columns[3];
+                    spelling: line.fade-spelling;
+                    enabled: ThemeEditorShown.editable && line.fade-applies;
+                    accessible-description: ThemeEditorShown.fade-help;
+                    chosen => { ThemeEditorShown.lamp-fade-chosen(index); }
+                }
+            }
+            Slider {
+                width: 42px;
+                minimum: ThemeEditorShown.cycle-minimum;
+                maximum: ThemeEditorShown.cycle-maximum;
+                value <=> line.cycle;
+                enabled: ThemeEditorShown.editable && line.cycle-applies;
+                accessible-label: line.title + ", " + ThemeEditorShown.lamp-columns[4];
+                accessible-description: ThemeEditorShown.cycle-help;
+                changed(value) => { ThemeEditorShown.moved(3, index, value); }
+                released(value) => { ThemeEditorShown.released(3, index, value); }
+            }
+            Text {
+                width: 30px;
+                text: line.cycle-text;
+                font-size: 11px;
+                vertical-alignment: center;
+                color: Palette.foreground.with-alpha(line.cycle-applies ? 1 : 0.4);
+                accessible-role: text;
+                accessible-description: line.title + ", " + ThemeEditorShown.lamp-columns[4];
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 30px;
+                    height: 22px;
+                    border-radius: 5px;
+                    background: ThemeEditorShown.swatch-background;
+                    LampDot {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        cell: line.swatch;
+                        lamp-trip(tick, cycle) => {
+                            return root.lamp-trip(tick, cycle);
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            text: lamps.hovered;
+            height: 30px;
+            wrap: word-wrap;
+            font-size: 11px;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+        SectionButtons {
+            note: ThemeEditorShown.lamps-note;
+            Button {
+                text: ThemeEditorShown.restore-lamps-text;
+                enabled: ThemeEditorShown.editable;
+                clicked => { ThemeEditorShown.restore-lamps(); }
+            }
         }
     }
     Group {

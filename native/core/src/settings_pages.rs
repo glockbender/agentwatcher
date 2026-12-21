@@ -352,6 +352,20 @@ pub mod theme {
     pub const PLAIN_PANEL_NOTE: &str = "The widget is drawn in this colour at this opacity: the lower it is, the more of the \
          desktop shows through.";
 
+    /// The group of the lamps: a line for each phase, its colour, motion, second colour, cycle
+    /// and the lamp drawn. The phases' names and explanations are `phase_settings_name` and
+    /// `phase_explanation`, the motions' `LampMotion::title`.
+    pub const LAMPS: &str = "Lamps";
+    pub const LAMPS_HINT: &str = "The dot at the start of each row in the widget. Hover a state's name to see when it happens.";
+    /// The table's headings, the last column, the lamp drawn, having none.
+    pub const LAMP_COLUMNS: [&str; 5] = ["State", "Color", "Motion", "To color", "Full cycle"];
+    pub const LAMPS_NOTE: &str = "Dim changes brightness. Two-color fade changes color. Full cycle sets the time out and back.";
+    pub const RESTORE_LAMPS: &str = "Restore Default Lamps";
+    /// What hovering the second colour says.
+    pub const FADE_TO_HELP: &str = "The second color. Used only by Two-color fade.";
+    /// What hovering a cycle's slider says.
+    pub const CYCLE_HELP: &str = "Seconds for one complete animation, out and back.";
+
     /// Under the link to the Timing page.
     pub const TIMING_NOTE: &str =
         "How long things take and how far they fade. The same in light and dark.";

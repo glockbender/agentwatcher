@@ -3,17 +3,21 @@
 //! put into `ThemeEditorShown`, and the change each control makes to the theme in use. The pages
 //! themselves are `ui/theme_editor_page.slint`.
 
+use agent_watch_core::session::SessionPhase;
 use agent_watch_core::settings_pages::{
     IconHome, SettingsPage, theme as words, timing, waiting_beacon, widget,
 };
 use agent_watch_core::theme::{
-    DotTiming, Look, MenuBarTiming, OPACITY_RANGE, Theme, Timing, TimingField, TimingUnit,
-    WidgetTiming, srgb_bytes,
+    ANIMATION_CYCLE_RANGE, DotTiming, LampMotion, Look, MenuBarTiming, OPACITY_RANGE, Theme,
+    Timing, TimingField, TimingUnit, WidgetTiming, phase_explanation, phase_settings_name,
+    srgb_bytes,
 };
-use agent_watch_core::theme_editor::{ThemeScope, name_note, opacity_text};
+use agent_watch_core::theme_editor::{
+    ThemeScope, cycle_applies, fade_to_applies, name_note, opacity_text,
+};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use crate::ui::{NumberLine, SettingsWindow, ThemeEditorShown};
+use crate::ui::{LampLine, NumberLine, SettingsWindow, ThemeEditorShown};
 
 /// The app's icon lives in the notification area.
 const ICON_HOME: IconHome = IconHome::Tray;
@@ -36,6 +40,8 @@ pub enum NumberGroup {
     Beacon,
     /// The Edit Theme page's Widget group: the look's opacity.
     Panel,
+    /// The Edit Theme page's Lamps group: each phase's cycle, by the phase's place.
+    Lamp,
 }
 
 impl NumberGroup {
@@ -46,6 +52,7 @@ impl NumberGroup {
             0 => Some(Self::Widget),
             1 => Some(Self::Icon),
             2 => Some(Self::Panel),
+            3 => Some(Self::Lamp),
             _ => None,
         }
     }
@@ -158,6 +165,18 @@ fn number(group: NumberGroup, index: usize, theme: &Theme, edited: Edited) -> Op
                 unit: Unit::Timing(field.unit),
                 write: Box::new(move |theme: &mut Theme, value| {
                     set(&mut theme.timing.dot, value);
+                }),
+            })
+        }
+        NumberGroup::Lamp => {
+            let phase = *SessionPhase::ALL.get(index)?;
+            Some(Number {
+                now: edited.look(theme).lamp_style(phase).cycle,
+                unit: Unit::Timing(TimingUnit::Seconds),
+                write: Box::new(move |theme: &mut Theme, value| {
+                    edited.scope.apply(theme, |look| {
+                        look.change_lamp_style(phase, |style| style.cycle = value);
+                    });
                 }),
             })
         }
@@ -281,7 +300,72 @@ fn model_of(window: &SettingsWindow, group: NumberGroup) -> ModelRc<NumberLine> 
         NumberGroup::Icon => window.global::<ThemeEditorShown>().get_icon_lines(),
         NumberGroup::Beacon => window.get_beacon_fields(),
         NumberGroup::Panel => window.global::<ThemeEditorShown>().get_panel_lines(),
+        // The lamps' lines are not number lines: theirs is said in `lamp_moved`.
+        NumberGroup::Lamp => ModelRc::default(),
     }
+}
+
+/// A lamp's cycle moving: the seconds said beside it as they will be written.
+fn lamp_moved(window: &SettingsWindow, index: i32, value: f32) {
+    let Ok(row) = usize::try_from(index) else {
+        return;
+    };
+    let model = window.global::<ThemeEditorShown>().get_lamp_lines();
+    if let Some(mut line) = model.row_data(row) {
+        line.cycle_text = moving_text(Unit::Timing(TimingUnit::Seconds), value).into();
+        line.cycle = value;
+        model.set_row_data(row, line);
+    }
+}
+
+/// The motions in the order the lamps' lists name them.
+const MOTIONS: [LampMotion; 3] = [LampMotion::Steady, LampMotion::Dim, LampMotion::Gradient];
+
+/// The Lamps group's lines, from the look the page shows; a cycle where the hand has it, if held.
+fn lamp_lines(
+    look: &Look,
+    timing: &WidgetTiming,
+    held: Option<HeldNumber>,
+    swatch: &dyn Fn(&crate::rows::Cell) -> crate::ui::Cell,
+) -> Vec<LampLine> {
+    let held = held_in(held, NumberGroup::Lamp);
+    SessionPhase::ALL
+        .iter()
+        .enumerate()
+        .map(|(index, &phase)| {
+            let style = look.lamp_style(phase);
+            let held = held.filter(|(at, _)| *at == index).map(|(_, value)| value);
+            let seconds = Unit::Timing(TimingUnit::Seconds);
+            LampLine {
+                title: phase_settings_name(phase).into(),
+                explanation: phase_explanation(phase).into(),
+                colour: crate::colour(&style.color, 1.0),
+                colour_spelling: rgb_spelling(&style.color).into(),
+                motion: MOTIONS
+                    .iter()
+                    .position(|motion| *motion == style.motion)
+                    .and_then(|at| i32::try_from(at).ok())
+                    .unwrap_or(0),
+                fade_to: crate::colour(&style.fade_to, 1.0),
+                fade_spelling: rgb_spelling(&style.fade_to).into(),
+                fade_applies: fade_to_applies(style.motion),
+                cycle: held.unwrap_or_else(|| as_slider(style.cycle)),
+                cycle_text: held
+                    .map_or_else(
+                        || seconds.text(style.cycle),
+                        |value| moving_text(seconds, value),
+                    )
+                    .into(),
+                cycle_applies: cycle_applies(style.motion),
+                swatch: swatch(&crate::rows::lamp_swatch(phase, timing, look)),
+            }
+        })
+        .collect()
+}
+
+/// A colour as the theme writes it, `#RRGGBB`; the spelling as it is when it is none.
+fn rgb_spelling(spelling: &str) -> String {
+    agent_watch_core::theme::rgb_hex(spelling).unwrap_or_else(|| spelling.to_owned())
 }
 
 /// A slider moving: its number said beside it as it will be written, before anything is.
@@ -365,6 +449,33 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     }
     editor.set_panel_note(words::PLAIN_PANEL_NOTE.into());
 
+    editor.set_lamps_heading(words::LAMPS.into());
+    editor.set_lamps_hint(words::LAMPS_HINT.into());
+    let columns: Vec<SharedString> = words::LAMP_COLUMNS
+        .iter()
+        .map(|&title| title.into())
+        .collect();
+    if let Some(model) = refreshed(&editor.get_lamp_columns(), columns) {
+        editor.set_lamp_columns(model);
+    }
+    let motions: Vec<SharedString> = MOTIONS.iter().map(|motion| motion.title().into()).collect();
+    if let Some(model) = refreshed(&editor.get_motion_titles(), motions) {
+        editor.set_motion_titles(model);
+    }
+    editor.set_cycle_minimum(as_slider(*ANIMATION_CYCLE_RANGE.start()));
+    editor.set_cycle_maximum(as_slider(*ANIMATION_CYCLE_RANGE.end()));
+    editor.set_fade_help(words::FADE_TO_HELP.into());
+    editor.set_cycle_help(words::CYCLE_HELP.into());
+    editor.set_lamps_note(words::LAMPS_NOTE.into());
+    editor.set_restore_lamps_text(words::RESTORE_LAMPS.into());
+    editor.set_swatch_background(crate::colour(&look.widget_background(), 1.0));
+    let lamps = lamp_lines(look, &theme.timing.widget, shown.held, &|cell| {
+        crate::cell(cell, slint::Image::default())
+    });
+    if let Some(model) = refreshed(&editor.get_lamp_lines(), lamps) {
+        editor.set_lamp_lines(model);
+    }
+
     let timing_now = theme.timing.clamped();
     editor.set_widget_heading(timing::WIDGET.into());
     editor.set_widget_hint(timing::widget_hint(false).into());
@@ -426,7 +537,49 @@ pub fn wire(window: &SettingsWindow) {
         }
     });
     editor.on_timing_chosen(|| crate::walk(|history| history.go(SettingsPage::Timing)));
-    editor.on_background_chosen(choose_background);
+    editor.on_background_chosen(|| {
+        choose_look_colour(Look::widget_background, |look, spelling| {
+            look.set_background(spelling);
+        });
+    });
+    editor.on_lamp_colour_chosen(|index| {
+        if let Some(&phase) = usize::try_from(index)
+            .ok()
+            .and_then(|index| SessionPhase::ALL.get(index))
+        {
+            choose_look_colour(
+                move |look| look.lamp_style(phase).color,
+                move |look, spelling| {
+                    look.change_lamp_style(phase, |style| spelling.clone_into(&mut style.color));
+                },
+            );
+        }
+    });
+    editor.on_lamp_fade_chosen(|index| {
+        if let Some(&phase) = usize::try_from(index)
+            .ok()
+            .and_then(|index| SessionPhase::ALL.get(index))
+        {
+            choose_look_colour(
+                move |look| look.lamp_style(phase).fade_to,
+                move |look, spelling| {
+                    look.change_lamp_style(phase, |style| spelling.clone_into(&mut style.fade_to));
+                },
+            );
+        }
+    });
+    editor.on_lamp_motion_chosen(|index, chosen| {
+        let phase = usize::try_from(index)
+            .ok()
+            .and_then(|index| SessionPhase::ALL.get(index).copied());
+        let motion = usize::try_from(chosen)
+            .ok()
+            .and_then(|chosen| MOTIONS.get(chosen).copied());
+        if let (Some(phase), Some(motion)) = (phase, motion) {
+            edit_looks(move |look| look.change_lamp_style(phase, |style| style.motion = motion));
+        }
+    });
+    editor.on_restore_lamps(|| edit_looks(Look::restore_default_lamps));
     editor.on_beacon_chosen(|| crate::walk(|history| history.go(SettingsPage::WaitingBeacon)));
     editor.on_restore(|| crate::change_theme(|theme| theme.timing = Timing::default()));
     let weak = window.as_weak();
@@ -437,7 +590,11 @@ pub fn wire(window: &SettingsWindow) {
                 index,
                 value,
             }));
-            moved(&window, group, index, value);
+            if group == NumberGroup::Lamp {
+                lamp_moved(&window, index, value);
+            } else {
+                moved(&window, group, index, value);
+            }
         }
     });
     editor.on_released(|group, index, value| {
@@ -470,10 +627,21 @@ fn edited_now(app: &crate::App) -> Edited {
     }
 }
 
-/// The background's well pressed: Windows' Color dialog opened on the look's background, on a
-/// thread of its own as the file dialogs are, and the colour chosen written into the looks the
-/// scope names. A colour the look already has changes nothing.
-fn choose_background() {
+/// A change to the looks the page edits now, as the scope names them.
+fn edit_looks(change: impl Fn(&mut Look) + 'static) {
+    let Some(scope) = crate::APP.with(|app| Some(app.borrow().as_ref()?.theme_scope)) else {
+        return;
+    };
+    crate::change_theme(|theme| scope.apply(theme, &change));
+}
+
+/// A colour well pressed: Windows' Color dialog opened on the colour `colour_of` finds in the look the
+/// page shows, on a thread of its own as the file dialogs are, and the colour chosen put into the
+/// looks the scope names by `write`. A colour the look already has changes nothing.
+fn choose_look_colour(
+    colour_of: impl Fn(&Look) -> String,
+    write: impl Fn(&mut Look, &str) + Send + 'static,
+) {
     let Some(owner) = crate::settings_owner() else {
         return;
     };
@@ -483,7 +651,7 @@ fn choose_background() {
         let edited = edited_now(app);
         Some((
             edited.scope,
-            srgb_bytes(&edited.look(&app.settings.theme).widget_background())?,
+            srgb_bytes(&colour_of(edited.look(&app.settings.theme)))?,
         ))
     }) else {
         return;
@@ -494,11 +662,10 @@ fn choose_background() {
         };
         let spelling = agent_watch_windows::colour_ref::hex(chosen);
         let _ = slint::invoke_from_event_loop(move || {
-            crate::change_theme(|theme| scope.apply(theme, |look| look.set_background(&spelling)));
+            crate::change_theme(|theme| scope.apply(theme, |look| write(look, &spelling)));
         });
     });
 }
-
 /// The Edit Theme page's sample rows, in the look it shows, as the widget would draw them in it:
 /// the look's background at its opacity, and the text the core picks for that background.
 pub fn panel_samples(
@@ -664,11 +831,57 @@ mod tests {
     }
 
     #[test]
+    fn the_lamps_say_each_phase_and_open_only_what_its_motion_uses() {
+        let theme = Theme::standard();
+        let lines = lamp_lines(&theme.light, &theme.timing.widget, None, &|_| {
+            crate::ui::Cell::default()
+        });
+        let titles: Vec<&str> = lines.iter().map(|line| line.title.as_str()).collect();
+        assert_eq!(titles.len(), SessionPhase::ALL.len());
+        assert_eq!(titles[0], "Idle");
+        let waiting = &lines[3];
+        assert_eq!(waiting.title.as_str(), "Waiting for you");
+        // Two-colour fade: the second colour and the cycle both apply.
+        assert_eq!(waiting.motion, 2);
+        assert!(waiting.fade_applies && waiting.cycle_applies);
+        assert_eq!(waiting.colour_spelling.as_str(), "#FF9F0A");
+        assert_eq!(waiting.fade_spelling.as_str(), "#FFFB00");
+        assert_eq!(waiting.cycle_text.as_str(), "0.5 s");
+        // A steady lamp has neither.
+        let completed = &lines[5];
+        assert_eq!(completed.motion, 0);
+        assert!(!completed.fade_applies && !completed.cycle_applies);
+    }
+
+    #[test]
+    fn a_lamps_cycle_is_written_into_the_looks_the_scope_names() {
+        let mut theme = Theme::standard();
+        let dark = Edited {
+            scope: ThemeScope::Dark,
+            dark_on_screen: false,
+        };
+        // Working, the third phase.
+        (number_change(NumberGroup::Lamp, 2, 3.7, &theme, dark).expect("a moved slider"))(
+            &mut theme,
+        );
+        assert!((theme.dark.lamp_style(SessionPhase::Executing).cycle - 3.7).abs() < f64::EPSILON);
+        assert!((theme.light.lamp_style(SessionPhase::Executing).cycle - 2.5).abs() < f64::EPSILON);
+        // The rest of the lamp stays as the look had it.
+        assert_eq!(
+            theme.dark.lamp_style(SessionPhase::Executing).motion,
+            LampMotion::Dim
+        );
+        assert!(number_change(NumberGroup::Lamp, 2, 3.7, &theme, dark).is_none());
+        assert!(number_change(NumberGroup::Lamp, 11, 1.0, &theme, dark).is_none());
+    }
+
+    #[test]
     fn the_groups_and_scopes_are_numbered_as_the_page_numbers_them() {
         assert_eq!(NumberGroup::from_index(0), Some(NumberGroup::Widget));
         assert_eq!(NumberGroup::from_index(1), Some(NumberGroup::Icon));
         assert_eq!(NumberGroup::from_index(2), Some(NumberGroup::Panel));
-        assert_eq!(NumberGroup::from_index(3), None);
+        assert_eq!(NumberGroup::from_index(3), Some(NumberGroup::Lamp));
+        assert_eq!(NumberGroup::from_index(4), None);
         assert_eq!(scope_at(0), Some(ThemeScope::Both));
         assert_eq!(scope_at(2), Some(ThemeScope::Dark));
         assert_eq!(scope_at(3), None);
