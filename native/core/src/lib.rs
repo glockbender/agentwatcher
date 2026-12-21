@@ -24,7 +24,8 @@
 //! person can still do about one. `transcript_reader` turns the bytes appended to a transcript
 //! into facts, and `read_schedule` says when a transcript is next worth reading. Moments are
 //! handed in (`time`). `claude_usage` reads Claude's plan limits from what Claude Code wrote or
-//! answered, and says when to ask it again. `agent_folders` is where each agent keeps its
+//! answered, and says when to ask it again; `codex_quota` reads Codex's from a transcript.
+//! `agent_folders` is where each agent keeps its
 //! files and `transcript_locator` which of the files a caller lists is a session's transcript.
 //!
 //! What the agents' processes cost the machine: `resources` is what a sampler hands in and
@@ -120,6 +121,7 @@ pub mod changelog;
 pub mod claude_usage;
 mod claude_usage_bridge;
 mod click_bridge;
+pub mod codex_quota;
 pub mod codex_recovery;
 mod codex_recovery_bridge;
 pub mod desktop_session_link;

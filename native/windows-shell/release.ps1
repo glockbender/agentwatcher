@@ -54,9 +54,14 @@ $env:RUSTFLAGS = '-C target-feature=+crt-static'
 
 # One package at a time, through Visual Studio's environment. Git Bash's `link` must not stand
 # first on PATH, which a plain cmd started from here guarantees.
+#
+# The target folder is named, not left to Cargo: with CARGO_TARGET_DIR set in this shell the
+# build would land elsewhere, and the copies below would take whatever older build lies in the
+# package's own folder - for agent-watch-git, one without AGENT_WATCH_BUNDLE.
 function Invoke-Cargo($package, $arguments) {
     $manifest = Join-Path $repo "native\$package\Cargo.toml"
-    cmd /d /c "call `"$vcvars`" >nul && rustup run 1.98.1 cargo build --release --locked --manifest-path `"$manifest`" $arguments"
+    $target = Join-Path $repo "native\$package\target"
+    cmd /d /c "call `"$vcvars`" >nul && rustup run 1.98.1 cargo build --release --locked --manifest-path `"$manifest`" --target-dir `"$target`" $arguments"
     if ($LASTEXITCODE -ne 0) { throw "cargo build of $package failed" }
 }
 

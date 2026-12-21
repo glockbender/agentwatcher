@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
 
 use agent_watch_core::agent_folders::{default_folder_name, transcript_root_name};
+use agent_watch_core::codex_quota::latest_in_tail;
 use agent_watch_core::codex_recovery;
 use agent_watch_core::session::MonitoringFault;
 use agent_watch_core::session_description::{
@@ -30,10 +31,11 @@ use agent_watch_core::transcript::TranscriptSignals;
 use agent_watch_core::transcript_locator::locate;
 use agent_watch_core::transcript_reader::{OPENING_BYTE_COUNT, read_opening};
 use agent_watch_core::transcript_watch::{
-    TranscriptRead, codex_wait_evidence, first_read, first_read_start, ordinary, resynchronized,
-    tail_wait_evidence,
+    TranscriptRead, codex_wait_evidence, first_read, first_read_start, is_default_codex_transcript,
+    needs_tail, ordinary, resynchronized, tail_wait_evidence,
 };
 use agent_watch_core::transcript_watcher::{ReadJob, ReadKind, ReadRequest, ReadResult};
+use agent_watch_core::usage::AgentUsageLimits;
 use agent_watch_core::wire::AgentSource;
 
 /// Where each agent keeps its transcripts, the default folder's root first.
@@ -80,7 +82,7 @@ pub fn perform(
         }
         let roots = roots.of(job.source);
         let result = match (request.kind, &job.file) {
-            (ReadKind::Live, Some(file)) => read_on(job, file, observed_at),
+            (ReadKind::Live, Some(file)) => read_on(job, file, roots, observed_at),
             (ReadKind::Live, None) => locate_live(job, roots, cancelled),
             (ReadKind::CatchUp, _) => locate_and_date(job, roots, cancelled),
         };
@@ -186,8 +188,10 @@ fn locate_live(
     match first_read(start, &bytes, job.source, boundary) {
         Ok(read) => {
             let signals = located.signals.merging(&read.signals);
+            let codex_usage = codex_usage(job, &file, roots, bytes.get(read.parsed.clone()));
             ReadResult {
                 signals,
+                codex_usage,
                 ..found(job, &file, read)
             }
         }
@@ -196,7 +200,12 @@ fn locate_live(
 }
 
 /// A poll of a file found before: everything from the saved offset to its end.
-fn read_on(job: &ReadJob<PathBuf>, file: &Path, observed_at: Moment) -> ReadResult<PathBuf> {
+fn read_on(
+    job: &ReadJob<PathBuf>,
+    file: &Path,
+    roots: &[PathBuf],
+    observed_at: Moment,
+) -> ReadResult<PathBuf> {
     let end = match File::open(file).and_then(|mut handle| handle.seek(SeekFrom::End(0))) {
         Ok(end) => end,
         Err(error) => return unreadable(job, "size", &error),
@@ -209,7 +218,10 @@ fn read_on(job: &ReadJob<PathBuf>, file: &Path, observed_at: Moment) -> ReadResu
         Err((step, error)) => return unreadable(job, step, &error),
     };
     match ordinary(job.offset, &bytes, job.source, observed_at) {
-        Ok(read) => found(job, file, read),
+        Ok(read) => ReadResult {
+            codex_usage: codex_usage(job, file, roots, bytes.get(read.parsed.clone())),
+            ..found(job, file, read)
+        },
         Err(_) => unreadable(job, "parse", &io::Error::from(io::ErrorKind::InvalidData)),
     }
 }
@@ -217,8 +229,8 @@ fn read_on(job: &ReadJob<PathBuf>, file: &Path, observed_at: Moment) -> ReadResu
 /// Catching up after a restart, as Swift's `locateAndDate`: the file found and when it was last
 /// written, which for a transcript is when its session last said anything; then from one tail
 /// what a Claude session calls itself and what the file says of the wait it was remembered in,
-/// with a Codex wait's questions read back from the end. The Codex quota and a Codex thread's
-/// name from its index are not read on Windows yet.
+/// with a Codex wait's questions read back from the end, and the default folder's Codex quota.
+/// A Codex thread's name from its index is not read on Windows yet.
 fn locate_and_date(
     job: &ReadJob<PathBuf>,
     roots: &[PathBuf],
@@ -232,13 +244,17 @@ fn locate_and_date(
     if cancelled.load(Ordering::Relaxed) {
         return result;
     }
-    let tail = (job.source == AgentSource::Claude
-        || job
-            .remembered_wait
+    let tail = needs_tail(
+        job.source,
+        job.remembered_wait
             .as_ref()
-            .is_some_and(|wait| !wait.dialogs.is_empty()))
+            .is_some_and(|wait| !wait.dialogs.is_empty()),
+        is_default_codex(job, &file, roots),
+    )
     .then(|| bytes_between(&file, result.offset.saturating_sub(TAIL), result.offset).ok())
     .flatten();
+    // Read on a restart too, so the quota row has a reading while every restored chat is idle.
+    result.codex_usage = codex_usage(job, &file, roots, tail.as_deref());
     if job.source == AgentSource::Claude {
         result.description = sanitized_description(
             tail.as_deref()
@@ -268,6 +284,25 @@ fn locate_and_date(
             };
     }
     result
+}
+
+/// The account's Codex quota in `bytes`, when the file is a Codex transcript in the default
+/// folder: only that folder's quota is the account's own, as Swift's `codexUsage(from:at:)`.
+fn codex_usage(
+    job: &ReadJob<PathBuf>,
+    file: &Path,
+    roots: &[PathBuf],
+    bytes: Option<&[u8]>,
+) -> Option<AgentUsageLimits> {
+    if !is_default_codex(job, file, roots) {
+        return None;
+    }
+    latest_in_tail(bytes?, &job.session_label).map(|reading| reading.limits)
+}
+
+fn is_default_codex(job: &ReadJob<PathBuf>, file: &Path, roots: &[PathBuf]) -> bool {
+    let roots: Vec<Vec<String>> = roots.iter().map(|root| components(root)).collect();
+    is_default_codex_transcript(&components(file), job.source, &roots)
 }
 
 /// The tail a catch-up reads: the one the description is read from, as on macOS.
@@ -586,7 +621,8 @@ mod tests {
             "type": "UserMessage", "id": "item_reply", "content": [{"type": "text", "text": text}],
         }}});
         let opening = r#"{"type":"session_meta","timestamp":"2026-09-05T00:00:00.000Z","payload":{"session_id":"s"}}"#;
-        fs::write(&file, format!("{opening}\n{asked}\n{reply}\n")).unwrap();
+        let quota = r#"{"type":"event_msg","timestamp":"2027-01-15T08:00:05Z","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":30,"window_minutes":300}}}}"#;
+        fs::write(&file, format!("{opening}\n{asked}\n{quota}\n{reply}\n")).unwrap();
 
         let id = SessionSnapshot::id_for(AgentSource::Codex, &label_for_raw_identifier(RAW));
         let restored = SessionSnapshot::new(&id, AgentSource::Codex, 1, at(0));
@@ -607,6 +643,9 @@ mod tests {
             at(20),
             &AtomicBool::new(false),
         );
+        // The default folder's quota comes with the catch-up, from the same tail.
+        let usage = results[0].codex_usage.expect("the quota read");
+        assert_eq!(usage.observed_at, at(5));
         let evidence = results[0]
             .wait_evidence
             .as_ref()
