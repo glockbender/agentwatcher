@@ -12,7 +12,8 @@
 #
 # A test build for Windows Sandbox names its own feed and key: -Feed is an address or a folder,
 # -FeedKey the public key its feed is signed with. The release is built with neither, and then
-# the key built into the app (src/update.rs) must not be empty.
+# the key built into the app (feed-key.pub, read by src/update.rs) must not be empty and must be
+# the public half of -KeyFile.
 #
 # Needs: Rust 1.98.1 through rustup, Visual Studio's C++ build tools, and vpk on the .NET 8 SDK
 # (dotnet tool install -g vpk --version 1.2.161). Prints nothing of the private key.
@@ -35,8 +36,8 @@ if (-not ($Version -match '^\d+\.\d+\.\d+$')) { throw "a version is three number
 if (-not (Test-Path $KeyFile)) { throw "no key file at $KeyFile" }
 if (($Feed -and -not $FeedKey) -or ($FeedKey -and -not $Feed)) { throw '-Feed and -FeedKey go together' }
 if (-not $Feed) {
-    $source = Get-Content -Raw (Join-Path $repo 'native\windows-shell\src\update.rs')
-    if ($source -match 'None => "",') { throw 'src/update.rs has no feed key built in: put the public key in FEED_KEY' }
+    $builtKey = (Get-Content -Raw (Join-Path $repo 'native\windows-shell\feed-key.pub') -ErrorAction SilentlyContinue)
+    if (-not $builtKey -or -not $builtKey.Trim()) { throw 'native\windows-shell\feed-key.pub holds no key: write the public key there' }
 }
 if (Test-Path $Output) { throw "$Output exists: a release is packed into a folder of its own" }
 
@@ -79,6 +80,12 @@ try {
     Remove-Item Env:AGENT_WATCH_BUNDLE -ErrorAction SilentlyContinue
 }
 Invoke-Cargo 'windows-app' '--bin agent-watch-feed-key'
+$feedKeyTool = Join-Path $repo 'native\windows-app\target\release\agent-watch-feed-key.exe'
+# A feed signed with a key whose public half is not the one built in would refuse every update.
+if (-not $Feed) {
+    $public = (& $feedKeyTool public $KeyFile | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $public -ne $builtKey.Trim()) { throw 'feed-key.pub is not the public half of -KeyFile' }
+}
 
 # What Velopack installs: the app under the name its shortcut and stub carry, and the two
 # programs the agents' hooks name, beside it in `current\` (ADR-0056).
@@ -99,7 +106,7 @@ try {
 }
 
 $feedFile = Join-Path $Output 'releases.win.json'
-& (Join-Path $repo 'native\windows-app\target\release\agent-watch-feed-key.exe') sign $KeyFile $feedFile
+& $feedKeyTool sign $KeyFile $feedFile
 if ($LASTEXITCODE -ne 0) { throw 'signing the feed failed' }
 
 $setup = Join-Path $Output 'AgentWatch-win-Setup.exe'

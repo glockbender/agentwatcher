@@ -239,8 +239,10 @@ function Get-Text($start) {
 function Get-Title {
     # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
     # Appearance before Widget: its group of the widget's size is headed Widget.
-    # Appearance before Your Themes: its link to that page has the page's name as its title.
-    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection', 'Working Copies', 'Resources') {
+    # Appearance before Your Themes and Edit Theme, Edit Theme before Timing, Timing before Widget:
+    # a page's link to another has that page's name as its title, and Timing's first group is
+    # headed Widget.
+    foreach ($name in 'General', 'Appearance', 'Your Themes', 'Edit Theme', 'Timing', 'Widget', 'Rows', 'Order', 'Tray Icon', 'Waiting Beacon', 'Diagnostics', 'Tooling', 'Git Protection', 'Working Copies', 'Resources') {
         $titled = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
             (New-Object System.Windows.Automation.PropertyCondition(
                 [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
@@ -916,10 +918,10 @@ try {
     $editLink = Find-Element 'Edit Theme, Default copy' ([System.Windows.Automation.ControlType]::Button)
     $keptLink = Find-Element 'Your Themes, 1' ([System.Windows.Automation.ControlType]::Button)
     $plainNote = "A theme holds every colour and animation, the widget's panel included, for light and dark."
-    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, Edit Theme greyed, Your Themes open and the buttons under the themes: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
+    Test-That "the sidebar opens Appearance with the theme in use, Auto and the size at 100%, Edit Theme and Your Themes open and the buttons under the themes: title $(Get-Title), marked $(Get-Marked), theme $(Get-Choice 'Theme'), mode $(Get-Mode), size $(Get-Choice 'Size'), links $($null -ne $editLink)/$($null -ne $keptLink)" (
         (Get-Title) -eq 'Appearance' -and (Get-Marked) -eq 'Appearance' -and
         (Get-Choice 'Theme') -eq 'Default copy' -and (Get-Mode) -eq 'Auto' -and
-        $editLink -and -not $editLink.Current.IsEnabled -and $keptLink -and $keptLink.Current.IsEnabled -and
+        $editLink -and $editLink.Current.IsEnabled -and $keptLink -and $keptLink.Current.IsEnabled -and
         (Get-Text $plainNote) -ne $null -and (Get-Choice 'Size') -eq '100%' -and
         $null -ne (Find-Element 'New Theme' ([System.Windows.Automation.ControlType]::Button)) -and
         $null -ne (Find-Element "Export$([char]0x2026)" ([System.Windows.Automation.ControlType]::Button)) -and
@@ -954,8 +956,91 @@ try {
         (Read-Settings).theme -eq 'Default copy' -and (Get-Choice 'Theme') -eq 'Default copy' -and
         (Get-Text $plainNote) -ne $null)
 
+    # The Edit Theme page, from Appearance's link, on the copy in use: its name, which looks a
+    # change goes into, and the link to Timing.
+    function Get-Name {
+        $field = Find-Element 'Name' ([System.Windows.Automation.ControlType]::Edit)
+        if ($field) { $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    }
+    function Get-Button($name) { Find-Element $name ([System.Windows.Automation.ControlType]::Button) }
+    # A slider's number to two places: the window holds it as a float, so 0.45 reads 0.449999988.
+    function Get-Round($name) {
+        $value = Get-Slider $name
+        if ($null -ne $value) { [Math]::Round($value, 2) }
+    }
+    function Get-Scope {
+        foreach ($name in 'Light and Dark', 'Light', 'Dark') {
+            $line = Find-Element $name ([System.Windows.Automation.ControlType]::ListItem)
+            if ($line -and $line.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected) { return $name }
+        }
+        $null
+    }
+    Press 'Edit Theme, Default copy'
+    $timingLink = 'Timing, Widget, tray icon, waiting beacon'
+    Test-That "Appearance's link opens Edit Theme on the theme in use, both looks chosen: title $(Get-Title), marked $(Get-Marked), name $(Get-Name), scope $(Get-Scope), note $($null -ne (Get-Text 'Every change is used and saved at once.')), link $($null -ne (Get-Button $timingLink))" (
+        (Get-Title) -eq 'Edit Theme' -and (Get-Marked) -eq 'Appearance' -and (Get-Name) -eq 'Default copy' -and
+        (Get-Scope) -eq 'Light and Dark' -and $null -ne (Get-Text 'Every change is used and saved at once.') -and
+        $null -ne (Get-Button $timingLink))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-theme.png'))
+    "picture of the Edit Theme page: $($Picture -replace '\.png$', '-theme.png')"
+    $light = Find-Element 'Light' ([System.Windows.Automation.ControlType]::ListItem)
+    if ($light) { $light.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+    Start-Sleep -Milliseconds 800
+    Test-That "Light chosen as a screen reader chooses it stays chosen through the window's refresh: $(Get-Scope)" (
+        (Get-Scope) -eq 'Light')
+    Press $timingLink
+    $widgetSliders = @('Row card opens after', 'Row moves in', 'Order example changes every', 'Dimming disc lamp fades to',
+        'Dimming ring lamp fades to', 'Hovered row wash, light', 'Hovered row wash, dark', 'Counter border, needs you',
+        'Counter border, otherwise' | ForEach-Object { Get-Round $_ })
+    $iconSliders = @('Empty mark', 'Needs You dims by', 'Other states dim by' | ForEach-Object { Get-Round $_ })
+    $undrawn = @('Highlight lasts', 'Highlight pulse', 'Highlight fades to', 'Glass tint' |
+        Where-Object { Find-Element $_ ([System.Windows.Automation.ControlType]::Slider) })
+    Test-That "the link opens Timing with the widget's numbers Windows draws and the tray icon's: title $(Get-Title), marked $(Get-Marked), widget $($widgetSliders -join ','), icon $($iconSliders -join ','), left out but shown $($undrawn -join ',')" (
+        (Get-Title) -eq 'Timing' -and (Get-Marked) -eq 'Appearance' -and
+        ($widgetSliders -join ',') -eq '0.5,0.45,2,0.55,0.3,0.08,0.12,0.6,0.25' -and ($iconSliders -join ',') -eq '0.4,0.65,0.45' -and
+        @($undrawn).Count -eq 0 -and $null -ne (Get-Text 'Tray icon') -and $null -ne (Get-Text '0.5 s'))
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-timing.png'))
+    "picture of the Timing page: $($Picture -replace '\.png$', '-timing.png')"
+    # Written as the decimal the page says, not as the float behind the slider.
+    $moves = Find-Element 'Row moves in' ([System.Windows.Automation.ControlType]::Slider)
+    if ($moves) { $moves.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(0.7) }
+    Start-Sleep -Milliseconds 800
+    $mark = Find-Element 'Empty mark' ([System.Windows.Automation.ControlType]::Slider)
+    if ($mark) { $mark.GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(0.25) }
+    Start-Sleep -Milliseconds 800
+    $rowMove = (Get-Content -Raw (Join-Path $themes 'Default copy.json')) -match '"rowMoveSeconds"\s*:\s*0\.7\s*[,}\r\n]'
+    Test-That "the widget's and the icon's numbers are written into the copy in use as the page says them: rowMoveSeconds 0.7 $rowMove, emptyMark $((Read-Theme).timing.menuBar.emptyMark), shown $(Get-Round 'Row moves in')/$(Get-Round 'Empty mark'), files $(Get-Themes)" (
+        $rowMove -and (Read-Theme).timing.menuBar.emptyMark -eq 0.25 -and (Get-Round 'Row moves in') -eq 0.7 -and
+        (Get-Text '0.7 s') -ne $null -and (Get-Themes) -eq 'Default copy.json')
+    Show-Element 'Restore Default Timing' ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
+    Press 'Restore Default Timing'
+    Test-That "Restore Default Timing puts every number back, the beacon's too: rowMoveSeconds $((Read-Theme).timing.widget.rowMoveSeconds), emptyMark $((Read-Theme).timing.menuBar.emptyMark), ring $((Read-Theme).timing.dot.ringDiameter)" (
+        (Read-Theme).timing.widget.rowMoveSeconds -eq 0.45 -and (Read-Theme).timing.menuBar.emptyMark -eq 0.4 -and
+        (Read-Theme).timing.dot.ringDiameter -eq 24)
+    Press 'Waiting Beacon, Size and position'
+    Test-That "Timing's link opens Waiting Beacon: title $(Get-Title)" ((Get-Title) -eq 'Waiting Beacon')
+    Press 'Back'
+    Press 'Back'
+    # A name typed and confirmed with Enter renames the theme and its file; it is named back after.
+    function Set-Name($name) {
+        $field = Find-Element 'Name' ([System.Windows.Automation.ControlType]::Edit)
+        if (-not $field) { return }
+        $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($name)
+        $field.SetFocus()
+        [SettingsCheck]::SetForegroundWindow($settings) | Out-Null
+        [SettingsCheck]::Keys([byte[]](0x0D))
+        Start-Sleep -Milliseconds 800
+    }
+    Set-Name 'Renamed copy'
+    Test-That "a name confirmed with Enter renames the theme in use and its file: theme $((Read-Settings).theme), files $(Get-Themes), title $(Get-Title), name $(Get-Name)" (
+        (Read-Settings).theme -eq 'Renamed copy' -and (Get-Themes) -eq 'Renamed copy.json' -and
+        (Get-Title) -eq 'Edit Theme' -and (Get-Name) -eq 'Renamed copy')
+    Set-Name 'Default copy'
+    # Appearance is already marked under Edit Theme, and choosing a marked entry opens nothing.
+    Open-Page 'General'
+    Open-Page 'Appearance'
     # The Your Themes page, from Appearance's link: the folder's themes, each with its buttons,
-    # the one in use marked. Edit waits for the Edit Theme page, so it stands greyed.
+    # the one in use marked.
     function Get-Button($name) { Find-Element $name ([System.Windows.Automation.ControlType]::Button) }
     function Get-ThemeLines {
         @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
@@ -971,12 +1056,10 @@ try {
     Test-That "Appearance's link opens Your Themes under Appearance: title $(Get-Title), marked $(Get-Marked), themes $((Get-ThemeLines) -join ','), in use $($null -ne (Get-Text 'In use')), note $($null -ne (Get-Text $folderNote))" (
         (Get-Title) -eq 'Your Themes' -and (Get-Marked) -eq 'Appearance' -and
         (Get-ThemeLines) -join ',' -eq 'Default copy' -and $null -ne (Get-Text 'In use') -and $null -ne (Get-Text $folderNote))
-    $greyed = @('Edit Default copy') |
-        Where-Object { $button = Get-Button $_; -not $button -or $button.Current.IsEnabled }
-    $open = @("Export$([char]0x2026) Default copy", "Delete$([char]0x2026) Default copy", "Import$([char]0x2026)", 'New Theme', 'Show Theme Folder') |
+    $open = @('Edit Default copy', "Export$([char]0x2026) Default copy", "Delete$([char]0x2026) Default copy", "Import$([char]0x2026)", 'New Theme', 'Show Theme Folder') |
         Where-Object { $button = Get-Button $_; -not $button -or -not $button.Current.IsEnabled }
-    Test-That "Edit stands greyed, Export, Delete, Import, New Theme and Show Theme Folder open: wrong $(@($greyed) + @($open) -join ', ')" (
-        @($greyed).Count -eq 0 -and @($open).Count -eq 0)
+    Test-That "Edit, Export, Delete, Import, New Theme and Show Theme Folder open: wrong $(@($open) -join ', ')" (
+        @($open).Count -eq 0)
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-themes.png'))
     "picture of the Your Themes page: $($Picture -replace '\.png$', '-themes.png')"
     # The list is in the order of the files' names, as Swift's: a space sorts before the dot, so
@@ -985,6 +1068,11 @@ try {
     Test-That "Duplicate writes the copy into a file of its own and puts it in use: theme $((Read-Settings).theme), themes $((Get-ThemeLines) -join ','), file $(Test-Path (Join-Path $themes 'Default copy copy.json'))" (
         (Read-Settings).theme -eq 'Default copy copy' -and (Get-ThemeLines) -join ',' -eq 'Default copy copy,Default copy' -and
         (Test-Path (Join-Path $themes 'Default copy copy.json')))
+    # Edit puts the theme in use and opens the editor on it, as Swift's `SettingsModel.edit`.
+    Press 'Edit Default copy'
+    Test-That "Edit puts the theme in use and opens Edit Theme on it: theme $((Read-Settings).theme), title $(Get-Title), name $(Get-Name)" (
+        (Read-Settings).theme -eq 'Default copy' -and (Get-Title) -eq 'Edit Theme' -and (Get-Name) -eq 'Default copy')
+    Press 'Back'
     Press 'New Theme'
     Test-That "New Theme writes the built-in colours under the name on offer and puts it in use: theme $((Read-Settings).theme), file $(Test-Path (Join-Path $themes 'New Theme.json'))" (
         (Read-Settings).theme -eq 'New Theme' -and (Test-Path (Join-Path $themes 'New Theme.json')) -and
@@ -1356,7 +1444,8 @@ try {
     Test-That "with an unreadable file a change to the theme moves it aside and copies the built-in theme: kept $((Get-Kept).Count), files $(Get-Themes), theme $((Read-Settings).theme), ring $secondRing" (
         (Get-Kept).Count -eq 2 -and (Get-Themes) -eq 'Default copy 2.json,Default copy.json' -and
         (Read-Settings).theme -eq 'Default copy 2' -and $secondRing -eq 26 -and
-        (Read-Theme).timing.dot.ringDiameter -eq 32)
+        # The first copy as Timing's Restore Default Timing left it.
+        (Read-Theme).timing.dot.ringDiameter -eq 24)
     # A file that cannot be moved, held open by another program, is left as it is: nothing is
     # written over it, a switch goes back, and a change to the theme says why.
     [IO.File]::WriteAllText($file, $junk, (New-Object System.Text.UTF8Encoding $false))

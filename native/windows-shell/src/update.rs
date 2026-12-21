@@ -47,10 +47,13 @@ const FEED: &str = match option_env!("AGENT_WATCH_UPDATE_FEED") {
 /// `update-check.ps1` reaches Check Now.
 pub const IS_TEST_BUILD: bool = option_env!("AGENT_WATCH_UPDATE_FEED").is_some();
 
-/// The public half of the owner's key, as `agent-watch-feed-key` prints it.
+/// The public half of the owner's key, as `agent-watch-feed-key public` prints it, from
+/// `feed-key.pub` beside the package's manifest: one line, and an empty file while there is no key
+/// yet. A file rather than a literal, so `release.ps1` and the Mac's release probe read the key
+/// without parsing this source.
 const FEED_KEY: &str = match option_env!("AGENT_WATCH_FEED_KEY") {
     Some(key) => key,
-    None => "",
+    None => include_str!("../feed-key.pub").trim_ascii(),
 };
 
 /// How every request introduces the app: its name, not its version (Swift's `AppUpdate`).

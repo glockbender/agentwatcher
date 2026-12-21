@@ -1,33 +1,10 @@
 // The Waiting Beacon page: whether the beacon shows and on which screens, written to the
-// settings file, and its size and corner, which the theme keeps. A slider says its number as it
-// moves and writes it when let go — by the pointer, a key or a screen reader. Every word is the
-// core's but the problem a write met.
+// settings file, and its size and corner, which the theme keeps, as NumberLines. Every word is
+// the core's but the problem a write met.
 
-import { ComboBox, Slider, Switch, Palette } from "std-widgets.slint";
+import { ComboBox, Switch, Palette } from "std-widgets.slint";
 import { Group } from "form.slint";
-
-// One of the theme's numbers for the beacon: its name, its range, and the number in its unit as
-// the page shows it.
-export struct BeaconField {
-    title: string,
-    value: float,
-    minimum: float,
-    maximum: float,
-    text: string,
-}
-
-// A name on the left and its control on the right, as a grouped form's row.
-component Labeled inherits HorizontalLayout {
-    in property <string> text;
-    spacing: 12px;
-    Text {
-        text: root.text;
-        vertical-alignment: center;
-        color: Palette.foreground;
-        horizontal-stretch: 1;
-    }
-    @children
-}
+import { Labeled, NumberLine, NumberLines } from "number_line.slint";
 
 export component BeaconPage inherits VerticalLayout {
     in property <string> show-beacon-text;
@@ -38,7 +15,7 @@ export component BeaconPage inherits VerticalLayout {
     in property <string> size-hint;
     in property <string> corner-text;
     in property <[string]> corner-titles;
-    in property <[BeaconField]> fields;
+    in property <[NumberLine]> fields;
     // Whether there is a themes folder to write the theme's numbers into.
     in property <bool> theme-editable;
     // Why the last change to the theme was not made, or nothing.
@@ -87,27 +64,11 @@ export component BeaconPage inherits VerticalLayout {
                 selected => { root.corner-chosen(self.current-index); }
             }
         }
-        for field[index] in root.fields: Labeled {
-            text: field.title;
-            Slider {
-                width: 160px;
-                minimum: field.minimum;
-                maximum: field.maximum;
-                value <=> field.value;
-                enabled: root.theme-editable;
-                accessible-label: field.title;
-                changed(value) => { root.field-moved(index, value); }
-                released(value) => { root.field-released(index, value); }
-            }
-            Text {
-                min-width: 44px;
-                text: field.text;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-                color: Palette.foreground;
-                accessible-role: text;
-                accessible-description: field.title;
-            }
+        NumberLines {
+            lines: root.fields;
+            enabled: root.theme-editable;
+            moved(index, value) => { root.field-moved(index, value); }
+            released(index, value) => { root.field-released(index, value); }
         }
     }
     if root.theme-problem != "": Text {

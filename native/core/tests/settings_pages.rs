@@ -55,6 +55,29 @@ fn the_machine_is_named_after_where_the_icon_lives() {
 }
 
 #[test]
+fn the_timing_words_follow_where_the_icon_lives_and_what_the_widget_draws() {
+    use agent_watch_core::settings_pages::{theme, timing};
+    assert_eq!(
+        theme::timing_detail(IconHome::MenuBar),
+        "Widget, menu bar, waiting beacon"
+    );
+    assert_eq!(
+        theme::timing_detail(IconHome::Tray),
+        "Widget, tray icon, waiting beacon"
+    );
+    assert_eq!(timing::icon_heading(IconHome::MenuBar), "Menu bar");
+    assert_eq!(timing::icon_heading(IconHome::Tray), "Tray icon");
+    assert_eq!(
+        timing::widget_hint(true),
+        "The outline, the row card, the rows' moves, the lamps' dimming."
+    );
+    assert_eq!(
+        timing::widget_hint(false),
+        "The row card, the rows' moves, the lamps' dimming."
+    );
+}
+
+#[test]
 fn a_sub_page_highlights_the_entry_it_sits_under() {
     assert_eq!(SettingsPage::Rows.parent(), SettingsPage::Widget);
     assert_eq!(SettingsPage::Order.parent(), SettingsPage::Widget);

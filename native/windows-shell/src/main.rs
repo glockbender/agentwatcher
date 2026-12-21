@@ -31,6 +31,7 @@ mod silence;
 mod sphere;
 mod style;
 mod system;
+mod theme_editor;
 mod tooling;
 mod transcripts;
 mod update;
@@ -64,6 +65,7 @@ use agent_watch_core::settings_window::{
     OrderDemo, listed_parts, row_layout_writes, synced_listed_parts,
 };
 use agent_watch_core::theme::{LampMotion, Look, Theme};
+use agent_watch_core::theme_editor::ThemeScope;
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::theme_store::{NEW_NAME, ThemeShelf};
 use agent_watch_core::virtual_key_shortcut;
@@ -171,9 +173,12 @@ struct App {
     theme_problem: String,
     /// The theme the settings window asks about deleting, while it asks.
     deleting: Option<String>,
-    /// The Waiting Beacon page's slider a hand holds, and where: the page keeps it there through
-    /// the clock's refresh until it is let go.
-    moving_beacon: Option<(i32, f32)>,
+    /// The theme's slider a hand holds, on the Waiting Beacon or Timing page, and where: the page
+    /// keeps it there through the clock's refresh until it is let go.
+    held_number: Option<theme_editor::HeldNumber>,
+    /// Which of the theme's looks the Edit Theme page changes: both until a person picks one, for
+    /// as long as the app runs, as Swift's `SettingsModel` keeps it.
+    theme_scope: ThemeScope,
     /// The question over the rows, while it is open.
     question: Option<Question>,
     /// The widget's shortcut and the General page's recorder.
@@ -403,8 +408,6 @@ fn hide_widget() {
 /// Puts `writes` into the settings file, reads it again and lets the app follow: the locks, the
 /// transcript reading, and through `refresh` the rows, the retention and the settings window. A
 /// write the disk refused changes nothing, and the window shows the file as it is.
-/// The Waiting Beacon page's theme controls: the corner and the sliders, which change the theme
-/// in use; a slider is held where the hand has it until it is let go.
 /// The Your Themes page: a theme added under a free name and put in use, as Swift's `ThemeStore`
 /// does; a delete asked first, then the file handed to the Recycle Bin; the folder opened in
 /// Explorer. Appearance's `Import…`, `Export…` and `New Theme` come here too.
@@ -413,6 +416,19 @@ fn wire_themes_page(window: &SettingsWindow) {
         act_on_themes(|themes, shelf, _| {
             theme_files::add_theme(themes, shelf, shelf.new_theme(&Theme::standard(), NEW_NAME))
         });
+    });
+    // Edit puts the theme in use and opens it in the editor, as Swift's `SettingsModel.edit`: the
+    // editor changes the theme on screen, so what it shows is what the widget does.
+    window.on_theme_edit(|index| {
+        let write = APP.with(|app| {
+            let app = app.borrow();
+            settings_window::kept_theme(&app.as_ref()?.settings, index)
+                .map(agent_watch_core::theme_store::select)
+        });
+        if let Some(write) = write {
+            write_settings(&[write]);
+            walk(|history| history.go(agent_watch_core::settings_pages::SettingsPage::Theme));
+        }
     });
     window.on_theme_duplicated(|index| {
         act_on_kept_theme(index, |themes, shelf, theme| {
@@ -563,6 +579,8 @@ fn end_question() -> Option<String> {
     })
 }
 
+/// The Waiting Beacon page's theme controls: the corner and the sliders, which change the theme
+/// in use; a slider is held where the hand has it until it is let go.
 fn wire_beacon_page(window: &SettingsWindow) {
     window.on_corner_chosen(|index| {
         if let Some(change) = settings_window::corner_change(index) {
@@ -571,26 +589,37 @@ fn wire_beacon_page(window: &SettingsWindow) {
     });
     let moved = window.as_weak();
     window.on_beacon_field_moved(move |index, value| {
-        set_moving_beacon(Some((index, value)));
+        hold_number(Some(theme_editor::HeldNumber {
+            group: theme_editor::NumberGroup::Beacon,
+            index,
+            value,
+        }));
         if let Some(window) = moved.upgrade() {
-            settings_window::beacon_field_moved(&window, index, value);
+            theme_editor::moved(&window, theme_editor::NumberGroup::Beacon, index, value);
         }
     });
     window.on_beacon_field_released(|index, value| {
-        set_moving_beacon(None);
-        match settings_window::beacon_number_change(index, value) {
-            Some(change) => change_theme(change),
-            None => refresh(),
+        theme_editor::released(theme_editor::NumberGroup::Beacon, index, value);
+    });
+}
+
+/// The theme's slider a hand holds now, or none once it is let go.
+fn hold_number(held: Option<theme_editor::HeldNumber>) {
+    APP.with(|app| {
+        if let Some(app) = app.borrow_mut().as_mut() {
+            app.held_number = held;
         }
     });
 }
 
-fn set_moving_beacon(moving: Option<(i32, f32)>) {
+/// Which of the theme's looks the Edit Theme page changes from now on.
+fn set_theme_scope(scope: ThemeScope) {
     APP.with(|app| {
         if let Some(app) = app.borrow_mut().as_mut() {
-            app.moving_beacon = moving;
+            app.theme_scope = scope;
         }
     });
+    refresh();
 }
 
 /// A change to the theme in use from the settings window: written into the themes folder — a copy
@@ -858,7 +887,8 @@ fn fill_settings_window(app: &mut App) {
             },
             themes_writable: app.support.is_some(),
             theme_problem: &app.theme_problem,
-            moving_beacon: app.moving_beacon,
+            held_number: app.held_number,
+            theme_scope: app.theme_scope,
             settings_note: &SETTINGS_NOTE.with(|note| note.borrow().clone()),
             shortcuts: &app.shortcuts,
             event_log_button: if app
@@ -931,6 +961,7 @@ fn wire_settings(window: &SettingsWindow) {
         }
     });
     wire_beacon_page(window);
+    theme_editor::wire(window);
     wire_themes_page(window);
     window.on_retention_chosen(|index| {
         if let Some(write) = settings_window::retention_write(index) {
@@ -1581,7 +1612,8 @@ fn main() -> Result<(), slint::PlatformError> {
             demo_timer: Timer::default(),
             theme_problem: String::new(),
             deleting: None,
-            moving_beacon: None,
+            held_number: None,
+            theme_scope: ThemeScope::default(),
             question: None,
             shortcuts,
             event_log: support_folder(DEBUG).and_then(|folder| EventLogFile::open(&folder)),

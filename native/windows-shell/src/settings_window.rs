@@ -17,7 +17,8 @@ use agent_watch_core::settings_window::{
     part_settings_name, part_variant_titles, parts_switching, reordered, restore_order_defaults,
     variant_index,
 };
-use agent_watch_core::theme::{DotTiming, Theme, ThemeMode, ThemeRefusal, TimingField};
+use agent_watch_core::theme::{Theme, ThemeMode, ThemeRefusal};
+use agent_watch_core::theme_editor::ThemeScope;
 use agent_watch_core::theme_editor::{FOLDER_NOTE, corner_title, corner_written, themes_note};
 use agent_watch_core::theme_store;
 use agent_watch_core::virtual_key_shortcut;
@@ -35,9 +36,10 @@ use agent_watch_windows::theme_files::EditError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::settings::Settings;
+use crate::theme_editor::{self, EditorShown, HeldNumber, beacon_lines};
 use crate::ui::{
-    BeaconField, KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, SettingsWindow,
-    SidebarEntry, StateLine, ThemeLine, VariantSet,
+    KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, SettingsWindow, SidebarEntry,
+    StateLine, ThemeLine, VariantSet,
 };
 
 /// The app's icon lives in the notification area, so its page is `Tray Icon`.
@@ -51,9 +53,9 @@ const DEVELOPMENT_BUILD: &str = "Development build";
 const CHECK_NOW: &str = "Check Now";
 const CHECK_AUTOMATICALLY: &str = "Check for updates automatically";
 
-/// The pages Windows draws so far; the others stand greyed in the sidebar, and a link to one
-/// is greyed too.
-const DRAWN: [SettingsPage; 13] = [
+/// The pages Windows draws: every page of macOS's now. A page left out would stand greyed in the
+/// sidebar, and a link to it greyed too.
+const DRAWN: [SettingsPage; 15] = [
     SettingsPage::General,
     SettingsPage::Tooling,
     SettingsPage::GitProtection,
@@ -61,6 +63,8 @@ const DRAWN: [SettingsPage; 13] = [
     SettingsPage::Resources,
     SettingsPage::Diagnostics,
     SettingsPage::Appearance,
+    SettingsPage::Theme,
+    SettingsPage::Timing,
     SettingsPage::Themes,
     SettingsPage::MenuBar,
     SettingsPage::WaitingBeacon,
@@ -109,7 +113,9 @@ const fn page_shown(page: SettingsPage) -> i32 {
         SettingsPage::GitProtection => 10,
         SettingsPage::WorktreeDisk => 11,
         SettingsPage::Resources => 12,
-        _ => 0,
+        SettingsPage::Theme => 13,
+        SettingsPage::Timing => 14,
+        SettingsPage::General => 0,
     }
 }
 
@@ -236,34 +242,6 @@ pub fn corner_change(index: i32) -> Option<impl Fn(&mut Theme)> {
         _ => return None,
     };
     Some(move |theme: &mut Theme| corner.clone_into(&mut theme.timing.dot.corner))
-}
-
-/// The theme's beacon number at `index` of the page's sliders, as the slider was let go of it:
-/// the change to make to the theme in use, in the unit's steps (points are whole).
-pub fn beacon_number_change(index: i32, value: f32) -> Option<impl Fn(&mut Theme)> {
-    let field = DotTiming::fields()
-        .into_iter()
-        .nth(usize::try_from(index).ok()?)?;
-    let (set, number) = (field.set, field.unit.written(f64::from(value)));
-    Some(move |theme: &mut Theme| set(&mut theme.timing.dot, number))
-}
-
-/// A beacon slider moving: its number said beside it as it will be written, before anything is.
-pub fn beacon_field_moved(window: &SettingsWindow, index: i32, value: f32) {
-    let model = window.get_beacon_fields();
-    let Ok(row) = usize::try_from(index) else {
-        return;
-    };
-    if let (Some(mut line), Some(field)) = (model.row_data(row), DotTiming::fields().get(row)) {
-        line.text = moving_text(field, value).into();
-        line.value = value;
-        model.set_row_data(row, line);
-    }
-}
-
-/// What a moving slider says beside it: the number it will write.
-fn moving_text(field: &TimingField<DotTiming>, value: f32) -> String {
-    field.unit.text(field.unit.written(f64::from(value)))
 }
 
 /// Why a change to the theme was not made, as the page says it. The core's words for what it
@@ -674,8 +652,10 @@ pub struct Shown<'a> {
     pub themes_writable: bool,
     /// Why the last change to the theme was not made, or nothing.
     pub theme_problem: &'a str,
-    /// The beacon slider a hand holds, and where, until it is let go.
-    pub moving_beacon: Option<(i32, f32)>,
+    /// The theme's slider a hand holds, and where, until it is let go.
+    pub held_number: Option<HeldNumber>,
+    /// Which of the theme's looks the Edit Theme page changes.
+    pub theme_scope: ThemeScope,
     /// What is said about the settings file: where one that did not read was moved, or nothing.
     pub settings_note: &'a str,
     /// The shortcut's recorder and how the shortcut stands.
@@ -729,7 +709,17 @@ pub fn fill(window: &SettingsWindow, shown: &Shown<'_>) {
     );
     fill_resources(window, settings, shown.resources);
     fill_order(window, settings);
-    fill_beacon(window, settings, shown.moving_beacon);
+    fill_beacon(window, settings, shown.held_number);
+    theme_editor::fill(
+        window,
+        &EditorShown {
+            theme: &settings.theme,
+            scope: shown.theme_scope,
+            editable: shown.themes_writable,
+            problem: shown.theme_problem,
+            held: shown.held_number,
+        },
+    );
     fill_menu_bar(window, settings);
     fill_appearance(window, settings, shown.theme_problem);
     window.set_theme_editable(shown.themes_writable);
@@ -850,7 +840,7 @@ pub fn kept_note(problem: &str) -> &str {
 
 /// The Waiting Beacon page as the settings and the theme in use say. The theme's numbers are held
 /// to their ranges, as the beacon draws them.
-fn fill_beacon(window: &SettingsWindow, settings: &Settings, moving: Option<(i32, f32)>) {
+fn fill_beacon(window: &SettingsWindow, settings: &Settings, held: Option<HeldNumber>) {
     window.set_shows_beacon(settings.beacon.is_some());
     window.set_scope_index(index_of(
         &WaitingBeaconScope::ALL,
@@ -860,39 +850,12 @@ fn fill_beacon(window: &SettingsWindow, settings: &Settings, moving: Option<(i32
     ));
     let dot = settings.theme.timing.clamped().dot;
     window.set_corner_index(i32::from(dot.is_on_the_right()));
-    if let Some(model) = refreshed(&window.get_beacon_fields(), beacon_fields(&dot, moving)) {
+    if let Some(model) = refreshed(
+        &window.get_beacon_fields(),
+        beacon_lines(&settings.theme, held),
+    ) {
         window.set_beacon_fields(model);
     }
-}
-
-/// Each of the theme's beacon numbers, as the page shows it; the slider still held, at `moving`,
-/// where the hand has it — the clock's refresh would otherwise pull it back under the pointer.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a slider's number, a few dozen points, in the window's float"
-)]
-fn beacon_fields(dot: &DotTiming, moving: Option<(i32, f32)>) -> Vec<BeaconField> {
-    DotTiming::fields()
-        .iter()
-        .enumerate()
-        .map(|(index, field)| {
-            let held = moving
-                .filter(|(at, _)| usize::try_from(*at).ok() == Some(index))
-                .map(|(_, value)| value);
-            BeaconField {
-                title: field.title.into(),
-                value: held.unwrap_or((field.get)(dot) as f32),
-                minimum: *field.range.start() as f32,
-                maximum: *field.range.end() as f32,
-                text: held
-                    .map_or_else(
-                        || field.unit.text((field.get)(dot)),
-                        |value| moving_text(field, value),
-                    )
-                    .into(),
-            }
-        })
-        .collect()
 }
 
 /// The Order page's controls as the settings say: the chosen order, the blocks in their order,
@@ -1095,11 +1058,9 @@ mod tests {
         assert_eq!(link_target(0), Some(SettingsPage::Rows));
         assert_eq!(link_target(1), Some(SettingsPage::Order));
         assert_eq!(link_target(2), Some(SettingsPage::WaitingBeacon));
-        // Edit Theme and Your Themes are not drawn yet: their links are greyed, and a choice of
-        // one is not walked to.
         assert_eq!(link_target(3), Some(SettingsPage::Theme));
         assert_eq!(link_target(4), Some(SettingsPage::Themes));
-        assert!(!is_drawn(SettingsPage::Theme) && is_drawn(SettingsPage::Themes));
+        assert!(is_drawn(SettingsPage::Theme) && is_drawn(SettingsPage::Timing));
         assert_eq!(link_target(5), Some(SettingsPage::Resources));
         assert_eq!(link_target(6), None);
         assert_eq!(page_shown(SettingsPage::General), 0);
@@ -1317,31 +1278,16 @@ mod tests {
             Some(JsonValue::string("allModes"))
         );
         assert_eq!(scope_write(2), None);
-        let fields = beacon_fields(&DotTiming::default(), None);
-        let texts: Vec<&str> = fields.iter().map(|field| field.text.as_str()).collect();
-        assert_eq!(texts, ["24 pt", "28 pt"]);
-        // A slider still held stays where the hand has it, said as it will be written.
-        let held = beacon_fields(&DotTiming::default(), Some((1, 40.4)));
-        assert!((held[1].value - 40.4).abs() < f32::EPSILON);
-        assert_eq!(held[1].text.as_str(), "40 pt");
-        assert_eq!(held[0].text.as_str(), "24 pt");
     }
 
     #[test]
-    fn the_beacon_page_changes_the_theme_in_whole_points_and_named_corners() {
+    fn the_beacon_page_changes_the_theme_in_named_corners() {
         let mut theme = Theme::standard();
         (corner_change(0).expect("left"))(&mut theme);
         assert!(!theme.timing.dot.is_on_the_right());
         (corner_change(1).expect("right"))(&mut theme);
         assert!(theme.timing.dot.is_on_the_right());
         assert!(corner_change(2).is_none());
-
-        (beacon_number_change(0, 29.6).expect("the ring"))(&mut theme);
-        (beacon_number_change(1, 12.2).expect("the distance"))(&mut theme);
-        assert!((theme.timing.dot.ring_diameter - 30.0).abs() < f64::EPSILON);
-        assert!((theme.timing.dot.inset - 12.0).abs() < f64::EPSILON);
-        assert!(beacon_number_change(2, 1.0).is_none());
-        assert!(beacon_number_change(-1, 1.0).is_none());
     }
 
     #[test]
