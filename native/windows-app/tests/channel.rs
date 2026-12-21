@@ -9,7 +9,8 @@ use std::time::Duration;
 use agent_watch_core::{AgentSource, JsonValue, RedactedRequest, SessionFacts};
 use agent_watch_sender::channel::{DeliveryError, deliver};
 use agent_watch_windows::channel::{
-    ListenError, MAXIMUM_MESSAGE_BYTE_COUNT, Received, Server, current_account_sid, pipe_descriptor,
+    ListenError, MAXIMUM_MESSAGE_BYTE_COUNT, Received, Server, current_account_sid,
+    descriptor_as_read, pipe_descriptor,
 };
 
 /// A name of this test run's own, so runs and cases never meet.
@@ -129,7 +130,9 @@ fn the_pipe_belongs_to_this_account_alone() {
     let name = unique_name();
     let (_server, received) = listen(&name);
     let account = current_account_sid().expect("an account");
-    let expected = format!("O:{account}D:P(A;;FA;;;{account})");
+    // Read back as the pipe's text is, where the built-in Administrator is `LA`, not its number.
+    let expected = descriptor_as_read(&format!("O:{account}D:P(A;;FA;;;{account})"))
+        .expect("the descriptor is written back");
     // The first connection takes the first instance, the second one made after it, which is
     // given no descriptor of its own.
     for _ in 0..2 {

@@ -11,7 +11,8 @@ use agent_watch_core::capture::MAXIMUM_INPUT_BYTE_COUNT;
 
 #[cfg(windows)]
 pub use crate::system::{
-    ListenError, Server, channel_endpoint, current_account_sid, pipe_descriptor, support_folder,
+    ListenError, Server, channel_endpoint, current_account_sid, descriptor_as_read,
+    pipe_descriptor, support_folder,
 };
 
 /// The longest request read: the longest input a hook may redact, and room for what the sender
