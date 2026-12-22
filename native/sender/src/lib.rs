@@ -33,7 +33,7 @@ use agent_watch_core::capture::MAXIMUM_INPUT_BYTE_COUNT;
 use agent_watch_core::{AgentSource, JsonValue, RedactedRequest, SessionFacts};
 
 pub use channel::{
-    DEFAULT_TIMEOUT, DeliveryError, REVEAL_RETRY, default_endpoint, deliver,
+    DEFAULT_TIMEOUT, DeliveryError, REVEAL_RETRY, default_endpoint, deliver, request_open_page,
     request_reveal_existing_instance,
 };
 pub use options::Options;

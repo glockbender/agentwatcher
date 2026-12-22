@@ -19,6 +19,7 @@ mod card;
 mod click;
 mod edges;
 mod git_protection;
+mod links;
 mod login;
 mod memory;
 mod overflow;
@@ -83,7 +84,7 @@ use agent_watch_core::widget_frame::{Edge, centered_origin, save_size};
 use agent_watch_core::widget_row::WidgetResources;
 use agent_watch_core::widget_row::{RowLayout, RowPart};
 use agent_watch_core::widget_settings::{ClosedSessionRetention, SettingWrite, set_flag};
-use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind};
+use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
 use agent_watch_core::{
     Moment, ResourceReport, SessionOrdering, SessionSnapshot, SessionStateEngine,
 };
@@ -1369,10 +1370,11 @@ fn connect_and_leave(source: AgentSource) -> i32 {
     i32::from(tooling.last_error().is_some())
 }
 
-/// The uninstaller's last call into the app (Velopack's `--veloapp-uninstall`): Agent Watch's
-/// hooks and Git protection's hook, with Codex's rule, out of every folder of both agents, since
-/// the programs they name are about to go.
-fn remove_hooks_on_uninstall() {
+/// The uninstaller's last call into the app (Velopack's `--veloapp-uninstall`): the
+/// `agentwatch://` links go, and so do Agent Watch's hooks and Git protection's hook, with
+/// Codex's rule, out of every folder of both agents, since the programs they name are about to go.
+fn leave_on_uninstall() {
+    links::unregister();
     let home = home_folder(DEBUG);
     let support = support_folder(DEBUG);
     let values = support
@@ -1574,7 +1576,7 @@ fn keep_dragged_place(widget: &Widget, settings_file: Option<std::path::PathBuf>
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    update::run_installer_hooks(remove_hooks_on_uninstall);
+    update::run_installer_hooks(links::register, leave_on_uninstall);
     if DEBUG && let Some(source) = connect_argument() {
         std::process::exit(connect_and_leave(source));
     }
@@ -1707,12 +1709,8 @@ fn open_asked_window() {
     {
         open_settings();
     }
-    if let Some(destination) = std::env::args()
-        .skip(1)
-        .filter_map(|argument| WatchDestination::from_link(&argument, DEBUG))
-        .next_back()
-    {
-        go_to(destination);
+    if let Some(page) = links::asked_page() {
+        go_to(page);
     }
 }
 
@@ -1776,7 +1774,8 @@ fn restore_remembered_sessions() {
 
 /// How the hook channel started.
 enum Listening {
-    /// Another copy holds it and was asked to show its widget (ADR-0047): this one leaves.
+    /// Another copy holds it and was asked to show its widget, or the page of the link this one
+    /// was started with (ADR-0047): this one leaves.
     Leave,
     Started(Server),
     /// No address, or the listener would not start: the app runs on without it and its event log
@@ -1799,7 +1798,12 @@ fn listen() -> Listening {
     match server {
         Ok(server) => Listening::Started(server),
         Err(ListenError::NameTaken) => {
-            agent_watch_sender::request_reveal_existing_instance(&name);
+            if let Some(page) = links::asked_page() {
+                system::give_foreground_away();
+                agent_watch_sender::request_open_page(&name, page);
+            } else {
+                agent_watch_sender::request_reveal_existing_instance(&name);
+            }
             Listening::Leave
         }
         Err(_) => Listening::Unavailable,
@@ -1964,6 +1968,10 @@ fn make_beacon() -> Option<Beacon> {
 /// nothing. The event log says what came, as the core words it.
 fn receive(bytes: &[u8]) {
     let request = HookIngressRequest::from_message(bytes).ok();
+    if let Some(page) = request.as_ref().and_then(control::page_to_open) {
+        go_to(page);
+        return;
+    }
     let mut steps = None;
     let message = event_log::handle(
         request.as_ref(),

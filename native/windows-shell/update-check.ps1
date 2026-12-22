@@ -175,9 +175,32 @@ Test-That 'the agents'' sender and Git protection''s executor are installed besi
     (Test-Path (Join-Path $current 'agent-watch-send.exe')) -and (Test-Path (Join-Path $current 'agent-watch-git.exe')))
 Test-That "the installed version is $OldVersion`: $(Get-InstalledVersion)" ((Get-InstalledVersion) -eq $OldVersion)
 Test-That 'the Start menu has Agent Watch, the desktop does not' ((Test-Path $startMenu) -and -not (Test-Path $desktop))
+$linkCommand = 'HKCU:\Software\Classes\agentwatch\shell\open\command'
+function Get-LinkCommand { (Get-ItemProperty $linkCommand -ErrorAction SilentlyContinue).'(default)' }
+Test-That "agentwatch:// links open the installed program: $(Get-LinkCommand)" (
+    (Get-LinkCommand) -eq "`"$(Join-Path $current 'AgentWatch.exe')`" `"%1`"")
 $entry = Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue
 Test-That "Installed apps lists it: $($entry.DisplayName) $($entry.DisplayVersion)" (
     $entry -and $entry.DisplayVersion -eq $OldVersion)
+Stop-App
+
+# A link starts the app at its page; a second link reaches the copy that runs.
+function Wait-AppWindow($title) {
+    for ($try = 0; $try -lt 40; $try++) {
+        foreach ($one in Get-App) {
+            if ([UpdateCheck]::Titled($one.Id, $title) -ne [IntPtr]::Zero) { return $one.Id }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    0
+}
+Start-Process 'agentwatch://projects'
+$linked = Wait-AppWindow 'Projects & Recent'
+Test-That 'a link starts the app with its page open' ($linked -ne 0)
+Start-Process 'agentwatch://settings'
+$again = Wait-AppWindow 'Agent Watch Settings'
+Start-Sleep -Seconds 1
+Test-That 'a second link opens its page in the copy that runs' ($again -ne 0 -and $again -eq $linked -and @(Get-App).Count -eq 1)
 Stop-App
 
 # A feed signed with another key: refused, and said so.
@@ -299,6 +322,7 @@ Test-That 'and Git protection''s hook out of Claude''s settings.json' (
     $claudeAfter -ne '' -and -not $claudeAfter.Contains('agent-watch-git.exe'))
 Test-That 'and Git protection''s hook and rule out of Codex''s profile' (
     -not $codexAfter.Contains('agent-watch-git.exe') -and -not (Test-Path $codexRule))
+Test-That 'agentwatch:// links have no program any more' (-not (Test-Path 'HKCU:\Software\Classes\agentwatch'))
 Test-That 'the program is gone' (-not (Test-Path (Join-Path $current 'AgentWatch.exe')))
 Test-That 'the Start menu entry is gone' (-not (Test-Path $startMenu))
 Test-That 'Installed apps no longer lists it' (-not (Test-Path $uninstallKey))

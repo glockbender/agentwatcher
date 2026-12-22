@@ -160,10 +160,10 @@ function Start-Chat($id, $name, $folder, $hosted) {
 }
 
 $agents = @()
-$process = Start-App 'agentwatch-dev://projects'
+$process = Start-App 'agentwatch-dev://projects/'
 try {
     $title = 'Projects & Recent'
-    Test-That 'a copy started with agentwatch-dev://projects opens the window' (
+    Test-That 'a copy started with agentwatch-dev://projects/ opens the window' (
         Wait-Until 10 { [ProjectsCheck]::Titled($process.Id, $title) -ne [IntPtr]::Zero })
     $window = [ProjectsCheck]::Titled($process.Id, $title)
     if ($window -eq [IntPtr]::Zero) { exit 1 }
@@ -240,6 +240,19 @@ try {
         Wait-Until 8 { ((Get-Names $text) -join "`n") -match '5 hours .* 57\.5% remaining at reading' -and ((Get-Names $text) -join "`n") -match 'at this reading: 1,234,567' })
     "usage page: $((Get-Names $text) -join ' | ')"
     [ProjectsCheck]::Shot($window, (Join-Path $Pictures 'projects-usage.png'))
+
+    # A second copy started with a link hands its page to this one and leaves.
+    $second = Start-App 'agentwatch-dev://settings/'
+    Test-That 'a second copy with a link leaves by itself' ($second.WaitForExit(10000))
+    $settings = [IntPtr]::Zero
+    Test-That 'and the running copy opens the page the link names, in the foreground' (Wait-Until 10 {
+        $script:settings = [ProjectsCheck]::Titled($process.Id, 'Agent Watch Settings')
+        $script:settings -ne [IntPtr]::Zero -and [ProjectsCheck]::GetForegroundWindow() -eq $script:settings
+    })
+    $second = Start-App 'agentwatch-dev://waiting/'
+    Test-That 'a link to the waiting chats brings this window back with their list' (
+        $second.WaitForExit(10000) -and (Wait-Until 10 { [ProjectsCheck]::GetForegroundWindow() -eq $window }) -and
+        (Wait-Until 5 { Test-Text 'All caught up. No chats are waiting for a reply.' }))
 
     # Closed, the window is put away; the app stays.
     [ProjectsCheck]::PostMessageW($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null

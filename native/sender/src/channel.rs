@@ -13,7 +13,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use agent_watch_core::RedactedRequest;
-use agent_watch_core::wire::control;
+use agent_watch_core::project_catalog::WatchDestination;
+use agent_watch_core::wire::{HookIngressRequest, control};
 
 /// How long a second copy of the app keeps trying to reach the first, which may still be
 /// opening its channel: Swift's `LocalControlSender.startupRetryMilliseconds`.
@@ -25,7 +26,18 @@ const REVEAL_RETRY_INTERVAL: Duration = Duration::from_millis(25);
 /// The request is the core's control message, which carries nothing an agent wrote. Unlike a
 /// hook's delivery it is tried again for `REVEAL_RETRY` (ADR-0047).
 pub fn request_reveal_existing_instance(endpoint: &str) -> bool {
-    let Ok(message) = control::reveal_existing_instance_request().to_message() else {
+    send_control(&control::reveal_existing_instance_request(), endpoint)
+}
+
+/// Asks the copy of the app listening at `endpoint` to open `page`, and answers whether the
+/// request got there: what a second Windows copy started by an `agentwatch://` link does instead
+/// of asking for the widget.
+pub fn request_open_page(endpoint: &str, page: WatchDestination) -> bool {
+    send_control(&control::open_page_request(page), endpoint)
+}
+
+fn send_control(request: &HookIngressRequest, endpoint: &str) -> bool {
+    let Ok(message) = request.to_message() else {
         return false;
     };
     let Some(deadline) = Instant::now().checked_add(REVEAL_RETRY) else {

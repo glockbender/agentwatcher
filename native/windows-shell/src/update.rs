@@ -178,9 +178,12 @@ thread_local! {
 /// Before anything else in `main`: started by Velopack's installer or updater with one of its
 /// own arguments, the copy does what it asks and exits. A downloaded update is applied only from
 /// the update window, never by surprise at a start.
-pub fn run_installer_hooks(on_uninstall: fn()) {
+pub fn run_installer_hooks(on_install: fn(), on_uninstall: fn()) {
     velopack::VelopackApp::build()
         .set_auto_apply_on_startup(false)
+        // An update too: the version before it may not have written what this one needs.
+        .on_after_install_fast_callback(move |_| on_install())
+        .on_after_update_fast_callback(move |_| on_install())
         // Within the minute Velopack gives the hook: the agents' files are a few small writes.
         .on_before_uninstall_fast_callback(move |_| on_uninstall())
         .run();

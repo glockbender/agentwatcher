@@ -188,6 +188,7 @@ impl HookIngressRequest {
 /// agent content and is never forwarded from hooks.
 pub mod control {
     use super::{AgentSource, BTreeMap, HookIngressRequest, JsonValue};
+    use crate::project_catalog::WatchDestination;
 
     pub const REVEAL_EXISTING_INSTANCE_EVENT: &str = "agentwatch.reveal-existing-instance";
 
@@ -205,5 +206,32 @@ pub mod control {
             && request.declared_event == REVEAL_EXISTING_INSTANCE_EVENT
             && request.payload == JsonValue::Object(BTreeMap::new())
             && request.agent_process_id.is_none()
+    }
+
+    /// Windows only: macOS hands an `agentwatch://` link to the running app itself, and Windows
+    /// starts a second copy with it.
+    pub const OPEN_PAGE_EVENT: &str = "agentwatch.open-page";
+
+    /// A second copy started by a link asks the running one for the page the link names.
+    pub fn open_page_request(page: WatchDestination) -> HookIngressRequest {
+        HookIngressRequest::new(AgentSource::Codex, OPEN_PAGE_EVENT, page_payload(page))
+    }
+
+    /// The page a request asks for, when it is exactly what `open_page_request` makes.
+    pub fn page_to_open(request: &HookIngressRequest) -> Option<WatchDestination> {
+        let is_ours = request.schema_version == HookIngressRequest::CURRENT_SCHEMA_VERSION
+            && request.source == AgentSource::Codex
+            && request.declared_event == OPEN_PAGE_EVENT
+            && request.agent_process_id.is_none();
+        WatchDestination::ALL
+            .into_iter()
+            .find(|&page| is_ours && request.payload == page_payload(page))
+    }
+
+    fn page_payload(page: WatchDestination) -> JsonValue {
+        JsonValue::Object(BTreeMap::from([(
+            "page".to_owned(),
+            JsonValue::string(page.name()),
+        )]))
     }
 }

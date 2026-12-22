@@ -82,7 +82,7 @@
 | Список ждущих чатов | есть, в [окне проектов](projects-windows.md) | тесты ядра `waiting_chats`; `projects-check.ps1`; `check.ps1`, щелчок по маяку | `WaitingChatsTests` |
 | Другие папки агента | частично: `Add Folder…` ставит хуки, транскрипты оттуда не читаются | тесты ядра `agent_folders` | `AgentFoldersTests` |
 | Журнал событий для отладки | есть | тесты `windows-app` `event_log_file`; `settings-check.ps1` | `EventDebugLogTests` |
-| Адреса `agentwatch://` | частично: адрес из аргументов открывает окно; записи в Windows и передачи первой копии нет, до 0.8.0 | тесты ядра `catalog_fixture` | `CatalogFixtureTests` |
+| Адреса `agentwatch://` | есть (`src/links.rs`) | тесты ядра `catalog_fixture`, `wire`; тесты `src/links.rs`; `projects-check.ps1`, передача первой копии; `update-check.ps1`, запись при установке | `CatalogFixtureTests` |
 | Постоянная ссылка на отправитель | не нужна: хуки называют программы папки `current` ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)) | `update-sandbox.ps1` | `SenderLinkTests` |
 | Запуск доверенной программы | ни на одной системе, после этапа 7 | — | проба `scripts/probe-trusted-program.py` |
 

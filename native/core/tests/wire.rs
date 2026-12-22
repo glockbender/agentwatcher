@@ -11,6 +11,7 @@ mod support;
 use std::collections::BTreeSet;
 use std::fs;
 
+use agent_watch_core::project_catalog::WatchDestination;
 use agent_watch_core::wire::control;
 use agent_watch_core::{
     AgentSource, BackgroundWorkKind, HookCaptureError, HookIngressRequest, JsonValue,
@@ -279,6 +280,43 @@ fn the_reveal_request_is_recognised_and_nothing_else_is_taken_for_it() {
         schema_version: 0,
         ..reveal
     }));
+}
+
+#[test]
+fn a_page_request_names_one_page_of_the_app_and_nothing_else_is_taken_for_it() {
+    for page in WatchDestination::ALL {
+        let request = control::open_page_request(page);
+        let sent = HookIngressRequest::from_message(&request.to_message().unwrap()).unwrap();
+        assert_eq!(control::page_to_open(&sent), Some(page));
+        assert!(!control::is_reveal_existing_instance(&sent));
+    }
+    let request = control::open_page_request(WatchDestination::Projects);
+    let page = |name: &str| ("page", JsonValue::string(name));
+    for other in [
+        control::reveal_existing_instance_request(),
+        HookIngressRequest {
+            agent_process_id: Some(1),
+            ..request.clone()
+        },
+        HookIngressRequest {
+            source: AgentSource::Claude,
+            ..request.clone()
+        },
+        HookIngressRequest {
+            schema_version: 0,
+            ..request.clone()
+        },
+        HookIngressRequest {
+            payload: JsonValue::object([page("elsewhere")]),
+            ..request.clone()
+        },
+        HookIngressRequest {
+            payload: JsonValue::object([page("projects"), ("more", JsonValue::string("x"))]),
+            ..request
+        },
+    ] {
+        assert_eq!(control::page_to_open(&other), None);
+    }
 }
 
 /// An installation older than the status line's removal still sends it. The request itself

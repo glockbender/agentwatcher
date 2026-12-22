@@ -15,7 +15,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
 };
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
@@ -253,6 +253,15 @@ pub fn open_address(address: &str) -> bool {
     started as isize > 32
 }
 
+/// Lets any program take the foreground once: a copy started by a click on a link has that right,
+/// and the running copy it hands the link to has not.
+pub fn give_foreground_away() {
+    // SAFETY: takes a number and touches no memory of ours.
+    unsafe {
+        AllowSetForegroundWindow(ASFW_ANY);
+    }
+}
+
 /// Whether the taskbar is dark: `SystemUsesLightTheme` under the account's personalization is
 /// zero, or missing, as it is on a system that never offered the choice.
 pub fn taskbar_is_dark() -> bool {
@@ -395,16 +404,24 @@ pub fn registry_delete(key: &str, name: &str) {
     }
 }
 
+/// Removes a key and everything under it; a key that is not there is no failure.
+pub fn registry_delete_key(key: &str) {
+    let key = wide(key);
+    // SAFETY: the name ends in a zero.
+    unsafe {
+        RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr());
+        RegDeleteKeyW(HKEY_CURRENT_USER, key.as_ptr());
+    }
+}
+
 /// Removes a test's own key and everything under it, and then `Software\AgentWatch` if that is
 /// left empty: a test leaves the account's registry as it found it.
 #[cfg(test)]
 pub fn registry_delete_tree(key: &str) {
-    use windows_sys::Win32::System::Registry::{RegDeleteKeyW, RegDeleteTreeW};
-    let (key, parent) = (wide(key), wide(r"Software\AgentWatch"));
-    // SAFETY: both names end in a zero; `RegDeleteKeyW` removes only a key with no subkeys.
+    registry_delete_key(key);
+    let parent = wide(r"Software\AgentWatch");
+    // SAFETY: the name ends in a zero; `RegDeleteKeyW` removes only a key with no subkeys.
     unsafe {
-        RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr());
-        RegDeleteKeyW(HKEY_CURRENT_USER, key.as_ptr());
         RegDeleteKeyW(HKEY_CURRENT_USER, parent.as_ptr());
     }
 }
