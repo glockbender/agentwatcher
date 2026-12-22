@@ -49,7 +49,8 @@ final class ClaudeUsageFeed {
     static func live(home: URL) -> ClaudeUsageFeed {
         let executable = AgentInstallationLookup.executable(for: .claude, home: home)
             // Never one inside an application bundle: launching that is what raises
-            // Gatekeeper's "damaged" warning on the person's screen.
+            // Gatekeeper's "damaged" warning on the person's screen. Links are not followed:
+            // Claude Code's own installer keeps the ordinary command in a bundle, behind one.
             .flatMap { $0.contains(".app/") ? nil : $0 }
         var ask: Ask?
         if let executable {

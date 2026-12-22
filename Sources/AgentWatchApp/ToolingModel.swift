@@ -57,7 +57,8 @@ final class ToolingModel: ObservableObject {
         ToolingRules.agentSections(
             hookState: reading.hookState,
             hooksPath: reading.hooksPath,
-            folders: { reading.folders[$0] ?? [] }
+            folders: { reading.folders[$0] ?? [] },
+            codexTrust: reading.codexTrust
         ) + [
             ToolingReport.ideSection(
                 readings: reading.idePlugins,
@@ -106,6 +107,23 @@ final class ToolingModel: ObservableObject {
         guide(.canContinue).canContinue ?? false
     }
 
+    /// What the guide's last step offers: having Codex trust the hooks it just got, or `nil` when
+    /// there is no Codex that can be asked.
+    var guideTrust: CodexTrust.Offer? {
+        guard journey?.source == .codex, let folder = defaultCodexFolder else { return nil }
+        let offer = reading.codexTrust[folder]
+        return offer == .unavailable ? nil : offer
+    }
+
+    func trustFromGuide() {
+        guard let folder = defaultCodexFolder else { return }
+        act(.trustCodexHooks(folder: folder))
+    }
+
+    private var defaultCodexFolder: String? {
+        reading.folders[.codex]?.first(where: \.isDefault)?.folder
+    }
+
     /// On to trying the agent — and straight past it when the agent has already been heard
     /// from, which the reading in hand can say without another look at the disk.
     func continueToVerification() {
@@ -147,6 +165,8 @@ struct ToolingFacts {
     var agentPaths: [AgentSource: String] = [:]
     /// Every folder of each agent, the default first, and where its hooks stand there.
     var folders: [AgentSource: [ToolingFolderReading]] = [:]
+    /// What each of Codex's folders offers about its trust in our hooks.
+    var codexTrust: [String: CodexTrust.Offer] = [:]
     var receivedSources: Set<AgentSource> = []
     var lastError: String?
     /// The widget's combination as the menu prints it, only while it is registered and so

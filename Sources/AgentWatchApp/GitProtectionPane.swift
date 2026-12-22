@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct GitProtectionPane: View {
     let profiles: AgentFolders
+    var codexTrust = CodexTrust.unavailable()
     var rulesURL = AgentWatchPaths.supportDirectory()?.appendingPathComponent(GitProtectionRules.fileName)
 
     private enum Scope: Hashable { case all, repository }
@@ -66,12 +67,15 @@ struct GitProtectionPane: View {
         ScrollViewReader { proxy in
             Form {
                 protectionSwitch
-                GitProtectionProfiles(folders: profiles)
+                GitProtectionProfiles(folders: profiles, codexTrust: codexTrust)
                 branchRules { withAnimation { proxy.scrollTo("branch-preview", anchor: .top) } }
                 branchPreview.id("branch-preview")
             }
         }
-        .task { loadRules() }
+        .task {
+            codexTrust.pageOpened()
+            loadRules()
+        }
         .task(id: previewRequest) { await readPreview(previewRequest) }
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder], onCompletion: acceptFolder)
         .sheet(item: $editor) { selection in

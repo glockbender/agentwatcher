@@ -31,6 +31,7 @@ public enum ToolingCore {
         case folderHooks(source: AgentSource, folder: String)
         case addFolder(AgentSource)
         case forgetFolder(source: AgentSource, folder: String)
+        case trustCodexHooks(folder: String)
 
         private enum Keys: String, CodingKey { case kind, agent, folder, dataDirectoryName }
 
@@ -49,6 +50,8 @@ public enum ToolingCore {
             case "addFolder": self = .addFolder(try agent())
             case "forgetFolder":
                 self = .forgetFolder(source: try agent(), folder: try container.decode(String.self, forKey: .folder))
+            case "trustCodexHooks":
+                self = .trustCodexHooks(folder: try container.decode(String.self, forKey: .folder))
             case let kind:
                 throw DecodingError.dataCorruptedError(
                     forKey: .kind, in: container, debugDescription: "no press \(kind)")
@@ -110,12 +113,17 @@ public enum ToolingCore {
 
     /// The agents' sections, in the order the agents are declared. `defaultFolders` names every
     /// agent; `home` is the account's home folder, which a listed folder's title is written from.
+    /// `codexTrust` says what Codex's folders offer about its trust in our hooks (ADR-0067):
+    /// `ask`, `asking`, `trusted` or `unavailable`, by folder.
     public static func agentSections(
         defaultFolders: [AgentSource: DefaultFolder],
         folders: [AgentSource: [FolderReading]],
-        home: String?
+        home: String?,
+        codexTrust: [String: String] = [:]
     ) -> [Section]? {
-        ask(.agentSections(defaultFolders: defaultFolders, folders: folders, home: home), [Section].self)
+        ask(
+            .agentSections(defaultFolders: defaultFolders, folders: folders, home: home, codexTrust: codexTrust),
+            [Section].self)
     }
 
     public static func senderNote(senderPath: String, isTiedToThisBuild: Bool) -> Row?? {
@@ -354,7 +362,8 @@ public enum ToolingCore {
 
     private enum Rule: Encodable {
         case agentSections(
-            defaultFolders: [AgentSource: DefaultFolder], folders: [AgentSource: [FolderReading]], home: String?)
+            defaultFolders: [AgentSource: DefaultFolder], folders: [AgentSource: [FolderReading]], home: String?,
+            codexTrust: [String: String])
         case senderNote(senderPath: String, isTiedToThisBuild: Bool)
         case complaint(states: [ToolingInstallationState])
         case hookStateText(state: ToolingInstallationState)
@@ -369,18 +378,19 @@ public enum ToolingCore {
             receivedSources: Set<AgentSource>, action: GuideAction)
 
         private enum Keys: String, CodingKey {
-            case rule, defaultFolders, folders, home, senderPath, isTiedToThisBuild, states, state, agent
+            case rule, defaultFolders, folders, home, codexTrust, senderPath, isTiedToThisBuild, states, state, agent
             case path, folder, shortcut, journey, hookStates, receivedSources, action, step, kind, sources
         }
 
         func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: Keys.self)
             switch self {
-            case let .agentSections(defaultFolders, folders, home):
+            case let .agentSections(defaultFolders, folders, home, codexTrust):
                 try container.encode("agentSections", forKey: .rule)
                 try container.encode(byName(defaultFolders), forKey: .defaultFolders)
                 try container.encode(byName(folders), forKey: .folders)
                 try container.encode(home, forKey: .home)
+                if !codexTrust.isEmpty { try container.encode(codexTrust, forKey: .codexTrust) }
             case let .senderNote(senderPath, isTiedToThisBuild):
                 try container.encode("senderNote", forKey: .rule)
                 try container.encode(senderPath, forKey: .senderPath)

@@ -62,6 +62,8 @@ enum ToolingPress: Hashable {
     case addFolder(AgentSource)
     /// Take a listed folder off the list, and Agent Watch's hooks out of it.
     case forgetFolder(source: AgentSource, folder: String)
+    /// Ask Codex about Agent Watch's hooks in this folder, and after a yes have it trust them.
+    case trustCodexHooks(folder: String)
 }
 
 /// One of an agent's folders and where its hooks stand there, read in one go.

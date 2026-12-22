@@ -13,10 +13,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agent_install::{InstallationState, SetupJourney, SetupStep};
+use crate::codex_trust::TrustOffer;
+use crate::codex_trust_bridge::offer_named;
 use crate::settings_pages::IconHome;
 use crate::tooling_page::{
     Action, FolderReading, Press, Row, RowStatus, Section, ToolingModel, ToolingReading,
-    agent_sections, sender_note,
+    agent_sections, offering_codex_trust, sender_note,
 };
 use crate::tooling_text::{
     agent_installation_text, complaint, hook_action_title, hook_next_step, hook_state_text,
@@ -37,6 +39,10 @@ pub(crate) enum Rule {
         default_folders: BTreeMap<String, DefaultFolder>,
         folders: BTreeMap<String, Vec<FolderReadingForm>>,
         home: Option<String>,
+        /// What the rows of Codex's folders offer about its trust in our hooks (ADR-0067), by
+        /// folder; without it the rows offer nothing.
+        #[serde(rename = "codexTrust", default)]
+        codex_trust: BTreeMap<String, String>,
     },
     #[serde(rename = "senderNote")]
     SenderNote {
@@ -144,6 +150,7 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             default_folders,
             folders,
             home,
+            codex_trust,
         } => {
             if default_folders
                 .keys()
@@ -185,6 +192,10 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                 |source| listed.get(&source).cloned().unwrap_or_default(),
                 home.as_deref(),
             );
+            let codex = listed
+                .get(&AgentSource::Codex)
+                .map_or(&[][..], Vec::as_slice);
+            let sections = with_trust_offers(sections, codex, codex_trust)?;
             Value::Array(sections.iter().map(section_form).collect())
         }
         Rule::SenderNote {
@@ -232,6 +243,25 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             action,
         } => guide(journey.as_ref(), &hook_states, &received_sources, action)?,
     })
+}
+
+/// The sections with what each of Codex's folders offers about its trust, `None` for an offer the
+/// core does not know.
+fn with_trust_offers(
+    sections: Vec<Section>,
+    codex: &[FolderReading],
+    named: BTreeMap<String, String>,
+) -> Option<Vec<Section>> {
+    let offers = named
+        .into_iter()
+        .map(|(folder, name)| Some((folder, offer_named(&name)?)))
+        .collect::<Option<BTreeMap<_, _>>>()?;
+    Some(offering_codex_trust(sections, codex, |folder| {
+        offers
+            .get(folder)
+            .copied()
+            .unwrap_or(TrustOffer::Unavailable)
+    }))
 }
 
 /// `{"journey": …}` after the move, with `"press"` for `connect`, `"canContinue"` and

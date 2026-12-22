@@ -67,3 +67,16 @@ fn rust_comment_measurement_links_back_to_its_file() {
         [["macOS", "26.6", &comment[3..], "`native/helper.rs`"]]
     );
 }
+
+#[test]
+fn a_module_s_own_documentation_is_read_like_other_comments() {
+    let source =
+        "//! Measured on macOS 26.6: a result\n//! on two lines.\n//!\n//! Another paragraph.\n";
+    let files = Files::from([("native/helper.rs".into(), source.into())]);
+    let (rows, errors) = measurements::collect(&files);
+    assert!(errors.is_empty());
+    assert_eq!(
+        rows.iter().map(|row| row[2].as_str()).collect::<Vec<_>>(),
+        ["Measured on macOS 26.6: a result on two lines."]
+    );
+}

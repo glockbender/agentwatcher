@@ -256,7 +256,9 @@ fn code_rows(name: &str, text: &str, prefix: &str, rows: &mut Vec<Row>) {
     let mut paragraph = String::new();
     for line in text.lines().chain(std::iter::once("")) {
         let s = line.trim();
-        let body = s.trim_start_matches(['/', '#']).trim();
+        // `//!` opens a line of a Rust module's own documentation.
+        let body = s.strip_prefix("//!").unwrap_or(s);
+        let body = body.trim_start_matches(['/', '#']).trim();
         if s.starts_with(prefix) && !s.starts_with("#!") && !body.is_empty() {
             if !paragraph.is_empty() {
                 paragraph.push(' ');

@@ -49,6 +49,8 @@ final class SettingsModel: ObservableObject {
     let version: String?
     /// The Tooling page's state. Here rather than in the page, which goes when the window closes.
     let tooling: ToolingModel
+    /// The question about Codex's trust, which two pages ask.
+    let codexTrust: CodexTrust
     func worktreeSessionFolders() async -> WorktreeSessionReading? {
         await host?.worktreeSessionFolders()
     }
@@ -157,7 +159,8 @@ final class SettingsModel: ObservableObject {
         rowLayouts: RowLayoutStore,
         shortcuts: WidgetShortcutController,
         host: SettingsHost,
-        version: String?
+        version: String?,
+        codexTrust: CodexTrust = .unavailable()
     ) {
         self.themes = themes
         self.settings = settings
@@ -165,6 +168,7 @@ final class SettingsModel: ObservableObject {
         self.shortcuts = shortcuts
         self.host = host
         self.version = version
+        self.codexTrust = codexTrust
         tooling = ToolingModel(
             facts: { [weak host] in host?.toolingFacts() ?? .unavailable },
             act: { [weak host] press in host?.pressTooling(press) },

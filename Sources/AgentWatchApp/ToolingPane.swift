@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AppKit
 import SwiftUI
 
@@ -238,11 +239,20 @@ private struct SetupGuide: View {
     @ViewBuilder
     private func verification(_ source: AgentSource, ready: Bool, _ reading: ToolingFacts) -> some View {
         let state = reading.hookState(source)
+        let trust = ready ? nil : tooling.guideTrust
         Section {
+            if trust == .ask || trust == .asking {
+                LabeledContent(CodexTrustCore.words?.hint ?? "") {
+                    Button(CodexTrustCore.words?.title ?? "") { tooling.trustFromGuide() }
+                        .disabled(trust == .asking)
+                }
+            }
             Text(
-                source == .claude
-                    ? "Open Claude Code. In an existing session, run /reload-plugins, or start a new session. Then send a short request."
-                    : "Open Codex and accept its trust prompts for the new hooks. Then start a session and send a short request. Until you trust the hooks, no signals arrive."
+                trust == .trusted
+                    ? "\(CodexTrustCore.words?.trusted ?? "") Then send a short request."
+                    : source == .claude
+                        ? "Open Claude Code. In an existing session, run /reload-plugins, or start a new session. Then send a short request."
+                        : "Open Codex and accept its trust prompts for the new hooks. Then start a session and send a short request. Until you trust the hooks, no signals arrive."
             )
             Text(
                 ready

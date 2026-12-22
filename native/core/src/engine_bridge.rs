@@ -29,6 +29,7 @@ use crate::claude_usage::limits_in_config_file;
 use crate::claude_usage_bridge;
 use crate::click_bridge;
 use crate::codex_recovery_bridge;
+use crate::codex_trust_bridge;
 use crate::engine::{
     DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
 };
@@ -65,6 +66,7 @@ use crate::tooling_bridge;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_locator_bridge;
 use crate::transcript_reader::{self, TranscriptReadError};
+use crate::transcript_watch;
 use crate::transcript_watch_bridge;
 use crate::transcript_watcher::TranscriptWatcher;
 use crate::transcript_watcher_bridge;
@@ -808,6 +810,9 @@ enum RuleQuery {
     /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
     #[serde(rename = "toolingRule")]
     Tooling { rule: tooling_bridge::Rule },
+    /// Having Codex trust the app's hooks (`codex_trust_bridge`), answered as the rule's value.
+    #[serde(rename = "codexTrustRule")]
+    CodexTrust { rule: codex_trust_bridge::Rule },
     /// One of the rules about where windows stand (`window_bridge`), answered as the rule's value.
     #[serde(rename = "windowRule")]
     Window { rule: window_bridge::Rule },
@@ -839,6 +844,7 @@ impl RuleQuery {
             RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
+            RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,
             RuleQuery::Window { rule } => window_bridge::answer(rule)?,
         })
     }
@@ -902,6 +908,10 @@ enum Reading {
         source: AgentSource,
         dialogs: Vec<crate::memory_files::Dialog>,
     },
+    /// Whether an asking Codex subagent, known by `label`, has stopped, from the tail of its own
+    /// file (`transcript_watch::subagent_end`): the fact, or `null` while its turn goes on.
+    #[serde(rename = "subagentEnd")]
+    SubagentEnd { label: String },
 }
 
 /// The answer to one reading of `bytes`, as `{"result": …}`, or `None` when the question
@@ -940,6 +950,10 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::TailWaitEvidence { source, dialogs } => {
             transcript_watch_bridge::tail_wait_evidence(bytes, source, dialogs)?
         }
+        Reading::SubagentEnd { label } => match transcript_watch::subagent_end(&label, bytes) {
+            Some(fact) => json!(Fact::of(&fact)?),
+            None => Value::Null,
+        },
         Reading::ReadClaudeUsage { now } => {
             if foreign_json::value(bytes).is_none() {
                 json!({ "notJson": true })

@@ -97,6 +97,8 @@ final class ToolingRulesFixtureTests: XCTestCase {
         case let .addFolder(source): .object(["kind": .string("addFolder"), "agent": .string(source.rawValue)])
         case let .forgetFolder(source, folder):
             .object(["kind": .string("forgetFolder"), "agent": .string(source.rawValue), "folder": .string(folder)])
+        case let .trustCodexHooks(folder):
+            .object(["kind": .string("trustCodexHooks"), "folder": .string(folder)])
         }
     }
 

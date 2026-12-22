@@ -32,6 +32,13 @@ public enum AgentInstallationLookup {
         }?.path
     }
 
+    /// Whether starting the program at `path` starts one that lies in an application bundle: that
+    /// is what raises Gatekeeper's "damaged" warning on the person's screen. A link to it counts.
+    /// Not a question for Claude Code: its own installer keeps the ordinary command in a bundle.
+    public static func isInsideApplication(_ path: String) -> Bool {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().path.contains(".app/")
+    }
+
     /// Where installers and Node version managers put an agent under the home directory: the
     /// native installer, a global npm prefix, Claude's older local install, Volta, Bun, and
     /// every Node that nvm holds, newest-named first.
