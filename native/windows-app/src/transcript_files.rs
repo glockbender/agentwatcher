@@ -101,26 +101,70 @@ pub fn perform(
     results
 }
 
+/// How many of a root's newest day folders may hold the file of a subagent that asks now: today's,
+/// and yesterday's for one started before midnight.
+const NEWEST_DAYS: usize = 2;
+
 /// The subagents among `job.asking_subagents` whose own files say they stopped. `beside` is the
-/// session's file: Codex keeps a day's threads in one folder, so a subagent's is looked for
-/// there before every root is walked.
+/// session's file. Codex keeps the threads begun on one day in one folder, so a subagent's file is
+/// in that of its session or in one of the newest; the whole history is not walked, because this
+/// is asked at every read while the dialog is open.
 fn ended_subagents(
     job: &ReadJob<PathBuf>,
     beside: Option<&Path>,
     roots: &[PathBuf],
     cancelled: &AtomicBool,
 ) -> Vec<TranscriptFact> {
-    let day = beside.and_then(Path::parent).map(Path::to_path_buf);
+    if job.asking_subagents.is_empty() {
+        return Vec::new();
+    }
+    let mut days: Vec<PathBuf> = beside
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+        .into_iter()
+        .collect();
+    days.extend(roots.iter().flat_map(|root| newest_days(root)));
     job.asking_subagents
         .iter()
+        .take_while(|_| !cancelled.load(Ordering::Relaxed))
         .filter_map(|label| {
-            let file = day
-                .as_ref()
-                .and_then(|day| in_folder(label, job.source, day))
-                .or_else(|| find(label, job.source, roots, cancelled))?;
+            let file = days
+                .iter()
+                .find_map(|day| in_folder(label, job.source, day))?;
             subagent_end(label, &tail(&file)?)
         })
         .collect()
+}
+
+/// The newest day folders of a Codex root, which are `year/month/day` in digits.
+fn newest_days(root: &Path) -> Vec<PathBuf> {
+    let mut level = vec![root.to_path_buf()];
+    for _ in ["year", "month", "day"] {
+        level = level
+            .iter()
+            .flat_map(|folder| newest_numbered(folder))
+            .take(NEWEST_DAYS)
+            .collect();
+    }
+    level
+}
+
+/// The folders in `folder` whose names are digits, the last first.
+fn newest_numbered(folder: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut folders: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| {
+            let name = entry.file_name();
+            let digits = name.to_string_lossy();
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        .map(|entry| entry.path())
+        .collect();
+    folders.sort_unstable_by(|one, other| other.cmp(one));
+    folders
 }
 
 /// The thread's file directly in `folder`.
@@ -861,6 +905,7 @@ mod tests {
     fn an_asking_codex_subagents_own_file_is_read() {
         const AGENT: &str = "1c6a4e3f-8d2b-4f9c-a071-3e5d9b2f7c48";
         let label = label_for_raw_identifier(AGENT);
+        // A day after the session's, with an older one and a folder of another kind beside them.
         for (day, name) in [("22", "same-day"), ("23", "next-day")] {
             let home = Home::new(name);
             let sessions = home.0.join(".codex/sessions/2026/12");
@@ -879,6 +924,8 @@ mod tests {
                 fs::write(folder.join(file), lines).unwrap();
             };
             write("22", RAW, &["task_started"]);
+            fs::create_dir_all(sessions.join("09")).unwrap();
+            fs::create_dir_all(home.0.join(".codex/sessions/archive/99/99")).unwrap();
             let id = SessionSnapshot::id_for(AgentSource::Codex, &label_for_raw_identifier(RAW));
             let mut row = SessionSnapshot::new(&id, AgentSource::Codex, 1, at(0));
             row.phase = SessionPhase::WaitingForUser;

@@ -1876,6 +1876,12 @@ try {
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-git-trust.png'))
     Press $trustName
     $asked = Wait-Text 'Checks Git commands: PreToolUse'
+    Open-Page 'General'
+    Open-Page 'Git Protection'
+    Test-That 'a question left by another page is gone when the page comes back' (
+        $asked -and -not (Get-Text 'Checks Git commands: PreToolUse') -and -not (Find-Element 'Trust Hooks' ([System.Windows.Automation.ControlType]::Button)))
+    Press $trustName
+    $asked = Wait-Text 'Checks Git commands: PreToolUse'
     Press 'Trust Hooks'
     $said = Wait-Text $trustedText
     Test-That "Codex's Git hook offers $trustName, asks about that hook alone and says when it is trusted" (

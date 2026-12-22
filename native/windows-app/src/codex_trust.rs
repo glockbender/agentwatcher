@@ -77,9 +77,10 @@ impl Question {
     /// nothing is trusted then — or when it still does not trust them.
     pub fn trust(&self, shown: &[ListedHook]) -> Result<(), TrustProblem> {
         let mut server = Server::start(self)?;
-        let waiting = still_the_shown_ones(&server.list(self)?, shown)?;
+        let listed = server.list(self)?;
+        let waiting = still_the_shown_ones(&listed, shown)?;
         if waiting.is_empty() {
-            return Ok(());
+            return check_trusted(&listed);
         }
         server.request(|id| trust_request(id, &waiting))?;
         check_trusted(&server.list(self)?)
@@ -90,6 +91,16 @@ impl Question {
         let theirs = std::fs::canonicalize(Path::new(listed));
         matches!((ours, theirs), (Ok(ours), Ok(theirs)) if ours == theirs)
     }
+}
+
+/// Whether Codex takes `folder` when nothing names one.
+///
+/// Such a folder is then not named to it: Codex resolves a named folder and not its default one,
+/// and it finds a trusted hook by the path of its file. Trust given through a link's target would
+/// be looked for at the link and missed. Measured on Codex 0.180.0-alpha.5: a folder named by a
+/// junction or in other letters is listed under its real path.
+fn is_the_account_s_own(folder: &Path, account_home: Option<&Path>) -> bool {
+    account_home.is_some_and(|home| folder == home.join(".codex"))
 }
 
 struct Server {
@@ -106,10 +117,12 @@ impl Server {
         let mut environment = environment(&question.program, &question.home, |name| {
             std::env::var_os(name)
         });
-        environment.push((
-            OsString::from("CODEX_HOME"),
-            question.folder.clone().into_os_string(),
-        ));
+        if !is_the_account_s_own(&question.folder, crate::home_folder(false).as_deref()) {
+            environment.push((
+                OsString::from("CODEX_HOME"),
+                question.folder.clone().into_os_string(),
+            ));
+        }
         let mut command = Command::new(&question.program);
         command
             .args(&question.arguments)
@@ -196,5 +209,26 @@ impl Drop for Server {
                 Ok(Some(_)) | Err(_) => break,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_account_s_own_folder_goes_unnamed() {
+        let home = Path::new(r"C:\home");
+        assert!(is_the_account_s_own(
+            Path::new(r"C:\home\.codex"),
+            Some(home)
+        ));
+        for other in [r"C:\work\.codex", r"C:\home\codex-work", r"C:\home"] {
+            assert!(
+                !is_the_account_s_own(Path::new(other), Some(home)),
+                "{other}"
+            );
+        }
+        assert!(!is_the_account_s_own(Path::new(r"C:\home\.codex"), None));
     }
 }

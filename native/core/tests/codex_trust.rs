@@ -149,7 +149,11 @@ fn a_trusted_hook_and_one_turned_off_do_not_wait() {
     let found = read(&[listed("stop", 0, &stop_command(), "trusted"), off]).unwrap();
     assert_eq!(found.len(), 2);
     assert!(waiting_for_trust(&found).is_empty());
-    assert_eq!(check_trusted(&found), Ok(()));
+    assert_eq!(check_trusted(&found[..1]), Ok(()));
+    // It will not run, and trust would not change that.
+    let off = check_trusted(&found).unwrap_err();
+    assert_eq!(off, TrustProblem::TurnedOff(vec!["Stop".to_owned()]));
+    assert!(off.text().contains("turned off"), "{}", off.text());
 }
 
 #[test]
