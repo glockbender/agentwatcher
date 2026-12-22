@@ -374,6 +374,31 @@ pub fn usage_text(
         .join("  ·  ")
 }
 
+/// When the short form of `usage_text` next says something else, or `None` when it never will: a
+/// window's reset after the figure, and for a window without one the end of its length. An app at
+/// rest wakes for it once instead of looking again and again.
+pub fn short_usage_changes_at(limits: &[AgentUsageLimits], now: Moment) -> Option<Moment> {
+    limits
+        .iter()
+        .flat_map(|limits| {
+            [
+                (limits.five_hour, FIVE_HOURS),
+                (limits.seven_day, SEVEN_DAYS),
+            ]
+            .map(|(window, length)| {
+                Some(
+                    window?
+                        .resets_at
+                        .filter(|reset| *reset > limits.observed_at)
+                        .unwrap_or_else(|| limits.observed_at.after(length)),
+                )
+            })
+        })
+        .flatten()
+        .filter(|moment| *moment > now)
+        .min()
+}
+
 const FIVE_HOURS: Duration = Duration::from_hours(5);
 const DAY: Duration = Duration::from_hours(24);
 const SEVEN_DAYS: Duration = Duration::from_hours(7 * 24);

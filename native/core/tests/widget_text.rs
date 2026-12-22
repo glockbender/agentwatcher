@@ -15,7 +15,7 @@ use agent_watch_core::widget_row::{RowLayout, RowLayoutChange, RowPart};
 use agent_watch_core::widget_text::{
     COUNTER_ORDER, ClockText, NO_NAME_MARK, NO_NAME_YET, activities_text, activity_counts,
     activity_name, background_work_text, compact_elapsed, compact_elapsed_between, counter_text,
-    row_name, row_part_text, thread_text, usage_text, widget_context_text,
+    row_name, row_part_text, short_usage_changes_at, thread_text, usage_text, widget_context_text,
 };
 use agent_watch_core::{
     ActivityKind, AgentSource, AgentUsageLimits, AwaitedDialog, BackgroundWorkKind,
@@ -1090,6 +1090,21 @@ fn the_short_form_says_stale_once_a_window_without_a_reset_has_gone_by() {
         "Claude",
         "the short form leaves out what is not known, the time included"
     );
+}
+
+#[test]
+fn the_short_form_names_the_moment_it_next_changes() {
+    let reset = TAKEN + 3_600;
+    let one = limits(Some(window(80.0, Some(reset))), Some(window(10.0, None)));
+    let behind = limits(Some(window(80.0, Some(TAKEN - 60))), None);
+    let next = |limits: &[AgentUsageLimits], now| short_usage_changes_at(limits, moment(now));
+
+    assert_eq!(next(&[one], TAKEN), Some(moment(reset)));
+    assert_eq!(next(&[one], reset), Some(moment(TAKEN + 7 * 86_400)));
+    assert_eq!(next(&[one], TAKEN + 7 * 86_400), None);
+    assert_eq!(next(&[behind], TAKEN), Some(moment(TAKEN + 5 * 3_600)));
+    assert_eq!(next(&[behind, one], TAKEN), Some(moment(reset)));
+    assert_eq!(next(&[limits(None, None)], TAKEN), None);
 }
 
 #[test]

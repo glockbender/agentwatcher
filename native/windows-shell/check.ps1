@@ -1515,6 +1515,10 @@ $form.Add_Shown({
         for ($k = 1; $k -lt $strip.Count; $k++) { if ($strip[$k].Left -lt $strip[$k - 1].Right) { $apart = $false } }
         Test-That "in the narrowest strip nothing lies on another: $(($strip | ForEach-Object { "$($_.Name) $($_.Left)-$($_.Right)" }) -join ', ')" (
             $strip.Count -eq 4 -and @($strip | Where-Object { $_.Name -like '*1 needs you*' }).Count -eq 2 -and $apart)
+        $said = @([System.Windows.Automation.AutomationElement]::FromHandle($widget).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+            Where-Object { $_.Current.Name -match '\+\d' } | ForEach-Object { $_.Current.Name })
+        Test-That "a screen reader hears each counter once: $($said -join ', ')" ($said.Count -eq 2)
         [WidgetCheck]::Shot($widget, ($Picture -replace '\.png$', '-narrow-scrolled.png'))
     } else {
         Test-That 'the hand-sized copy shows its widget' $false
