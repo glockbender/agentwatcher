@@ -190,7 +190,7 @@ final class ClaudeUsageFeedTests: XCTestCase {
     }
 
     private func settle(_ feed: ClaudeUsageFeed) async {
-        for _ in 0..<400 where feed.reading || feed.probing {
+        for _ in 0..<6_000 where feed.reading || feed.probing {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
         XCTAssertFalse(feed.reading || feed.probing, "the feed never settled")

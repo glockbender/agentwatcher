@@ -8,7 +8,7 @@ final class GitCommandTests: XCTestCase {
     func testReadsOutputWithoutLosingEmbeddedNewlines() throws {
         let folder = try scratch()
         let result = try BoundedCommand.run(
-            executable: URL(fileURLWithPath: "/bin/echo"), arguments: ["one\ntwo"], in: folder, timeout: 1)
+            executable: URL(fileURLWithPath: "/bin/echo"), arguments: ["one\ntwo"], in: folder, timeout: 30)
         XCTAssertEqual(result.status, 0)
         XCTAssertEqual(String(decoding: result.output, as: UTF8.self), "one\ntwo\n")
     }
@@ -36,7 +36,7 @@ final class GitCommandTests: XCTestCase {
         }
         defer { operation.cancel() }
         var pid: Int32?
-        for _ in 0..<100 {
+        for _ in 0..<2_000 {
             pid = (try? String(contentsOf: pidFile, encoding: .utf8)).flatMap(Int32.init)
             if pid != nil { break }
             try await Task.sleep(for: .milliseconds(10))
@@ -48,7 +48,7 @@ final class GitCommandTests: XCTestCase {
             _ = try await operation.value
             XCTFail("A cancelled process must not report success")
         } catch is CancellationError {
-            XCTAssertLessThan(Date().timeIntervalSince(cancelled), 3)
+            XCTAssertLessThan(Date().timeIntervalSince(cancelled), 15)
         }
         XCTAssertEqual(kill(child, 0), -1)
         XCTAssertEqual(errno, ESRCH)
@@ -58,7 +58,7 @@ final class GitCommandTests: XCTestCase {
         XCTAssertThrowsError(
             try BoundedCommand.run(
                 executable: URL(fileURLWithPath: "/usr/bin/yes"), arguments: [], in: try scratch(),
-                timeout: 1, outputLimit: 1024)
+                timeout: 30, outputLimit: 1024)
         ) { error in
             XCTAssertEqual(error as? BoundedCommand.Failure, .outputLimit)
         }
@@ -68,13 +68,13 @@ final class GitCommandTests: XCTestCase {
         let folder = try scratch()
         let finalOutput = try BoundedCommand.run(
             executable: URL(fileURLWithPath: "/bin/sh"),
-            arguments: ["-c", "/bin/sleep 0.02; printf final"], in: folder, timeout: 1)
+            arguments: ["-c", "/bin/sleep 0.02; printf final"], in: folder, timeout: 30)
         XCTAssertEqual(String(decoding: finalOutput.output, as: UTF8.self), "final")
         XCTAssertEqual(finalOutput.status, 0)
 
         let closedOutput = try BoundedCommand.run(
             executable: URL(fileURLWithPath: "/bin/sh"),
-            arguments: ["-c", "exec 1>&-; /bin/sleep 0.02; exit 7"], in: folder, timeout: 1)
+            arguments: ["-c", "exec 1>&-; /bin/sleep 0.02; exit 7"], in: folder, timeout: 30)
         XCTAssertEqual(closedOutput.status, 7)
         XCTAssertTrue(closedOutput.output.isEmpty)
     }

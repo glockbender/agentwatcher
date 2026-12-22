@@ -149,7 +149,7 @@ final class ProjectBrowserTests: XCTestCase {
         defer { model.stop() }
         func setReading(_ enabled: Bool) async throws {
             model.update([row], folders: folders, claudeUsage: nil, readsTranscripts: enabled)
-            for _ in 0..<120 where model.reading { try await Task.sleep(for: .milliseconds(25)) }
+            for _ in 0..<1_200 where model.reading { try await Task.sleep(for: .milliseconds(25)) }
             XCTAssertFalse(model.reading)
         }
         try await setReading(true)

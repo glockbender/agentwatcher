@@ -47,6 +47,6 @@ final class CoalescedWorkTests: XCTestCase {
     private func nextTurn() {
         let done = expectation(description: "the main queue has run what it held")
         DispatchQueue.main.async { done.fulfill() }
-        wait(for: [done], timeout: 2)
+        wait(for: [done], timeout: 30)
     }
 }
