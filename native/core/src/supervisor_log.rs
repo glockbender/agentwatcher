@@ -7,7 +7,7 @@
 //! discarded, a tab asked for — are the words of whoever did it, not this module's.
 
 use crate::capture::HookCaptureError;
-use crate::engine::{EventIngestionError, Withholding};
+use crate::engine::{AgentEnd, EventIngestionError, Withholding};
 use crate::event::{EventEnvelope, HookIngressError};
 use crate::session::{MonitoringFault, SessionSnapshot};
 use crate::transcript::TranscriptFact;
@@ -171,6 +171,24 @@ pub fn fault_note(
         .collect::<Vec<_>>()
         .join(" · "),
         None => format!("{name} · monitoring recovered"),
+    }
+}
+
+/// An agent was found running that no hook has spoken for.
+pub fn unheard_agent_note(row: &SessionSnapshot) -> String {
+    format!("{} · agent running, nothing heard from it", label(row))
+}
+
+/// The process behind such a row is no longer among the live ones. The row is gone already.
+pub fn withdrawn_note(id: &str) -> String {
+    format!("{} · agent gone; row withdrawn", label_of_id(id))
+}
+
+/// The agent's process ended, and its session closed or its row went.
+pub fn agent_end_note(end: &AgentEnd) -> String {
+    match end {
+        AgentEnd::Closed(session) => format!("{} · session closed", label(session)),
+        AgentEnd::Withdrawn(row) => format!("{} · agent process ended", label(row)),
     }
 }
 

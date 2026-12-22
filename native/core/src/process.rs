@@ -16,8 +16,9 @@ mod command_line;
 pub use command_line::command_line_arguments;
 
 pub use agent_rules::{
-    AgentProcessRules, ArgumentsOf, ClaudeProcessRules, CodexProcessRules, LiveRecordOf,
-    MAXIMUM_ANCESTOR_DEPTH, PathSpelling, ProcessSnapshot, ancestor_snapshots, process_rules,
+    AgentProcessRules, ArgumentsOf, ClaudeProcessRules, CodexProcessRules, LiveProcesses,
+    LiveRecordOf, MAXIMUM_ANCESTOR_DEPTH, PathSpelling, ProcessSnapshot, ancestor_snapshots,
+    process_rules,
 };
 
 /// A live agent process no session has spoken for yet.
@@ -229,10 +230,10 @@ pub struct ClaudeSessionRecord {
     /// a session Claude.app started: the field means "the host's name for me", and another host
     /// would name it in a scheme of its own.
     pub desktop_session_id: Option<String>,
-    /// The folder the session works in, `cwd`, raw, read only for a session Claude.app started:
-    /// Windows takes a desktop chat's folder from here, since it gives another process's folder
-    /// only from that process's memory (ADR-0040). Swift asks the system instead.
-    pub desktop_working_directory: Option<String>,
+    /// The folder the session works in, `cwd`, raw: Windows takes it from here, since it gives
+    /// another process's folder only from that process's memory (ADR-0040). Swift asks the
+    /// system instead.
+    pub working_directory: Option<String>,
 }
 
 impl ClaudeSessionRecord {
@@ -258,9 +259,7 @@ impl ClaudeSessionRecord {
             desktop_session_id: is_desktop_session
                 .then(|| foreign_json::as_str(document.get("hostSessionId")).map(str::to_owned))
                 .flatten(),
-            desktop_working_directory: is_desktop_session
-                .then(|| foreign_json::as_str(document.get("cwd")).map(str::to_owned))
-                .flatten(),
+            working_directory: foreign_json::as_str(document.get("cwd")).map(str::to_owned),
         })
     }
 
@@ -269,9 +268,16 @@ impl ClaudeSessionRecord {
     /// (`working_copies::codex_working_directory`). A relative or broken one would let a cleanup
     /// decide about a folder nobody named.
     pub fn desktop_folder(&self, is_absolute: impl Fn(&str) -> bool) -> Option<&str> {
-        self.desktop_working_directory
+        self.working_directory
             .as_deref()
-            .filter(|path| is_absolute(path) && !path.contains('\0'))
+            .filter(|path| self.is_desktop_session && is_absolute(path) && !path.contains('\0'))
+    }
+
+    /// The name of the folder the session works in, and never the path that leads to it
+    /// (ADR-0001). The root of a disk has none.
+    pub fn project_name(&self, spelling: PathSpelling) -> Option<String> {
+        let name = spelling.last_component(self.working_directory.as_deref()?);
+        (!name.is_empty() && name != "/" && !name.ends_with(':')).then(|| name.to_owned())
     }
 
     /// The session the process runs, as the label a row and a hook know it by: the identifier

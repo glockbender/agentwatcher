@@ -5,8 +5,10 @@
 //! a function to ask for arguments, so they can be asked on every system. Paths are read split at
 //! `/`, as Swift reads them, unless the caller's `PathSpelling` says `\` separates too and programs
 //! carry a suffix (`docs/agent-processes-windows.md`). The install paths they recognise are still
-//! the macOS ones. Finding every live session in the process table, which needs the whole table
-//! rather than a chain, stays with the caller.
+//! the macOS ones. Every live session is found among the numbers of the whole process table
+//! (`ClaudeProcessRules::live_sessions`), which the caller lists.
+
+use std::collections::BTreeSet;
 
 use super::{ClaudeSessionRecord, DiscoveredAgentProcess};
 use crate::time::Moment;
@@ -101,6 +103,19 @@ pub type ArgumentsOf<'a> = &'a dyn Fn(i32) -> Option<Vec<String>>;
 /// checked that the record names this process and that its start is the system's start of it
 /// (`ClaudeSessionRecord::starts_match`); a record with no start is no record.
 pub type LiveRecordOf<'a> = &'a dyn Fn(i32) -> Option<ClaudeSessionRecord>;
+
+/// What the search for live sessions asks the machine about one process.
+pub struct LiveProcesses<'a> {
+    pub snapshot_of: &'a dyn Fn(i32) -> Option<ProcessSnapshot>,
+    pub parent_of: &'a dyn Fn(i32) -> Option<i32>,
+    pub arguments_of: ArgumentsOf<'a>,
+    /// When the process started, or `None` once it has ended.
+    pub started_at: &'a dyn Fn(i32) -> Option<Moment>,
+    /// The name of the folder it works in, and never the path (ADR-0001).
+    pub project_name: &'a dyn Fn(i32) -> Option<String>,
+    /// The app's own process: a Claude Code it starts to ask for the plan's usage is no session.
+    pub own_process_id: i32,
+}
 
 /// What one agent's sessions look like from the system's side. One implementation per agent,
 /// and the only place that tells one agent from another.
@@ -340,6 +355,51 @@ impl ClaudeProcessRules<'_> {
         false
     }
 
+    /// Every live Claude session among `process_ids`, the numbers of every process on the
+    /// machine, in the order of their numbers.
+    ///
+    /// One `claude` process a person started is one session. The agent's helpers are dropped
+    /// before the ancestry is asked: a helper left among the candidates would hide the session
+    /// running under it, since a Claude under another session is that session's own.
+    pub fn live_sessions(
+        &self,
+        process_ids: &[i32],
+        machine: &LiveProcesses<'_>,
+    ) -> Vec<DiscoveredAgentProcess> {
+        let candidates: BTreeSet<i32> = process_ids
+            .iter()
+            .copied()
+            .filter(|&process_id| self.may_be_a_session(process_id, machine))
+            .collect();
+        candidates
+            .iter()
+            .filter(|&&process_id| !has_ancestor_in(&candidates, process_id, machine.parent_of))
+            .filter_map(|&process_id| {
+                let started_at = (machine.started_at)(process_id)?;
+                Some(self.session(
+                    process_id,
+                    started_at,
+                    (machine.project_name)(process_id).as_deref(),
+                    &ancestor_snapshots(process_id, machine.snapshot_of, machine.parent_of),
+                    machine.arguments_of,
+                ))
+            })
+            .collect()
+    }
+
+    fn may_be_a_session(&self, process_id: i32, machine: &LiveProcesses<'_>) -> bool {
+        (machine.snapshot_of)(process_id).is_some_and(|snapshot| self.is_agent_process(&snapshot))
+            && !helper_command(
+                &(machine.arguments_of)(process_id).unwrap_or_default(),
+                self.spelling,
+            )
+            && !Self::is_started_by_this_process(
+                process_id,
+                machine.parent_of,
+                machine.own_process_id,
+            )
+    }
+
     /// One live process as a row describes it: the session its own record names, when it has
     /// one, and the kind of client it runs in.
     pub fn session(
@@ -360,6 +420,26 @@ impl ClaudeProcessRules<'_> {
             client_kind: self.client_kind(ancestors, arguments_of),
         }
     }
+}
+
+/// Whether one of `processes` stands above this one.
+fn has_ancestor_in(
+    processes: &BTreeSet<i32>,
+    process_id: i32,
+    parent_of: &dyn Fn(i32) -> Option<i32>,
+) -> bool {
+    let mut current = process_id;
+    for _ in 0..MAXIMUM_ANCESTOR_DEPTH {
+        let Some(parent) = parent_of(current).filter(|&parent| parent > 1 && parent != current)
+        else {
+            return false;
+        };
+        if processes.contains(&parent) {
+            return true;
+        }
+        current = parent;
+    }
+    false
 }
 
 impl AgentProcessRules for ClaudeProcessRules<'_> {

@@ -5,6 +5,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use agent_watch_core::engine::AgentEnd;
 use agent_watch_core::history;
 use agent_watch_core::silence;
 use agent_watch_core::{
@@ -340,5 +341,26 @@ fn a_discovered_row_is_never_remembered() {
     assert_eq!(
         history::records(engine.snapshots().values(), &BTreeMap::new()),
         []
+    );
+}
+
+/// `testAnAgentThatQuitsTakesItsRowAwayRatherThanClosingIt`, as the engine answers it: a row that
+/// was never more than its process leaves no tombstone, and a session heard from is closed.
+#[test]
+fn an_agent_that_quits_takes_its_row_away_rather_than_closing_it() {
+    let mut engine = SessionStateEngine::default();
+    let found = process(501, now().before(seconds(900)));
+    engine.reconcile_discovered_processes(std::slice::from_ref(&found));
+    let row = found.snapshot_id();
+
+    let end = engine.agent_process_ended(&row, now());
+    assert!(matches!(end, Some(AgentEnd::Withdrawn(gone)) if gone.id() == row));
+    assert!(engine.snapshots().is_empty());
+    assert_eq!(engine.agent_process_ended(&row, now()), None);
+
+    ingest(&mut engine, &event("abc", Some(501)));
+    let end = engine.agent_process_ended("claude:abc", now());
+    assert!(
+        matches!(end, Some(AgentEnd::Closed(closed)) if closed.phase == SessionPhase::SessionClosed)
     );
 }

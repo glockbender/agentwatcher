@@ -14,7 +14,7 @@ use agent_watch_core::history::RememberedWait;
 use agent_watch_core::history_store::HistoryWrites;
 use agent_watch_core::memory_files::session_memory_file;
 use agent_watch_core::session_reach::{self, AgentProcessPairs};
-use agent_watch_core::{Moment, SessionSnapshot};
+use agent_watch_core::{DiscoveredAgentProcess, Moment, SessionSnapshot};
 use agent_watch_windows::session_memory;
 
 pub struct Memory {
@@ -59,6 +59,11 @@ impl Memory {
     /// Pairs the row with its agent process, when it spoke for itself and names one.
     pub fn remember_process(&mut self, row: &SessionSnapshot) {
         self.pairs.remember(row, agent_watch_lookup::start_time);
+    }
+
+    /// The process, knowing its session when a hook once paired this very run of it.
+    pub fn recognised(&self, process: &DiscoveredAgentProcess) -> DiscoveredAgentProcess {
+        self.pairs.recognised(process)
     }
 
     /// Forgets the pairings whose run of the process is over: an ended agent, or its number

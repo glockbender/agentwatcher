@@ -188,7 +188,6 @@ fn a_desktop_chats_folder_is_read_from_its_record_when_absolute() {
     let desktop = record(r#"{"pid":7,"entrypoint":"claude-desktop","cwd":"C:\\Work\\app"}"#);
     assert_eq!(desktop.desktop_folder(absolute), Some("C:\\Work\\app"));
     let terminal = record(r#"{"pid":7,"entrypoint":"cli","cwd":"C:\\Work\\app"}"#);
-    assert_eq!(terminal.desktop_working_directory, None);
     assert_eq!(terminal.desktop_folder(absolute), None);
     let relative = record(r#"{"pid":7,"entrypoint":"claude-desktop","cwd":"Work\\app"}"#);
     assert_eq!(relative.desktop_folder(absolute), None);

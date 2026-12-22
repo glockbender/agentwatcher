@@ -26,6 +26,8 @@ pub mod agent_icon;
 #[cfg(windows)]
 pub mod agent_install;
 #[cfg(windows)]
+pub mod agent_processes;
+#[cfg(windows)]
 pub mod agent_programs;
 pub mod channel;
 #[cfg(windows)]
