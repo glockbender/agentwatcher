@@ -2,8 +2,7 @@ import Foundation
 
 /// Something that happened in a session and that no hook reports.
 ///
-/// Every case here but `turnFailed` was measured on real transcripts before it was written down;
-/// the counts are in `docs/transcript-reader.md`.
+/// Every case here was measured on real transcripts; the counts are in `docs/transcript-reader.md`.
 public enum TranscriptFact: Codable, Equatable, Sendable {
     /// A tool call reported back — where the successful end of a call comes from, since
     /// `PostToolUse` is not registered with either agent.
