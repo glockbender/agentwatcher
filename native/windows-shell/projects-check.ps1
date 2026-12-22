@@ -5,7 +5,7 @@
 # What it makes up: two Git repositories, a stand-in for Claude Desktop's agent (a copy of cmd.exe
 # with Claude Code's record of its process), one for Codex Desktop (two copies of cmd.exe, the upper
 # in a folder named as the app's package), a session in no terminal that waits for a person, and a
-# Codex transcript with a quota. Everything lies in a folder of its own in TEMP.
+# Codex transcript with a quota; and windows that stand in for the two clients. Everything lies in a folder of its own in TEMP.
 # Exit code: the number of failed cases, 98 when the account is not the sandbox's.
 param(
     [Parameter(Mandatory)] [string]$App,
@@ -31,6 +31,13 @@ public static class ProjectsCheck {
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+    // A left click there, put in by a program: Windows takes it for a person's.
+    public static void Click(int x, int y) {
+        SetCursorPos(x, y); System.Threading.Thread.Sleep(300);
+        mouse_event(0x2, 0, 0, 0, UIntPtr.Zero); mouse_event(0x4, 0, 0, 0, UIntPtr.Zero);
+    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder name, int most);
     // A left click on the app's icon, as the taskbar tells its hidden window of one.
     public static bool ClickIcon(int process) {
@@ -206,6 +213,56 @@ function Start-CodexDesktop($id, $name, $folder) {
     [System.Diagnostics.Process]::Start($start)
 }
 
+# A window of another program. With links to watch for it is a desktop client's: the link reaches the
+# copy that already runs, which takes the foreground only if the click's program gave it that right.
+$windowScript = Join-Path $support 'window.ps1'
+[IO.File]::WriteAllText($windowScript, @'
+param([string]$Out, [string]$Opened, [string]$Scheme)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type "using System; using System.Runtime.InteropServices; public static class Fg { [DllImport(`"user32.dll`")] public static extern IntPtr GetForegroundWindow(); [DllImport(`"user32.dll`")] public static extern bool SetForegroundWindow(IntPtr h); }"
+$form = New-Object System.Windows.Forms.Form
+$form.StartPosition = "Manual"; $form.Bounds = New-Object System.Drawing.Rectangle 0, 0, 500, 400
+$links = { if ($Scheme) { @((Get-Content $Opened) -like "*$($Scheme)://*").Count } else { 0 } }
+$script:seen = & $links; $script:tries = 0
+$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 100
+$timer.Add_Tick({
+    $now = & $links
+    if ($now -gt $script:seen) { $script:seen = $now; $script:tries = 20 }
+    if ($script:tries -gt 0) {
+        $script:tries--
+        if ([Fg]::GetForegroundWindow() -eq $form.Handle) { $script:tries = 0 } else { [Fg]::SetForegroundWindow($form.Handle) | Out-Null }
+    }
+})
+$form.Add_Shown({ [Fg]::SetForegroundWindow($form.Handle) | Out-Null; $form.Activate(); "$([Int64]$form.Handle)" | Set-Content -Encoding ascii $Out; $timer.Start() })
+[System.Windows.Forms.Application]::Run($form)
+'@, $utf8)
+function Start-Window($name, $scheme) {
+    $out = Join-Path $support "$name.txt"
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $windowScript, '-Out', $out)
+    if ($scheme) { $arguments += '-Opened', $openedFile, '-Scheme', $scheme }
+    $script:agents += Start-Process powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    if (-not (Wait-Until 10 { (Test-Path $out) -and (Get-Item $out).Length -gt 0 })) { return [IntPtr]::Zero }
+    [IntPtr][Int64](Get-Content $out)
+}
+function Get-Row($name) {
+    [System.Windows.Automation.AutomationElement]::FromHandle([ProjectsCheck]::Titled($process.Id, 'Agent Watch widget')).FindAll($tree, $every) |
+        Where-Object { $_.Current.ControlType -eq $item -and $_.Current.Name -like "*$name*" } | Select-Object -First 1
+}
+function Get-Opened($link) { @((Get-Content $openedFile) | Where-Object { $_.Contains($link) }).Count }
+# A mouse click on a chat's row while another program's window lies over the client's.
+function Test-RowClick($client, $scheme, $name, $link) {
+    $reader = Start-Window $scheme $scheme
+    $cover = Start-Window "over-$scheme"
+    Test-That "another window lies over $client's" (
+        $reader -ne [IntPtr]::Zero -and $cover -ne [IntPtr]::Zero -and (Wait-Until 5 { [ProjectsCheck]::GetForegroundWindow() -eq $cover }))
+    $before = Get-Opened $link
+    $box = (Get-Row $name).Current.BoundingRectangle
+    [ProjectsCheck]::Click([int]($box.X + $box.Width / 3), [int]($box.Y + $box.Height / 2))
+    Test-That "a mouse click on the row opens the chat in $client" (Wait-Until 10 { (Get-Opened $link) -eq $before + 1 })
+    Test-That "and the running $client can come to the foreground" (Wait-Until 5 { [ProjectsCheck]::GetForegroundWindow() -eq $reader })
+    $agents[-1], $agents[-2] | ForEach-Object { Stop-Process -Id $_.Id -Force }
+}
+
 $agents = @()
 $process = Start-App 'agentwatch-dev://projects/'
 try {
@@ -260,11 +317,11 @@ try {
     Invoke-Part (Get-Part $button 'Graft the quince')
     Test-That 'a click opens the thread by its link' (
         Wait-Until 10 { (Get-Content -Raw $openedFile) -match "codex://threads/$thread" })
-    $row = [System.Windows.Automation.AutomationElement]::FromHandle([ProjectsCheck]::Titled($process.Id, 'Agent Watch widget')).FindAll($tree, $every) |
-        Where-Object { $_.Current.ControlType -eq $item -and $_.Current.Name -like '*Graft the quince*' } | Select-Object -First 1
-    Invoke-Part $row
+    Invoke-Part (Get-Row 'Graft the quince')
     Test-That 'a click on its row in the widget opens it too' (
         Wait-Until 10 { @((Get-Content $openedFile) -like "*codex://threads/$thread*").Count -eq 2 })
+    Test-RowClick 'Codex Desktop' 'codex' 'Graft the quince' "codex://threads/$thread"
+    Test-RowClick 'Claude Desktop' 'claude' 'Prune the pear trees' 'claude://code/continue?session=local_orchard'
     # The app alone, as when a person quits it: what it started may outlive it.
     Stop-Process -Id $desktop.Id -Force
     Test-That 'the app quit, and its thread is over' (Wait-Until 10 { -not (Test-Chat 'Graft the quince') })
