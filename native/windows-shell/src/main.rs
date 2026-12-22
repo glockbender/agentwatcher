@@ -14,6 +14,7 @@
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
 mod agent_icons;
+mod background;
 mod beacon;
 mod card;
 mod click;
@@ -267,7 +268,7 @@ fn dismiss_row(index: i32) {
             return None;
         }
         let removed = app.engine.dismiss_session(&id)?;
-        app.exits.unwatch(&id);
+        background::unwatch(&app.exits, &id);
         Some(removed)
     });
     refresh();
@@ -1876,6 +1877,8 @@ fn restore_remembered_sessions() {
         for row in &restored {
             app.watch_agent(row);
             app.memory.remember_process(row);
+            // A terminal closed while the app was down is no viewer, whatever the file says.
+            background::look_for_viewer(app, row, true);
         }
         Some((restored, remembered.len()))
     });
@@ -2168,11 +2171,12 @@ fn receive(bytes: &[u8]) {
                 // never came: what the core decided is said, before the event's own line.
                 notes.extend(supervisor_log::arrival_notes(&event, &change));
                 for departure in &change.rows_that_left {
-                    app.exits.unwatch(departure.row.id());
+                    background::unwatch(&app.exits, departure.row.id());
                 }
                 if let Some(row) = &change.row {
                     app.watch_agent(row);
                     app.memory.remember_process(row);
+                    background::look_after_event(app, row, &event);
                 }
                 // The agent writes its record before it runs the hook: the next read comes
                 // sooner.
@@ -2294,6 +2298,10 @@ impl App {
 /// row of an agent never heard from goes at once.
 /// A refusal to watch is no end, so only a real one comes here (`ExitWatcher`).
 fn agent_exited(session_id: &str) {
+    if let Some(session_id) = background::session_of_viewer(session_id) {
+        background::viewer_exited(session_id);
+        return;
+    }
     let end = APP.with(|app| {
         let mut app = app.borrow_mut();
         let app = app.as_mut()?;
@@ -2313,7 +2321,7 @@ fn agent_exited(session_id: &str) {
 fn settle_the_question(app: &mut App) -> Vec<String> {
     let ended = app.engine.take_rows_ended_as_asked();
     for row in &ended {
-        app.exits.unwatch(row.id());
+        background::unwatch(&app.exits, row.id());
     }
     if let Some(question) = &app.question
         && !app
@@ -2489,7 +2497,7 @@ fn drop_expired(app: &mut App, now: Moment) {
             .engine
             .remove_expired_closed_sessions(now, Duration::from_secs_f64(seconds))
         {
-            app.exits.unwatch(&gone);
+            background::unwatch(&app.exits, &gone);
         }
     }
 }

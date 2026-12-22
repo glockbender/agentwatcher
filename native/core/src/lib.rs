@@ -112,6 +112,7 @@
 pub mod agent_folders;
 pub mod agent_install;
 pub mod agents_heard;
+pub mod background_session;
 pub mod byte_count;
 mod calendar;
 pub mod capture;

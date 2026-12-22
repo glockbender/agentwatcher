@@ -29,6 +29,8 @@ pub mod agent_install;
 pub mod agent_processes;
 #[cfg(windows)]
 pub mod agent_programs;
+#[cfg(windows)]
+pub mod background_sessions;
 pub mod channel;
 #[cfg(windows)]
 pub mod claude_usage_probe;

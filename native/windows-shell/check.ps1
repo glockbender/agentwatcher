@@ -1876,6 +1876,77 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 700
     Test-That "a screen reader's press on a row is a click on it; in front then: $(Get-Front)" (
         $pressed -and @(Get-LogLines 'nothing to bring forward').Count -eq $tried + 1)
+
+    # A background session (`/bg`) no terminal shows: a click opens a console with `claude attach`
+    # on its job, and the next click raises that console instead of opening a second one. The
+    # stand-in is started as Claude Code's helper is, by its first word, which `cmd.exe` passes
+    # over; so it does with `attach`, and stays in the console the app opens for it.
+    $jobSession = 'dadadada-1212-4121-8121-dadadadadada'
+    $jobHook = Join-Path $support 'job-hook.json'
+    [IO.File]::WriteAllText($jobHook, "{`"session_id`":`"$jobSession`",`"cwd`":`"C:\\work\\parked`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go on alone`"}", $utf8)
+    $jobStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
+    $jobStart.Arguments = "bg-spare /d /c `"ping -n 3 127.0.0.1 >nul & `"$Sender`" --source claude --event UserPromptSubmit < `"$jobHook`" & ping -n 121 127.0.0.1 >nul`""
+    $jobStart.UseShellExecute = $false; $jobStart.CreateNoWindow = $true
+    $jobStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $jobStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $jobAgent = [System.Diagnostics.Process]::Start($jobStart)
+    $record = @{ pid = $jobAgent.Id; startedAt = ([DateTimeOffset]$jobAgent.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds(); entrypoint = 'cli'; kind = 'bg'; jobId = '1f2e3d'; cwd = 'C:\work\parked'; sessionId = $jobSession }
+    [IO.File]::WriteAllText((Join-Path $records "$($jobAgent.Id).json"), ($record | ConvertTo-Json -Compress), $utf8)
+    # The processes that say they show the job, once there is one or five seconds have passed.
+    function Get-Attached {
+        foreach ($attempt in 1..20) {
+            $found = @(Get-CimInstance Win32_Process -Filter "Name='9.9.9.exe'" | Where-Object { $_.CommandLine -like '*attach*1f2e3d*' })
+            if ($found.Count) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        , $found
+    }
+    Test-That 'a background session has a row' ((Wait-RowsNamed 'in parked' 1) -eq 1)
+    $pressed = Invoke-Spoken (Get-Spoken $process.Id ([System.Windows.Automation.ControlType]::ListItem) '*in parked*')
+    $attached = Get-Attached
+    Test-That "a click on it opens a console with claude attach on its job: $($attached.Count)" ($pressed -and $attached.Count -eq 1)
+    if ($attached.Count -eq 1) {
+        # The process is there before its console's window.
+        foreach ($attempt in 1..20) {
+            $attachedWindow = [WidgetCheck]::ConsoleOf([uint32]$attached[0].ProcessId)
+            if ($attachedWindow -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        [WidgetCheck]::ShowWindow($attachedWindow, 6) | Out-Null
+        Start-Sleep -Milliseconds 500
+        $pressed = Invoke-Spoken (Get-Spoken $process.Id ([System.Windows.Automation.ControlType]::ListItem) '*in parked*')
+        Start-Sleep -Milliseconds 1200
+        $attached = Get-Attached
+        Test-That "the next click raises that console and opens no other: $($attached.Count), in front $(Get-Front)" (
+            $pressed -and $attached.Count -eq 1 -and $attachedWindow -ne [IntPtr]::Zero -and
+            [WidgetCheck]::GetForegroundWindow() -eq $attachedWindow -and -not [WidgetCheck]::IsIconic($attachedWindow))
+        $attached | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
+    }
+    # The terminal `/bg` was typed in still shows the session, and Claude Code's record of it says
+    # so: the session's next event finds it, a click raises it, and once it closes the log says so.
+    $parkedStart = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $env:SystemRoot 'System32\conhost.exe')
+    $parkedStart.Arguments = "`"$agentProgram`" /d /c `"ping -n 121 127.0.0.1 >nul`""
+    $parkedStart.UseShellExecute = $false
+    $parkedConsole = [System.Diagnostics.Process]::Start($parkedStart)
+    Start-Sleep -Milliseconds 1000
+    $parked = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($parkedConsole.Id) AND Name='9.9.9.exe'"
+    $parkedAt = (Get-Process -Id $parked.ProcessId).StartTime.ToUniversalTime()
+    $record = @{ pid = [int]$parked.ProcessId; startedAt = ([DateTimeOffset]$parkedAt).ToUnixTimeMilliseconds(); entrypoint = 'cli'; kind = 'interactive'; parkedJobId = '1f2e3d'; cwd = 'C:\work\parked' }
+    [IO.File]::WriteAllText((Join-Path $records "$($parked.ProcessId).json"), ($record | ConvertTo-Json -Compress), $utf8)
+    Send-Hook 'UserPromptSubmit' ([IO.File]::ReadAllText($jobHook))
+    foreach ($attempt in 1..20) { Start-Sleep -Milliseconds 250; if (@(Get-LogLines 'on screen in the terminal').Count) { break } }
+    Test-That 'the terminal left showing a background session is found by its record' (@(Get-LogLines 'on screen in the terminal').Count -eq 1)
+    $parkedWindow = [WidgetCheck]::ConsoleOf([uint32]$parked.ProcessId)
+    [WidgetCheck]::ShowWindow($parkedWindow, 6) | Out-Null
+    Start-Sleep -Milliseconds 500
+    $pressed = Invoke-Spoken (Get-Spoken $process.Id ([System.Windows.Automation.ControlType]::ListItem) '*in parked*')
+    Start-Sleep -Milliseconds 1200
+    Test-That "a click raises that terminal and opens no console: in front $(Get-Front)" (
+        $pressed -and $parkedWindow -ne [IntPtr]::Zero -and [WidgetCheck]::GetForegroundWindow() -eq $parkedWindow -and
+        @(Get-CimInstance Win32_Process -Filter "Name='9.9.9.exe'" | Where-Object { $_.CommandLine -like '*attach*1f2e3d*' }).Count -eq 0)
+    Stop-Process -Id $parked.ProcessId
+    foreach ($attempt in 1..20) { Start-Sleep -Milliseconds 250; if (@(Get-LogLines 'its terminal is gone').Count) { break } }
+    Test-That 'once it closes the row forgets it' (@(Get-LogLines 'its terminal is gone').Count -eq 1)
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

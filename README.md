@@ -170,7 +170,8 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
 - **The theme editor** has no panel material, highlight or menu marks and no motion for the icon:
   Windows does not draw them.
 - **A click on a row** brings forward the Windows Terminal window or the console the agent runs
-  in, but does not choose the tab. A Claude desktop chat opens in Claude. A thread of the Codex
+  in, but does not choose the tab. A Claude Code session sent to the background (`/bg`) opens in a
+  new console with `claude attach`. A Claude desktop chat opens in Claude. A thread of the Codex
   desktop app is not opened, and **Projects & Recent** lists no Codex chats, except those that wait
   for you. The terminals inside VS Code and JetBrains IDEs have not been tried.
 - **A closed terminal** takes its agent with it, so the row closes and no question follows.
