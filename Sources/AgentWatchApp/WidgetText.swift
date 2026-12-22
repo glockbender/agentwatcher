@@ -309,23 +309,6 @@ func widgetUsageText(
     widgetUsageTexts(for: [limits], timeZone: timeZone, locale: locale, compactAt: compactAt)[0]
 }
 
-/// When an account's line in the short form next says something else with no new figure: a window
-/// starts again, or its figure is as old as the window is long. The words are the core's
-/// (`usage_text`); this only says when to ask for them again.
-func shortUsageChange(of limits: AgentUsageLimits, after now: Date) -> Date? {
-    [(limits.fiveHour, 5 * 3_600), (limits.sevenDay, 7 * 86_400)]
-        .compactMap { window, length -> Date? in
-            guard let window else {
-                return nil
-            }
-            // A reset that is not after the figure says nothing about the window now.
-            let reset = window.resetsAt.flatMap { $0 > limits.observedAt ? $0 : nil }
-            return reset ?? limits.observedAt + TimeInterval(length)
-        }
-        .filter { $0 > now }
-        .min()
-}
-
 /// `widgetUsageText` of each account, in the order given, in one question to the core
 /// (`usage_text`). The core decides every word and which clock each reset gets; the clocks
 /// are written here, in the person's language and time zone.

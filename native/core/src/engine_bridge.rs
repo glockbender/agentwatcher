@@ -811,11 +811,21 @@ enum RuleQuery {
     /// One of the rules about where windows stand (`window_bridge`), answered as the rule's value.
     #[serde(rename = "windowRule")]
     Window { rule: window_bridge::Rule },
+    /// When the short form of these lines next says something else by itself.
+    #[serde(rename = "shortUsageChange")]
+    ShortUsageChange {
+        limits: Vec<Value>,
+        /// Seconds since 2001.
+        now: f64,
+    },
 }
 
 impl RuleQuery {
     fn answer(self) -> Option<Value> {
         Some(match self {
+            RuleQuery::ShortUsageChange { limits, now } => {
+                card_bridge::short_usage_change(limits, moment(now)?)
+            }
             RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
             RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
             RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),

@@ -464,6 +464,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageLimits: [AgentUsageLimits]? = nil
     ) {
         let shown = (sessions ?? supervisor.sessions).shown(includingHeadlessRuns: settings.showsHeadlessRuns)
+        // The same list, and the same moment. A second source of sessions for the status item
+        // would be a second answer to the question this app exists to answer once. Before the
+        // widget, because it says which phases the theme's colours are for.
+        updateMenuBarIcon(sessions: shown)
         hudController.render(
             WidgetState(
                 sessions: shown,
@@ -471,9 +475,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 complaint: widgetComplaint
             )
         )
-        // The same list, and the same moment. A second source of sessions for the status item
-        // would be a second answer to the question this app exists to answer once.
-        updateMenuBarIcon(sessions: shown)
     }
 
     private var transcriptAccessGeneration = 0

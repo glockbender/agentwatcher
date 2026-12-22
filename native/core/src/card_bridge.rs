@@ -17,7 +17,7 @@ use crate::session_reach::{AgentEnding, SessionReach};
 use crate::time::Moment;
 use crate::widget_card::{focus_hint, hover_card_text};
 use crate::widget_row::{CardResources, card_resources};
-use crate::widget_text::{ClockText, usage_text};
+use crate::widget_text::{ClockText, short_usage_changes_at, usage_text};
 use crate::wire::{AgentSource, SessionClientKind};
 
 /// What the card over one session's row is asked from.
@@ -232,6 +232,16 @@ pub(crate) fn usage_lines(limits: Vec<Value>, compact_at: Option<Moment>) -> Val
     )
 }
 
+/// When the short form of any of these lines next says something else, in seconds since 2001, or
+/// `null` when none ever will. Limits this core cannot read have no line that could change.
+pub(crate) fn short_usage_change(limits: Vec<Value>, now: Moment) -> Value {
+    let limits: Vec<_> = limits
+        .into_iter()
+        .filter_map(|limits| Limits::deserialize(&limits).ok().and_then(Limits::limits))
+        .collect();
+    json!({ "at": short_usage_changes_at(&limits, now).and_then(file_seconds) })
+}
+
 /// Marks a clock inside the text: a character the line never holds, the moment and the style.
 /// The line is split on it afterwards, since the closure the text is written with keeps nothing.
 const MARK: char = '\u{0}';
@@ -405,5 +415,29 @@ mod tests {
             compact.unwrap_or_default(),
             json!([[{ "text": "Claude 5h expired · 7d 3%" }]])
         );
+    }
+
+    #[test]
+    fn the_short_form_says_when_to_ask_again() {
+        let limits = json!([{ "source": "nobody" }, { "source": "claude", "observedAt": 800_000_000.0,
+            "fiveHour": { "usedPercentage": 21.4, "resetsAt": 800_003_600.0 } }]);
+        let change = |now: f64| {
+            ask(&json!({ "op": "shortUsageChange", "limits": limits, "now": now }))
+                .unwrap_or_default()
+        };
+        assert_eq!(change(800_000_000.0), json!({ "at": 800_003_600.0 }));
+        assert_eq!(change(800_003_600.0), json!({ "at": null }));
+
+        // The app wakes at the moment it was told, as a double: it must be past by then.
+        let limits = json!([{ "source": "claude", "observedAt": 800_000_000.123_456_7,
+            "fiveHour": { "usedPercentage": 21.4 } }]);
+        let change = |now: &Value| {
+            ask(&json!({ "op": "shortUsageChange", "limits": limits, "now": now }))
+                .unwrap_or_default()["at"]
+                .clone()
+        };
+        let at = change(&json!(800_000_000.5));
+        assert!(at.is_f64());
+        assert_eq!(change(&at), Value::Null);
     }
 }

@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import AppKit
 import XCTest
@@ -449,13 +450,13 @@ final class HUDOverflowTests: XCTestCase {
             var moment = now
             var words = widgetUsageText(for: limits, compactAt: moment)
             for _ in 0..<2 {
-                let change = try XCTUnwrap(shortUsageChange(of: limits, after: moment))
+                let change = try XCTUnwrap(CardCore.shortUsageChange([limits], after: moment))
                 XCTAssertEqual(widgetUsageText(for: limits, compactAt: change - 1), words)
                 let next = widgetUsageText(for: limits, compactAt: change)
                 XCTAssertNotEqual(next, words)
                 (moment, words) = (change, next)
             }
-            XCTAssertNil(shortUsageChange(of: limits, after: moment))
+            XCTAssertNil(CardCore.shortUsageChange([limits], after: moment))
         }
         XCTAssertNil(listView(sessionCount: 2, usageLimits: [limits], width: 420).limitsChangeAt)
     }

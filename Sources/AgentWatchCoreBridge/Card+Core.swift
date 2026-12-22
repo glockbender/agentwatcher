@@ -1,7 +1,8 @@
 import AgentWatchCore
 import Foundation
 
-/// The hover card and the line of limits, asked of the core (`hoverCard`, `usageLines`).
+/// The hover card and the line of limits, asked of the core (`hoverCard`, `usageLines`,
+/// `shortUsageChange`).
 ///
 /// What only this app can know is handed in ready: where a click on the row leads and how the
 /// system spells ending the agent by hand, and the latest reading of memory and processor. The
@@ -104,6 +105,18 @@ public enum CardCore {
             Usage(limits: limits, compactAt: compactAt?.timeIntervalSinceReferenceDate),
             answering: [[PieceForm]?].self
         )?.map { $0?.map(\.piece) }
+    }
+
+    /// When the short form of any of these lines next says something else with no new figure:
+    /// a window starts again, or its figure grows as old as the window is long. `nil` when none
+    /// ever will.
+    public static func shortUsageChange(_ limits: [AgentUsageLimits], after now: Date) -> Date? {
+        guard !limits.isEmpty else {
+            return nil
+        }
+        return RustCore.ask(
+            Change(limits: limits, now: now.timeIntervalSinceReferenceDate), answering: ChangeForm.self
+        )?.at.map(Date.init(timeIntervalSinceReferenceDate:))
     }
 
     private struct Card: Encodable {
@@ -234,6 +247,16 @@ public enum CardCore {
         let op = "usageLines"
         let limits: [AgentUsageLimits]
         let compactAt: TimeInterval?
+    }
+
+    private struct Change: Encodable {
+        let op = "shortUsageChange"
+        let limits: [AgentUsageLimits]
+        let now: TimeInterval
+    }
+
+    private struct ChangeForm: Decodable {
+        let at: TimeInterval?
     }
 
     private struct PieceForm: Decodable {

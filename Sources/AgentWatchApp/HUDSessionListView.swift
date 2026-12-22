@@ -339,7 +339,7 @@ class HUDSessionListView: NSView {
         guard let limitsChangeAt, now >= limitsChangeAt else {
             return
         }
-        self.limitsChangeAt = shortLimits.compactMap { shortUsageChange(of: $0.limits, after: now) }.min()
+        self.limitsChangeAt = CardCore.shortUsageChange(shortLimits.map(\.limits), after: now)
         for (line, text) in zip(shortLimits, widgetUsageTexts(for: shortLimits.map(\.limits), compactAt: now))
         where line.label.stringValue != text {
             line.label.stringValue = text
@@ -578,7 +578,7 @@ class HUDSessionListView: NSView {
             line.label.cell?.setAccessibilityValue(full)
         }
         shortLimits = long
-        limitsChangeAt = long.compactMap { shortUsageChange(of: $0.limits, after: now) }.min()
+        limitsChangeAt = CardCore.shortUsageChange(long.map(\.limits), after: now)
         return stack
     }
 
