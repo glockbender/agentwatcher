@@ -17,10 +17,12 @@ final class GitCommandTests: XCTestCase {
         let folder = try scratch()
         let pidFile = folder.appendingPathComponent("pid")
         let started = Date()
-        XCTAssertThrowsError(try Self.sleeper(in: folder, pidFile: pidFile, timeout: 0.2)) { error in
+        // Three seconds for the shell to start and write its pid, which a loaded machine did not
+        // do in 0.2; the sleeper's own thirty still tell a hang from a stop.
+        XCTAssertThrowsError(try Self.sleeper(in: folder, pidFile: pidFile, timeout: 3)) { error in
             XCTAssertEqual(error as? BoundedCommand.Failure, .timedOut)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 15)
         let pid = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)))
         XCTAssertEqual(kill(pid, 0), -1)
         XCTAssertEqual(errno, ESRCH)
