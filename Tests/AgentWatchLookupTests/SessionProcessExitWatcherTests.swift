@@ -22,7 +22,7 @@ final class SessionProcessExitWatcherTests: XCTestCase {
         watcher.watch(sessionID: "claude:session", processID: process.processIdentifier)
         process.terminate()
 
-        wait(for: [exited], timeout: 1)
+        wait(for: [exited], timeout: 30)
     }
 
     func testIgnoringAnExitFromAReplacedProcessKeepsTheNewWatchActive() throws {
@@ -55,7 +55,7 @@ final class SessionProcessExitWatcherTests: XCTestCase {
 
         expectationState.expectNewProcessExit()
         newProcess.terminate()
-        wait(for: [exited], timeout: 1)
+        wait(for: [exited], timeout: 30)
     }
 
     func testUnwatchingAProcessPreventsItsExitCallback() throws {

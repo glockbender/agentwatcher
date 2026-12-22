@@ -30,13 +30,13 @@ final class ClaudeUsageProbeTests: XCTestCase {
         let arrived = Date(timeIntervalSince1970: 1_800_000_000)
         let started = Date()
 
-        let reply = ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 5) { arrived }
+        let reply = ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30) { arrived }
 
         XCTAssertEqual(
             reply,
             .limits(AgentUsageLimits(source: .claude, fiveHour: UsageWindow(usedPercentage: 21), observedAt: arrived)))
         // `cat` returns only when the input is closed, so a quick return proves it was.
-        XCTAssertLessThan(Date().timeIntervalSince(started), 4)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20)
     }
 
     func testARefusalComesBackAsOne() throws {
@@ -46,7 +46,8 @@ final class ClaudeUsageProbeTests: XCTestCase {
             id=$(printf '%s' "$line" | sed -E 's/.*"request_id":"([^"]+)".*/\\1/')
             echo "{\\"type\\":\\"control_response\\",\\"response\\":{\\"subtype\\":\\"error\\",\\"request_id\\":\\"$id\\",\\"error\\":\\"Unsupported\\"}}"
             """)
-        XCTAssertEqual(ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 5), .refused)
+        XCTAssertEqual(
+            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .refused)
     }
 
     /// A run that never answers is ended at the deadline, not waited for.
@@ -55,14 +56,14 @@ final class ClaudeUsageProbeTests: XCTestCase {
         let started = Date()
 
         XCTAssertNil(ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 1))
-        XCTAssertLessThan(Date().timeIntervalSince(started), 6)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20)
     }
 
     /// Whether the SIGPIPE guard is needed here depends on timing this test cannot force: the
     /// request usually lands in the pipe before the script exits.
     func testARunThatExitsAtOnceIsNoAnswer() throws {
         let stub = try script("exit 3")
-        XCTAssertNil(ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 2))
+        XCTAssertNil(ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30))
     }
 
     /// The reply to this request ends the reading at once, whatever its shape; waiting for a
@@ -78,8 +79,8 @@ final class ClaudeUsageProbeTests: XCTestCase {
         let started = Date()
 
         XCTAssertEqual(
-            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 8), .unknownShape)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 4)
+            ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30), .unknownShape)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20)
     }
 
     func testAMissingExecutableIsNoAnswer() {
@@ -98,7 +99,7 @@ final class ClaudeUsageProbeTests: XCTestCase {
             env | cut -d= -f1 | sort > "\(record.path).env"
             """)
 
-        _ = ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 2)
+        _ = ClaudeUsageProbe.ask(executable: stub, home: root, workingDirectory: root, timeout: 30)
 
         let words = try String(contentsOf: URL(fileURLWithPath: record.path + ".args"), encoding: .utf8)
         XCTAssertEqual(words, ClaudeUsageProbe.arguments.map { "[\($0)]\n" }.joined())

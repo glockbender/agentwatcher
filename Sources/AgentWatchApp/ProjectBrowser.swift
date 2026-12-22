@@ -213,9 +213,15 @@ final class ProjectBrowserModel: ObservableObject {
     /// Changes only when the window closes. A reread for a new session must not swallow a click
     /// on a chat that is still listed.
     private var openGeneration = 0
-    /// Seams for tests: where a chat is now, and how its link is handed to macOS.
+    /// Seams for tests: where a chat is now, where all of them are, and how a link is handed to
+    /// macOS.
     var locate: @Sendable (SessionSnapshot, AgentFolders) -> ProjectSessionLocation? = { snapshot, folders in
         ProjectSessionLookup(folders: folders, transcriptFiles: nil).location(of: snapshot)
+    }
+    var locateAll: @Sendable ([SessionSnapshot], AgentFolders, Bool) -> [String: ProjectSessionLocation] = {
+        snapshots, folders, readsTranscripts in
+        ProjectSessionLookup(folders: folders, transcriptFiles: readsTranscripts ? .live : nil)
+            .locations(of: snapshots)
     }
     var openLink: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
@@ -250,15 +256,24 @@ final class ProjectBrowserModel: ObservableObject {
         entries = entries.compactMap { entry in
             latest[entry.id].map { ProjectBrowserEntry(session: $0, copy: entry.copy) }
         }
-        guard reread else { return }
+        if reread { readAgain() }
+    }
+
+    /// Looks every chat up again, dropping the answer of a lookup still under way.
+    private func readAgain() {
         generation += 1
         let expected = generation
         job?.cancel()
-        reading = !candidates.isEmpty
-        guard !candidates.isEmpty else { return }
+        let candidates = snapshots
+        guard let folders, !candidates.isEmpty else {
+            reading = false
+            return
+        }
+        reading = true
+        let readsTranscripts = readsTranscripts
+        let locateAll = locateAll
         let worker = Task.detached(priority: .utility) {
-            let lookup = ProjectSessionLookup(folders: folders, transcriptFiles: readsTranscripts ? .live : nil)
-            let locations = lookup.locations(of: candidates)
+            let locations = locateAll(candidates, folders, readsTranscripts)
             var copies: [URL: GitWorkingCopy?] = [:]
             var found: [ProjectBrowserEntry] = []
             for session in candidates {
@@ -269,7 +284,9 @@ final class ProjectBrowserModel: ObservableObject {
                     if let cached = copies[directory] {
                         copy = cached
                     } else {
-                        copy = GitWorkingCopy.read(in: directory)
+                        // Every row waits for the last folder, so one that does not answer gets less
+                        // than Git's usual limit.
+                        copy = GitWorkingCopy.read(in: directory, timeout: 5)
                         copies.updateValue(copy, forKey: directory)
                     }
                 }
@@ -310,14 +327,25 @@ final class ProjectBrowserModel: ObservableObject {
     func open(_ entry: ProjectBrowserEntry) {
         guard let folders, let snapshot = snapshots.first(where: { $0.id == entry.id }) else { return }
         let expected = openGeneration
+        let clicked = generation
         let locate = locate
         Task {
             // Archive, closure or PID reuse between presentation and click invalidates the link.
             let location = await Task.detached(priority: .userInitiated) { locate(snapshot, folders) }.value
             guard openGeneration == expected else { return }
             guard let location else {
+                // The chat came back under a new process while the old one was looked for.
+                if let current = snapshots.first(where: { $0.id == entry.id }),
+                    current.agentProcessID != snapshot.agentProcessID
+                {
+                    open(entry)
+                    return
+                }
                 entries.removeAll { $0.id == entry.id }
                 message = "This chat is no longer available in its desktop app."
+                // A lookup under way may have found the chat before it went, and would list it
+                // again. One begun after the click may know better than the click's answer.
+                if reading || generation != clicked { readAgain() }
                 return
             }
             if !openLink(location.link) { message = "macOS could not open this chat." }

@@ -142,7 +142,28 @@ enum SettingsWords {
         appearance: .init(
             theme: "Theme", mode: "Mode", import: "Import…", export: "Export…", newTheme: "New Theme",
             widget: "Widget", size: "Size"),
-        theme: .init(name: "Name", changesGoInto: "Changes go into", timingDetail: "Widget, menu bar, waiting beacon"),
+        theme: .init(
+            name: "Name", changesGoInto: "Changes go into", timingDetail: "Widget, menu bar, waiting beacon",
+            timingNote: "How long things take and how far they fade. The same in light and dark.",
+            widget: "Widget", background: "Background", material: "Material", opacity: "Opacity",
+            lamps: "Lamps",
+            lampsHint: "The dot at the start of each row in the widget. Hover a state's name to see when it happens.",
+            lampsNote: "Dim changes brightness. Two-color fade changes color. Full cycle sets the time out and back.",
+            restoreLamps: "Restore Default Lamps", fadeToHelp: "The second color. Used only by Two-color fade.",
+            cycleHelp: "Seconds for one complete animation, out and back.",
+            lampColumns: ["State", "Color", "Motion", "To color", "Full cycle"],
+            statesHint:
+                "The four states the menu bar icon counts. Motion is the Counts icon's, and the menu's if asked.",
+            followsLamps: "Match the menu bar and the menu to the lamps", ownColour: "Its own",
+            mostSessions: "Most sessions", oneLamp: "One lamp",
+            sourceHelp: "Most sessions: the lamp of the phase most of this state's sessions are in right now.",
+            statesNote:
+                "A state can take the colour of one of its own lamps: Needs You from Waiting for you, Failed or "
+                + "Terminal closed, and so on. Lamp colours were chosen for the widget's background, so check "
+                + "them on a light menu bar too.",
+            stateColumns: ["State", "Color from", "Color"],
+            motionColumns: ["State", "Motion", "To color", "Full cycle"],
+            otherColours: "Other colours"),
         timing: .init(
             widget: "Widget", restore: "Restore Default Timing",
             widgetHint: "The outline, the row card, the rows' moves, the lamps' dimming.",

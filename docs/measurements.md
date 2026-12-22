@@ -546,6 +546,7 @@
 | 27.2 | Полная запись `PROC_PIDTBSDINFO` о процессе другой учётной записи не отвечает: о `launchd` её нет, а родителя и имя дала короткая запись. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
 | 27.2 | Measured on macOS 27.2: one scan in 25 on a busy machine, more while tests start and stop processes. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
+| 27.2 | Measured on macOS 27.2: one scan takes 2 to 3 seconds at a load of 34, and a busier machine needs more. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Measured on macOS 27.2: the line is `f<n>` and `n(revoked)`, and a newline in a real name is written as `\n`. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Swift divides the milliseconds in 1970's count and then moves the fraction to 2001's, the core counts the moment exactly and moves it once: the two land a tenth of a microsecond apart (measured on macOS 27.2), the same moment for anything… | `Tests/AgentWatchAppTests/ClaudeUsageRulesTests.swift` |
 | 27.2 | `readings.jsonl` holds inputs this app never writes itself and what this reader makes of each, measured on macOS 27.2. | `Tests/AgentWatchAppTests/MemoryFileFixtureTests.swift` |

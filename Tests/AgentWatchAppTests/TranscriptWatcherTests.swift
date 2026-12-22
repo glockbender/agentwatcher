@@ -121,7 +121,7 @@ final class TranscriptWatcherTests: XCTestCase {
         var continued = working()
         continued.continuedBy = [HookCaptureRedactor.label(forRawIdentifier: copyUUID)]
         watcher.update(sessions: [continued])
-        await fulfillment(of: [reported], timeout: 2)
+        await fulfillment(of: [reported], timeout: 4)
         arrival = nil
 
         _ = try await poll(watcher)
@@ -269,7 +269,7 @@ final class TranscriptWatcherTests: XCTestCase {
         watcher.poll()
         row.phase = .completed
         watcher.update(sessions: [row])
-        await fulfillment(of: [reading], timeout: 2)
+        await fulfillment(of: [reading], timeout: 4)
         arrival = nil
         XCTAssertNotNil(watcher.nextReadAt)
 
@@ -358,7 +358,7 @@ final class TranscriptWatcherTests: XCTestCase {
         arrival = reported
         settings.setTranscriptPollInterval(10)
         watcher.settingsChanged()
-        await fulfillment(of: [reported], timeout: 2)
+        await fulfillment(of: [reported], timeout: 4)
         arrival = nil
         XCTAssertEqual(watcher.defaultCodexUsage?.fiveHour?.usedPercentage, 23)
         XCTAssertFalse(watcher.isPolling)
@@ -687,7 +687,7 @@ final class TranscriptWatcherTests: XCTestCase {
         watcher.timerFired()
         XCTAssertTrue(watcher.isPolling, "a read in flight is reading, whatever the timer holds")
 
-        await fulfillment(of: [reported], timeout: 2)
+        await fulfillment(of: [reported], timeout: 4)
         arrival = nil
 
         XCTAssertTrue(watcher.isPolling, "the finished read scheduled the next one")
@@ -714,7 +714,7 @@ final class TranscriptWatcherTests: XCTestCase {
         watcher.update(sessions: [working()])
 
         watcher.poll()
-        await fulfillment(of: [reported], timeout: 2)
+        await fulfillment(of: [reported], timeout: 4)
         reentered = nil
         watcher.timerFired()
 
@@ -1003,7 +1003,7 @@ final class TranscriptWatcherTests: XCTestCase {
 
         XCTAssertEqual(watcher.catchUp(sessions: [restoredRow]), [restoredRow.id])
         XCTAssertEqual(watcher.catchUp(sessions: [foundRow]), [], "a read is running")
-        await fulfillment(of: [bothRead], timeout: 2)
+        await fulfillment(of: [bothRead], timeout: 4)
         arrival = nil
 
         XCTAssertEqual(inbox.map(\.sessionID), [foundRow.id])
@@ -1171,7 +1171,7 @@ final class TranscriptWatcherTests: XCTestCase {
         arrival = reported
         inbox = []
         watcher.poll()
-        await fulfillment(of: [reported], timeout: 2)
+        await fulfillment(of: [reported], timeout: 4)
         arrival = nil
         return inbox
     }

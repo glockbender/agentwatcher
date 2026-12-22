@@ -291,8 +291,9 @@ Swift проверяет страницу Rows через `SettingsModel`, ко�
 - имена состояний на Menu Bar (`menu::attention_name`);
 - какие части сжимаются и шаблон строки после починки (`RowTemplateCore`);
 - названия страниц и их место в боковой панели; слова General, Menu Bar, Appearance, Rows,
-  Order, Waiting Beacon и Widget из `settings_pages`; строка «Sessions before scrolling: N» —
-  вопросом при каждом показе, как и какой переключатель значка серый; имена размеров на
+  Order, Waiting Beacon и Widget из `settings_pages`; слова Edit Theme, кроме групп
+  Sphere и Menu; строка «Sessions before scrolling: N» — вопросом при каждом показе, как и какой
+  переключатель значка серый; имена размеров на
   Appearance и её образцы с `×` только у готовой; имена частей, когда каждая появляется, подсказка при наведении и
   варианты; виды работы для счётчиков; имена и объяснения порядков и блоков; где показывать
   маячок и названия углов.
@@ -349,6 +350,7 @@ Swift ещё не спрашивает, и образца в `Fixtures/Settings/
 | Страница | Слова | Модуль ядра |
 |---|---|---|
 | General | подсказка «Showing the widget also flashes it…», «Check Now», «Check for updates automatically», версия и «Development build» | `settings_pages::general` |
+| Edit Theme | группы Sphere и Menu | в ядре их ещё нет |
 | General | сочетание клавиш и сноска о нём | у Windows `virtual_key_shortcut`; у Swift свои (`ShortcutText.swift`) |
 
 ## Что осталось

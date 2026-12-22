@@ -23,8 +23,10 @@ struct ThemeEditorPane: View {
                 )
                 .frame(height: SampleRowsPreview.phasesHeight)
                 .listRowInsets(EdgeInsets())
-                ColorPicker("Background", selection: colour(look.widgetBackground.color) { $0.setBackground($1) })
-                Picker("Material", selection: material) {
+                ColorPicker(
+                    SettingsWords.theme.background,
+                    selection: colour(look.widgetBackground.color) { $0.setBackground($1) })
+                Picker(SettingsWords.theme.material, selection: material) {
                     ForEach(WidgetMaterial.allCases, id: \.self) { material in
                         Text(
                             material.needsLiquidGlass && !WidgetMaterial.systemHasLiquidGlass
@@ -34,7 +36,7 @@ struct ThemeEditorPane: View {
                     }
                 }
                 Slider(value: opacity, in: WidgetTheme.opacityRange) {
-                    Text("Opacity")
+                    Text(SettingsWords.theme.opacity)
                 } minimumValueLabel: {
                     Image(systemName: "circle.dotted")
                 } maximumValueLabel: {
@@ -43,7 +45,7 @@ struct ThemeEditorPane: View {
                 .help(ThemeEditorRules.opacityText(Double(look.widgetOpacity)))
                 .disabled(!ThemeEditorRules.material(look.widgetMaterial).opacityApplies)
             } header: {
-                Text("Widget")
+                Text(SettingsWords.theme.widget)
             } footer: {
                 Footnote(ThemeEditorRules.material(look.widgetMaterial).note)
             }
@@ -51,7 +53,7 @@ struct ThemeEditorPane: View {
             StatesSection(model: model, look: look)
             SphereSection(model: model, look: look)
             MenuSection(model: model, look: look)
-            Section("Other colours") {
+            Section(SettingsWords.theme.otherColours) {
                 ForEach(WidgetTheme.Role.allCases, id: \.self) { role in
                     ColorPicker(role.name, selection: colour(look.color(role)) { $0.setColor($1, for: role) })
                 }
@@ -61,7 +63,7 @@ struct ThemeEditorPane: View {
                     model.go(.timing)
                 }
             } footer: {
-                Footnote("How long things take and how far they fade. The same in light and dark.")
+                Footnote(SettingsWords.theme.timingNote)
             }
         }
     }
@@ -135,7 +137,8 @@ private struct LampsSection: View {
         Section {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
-                    ForEach(["State", "Color", "Motion", "To color", "Full cycle", ""], id: \.self) { title in
+                    // The last column, the lamp drawn, has no heading.
+                    ForEach(SettingsWords.theme.lampColumns + [""], id: \.self) { title in
                         Text(title).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -144,15 +147,10 @@ private struct LampsSection: View {
                 }
             }
         } header: {
-            Heading(
-                title: "Lamps",
-                hint: "The dot at the start of each row in the widget. Hover a state's name to see when it happens.")
+            Heading(title: SettingsWords.theme.lamps, hint: SettingsWords.theme.lampsHint)
         } footer: {
-            SectionButtons(
-                note:
-                    "Dim changes brightness. Two-color fade changes color. Full cycle sets the time out and back."
-            ) {
-                Button("Restore Default Lamps") {
+            SectionButtons(note: SettingsWords.theme.lampsNote) {
+                Button(SettingsWords.theme.restoreLamps) {
                     model.editTheme { $0.restoreDefaultLamps() }
                 }
             }
@@ -184,7 +182,7 @@ private struct LampRow: View {
             ColorPicker("", selection: change(Color(nsColor: style.gradientColor)) { $0.gradientColor = NSColor($1) })
                 .labelsHidden()
                 .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
-                .help("The second color. Used only by Two-color fade.")
+                .help(SettingsWords.theme.fadeToHelp)
             CycleSlider(
                 value: change(style.animationCycle) { $0.animationCycle = $1 }, range: LampStyle.animationCycleRange
             )
@@ -220,7 +218,7 @@ struct CycleSlider: View {
                 .font(.caption.monospacedDigit())
                 .frame(width: 38, alignment: .leading)
         }
-        .help("Seconds for one complete animation, out and back.")
+        .help(SettingsWords.theme.cycleHelp)
     }
 }
 
@@ -231,11 +229,11 @@ private struct StatesSection: View {
 
     var body: some View {
         Section {
-            Toggle("Match the menu bar and the menu to the lamps", isOn: followsLamps)
+            Toggle(SettingsWords.theme.followsLamps, isOn: followsLamps)
             // Two tables rather than one six columns wide, which would not fit the window.
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
-                    ForEach(["State", "Color from", "Color"], id: \.self) {
+                    ForEach(SettingsWords.theme.stateColumns, id: \.self) {
                         Text($0).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -245,7 +243,7 @@ private struct StatesSection: View {
             }
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                 GridRow {
-                    ForEach(["State", "Motion", "To color", "Full cycle"], id: \.self) {
+                    ForEach(SettingsWords.theme.motionColumns, id: \.self) {
                         Text($0).font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -256,14 +254,9 @@ private struct StatesSection: View {
             MenuBarIconPreview(look: look)
                 .frame(height: MenuBarIconPreview.height)
         } header: {
-            Heading(
-                title: "Menu bar",
-                hint: "The four states the menu bar icon counts. Motion is the Counts icon's, and the menu's if asked.")
+            Heading(title: SettingsWords.timing.iconHeading, hint: SettingsWords.theme.statesHint)
         } footer: {
-            Footnote(
-                "A state can take the colour of one of its own lamps: Needs You from Waiting for you, Failed or "
-                    + "Terminal closed, and so on. Lamp colours were chosen for the widget's background, so check "
-                    + "them on a light menu bar too.")
+            Footnote(SettingsWords.theme.statesNote)
         }
     }
 
@@ -285,9 +278,9 @@ private struct StateColourRow: View {
         GridRow {
             Text(attention.name).frame(width: StateColourRow.nameWidth, alignment: .leading)
             Picker("", selection: source) {
-                Text("Its own").tag(WidgetTheme.ColourSource.own)
-                Text("Most sessions").tag(WidgetTheme.ColourSource.mostSessions)
-                Section("One lamp") {
+                Text(SettingsWords.theme.ownColour).tag(WidgetTheme.ColourSource.own)
+                Text(SettingsWords.theme.mostSessions).tag(WidgetTheme.ColourSource.mostSessions)
+                Section(SettingsWords.theme.oneLamp) {
                     ForEach(attention.phases, id: \.self) { phase in
                         Text(phase.settingsName).tag(WidgetTheme.ColourSource.lamp(phase))
                     }
@@ -295,7 +288,7 @@ private struct StateColourRow: View {
             }
             .labelsHidden()
             .fixedSize()
-            .help("Most sessions: the lamp of the phase most of this state's sessions are in right now.")
+            .help(SettingsWords.theme.sourceHelp)
             ColorPicker(
                 "",
                 selection: Binding(
