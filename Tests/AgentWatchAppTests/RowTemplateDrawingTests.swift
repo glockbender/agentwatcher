@@ -33,16 +33,13 @@ final class RowTemplateDrawingTests: XCTestCase {
         XCTAssertEqual(row.drawnParts, [.timer, .lamp, .gap])
     }
 
-    /// The part that gives way is left out while the row is measured and put back afterwards,
-    /// so it has to go back where the template put it — not at the gap, which is where the
-    /// name went when the name was the only part that could give way.
-    func testThePartThatGivesWayGoesBackWhereTheTemplatePutsIt() {
+    /// Which part gives way says nothing about where it stands.
+    func testThePartThatGivesWayStandsWhereTheTemplatePutsIt() {
         var session = testSession(title: "Fix the row", lastObservedAt: now)
         session.gitBranch = "feature/probe"
         let layout = RowLayout(parts: [.timer, .name, .branch, .gap], flexible: .branch)
 
         let row = makeRow(session, layout: layout)
-        row.setFlexibleText("feature/probe", display: .fullName)
 
         XCTAssertEqual(
             row.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue },
@@ -50,10 +47,8 @@ final class RowTemplateDrawingTests: XCTestCase {
         )
     }
 
-    /// The counters are one part and several symbols, so they have to be one view: the place
-    /// the flexible part goes back to is counted in parts, and a block that spread itself over
-    /// the row as three separate views would push that count off by two.
-    func testCountersStandingBeforeThePartThatGivesWayDoNotShiftIt() {
+    /// The counters are one part and several symbols, and what follows them follows all of them.
+    func testCountersStandTogetherBeforeThePartThatFollowsThem() {
         var session = testSession(
             title: "Fix the row",
             activities: [
@@ -66,13 +61,14 @@ final class RowTemplateDrawingTests: XCTestCase {
         let layout = RowLayout(parts: [.timer, .counters, .branch, .gap], flexible: .branch)
 
         let row = makeRow(session, layout: layout)
-        row.setFlexibleText("feature/probe", display: .fullName)
 
         XCTAssertEqual(
             row.arrangedSubviews.compactMap { ($0 as? NSTextField)?.stringValue },
             ["0s", "feature/probe"],
-            "the branch went in after the counter block, not into the middle of it"
+            "the numbers belong to the counters, and the branch is a word of the row"
         )
+        XCTAssertEqual(row.drawnParts, [.timer, .counters, .branch, .gap])
+        XCTAssertEqual(row.arrangedSubviews.count, 5, "a counter each for the command and the tool")
     }
 
     /// Found by drawing a widget whose branch gives way: `main` came out in the name's own
@@ -85,7 +81,6 @@ final class RowTemplateDrawingTests: XCTestCase {
         let layout = RowLayout(parts: [.timer, .name, .branch, .gap], flexible: .branch)
 
         let row = makeRow(session, layout: layout)
-        row.setFlexibleText("feature/probe", display: .fullName)
 
         let labels = row.arrangedSubviews.compactMap { $0 as? NSTextField }
         // The colour, not the font: both are the same size, and what set the branch apart in
@@ -112,7 +107,6 @@ final class RowTemplateDrawingTests: XCTestCase {
         let layout = RowLayout(parts: [.timer, .name, .branch, .gap], flexible: .branch)
 
         let row = makeRow(session, layout: layout)
-        row.setFlexibleText("feature/probe", display: .fullName)
 
         XCTAssertEqual(row.accessibilityLabel(), "Fix the row")
     }
@@ -124,7 +118,7 @@ final class RowTemplateDrawingTests: XCTestCase {
         let session = testSession(title: "Fix the row", lastObservedAt: now)
 
         let row = makeRow(session, layout: .standard)
-        row.setFlexibleText("Fix the row", display: .hidden)
+        HUDSessionRowView.fit([row], toWidth: 40, style: .standard)
 
         XCTAssertEqual(row.accessibilityLabel(), "Fix the row")
     }
@@ -153,8 +147,8 @@ final class RowTemplateDrawingTests: XCTestCase {
 
     /// A session still at work gets no dismiss button at all, so without the column its
     /// counters sit a button-width further right than a finished session's and the two do not
-    /// line up down the list. Measured rather than reasoned about: `furnitureWidth` is what
-    /// the name budget is taken from, and it is the row laying itself out.
+    /// line up down the list. Measured rather than reasoned about: it is the row laying
+    /// itself out.
     func testKeepingTheColumnLinesUpAWorkingRowWithAFinishedOne() {
         let session = testSession(title: "Fix the row", lastObservedAt: now)
         let keepsColumn = RowLayout(parts: RowLayout.standard.parts, reservesDismissColumn: true)
@@ -162,7 +156,7 @@ final class RowTemplateDrawingTests: XCTestCase {
         let working = makeRow(session, layout: keepsColumn, dismissal: .notOffered(until: now + 1_800))
         let finished = makeRow(session, layout: keepsColumn, dismissal: .now)
 
-        XCTAssertEqual(working.furnitureWidth, finished.furnitureWidth, accuracy: 0.5)
+        XCTAssertEqual(working.fittingSize.width, finished.fittingSize.width, accuracy: 0.5)
     }
 
     /// And with the column given up, the two really do differ — otherwise the test above
@@ -173,15 +167,13 @@ final class RowTemplateDrawingTests: XCTestCase {
         let working = makeRow(session, layout: .standard, dismissal: .notOffered(until: now + 1_800))
         let finished = makeRow(session, layout: .standard, dismissal: .now)
 
-        XCTAssertLessThan(working.furnitureWidth, finished.furnitureWidth)
+        XCTAssertLessThan(working.fittingSize.width, finished.fittingSize.width)
     }
 
     // MARK: - The width the row is given
 
-    /// The budget for the part that gives way is `furnitureWidth` — the row laid out without
-    /// it — and the comment on it assumed that part came before the gap, because the name
-    /// always did. Put the branch after the gap and the spacer holding the row's slack stands
-    /// between the two.
+    /// The part that gives way may stand after the gap, and then the spacer that holds the row's
+    /// slack stands between it and the name.
     ///
     /// That template was drawn and looked at (`branch-gives-way` in the render probe) and
     /// never asserted: a drawing says what the row looks like, not whether it fits the widget
@@ -222,11 +214,10 @@ final class RowTemplateDrawingTests: XCTestCase {
             "the row is wider than the widget has to give, so the widget scrolls sideways"
         )
 
-        // And this width really does ask something of the budget: the same row, given the
-        // branch at its full length, does not fit. Without this the assertion above would
+        // And this width really does ask something of the row: the same one with the branch at
+        // its full length does not fit. Without this the assertion above would
         // hold on any width wide enough to need no arithmetic at all.
         let unbudgeted = makeRow(session, layout: layout)
-        unbudgeted.setFlexibleText(session.gitBranch, display: .fullName)
         XCTAssertGreaterThan(unbudgeted.fittingSize.width, contentWidth)
     }
 

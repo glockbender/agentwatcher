@@ -16,9 +16,9 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
 
     private var state = WidgetState()
     private var freshnessTimer: Timer?
-    private var dismissalTimer: Timer?
+    private(set) var thresholdTimer: Timer?
     /// A single deadline, including while all sessions wait or rest. No idle polling.
-    private(set) var nextDismissRefreshAt: Date?
+    private(set) var nextThresholdAt: Date?
     private let reach: (SessionSnapshot) -> SessionReach
     private let focus: (SessionSnapshot) -> SessionClick
     private let remove: (SessionSnapshot) -> Void
@@ -159,6 +159,15 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         panel.delegate = self
         applyInteractionLocks(to: panel)
         position(panel)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    /// A timer does not count the time the Mac was asleep, so after it a moment the widget waits
+    /// for may have passed with nobody told, and the rest would come late by as much.
+    @objc private func systemDidWake() {
+        cancelThresholdTimer()
+        refreshTimers(now: clock())
     }
 
     /// Used until the widget has been resized once; after that the saved size wins.
@@ -191,7 +200,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             endHover()
             freshnessTimer?.invalidate()
             freshnessTimer = nil
-            cancelDismissalTimer()
+            cancelThresholdTimer()
         } else {
             show()
         }
@@ -288,7 +297,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         endHover()
         freshnessTimer?.invalidate()
         freshnessTimer = nil
-        cancelDismissalTimer()
+        cancelThresholdTimer()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         close()
     }
 
@@ -325,7 +335,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         panel.invalidateShadow()
         panel.updateHighlightOverlay()
         updateFreshnessTimer()
-        updateDismissalTimer(now: clock())
+        updateThresholdTimer(now: clock())
         refreshHoverCard()
     }
 
@@ -656,18 +666,20 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             showRows(in: panel, now: now)
         }
         refreshHoverCardText(now: now)
-        updateDismissalTimer(now: now)
+        updateThresholdTimer(now: now)
     }
 
-    private func cancelDismissalTimer() {
-        dismissalTimer?.invalidate()
-        dismissalTimer = nil
-        nextDismissRefreshAt = nil
+    private func cancelThresholdTimer() {
+        thresholdTimer?.invalidate()
+        thresholdTimer = nil
+        nextThresholdAt = nil
     }
 
-    private func updateDismissalTimer(now: Date) {
+    /// One wakeup for the next moment at which the widget reads differently with nothing having
+    /// happened: a `×` starts to work, or a limits line in its short form changes its word.
+    private func updateThresholdTimer(now: Date) {
         guard window?.isVisible == true else {
-            cancelDismissalTimer()
+            cancelThresholdTimer()
             return
         }
         // Taken from the core's answer rather than worked out again — see `becomesDismissibleAt`.
@@ -677,21 +689,22 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             let answer = RowCore.dismissals(of: sessions, now: now) ?? []
             return (answer, answer.compactMap { $0?.becomesDismissibleAt }.min())
         }
-        let deadline = dismissals.compactMap { $0?.becomesDismissibleAt }.min()
-        guard deadline != nextDismissRefreshAt else {
+        let limits = (container.body as? HUDSessionListView)?.limitsChangeAt
+        let deadline = (dismissals.compactMap { $0?.becomesDismissibleAt } + [limits].compactMap { $0 }).min()
+        guard deadline != nextThresholdAt else {
             return
         }
-        cancelDismissalTimer()
+        cancelThresholdTimer()
         guard let deadline else {
             return
         }
-        nextDismissRefreshAt = deadline
-        dismissalTimer = Timer.scheduledTimer(withTimeInterval: max(0, deadline.timeIntervalSince(now)), repeats: false)
+        nextThresholdAt = deadline
+        thresholdTimer = Timer.scheduledTimer(withTimeInterval: max(0, deadline.timeIntervalSince(now)), repeats: false)
         {
             [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.cancelDismissalTimer()
+                self.cancelThresholdTimer()
                 self.refreshTimers(now: self.clock())
             }
         }

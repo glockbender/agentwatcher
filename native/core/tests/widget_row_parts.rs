@@ -67,7 +67,7 @@ fn keeping_the_column(keeps: bool) -> RowLayout {
 }
 
 /// What the row's text parts read, in the order they are drawn, with the part that gives way
-/// drawn from the row's model, as `setFlexibleText` puts it back.
+/// drawn from the row's model.
 fn drawn_texts(session: &SessionSnapshot, layout: &RowLayout) -> Vec<String> {
     let model = RowModel::new(session.clone(), now(), layout.clone(), false);
     drawn_parts(session, layout, false)

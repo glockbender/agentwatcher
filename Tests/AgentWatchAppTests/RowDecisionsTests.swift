@@ -70,7 +70,7 @@ final class RowDecisionsTests: XCTestCase {
                             RowDecisions.Swift.drawnParts(
                                 texts, snapshot: session, layout: layout, showsResources: texts.showsResources),
                             label)
-                        // Counted as the row counts it for `setFlexibleText`.
+                        // Counted in parts, the counters once.
                         let index = drawn.first { $0 == layout.flexible }.map { flexible in
                             drawn.prefix { $0 != flexible }.count
                         }
@@ -153,7 +153,10 @@ final class RowDecisionsTests: XCTestCase {
                         layout: layout, showsResources: texts.showsResources, onFocus: {}, dismissal: texts.dismissal,
                         onRemove: {}, texts: texts)
                     XCTAssertTrue(row.partsDecidedByCore, session.id)
-                    XCTAssertEqual(row.drawnParts.map(\.rawValue), texts.drawn, session.id)
+                    // The part that gives way is listed whatever it holds.
+                    let empty = layout.flexible.flatMap { texts.parts[$0.rawValue] == nil ? $0.rawValue : nil }
+                    XCTAssertEqual(
+                        row.drawnParts.map(\.rawValue), texts.drawn?.filter { $0 != empty }, session.id)
                     XCTAssertEqual(row.dismissColumn, texts.dismissColumn, session.id)
                     XCTAssertEqual(row.accessibilityLabel(), texts.accessibleName, session.id)
                 }

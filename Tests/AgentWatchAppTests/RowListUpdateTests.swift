@@ -137,7 +137,7 @@ final class RowListUpdateTests: XCTestCase {
     /// decision is checked against has to be independent of it, or a fingerprint that changed
     /// with nothing drawn would agree with itself.
     private func drawsTheSame(_ one: HUDRowModel, _ other: HUDRowModel) -> Bool {
-        one.snapshot == other.snapshot && one.layout == other.layout && one.flexibleText == other.flexibleText
+        one.snapshot == other.snapshot && one.layout == other.layout
             && one.dismissal == other.dismissal && one.showsResources == other.showsResources
             && one.texts.parts == other.texts.parts && one.texts.unmarkedName == other.texts.unmarkedName
             && one.texts.counters == other.texts.counters && one.texts.context == other.texts.context

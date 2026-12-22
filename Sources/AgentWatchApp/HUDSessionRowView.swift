@@ -2,43 +2,6 @@ import AgentWatchCore
 import AgentWatchCoreBridge
 import AppKit
 
-/// How much room the session's own name gets in a row.
-enum SessionTitleDisplay: Equatable {
-    /// The whole name fits.
-    case fullName
-    /// The name is capped at this width and shortened in the middle, keeping both ends
-    /// readable. The width is explicit because a label only truncates against a width it
-    /// has actually been given; left to itself it grows and the row scrolls sideways.
-    case truncated(toWidth: CGFloat)
-    /// Only a first letter and an ellipsis fit. It is still something to hover, and still
-    /// tells two neighbouring rows apart, which is more than an empty space does.
-    case initial
-    /// There is no name to show at all.
-    case hidden
-}
-
-/// Picks the widest treatment that fits. Kept free of any view so the breakpoints can be
-/// tested directly instead of by inspecting a rendered window.
-///
-/// - Parameter availableWidth: room left for the name once everything else in the row has
-///   taken its share.
-func chooseTitleDisplay(
-    availableWidth: CGFloat,
-    fullTitleWidth: CGFloat,
-    minimumTitleWidth: CGFloat
-) -> SessionTitleDisplay {
-    guard fullTitleWidth > 0 else {
-        return .hidden
-    }
-    if availableWidth >= fullTitleWidth {
-        return .fullName
-    }
-    guard availableWidth >= minimumTitleWidth else {
-        return .initial
-    }
-    return .truncated(toWidth: availableWidth)
-}
-
 /// One session, laid out from a `RowLayout`: which parts, in what order, and which one of
 /// them gives way when the widget is too narrow. `[timer] [lamp] [icon] [name] [counts]` is
 /// what a template nobody has changed says, and what this row was before it took one.
@@ -53,9 +16,9 @@ func chooseTitleDisplay(
 /// The timer holds a fixed width wherever it is put, so the parts beside it line up into
 /// columns down the list.
 ///
-/// Exactly one part gives way, and every other keeps its width, so a narrow widget never
-/// turns a count or a timer into something ambiguous. ADR-0011 says why that is the app's
-/// rule and not the person's.
+/// One part is cut, and every other is drawn whole or not at all, so a narrow widget never
+/// turns a count or a timer into something ambiguous. ADR-0011 says why only one part
+/// is cut, and ADR-0065 in what order the others go when that is not enough.
 ///
 /// Nothing in the row carries a tooltip of its own. The hover card explains the whole row in
 /// words — every counter, the fault marker, how far a click will reach — which is one place to
@@ -75,20 +38,6 @@ final class HUDSessionRowView: NSStackView {
     /// height, its spacing, the width it reserves for the timer — moved onto it when those
     /// numbers stopped being constants; `WidgetStyle` says why they could not stay `static`.
     let style: WidgetStyle
-
-    /// Everything in this row except the part that gives way, including the row's own gap.
-    ///
-    /// Measured by laying the row out rather than by adding up the parts. Adding them up was
-    /// wrong twice over — an application icon draws at its own size rather than the one asked
-    /// for, and a label is wider than its glyphs — and both mistakes made the name budget
-    /// larger than the room the row really had.
-    ///
-    /// Only meaningful before `setFlexibleText` is called, which is the whole reason a row
-    /// starts without that part: its budget is measured on the row that will carry it, so no
-    /// second row has to be built and thrown away to find it out.
-    var furnitureWidth: CGFloat {
-        fittingSize.width + style.elementSpacing
-    }
 
     /// Kept so the row can refresh its own timer without being rebuilt. Rebuilding the list
     /// on every tick destroyed the view under the pointer twice a second, and the hover card
@@ -113,8 +62,8 @@ final class HUDSessionRowView: NSStackView {
     private let timerMoments: RowCore.TimerMoments?
 
     private let onFocus: () -> Void
-    /// What assistive technology hears the row called: the session's name as given to
-    /// `setTitle`, whatever length the row itself could show of it.
+    /// What assistive technology hears the row called: the session's name, whatever length the
+    /// row itself could show of it.
     private var accessibleName: String?
     /// Where the press landed, in the row's coordinates, while it is still a click in the
     /// making. Cleared by the release and by a drag; a release the row never saw pressed is
@@ -130,24 +79,33 @@ final class HUDSessionRowView: NSStackView {
     private var hoverTracking: NSTrackingArea?
     /// What holds the row's slack. `RowPart.gap` says why a row needs exactly one.
     private let spacer = HUDSessionRowView.makeSpacer()
-    /// The parts this row actually put on screen, in order, including the one that gives way.
-    ///
-    /// Not the same list as `layout.parts`: a part the session cannot fill draws nothing. It
-    /// is what tells `setFlexibleText` where to insert — counting the parts before the
-    /// flexible one that really became views.
-    private(set) var drawnParts: [RowPart] = []
-    /// Whether the core's answer decided which parts this row drew, and so where the part that
-    /// gives way goes: the parts came from it and every one of them became a view.
+    /// The parts this row put on screen, in order. Not the same list as `layout.parts`: a part the
+    /// session cannot fill draws nothing, and a narrow row leaves some out.
+    var drawnParts: [RowPart] {
+        pieces.map(\.part).reduce(into: []) { parts, part in
+            if parts.last != part { parts.append(part) }
+        }
+    }
+    /// Whether the core's answer decided which parts this row drew: they came from it, and each
+    /// one with something to say became a view.
     private(set) var partsDecidedByCore = false
-    /// Where the part that gives way goes, as the core counted it; read only when
-    /// `partsDecidedByCore`.
-    private var coreFlexibleIndex: Int?
+    /// What the row draws between its margins, in order, the `×` apart.
+    private var pieces: [Piece] = []
     /// What stands where the `×` goes.
     private(set) var dismissColumn: RowCore.DismissColumn = .none
-    /// The part this row leaves out while it is measured, kept so `setFlexibleText` can find
-    /// where to put it back.
-    private var layoutFlexible: RowPart?
-    private var hasTitle = false
+    /// The part the template lets be cut.
+    private let givesWay: RowPart?
+
+    /// One thing the row draws. A counter is one of its own, because a narrow row gives them up
+    /// one by one.
+    private struct Piece {
+        let part: RowPart
+        let view: NSView
+        /// What a counter counts.
+        var counts: ActivityKind?
+        /// A counter's number, which a narrow row leaves out before the counter itself.
+        var number: NSTextField?
+    }
 
     init(
         snapshot: SessionSnapshot,
@@ -182,6 +140,7 @@ final class HUDSessionRowView: NSStackView {
         self.style = style
         self.onFocus = onFocus
         self.onHoverChanged = onHoverChanged
+        givesWay = layout.flexible
         timerMoments = texts.timer
         timerLabel = Self.makeTimer(
             for: snapshot, now: now, elapsed: elapsed, moments: texts.timer, background: background,
@@ -195,45 +154,33 @@ final class HUDSessionRowView: NSStackView {
         accessibleName = RowDecisions.accessibleName(texts)
         super.init(frame: .zero)
 
-        var views: [NSView] = []
-        var drawn: [RowPart] = []
         // A part the session has nothing to put in draws nothing rather than an empty box.
         // Most rows have no fault to show, and a reserved gap for one would spend width on the
         // absence of news. Which parts those are is the core's answer (`RowDecisions`).
         let toDraw = RowDecisions.drawnParts(
             texts, snapshot: snapshot, layout: layout, showsResources: showsResources)
+        partsDecidedByCore = toDraw.fromCore
         for part in toDraw.parts {
-            // The part that gives way is left out here and inserted by `setFlexibleText`:
-            // its width is decided from `furnitureWidth`, which is everything *but* it.
-            guard part != layout.flexible else {
-                drawn.append(part)
-                continue
-            }
-            guard
-                let view = makePart(
-                    part,
-                    snapshot: snapshot,
-                    texts: texts,
-                    lamp: lamp,
-                    layout: layout,
-                    background: background,
-                    style: style,
-                    showsResources: showsResources,
-                    resourceFigure: resourceFigure
-                )
-            else {
-                // The core listed a part the row has no view for: the list and the views would
-                // no longer count alike, and the part that gives way would land a place off.
+            let made = makePieces(
+                part,
+                snapshot: snapshot,
+                texts: texts,
+                lamp: lamp,
+                layout: layout,
+                background: background,
+                style: style,
+                showsResources: showsResources,
+                resourceFigure: resourceFigure
+            )
+            // The part that gives way is listed whatever it holds; any other is listed because it
+            // has something to draw.
+            if made.isEmpty, part != layout.flexible {
                 assert(!toDraw.fromCore, "the core listed \(part), which the row cannot draw")
-                continue
+                partsDecidedByCore = false
             }
-            views.append(view)
-            drawn.append(part)
+            pieces += made
         }
-        drawnParts = drawn
-        layoutFlexible = layout.flexible
-        partsDecidedByCore = toDraw.fromCore && drawn == toDraw.parts
-        coreFlexibleIndex = texts.flexibleIndex
+        var views = pieces.map(\.view)
 
         // A row that has stopped keeps its button whether or not it works yet, greyed until
         // it does. Taking the button away instead answered "is there a button?" when the
@@ -295,12 +242,9 @@ final class HUDSessionRowView: NSStackView {
         nil
     }
 
-    /// One part, or nothing when the session has nothing to put in it.
-    ///
-    /// The counters are one part and several views, which is why this returns a stack rather
-    /// than a label: they are chosen together in the settings window, they keep a fixed order
-    /// among themselves, and a person moving "counters" moves all of them at once.
-    private func makePart(
+    /// The views of one part: none when the session has nothing to put in it, and one for each
+    /// kind of work in the counters, which are chosen and moved together but given up one by one.
+    private func makePieces(
         _ part: RowPart,
         snapshot: SessionSnapshot,
         texts: RowCore.Row,
@@ -310,52 +254,147 @@ final class HUDSessionRowView: NSStackView {
         style: WidgetStyle,
         showsResources: Bool,
         resourceFigure: ResourceFigure?
-    ) -> NSView? {
+    ) -> [Piece] {
+        let view: NSView?
         switch part {
         case .timer:
-            return timerLabel
+            view = timerLabel
         case .lamp:
-            return Self.makeLamp(lamp, style: style)
+            view = Self.makeLamp(lamp, style: style)
         case .agent:
-            return Self.makeSourceIcon(for: snapshot, style: style)
+            view = Self.makeSourceIcon(for: snapshot, style: style)
         case .fault:
-            return Self.makeFaultMarker(for: snapshot, background: background, style: style)
+            view = Self.makeFaultMarker(for: snapshot, background: background, style: style)
         case .gap:
-            return spacer
+            view = spacer
         case .name, .project, .branch, .model, .host, .thread:
-            return texts.parts[part.rawValue]
+            view = texts.parts[part.rawValue]?.nonEmpty
                 .map { Self.makeWord($0, part: part, background: background, style: style) }
         case .counters:
             // The core has already kept only the kinds the template counts.
-            let counted = texts.counters.compactMap { counter in
-                ActivityKind(rawValue: counter.kind).map { (kind: $0, text: counter.text) }
+            return texts.counters.compactMap { counter in
+                ActivityKind(rawValue: counter.kind).map { kind in
+                    let made = Self.makeCounter(
+                        image: ActivityIcon.image(for: kind), text: counter.text, background: background, style: style)
+                    return Piece(part: part, view: made.view, counts: kind, number: made.number)
+                }
             }
-            guard !counted.isEmpty else {
-                return nil
-            }
-            let block = NSStackView(
-                views: counted.map { counter in
-                    Self.makeCounter(
-                        image: ActivityIcon.image(for: counter.kind),
-                        text: counter.text,
-                        background: background,
-                        style: style
-                    )
-                })
-            block.orientation = .horizontal
-            block.alignment = .centerY
-            block.spacing = style.elementSpacing
-            return block
         case .context:
-            return texts.context.map {
-                Self.makeCounter(image: Self.contextImage, text: $0, background: background, style: style)
+            view = texts.context.map {
+                Self.makeCounter(image: Self.contextImage, text: $0, background: background, style: style).view
             }
         case .resources:
-            guard showsResources else {
-                return nil
-            }
-            return makeResources(layout.resourceStyle, figure: resourceFigure, background: background, style: style)
+            view =
+                showsResources
+                ? makeResources(layout.resourceStyle, figure: resourceFigure, background: background, style: style)
+                : nil
         }
+        return view.map { [Piece(part: part, view: $0)] } ?? []
+    }
+
+    // MARK: - The width the row is given
+
+    /// Holds each row to `width`, margins and `×` included, by the core's one order (ADR-0065).
+    /// One question for the whole list. A row is held once, right after it is built: what it gave
+    /// up is gone from it, so a row of another width is another row.
+    static func fit(_ rows: [HUDSessionRowView], toWidth width: CGFloat, style: WidgetStyle) {
+        let measured = rows.map { $0.measured(for: width) }
+        let fits = RowCore.fits(
+            measured, spacing: style.elementSpacing, comfortable: style.comfortableTitleWidth,
+            least: style.minimumTitleWidth)
+        for (index, row) in rows.enumerated() {
+            let answer = fits.flatMap { $0.count == rows.count ? $0[index] : nil }
+            row.apply(
+                answer.flatMap { $0.count == row.pieces.count ? $0 : nil } ?? unansweredFits(measured[index], style))
+        }
+    }
+
+    /// The row's pieces as it draws them, and the room between its margins and its `×`.
+    ///
+    /// Measured by asking the views rather than by adding up what they were asked to be. That was
+    /// wrong twice over — an application icon draws at its own size rather than the one asked
+    /// for, and a label is wider than its glyphs — and both mistakes made the room for the name
+    /// larger than the one the row really had. By their alignment rectangles, which are what the
+    /// row sets side by side: a label's frame is two points wider at each end.
+    func measured(for width: CGFloat) -> RowCore.MeasuredRow {
+        let end = dismissColumn == .none ? 0 : style.buttonSize.width + style.elementSpacing
+        return RowCore.MeasuredRow(
+            pieces: pieces.map { piece in
+                RowCore.Piece(
+                    part: piece.part.rawValue,
+                    counts: piece.counts?.rawValue,
+                    width: piece.part == .gap ? 0 : piece.view.alignedWidth,
+                    bare: piece.number == nil ? nil : style.activityIconSize.width,
+                    isSingle: piece.number?.stringValue == "1"
+                )
+            },
+            givesWay: givesWay?.rawValue,
+            width: width - edgeInsets.left - edgeInsets.right - end
+        )
+    }
+
+    /// Without the core's answer only the name, or the part chosen instead, is cut to what the
+    /// others leave.
+    static func unansweredFits(_ row: RowCore.MeasuredRow, _ style: WidgetStyle) -> [RowCore.PieceFit] {
+        let cut =
+            row.pieces.firstIndex { $0.part == row.givesWay }
+            ?? row.pieces.firstIndex { $0.part == RowPart.name.rawValue }
+        let gaps = style.elementSpacing * CGFloat(max(row.pieces.count - 1, 0))
+        let taken = row.pieces.indices.filter { $0 != cut }.map { row.pieces[$0].width }.reduce(0, +)
+        let left = max(row.width - gaps - taken, 0)
+        return row.pieces.indices.map { $0 == cut && row.pieces[$0].width > left ? .cut(left) : .whole }
+    }
+
+    private func apply(_ fits: [RowCore.PieceFit]) {
+        // The words that give way do so whatever they were given: a figure that grows past the
+        // widest expected one takes its room from them, and is never cut.
+        let words = pieces.first { $0.part == givesWay } ?? pieces.first { $0.part == .name }
+        (words?.view as? NSTextField).map(letGiveWay)
+        for (piece, fit) in zip(pieces, fits) {
+            switch fit {
+            case .whole:
+                break
+            case .bare:
+                piece.number?.removeFromSuperview()
+            case .cut(let width):
+                (piece.view as? NSTextField).map { cut($0, to: width) }
+            case .leftOut:
+                piece.view.removeFromSuperview()
+                if piece.part == .resources {
+                    (resourceStyle, memoryLabel, processorLabel) = (nil, nil, nil)
+                }
+            }
+        }
+        pieces = zip(pieces, fits).filter { $0.1 != .leftOut }.map(\.0)
+    }
+
+    /// Cuts a word to `width`: in the middle, which keeps both ends readable, or at its end where
+    /// there is no room for two. What was cut is spelled out in full by the hover card, never by
+    /// a tooltip.
+    private func cut(_ label: NSTextField, to width: CGFloat) {
+        let first = "\(label.stringValue.prefix(1))…"
+        let whole = label.stringValue
+        label.stringValue = first
+        guard width >= label.alignedWidth else {
+            // The first letter stays whatever the room: it is something to hover, and it tells
+            // two neighbouring rows apart.
+            return
+        }
+        label.stringValue = whole
+        letGiveWay(label)
+        if width < style.minimumTitleWidth {
+            label.lineBreakMode = .byTruncatingTail
+        }
+        // An upper bound rather than an equality, so that a short name still takes only the room
+        // it needs.
+        label.widthAnchor.constraint(lessThanOrEqualToConstant: width).isActive = true
+    }
+
+    /// A label truncates only against a width it has been given, and only when its own compression
+    /// resistance is lower than what presses on it.
+    private func letGiveWay(_ label: NSTextField) {
+        label.lineBreakMode = .byTruncatingMiddle
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
     /// The memory number, the CPU number, or both, each beside its symbol and each in a label
@@ -445,8 +484,8 @@ final class HUDSessionRowView: NSStackView {
         label.font = style.figuresFont
         label.textColor = background.foregroundColor
         label.alignment = .right
-        // A value wider than the widest expected one widens the label into the gap. Below
-        // required, so in a row with no gap left it is cut rather than breaking the row's width.
+        // A value wider than the widest expected one widens the label into the gap, and then into
+        // the words that give way. Below required, so that it cannot break the row's width.
         label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         label.setContentHuggingPriority(.required, for: .horizontal)
         let insets = label.alignmentRectInsets
@@ -454,46 +493,6 @@ final class HUDSessionRowView: NSStackView {
         label.widthAnchor.constraint(greaterThanOrEqualToConstant: max(0, width - insets.left - insets.right))
             .isActive = true
         return label
-    }
-
-    /// Gives the row its name, at whatever length the measured budget allows.
-    ///
-    /// Separate from `init` because the budget is `furnitureWidth`, which can only be asked
-    /// of a row that exists. Taking the name in `init` meant building a whole second row per
-    /// session on every refresh purely to measure it, and throwing it away.
-    ///
-    /// Called once, and enforced rather than assumed: a second call would insert a second
-    /// label beside the first, and `furnitureWidth` no longer means anything once a name is
-    /// in place. A row that needs a different name is a row that gets rebuilt.
-    func setFlexibleText(_ text: String?, display: SessionTitleDisplay) {
-        guard !hasTitle else {
-            return
-        }
-        hasTitle = true
-        guard
-            let index = flexibleIndex,
-            let label = Self.makeTitle(
-                text, part: layoutFlexible, display: display, background: background, style: style)
-        else {
-            return
-        }
-        insertArrangedSubview(label.label, at: index)
-        label.cap?.isActive = true
-    }
-
-    /// Where the part that gives way belongs among the views already here.
-    ///
-    /// Counted from `drawnParts` rather than found by looking for the spacer: the flexible
-    /// part is wherever the template puts it, which may be on either side of the gap, and
-    /// the parts before it are only those the session could actually fill.
-    private var flexibleIndex: Int? {
-        if partsDecidedByCore {
-            return coreFlexibleIndex
-        }
-        guard let flexible = drawnParts.first(where: { $0 == layoutFlexible }) else {
-            return nil
-        }
-        return drawnParts.prefix(while: { $0 != flexible }).count
     }
 
     private static let contextImage: NSImage? = {
@@ -847,10 +846,10 @@ final class HUDSessionRowView: NSStackView {
         text: String?,
         background: WidgetBackground,
         style: WidgetStyle
-    ) -> NSView {
+    ) -> (view: NSView, number: NSTextField?) {
         let symbol = makeSymbol(image, background: background, style: style)
         guard let text else {
-            return symbol
+            return (symbol, nil)
         }
 
         let label = NSTextField(labelWithString: text)
@@ -858,7 +857,7 @@ final class HUDSessionRowView: NSStackView {
         label.textColor = background.foregroundColor
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         label.setContentHuggingPriority(.required, for: .horizontal)
-        return makePair(symbol, label)
+        return (makePair(symbol, label), label)
     }
 
     private static func makeSymbol(_ image: NSImage?, background: WidgetBackground, style: WidgetStyle) -> NSImageView {
@@ -890,21 +889,6 @@ final class HUDSessionRowView: NSStackView {
     /// everything else here — the project, the branch, the model, where it runs, whose thread
     /// it is — qualifies it, and is drawn the way the counters are so that a glance finds the
     /// name first. That is the same rule the hover card follows, one line down.
-    ///
-    /// One place because the rule is asked twice: a part keeps its width, and the part that
-    /// gives way does not, and which of the two a part is must not change how it looks. Said
-    /// in both, the two copies were one edit away from disagreeing.
-    private static func dress(
-        _ label: NSTextField,
-        as part: RowPart?,
-        background: WidgetBackground,
-        style: WidgetStyle
-    ) {
-        label.font = part == .name ? style.titleFont : style.countsFont
-        label.textColor = part == .name ? background.foregroundColor : background.secondaryForegroundColor
-    }
-
-    /// A part that is one word of text and keeps its width.
     private static func makeWord(
         _ text: String,
         part: RowPart,
@@ -912,60 +896,11 @@ final class HUDSessionRowView: NSStackView {
         style: WidgetStyle
     ) -> NSView {
         let label = NSTextField(labelWithString: text)
-        dress(label, as: part, background: background, style: style)
+        label.font = part == .name ? style.titleFont : style.countsFont
+        label.textColor = part == .name ? background.foregroundColor : background.secondaryForegroundColor
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         label.setContentHuggingPriority(.required, for: .horizontal)
         return label
-    }
-
-    /// The part that gives way, at whatever length it was granted, plus the constraint that
-    /// enforces it. What was shortened is spelled out in full by the hover card, never by a
-    /// tooltip.
-    ///
-    /// - Parameter part: which part this text belongs to, so that it is drawn the way that
-    ///   part is drawn anywhere else in the row. Found by drawing a widget whose branch gives
-    ///   way: `main` came out in the name's own full-strength colour, brighter than every
-    ///   other qualifier, purely because it was the part being shortened. Which part narrows
-    ///   is a decision about width, not about what the row is about.
-    private static func makeTitle(
-        _ title: String?,
-        part: RowPart?,
-        display: SessionTitleDisplay,
-        background: WidgetBackground,
-        style: WidgetStyle
-    ) -> (label: NSTextField, cap: NSLayoutConstraint?)? {
-        guard display != .hidden, let title, !title.isEmpty else {
-            return nil
-        }
-
-        let shown =
-            switch display {
-            case .initial: "\(title.prefix(1))…"
-            default: title
-            }
-        let label = NSTextField(labelWithString: shown)
-        dress(label, as: part, background: background, style: style)
-        label.lineBreakMode = .byTruncatingMiddle
-
-        var cap: NSLayoutConstraint?
-        if case let .truncated(width) = display {
-            // A label truncates only against a width it has been given. Its own compression
-            // resistance has to give way for the cap to bind, and the cap is an upper bound
-            // rather than an equality so a short name still takes only the room it needs.
-            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            // Auto Layout constrains a view's alignment rectangle, and a label's frame is
-            // wider than that by its own insets. Capping the alignment rect at the budget
-            // let the frame overrun it by those few points — enough to push a row past the
-            // width it had just been measured to fit.
-            let insets = label.alignmentRectInsets
-            cap = label.widthAnchor.constraint(
-                lessThanOrEqualToConstant: max(0, width - insets.left - insets.right)
-            )
-        } else {
-            label.setContentCompressionResistancePriority(.required, for: .horizontal)
-        }
-        label.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        return (label, cap)
     }
 }
 

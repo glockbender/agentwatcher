@@ -195,13 +195,13 @@ final class HUDRowReuseTests: XCTestCase {
         controller.clock = { self.now }
         controller.render(WidgetState(sessions: [waiting]))
         controller.show()
-        XCTAssertEqual(controller.nextDismissRefreshAt, now + SessionFreshnessEvaluator.defaultDisconnectAfter)
+        XCTAssertEqual(controller.nextThresholdAt, now + SessionFreshnessEvaluator.defaultDisconnectAfter)
         XCTAssertFalse(hasDismissButton(try XCTUnwrap(controller.currentRow(for: waiting.id))))
         let later = now + SessionFreshnessEvaluator.defaultDisconnectAfter
         controller.clock = { later }
         controller.refreshTimers(now: later)
         XCTAssertTrue(hasDismissButton(try XCTUnwrap(controller.currentRow(for: waiting.id))))
-        XCTAssertNil(controller.nextDismissRefreshAt, "the deadline is spent; an idle row needs no further wakeups")
+        XCTAssertNil(controller.nextThresholdAt, "the deadline is spent; an idle row needs no further wakeups")
     }
 
     func testNewEvidenceMovesDismissalDeadlineAndHidingCancelsIt() throws {
@@ -213,9 +213,46 @@ final class HUDRowReuseTests: XCTestCase {
         controller.show()
         waiting.lastObservedAt = now + 60
         controller.render(WidgetState(sessions: [waiting]))
-        XCTAssertEqual(controller.nextDismissRefreshAt, now + 60 + SessionFreshnessEvaluator.defaultDisconnectAfter)
+        XCTAssertEqual(controller.nextThresholdAt, now + 60 + SessionFreshnessEvaluator.defaultDisconnectAfter)
         controller.toggle()
-        XCTAssertNil(controller.nextDismissRefreshAt)
+        XCTAssertNil(controller.nextThresholdAt)
+    }
+
+    /// The limits in their short form change with the clock alone, and nothing ticks while nobody
+    /// works.
+    func testTheWidgetWakesWhenANarrowLimitsLineChanges() throws {
+        let controller = try makeController()
+        defer { controller.shutdown() }
+        let reset = now + 3_600
+        let limits = AgentUsageLimits(
+            source: .claude, fiveHour: .init(usedPercentage: 21, resetsAt: reset),
+            sevenDay: .init(usedPercentage: 3, resetsAt: now + 86_400 * 3), observedAt: now)
+        controller.clock = { self.now }
+        controller.window?.setContentSize(NSSize(width: 200, height: 200))
+        controller.render(
+            WidgetState(
+                sessions: [testSession(index: 0, phase: .completed, lastObservedAt: now - 86_400)],
+                usageLimits: [limits]))
+        controller.show()
+        func line() -> String? {
+            allLabels(in: controller.window?.contentView).first { $0.hasPrefix("Claude 5h") }
+        }
+        XCTAssertEqual(line(), "Claude 5h 21% · 7d 3%")
+        XCTAssertEqual(controller.nextThresholdAt, reset)
+
+        // Asleep for ten minutes short of the reset: the timer set before would be late by as much.
+        controller.clock = { reset - 600 }
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        XCTAssertEqual(try XCTUnwrap(controller.thresholdTimer).fireDate.timeIntervalSinceNow, 600, accuracy: 5)
+
+        controller.clock = { reset + 60 }
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        XCTAssertEqual(line(), "Claude 5h expired · 7d 3%")
+        XCTAssertEqual(controller.nextThresholdAt, now + 86_400 * 3)
+    }
+
+    private func allLabels(in view: NSView?) -> [String] {
+        (view?.subviews ?? []).flatMap { [($0 as? NSTextField)?.stringValue].compactMap { $0 } + allLabels(in: $0) }
     }
 
     private func rowOrder(of controller: HUDPanelController) -> [String] {

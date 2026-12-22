@@ -142,7 +142,7 @@ final class OrderPreviewPlayer: NSObject {
         let layout = rowLayouts.layout
         let watching = watchesResources()
         let texts = layout.rows(of: [snapshot], now: now, watchesResources: watching)[0]
-        let row = HUDSessionRowView(
+        return HUDSessionRowView(
             snapshot: snapshot,
             now: now,
             background: background(),
@@ -155,8 +155,6 @@ final class OrderPreviewPlayer: NSObject {
             onRemove: {},
             texts: texts
         )
-        row.setFlexibleText(layout.flexible.flatMap { texts.parts[$0.rawValue] }, display: .fullName)
-        return row
     }
 }
 

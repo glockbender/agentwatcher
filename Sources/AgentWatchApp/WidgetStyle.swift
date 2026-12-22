@@ -39,8 +39,8 @@ struct WidgetStyle {
     /// measured on macOS 15.3.1 at 125%, one `rowHeight` costs 341 µs and one `buttonSize`
     /// 691 µs, against 1.9 ms for building a whole row. Left as computed properties they were
     /// taken again for every row of every rebuild, so over half the cost of drawing the list
-    /// was re-deriving four numbers that had not changed. A width drag rebuilds the whole list
-    /// per frame, which is where that showed.
+    /// was re-deriving four numbers that had not changed. A new width or size rebuilds the whole
+    /// list at once, which is where that showed.
     ///
     /// Stored on the instance and not in a `static`, which is the distinction the type comment
     /// draws: a `static let` would answer for whichever scale asked first, where a style is
@@ -97,13 +97,10 @@ struct WidgetStyle {
     /// widest value it can show — holds every value, and a number that changes in place does not
     /// shift the digits beside it.
     var figuresFont: NSFont { .monospacedDigitSystemFont(ofSize: points(12), weight: .regular) }
-    /// Account usage under the divider.
+    /// Account usage under the divider, and the strip below it.
     var usageFont: NSFont { .systemFont(ofSize: points(11), weight: .medium) }
     /// The hover card.
     var secondaryFont: NSFont { .systemFont(ofSize: points(11)) }
-    /// The `+N` badges. Smaller than anything else here: they lie over a row rather than
-    /// beside one, so they have to read as a mark on the list instead of as another line of it.
-    var overflowFont: NSFont { .systemFont(ofSize: points(9), weight: .medium) }
     /// The empty state, which is read from further away than a row.
     var emptyTitleFont: NSFont { .systemFont(ofSize: points(14), weight: .semibold) }
     var emptySubtitleFont: NSFont { .systemFont(ofSize: points(12)) }
@@ -274,9 +271,13 @@ struct WidgetStyle {
     /// changes its metrics moves this with it.
     private(set) var buttonHasBezel = true
 
-    /// Below this a shortened name says nothing useful, and a single initial takes over.
-    /// Kept small on purpose: a truncated `AGENTS…CLAUDE.md` still identifies a session.
+    /// The least a cut name keeps before a counter or a figure goes to make room for it. Kept
+    /// small on purpose: a truncated `AGENTS…CLAUDE.md` still identifies a session.
     var minimumTitleWidth: CGFloat { points(52) }
+
+    /// And the width the name keeps before other words stay beside it (ADR-0065): about twelve
+    /// letters.
+    var comfortableTitleWidth: CGFloat { points(104) }
 
     /// Breathing room inside the hover wash.
     var hoverPadding: CGFloat { points(4) }
@@ -350,6 +351,9 @@ func labelWidth(of text: String, font: NSFont) -> CGFloat {
 }
 
 extension NSView {
+    /// How wide Auto Layout holds this view to be when nothing squeezes it.
+    var alignedWidth: CGFloat { alignmentRect(forFrame: NSRect(origin: .zero, size: fittingSize)).width }
+
     /// Pins this view to all four edges of another, which the widget needed in six places.
     func pinToEdges(of other: NSView) {
         translatesAutoresizingMaskIntoConstraints = false

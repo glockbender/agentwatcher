@@ -231,7 +231,8 @@ is drawn frosted.
 Choose and reorder what a row shows: elapsed time, lamp, agent, a problem mark, name, project,
 branch, model, where it runs, which Codex subagent it is, running work and context size. In **Settings… → Widget →
 Rows**, tick a part and drag it into place. Drag an edge of the widget to make it wider or
-narrower; a name too long for its row is shortened in the middle.
+narrower; a name too long for its row is shortened in the middle. When that is not enough, the row
+leaves out the words beside the name first and symbols last.
 
 <img src="docs/images/clip-resize.avif" alt="Dragging the widget's left edge widens it until every name fits; dragging it back shortens the long names again" width="800">
 

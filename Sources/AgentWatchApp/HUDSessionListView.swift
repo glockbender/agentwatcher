@@ -11,19 +11,6 @@ class HUDSessionListView: NSView {
     /// `WidgetStyle.contentInset` either way, which is where the empty state puts its own.
     private var horizontalInset: CGFloat { style.contentInset - style.hoverPadding }
 
-    /// How much clear space a `+N` badge keeps from the widget's top or bottom edge and from
-    /// its right edge. Less than the inset the rows keep, and that is the point: a badge lies
-    /// over an end row, so every point it moves out of the rows' own column is a point of that
-    /// row's `×` left to aim at.
-    ///
-    /// Scaled, like every other inset in the widget. It was the one that did not follow the
-    /// size a person chose. Nothing was broken by that — measured at every size on offer, a
-    /// fixed 2 points leaves over half the `×` showing too — but it spent its point at the
-    /// wrong end: at half size it left 9 points of a 13.5-point button clear where scaling
-    /// leaves 10, and bought that back at 175%, where 23 points of 26 are clear instead of 25
-    /// and there was room to spare either way.
-    private var badgeInset: CGFloat { style.points(2) }
-
     /// What each row is currently showing, in the order the rows are in. Kept so the next
     /// report can be compared against it and only the rows that differ rebuilt.
     private var models: [HUDRowModel]
@@ -52,12 +39,14 @@ class HUDSessionListView: NSView {
     private(set) var hiddenNeedingYou: HiddenRows = .none
 
     private var scrollView: NSScrollView?
-    /// Both badges are built with the list and live for as long as it does, so neither is
-    /// optional: `updateOverflowIndicator` runs inside a layout pass and may only write
-    /// `isHidden`, a string and a border colour there, never build a view or touch a
-    /// constraint.
-    private(set) var overflowBadgeAbove: HUDOverflowBadge
-    private(set) var overflowBadgeBelow: HUDOverflowBadge
+    /// The strip with Projects and Settings, which also carries the counters of hidden rows. A
+    /// list built without it, as some drawings are, names none.
+    private(set) var strip: HUDStrip?
+    /// The lines of limits drawn in the short form, which depends on the moment: a window whose
+    /// reset has passed reads `expired`.
+    private var shortLimits: [(label: NSTextField, limits: AgentUsageLimits)] = []
+    /// When one of those lines says something else by itself; `nil` when none ever will.
+    private(set) var limitsChangeAt: Date?
     private var hasRestoredScrollOffset = false
 
     init(
@@ -91,8 +80,6 @@ class HUDSessionListView: NSView {
         self.restoredScrollOffset = restoredScrollOffset
         self.onScroll = onScroll
         self.onHoverChanged = onHoverChanged
-        self.overflowBadgeAbove = HUDOverflowBadge(background: background, style: style)
-        self.overflowBadgeBelow = HUDOverflowBadge(background: background, style: style)
         super.init(frame: .zero)
         appearance = background.controlAppearance
         buildContent(navigation: navigation)
@@ -106,9 +93,10 @@ class HUDSessionListView: NSView {
     private func buildContent(navigation: HUDNavigation?) {
         let container = makeBackgroundView(for: background, opacity: backgroundOpacity)
 
-        let bottom = navigation?.install(in: container, background: background, style: style) ?? container.bottomAnchor
+        strip = navigation?.install(in: container, background: background, style: style)
+        let bottom = strip?.topAnchor ?? container.bottomAnchor
 
-        // Built nameless, measured, then named. Measuring happens here, while every row is
+        // Built whole, measured, then held to the width. Measuring happens here, while every row is
         // still detached: asking a view for its fitting size lays that view out, and a layout
         // pass started inside another one is what hung the widget once already. A row with no
         // superview and no window can only lay out itself, so this cannot reach the enclosing
@@ -137,34 +125,10 @@ class HUDSessionListView: NSView {
             object: rowStack
         )
 
-        // Over the list rather than under it. In the flow the counter took a strip of height
-        // away from the very thing it reports on — the widget showed one row fewer for as
-        // long as it was there, so it was partly the cause of what it announced. As a badge
-        // it costs the list nothing, and the rows keep the whole widget.
-        //
-        // Their own views, and never in a stack: the count is taken after the rows have been
-        // laid out, which is inside AppKit's own layout pass. Activating a constraint there
-        // asks the layout engine to run while it is already running, which hung the widget
-        // once — captured as `_layoutSubtreeWithOldSize:` recursing on itself. So both badges
-        // are built once with their constraints and show and hide by `isHidden` alone.
-        for badge in [overflowBadgeAbove, overflowBadgeBelow] {
-            badge.isHidden = true
-            container.content.addSubview(badge)
-        }
-
         var constraints = [
             scrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: horizontalInset),
             scrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -horizontalInset),
             scrollView.topAnchor.constraint(equalTo: container.topAnchor, constant: style.listVerticalPadding),
-            // Into the widget's own border, not in line with the rows. Wherever it sits a
-            // badge covers part of an end row, and the right-hand end of a row is where its
-            // `×` is — the only way to clear a session that has stopped. Out here it clears
-            // most of that button instead of all of it, and the rows keep their own inset.
-            overflowBadgeAbove.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -badgeInset),
-            overflowBadgeBelow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -badgeInset),
-            // Nothing is ever above the list, whether or not there is a usage block below it,
-            // so the counter for the rows scrolled past has one place and one only.
-            overflowBadgeAbove.topAnchor.constraint(equalTo: container.topAnchor, constant: badgeInset),
             // The row stack must be free to exceed the clip view, otherwise a row that
             // cannot shrink any further would be clipped instead of scrolled to.
             rowStack.widthAnchor.constraint(greaterThanOrEqualTo: scrollView.contentView.widthAnchor),
@@ -210,10 +174,6 @@ class HUDSessionListView: NSView {
                 usageStack.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: style.usageDividerGap),
                 usageStack.bottomAnchor.constraint(
                     equalTo: bottom, constant: -style.listVerticalPadding),
-                // The lower badge stops above the divider. What is under it there is a block
-                // of account figures — not a row, and nothing announces it — so the badge may
-                // have the gap before the separator and no more.
-                overflowBadgeBelow.bottomAnchor.constraint(equalTo: divider.topAnchor, constant: -badgeInset),
             ]
         } else {
             constraints += [
@@ -221,10 +181,7 @@ class HUDSessionListView: NSView {
                 // its top pinned and a `lessThanOrEqualTo` at the bottom nothing would stretch
                 // it and the list would collapse.
                 scrollView.bottomAnchor.constraint(
-                    equalTo: bottom, constant: -style.listVerticalPadding),
-                // Nothing under the list but the widget's own edge, so the lower badge goes
-                // all the way down into the corner.
-                overflowBadgeBelow.bottomAnchor.constraint(equalTo: bottom, constant: -badgeInset),
+                    equalTo: bottom, constant: -style.listVerticalPadding)
             ]
         }
 
@@ -277,6 +234,8 @@ class HUDSessionListView: NSView {
         // born with.
         self.now = now
         refreshTimers(now: now)
+        refreshShortLimits(now: now)
+        strip?.refreshColors()
         guard !update.changesNothing else {
             return false
         }
@@ -294,17 +253,18 @@ class HUDSessionListView: NSView {
             row.removeFromSuperview()
         }
 
-        var constraints: [NSLayoutConstraint] = []
+        var built: [HUDSessionRowView] = []
         let elapsed = timers(of: newModels.filter { rebuilt.contains($0.id) || rowsByID[$0.id] == nil })
         let rows = newModels.map { model -> HUDSessionRowView in
             if !rebuilt.contains(model.id), let existing = rowsByID[model.id] {
                 return existing
             }
             let row = makeRow(for: model, elapsed: elapsed[model.id])
-            constraints.append(widthConstraint(for: row))
+            built.append(row)
             return row
         }
-        NSLayoutConstraint.activate(constraints)
+        HUDSessionRowView.fit(built, toWidth: contentWidth, style: style)
+        NSLayoutConstraint.activate(built.map(widthConstraint(for:)))
 
         // Placed one by one rather than emptied and refilled: `insertArrangedSubview` moves a
         // view that is already arranged, and a row that keeps its place is never touched at
@@ -327,9 +287,7 @@ class HUDSessionListView: NSView {
     /// constraint against the clip view did instead.
     private func widthConstraint(for row: HUDSessionRowView) -> NSLayoutConstraint {
         row.widthAnchor.constraint(
-            equalToConstant: max(
-                availableWidth - 2 * horizontalInset - WidgetScroller.rowClearance, row.fittingSize.width)
-        )
+            equalToConstant: max(contentWidth, row.fittingSize.width))
     }
 
     /// Every row on screen, in the order they are shown.
@@ -374,6 +332,20 @@ class HUDSessionListView: NSView {
         }
     }
 
+    /// Restates the limits drawn in the short form once their moment has come: the full form
+    /// writes its times out and stays true by itself. The widget's own tick stops when no session
+    /// is at work, so the controller wakes for `limitsChangeAt`.
+    private func refreshShortLimits(now: Date) {
+        guard let limitsChangeAt, now >= limitsChangeAt else {
+            return
+        }
+        self.limitsChangeAt = shortLimits.compactMap { shortUsageChange(of: $0.limits, after: now) }.min()
+        for (line, text) in zip(shortLimits, widgetUsageTexts(for: shortLimits.map(\.limits), compactAt: now))
+        where line.label.stringValue != text {
+            line.label.stringValue = text
+        }
+    }
+
     /// Restates every row's memory and CPU from the latest reading, rebuilding nothing, and
     /// answers how many rows read differently.
     @discardableResult
@@ -411,7 +383,7 @@ class HUDSessionListView: NSView {
     /// parent lays out before its children do.
     ///
     /// Nothing here starts a layout pass of its own any more, and nothing here touches a
-    /// constraint: the counter shows and hides inside a stack view.
+    /// constraint: the strip that holds the counters is placed by frames.
     override func layoutSubtreeIfNeeded() {
         super.layoutSubtreeIfNeeded()
         updateOverflowIndicator()
@@ -475,7 +447,9 @@ class HUDSessionListView: NSView {
 
     private func makeRows() -> [HUDSessionRowView] {
         let elapsed = timers(of: models)
-        return models.map { makeRow(for: $0, elapsed: elapsed[$0.id]) }
+        let rows = models.map { makeRow(for: $0, elapsed: elapsed[$0.id]) }
+        HUDSessionRowView.fit(rows, toWidth: contentWidth, style: style)
+        return rows
     }
 
     /// What the timer of each of these rows reads now, in one question to the core: built rows
@@ -497,7 +471,7 @@ class HUDSessionListView: NSView {
     /// screen.
     private func makeRow(for model: HUDRowModel, elapsed: String?) -> HUDSessionRowView {
         let snapshot = model.snapshot
-        let row = HUDSessionRowView(
+        return HUDSessionRowView(
             snapshot: snapshot,
             now: now,
             background: background,
@@ -513,29 +487,11 @@ class HUDSessionListView: NSView {
             texts: model.texts,
             elapsed: elapsed
         )
-        row.setFlexibleText(
-            model.flexibleText, display: titleDisplay(model.flexibleText, in: row))
-        return row
     }
 
-    /// Measures this row's own counts rather than a shared worst case, so a quiet row can
-    /// still show its full name while a busy one truncates.
-    ///
-    /// Asked of the row that will carry the name. It used to be asked of a second row built
-    /// for the measurement and discarded — two rows per session on every refresh, and the
-    /// widget refreshes on every hook event.
-    private func titleDisplay(_ name: String?, in row: HUDSessionRowView) -> SessionTitleDisplay {
-        guard let title = name else {
-            return .hidden
-        }
-
-        let contentWidth = availableWidth - 2 * horizontalInset - WidgetScroller.rowClearance
-
-        return chooseTitleDisplay(
-            availableWidth: contentWidth - row.furnitureWidth,
-            fullTitleWidth: labelWidth(of: title, font: style.titleFont),
-            minimumTitleWidth: style.minimumTitleWidth
-        )
+    /// What a row has between the list's margins, the scroller's lane taken off.
+    private var contentWidth: CGFloat {
+        availableWidth - 2 * horizontalInset - WidgetScroller.rowClearance
     }
 
     private func makeScrollView(documentView: NSView) -> NSScrollView {
@@ -551,7 +507,7 @@ class HUDSessionListView: NSView {
         // width budget for the session name is computed against the full width — names would
         // be sized for room they do not have. The accessibility reason for that setting is
         // "make it visible that there is more", and this widget answers it better than a bar
-        // does: a `+N` counter in either corner says how many sessions lie that way.
+        // does: a counter in the strip below says how many sessions lie each way.
         scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
@@ -601,21 +557,29 @@ class HUDSessionListView: NSView {
         guard hidden != hiddenSessions || urgent != hiddenNeedingYou else {
             return
         }
-        // Per badge, not per pair: scrolling one row on usually moves one count and leaves
-        // the other alone, and a label given the string it already holds is marked for
-        // redraw all the same — which re-blurs the translucent panel behind it.
-        if hidden.above != hiddenSessions.above || urgent.above != hiddenNeedingYou.above {
-            overflowBadgeAbove.show(hidden.above, needingYou: urgent.above)
-        }
-        if hidden.below != hiddenSessions.below || urgent.below != hiddenNeedingYou.below {
-            overflowBadgeBelow.show(hidden.below, needingYou: urgent.below)
-        }
+        strip?.show(hidden, needingYou: urgent)
         hiddenSessions = hidden
         hiddenNeedingYou = urgent
     }
 
+    /// Each account's limits in full, or in the menu's short form where that is wider than the
+    /// widget.
     private func makeUsageStack() -> NSStackView? {
-        Self.makeUsageStack(for: usageLimits, background: background, style: style)
+        guard let (stack, lines) = Self.makeUsageStack(for: usageLimits, background: background, style: style) else {
+            return nil
+        }
+        let room = availableWidth - 2 * horizontalInset
+        let long = lines.filter { labelWidth(of: $0.label.stringValue, font: style.usageFont) > room }
+        for (line, text) in zip(long, widgetUsageTexts(for: long.map(\.limits), compactAt: now)) {
+            let full = line.label.stringValue
+            line.label.stringValue = text
+            // What is heard is not measured in points. Said to the cell: that is the element
+            // assistive technology is handed, and it does not ask the label.
+            line.label.cell?.setAccessibilityValue(full)
+        }
+        shortLimits = long
+        limitsChangeAt = long.compactMap { shortUsageChange(of: $0.limits, after: now) }.min()
+        return stack
     }
 
     /// How tall the widget should be for this many sessions.
@@ -653,7 +617,7 @@ class HUDSessionListView: NSView {
         background: WidgetBackground,
         style: WidgetStyle = .standard
     ) -> CGFloat {
-        guard let stack = makeUsageStack(for: usageLimits, background: background, style: style) else {
+        guard let (stack, _) = makeUsageStack(for: usageLimits, background: background, style: style) else {
             return 0
         }
         stack.layoutSubtreeIfNeeded()
@@ -664,7 +628,7 @@ class HUDSessionListView: NSView {
         for usageLimits: [AgentUsageLimits],
         background: WidgetBackground,
         style: WidgetStyle
-    ) -> NSStackView? {
+    ) -> (stack: NSStackView, lines: [(label: NSTextField, limits: AgentUsageLimits)])? {
         let shown = Array(usageLimits.sorted { $0.source.rawValue < $1.source.rawValue }.prefix(2))
         let usageRows =
             widgetUsageTexts(for: shown)
@@ -684,7 +648,7 @@ class HUDSessionListView: NSView {
         usageStack.alignment = .leading
         usageStack.spacing = style.points(2)
         usageStack.translatesAutoresizingMaskIntoConstraints = false
-        return usageStack
+        return (usageStack, Array(zip(usageRows, shown)).map { ($0.0, $0.1) })
     }
 }
 
@@ -704,94 +668,6 @@ func orderedForDisplay(_ sessions: [SessionSnapshot]) -> [SessionSnapshot] {
     return arrival.order(sessions, mode: .arrival, blocks: SessionBlock.defaultOrder, now: .distantPast)
 }
 
-/// A `+N` counter, as a badge drawn over an end row rather than beside it.
-///
-/// A capsule because it lies on top of a session's own row: text alone on top of text reads
-/// as part of the row it covers, and a rectangle reads as a broken row. The padding is the
-/// least that keeps the shape from touching the letters — the badge is a label, not a
-/// control, and anything more makes it look like one.
-///
-/// The count alone, without an arrow: the corner it stands in already says which way its rows
-/// lie, and the text is read over somebody's session name. When some of
-/// those rows need a person, the badge names them too, in that state's colour: `+5 · 2 need
-/// you`.
-///
-/// Takes no clicks: it sits over a row a person can hover, dismiss and scroll, and a badge
-/// that swallowed those would take away more than it tells.
-@MainActor
-final class HUDOverflowBadge: NSView {
-    let label = NSTextField(labelWithString: "")
-    private let font: NSFont
-    private let countColor: NSColor
-
-    init(background: WidgetBackground, style: WidgetStyle = .standard) {
-        let horizontalPadding = style.points(4)
-        let verticalPadding = style.points(1)
-        font = style.overflowFont
-        countColor = background.secondaryForegroundColor
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        label.font = font
-        label.textColor = countColor
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-
-        wantsLayer = true
-        // The widget's own background rather than a grey of its own, so the badge belongs to
-        // whichever palette a person chose. Opaque, because what it covers is text.
-        layer?.backgroundColor = background.color.cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = countColor.withAlphaComponent(0.25).cgColor
-
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontalPadding),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontalPadding),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: verticalPadding),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -verticalPadding),
-        ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        nil
-    }
-
-    /// Writes `isHidden`, a string and a border colour and nothing else — this runs inside
-    /// AppKit's own layout pass, where activating a constraint hung the widget once.
-    func show(_ count: Int, needingYou: Int) {
-        isHidden = count == 0
-        guard count > 0 else {
-            label.stringValue = ""
-            return
-        }
-        // The words are the core's (`overflow_badge`); without its answer the count alone.
-        let badge = MenuCore.overflowBadge(hidden: count, needingYou: needingYou) ?? nil
-        let text = NSMutableAttributedString(
-            string: badge?.count ?? "+\(count)", attributes: [.font: font, .foregroundColor: countColor])
-        let urgent = SessionAttention.needsPerson.accent
-        if let needing = badge?.needingYou {
-            text.append(NSAttributedString(string: needing, attributes: [.font: font, .foregroundColor: urgent]))
-        }
-        label.attributedStringValue = text
-        let border =
-            needingYou > 0
-            ? urgent.withAlphaComponent(ThemeInUse.timing.widget.counterBorder)
-            : countColor.withAlphaComponent(ThemeInUse.timing.widget.counterBorderQuiet)
-        layer?.borderColor = border.cgColor
-    }
-
-    override func layout() {
-        super.layout()
-        // An oval, whatever the font metrics turn out to be: half the height rather than a
-        // radius chosen once and left to go wrong when the text size changes.
-        layer?.cornerRadius = bounds.height / 2
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-}
-
 /// A stack whose first row sits at the top.
 ///
 /// An `NSView` is not flipped by default, so a document view shorter than its scroll view
@@ -806,7 +682,7 @@ final class FlippedStackView: NSStackView {
 /// different: what scrolling on will reach, and what scrolling back will. One number counting
 /// both ways stood at the bottom of a long list announcing five sessions that had already
 /// been read, under an arrow pointing at nothing — so the counts were split rather than the
-/// rows above simply dropped, and each corner now reports only what lies that way.
+/// rows above simply dropped, and each counter now reports only what lies its way.
 struct HiddenRows: Equatable {
     var above: Int
     var below: Int

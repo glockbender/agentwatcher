@@ -46,7 +46,7 @@ final class RowAnswerTests: XCTestCase {
     func testTheModelCarriesTheWordsTheOldRowDrew() throws {
         let busy = try XCTUnwrap(try Self.sessions.first { $0.id == "claude:busy" })
         let model = HUDRowModel(snapshot: busy, now: now, layout: .standard)
-        XCTAssertEqual(model.flexibleText, "Port the widget")
+        XCTAssertEqual(model.texts.parts["name"], "Port the widget")
         XCTAssertEqual(model.texts.unmarkedName, "Port the widget")
         XCTAssertEqual(
             model.texts.counters.map(\.kind), ["compaction", "advisor", "subagent", "shell", "backgroundTask", "tool"],
