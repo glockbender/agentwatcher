@@ -680,11 +680,25 @@ impl Tooling {
     ) -> Result<Vec<String>, String> {
         let mut lines = Vec::new();
         let ours = |folder: &Path| self.installer.removed_path(source, folder);
+        let state = self.state(source, path, false);
         if let Some(other) = also_used_by(path, others, ours) {
             lines.push(left_for(&ours(path), other));
-        } else if self.state(source, path, false) != InstallationState::Absent {
+        } else if source == AgentSource::Claude || state != InstallationState::Absent {
             match self.installer.remove_hooks(source, Some(path)) {
                 Ok(()) => {}
+                // Somebody else's plugin of the same name, or a damaged one, with no hook of ours
+                // that could be read in it: nothing to come back for.
+                Err(InstallError::NotOurs(plugin))
+                    if matches!(
+                        state,
+                        InstallationState::Absent | InstallationState::Unreadable
+                    ) =>
+                {
+                    lines.push(format!(
+                        "{} was not written by Agent Watch — left as it is",
+                        plugin.display()
+                    ));
+                }
                 // Git protection's hook lives in the same file, and its removal below decides
                 // whether the folder may go with the file as it is.
                 Err(InstallError::Unreadable(file)) if source == AgentSource::Codex => {
@@ -924,6 +938,44 @@ mod tests {
         assert!(write.is_none(), "{lines:?}");
         let left = std::fs::read_to_string(work.join("settings.json")).unwrap();
         assert!(left.contains("agent-watch-git.exe"), "{left}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A plugin folder of our name without a hook of ours is left alone, with a line in the log;
+    /// one our own removal left halfway is finished.
+    #[test]
+    fn a_plugin_that_is_not_ours_does_not_hold_the_folder() {
+        let root = scratch();
+        let mut tooling = Tooling::new(Some(root.clone()), None);
+        let work = root.join("work");
+        let plugin = work.join(r"skills\agent-watch");
+        let manifest = plugin.join(r".claude-plugin\plugin.json");
+        let (settings, press) = listing(&work);
+        for theirs in [r#"{"name": "theirs"}"#, r#"{"name": "#] {
+            for hooks in [None, Some("{ broken")] {
+                let _ = std::fs::remove_dir_all(&plugin);
+                std::fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+                std::fs::write(&manifest, theirs).unwrap();
+                if let Some(hooks) = hooks {
+                    std::fs::create_dir_all(plugin.join("hooks")).unwrap();
+                    std::fs::write(plugin.join(r"hooks\hooks.json"), hooks).unwrap();
+                }
+                let (lines, write) = tooling.press(&press, &settings);
+                assert!(write.is_some(), "{lines:?}");
+                assert!(
+                    lines[0].contains("was not written by Agent Watch"),
+                    "{lines:?}"
+                );
+                assert_eq!(std::fs::read_to_string(&manifest).unwrap(), theirs);
+            }
+        }
+
+        std::fs::remove_dir_all(&plugin).unwrap();
+        install(&tooling, &work);
+        std::fs::remove_dir_all(plugin.join("hooks")).unwrap();
+        let (lines, write) = tooling.press(&press, &settings);
+        assert!(write.is_some(), "{lines:?}");
+        assert!(!plugin.exists(), "{lines:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
