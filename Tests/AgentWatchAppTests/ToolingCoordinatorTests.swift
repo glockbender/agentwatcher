@@ -268,6 +268,24 @@ final class ToolingCoordinatorTests: XCTestCase {
         }
     }
 
+    /// A manifest alone that is damaged or names another plugin is not ours to delete, and no
+    /// reason to keep the folder either.
+    func testAPluginManifestThatIsNotOursStaysAndDoesNotKeepTheFolder() throws {
+        let (coordinator, home, list) = try makeFolderCoordinator()
+        let work = home.appendingPathComponent(".claude-work", isDirectory: true)
+        let manifest = work.appendingPathComponent("skills/agent-watch/.claude-plugin/plugin.json")
+        try FileManager.default.createDirectory(
+            at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        for text in ["", #"{"name": "theirs"}"#] {
+            try Data(text.utf8).write(to: manifest)
+            list.paths[.claude] = [work.path]
+            coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+            XCTAssertEqual(list.paths[.claude], [], text)
+            XCTAssertNil(coordinator.lastError)
+            XCTAssertEqual(try Data(contentsOf: manifest), Data(text.utf8))
+        }
+    }
+
     /// Whether Git protection's hook is there cannot be told while the disk its file is on is away.
     func testAProfileLinkThatLeadsNowhereKeepsTheFolder() throws {
         for source in AgentSource.allCases {
