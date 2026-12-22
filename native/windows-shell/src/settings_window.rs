@@ -1,6 +1,7 @@
 //! The settings window's words and choices, as the core gives them, put into the window; and what
 //! each of its controls writes into the settings file — on the Rows page, the whole template. The window itself is `ui/settings.slint`;
-//! opening it, writing and applying a write are `main.rs`'s, which holds the app.
+//! opening and wiring it are `settings_pages`', writing and applying a write `main.rs`'s, which
+//! holds the app.
 
 use agent_watch_core::event_log;
 use agent_watch_core::menu::attention_name;
@@ -34,6 +35,7 @@ use agent_watch_core::{JsonValue, ResourceReport};
 use agent_watch_windows::theme_files::EditError;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
+use crate::models::strings;
 use crate::settings::Settings;
 use crate::theme_editor::{self, Edited, EditorShown, HeldNumber, beacon_lines};
 use crate::ui::{
@@ -457,15 +459,6 @@ fn index_of<T: PartialEq>(offered: &[T], value: &T) -> i32 {
         .position(|candidate| candidate == value)
         .and_then(|index| i32::try_from(index).ok())
         .unwrap_or(-1)
-}
-
-fn strings(texts: impl IntoIterator<Item = String>) -> ModelRc<SharedString> {
-    ModelRc::new(VecModel::from(
-        texts
-            .into_iter()
-            .map(SharedString::from)
-            .collect::<Vec<_>>(),
-    ))
 }
 
 /// The words that never change, said once when the window is made.

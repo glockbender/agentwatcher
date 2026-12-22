@@ -2,7 +2,7 @@
 //! chats of the desktop clients by project, the chats waiting for a reply, and each agent
 //! folder's quota. Which chats a choice leaves, in what order and in what words, and when the
 //! disk is worth reading again are the core's (`project_catalog`, `waiting_chats`,
-//! `usage_profiles`); this keeps what was read, hands the reads to threads of `src/main.rs` and
+//! `usage_profiles`); this keeps what was read, hands the reads to threads of `src/projects_window.rs` and
 //! draws.
 //!
 //! Nothing is read while the window is closed, and closing it forgets what was read.
@@ -26,8 +26,9 @@ use agent_watch_core::widget_text::compact_elapsed_between;
 use agent_watch_core::wire::AgentSource;
 use agent_watch_windows::codex_profiles::CodexTranscriptIndex;
 use agent_watch_windows::{date_and_time_text, git_working_copy, project_sessions};
-use slint::{Model, ModelRc, VecModel};
+use slint::{ModelRc, VecModel};
 
+use crate::models::change_in_place;
 use crate::ui::{ChatLine, ProfileLine, ProjectPlace, ProjectsWindow};
 
 /// What the window says when Windows started nothing for a chat's link.
@@ -360,14 +361,14 @@ impl Projects {
         } else {
             Vec::new()
         };
-        replace(&self.models.profiles, lines);
+        change_in_place(&self.models.profiles, lines);
         let (ids, lines, empty) = if self.choice.shows_waiting_chats() {
             self.waiting_lines(waiting)
         } else {
             self.catalog_lines(now)
         };
         self.chats = ids;
-        replace(&self.models.chats, lines);
+        change_in_place(&self.models.chats, lines);
         window.set_empty_text(empty.into());
         let of_catalog = !self.choice.shows_waiting_chats();
         window.set_message(
@@ -414,7 +415,7 @@ impl Projects {
             .position(|scope| Some(scope) == self.choice.scope.as_ref());
         window.set_selected(position(selected));
         self.places = scopes;
-        replace(&self.models.places, lines);
+        change_in_place(&self.models.places, lines);
     }
 
     fn catalog_lines(&self, now: Moment) -> (Vec<String>, Vec<ChatLine>, &'static str) {
@@ -661,20 +662,6 @@ fn position(index: Option<usize>) -> i32 {
         .unwrap_or(-1)
 }
 
-/// Makes `model` hold `lines`, touching only those that differ.
-fn replace<T: Clone + PartialEq + 'static>(model: &VecModel<T>, lines: Vec<T>) {
-    while model.row_count() > lines.len() {
-        model.remove(model.row_count() - 1);
-    }
-    for (index, line) in lines.into_iter().enumerate() {
-        match model.row_data(index) {
-            Some(held) if held == line => {}
-            Some(_) => model.set_row_data(index, line),
-            None => model.push(line),
-        }
-    }
-}
-
 /// The window's fixed words.
 pub fn label(window: &ProjectsWindow) {
     window.set_window_title(catalog::WINDOW_TITLE.into());
@@ -902,14 +889,5 @@ mod tests {
         assert_eq!(grouped(0), "0");
         assert_eq!(grouped(999), "999");
         assert_eq!(grouped(1_234_567), "1,234,567");
-    }
-
-    #[test]
-    fn a_list_changes_only_the_lines_that_differ() {
-        let model = VecModel::from(vec![1, 2, 3]);
-        replace(&model, vec![1, 5]);
-        assert_eq!(model.iter().collect::<Vec<_>>(), [1, 5]);
-        replace(&model, vec![1, 5, 7]);
-        assert_eq!(model.iter().collect::<Vec<_>>(), [1, 5, 7]);
     }
 }

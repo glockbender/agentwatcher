@@ -353,14 +353,14 @@ fn lamp_lines(
             LampLine {
                 title: phase_settings_name(phase).into(),
                 explanation: phase_explanation(phase).into(),
-                colour: crate::colour(&style.color, 1.0),
+                colour: crate::row_view::colour(&style.color, 1.0),
                 colour_spelling: rgb_spelling(&style.color).into(),
                 motion: MOTIONS
                     .iter()
                     .position(|motion| *motion == style.motion)
                     .and_then(|at| i32::try_from(at).ok())
                     .unwrap_or(0),
-                fade_to: crate::colour(&style.fade_to, 1.0),
+                fade_to: crate::row_view::colour(&style.fade_to, 1.0),
                 fade_spelling: rgb_spelling(&style.fade_to).into(),
                 fade_applies: fade_to_applies(style.motion),
                 cycle: held.unwrap_or_else(|| as_slider(style.cycle)),
@@ -458,7 +458,7 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     editor.set_panel_heading(words::WIDGET.into());
     editor.set_background_text(words::BACKGROUND.into());
     let background = look.widget_background();
-    editor.set_background(crate::colour(&background, 1.0));
+    editor.set_background(crate::row_view::colour(&background, 1.0));
     editor.set_background_spelling(background.as_str().into());
     if let Some(model) = refreshed(&editor.get_panel_lines(), panel_lines(look, shown.held)) {
         editor.set_panel_lines(model);
@@ -522,9 +522,9 @@ fn fill_lamps(editor: &ThemeEditorShown<'_>, look: &Look, theme: &Theme, held: O
     editor.set_cycle_help(words::CYCLE_HELP.into());
     editor.set_lamps_note(words::LAMPS_NOTE.into());
     editor.set_restore_lamps_text(words::RESTORE_LAMPS.into());
-    editor.set_swatch_background(crate::colour(&look.widget_background(), 1.0));
+    editor.set_swatch_background(crate::row_view::colour(&look.widget_background(), 1.0));
     let lamps = lamp_lines(look, &theme.timing.widget, held, &|cell| {
-        crate::cell(cell, slint::Image::default())
+        crate::row_view::cell(cell, slint::Image::default())
     });
     if let Some(model) = refreshed(&editor.get_lamp_lines(), lamps) {
         editor.set_lamp_lines(model);
@@ -659,7 +659,7 @@ fn state_lines(look: &Look) -> Vec<StateColourLine> {
                     .position(|source| *source == look.colour_source(attention))
                     .and_then(|at| i32::try_from(at).ok())
                     .unwrap_or(0),
-                colour: crate::colour(&colour, 1.0),
+                colour: crate::row_view::colour(&colour, 1.0),
                 colour_spelling: rgb_spelling(&colour).into(),
                 own: lamp.is_none(),
                 colour_help: state_colour_help(lamp).into(),
@@ -692,14 +692,16 @@ pub fn wire(window: &SettingsWindow) {
     let editor = window.global::<ThemeEditorShown>();
     editor.on_renamed(|name| {
         let name = name.to_string();
-        crate::change_theme(move |theme| theme.name.clone_from(&name));
+        crate::themes_page::change_theme(move |theme| theme.name.clone_from(&name));
     });
     editor.on_scope_chosen(|index| {
         if let Some(scope) = scope_at(index) {
-            crate::set_theme_scope(scope);
+            crate::themes_page::set_theme_scope(scope);
         }
     });
-    editor.on_timing_chosen(|| crate::walk(|history| history.go(SettingsPage::Timing)));
+    editor.on_timing_chosen(|| {
+        crate::settings_pages::walk(|history| history.go(SettingsPage::Timing));
+    });
     editor.on_background_chosen(|| {
         choose_look_colour(Look::widget_background, |look, spelling| {
             look.set_background(spelling);
@@ -745,12 +747,15 @@ pub fn wire(window: &SettingsWindow) {
     editor.on_restore_lamps(|| edit_looks(Look::restore_default_lamps));
     wire_states(&editor);
     editor.on_role_colour_chosen(choose_role_colour);
-    editor.on_beacon_chosen(|| crate::walk(|history| history.go(SettingsPage::WaitingBeacon)));
-    editor.on_restore(|| crate::change_theme(|theme| theme.timing = Timing::default()));
+    editor.on_beacon_chosen(|| {
+        crate::settings_pages::walk(|history| history.go(SettingsPage::WaitingBeacon));
+    });
+    editor
+        .on_restore(|| crate::themes_page::change_theme(|theme| theme.timing = Timing::default()));
     let weak = window.as_weak();
     editor.on_moved(move |group, index, value| {
         if let (Some(group), Some(window)) = (NumberGroup::from_index(group), weak.upgrade()) {
-            crate::hold_number(Some(HeldNumber {
+            crate::themes_page::hold_number(Some(HeldNumber {
                 group,
                 index,
                 value,
@@ -838,14 +843,14 @@ fn wire_states(editor: &ThemeEditorShown<'_>) {
 /// A slider let go of: its number written into the theme in use, or the page drawn again as the
 /// theme says when it changes nothing.
 pub fn released(group: NumberGroup, index: i32, value: f32) {
-    crate::hold_number(None);
+    crate::themes_page::hold_number(None);
     let change = crate::APP.with(|app| {
         let app = app.borrow();
         let app = app.as_ref()?;
         number_change(group, index, value, &app.settings.theme, edited_now(app))
     });
     match change {
-        Some(change) => crate::change_theme(change),
+        Some(change) => crate::themes_page::change_theme(change),
         None => crate::refresh(),
     }
 }
@@ -863,7 +868,7 @@ fn edit_looks(change: impl Fn(&mut Look) + 'static) {
     let Some(scope) = crate::APP.with(|app| Some(app.borrow().as_ref()?.theme_scope)) else {
         return;
     };
-    crate::change_theme(|theme| scope.apply(theme, &change));
+    crate::themes_page::change_theme(|theme| scope.apply(theme, &change));
 }
 
 /// A colour well pressed: Windows' Color dialog opened on the colour `colour_of` finds in the look the
@@ -873,7 +878,7 @@ fn choose_look_colour(
     colour_of: impl Fn(&Look) -> String,
     write: impl Fn(&mut Look, &str) + Send + 'static,
 ) {
-    let Some(owner) = crate::settings_owner() else {
+    let Some(owner) = crate::settings_pages::settings_owner() else {
         return;
     };
     let Some((scope, [red, green, blue, _])) = crate::APP.with(|app| {
@@ -893,7 +898,9 @@ fn choose_look_colour(
         };
         let spelling = agent_watch_windows::colour_ref::hex(chosen);
         let _ = slint::invoke_from_event_loop(move || {
-            crate::change_theme(|theme| scope.apply(theme, |look| write(look, &spelling)));
+            crate::themes_page::change_theme(|theme| {
+                scope.apply(theme, |look| write(look, &spelling));
+            });
         });
     });
 }
@@ -912,11 +919,11 @@ pub fn panel_samples(
     );
     let editor = window.global::<ThemeEditorShown>();
     editor.set_panel_rows(rows(look, &colours));
-    editor.set_panel_surface(crate::colour(
+    editor.set_panel_surface(crate::row_view::colour(
         &look.widget_background(),
         look.widget_opacity(),
     ));
-    editor.set_panel_secondary(crate::colour(&colours.secondary, 1.0));
+    editor.set_panel_secondary(crate::row_view::colour(&colours.secondary, 1.0));
 }
 
 #[cfg(test)]

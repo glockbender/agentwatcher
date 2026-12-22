@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use slint::{Model, ModelRc, VecModel};
 
+use crate::models::change_in_place;
 use crate::ui::{Cell, Row, Widget};
 
 pub struct LiveRows(Rc<VecModel<Row>>);
@@ -43,19 +44,6 @@ fn keeping_cells(standing: Option<Row>, row: Row) -> Row {
     Row {
         cells: standing.cells.clone(),
         ..row
-    }
-}
-
-fn change_in_place<T: Clone + PartialEq + 'static>(model: &VecModel<T>, items: Vec<T>) {
-    while model.row_count() > items.len() {
-        model.remove(model.row_count() - 1);
-    }
-    for (index, item) in items.into_iter().enumerate() {
-        match model.row_data(index) {
-            Some(standing) if standing == item => {}
-            Some(_) => model.set_row_data(index, item),
-            None => model.push(item),
-        }
     }
 }
 

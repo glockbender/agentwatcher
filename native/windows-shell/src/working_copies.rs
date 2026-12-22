@@ -12,8 +12,9 @@ use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::working_copies::{RemoteHistory, open_working_folders};
 use agent_watch_core::working_copies_page as words;
 use agent_watch_windows::worktree_report::{self, WorktreeDiskReport};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
+use crate::models::strings;
 use crate::ui::{SettingsWindow, WorkingCopies, WorkingCopy, WorkingCopyFolder};
 
 /// The longest a scan runs, as Swift's.
@@ -175,16 +176,6 @@ fn button_text(path: &str) -> String {
     format!("\u{2026}{end}")
 }
 
-fn strings(lines: Vec<String>) -> ModelRc<SharedString> {
-    Rc::new(VecModel::from(
-        lines
-            .into_iter()
-            .map(SharedString::from)
-            .collect::<Vec<_>>(),
-    ))
-    .into()
-}
-
 /// The folders the open sessions work in. Windows reads no other process's working folder
 /// (ADR-0040), and a desktop chat's folder is not known either, so with any session open the
 /// answer is that it is not known, and the report says so of every copy.
@@ -212,7 +203,7 @@ pub fn opened() {
 }
 
 fn choose_folder() {
-    let owner = crate::settings_owner();
+    let owner = crate::settings_pages::settings_owner();
     std::thread::spawn(move || {
         let chosen = agent_watch_windows::choose_folder(owner.unwrap_or(0), words::REPOSITORY);
         if let Some(folder) = chosen {

@@ -19,7 +19,8 @@ use agent_watch_core::supervisor_log;
 use agent_watch_core::{DiscoveredAgentProcess, SessionSnapshot};
 use agent_watch_windows::agent_processes::live_agent_processes;
 
-use crate::{APP, App, claude_folders, log_event, now, refresh, run_transcript_steps};
+use crate::reads::run_transcript_steps;
+use crate::{APP, App, claude_folders, log_event, now, refresh};
 
 /// When the machine was last searched, and whether a search is under way.
 #[derive(Debug, Default)]

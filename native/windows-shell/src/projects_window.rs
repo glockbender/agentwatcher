@@ -13,8 +13,9 @@ use slint::ComponentHandle;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 
 use crate::projects::{self, CatalogRead, OpenChat, ProfilesRead, Source};
+use crate::settings_pages::open_settings;
 use crate::ui::ProjectsWindow;
-use crate::{APP, App, click_session, log_event, now, open_settings, refresh, system};
+use crate::{APP, App, click_session, log_event, now, refresh, system};
 
 /// The reads a drawing of the window asked for, started once the app is free again.
 #[derive(Default)]

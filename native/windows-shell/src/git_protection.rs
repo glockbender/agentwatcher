@@ -21,8 +21,9 @@ use agent_watch_core::git_rules::{
 };
 use agent_watch_windows::git_hook::{apply_git_hook_written_as, take_out_git_hook};
 use agent_watch_windows::{git_preview, git_rules_file};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, SharedString, VecModel};
 
+use crate::models::strings;
 use crate::ui::{GitDefaultRow, GitProfile, GitProtection, GitRuleRow, SettingsWindow};
 
 /// The executor's file beside the app's own, as the sender's (ADR-0056).
@@ -514,9 +515,10 @@ impl GitPage {
                 .and_then(|index| i32::try_from(index).ok())
                 .unwrap_or(0),
         );
-        page.set_scopes(strings(
-            [git_rules::ALL_REPOSITORIES, git_rules::ONE_REPOSITORY].into_iter(),
-        ));
+        page.set_scopes(strings([
+            git_rules::ALL_REPOSITORIES,
+            git_rules::ONE_REPOSITORY,
+        ]));
         page.set_scope_label(git_rules::RULE_SCOPE.into());
         page.set_scope(i32::from(self.one_repository));
         page.set_repository_label(git_rules::REPOSITORY.into());
@@ -813,13 +815,6 @@ fn index_of(levels: &[CheckLevel], level: CheckLevel) -> i32 {
         .unwrap_or(0)
 }
 
-fn strings<'a>(lines: impl Iterator<Item = &'a str>) -> ModelRc<SharedString> {
-    Rc::new(VecModel::from(
-        lines.map(SharedString::from).collect::<Vec<_>>(),
-    ))
-    .into()
-}
-
 /// A change of the page's state, then the page drawn again.
 pub fn with_page(change: impl FnOnce(&mut GitPage)) {
     crate::APP.with(|app| {
@@ -881,7 +876,7 @@ fn remove_project_rule(folder: PathBuf, branch: String) {
 
 /// Windows' folder browser, then Git's key for the folder, both off the event loop.
 fn choose_folder(purpose: FolderUse) {
-    let owner = crate::settings_owner();
+    let owner = crate::settings_pages::settings_owner();
     with_page(|page| page.choosing = true);
     std::thread::spawn(move || {
         let chosen = agent_watch_windows::choose_folder(owner.unwrap_or(0), git_rules::REPOSITORY);
