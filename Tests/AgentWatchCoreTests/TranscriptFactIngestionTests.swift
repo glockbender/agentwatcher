@@ -47,6 +47,194 @@ final class TranscriptFactIngestionTests: XCTestCase {
         XCTAssertEqual(interrupted?.activities, [])
     }
 
+    /// Esc stops the turn and not what the turn had sent to the background: the command goes on,
+    /// and its end is reported later. Measured on Claude Code 2.1.354 on Windows.
+    func testAnInterruptionLeavesBackgroundWorkRunning() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(callStarted(id: "foreground"))
+        try engine.ingest(callStarted(id: "background", outlivesItsCall: true))
+
+        let interrupted = engine.apply(.turnInterrupted(at: start + 20), toSessionWithID: sessionID)
+        XCTAssertEqual(interrupted?.activities.map(\.id), ["background"])
+        XCTAssertEqual(interrupted?.phase, .idle)
+
+        let ended = engine.apply(.workEnded(activityID: "background", at: start + 90), toSessionWithID: sessionID)
+        XCTAssertEqual(ended?.activities, [])
+        XCTAssertEqual(ended?.phase, .idle)
+    }
+
+    /// A subagent launched in the background goes on after Esc with the calls it made, while one
+    /// the turn waited for stops and no hook says so. The next prompt leaves it working, and its
+    /// own stop ends it. Measured on Claude Code 2.1.354 on Windows.
+    func testAnInterruptionLeavesABackgroundSubagentAndItsCalls() throws {
+        // Built anew for each continuation: a copy of the value drives the same engine.
+        func interrupted() throws -> SessionStateEngine {
+            var engine = SessionStateEngine()
+            try engine.ingest(turnStarted())
+            for agent in ["background", "awaited"] {
+                try engine.ingest(subagentStarted(id: agent, at: start + 1))
+                try engine.ingest(subagentCall(id: "call-of-\(agent)", of: agent, at: start + 2))
+            }
+            engine.apply(
+                .callStarted(activityID: "background", kind: .subagent, at: start + 1), toSessionWithID: sessionID)
+            let stopped = engine.apply(.turnInterrupted(at: start + 5), toSessionWithID: sessionID)
+            XCTAssertEqual(stopped?.activities.map(\.id), ["background", "call-of-background"])
+            XCTAssertEqual(stopped?.phase, .idle)
+            return engine
+        }
+
+        var prompted = try interrupted()
+        let next = try prompted.ingest(turnStarted(at: start + 6))
+        XCTAssertEqual(next.activities.map(\.id), ["background"])
+
+        var stopping = try interrupted()
+        let ended = try stopping.ingest(callCompleted(id: "background", at: start + 6))
+        XCTAssertEqual(ended.activities, [])
+    }
+
+    /// Nothing that is asked for reports the end of a subagent's call, so its own end is the last
+    /// chance to drop one: left behind, it held the session waiting for a child that had stopped.
+    func testASubagentTakesItsCallsWithIt() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+        try engine.ingest(turnCompleted(at: start + 2))
+        try engine.ingest(subagentCall(id: "its-call", of: "agent", at: start + 3))
+        XCTAssertEqual(engine.snapshots[sessionID]?.phase, .waitingForChildren)
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities.map(\.id), ["agent", "its-call"])
+
+        let ended = try engine.ingest(callCompleted(id: "agent", at: start + 4))
+
+        XCTAssertEqual(ended.activities, [])
+        XCTAssertEqual(ended.phase, .completed)
+    }
+
+    /// The record of the launch and the subagent's own hook are a tenth of a second apart and come
+    /// by two ways, so either may be heard first. Measured on Claude Code 2.1.354 on Windows.
+    func testABackgroundSubagentStaysAfterAnInterruptionWhicheverIsHeardFirst() throws {
+        let record = TranscriptFact.callStarted(activityID: "agent", kind: .subagent, at: start + 1)
+        for recordFirst in [false, true] {
+            var engine = SessionStateEngine()
+            try engine.ingest(turnStarted())
+            if recordFirst {
+                XCTAssertNil(engine.apply(record, toSessionWithID: sessionID))
+                XCTAssertEqual(engine.snapshots[sessionID]?.activities, [], "a record adds no subagent")
+            }
+            try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+            if !recordFirst {
+                engine.apply(record, toSessionWithID: sessionID)
+            }
+
+            let stopped = engine.apply(.turnInterrupted(at: start + 5), toSessionWithID: sessionID)
+            XCTAssertEqual(stopped?.activities.map(\.id), ["agent"], "record first: \(recordFirst)")
+
+            try engine.ingest(callCompleted(id: "agent", at: start + 9))
+            XCTAssertEqual(engine.snapshots[sessionID]?.activities, [])
+        }
+    }
+
+    /// A record read after the subagent has ended must not bring it back.
+    func testALaunchReadAfterTheSubagentsEndAddsNothing() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+        try engine.ingest(callCompleted(id: "agent", at: start + 2))
+
+        engine.apply(.callStarted(activityID: "agent", kind: .subagent, at: start + 1), toSessionWithID: sessionID)
+
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities, [])
+    }
+
+    /// A background subagent goes on after Esc, so its next hook can be heard before the marker is
+    /// read. It answers nothing: only the session's own word makes the interruption old.
+    func testASubagentHeardAfterTheInterruptionDoesNotOutdateIt() throws {
+        func phase(after last: EventEnvelope) throws -> SessionPhase? {
+            var engine = SessionStateEngine()
+            try engine.ingest(turnStarted())
+            try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+            try engine.ingest(subagentCall(id: "call-7", of: "agent", at: start + 7))
+            try engine.ingest(subagentCall(id: "call-8", of: "agent", at: start + 8))
+            try engine.ingest(last)
+            engine.apply(.turnInterrupted(at: start + 5), toSessionWithID: sessionID)
+            return engine.snapshots[sessionID]?.phase
+        }
+
+        XCTAssertEqual(try phase(after: callCompleted(id: "agent", at: start + 9)), .idle)
+        XCTAssertEqual(
+            try phase(after: turnStarted(at: start + 9)), .executing, "the person has already asked for something else")
+    }
+
+    /// The same between two of the subagent's calls: the last thing heard is the subagent's, and
+    /// the prompt before it still makes the interruption old.
+    func testAPromptBetweenASubagentsCallsStillOutdatesTheInterruption() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+        try engine.ingest(subagentCall(id: "call-4", of: "agent", at: start + 4))
+        try engine.ingest(turnStarted(at: start + 6))
+        try engine.ingest(subagentCall(id: "call-7", of: "agent", at: start + 7))
+
+        XCTAssertNil(engine.apply(.turnInterrupted(at: start + 5), toSessionWithID: sessionID))
+        XCTAssertEqual(engine.snapshots[sessionID]?.phase, .executing)
+    }
+
+    /// The question of a background subagent, asked after Esc and heard before its marker is read,
+    /// stays: the subagent stands still at it, and nothing would ask it again. The turn's own does
+    /// not.
+    func testAnInterruptionLeavesABackgroundSubagentsQuestionOpen() throws {
+        func row(askedBy agentID: String?, at observedAt: Date) throws -> SessionSnapshot? {
+            var engine = SessionStateEngine()
+            try engine.ingest(turnStarted())
+            try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+            engine.apply(.callStarted(activityID: "agent", kind: .subagent, at: start + 1), toSessionWithID: sessionID)
+            // A call of the turn itself, which only an interruption that was heard ends.
+            try engine.ingest(callStarted(id: "own"))
+            try engine.ingest(question(of: agentID, at: observedAt))
+            engine.apply(.turnInterrupted(at: start + 5), toSessionWithID: sessionID)
+            return engine.snapshots[sessionID]
+        }
+
+        let subagents = try row(askedBy: "agent", at: start + 6)
+        XCTAssertEqual(subagents?.phase, .waitingForUser)
+        XCTAssertEqual(subagents?.lastObservedAt, start + 6)
+        XCTAssertEqual(subagents?.activities.map(\.id), ["agent"])
+        let own = try row(askedBy: nil, at: start + 4)
+        XCTAssertEqual(own?.phase, .idle)
+        XCTAssertEqual(own?.lastObservedAt, start + 5)
+    }
+
+    /// A subagent sent a message starts again under its own identifier, and the end of its first
+    /// run may be read only then. Measured on Claude Code 2.1.354.
+    func testTheEndOfASubagentsFirstRunLeavesItsSecondAlone() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+        engine.apply(.workEnded(activityID: "agent", at: start + 3), toSessionWithID: sessionID)
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities, [])
+        try engine.ingest(subagentStarted(id: "agent", at: start + 5))
+
+        engine.apply(.workEnded(activityID: "agent", at: start + 3), toSessionWithID: sessionID)
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities.map(\.id), ["agent"])
+        engine.apply(.workEnded(activityID: "agent", at: start + 9), toSessionWithID: sessionID)
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities, [])
+    }
+
+    /// A stopped subagent sends no hook, so the task notification is its only end: it takes the
+    /// calls it made and the question it stood at.
+    func testAStoppedBackgroundSubagentLeavesWithItsCallsAndItsQuestion() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+        try engine.ingest(subagentCall(id: "call", of: "agent", at: start + 2))
+        try engine.ingest(question(of: "agent", at: start + 3))
+
+        let ended = engine.apply(.workEnded(activityID: "agent", at: start + 9), toSessionWithID: sessionID)
+
+        XCTAssertEqual(ended?.activities, [])
+        XCTAssertEqual(ended?.phase, .executing)
+    }
+
     /// A person who stops a turn and immediately types the next one is ahead of this reader:
     /// the marker is still unread when the new turn's hook lands. Applied a poll later, it
     /// would empty a turn that had only just begun and leave the row at rest while the agent
@@ -485,6 +673,44 @@ final class TranscriptFactIngestionTests: XCTestCase {
             mode: .standard,
             activityKind: .shell,
             activityOutlivesItsCall: outlivesItsCall
+        )
+    }
+
+    private func subagentStarted(id: String, at observedAt: Date) -> EventEnvelope {
+        EventEnvelope(
+            source: .claude,
+            sessionID: "alpha",
+            activityID: id,
+            observedAt: observedAt,
+            kind: .activityStarted,
+            mode: .standard,
+            activityKind: .subagent,
+            activityOutlivesTurn: true
+        )
+    }
+
+    private func subagentCall(id: String, of agentID: String, at observedAt: Date) -> EventEnvelope {
+        EventEnvelope(
+            source: .claude,
+            sessionID: "alpha",
+            activityID: id,
+            observedAt: observedAt,
+            kind: .activityStarted,
+            mode: .standard,
+            activityKind: .shell,
+            agentID: agentID
+        )
+    }
+
+    private func question(of agentID: String?, at observedAt: Date) -> EventEnvelope {
+        EventEnvelope(
+            source: .claude,
+            sessionID: "alpha",
+            observedAt: observedAt,
+            kind: .userInputRequired,
+            mode: .standard,
+            userInputRequestKind: .approval,
+            agentID: agentID
         )
     }
 

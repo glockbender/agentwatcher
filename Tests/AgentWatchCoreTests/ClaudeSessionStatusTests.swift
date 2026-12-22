@@ -70,6 +70,28 @@ final class ClaudeSessionStatusTests: XCTestCase {
         XCTAssertEqual(engine.snapshots["claude:alpha"]?.phase, .waitingForUser)
     }
 
+    /// A refused question ends the turn, and only the transcript says so. Its marker is written
+    /// 9 ms before the record leaves `waiting`, and the record is heard first, so it must not make
+    /// the marker old. Measured on Claude Code 2.1.354 on Windows.
+    func testARecordAtRestDoesNotOutdateTheInterruptionThatLedToIt() throws {
+        func phase(after state: ClaudeSessionStatus.State) throws -> SessionPhase? {
+            var engine = SessionStateEngine()
+            try engine.ingest(
+                testEvent(sessionLabel: "alpha", kind: .turnStarted, observedAt: start, mode: .standard))
+            try engine.ingest(testEvent(sessionLabel: "alpha", kind: .userInputRequired, observedAt: start + 1))
+            XCTAssertNotNil(
+                engine.apply(
+                    ClaudeSessionStatus(state: state, updatedAt: start + 60.009), toSessionWithID: "claude:alpha"))
+            engine.apply(.turnInterrupted(at: start + 60), toSessionWithID: "claude:alpha")
+            return engine.snapshots["claude:alpha"]?.phase
+        }
+
+        XCTAssertEqual(try phase(after: .idle), .idle)
+        XCTAssertEqual(try phase(after: .shell), .idle)
+        XCTAssertEqual(
+            try phase(after: .busy), .executing, "an answer after the interruption means it is already behind")
+    }
+
     /// Codex keeps no such record, so a Codex row can only ever be reached by this through a
     /// mistake — a session label that collides, a caller that forgot to ask the source. The
     /// one door refuses it rather than trusting every caller to remember.
