@@ -65,6 +65,7 @@ impl Bundle {
             ("GIT_CONFIG_NOSYSTEM", "1"),
             ("GIT_CONFIG_GLOBAL", "/dev/null"),
             ("GIT_ALLOW_PROTOCOL", "file"),
+            ("AGENT_WATCH_HOOK_SECONDS", HOOK_SECONDS),
         ]);
         cmd
     }
@@ -93,6 +94,7 @@ impl Bundle {
             ("GIT_CONFIG_NOSYSTEM", "1".as_ref()),
             ("GIT_CONFIG_GLOBAL", "NUL".as_ref()),
             ("GIT_ALLOW_PROTOCOL", "file".as_ref()),
+            ("AGENT_WATCH_HOOK_SECONDS", HOOK_SECONDS.as_ref()),
         ]);
         cmd
     }
@@ -126,6 +128,10 @@ impl Bundle {
     }
 
     fn spawn(&self, args: &[&str]) -> Child {
+        self.hook_command(args).spawn().unwrap()
+    }
+
+    fn hook_command(&self, args: &[&str]) -> Command {
         #[cfg(unix)]
         let mut command = self.command("/bin/bash");
         #[cfg(unix)]
@@ -138,9 +144,8 @@ impl Bundle {
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap()
+            .stderr(Stdio::piped());
+        command
     }
 
     fn invoke(&self, host: &str, payload: &str) -> String {
@@ -177,9 +182,14 @@ impl Bundle {
     }
 }
 
+/// The budget the tests give the hook for one command. Its own six seconds are enough on an
+/// idle machine, but Git can miss them under load, and a missed proof keeps the check.
+const HOOK_SECONDS: &str = "60";
+
 fn finish(mut child: Child) -> Output {
-    // The hook has six seconds to inspect Git, starting after macOS launches the binary.
-    let deadline = Instant::now() + Duration::from_secs(20);
+    // The hook has `HOOK_SECONDS`, or its own six where a test removes the variable, starting
+    // after the system launches the binary.
+    let deadline = Instant::now() + Duration::from_secs(90);
     while child.try_wait().unwrap().is_none() {
         if Instant::now() >= deadline {
             child.kill().unwrap();
@@ -431,11 +441,20 @@ fn codex_command_workdir_overrides_session_cwd() {
 #[test]
 fn incomplete_event_is_denied_before_the_client_timeout() {
     let bundle = Bundle::new();
-    let mut child = bundle.spawn(&[]);
+    // The hook's own budget, the one the installed hook runs on.
+    let mut command = bundle.hook_command(&[]);
+    command.env_remove("AGENT_WATCH_HOOK_SECONDS");
+    let started = Instant::now();
+    let mut child = command.spawn().unwrap();
     let mut input = child.stdin.take().unwrap();
     input.write_all(b"{").unwrap();
     let output = finish(child);
     drop(input);
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
 
     assert!(output.status.success());
     let reason = denial(std::str::from_utf8(&output.stdout).unwrap());
@@ -477,8 +496,8 @@ fn cancelling_the_hook_reaps_its_git_query() {
         .unwrap()
         .write_all(br#"{"tool_input":{"command":"git push"}}"#)
         .unwrap();
-    // Starting an ad-hoc-signed fixture can wait behind other tests. The hook's own
-    // deadline starts inside that process and still bounds the query.
+    // Starting an ad-hoc-signed fixture can wait behind other tests. The tests give the hook
+    // `HOOK_SECONDS`, longer than the fake query's thirty, so only the request to stop ends it.
     let deadline = Instant::now() + Duration::from_secs(20);
     let query = loop {
         if let Some(pid) = std::fs::read_to_string(&marker)
@@ -510,8 +529,15 @@ fn cancelling_the_hook_reaps_its_git_query() {
         Signal::SIGTERM,
     )
     .unwrap();
+    let stopped = Instant::now();
     let output = finish(child);
-    denial(std::str::from_utf8(&output.stdout).unwrap());
+    let reason = denial(std::str::from_utf8(&output.stdout).unwrap());
+    assert!(!reason.contains("hook deadline"), "{reason}");
+    assert!(
+        stopped.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        stopped.elapsed()
+    );
     assert_eq!(kill(query, None), Err(Errno::ESRCH));
 }
 

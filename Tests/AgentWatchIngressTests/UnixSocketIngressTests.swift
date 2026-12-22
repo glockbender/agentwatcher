@@ -499,8 +499,10 @@ final class UnixSocketIngressTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let oversize = Data(repeating: 0x41, count: UnixSocketIngress.maximumMessageByteCount + 1)
-        XCTAssertEqual(try failure(sending: oversize, to: socketPath, timeout: 5_000), .messageTooLarge)
-        XCTAssertEqual(try failure(sending: oversize + Data([10]), to: socketPath, timeout: 5_000), .messageTooLarge)
+        // The listener reads past a megabyte before it can refuse. Thirty seconds, because on a
+        // loaded machine five ran out first and the read timed out instead.
+        XCTAssertEqual(try failure(sending: oversize, to: socketPath, timeout: 30_000), .messageTooLarge)
+        XCTAssertEqual(try failure(sending: oversize + Data([10]), to: socketPath, timeout: 30_000), .messageTooLarge)
     }
 
     func testRestartWhileAnOldConnectionIsOpenReceivesOnlyTheNewRequest() throws {
