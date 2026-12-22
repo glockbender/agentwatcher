@@ -62,6 +62,36 @@ component QuestionButton inherits Rectangle {
     }
 }
 
+// A button under the widget's list: Swift's `HUDActionButton`, a small pill of the text's colour.
+component NavigationButton inherits Rectangle {
+    in property <string> title;
+    in property <length> size;
+    in property <length> side-padding;
+    in property <color> ink;
+    callback pressed();
+    width: words.preferred-width + 2 * side-padding;
+    border-radius: self.height / 2;
+    background: ink.with-alpha(touch.pressed ? 0.3 : touch.has-hover ? 0.22 : 0.12);
+    accessible-role: button;
+    accessible-label: "Open " + title;
+    accessible-action-default => {
+        root.pressed();
+    }
+    words := Text {
+        text: title;
+        color: ink;
+        font-size: size;
+        font-weight: 500;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
 export component Widget inherits Window {
     in property <[Row]> rows;
     // The size the widget is drawn at (`widgetScale`), and the lengths the app measures with as
@@ -103,7 +133,11 @@ export component Widget inherits Window {
     in property <string> usage-first;
     in property <string> usage-second;
     in property <length> usage-height: 0px;
-    property <length> view-height: max(0px, root.height - 2 * list-padding - usage-height);
+    // The strip under them with `Projects` and `Settings`, there with no rows too.
+    in property <length> navigation-height: 28px;
+    callback projects-clicked();
+    callback settings-clicked();
+    property <length> view-height: max(0px, root.height - 2 * list-padding - usage-height - navigation-height);
     out property <length> offset: max(0px, min(scroll, row-height * rows.length - view-height));
     // What the rows could not reach is given up, as a clip view gives it up: a list that shrank
     // to fit and grows again opens at its top, not scrolled down where it once was.
@@ -184,7 +218,7 @@ export component Widget inherits Window {
     background: transparent;
     width: fixed-width;
     // Up to eight rows, as Swift's `maximumAutoSizedRowCount`: past them the list scrolls.
-    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) + usage-height : fixed-height;
+    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) + usage-height + navigation-height : fixed-height;
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
@@ -273,7 +307,7 @@ export component Widget inherits Window {
         visible: badge.count != "";
         x: root.width - self.width - pt(2px);
         // The lower one stops above the divider: under it there is no row to announce.
-        y: k == 0 ? pt(2px) : (usage-height > 0px ? list-padding + view-height + pt(4px) : root.height) - self.height - pt(2px);
+        y: k == 0 ? pt(2px) : (usage-height > 0px ? list-padding + view-height + pt(4px) : root.height - navigation-height) - self.height - pt(2px);
         width: line.preferred-width;
         height: line.preferred-height;
         // The widget's own colour, opaque, because what it covers is text.
@@ -440,6 +474,37 @@ export component Widget inherits Window {
                 if (!resizing) {
                     edge = 0;
                 }
+            }
+        }
+    }
+
+    // Over the window's touch area, so a press on a button drags nothing; what is left of the
+    // strip still does. Gone while the question is open, which covers the whole widget.
+    if !asking: Rectangle {
+        x: max(7px, pt(10px));
+        y: root.height - navigation-height;
+        width: projects.width + pt(4px) + settings.width;
+        height: navigation-height - 7px;
+        projects := NavigationButton {
+            x: 0px;
+            height: parent.height;
+            title: "Projects";
+            size: pt(11px);
+            side-padding: pt(8px);
+            ink: root.text;
+            pressed => {
+                root.projects-clicked();
+            }
+        }
+        settings := NavigationButton {
+            x: projects.width + pt(4px);
+            height: parent.height;
+            title: "Settings";
+            size: pt(11px);
+            side-padding: pt(8px);
+            ink: root.text;
+            pressed => {
+                root.settings-clicked();
             }
         }
     }
@@ -616,6 +681,9 @@ export component Beacon inherits Window {
     in property <string> spoken;
     // The theme's ring diameter.
     in property <length> diameter: 24px;
+    // The one line of its menu, the core's words.
+    in property <string> settings-item;
+    callback settings-asked();
     // Off under the system's Reduce Motion: the light then stays at the top.
     in property <bool> rotating: true;
     // The share of a turn the light has gone at the shared clock, worked out in Rust.
@@ -668,15 +736,26 @@ export component Beacon inherits Window {
         background: #FF9500;
     }
 
-    // What a screen reader finds is the target, not the window: it is the button.
-    touch := TouchArea {
-        accessible-role: button;
-        accessible-label: spoken;
-        accessible-action-default => {
-            root.clicked();
+    // A right click asks for the beacon's settings, as on macOS.
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: settings-item;
+                activated => {
+                    root.settings-asked();
+                }
+            }
         }
-        clicked => {
-            root.clicked();
+        // What a screen reader finds is the target, not the window: it is the button.
+        touch := TouchArea {
+            accessible-role: button;
+            accessible-label: spoken;
+            accessible-action-default => {
+                root.clicked();
+            }
+            clicked => {
+                root.clicked();
+            }
         }
     }
 }

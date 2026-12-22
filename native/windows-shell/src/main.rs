@@ -1879,6 +1879,8 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
         }
     });
     widget.on_row_clicked(click_row);
+    widget.on_projects_clicked(projects_window::show_projects);
+    widget.on_settings_clicked(open_settings);
     widget.on_connect_clicked(|| {
         open_settings();
         walk(|history| history.go(agent_watch_core::settings_pages::SettingsPage::Tooling));
@@ -1955,6 +1957,13 @@ fn make_beacon() -> Option<Beacon> {
     CREATING_WIDGET.with(|creating| creating.set(false));
     let beacon = beacon.ok()?;
     beacon.on_orbit(beacon::orbit);
+    beacon.set_settings_item(agent_watch_core::waiting_beacon::SETTINGS_ITEM.into());
+    beacon.on_settings_asked(|| {
+        open_settings();
+        walk(|history| {
+            history.go(agent_watch_core::settings_pages::SettingsPage::WaitingBeacon);
+        });
+    });
     let clicked = beacon.as_weak();
     beacon.on_clicked(move || {
         let at = clicked.upgrade().map(|beacon| beacon.window().position());
@@ -2585,7 +2594,8 @@ fn present_card(app: &mut App, session_id: &str, now: Moment) {
     // half away has its card against the half that shows.
     let list_bottom = f64::from(window.size().height) / scale
         - padding
-        - f64::from(app.widget.get_usage_height());
+        - f64::from(app.widget.get_usage_height())
+        - style.navigation_height();
     let row_top = padding + step * f64::from(u32::try_from(index).unwrap_or(0))
         - f64::from(app.widget.get_offset());
     let top = row_top.max(padding);
@@ -2891,6 +2901,7 @@ fn fit_size(widget: &Widget, settings: &Settings) -> (Size, bool) {
         widget.set_list_padding(style.list_padding() as f32);
         widget.set_row_inset(style.row_inset() as f32);
         widget.set_dismiss_width(style.dismiss_width() as f32);
+        widget.set_navigation_height(style.navigation_height() as f32);
         widget.set_fixed_width(size.width as f32);
         widget.set_fixed_height(size.height as f32);
     }

@@ -177,7 +177,7 @@ mod tests {
                 (500.0, 500.0),
                 WidgetStyle::STANDARD.minimum()
             ),
-            rect(1180.0, 152.0, 200.0, 46.0)
+            rect(1180.0, 124.0, 200.0, 74.0)
         );
     }
 
