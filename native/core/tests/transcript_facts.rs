@@ -13,7 +13,7 @@ use agent_watch_core::{
     SessionDescription, SessionMode, SessionPhase, SessionSnapshot, SessionStateEngine,
     SessionThreadKind, TranscriptFact, TranscriptSignals,
 };
-use support::{ingest, moment, seconds};
+use support::{claude_event, ingest, moment, seconds};
 
 const SESSION_ID: &str = "claude:alpha";
 
@@ -814,5 +814,129 @@ fn two_readings_that_each_say_half_are_merged_field_by_field() {
             context_input_tokens: Some(1_000),
             ..merged
         }
+    );
+}
+
+// MARK: - A subagent launched in the background
+
+fn launched_in_background(id: &str, at: Moment) -> TranscriptFact {
+    TranscriptFact::CallStarted {
+        activity_id: id.to_owned(),
+        kind: ActivityKind::Subagent,
+        at,
+    }
+}
+
+/// A subagent's hook: its start, its end, or a call it makes.
+fn from_subagent(kind: EventKind, at: Moment) -> EventEnvelope {
+    let mut event = claude_event("alpha", kind, at);
+    event.activity_id = Some("agent".to_owned());
+    if kind == EventKind::ActivityStarted {
+        event.activity_kind = Some(ActivityKind::Subagent);
+        event.activity_outlives_turn = true;
+    }
+    event
+}
+
+fn open_in(engine: &SessionStateEngine) -> Vec<String> {
+    engine
+        .snapshot("claude:alpha")
+        .into_iter()
+        .flat_map(|row| row.activities.iter().map(|activity| activity.id.clone()))
+        .collect()
+}
+
+/// The record of the launch and the subagent's own hook are a tenth of a second apart and come by
+/// two ways, so either may be heard first. Measured on Claude Code 2.1.354.
+#[test]
+fn a_background_subagent_stays_after_an_interruption_whichever_is_heard_first() {
+    for record_first in [false, true] {
+        let mut engine = SessionStateEngine::new();
+        ingest(
+            &mut engine,
+            &claude_event("alpha", EventKind::TurnStarted, start()),
+        );
+        let record = launched_in_background("agent", after(1));
+        if record_first {
+            assert_eq!(engine.apply_fact(&record, "claude:alpha"), None);
+            assert!(open_in(&engine).is_empty(), "a record adds no subagent");
+        }
+        ingest(
+            &mut engine,
+            &from_subagent(EventKind::ActivityStarted, after(1)),
+        );
+        if !record_first {
+            engine.apply_fact(&record, "claude:alpha");
+        }
+        engine.apply_fact(
+            &TranscriptFact::TurnInterrupted { at: after(5) },
+            "claude:alpha",
+        );
+        assert_eq!(open_in(&engine), ["agent"], "record first: {record_first}");
+
+        ingest(
+            &mut engine,
+            &from_subagent(EventKind::ActivityCompleted, after(9)),
+        );
+        assert!(open_in(&engine).is_empty());
+    }
+}
+
+/// A record read after the subagent has ended must not bring it back.
+#[test]
+fn a_launch_read_after_the_subagents_end_adds_nothing() {
+    let mut engine = SessionStateEngine::new();
+    ingest(
+        &mut engine,
+        &claude_event("alpha", EventKind::TurnStarted, start()),
+    );
+    ingest(
+        &mut engine,
+        &from_subagent(EventKind::ActivityStarted, after(1)),
+    );
+    ingest(
+        &mut engine,
+        &from_subagent(EventKind::ActivityCompleted, after(2)),
+    );
+    engine.apply_fact(&launched_in_background("agent", after(1)), "claude:alpha");
+    assert!(open_in(&engine).is_empty());
+}
+
+/// A background subagent goes on after Esc, so its next hook can be heard before the marker is
+/// read. It answers nothing: only the session's own word makes the interruption old.
+#[test]
+fn a_subagent_heard_after_the_interruption_does_not_outdate_it() {
+    let phase_after = |last: EventEnvelope| {
+        let mut engine = SessionStateEngine::new();
+        ingest(
+            &mut engine,
+            &claude_event("alpha", EventKind::TurnStarted, start()),
+        );
+        ingest(
+            &mut engine,
+            &from_subagent(EventKind::ActivityStarted, after(1)),
+        );
+        for second in [7, 8] {
+            let mut call = claude_event("alpha", EventKind::ActivityStarted, after(second));
+            call.activity_id = Some(format!("call-{second}"));
+            call.agent_id = Some("agent".to_owned());
+            ingest(&mut engine, &call);
+        }
+        ingest(&mut engine, &last);
+        engine.apply_fact(
+            &TranscriptFact::TurnInterrupted { at: after(5) },
+            "claude:alpha",
+        );
+        engine.snapshot("claude:alpha").map(|row| row.phase)
+    };
+
+    assert_eq!(
+        phase_after(from_subagent(EventKind::ActivityCompleted, after(9))),
+        Some(SessionPhase::Idle)
+    );
+    assert_eq!(
+        phase_after(claude_event("alpha", EventKind::TurnStarted, after(9))),
+        Some(SessionPhase::Executing),
+        "the person has already asked for something else"
     );
 }

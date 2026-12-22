@@ -198,6 +198,9 @@ pub struct SessionActivity {
     /// bound. Independent of `outlives_turn`, and both are needed: a subagent outlives the
     /// turn and is ended by its own stop, a background shell outlives it and is ended by
     /// nothing but the next turn starting.
+    ///
+    /// Set on a subagent too, once the transcript says it was launched in the background: the
+    /// call that launched it has returned, and stopping the turn does not stop it.
     pub outlives_its_call: bool,
 }
 
@@ -212,6 +215,12 @@ impl SessionActivity {
             outlives_turn: false,
             outlives_its_call: false,
         }
+    }
+
+    /// Whether nothing reports the end of this work but the next turn. A subagent outlives its
+    /// call as a background shell does, but says itself when it stops.
+    pub fn ends_unreported(&self) -> bool {
+        self.outlives_its_call && self.kind != ActivityKind::Subagent
     }
 }
 

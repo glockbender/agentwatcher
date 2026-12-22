@@ -25,6 +25,9 @@ pub enum TranscriptFact {
     ///
     /// The one fact here that opens an activity rather than closing one. Everything else the
     /// widget shows as running was announced by a hook first; an advisor call never is.
+    ///
+    /// With the kind `Subagent` it opens nothing: it says that the subagent, which its own hook
+    /// announces, was launched in the background, so stopping the turn does not stop it.
     CallStarted {
         activity_id: String,
         kind: ActivityKind,

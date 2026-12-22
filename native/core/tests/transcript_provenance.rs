@@ -80,6 +80,45 @@ fn assistant_explanations_and_user_quotations_never_become_lifecycle_facts() {
     }
 }
 
+/// Claude Code writes a launch in the background into the result of the call, with the identifier
+/// the subagent's own hooks carry. A subagent the turn waits for has no `isAsync`, and one that a
+/// subagent launched is not the session's. Measured on Claude Code 2.1.354.
+#[test]
+fn a_launch_in_the_background_names_the_subagent_its_hooks_name() {
+    let result = |metadata| {
+        read_with(
+            "user",
+            json!([{"type": "tool_result", "tool_use_id": "call-1", "content": "launched"}]),
+            metadata,
+        )
+    };
+    let returned = TranscriptFact::CallReturned {
+        activity_id: label_for_raw_identifier("call-1"),
+        at: now(),
+    };
+    let launch = json!({"isAsync": true, "status": "async_launched", "agentId": "agent-1"});
+
+    assert_eq!(
+        result(json!({"toolUseResult": launch})),
+        [
+            returned.clone(),
+            TranscriptFact::CallStarted {
+                activity_id: label_for_raw_identifier("agent-1"),
+                kind: ActivityKind::Subagent,
+                at: now(),
+            }
+        ]
+    );
+    for metadata in [
+        json!({"toolUseResult": launch, "isSidechain": true}),
+        json!({"toolUseResult": {"agentId": "agent-1", "status": "completed"}}),
+        json!({"toolUseResult": {"isAsync": true, "agentId": ""}}),
+        json!({"toolUseResult": "launched"}),
+    ] {
+        assert_eq!(result(metadata), std::slice::from_ref(&returned));
+    }
+}
+
 #[test]
 fn an_interruption_requires_the_exact_service_record() {
     for text in [MARKER, "[Request interrupted by user for tool use]"] {

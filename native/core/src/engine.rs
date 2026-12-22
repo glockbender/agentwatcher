@@ -161,6 +161,20 @@ pub struct SessionStateEngine {
     last_ingest_note: Option<IngestNote>,
     /// Set by `fold_continued_row`, which runs before the `apply` it belongs to.
     note_for_next_ingest: Option<IngestNote>,
+    /// Subagents the transcript named as launched in the background before their own start was
+    /// heard. Spent by that start; one whose record is read after its end stays, a single string,
+    /// as `withheld_background_starts` does.
+    background_subagents: BTreeSet<String>,
+    /// How old a row was before its subagents were heard, while nobody else has been since. See
+    /// `heard_apart_from_subagents`.
+    heard_from_subagents: BTreeMap<String, SubagentsHeard>,
+}
+
+/// A row's age before and after its subagents spoke.
+#[derive(Debug, Clone, Copy)]
+struct SubagentsHeard {
+    before: Moment,
+    after: Moment,
 }
 
 impl SessionStateEngine {
@@ -520,7 +534,8 @@ impl SessionStateEngine {
                     // others go on working.
                     parent_id: event.agent_id.clone(),
                     outlives_turn: event.activity_outlives_turn,
-                    outlives_its_call: event.activity_outlives_its_call,
+                    outlives_its_call: event.activity_outlives_its_call
+                        || self.background_subagents.remove(&activity_id()),
                 };
                 reduce(snapshot, SessionEvent::ActivityStarted { activity, at })
             }
@@ -574,7 +589,37 @@ impl SessionStateEngine {
         // drives — the row's timer and the retention clock — is the age of the newest thing
         // heard, not of the last packet to arrive.
         snapshot.last_observed_at = previously_observed_at.max(snapshot.last_observed_at);
+        // A subagent's start and stop name it as the activity rather than as the agent, and no
+        // hook that is asked for reports the end of the session's own call.
+        if event.agent_id.is_some()
+            || event.activity_kind == Some(ActivityKind::Subagent)
+            || event.kind == EventKind::ActivityCompleted
+        {
+            self.heard_from_subagents
+                .entry(snapshot_id)
+                .and_modify(|heard| {
+                    if heard.after != previously_observed_at {
+                        heard.before = previously_observed_at;
+                    }
+                    heard.after = snapshot.last_observed_at;
+                })
+                .or_insert(SubagentsHeard {
+                    before: previously_observed_at,
+                    after: snapshot.last_observed_at,
+                });
+        }
         self.store(snapshot)
+    }
+
+    /// The age of the newest thing heard from anybody but the row's subagents.
+    ///
+    /// A background subagent goes on after the turn is stopped, so its next call is newer than
+    /// the interruption and answers nothing: only the session's own word does.
+    fn heard_apart_from_subagents(&self, row: &SessionSnapshot) -> Moment {
+        self.heard_from_subagents
+            .get(row.id())
+            .filter(|heard| heard.after == row.last_observed_at)
+            .map_or(row.last_observed_at, |heard| heard.before)
     }
 
     // MARK: - Copies of a conversation
@@ -873,6 +918,19 @@ impl SessionStateEngine {
                     at: *at,
                 },
             ),
+            // Marks the subagent and never adds it: one that is not in the row has not been
+            // announced yet, or has already ended.
+            TranscriptFact::CallStarted {
+                activity_id,
+                kind: ActivityKind::Subagent,
+                ..
+            } => {
+                let Some(next) = launched_in_background(previous, activity_id) else {
+                    self.background_subagents.insert(activity_id.clone());
+                    return None;
+                };
+                next
+            }
             // Through `ActivityObserved`, not `ActivityStarted`: a call read out of the
             // transcript is a late witness and must not move the phase.
             TranscriptFact::CallStarted {
@@ -893,7 +951,7 @@ impl SessionStateEngine {
                 // is still unread when the new turn's hook lands, and applying it a read
                 // later would empty a turn that had just begun. Anything heard after the
                 // interruption was written means the interruption is already answered.
-                if *at < previous.last_observed_at {
+                if *at < self.heard_apart_from_subagents(previous) {
                     return None;
                 }
                 reduce(previous.clone(), SessionEvent::TurnInterrupted { at: *at })
@@ -1119,6 +1177,7 @@ impl SessionStateEngine {
 
     pub fn remove_session(&mut self, id: &str) -> Option<SessionSnapshot> {
         self.remembered_waits.remove(id);
+        self.heard_from_subagents.remove(id);
         self.snapshots.remove(id)
     }
 
@@ -1490,4 +1549,16 @@ fn percentage_used(tokens: i64, window: i64) -> f64 {
     )]
     let used = 100.0 * tokens as f64 / window as f64;
     100.0_f64.min(used)
+}
+
+/// The row with its subagent `id` marked as launched in the background, or `None` when the row does
+/// not hold it.
+fn launched_in_background(row: &SessionSnapshot, id: &str) -> Option<SessionSnapshot> {
+    let mut next = row.clone();
+    let subagent = next
+        .activities
+        .iter_mut()
+        .find(|activity| activity.id == id)?;
+    subagent.outlives_its_call = true;
+    Some(next)
 }
