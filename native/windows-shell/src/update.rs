@@ -21,7 +21,9 @@ use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
+use agent_watch_core::JsonValue;
 use agent_watch_core::changelog::{logical_lines, unseen};
+use agent_watch_core::widget_settings::SettingWrite;
 use agent_watch_windows::update_feed::{FeedRefusal, SIGNATURE_SUFFIX, verify};
 use slint::{ComponentHandle, ModelRc, Timer, VecModel};
 use velopack::bundle::Manifest;
@@ -56,6 +58,10 @@ const FEED_KEY: &str = match option_env!("AGENT_WATCH_FEED_KEY") {
     None => include_str!("../feed-key.pub").trim_ascii(),
 };
 
+/// The settings key of the version a person chose to skip: the checks the app makes by itself say
+/// nothing of it, as Sparkle's `SUSkippedVersion` on macOS. A newer one is offered again.
+const SKIPPED_VERSION: &str = "skippedUpdateVersion";
+
 /// How every request introduces the app: its name, not its version (Swift's `AppUpdate`).
 const USER_AGENT: &str = "AgentWatch";
 
@@ -78,6 +84,7 @@ const CHECK_FAILED: &str =
 const INSTALL_FAILED: &str =
     "An error occurred while downloading or installing the update. Please try again later.";
 const LATER: &str = "Remind Me Later";
+const SKIP: &str = "Skip This Version";
 const INSTALL: &str = "Install Update";
 const CANCEL: &str = "Cancel";
 const OK: &str = "OK";
@@ -166,9 +173,69 @@ pub struct Updater {
     offered: Option<UpdateInfo>,
     /// A check or a download is under way; a second press waits for it.
     busy: bool,
-    /// Bumped by Cancel: a download that ends under an older number is not installed.
-    attempt: u32,
+    /// The check under way answers a person's press: Check Now pressed during one of the app's own
+    /// makes that one answer.
+    asked: bool,
+    download: Option<Download>,
     timer: Timer,
+}
+
+/// The download under way. Velopack holds a lock for as long as one runs, so a cancelled one is
+/// let run out, and a second cannot start beside it.
+#[derive(Debug, PartialEq, Eq)]
+struct Download {
+    version: String,
+    /// False once cancelled: it is not installed when it ends.
+    wanted: bool,
+    /// Another version was asked for meanwhile: its download starts when this one ends.
+    then_next: bool,
+}
+
+/// What an Install does about the download.
+#[derive(Debug, PartialEq, Eq)]
+enum Begin {
+    Start,
+    /// One is running: this version's, which is wanted again, or another's, which goes first.
+    Wait,
+}
+
+/// What a download that ended leads to.
+#[derive(Debug, PartialEq, Eq)]
+enum Ended {
+    Install,
+    Next,
+    Nothing,
+}
+
+impl Download {
+    fn begin(running: &mut Option<Self>, version: &str) -> Begin {
+        if let Some(download) = running {
+            download.wanted = download.version == version;
+            download.then_next = !download.wanted;
+            return Begin::Wait;
+        }
+        *running = Some(Self {
+            version: version.to_owned(),
+            wanted: true,
+            then_next: false,
+        });
+        Begin::Start
+    }
+
+    /// Answers whether anything was waiting for the download.
+    fn cancel(running: &mut Option<Self>) -> bool {
+        running.as_mut().is_some_and(|download| {
+            std::mem::take(&mut download.wanted) | std::mem::take(&mut download.then_next)
+        })
+    }
+
+    fn end(running: &mut Option<Self>) -> Ended {
+        match running.take() {
+            Some(download) if download.wanted => Ended::Install,
+            Some(download) if download.then_next => Ended::Next,
+            _ => Ended::Nothing,
+        }
+    }
 }
 
 thread_local! {
@@ -207,7 +274,8 @@ pub fn start() -> Option<String> {
             window: None,
             offered: None,
             busy: false,
-            attempt: 0,
+            asked: false,
+            download: None,
             timer: Timer::default(),
         });
     });
@@ -247,9 +315,11 @@ pub fn check(asked: bool) {
         let mut updater = updater.borrow_mut();
         let updater = updater.as_mut()?;
         if updater.busy {
+            updater.asked |= asked;
             return None;
         }
         updater.busy = true;
+        updater.asked = asked;
         updater.manager.clone()
     });
     let Some(manager) = manager else {
@@ -260,8 +330,18 @@ pub fn check(asked: bool) {
         let running = manager.get_current_version_as_string();
         let _ = slint::invoke_from_event_loop(move || {
             set_busy(false);
+            let asked = UPDATER.with(|updater| {
+                updater
+                    .borrow_mut()
+                    .as_mut()
+                    .is_some_and(|updater| std::mem::take(&mut updater.asked))
+            });
             match answer {
-                Ok(UpdateCheck::UpdateAvailable(info)) => offer(*info, &running),
+                Ok(UpdateCheck::UpdateAvailable(info)) => {
+                    if asked || skipped() != Some(info.TargetFullRelease.Version.clone()) {
+                        offer(*info, &running);
+                    }
+                }
                 Ok(UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty) => {
                     if asked {
                         tell(
@@ -308,10 +388,12 @@ fn window() -> Option<UpdateWindow> {
             let window = UpdateWindow::new().ok()?;
             window.set_window_title(WINDOW_TITLE.into());
             window.set_later_text(LATER.into());
+            window.set_skip_text(SKIP.into());
             window.set_install_text(INSTALL.into());
             window.set_cancel_text(CANCEL.into());
             window.set_ok_text(OK.into());
-            window.on_later(put_away);
+            window.on_later(later);
+            window.on_skip(skip);
             window.on_ok(put_away);
             window.on_cancel(cancel);
             window.on_install(install);
@@ -389,6 +471,39 @@ fn tell(heading: &str, detail: &str) {
     let _ = window.show();
 }
 
+/// The version a person chose to skip, as the settings file names it.
+fn skipped() -> Option<String> {
+    crate::setting_text(SKIPPED_VERSION).filter(|version| !version.is_empty())
+}
+
+fn set_skipped(version: &str) {
+    crate::write_settings(&[SettingWrite {
+        key: SKIPPED_VERSION,
+        value: JsonValue::string(version),
+    }]);
+}
+
+/// Skip This Version: not offered again by the checks the app makes by itself.
+fn skip() {
+    let offered = UPDATER.with(|updater| {
+        let updater = updater.borrow();
+        let info = updater.as_ref()?.offered.as_ref()?;
+        Some(info.TargetFullRelease.Version.clone())
+    });
+    put_away();
+    if let Some(version) = offered {
+        set_skipped(&version);
+    }
+}
+
+/// Remind Me Later: a version skipped before and offered by Check Now is one to remind of again.
+fn later() {
+    put_away();
+    if skipped().is_some() {
+        set_skipped("");
+    }
+}
+
 fn put_away() {
     UPDATER.with(|updater| {
         if let Some(updater) = updater.borrow_mut().as_mut() {
@@ -405,8 +520,11 @@ fn put_away() {
 fn cancel() {
     UPDATER.with(|updater| {
         if let Some(updater) = updater.borrow_mut().as_mut() {
-            updater.attempt = updater.attempt.wrapping_add(1);
-            updater.busy = false;
+            // Closing the window is also how an offer or a message is put away, with a check
+            // perhaps under way: only a download is let go here.
+            if Download::cancel(&mut updater.download) {
+                updater.busy = false;
+            }
         }
     });
     put_away();
@@ -425,9 +543,10 @@ fn install() {
         let info = updater.offered.clone()?;
         let manager = updater.manager.clone()?;
         updater.busy = true;
-        Some((manager, info, updater.attempt))
+        let begin = Download::begin(&mut updater.download, &info.TargetFullRelease.Version);
+        Some((manager, info, begin))
     });
-    let Some((manager, info, attempt)) = started else {
+    let Some((manager, info, begin)) = started else {
         return;
     };
     if let Some(window) = window() {
@@ -436,12 +555,22 @@ fn install() {
         window.set_detail(slint::SharedString::new());
         window.set_progress(0.0);
     }
+    if begin == Begin::Wait {
+        return;
+    }
     std::thread::spawn(move || {
         let (progress, heard) = channel::<i16>();
         let reporter = std::thread::spawn(move || {
             for percent in heard {
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(window) = window() {
+                    let wanted = UPDATER.with(|updater| {
+                        updater
+                            .borrow()
+                            .as_ref()
+                            .and_then(|updater| updater.download.as_ref())
+                            .is_some_and(|download| download.wanted)
+                    });
+                    if let Some(window) = window().filter(|_| wanted) {
                         window.set_progress(f32::from(percent) / 100.0);
                     }
                 });
@@ -450,16 +579,23 @@ fn install() {
         let downloaded = manager.download_updates(&info, Some(progress));
         let _ = reporter.join();
         let _ = slint::invoke_from_event_loop(move || {
-            let current = UPDATER.with(|updater| {
+            let ended = UPDATER.with(|updater| {
                 updater
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|updater| updater.attempt == attempt)
+                    .borrow_mut()
+                    .as_mut()
+                    .map_or(Ended::Nothing, |updater| {
+                        Download::end(&mut updater.download)
+                    })
             });
-            if !current {
+            // A cancelled one leaves `busy` alone: a check may be under way by now.
+            if ended == Ended::Nothing {
                 return;
             }
             set_busy(false);
+            if ended == Ended::Next {
+                install();
+                return;
+            }
             let applied = downloaded.and_then(|()| {
                 manager.wait_exit_then_apply_updates(
                     &info.TargetFullRelease,
@@ -500,6 +636,28 @@ mod tests {
                 ("• One. Two.".to_owned(), false),
             ]
         );
+    }
+
+    /// Cancel, then Install again while the first download still runs: Velopack would refuse a
+    /// second beside it.
+    #[test]
+    fn an_install_pressed_again_waits_for_the_download_that_runs() {
+        let mut running = None;
+        assert_eq!(Download::begin(&mut running, "0.8.1"), Begin::Start);
+        assert!(Download::cancel(&mut running));
+        assert_eq!(Download::begin(&mut running, "0.8.1"), Begin::Wait);
+        assert_eq!(Download::end(&mut running), Ended::Install);
+
+        assert_eq!(Download::begin(&mut running, "0.8.1"), Begin::Start);
+        assert!(Download::cancel(&mut running));
+        assert_eq!(Download::begin(&mut running, "0.8.2"), Begin::Wait);
+        assert_eq!(Download::end(&mut running), Ended::Next);
+
+        assert_eq!(Download::begin(&mut running, "0.8.2"), Begin::Start);
+        assert!(Download::cancel(&mut running));
+        assert!(!Download::cancel(&mut running), "nothing waits any more");
+        assert_eq!(Download::end(&mut running), Ended::Nothing);
+        assert_eq!(running, None);
     }
 
     #[test]

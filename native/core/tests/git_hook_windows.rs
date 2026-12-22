@@ -5,7 +5,7 @@ use agent_watch_core::AgentSource;
 use agent_watch_core::git_hook_profile::{
     GitHookAction, GitHookCommand, GitHookEdit, GitHookRefusal, GitHookState, codex_rules_bytes,
     codex_rules_state, codex_windows_executor, edit_git_hook_written_as, owned_group_written_as,
-    profile_bytes,
+    profile_bytes, take_out_git_hook,
 };
 use serde_json::{Value, json};
 
@@ -178,6 +178,71 @@ fn a_windows_group_somebody_changed_is_not_rewritten() {
             Err(GitHookRefusal::Customized)
         );
     }
+}
+
+/// The uninstaller takes our entry out of a group somebody changed too: left behind, it would
+/// name a program that is gone and refuse the agent every command. What stood beside it stays.
+#[test]
+fn taking_out_leaves_only_what_somebody_added() {
+    let ours_changed = json!({
+        "type": "command", "command": EXECUTOR, "args": ["hook"], "onFailure": "block",
+        "timeout": 10, "statusMessage": "Checking Git",
+    });
+    let theirs = json!({"type": "command", "command": "their-check"});
+    let take_out = |groups: Value, source| {
+        let document = json!({"model": "opus", "hooks": {"PreToolUse": groups}});
+        match take_out_git_hook(Some(&profile_bytes(&document).unwrap()), source, ours) {
+            Ok(GitHookEdit::Write { document, state }) => {
+                assert_eq!(state, GitHookState::Absent);
+                document
+            }
+            other => panic!("expected a write, got {other:?}"),
+        }
+    };
+    assert_eq!(
+        take_out(
+            json!([
+                {"matcher": "Bash", "hooks": [ours_changed, theirs]},
+                {"matcher": "PowerShell", "hooks": [ours_changed]},
+            ]),
+            AgentSource::Claude
+        ),
+        json!({"model": "opus", "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [theirs]}]}})
+    );
+    assert_eq!(
+        take_out(
+            json!([{"matcher": "Bash", "hooks": [ours_changed]}]),
+            AgentSource::Claude
+        ),
+        json!({"model": "opus"})
+    );
+    // Codex trusts a group by its place: the first stays, empty, and the last two go.
+    assert_eq!(
+        take_out(
+            json!([
+                {"matcher": "Bash", "hooks": [ours_changed]},
+                {"matcher": "Bash", "hooks": [theirs]},
+                {"matcher": "Bash", "hooks": [ours_changed]},
+                {"matcher": "Bash", "hooks": [ours_changed]},
+            ]),
+            AgentSource::Codex
+        ),
+        json!({"model": "opus", "hooks": {"PreToolUse": [
+            {"matcher": "Bash", "hooks": []},
+            {"matcher": "Bash", "hooks": [theirs]},
+        ]}})
+    );
+    let foreign = json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [theirs]}]}});
+    for bytes in [None, Some(profile_bytes(&foreign).unwrap())] {
+        assert_eq!(
+            take_out_git_hook(bytes.as_deref(), AgentSource::Claude, ours),
+            Ok(GitHookEdit::Leave(GitHookState::Absent))
+        );
+    }
+    assert_eq!(
+        take_out_git_hook(Some(b"{\"hooks\": []}"), AgentSource::Claude, ours),
+        Err(GitHookRefusal::Invalid)
+    );
 }
 
 #[test]

@@ -12,7 +12,9 @@ use agent_watch_core::git_hook_profile::{
     GitHookAction, GitHookCommand, GitHookRefusal, GitHookState, codex_windows_executor,
 };
 use agent_watch_windows::agent_install::Installer;
-use agent_watch_windows::git_hook::{GitHookError, apply_git_hook, apply_git_hook_written_as};
+use agent_watch_windows::git_hook::{
+    GitHookError, apply_git_hook, apply_git_hook_written_as, take_out_git_hook,
+};
 use serde_json::Value;
 
 const COMMAND: &str = r"& 'C:\Program Files\Agent Watch\agent-watch-git.exe' hook";
@@ -284,4 +286,42 @@ fn the_codex_rule_comes_and_goes_with_the_windows_hook() {
         apply(GitHookAction::Status, AgentSource::Claude),
         Ok(GitHookState::Registered)
     );
+}
+
+/// The uninstaller's removal goes where `Remove` refuses: a group somebody added to. Codex's rule
+/// goes with it, and what was added stays.
+#[test]
+fn the_uninstaller_takes_the_hook_out_of_a_customized_group() {
+    const EXECUTOR: &str = r"C:\Tools\AgentWatch\agent-watch-git.exe";
+    let is_ours = |command: &str| command == EXECUTOR || codex_windows_executor(command).is_some();
+    let root = make_root();
+    let apply = |action| {
+        apply_git_hook_written_as(
+            action,
+            AgentSource::Codex,
+            &root,
+            GitHookCommand::WindowsExecutor(EXECUTOR),
+            is_ours,
+        )
+    };
+    apply(GitHookAction::Install).unwrap();
+    let path = root.join("hooks.json");
+    let mut document: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let theirs = serde_json::json!({"type": "command", "command": "their-check"});
+    document["hooks"]["PreToolUse"][0]["hooks"]
+        .as_array_mut()
+        .unwrap()
+        .push(theirs.clone());
+    std::fs::write(&path, document.to_string()).unwrap();
+
+    assert!(matches!(
+        apply(GitHookAction::Remove),
+        Err(GitHookError::Refused(GitHookRefusal::Customized, _))
+    ));
+    assert_eq!(
+        take_out_git_hook(AgentSource::Codex, &root, EXECUTOR, is_ours),
+        Ok(GitHookState::Absent)
+    );
+    assert_eq!(groups(&path)[0]["hooks"], serde_json::json!([theirs]));
+    assert!(!root.join("rules").join("agent-watch-git.rules").exists());
 }

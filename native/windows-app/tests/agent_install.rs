@@ -123,6 +123,55 @@ fn a_folder_of_the_same_name_that_is_not_ours_is_left_alone() {
     assert!(theirs.join("SKILL.md").is_file());
 }
 
+/// Rust only: an install that stopped before its manifest, or a removal that stopped after it,
+/// leaves folders with no file in them. Those are the app's to finish; a file makes them somebody's.
+#[test]
+fn a_plugin_folder_left_empty_halfway_is_installed_into_and_removed() {
+    let home = make_home();
+    let sender = make_sender(&home);
+    let installer = Installer::new(home.clone());
+    let plugin = home.join(r".claude\skills\agent-watch");
+    std::fs::create_dir_all(plugin.join("hooks")).unwrap();
+    std::fs::create_dir_all(plugin.join(".claude-plugin")).unwrap();
+
+    installer.remove_hooks(AgentSource::Claude, None).unwrap();
+    assert!(!plugin.exists());
+
+    std::fs::create_dir_all(plugin.join(".claude-plugin")).unwrap();
+    install(&installer, AgentSource::Claude, &sender).unwrap();
+    assert_eq!(
+        installer.hook_state(AgentSource::Claude, None, HookDelivery::Arrived),
+        InstallationState::Installed
+    );
+}
+
+/// Rust only: a removal the disk stops on the hooks' file keeps the manifest, so the next one
+/// goes through.
+#[test]
+fn a_removal_that_stopped_on_the_hooks_can_be_tried_again() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let home = make_home();
+    let sender = make_sender(&home);
+    let installer = Installer::new(home.clone());
+    install(&installer, AgentSource::Claude, &sender).unwrap();
+    let plugin = home.join(r".claude\skills\agent-watch");
+    // Shared for reading and writing, not for deleting, as many editors open a file.
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(3)
+        .open(plugin.join(r"hooks\hooks.json"))
+        .unwrap();
+
+    assert!(matches!(
+        installer.remove_hooks(AgentSource::Claude, None),
+        Err(InstallError::Disk(_, _))
+    ));
+    assert!(plugin.join(r".claude-plugin\plugin.json").is_file());
+    drop(held);
+    installer.remove_hooks(AgentSource::Claude, None).unwrap();
+    assert!(!plugin.exists());
+}
+
 /// Codex keeps its hooks in a file of its own that may hold somebody else's too: a merge, and
 /// the file is saved before each change.
 #[test]

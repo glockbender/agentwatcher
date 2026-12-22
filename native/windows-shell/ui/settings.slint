@@ -17,6 +17,7 @@ import { ToolingPage } from "tooling_page.slint";
 import { GitProtectionOverlays, GitProtectionPage } from "git_protection_page.slint";
 import { WorkingCopiesPage } from "working_copies_page.slint";
 import { ResourcesPage } from "resources_page.slint";
+import { Tip } from "tip.slint";
 
 export struct SidebarEntry {
     title: string,
@@ -248,11 +249,6 @@ export component SettingsWindow inherits Window {
     callback block-moved(int, int);
     callback restore-order();
 
-    // The help of the part the pointer rests on, drawn over the page as a tooltip.
-    property <bool> tip-shown;
-    property <string> tip-text;
-    property <length> tip-x;
-    property <length> tip-y;
 
     HorizontalLayout {
         Rectangle {
@@ -528,17 +524,7 @@ export component SettingsWindow inherits Window {
                         keep-column-switched(on) => { root.keep-column-switched(on); }
                         restore => { root.restore-rows(); }
                         part-moved(from, to) => { root.part-moved(from, to); }
-                        hovered(on, text, x, y) => {
-                            root.tip-shown = false;
-                            if (on) {
-                                root.tip-text = text;
-                                root.tip-x = x;
-                                root.tip-y = y + 2px;
-                                tip-delay.running = true;
-                            } else {
-                                tip-delay.running = false;
-                            }
-                        }
+                        hovered(on, text, x, y) => { tip.follow(on, text, x, y); }
                     }
                 }
             }
@@ -746,52 +732,17 @@ export component SettingsWindow inherits Window {
                         order-chosen(index) => { root.order-chosen(index); }
                         block-moved(from, to) => { root.block-moved(from, to); }
                         restore => { root.restore-order(); }
-                        hovered(on, text, x, y) => {
-                            root.tip-shown = false;
-                            if (on) {
-                                root.tip-text = text;
-                                root.tip-x = x;
-                                root.tip-y = y + 2px;
-                                tip-delay.running = true;
-                            } else {
-                                tip-delay.running = false;
-                            }
-                        }
+                        hovered(on, text, x, y) => { tip.follow(on, text, x, y); }
                     }
                 }
             }
         }
     }
 
-    // A tooltip shows after the pointer has rested a moment, as a native one does.
-    tip-delay := Timer {
-        interval: 600ms;
-        running: false;
-        triggered => {
-            self.running = false;
-            root.tip-shown = true;
-        }
-    }
-    if root.tip-shown && (root.page-shown == 2 || root.page-shown == 3): Rectangle {
-        x: min(root.tip-x, root.width - self.width - 8px);
-        y: root.tip-y + self.height > root.height ? root.tip-y - self.height - 34px : root.tip-y;
-        width: min(360px, root.width - 16px);
-        height: tip.preferred-height + 12px;
-        background: Palette.background;
-        border-width: 1px;
-        border-color: Palette.border;
-        border-radius: 4px;
-        drop-shadow-blur: 6px;
-        drop-shadow-color: #00000040;
-        tip := Text {
-            x: 6px;
-            y: 6px;
-            width: parent.width - 12px;
-            text: root.tip-text;
-            wrap: word-wrap;
-            font-size: 12px;
-            color: Palette.foreground;
-        }
+    tip := Tip {
+        width: root.width;
+        height: root.height;
+        allowed: root.page-shown == 2 || root.page-shown == 3;
     }
     if root.page-shown == 10: GitProtectionOverlays {
         width: root.width;

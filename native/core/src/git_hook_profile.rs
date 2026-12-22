@@ -360,22 +360,11 @@ pub fn edit_git_hook_written_as(
     command: GitHookCommand<'_>,
     is_ours: impl Fn(&str) -> bool,
 ) -> Result<GitHookEdit, GitHookRefusal> {
-    let mut root = match bytes {
-        None => Map::new(),
-        Some(bytes) => foreign_json::object(bytes).ok_or(GitHookRefusal::Invalid)?,
-    };
-    let mut events = match root.get("hooks") {
-        None => Map::new(),
-        Some(Value::Object(events)) => events.clone(),
-        Some(_) => return Err(GitHookRefusal::Invalid),
-    };
-    let old: Vec<Value> = match events.get("PreToolUse") {
-        None => Vec::new(),
-        // Read whole before any group is looked at, as the Swift cast reads it: a list with
-        // anything but objects in it is refused even when a group before that would answer.
-        Some(Value::Array(groups)) if groups.iter().all(Value::is_object) => groups.clone(),
-        Some(_) => return Err(GitHookRefusal::Invalid),
-    };
+    let Profile {
+        root,
+        events,
+        groups: old,
+    } = Profile::read(bytes)?;
     let owned = owned_group_written_as(source, command);
     let keys: &[&str] = match command {
         GitHookCommand::Shell(_) => &SHELL_KEYS,
@@ -430,27 +419,124 @@ pub fn edit_git_hook_written_as(
     if action == GitHookAction::Install && ours.is_empty() {
         groups.push(owned);
     }
-    if groups.is_empty() {
-        events.remove("PreToolUse");
+    let profile = Profile {
+        root,
+        events,
+        groups,
+    };
+    profile.written(if action == GitHookAction::Install {
+        GitHookState::Registered
     } else {
-        events.insert("PreToolUse".to_owned(), Value::Array(groups));
-    }
-    if events.is_empty() {
-        root.remove("hooks");
-    } else {
-        root.insert("hooks".to_owned(), Value::Object(events));
-    }
-    if root.values().any(holds_a_number_that_would_change) {
-        return Err(GitHookRefusal::Invalid);
-    }
-    Ok(GitHookEdit::Write {
-        document: Value::Object(root),
-        state: if action == GitHookAction::Install {
-            GitHookState::Registered
-        } else {
-            GitHookState::Absent
-        },
+        GitHookState::Absent
     })
+}
+
+/// Takes every hook of ours out of a profile, and nothing else, whatever a person changed about
+/// it: the uninstaller's edit. `GitHookAction::Remove` leaves a customized group alone, but a hook
+/// that outlives its program and blocks on failure refuses the agent every command. What somebody
+/// put beside our hook stays in its group.
+///
+/// # Errors
+///
+/// `Invalid` as `edit_git_hook`.
+pub fn take_out_git_hook(
+    bytes: Option<&[u8]>,
+    source: AgentSource,
+    is_ours: impl Fn(&str) -> bool,
+) -> Result<GitHookEdit, GitHookRefusal> {
+    let mut profile = Profile::read(bytes)?;
+    // Each group with whether taking ours out left it empty.
+    let mut groups: Vec<(Value, bool)> = Vec::new();
+    let mut found = false;
+    for mut group in std::mem::take(&mut profile.groups) {
+        let list = foreign_json::as_objects(group.get("hooks")).ok_or(GitHookRefusal::Invalid)?;
+        let kept: Vec<Value> = list
+            .iter()
+            .filter(|entry| !is_our_entry(entry, &is_ours))
+            .map(|entry| Value::Object((*entry).clone()))
+            .collect();
+        if kept.len() == list.len() {
+            groups.push((group, false));
+            continue;
+        }
+        found = true;
+        let emptied = kept.is_empty();
+        if emptied && source == AgentSource::Claude {
+            continue;
+        }
+        if let Some(fields) = group.as_object_mut() {
+            fields.insert("hooks".to_owned(), Value::Array(kept));
+        }
+        groups.push((group, emptied));
+    }
+    if !found {
+        return Ok(GitHookEdit::Leave(GitHookState::Absent));
+    }
+    // Codex trusts a hook by its group's place, so only the last groups may go.
+    while groups.last().is_some_and(|(_, emptied)| *emptied) {
+        groups.pop();
+    }
+    profile.groups = groups.into_iter().map(|(group, _)| group).collect();
+    profile.written(GitHookState::Absent)
+}
+
+/// A profile taken apart: the document, its `hooks` and their `PreToolUse` groups.
+struct Profile {
+    root: Map<String, Value>,
+    events: Map<String, Value>,
+    groups: Vec<Value>,
+}
+
+impl Profile {
+    fn read(bytes: Option<&[u8]>) -> Result<Self, GitHookRefusal> {
+        let root = match bytes {
+            None => Map::new(),
+            Some(bytes) => foreign_json::object(bytes).ok_or(GitHookRefusal::Invalid)?,
+        };
+        let events = match root.get("hooks") {
+            None => Map::new(),
+            Some(Value::Object(events)) => events.clone(),
+            Some(_) => return Err(GitHookRefusal::Invalid),
+        };
+        let groups = match events.get("PreToolUse") {
+            None => Vec::new(),
+            // Read whole before any group is looked at, as the Swift cast reads it: a list with
+            // anything but objects in it is refused even when a group before that would answer.
+            Some(Value::Array(groups)) if groups.iter().all(Value::is_object) => groups.clone(),
+            Some(_) => return Err(GitHookRefusal::Invalid),
+        };
+        Ok(Self {
+            root,
+            events,
+            groups,
+        })
+    }
+
+    /// The document put together again, with nothing left empty behind.
+    fn written(self, state: GitHookState) -> Result<GitHookEdit, GitHookRefusal> {
+        let Self {
+            mut root,
+            mut events,
+            groups,
+        } = self;
+        if groups.is_empty() {
+            events.remove("PreToolUse");
+        } else {
+            events.insert("PreToolUse".to_owned(), Value::Array(groups));
+        }
+        if events.is_empty() {
+            root.remove("hooks");
+        } else {
+            root.insert("hooks".to_owned(), Value::Object(events));
+        }
+        if root.values().any(holds_a_number_that_would_change) {
+            return Err(GitHookRefusal::Invalid);
+        }
+        Ok(GitHookEdit::Write {
+            document: Value::Object(root),
+            state,
+        })
+    }
 }
 
 /// Whether a value holds a whole number past every integer: read as a double, it would be

@@ -682,7 +682,7 @@ try {
     }
     Move-Block 'Active' 3
     Test-That "while the order is not By blocks the blocks do not move: $((Read-Settings).sessionBlockOrder -join ','); $(Get-BlockOrder)" (
-        $null -eq (Read-Settings).sessionBlockOrder -and (Get-BlockOrder) -eq 'active,inactive,broken,closed')
+        ((Read-Settings).sessionBlockOrder -join ',') -eq 'active,inactive,broken,closed' -and (Get-BlockOrder) -eq 'active,inactive,broken,closed')
     Show-Element 'By blocks' ([System.Windows.Automation.ControlType]::ListItem) 5 | Out-Null
     Choose-Order 'By blocks'
     Show-Element 'Restore Defaults' ([System.Windows.Automation.ControlType]::Button) -5 | Out-Null
@@ -1738,7 +1738,7 @@ try {
         [SettingsCheck]::Shot($log, ($Picture -replace '\.png$', '-event-log.png'))
     }
     Test-That "Show Event Log opens the log's window with the line of the listener: '$($logged.Trim())'" (
-        $log -ne [IntPtr]::Zero -and $logged -match '^\d\d:\d\d:\d\d  Listening for local hook events')
+        $log -ne [IntPtr]::Zero -and $logged -match '(?m)^\d\d:\d\d:\d\d  Listening for local hook events')
     Test-That 'the button then says Hide Event Log' (
         Find-Element 'Hide Event Log' ([System.Windows.Automation.ControlType]::Button))
     Press 'Hide Event Log'

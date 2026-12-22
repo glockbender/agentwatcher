@@ -432,6 +432,7 @@ impl Projects {
             .map(|entry| ChatLine {
                 title: catalog::title(&entry.session).into(),
                 age: compact_elapsed_between(now, entry.session.last_observed_at).into(),
+                heard_at: date_and_time_text(entry.session.last_observed_at).into(),
                 detail: catalog::detail(entry).into(),
                 ..ChatLine::default()
             })

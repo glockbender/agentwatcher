@@ -42,8 +42,8 @@ pub const SETUP_FOOTNOTE: &str = "Nothing is removed or reinstalled until you pr
 pub const IDE_TITLE: &str = "JetBrains IDEs";
 pub const IDE_ROW: &str = "Terminal tab selection";
 /// Said where macOS offers the IDE plugin: the plugin is a later step on Windows.
-pub const IDE_STATE: &str = "The IDE plugin is not available on Windows yet. A click on a \
-                             session raises the IDE's window; it cannot select the terminal tab.";
+pub const IDE_STATE: &str = "The IDE plugin is not available on Windows yet, so a click on a \
+                             session cannot select its terminal tab.";
 pub const GUIDE_HEADING: &str = "Connect your agents";
 pub const GUIDE_TITLE: &str = "One place to see who needs you";
 pub const GUIDE_TEXT: &str =
@@ -203,15 +203,18 @@ impl Tooling {
         self.facts.is_some() && self.model.wants_reading_after_events(&heard)
     }
 
-    /// What the empty widget says when nothing can report to the app, from the last reading:
-    /// every folder of both agents counts.
-    pub fn complaint(&self) -> Option<&'static str> {
-        let facts = self.facts.as_ref()?;
-        let states: Vec<InstallationState> = facts
-            .folders
-            .values()
-            .flatten()
-            .map(|reading| reading.state.clone())
+    /// What the empty widget says when nothing can report to the app, read from the hooks'
+    /// files now: every folder of both agents counts.
+    pub fn complaint(&self, settings: &BTreeMap<String, JsonValue>) -> Option<&'static str> {
+        let folders = self.folders(settings);
+        let states: Vec<InstallationState> = AgentSource::ALL
+            .into_iter()
+            .flat_map(|source| {
+                let default = folders.default_folder(source);
+                folders
+                    .folders(source)
+                    .map(move |folder| self.state(source, folder, Some(folder) == default))
+            })
             .collect();
         complaint(&states)
     }
@@ -625,8 +628,10 @@ impl Tooling {
         }
     }
 
-    /// Takes a listed folder off the list, and Agent Watch's hooks out of it first. A removal
-    /// that fails leaves the folder listed, so the row that says what went wrong stays.
+    /// Takes a listed folder off the list, and Agent Watch's hooks out of it first, Git
+    /// protection's among them: the uninstaller looks only in listed folders, and Git
+    /// protection's hook left behind would then refuse the agent every command. A removal that
+    /// fails leaves the folder listed, so the row that says what went wrong stays.
     fn forget(
         &mut self,
         source: AgentSource,
@@ -637,6 +642,9 @@ impl Tooling {
         let path = PathBuf::from(folder);
         if folders.default_folder(source) == Some(&path) {
             return (Vec::new(), None);
+        }
+        if let Err(error) = crate::git_protection::remove_hook(source, &path) {
+            return (self.logged(Err(error)), None);
         }
         let mut lines = Vec::new();
         match self.state(source, &path, false) {
@@ -702,6 +710,65 @@ fn described(error: &InstallError) -> String {
             "{} is being changed by another Agent Watch; try again",
             path.display()
         ),
+        InstallError::Changed(path) => {
+            format!(
+                "{} changed while it was being edited; try again",
+                path.display()
+            )
+        }
         InstallError::Disk(path, kind) => format!("{}: {kind}", path.display()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The uninstaller looks only in listed folders, and Git protection's hook left in a forgotten
+    /// one would block the agent once its program is gone. A folder it cannot be taken out of
+    /// stays listed.
+    #[test]
+    fn forgetting_a_folder_takes_git_protections_hook_out_of_it() {
+        let root = std::env::temp_dir().join(format!(
+            "aw-forget-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_nanos())
+        ));
+        let listed = root.join("work");
+        std::fs::create_dir_all(&listed).unwrap();
+        let entry = r#"{"type": "command", "command": "C:\\AgentWatch\\agent-watch-git.exe",
+            "args": ["hook"], "onFailure": "block", "timeout": 10}"#;
+        let profile = listed.join("settings.json");
+        let group = |entries: &str| {
+            format!(
+                r#"{{"hooks": {{"PreToolUse": [{{"matcher": "Bash|PowerShell", "hooks": [{entries}]}}]}}}}"#
+            )
+        };
+        let folder = listed.to_string_lossy().into_owned();
+        let write = set_extra_folders(AgentSource::Claude, &[&folder]);
+        let settings = BTreeMap::from([(write.key.to_owned(), write.value)]);
+        let press = Press::ForgetFolder {
+            source: AgentSource::Claude,
+            folder,
+        };
+        let mut tooling = Tooling::new(Some(root.clone()), None);
+
+        let customized = group(&format!(
+            r#"{entry}, {{"type": "command", "command": "theirs"}}"#
+        ));
+        std::fs::write(&profile, &customized).unwrap();
+        let (_, kept) = tooling.press(&press, &settings);
+        assert!(kept.is_none(), "still listed");
+        assert!(tooling.last_error().is_some());
+        assert_eq!(std::fs::read_to_string(&profile).unwrap(), customized);
+
+        std::fs::write(&profile, group(entry)).unwrap();
+        let (_, write) = tooling.press(&press, &settings);
+        assert!(write.is_some(), "off the list");
+        let left = std::fs::read_to_string(&profile).unwrap();
+        assert!(!left.contains("agent-watch-git.exe"), "{left}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

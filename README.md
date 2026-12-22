@@ -165,18 +165,29 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
 
 - **The icon** is in the notification area, at the right end of the taskbar. It is always the
   sphere, and it does not move. Its settings are on the **Tray Icon** page.
-- **`Ctrl+Alt+W`** shows or hides the widget.
+- **`Ctrl+Alt+W`** shows or hides the widget. Opening Agent Watch again also shows it, not
+  **Projects & Recent**.
+- **The theme editor** has no panel material, highlight or menu marks and no motion for the icon:
+  Windows does not draw them.
 - **A click on a row** brings forward the Windows Terminal window or the console the agent runs
   in, but does not choose the tab. A Claude desktop chat opens in Claude. A thread of the Codex
-  desktop app is not opened. The terminals inside VS Code and JetBrains IDEs have not been tried.
+  desktop app is not opened, and **Projects & Recent** lists no Codex chats, except those that wait
+  for you. The terminals inside VS Code and JetBrains IDEs have not been tried.
+- **A closed terminal** takes its agent with it, so the row closes and no question follows.
 - **Agent Watch has no** JetBrains plugin on Windows yet, no Notification Center widgets, and no
   cleanup in **Working Copies**: that page shows what takes the space and leaves the removal to you.
 - **App state** lives in `%APPDATA%\AgentWatch\`, and the agents' files are the ones named in
-  [Privacy](#privacy), in your user folder.
+  [Privacy](#privacy), in your user folder. Git protection also writes
+  `rules\agent-watch-git.rules` into a Codex folder: it lets Codex start Agent Watch's push tool
+  outside its sandbox, where the tool can ask you to confirm.
 
 To uninstall, remove **Agent Watch** in **Windows Settings → Apps → Installed apps**. It takes its
 hooks out of Claude Code and Codex, also in the folders you added. Your settings stay; to forget
 them too, move `%APPDATA%\AgentWatch\` to the Recycle Bin.
+
+The Windows app is made with Slint:
+
+<a href="https://slint.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/MadeWithSlint-logo-dark.svg"><img src="docs/images/MadeWithSlint-logo-light.svg" alt="Made with Slint" height="60"></picture></a>
 
 ## Make it yours
 

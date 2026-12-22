@@ -7,13 +7,14 @@ use agent_watch_core::Moment;
 use agent_watch_core::project_catalog::CatalogFilter;
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::session_reach::{self, SessionClick};
+use agent_watch_core::supervisor_log;
 use agent_watch_core::wire::AgentSource;
 use slint::ComponentHandle;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 
 use crate::projects::{self, CatalogRead, OpenChat, ProfilesRead, Source};
 use crate::ui::ProjectsWindow;
-use crate::{APP, App, click_session, now, open_settings, refresh, system};
+use crate::{APP, App, click_session, log_event, now, open_settings, refresh, system};
 
 /// The reads a drawing of the window asked for, started once the app is free again.
 #[derive(Default)]
@@ -129,15 +130,19 @@ fn wire(window: &ProjectsWindow) {
     window.on_searched(|text| change(|app| app.projects.search(&text)));
     window.on_chat_chosen(chat_chosen);
     window.on_chat_reset(|index| {
+        let mut reset = None;
         with_index(index, |app, index| {
             let Some(id) = app.projects.chat_at(index).map(str::to_owned) else {
                 return;
             };
             let engine = &mut app.engine;
             app.waiting.reset_beacon(&id, |id| {
-                engine.reset_codex_question_beacon(id, now());
+                reset = engine.reset_codex_question_beacon(id, now());
             });
         });
+        if let Some(session) = reset {
+            log_event(&supervisor_log::beacon_reset_note(&session));
+        }
     });
     window.window().on_close_requested(|| {
         APP.with(|app| {

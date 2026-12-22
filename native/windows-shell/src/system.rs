@@ -19,8 +19,9 @@ use windows_sys::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, PowerRegisterSuspendResumeNotification,
 };
 use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
-    RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
+    HKEY_CURRENT_USER, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET, REG_SZ, RRF_RT_REG_BINARY,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegDeleteKeyValueW, RegDeleteKeyW,
+    RegDeleteTreeW, RegGetValueW, RegNotifyChangeKeyValue, RegOpenKeyExW, RegSetKeyValueW,
 };
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
@@ -34,6 +35,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use agent_watch_windows::global_shortcut::{Shortcut, held_modifiers};
+
+/// Where the account keeps whether the taskbar is light, and where its accent colour.
+const PERSONALIZE_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+const DWM_KEY: &str = "Software\\Microsoft\\Windows\\DWM";
 
 const SUBCLASS_ID: usize = 0x4157;
 const KEYS_SUBCLASS_ID: usize = 0x4158;
@@ -121,6 +126,52 @@ pub fn on_wake(woken: fn()) {
             &raw mut registration,
         );
     }
+}
+
+/// Calls `changed` whenever the account's light and dark setting or its accent colour is written,
+/// for the rest of the program and on a thread of its own per key, which sleeps in Windows
+/// meanwhile. Not `WM_SETTINGCHANGE`: that goes to windows, and the widget may have none yet.
+pub fn on_colours_change(changed: fn()) {
+    for key in [PERSONALIZE_KEY, DWM_KEY] {
+        // A thread that does not start leaves the colours to the next refresh, as before.
+        let _ = std::thread::Builder::new()
+            .name("colours".into())
+            .spawn(move || follow_key(key, changed));
+    }
+}
+
+/// Calls `changed` after each write under the account's `key`; returns when Windows will not say.
+fn follow_key(key: &str, changed: fn()) {
+    let name = wide(key);
+    let mut opened = std::ptr::null_mut();
+    // SAFETY: the name ends in a zero, and `opened` is written before the call returns.
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            name.as_ptr(),
+            0,
+            KEY_NOTIFY,
+            &raw mut opened,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return;
+    }
+    // SAFETY: `opened` is this thread's own key; without an event the call returns after a write.
+    while unsafe {
+        RegNotifyChangeKeyValue(
+            opened,
+            0,
+            REG_NOTIFY_CHANGE_LAST_SET,
+            std::ptr::null_mut(),
+            0,
+        )
+    } == ERROR_SUCCESS
+    {
+        changed();
+    }
+    // SAFETY: opened above and used by no one else.
+    unsafe { RegCloseKey(opened) };
 }
 
 /// Keeps the window from ever taking focus. False while the window does not exist yet.
@@ -306,9 +357,7 @@ pub fn give_foreground_away() {
 /// Whether the taskbar is dark: `SystemUsesLightTheme` under the account's personalization is
 /// zero, or missing, as it is on a system that never offered the choice.
 pub fn taskbar_is_dark() -> bool {
-    let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
-        .encode_utf16()
-        .collect();
+    let key = wide(PERSONALIZE_KEY);
     let value: Vec<u16> = "SystemUsesLightTheme\0".encode_utf16().collect();
     let mut light = 0_u32;
     let mut size = u32::try_from(std::mem::size_of::<u32>()).unwrap_or(4);
@@ -325,6 +374,24 @@ pub fn taskbar_is_dark() -> bool {
         )
     };
     status != ERROR_SUCCESS || light == 0
+}
+
+/// Tells the person something in a message box and waits for its `OK`: for a copy that leaves
+/// before it has a window of its own.
+pub fn tell(text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MessageBoxW,
+    };
+    let (text, title) = (wide(text), wide("Agent Watch"));
+    // SAFETY: both texts end in a zero and live through the call; no window owns the box.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_OK | MB_ICONWARNING | MB_SETFOREGROUND,
+        );
+    }
 }
 
 fn wide(text: &str) -> Vec<u16> {
@@ -385,11 +452,7 @@ pub fn registry_string(key: &str, name: &str) -> Option<String> {
 /// The accent colour the account chose, as `0xRRGGBB`, or `None` when the registry names none:
 /// DWM's `AccentColor`, a DWORD of `0xAABBGGRR`.
 pub fn accent_colour() -> Option<u32> {
-    let bytes = registry_value(
-        "Software\\Microsoft\\Windows\\DWM",
-        "AccentColor",
-        RRF_RT_REG_DWORD,
-    )?;
+    let bytes = registry_value(DWM_KEY, "AccentColor", RRF_RT_REG_DWORD)?;
     let [red, green, blue, _] = <[u8; 4]>::try_from(bytes.as_slice()).ok()?;
     Some(u32::from_be_bytes([0, red, green, blue]))
 }

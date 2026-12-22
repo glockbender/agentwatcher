@@ -28,6 +28,9 @@ pub fn opening_top_left(
     margin: f64,
 ) -> (f64, f64) {
     let (width, height) = size;
+    // The core looks for a screen that holds the lower corner. A widget left low on its screen
+    // and taller now would have that corner under the screen and lose its place: raised first.
+    let saved = saved.map(|at| raised(at, height, work_areas, margin).unwrap_or(at));
     // The core weighs the lower-left corner, so the saved top-left becomes one at today's height.
     let saved = saved.map(|(left, top)| Point::new(left, -(top + height)));
     let frames: Vec<_> = work_areas.iter().map(|area| area.upward()).collect();
@@ -39,6 +42,26 @@ pub fn opening_top_left(
         margin,
     );
     (at.x, -(at.y + height))
+}
+
+/// Where a widget `height` high at `top_left` goes when it reaches past the end of the work area
+/// its corner is on: up, to `margin` above that end, but not past the area's top. `None` while it
+/// fits, or on no screen.
+pub fn raised(
+    top_left: (f64, f64),
+    height: f64,
+    work_areas: &[ScreenRect],
+    margin: f64,
+) -> Option<(f64, f64)> {
+    let (left, top) = top_left;
+    let area = work_areas.iter().find(|area| {
+        left >= area.left
+            && left < area.left + area.width
+            && top >= area.top
+            && top < area.top + area.height
+    })?;
+    let end = area.top + area.height;
+    (top + height > end).then(|| (left, (end - margin - height).max(area.top)))
 }
 
 /// What a widget left at `top_left` writes into the settings file.
@@ -101,6 +124,32 @@ mod tests {
                 16.0
             ),
             (1524.0, 978.0)
+        );
+    }
+
+    #[test]
+    fn a_widget_that_outgrows_its_screen_moves_up_and_not_sideways() {
+        let areas = [PRIMARY, LEFT];
+        assert_eq!(raised((700.0, 900.0), 98.0, &areas, 16.0), None, "it fits");
+        assert_eq!(
+            raised((700.0, 900.0), 236.0, &areas, 16.0),
+            Some((700.0, 788.0))
+        );
+        assert_eq!(
+            raised((-900.0, 1150.0), 98.0, &areas, 16.0),
+            Some((-900.0, 1086.0)),
+            "on the screen its corner is on"
+        );
+        assert_eq!(
+            raised((700.0, 900.0), 1100.0, &areas, 16.0),
+            Some((700.0, 0.0)),
+            "taller than the screen, its top is what shows"
+        );
+        assert_eq!(raised((5000.0, 900.0), 236.0, &areas, 16.0), None);
+        assert_eq!(
+            opening_top_left(Some((700.0, 1000.0)), (380.0, 74.0), &areas, PRIMARY, 16.0),
+            (700.0, 950.0),
+            "left low, it opens there and not in the corner"
         );
     }
 

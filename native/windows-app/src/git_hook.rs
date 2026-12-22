@@ -11,6 +11,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use agent_watch_core::AgentSource;
+use agent_watch_core::git_hook_profile;
 use agent_watch_core::git_hook_profile::{
     CODEX_RULES_FILE, CODEX_RULES_FOLDER, GitHookAction, GitHookCommand, GitHookEdit,
     GitHookRefusal, GitHookState, codex_rules_bytes, codex_rules_state, edit_git_hook_written_as,
@@ -87,6 +88,58 @@ pub fn apply_git_hook_written_as(
     command: GitHookCommand<'_>,
     is_ours: impl Fn(&str) -> bool,
 ) -> Result<GitHookState, GitHookError> {
+    let rule = match (source, command) {
+        (AgentSource::Codex, GitHookCommand::WindowsExecutor(executor)) => Some(executor),
+        _ => None,
+    };
+    change_profile(action, source, profile, rule, |original| {
+        edit_git_hook_written_as(original, action, source, command, is_ours)
+    })
+}
+
+/// How often and how long apart `take_out_git_hook` tries a profile somebody else is writing.
+const TAKE_OUT_TRIES: u32 = 10;
+const TAKE_OUT_PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// Takes Git protection's hook for `executor`, and Codex's rule with it, out of a profile even
+/// where somebody changed its group: the uninstaller's removal, since a hook left behind names a
+/// program that is gone and refuses the agent every command. A profile somebody is writing now is
+/// tried again for about two seconds: nobody comes back to it later.
+///
+/// # Errors
+///
+/// As `apply_git_hook_written_as`, but never `Customized`.
+pub fn take_out_git_hook(
+    source: AgentSource,
+    profile: &Path,
+    executor: &str,
+    is_ours: impl Fn(&str) -> bool,
+) -> Result<GitHookState, GitHookError> {
+    let rule = (source == AgentSource::Codex).then_some(executor);
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let result = change_profile(GitHookAction::Remove, source, profile, rule, |original| {
+            git_hook_profile::take_out_git_hook(original, source, &is_ours)
+        });
+        match result {
+            Err(GitHookError::Busy(_) | GitHookError::Changed(_)) if tries < TAKE_OUT_TRIES => {
+                std::thread::sleep(TAKE_OUT_PAUSE);
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Reads the profile, writes what `edit` makes of it, and does `action` to Codex's rule for the
+/// executor `rule`, all under the profile's lock.
+fn change_profile(
+    action: GitHookAction,
+    source: AgentSource,
+    profile: &Path,
+    rule: Option<&str>,
+    edit: impl FnOnce(Option<&[u8]>) -> Result<GitHookEdit, GitHookRefusal>,
+) -> Result<GitHookState, GitHookError> {
     if !profile.exists() {
         if action != GitHookAction::Install {
             return Ok(GitHookState::Absent);
@@ -105,12 +158,8 @@ pub fn apply_git_hook_written_as(
         })?)
     };
     let original = read(&path)?;
-    let edit = edit_git_hook_written_as(original.as_deref(), action, source, command, is_ours)
+    let edit = edit(original.as_deref())
         .map_err(|refusal| GitHookError::Refused(refusal, path.clone()))?;
-    let rule = match (source, command) {
-        (AgentSource::Codex, GitHookCommand::WindowsExecutor(executor)) => Some(executor),
-        _ => None,
-    };
     let (document, state) = match edit {
         GitHookEdit::Leave(state) => return apply_rule(action, profile, rule, state),
         GitHookEdit::Write { document, state } => (document, state),

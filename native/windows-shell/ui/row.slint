@@ -7,6 +7,12 @@
 export struct Cell {
     kind: int,
     text: string,
+    // The words cut in two where they may lose their middle, or nothing: what stands before the
+    // `…`, and the last few characters, which stay.
+    head: string,
+    ending: string,
+    // The widest a symbol's number may get, a line each, or nothing: its room is kept.
+    widest: string,
     glyph: string,
     color: color,
     // The part that gives way: its words are cut when the row is too narrow.
@@ -107,7 +113,49 @@ export component RowLine inherits HorizontalLayout {
     spacing: pt(8px);
     for cell in line.cells: HorizontalLayout {
         horizontal-stretch: cell.kind == 5 ? 1 : 0;
-        if cell.kind == 0: Text {
+        // The words that give way lose their middle, as on macOS, while the end they keep takes
+        // less than half of the room; in less room than that they lose their end.
+        if cell.kind == 0 && cell.ending != "": Rectangle {
+            property <bool> loses-middle: self.width + 0.5px < whole.preferred-width && self.width > 2 * ending.preferred-width;
+            min-width: 0px;
+            preferred-width: whole.preferred-width;
+            max-width: whole.preferred-width;
+            whole := Text {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                visible: !loses-middle;
+                text: cell.text;
+                color: cell.color;
+                font-size: cell.strong ? pt(15px) : pt(13px);
+                font-weight: cell.strong ? 600 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                x: 0px;
+                width: parent.width - ending.preferred-width;
+                height: parent.height;
+                visible: loses-middle;
+                text: cell.head;
+                color: cell.color;
+                font-size: whole.font-size;
+                font-weight: whole.font-weight;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            ending := Text {
+                x: parent.width - self.preferred-width;
+                height: parent.height;
+                visible: loses-middle;
+                text: cell.ending;
+                color: cell.color;
+                font-size: whole.font-size;
+                font-weight: whole.font-weight;
+                vertical-alignment: center;
+            }
+        }
+        if cell.kind == 0 && cell.ending == "": Text {
             text: cell.text;
             color: cell.color;
             font-size: cell.strong ? pt(15px) : pt(13px);
@@ -170,11 +218,28 @@ export component RowLine inherits HorizontalLayout {
                 font-size: pt(13px);
                 vertical-alignment: center;
             }
-            if cell.text != "": Text {
+            if cell.text != "" && cell.widest == "": Text {
                 text: cell.text;
                 color: cell.color;
                 font-size: pt(13px);
                 vertical-alignment: center;
+            }
+            if cell.text != "" && cell.widest != "": Rectangle {
+                width: max(widest.preferred-width, figure.preferred-width);
+                widest := Text {
+                    visible: false;
+                    text: cell.widest;
+                    font-size: pt(13px);
+                }
+                figure := Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: cell.text;
+                    color: cell.color;
+                    font-size: pt(13px);
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
             }
         }
         if cell.kind == 5: Rectangle {

@@ -1,0 +1,61 @@
+// A tooltip over a window, as a native one: it shows once the pointer has rested a moment on what
+// it explains. The window puts one over everything else, as large as itself, and hands it what the
+// pointer is on; it takes no input.
+
+import { Palette } from "std-widgets.slint";
+
+export component Tip inherits Rectangle {
+    // Off while the page the text belongs to is not shown.
+    in property <bool> allowed: true;
+    property <bool> shown;
+    property <string> text;
+    property <length> at-x;
+    property <length> at-y;
+
+    // The pointer came over a part, or left it: what to say, and the point under the part.
+    public function follow(on: bool, text: string, x: length, y: length) {
+        root.shown = false;
+        delay.running = false;
+        if (on) {
+            root.text = text;
+            root.at-x = x;
+            root.at-y = y + 2px;
+            delay.running = true;
+        }
+    }
+
+    delay := Timer {
+        interval: 600ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.shown = true;
+        }
+    }
+    if root.shown && root.allowed && root.text != "": Rectangle {
+        x: max(0px, min(root.at-x, root.width - self.width - 8px));
+        y: root.at-y + self.height > root.height ? root.at-y - self.height - 34px : root.at-y;
+        width: min(360px, min(root.width - 16px, one-line.preferred-width + 13px));
+        height: words.preferred-height + 12px;
+        background: Palette.background;
+        border-width: 1px;
+        border-color: Palette.border;
+        border-radius: 4px;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000040;
+        one-line := Text {
+            visible: false;
+            text: root.text;
+            font-size: 12px;
+        }
+        words := Text {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            text: root.text;
+            wrap: word-wrap;
+            font-size: 12px;
+            color: Palette.foreground;
+        }
+    }
+}

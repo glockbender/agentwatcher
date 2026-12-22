@@ -250,6 +250,37 @@ function Test-That($name, $passed) {
 }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# The first part of one kind in the app's windows that a screen reader hears under that name.
+function Get-Spoken($id, $kind, $name) {
+    $mine = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
+    $part = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $kind)
+    foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+        foreach ($found in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $part)) {
+            if ($found.Current.Name -like $name) { return $found }
+        }
+    }
+}
+# Presses it as a screen reader does, with no mouse; false when it takes no press.
+function Invoke-Spoken($part) {
+    $press = $null
+    if (-not $part -or -not $part.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { return $false }
+    $press.Invoke()
+    $true
+}
+# Whose window is in front, by the program's name and the window's class: what a case about the
+# foreground needs said when it fails.
+function Get-Front {
+    $front = [WidgetCheck]::GetForegroundWindow()
+    $owner = Get-Process -Id ([WidgetCheck]::ProcessOf($front)) -ErrorAction SilentlyContinue
+    "$front $(if ($owner) { $owner.ProcessName } else { 'none' }) $(if ($front -eq $widget) { 'the widget' })"
+}
+function Get-LogLines($words) {
+    $log = Join-Path $support 'AgentWatch\event-debug.log'
+    if (Test-Path $log) { Get-Content $log -Encoding UTF8 | Where-Object { $_ -like "*$words*" } }
+}
+
 # The names of the widget's rows as UI Automation gives them to a screen reader.
 function Get-RowNames($id) {
     $root = [System.Windows.Automation.AutomationElement]::RootElement
@@ -337,6 +368,17 @@ if ($asking -ne [IntPtr]::Zero) {
         $opened = [WidgetCheck]::Titled($process.Id, 'Agent Watch Settings')
     }
     Test-That 'a click on the asking widget opens the settings window' ($opened -ne [IntPtr]::Zero)
+    $process.Kill(); $process.WaitForExit()
+    # The same by a screen reader's press, which names the button and starts the guide.
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    $pressed = Invoke-Spoken (Get-Spoken $process.Id ([System.Windows.Automation.ControlType]::Button) 'Connect an agent. Open guided setup')
+    $step = $null
+    for ($wait = 0; $wait -lt 20 -and -not $step; $wait++) {
+        Start-Sleep -Milliseconds 250
+        $step = Get-Spoken $process.Id ([System.Windows.Automation.ControlType]::Button) 'Set Up Claude Code'
+    }
+    Test-That 'a screen reader''s press on Connect Agent opens the guide on its first step' ($pressed -and $step)
 }
 $process.Kill(); $process.WaitForExit()
 $connect = New-Object System.Diagnostics.ProcessStartInfo $App
@@ -399,7 +441,6 @@ try {
     Test-Style $widget 'after the first show'
     [WidgetCheck]::Shot($widget, $Picture)
     "picture: $Picture"
-
     # The bits come back after anyone changes the style: this reaches the subclass's
     # WM_STYLECHANGING, which the style set once at the start does not test.
     $bare = [WidgetCheck]::GetWindowLong($widget, -20) -band (-bnot (0x08000000 -bor 0x80)) -bor 0x40000
@@ -412,7 +453,7 @@ try {
     [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
     [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 500
-    Test-That 'a click on the widget left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    Test-That "a click on the widget left the foreground where it was: $foregroundBefore, now $(Get-Front)" ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     $after = New-Object WidgetCheck+RECT
     [WidgetCheck]::GetWindowRect($widget, [ref]$after) | Out-Null
     Test-That 'a click did not move the widget' (($after.L -eq $r.L) -and ($after.T -eq $r.T))
@@ -436,7 +477,7 @@ try {
     [WidgetCheck]::GetWindowRect($widget, [ref]$after) | Out-Null
     Test-That "a drag of -80, +40 moved the widget by $($after.L - $r.L), $($after.T - $r.T)" (
         ([Math]::Abs($after.L - $r.L + 80) -le 4) -and ([Math]::Abs($after.T - $r.T - 40) -le 4))
-    Test-That 'the drag left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
+    Test-That "the drag left the foreground where it was: $foregroundBefore, now $(Get-Front)" ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     # The pointer rests where the drag let go, on a row: that row opens its card with no other move.
     Start-Sleep -Milliseconds 1000
     Test-That 'after a drag the row under the resting pointer opens its card' ([WidgetCheck]::CardOf($process.Id) -ne [IntPtr]::Zero)
@@ -1100,7 +1141,7 @@ $form.Add_Shown({
         $process.Kill(); $process.WaitForExit()
         $file = Join-Path $appFolder 'settings.json'
         $values = Get-Content -Raw $file | ConvertFrom-Json
-        $values | Add-Member -NotePropertyName lockWidgetSize -NotePropertyValue $true
+        $values | Add-Member -Force -NotePropertyName lockWidgetSize -NotePropertyValue $true
         [IO.File]::WriteAllText($file, ($values | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
         $process = [System.Diagnostics.Process]::Start($start)
         Start-Sleep -Milliseconds 1500
@@ -1803,6 +1844,38 @@ $form.Add_Shown({
     $second.WaitForExit(5000) | Out-Null
     $late.Kill()
     Test-That 'its row goes with its process' ((Wait-RowsNamed 'late' 0) -eq 0)
+
+    # A widget left at the foot of the screen: two rows fit there, four do not, and the widget
+    # moves up to keep them on the screen, no further and not sideways.
+    $scale = [WidgetCheck]::GetDpiForWindow([WidgetCheck]::Titled($process.Id, 'Agent Watch widget')) / 96
+    $process.Kill(); $process.WaitForExit()
+    $work = [WidgetCheck]::PrimaryWork()
+    $values = Get-Content -Raw $file | ConvertFrom-Json
+    $values | Add-Member -Force -NotePropertyName widgetOriginX -NotePropertyValue ($work.L + 200)
+    $values | Add-Member -Force -NotePropertyName widgetOriginY -NotePropertyValue ($work.B - [int](130 * $scale))
+    [IO.File]::WriteAllText($file, ($values | ConvertTo-Json -Depth 5), $utf8)
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 2000
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    $before = $r.T
+    foreach ($last in 'e', 'f') {
+        Send-Hook 'UserPromptSubmit' "{`"session_id`":`"efefefef-9999-4999-8999-efefefefefe$last`",`"cwd`":`"C:\\work\\foot`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go`"}"
+    }
+    Start-Sleep -Milliseconds 1200
+    [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+    Test-That "a widget that outgrows the foot of the screen moves up: top $before to $($r.T), left $($r.L), $($work.B - $r.B) pixels above the end" (
+        $before -eq $values.widgetOriginY -and $r.L -eq $values.widgetOriginX -and
+        [Math]::Abs($work.B - $r.B - 16 * $scale) -le 1)
+
+    # A screen reader presses a row as a mouse does. This row names no process, so nothing comes
+    # forward and the log says so. Last, because such a press puts the widget in front: the client
+    # of UI Automation sets the focus before it presses, which no click of a mouse does.
+    $tried = @(Get-LogLines 'nothing to bring forward').Count
+    $pressed = Invoke-Spoken (Get-Spoken $process.Id ([System.Windows.Automation.ControlType]::ListItem) '*in foot*')
+    Start-Sleep -Milliseconds 700
+    Test-That "a screen reader's press on a row is a click on it; in front then: $(Get-Front)" (
+        $pressed -and @(Get-LogLines 'nothing to bring forward').Count -eq $tried + 1)
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

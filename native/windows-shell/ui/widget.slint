@@ -226,17 +226,64 @@ export component Widget inherits Window {
         border-radius: 12px;
     }
 
-    if rows.length == 0: Text {
-        x: pt(20px);
-        y: list-padding;
-        width: parent.width - 2 * pt(20px);
-        height: row-height;
-        text: empty-text;
-        vertical-alignment: center;
-        wrap: word-wrap;
-        overflow: elide;
-        font-size: pt(14px);
-        color: asks-to-connect ? text : secondary;
+    // The empty widget, as Swift's `HUDEmptyStateView`: four dots, the app's name or, when nothing
+    // can report to it, the button that opens the guide, and a sentence. The window's touch area
+    // lies over it, so a press anywhere on it is the button's, and a drag still moves the widget.
+    if rows.length == 0: Rectangle {
+        x: pt(10px);
+        y: pt(3px);
+        width: root.width - 2 * self.x;
+        height: root.height - navigation-height - 2 * self.y;
+        for dot in 4: Rectangle {
+            property <length> side: pt(8px);
+            x: mod(dot, 2) * (self.side + pt(2px));
+            y: (parent.height - 2 * self.side - pt(2px)) / 2 + floor(dot / 2) * (self.side + pt(2px));
+            width: self.side;
+            height: self.side;
+            border-radius: self.side / 2;
+            background: secondary;
+        }
+        VerticalLayout {
+            x: pt(27px);
+            width: parent.width - self.x;
+            alignment: center;
+            spacing: pt(2px);
+            if !asks-to-connect: Text {
+                text: "Agent Watch";
+                overflow: elide;
+                font-size: pt(14px);
+                font-weight: 600;
+                color: root.text;
+            }
+            if asks-to-connect: HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    width: connect.preferred-width + 2 * pt(8px);
+                    height: connect.preferred-height;
+                    border-radius: 5px;
+                    background: root.text.with-alpha(0.16);
+                    accessible-role: button;
+                    accessible-label: "Connect an agent. Open guided setup";
+                    accessible-action-default => {
+                        root.connect-clicked();
+                    }
+                    connect := Text {
+                        text: "Connect Agent →";
+                        font-size: pt(14px);
+                        font-weight: 600;
+                        color: root.text;
+                    }
+                }
+            }
+            Text {
+                text: empty-text;
+                wrap: word-wrap;
+                overflow: elide;
+                min-height: 0px;
+                font-size: pt(12px);
+                color: asks-to-connect ? root.text : secondary;
+            }
+        }
     }
 
     // The rows, cut at the list's ends: a row scrolled half away shows its half.
@@ -259,6 +306,11 @@ export component Widget inherits Window {
         if self.y < view-height && self.y + row-height > 0px: Rectangle {
             accessible-role: list-item;
             accessible-label: row.spoken;
+            accessible-action-default => {
+                if (!asking) {
+                    root.row-clicked(i);
+                }
+            }
         }
 
         RowLine {

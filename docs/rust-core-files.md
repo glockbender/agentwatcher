@@ -282,9 +282,11 @@ Windows»), а чтение состояния обходится без зам�
 приносит вызывающий, на Windows — только путь исполнителя: запись для каждого агента и правило
 Codex в его `rules/` пишет ядро (`GitHookCommand::WindowsExecutor`, `codex_rules_bytes`), как
 сказано в [защите Git](git-protection.md), «Профиль на Windows». Swift пишет только форму macOS,
-поэтому семь случаев `native/core/tests/git_hook_windows.rs` и случай
-`the_codex_rule_comes_and_goes_with_the_windows_hook` в `native/windows-app/tests/git_hook.rs`
-есть только у Rust. Форма macOS от этого не изменилась: группа с другим ключом или другим
+поэтому восемь случаев `native/core/tests/git_hook_windows.rs` и два случая
+`native/windows-app/tests/git_hook.rs` — `the_codex_rule_comes_and_goes_with_the_windows_hook` и
+`the_uninstaller_takes_the_hook_out_of_a_customized_group` — есть только у Rust. Снятие нашей записи
+из изменённой человеком группы (`take_out_git_hook`) нужно только при удалении приложения Windows
+([дистрибуция](distribution-windows.md), «Удаление»), и Swift его не имеет. Форма macOS от этого не изменилась: группа с другим ключом или другим
 `matcher` по-прежнему считается изменённой человеком. Файл правил веток на
 Windows лежит в `AppData\Roaming\AgentWatch` учётной записи ([защита Git](git-protection.md)); туда
 же его пишет приложение этапа 5.

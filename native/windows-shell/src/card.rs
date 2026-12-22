@@ -57,8 +57,9 @@ pub struct HoverCard {
     countdown: Timer,
     /// The session whose card is on screen.
     shown: Option<String>,
-    /// The size the card was last placed at, so a text that keeps its size is not placed again.
-    placed: Option<(f64, f64, usize)>,
+    /// The card's size and its row's corner when it was last placed, so a text that changes
+    /// neither is not placed again.
+    placed: Option<(f64, f64, f64, f64)>,
     styled: bool,
 }
 
@@ -112,23 +113,16 @@ impl HoverCard {
     }
 
     /// Puts `text` under the row at `row`, in physical pixels, and shows the card for
-    /// `session_id`. `index` is the row's place in the list, so a card whose row moved is placed
-    /// again; a text that keeps the card's size and place is not.
-    pub fn show(
-        &mut self,
-        session_id: &str,
-        text: &str,
-        index: usize,
-        row: ScreenRect,
-        scale: f64,
-    ) {
+    /// `session_id`. A card whose row moved, in the list or with the widget, is placed again; a
+    /// text that keeps the card's size and place is not.
+    pub fn show(&mut self, session_id: &str, text: &str, row: ScreenRect, scale: f64) {
         self.window.set_text(text.into());
         let size = (
             f64::from(self.window.get_want_width()).ceil(),
             f64::from(self.window.get_want_height()).ceil(),
         );
-        if self.shown.as_deref() != Some(session_id) || self.placed != Some((size.0, size.1, index))
-        {
+        let placed = Some((size.0, size.1, row.left, row.top));
+        if self.shown.as_deref() != Some(session_id) || self.placed != placed {
             let logical = |left: f64, top: f64, width: f64, height: f64| ScreenRect {
                 left: left / scale,
                 top: top / scale,
@@ -161,7 +155,7 @@ impl HoverCard {
                     (left * scale).round() as i32,
                     (top * scale).round() as i32,
                 ));
-            self.placed = Some((size.0, size.1, index));
+            self.placed = placed;
         }
         if self.shown.is_none() {
             let _ = self.window.show();

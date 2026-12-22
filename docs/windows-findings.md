@@ -99,6 +99,10 @@
   песочницы не пройдёт (ADR-0036). Вызванный по совету каналом
   исполнитель так и отвечает: «Git could not inspect the repository or destination; nothing was
   pushed.» — отказ без отправки (замер: Codex 0.174.0-alpha.17, Windows 10.0.22621).
+- **С `sandbox = "elevated"` `codex exec` может зависнуть сам по себе.** В пробном профиле он стоял
+  75–100 секунд и ничего не делал, с `--disable hooks` тоже, так что хуки ни при чём; с `-c
+  windows.sandbox=unelevated` тот же запрос прошёл и все хуки дошли (замер: Codex 0.174.0-alpha.17,
+  Windows 10.0.22621). Причина не найдена.
 - **Из песочницы Codex выводит правило `prefix_rule` с `decision = "allow"` в `rules/` профиля.**
   Команду, которой правило разрешено, Codex выполняет от имени человека и без вопроса. С правилом
   `["C:\\…\\agent-watch-git.exe", "push"]` простой вызов

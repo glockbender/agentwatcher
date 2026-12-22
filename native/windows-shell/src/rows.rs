@@ -18,7 +18,8 @@ use agent_watch_core::widget_row::{
     ResourceStyle, RowPart, WidgetResources, can_measure_resources,
 };
 use agent_watch_core::widget_row_parts::{
-    TimerTone, accessible_row_name, drawn_parts, resource_texts, row_counters, timer_tone,
+    TimerTone, WIDEST_MEMORY, accessible_row_name, drawn_parts, resource_texts, row_counters,
+    timer_tone, widest_load,
 };
 use agent_watch_core::widget_text::{
     compact_elapsed_between, counter_text, row_part_text, widget_context_text,
@@ -103,6 +104,9 @@ pub struct Cell {
     pub lamp: Option<Lamp>,
     /// Whose logo it is, for `Agent`.
     pub agent: Option<AgentSource>,
+    /// The widest texts this part may come to say, a line each, or nothing: it keeps their room,
+    /// so a figure that grows does not move what stands beside it.
+    pub widest: String,
 }
 
 /// A lamp as Swift's `SessionLampView` draws it: the theme's motion and cycle, the phase's
@@ -132,7 +136,48 @@ impl Cell {
             strong: false,
             lamp: None,
             agent: None,
+            widest: String::new(),
         }
+    }
+    /// Where the words are cut when they do not fit: before their last few characters, so that
+    /// both ends stay, as on macOS; at the start of a word where one is near, since the cut
+    /// leaves a gap. `None` where a cut is not worth it or not safe: short words, a script whose
+    /// letters join or stand in for one another, or no plain letter to start at.
+    fn cut(&self) -> Option<usize> {
+        const SHORTEST_CUT: usize = 16;
+        /// How many characters may stay after the cut: from a word's start, and else.
+        const WORDS: std::ops::RangeInclusive<usize> = 4..=14;
+        const ENDING: usize = 8;
+        let text = &self.text;
+        let joins = |character: char| matches!(character, '\u{590}'..='\u{1FFF}' | '\u{200D}' | '\u{A800}'..='\u{ABFF}' | '\u{FB1D}'..='\u{FEFC}');
+        let count = text.chars().count();
+        if !self.flexible || count < SHORTEST_CUT || text.chars().any(joins) {
+            return None;
+        }
+        // Each letter or digit, which starts a character of its own: where it is, how many
+        // characters stay from it on, and whether it starts a word.
+        let mut previous = ' ';
+        let mut starts = Vec::new();
+        for (index, (at, character)) in text.char_indices().enumerate() {
+            if character.is_alphanumeric() {
+                starts.push((at, count - index, previous.is_whitespace()));
+            }
+            previous = character;
+        }
+        starts
+            .iter()
+            .find(|(_, stay, is_word)| *is_word && WORDS.contains(stay))
+            .or_else(|| starts.iter().find(|(_, stay, _)| *stay <= ENDING))
+            .map(|(at, _, _)| *at)
+    }
+
+    /// The words before the cut, and those after it; both empty where there is none.
+    pub fn head(&self) -> &str {
+        self.cut().map_or("", |at| &self.text[..at])
+    }
+
+    pub fn ending(&self) -> &str {
+        self.cut().map_or("", |at| &self.text[at..])
     }
 
     fn symbol(glyph: char, text: Option<String>, colour: u32) -> Self {
@@ -338,11 +383,16 @@ pub fn cells(
                 let style = layout.resource_style();
                 let texts = resource_texts(style, figure.flatten());
                 let glyphs = [
-                    (style != ResourceStyle::Processor).then_some(glyph::MEMORY),
-                    (style != ResourceStyle::Memory).then_some(glyph::PROCESSOR),
+                    (style != ResourceStyle::Processor)
+                        .then(|| (glyph::MEMORY, WIDEST_MEMORY.join("\n"))),
+                    (style != ResourceStyle::Memory)
+                        .then(|| (glyph::PROCESSOR, widest_load(processor_count()))),
                 ];
-                for (glyph, figure) in glyphs.into_iter().flatten().zip(texts) {
-                    cells.push(Cell::symbol(glyph, Some(figure), text));
+                for ((glyph, widest), figure) in glyphs.into_iter().flatten().zip(texts) {
+                    cells.push(Cell {
+                        widest,
+                        ..Cell::symbol(glyph, Some(figure), text)
+                    });
                 }
             }
             RowPart::Name
@@ -366,6 +416,17 @@ pub fn cells(
         }
     }
     cells
+}
+
+/// How many processors the PC has, which a load is counted in.
+fn processor_count() -> u32 {
+    static COUNT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(|| {
+        std::thread::available_parallelism()
+            .ok()
+            .and_then(|count| u32::try_from(count.get()).ok())
+            .unwrap_or(1)
+    })
 }
 
 /// The lamp of `phase`. A gradient between a colour and itself is no motion: it would only ask
@@ -505,6 +566,42 @@ mod tests {
             &settings.theme.timing.widget,
         );
         (settings, look, colours)
+    }
+
+    #[test]
+    fn long_words_are_cut_before_their_last_characters() {
+        let words = |text: &str| Cell {
+            flexible: true,
+            ..Cell::new(CellKind::Text, text, 0)
+        };
+        let cut = |text: &str| {
+            let cell = words(text);
+            (cell.head().to_owned(), cell.ending().to_owned())
+        };
+        let parts = |head: &str, ending: &str| (head.to_owned(), ending.to_owned());
+        assert_eq!(
+            cut("Fix the flaky login test in staging"),
+            parts("Fix the flaky login test ", "in staging")
+        );
+        assert_eq!(
+            cut("Починить вход и выход из почты"),
+            parts("Починить вход и ", "выход из почты")
+        );
+        assert_eq!(
+            cut("feature/reconcile-invoices"),
+            parts("feature/reconcile-", "invoices"),
+            "no word starts near"
+        );
+        assert_eq!(cut("Short name"), parts("", ""), "no worth in cutting it");
+        assert_eq!(
+            cut("إصلاح اختبار تسجيل الدخول غير المستقر"),
+            parts("", ""),
+            "its letters join"
+        );
+        assert_eq!(cut("Rockets 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"), parts("", ""));
+        let mut held = words("Fix the flaky login test in staging");
+        held.flexible = false;
+        assert_eq!(held.ending(), "", "only the part that gives way");
     }
 
     /// While the pointer is over the list, the rows on screen keep their places whatever the

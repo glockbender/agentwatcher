@@ -7,12 +7,14 @@
 //! discarded, a tab asked for — are the words of whoever did it, not this module's.
 
 use crate::capture::HookCaptureError;
-use crate::engine::{AgentEnd, EventIngestionError, Withholding};
-use crate::event::{EventEnvelope, HookIngressError};
+use crate::engine::{
+    AgentEnd, DepartureReason, EventIngestionError, IngestNote, RowChange, Withholding,
+};
+use crate::event::{EventEnvelope, EventKind, HookIngressError};
 use crate::session::{MonitoringFault, SessionSnapshot};
 use crate::transcript::TranscriptFact;
 use crate::widget_card::monitoring_fault_summary;
-use crate::wire::AgentSource;
+use crate::wire::{AgentSource, SessionClientKind};
 
 /// What a refused event is called when nothing better can be said about it.
 pub const UNREADABLE: &str = "an event this app could not read";
@@ -29,6 +31,44 @@ pub fn label_of_id(id: &str) -> String {
     let agent = id.split(':').next().unwrap_or(id);
     let agent: &str = AgentSource::named(agent).map_or(agent, |source| source.log_name());
     format!("{agent} · {id}")
+}
+
+/// What one event did to the rows beside landing on its own, in the order Swift's
+/// `SessionSupervisor.ingest` tells it: the closed sessions its process pushed out, then why it
+/// got no row, or what was decided about copies of its session. Nothing for an ordinary event.
+pub fn arrival_notes(event: &EventEnvelope, change: &RowChange) -> Vec<String> {
+    let mut notes: Vec<String> = change
+        .rows_that_left_for(DepartureReason::ItsProcessNowRunsAnother)
+        .into_iter()
+        .map(|row| {
+            format!(
+                "{} · closed session dropped; its process now runs another",
+                label(row)
+            )
+        })
+        .collect();
+    let Some(row) = &change.row else {
+        notes.push(withheld_note(event, change.withheld));
+        return notes;
+    };
+    match &change.note {
+        Some(IngestNote::Continued { folded_own_row }) => {
+            let in_background = event.client_kind == Some(SessionClientKind::Background);
+            notes.push(continued_note(row, in_background, *folded_own_row));
+        }
+        Some(IngestNote::Released {
+            copies,
+            row_was_closed,
+        }) => notes.push(release_note(row, copies.len(), *row_was_closed)),
+        None if event.kind == EventKind::SessionStarted
+            && event.started_as_copy
+            && event.forked_from_session_id.is_none() =>
+        {
+            notes.push(unnamed_copy_note(row));
+        }
+        None => {}
+    }
+    notes
 }
 
 /// Why an event got no row (ADR-0005).
@@ -196,6 +236,29 @@ pub fn agent_end_note(end: &AgentEnd) -> String {
 /// as the transcript's lines, because the two are read side by side.
 pub fn dialog_gone_note(session: &SessionSnapshot) -> String {
     format!("{} · record · the dialog is gone", label(session))
+}
+
+/// A session nobody watches has been silent too long to be called working.
+pub fn no_signal_note(session: &SessionSnapshot) -> String {
+    format!("{} · no signal", label(session))
+}
+
+/// A person took a stopped session's row away.
+pub fn removed_note(session: &SessionSnapshot) -> String {
+    format!("{} · session removed", label(session))
+}
+
+/// An agent a person asked to end has ended, and its row went with it.
+pub fn ended_as_asked_note(session: &SessionSnapshot) -> String {
+    format!(
+        "{} · its agent ended as asked; session removed",
+        label(session)
+    )
+}
+
+/// A person put out the beacon of a Codex chat that waited for an answer.
+pub fn beacon_reset_note(session: &SessionSnapshot) -> String {
+    format!("{} · Codex question beacon reset", label(session))
 }
 
 /// A session's terminal was found gone with its agent left behind (ADR-0013).

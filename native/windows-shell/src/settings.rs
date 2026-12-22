@@ -12,16 +12,17 @@ use std::time::Duration;
 use agent_watch_core::geometry::Size;
 use agent_watch_core::session::SessionAttention;
 use agent_watch_core::settings_file::read_settings;
+use agent_watch_core::settings_window::row_layout_writes;
 use agent_watch_core::theme::{Look, Theme, ThemeMode};
 use agent_watch_core::theme_store::{self, ThemeShelf};
 use agent_watch_core::virtual_key_shortcut::{self, VirtualKeyShortcut};
 use agent_watch_core::widget_frame::{key as frame_key, saved_origin, size, size_follows_sessions};
 use agent_watch_core::widget_row::{RowLayout, row_layout_from_settings};
 use agent_watch_core::widget_settings::{
-    ClosedSessionRetention, WaitingBeaconScope, closed_session_retention, lists_sessions_in_menu,
-    locks_position, locks_size, menu_bar_icon_attentions, menu_session_attentions, scale,
-    session_block_order, session_order, shows_full_screen_dot, shows_headless_runs, shows_widget,
-    transcript_poll_interval, waiting_beacon_scope,
+    self, ClosedSessionRetention, WaitingBeaconScope, closed_session_retention,
+    lists_sessions_in_menu, locks_position, locks_size, menu_bar_icon_attentions,
+    menu_session_attentions, scale, session_block_order, session_order, shows_full_screen_dot,
+    shows_headless_runs, shows_widget, transcript_poll_interval, waiting_beacon_scope,
 };
 use agent_watch_core::{JsonValue, SessionBlock, SessionOrder};
 
@@ -55,6 +56,28 @@ pub struct Settings {
     /// that a copy under test never takes the installed copy's combination.
     pub toggle_shortcut: Option<VirtualKeyShortcut>,
     values: BTreeMap<String, JsonValue>,
+}
+
+/// What the settings file is given for every key it does not have, as Swift's `PreferenceDefaults`
+/// gather it. The shortcut under the key Windows keeps it, and none in a debug build. The size is
+/// left out: on Windows a size in the file is one a hand chose, and without it the width follows
+/// the scale (`widget_size`); the place is written when the widget is first placed.
+pub fn default_values(debug: bool) -> BTreeMap<String, JsonValue> {
+    let shortcut = (!debug)
+        .then(|| VirtualKeyShortcut::from_stored(virtual_key_shortcut::DEFAULT_TEXT))
+        .flatten();
+    let mut values = widget_settings::default_values("");
+    values.remove(widget_settings::key::TOGGLE_SHORTCUT);
+    values.extend(theme_store::default_values());
+    values.extend(widget_settings::resource_default_values());
+    values.extend(widget_settings::update_default_values(debug));
+    values.extend(
+        row_layout_writes(&RowLayout::standard())
+            .into_iter()
+            .chain([virtual_key_shortcut::set_shortcut(shortcut)])
+            .map(|write| (write.key.to_owned(), write.value)),
+    );
+    values
 }
 
 impl Settings {

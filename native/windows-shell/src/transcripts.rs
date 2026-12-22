@@ -202,7 +202,13 @@ pub fn apply(
         // Every fact moves the age a row shows, so any fact is worth a redraw.
         changed |= !update.facts.is_empty();
         for fact in &update.facts {
-            engine.apply_fact(fact, id);
+            if let Some(row) = engine.apply_fact(fact, id) {
+                notes.push(supervisor_log::transcript_fact_note(&row, fact));
+            } else if engine.snapshot(id).is_none() {
+                // Without this line an ending that arrived too late could not be told from one
+                // that never came.
+                notes.push(supervisor_log::refused_fact_note(id, fact));
+            }
         }
         // After the facts: a fact is weighed against the age it has to be newer than.
         if let Some(at) = update.newest_record_at {
@@ -222,7 +228,11 @@ pub fn apply(
                 supervisor_log::label(&waiting)
             ));
         }
-        changed |= engine.set_monitoring_fault(update.fault, id).is_some();
+        if let Some(row) = engine.set_monitoring_fault(update.fault, id) {
+            changed = true;
+            let detail = update.fault_detail.as_deref();
+            notes.push(supervisor_log::fault_note(&row, update.fault, detail));
+        }
     }
     changed
 }

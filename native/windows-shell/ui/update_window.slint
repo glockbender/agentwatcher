@@ -19,10 +19,12 @@ export component UpdateWindow inherits Window {
     // What changed, one logical line of the changelog each.
     in property <[NoteLine]> notes;
     in property <float> progress;
+    in property <string> skip-text;
     in property <string> later-text;
     in property <string> install-text;
     in property <string> cancel-text;
     in property <string> ok-text;
+    callback skip();
     callback later();
     callback install();
     callback cancel();
@@ -72,8 +74,15 @@ export component UpdateWindow inherits Window {
             progress: progress;
         }
         HorizontalLayout {
-            alignment: end;
             spacing: 8px;
+            // Apart from the other two, as Sparkle's.
+            if stage == 0: Button {
+                text: skip-text;
+                clicked => { root.skip(); }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
             if stage == 0: Button {
                 text: later-text;
                 clicked => { root.later(); }

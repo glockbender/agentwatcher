@@ -5,6 +5,7 @@
 
 import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
 import { Segments } from "form.slint";
+import { Tip } from "tip.slint";
 
 // A line of the sidebar: Recent, Usage profiles, a project with its folder, or the chats of no
 // known project.
@@ -13,11 +14,12 @@ export struct ProjectPlace {
     path: string,
 }
 
-// A chat. `age` is how long ago it was last heard, `note` what a click on it came to when it
+// A chat. `age` is how long ago it was last heard and `heard-at` when, `note` what a click on it came to when it
 // brought nothing forward, and `resettable` whether its beacon may be reset by hand.
 export struct ChatLine {
     title: string,
     age: string,
+    heard-at: string,
     detail: string,
     note: string,
     resettable: bool,
@@ -39,6 +41,7 @@ component SidebarLine inherits Rectangle {
     in property <ProjectPlace> place;
     in property <bool> selected;
     callback chosen();
+    callback hovered(bool, string, length, length);
     height: place.path == "" ? 28px : 42px;
     border-radius: 5px;
     background: selected ? Palette.accent-background.with-alpha(0.25)
@@ -51,6 +54,10 @@ component SidebarLine inherits Rectangle {
     accessible-action-default => { root.chosen(); }
     touch := TouchArea {
         clicked => { root.chosen(); }
+        // The line cuts a long folder; the tooltip has all of it.
+        changed has-hover => {
+            root.hovered(self.has-hover, place.path, self.absolute-position.x, self.absolute-position.y + self.height);
+        }
     }
     VerticalLayout {
         padding-left: 10px;
@@ -76,6 +83,7 @@ component Chat inherits Rectangle {
     in property <string> reset-text;
     callback chosen();
     callback reset();
+    callback hovered(bool, string, length, length);
     border-radius: 5px;
     background: touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
     accessible-role: button;
@@ -120,10 +128,19 @@ component Chat inherits Rectangle {
                 color: Palette.foreground.with-alpha(0.65);
             }
         }
-        if line.age != "": Text {
-            text: line.age;
-            font-size: 11px;
-            color: Palette.foreground.with-alpha(0.65);
+        if line.age != "": VerticalLayout {
+            alignment: start;
+            Text {
+                text: line.age;
+                font-size: 11px;
+                color: Palette.foreground.with-alpha(0.65);
+                TouchArea {
+                    clicked => { root.chosen(); }
+                    changed has-hover => {
+                        root.hovered(self.has-hover, line.heard-at, self.absolute-position.x, self.absolute-position.y + self.height);
+                    }
+                }
+            }
         }
     }
 }
@@ -225,6 +242,7 @@ export component ProjectsWindow inherits Window {
                                 place: place;
                                 selected: i == root.selected;
                                 chosen => { root.place-chosen(i); }
+                                hovered(on, text, x, y) => { tip.follow(on, text, x, y); }
                             }
                             // Under the two pages that are no project's, projects or not.
                             if i == 1: Text {
@@ -298,6 +316,7 @@ export component ProjectsWindow inherits Window {
                             reset-text: root.reset-text;
                             chosen => { root.chat-chosen(i); }
                             reset => { root.chat-reset(i); }
+                            hovered(on, text, x, y) => { tip.follow(on, text, x, y); }
                         }
                     }
                 }
@@ -316,5 +335,10 @@ export component ProjectsWindow inherits Window {
                 }
             }
         }
+    }
+
+    tip := Tip {
+        width: root.width;
+        height: root.height;
     }
 }

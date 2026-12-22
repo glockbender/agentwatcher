@@ -101,6 +101,11 @@ impl Resources {
         self.monitor.tick(now)
     }
 
+    /// A pass at once, unless one runs already or nothing is read.
+    pub fn sample_soon(&mut self, now: Moment) -> Steps {
+        self.monitor.sample_soon(now)
+    }
+
     /// The pass is back: the sampler is kept again, and the monitor decides whether its report is
     /// taken in.
     pub fn finish(&mut self, finished: Finished, now: Moment) -> Steps {

@@ -53,16 +53,26 @@ pub fn command_line(executable: &Path) -> String {
 /// Windows reads a path, and Task Manager has not switched it off. A value naming another copy —
 /// an older place it was installed in — is not this one starting.
 pub fn is_on(value: Option<&str>, approved: Option<&[u8]>, executable: &Path) -> bool {
-    let names_this = value.is_some_and(|value| {
-        value.trim().eq_ignore_ascii_case(&command_line(executable))
-            || value
-                .trim()
-                .eq_ignore_ascii_case(&executable.display().to_string())
-    });
+    let names_this = value.is_some_and(|value| names(value, executable));
     let switched_off = approved
         .and_then(|bytes| bytes.first())
         .is_some_and(|first| first & 1 == 1);
     names_this && !switched_off
+}
+
+fn names(value: &str, executable: &Path) -> bool {
+    let value = value.trim();
+    value.eq_ignore_ascii_case(&command_line(executable))
+        || value.eq_ignore_ascii_case(&executable.display().to_string())
+}
+
+/// Takes the value away when the app is uninstalled, on or switched off, unless it names another
+/// copy.
+pub fn forget(keys: Keys, executable: &Path) {
+    if system::registry_string(keys.run, VALUE_NAME).is_some_and(|value| names(&value, executable))
+    {
+        set_starts_at_login(keys, executable, false);
+    }
 }
 
 /// Whether the app starts at login, asked of the registry now.
@@ -121,6 +131,16 @@ mod tests {
             system::registry_string(key, VALUE_NAME).as_deref(),
             Some(command_line(exe).as_str())
         );
+        forget(keys, Path::new(r"C:\Other\agent-watch.exe"));
+        assert!(
+            starts_at_login(keys, exe),
+            "another copy's uninstall leaves it"
+        );
+        system::registry_set_bytes(approved, VALUE_NAME, &[3, 0, 0, 0]);
+        forget(keys, exe);
+        assert_eq!(system::registry_string(key, VALUE_NAME), None);
+        assert_eq!(system::registry_bytes(approved, VALUE_NAME), None);
+        assert!(set_starts_at_login(keys, exe, true));
         assert!(!set_starts_at_login(keys, exe, false));
         assert_eq!(system::registry_string(key, VALUE_NAME), None);
         system::registry_delete_tree(key);

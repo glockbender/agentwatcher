@@ -21,6 +21,7 @@ use agent_watch_core::agent_install::{
 };
 use agent_watch_core::{AgentSource, JsonValue, Moment};
 
+use crate::disk_usage::plain;
 use crate::system::{LockRefused, ProfileLock};
 
 /// Why a change to an agent was not made. Nothing was written when one is returned, except
@@ -34,6 +35,8 @@ pub enum InstallError {
     Unreadable(PathBuf),
     /// Another of the app's writers is changing this folder now. Trying again later is safe.
     Busy(PathBuf),
+    /// The file changed while it was being edited. Trying again reads it anew.
+    Changed(PathBuf),
     /// The disk refused this path.
     Disk(PathBuf, ErrorKind),
 }
@@ -151,6 +154,12 @@ impl Installer {
                     return Ok(());
                 }
                 refuse_a_folder_that_is_not_ours(&folder)?;
+                // The hooks first: a removal that stops halfway then leaves the manifest, which
+                // is what lets the next one go on.
+                let hooks = plugin.join("hooks");
+                if hooks.exists() {
+                    std::fs::remove_dir_all(&hooks).map_err(|error| disk(&hooks, &error))?;
+                }
                 std::fs::remove_dir_all(&plugin).map_err(|error| disk(&plugin, &error))
             }
             AgentSource::Codex => change_codex(&folder, |document| {
@@ -185,8 +194,9 @@ fn codex_hooks_path(folder: &Path) -> PathBuf {
     folder.join("hooks.json")
 }
 
-/// Refuses unless the plugin folder is absent or carries our own manifest: the installer is the
-/// only thing that writes one.
+/// Refuses unless the plugin folder is absent, carries our own manifest — the installer is the
+/// only thing that writes one — or holds no file at all, as an install or a removal that stopped
+/// halfway leaves it.
 fn refuse_a_folder_that_is_not_ours(folder: &Path) -> Result<(), InstallError> {
     let plugin = claude_plugin_path(folder);
     if !plugin.exists() {
@@ -194,11 +204,23 @@ fn refuse_a_folder_that_is_not_ours(folder: &Path) -> Result<(), InstallError> {
     }
     let ours = std::fs::read(claude_manifest_path(folder))
         .is_ok_and(|manifest| is_our_plugin_manifest(&manifest));
-    if ours {
+    if ours || holds_no_file(&plugin) {
         Ok(())
     } else {
         Err(InstallError::NotOurs(plugin))
     }
+}
+
+/// Whether there is nothing in a folder but folders. One that cannot be read, or holds a link,
+/// counts as holding something.
+fn holds_no_file(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|mut entries| {
+        entries.all(|entry| {
+            entry.is_ok_and(|entry| {
+                entry.file_type().is_ok_and(|kind| kind.is_dir()) && holds_no_file(&entry.path())
+            })
+        })
+    })
 }
 
 /// Merges into Codex's own file under the folder's lock, saving the file first: it holds
@@ -212,14 +234,21 @@ fn change_codex(
         LockRefused::Busy => InstallError::Busy(folder.to_path_buf()),
         LockRefused::System(_) => InstallError::Disk(folder.to_path_buf(), ErrorKind::Other),
     })?;
-    let path = codex_hooks_path(folder);
+    // A file that is a link is edited where it points, so the link stays; the copy goes beside
+    // the link, not into somebody's folder of configuration files.
+    let named = codex_hooks_path(folder);
+    let path = std::fs::canonicalize(&named).map_or_else(|_| named.clone(), plain);
     let bytes = read_bytes(&path).map_err(|_| InstallError::Unreadable(path.clone()))?;
     match change_codex_hooks(bytes.as_deref(), change) {
         Err(_) => Err(InstallError::Unreadable(path)),
         Ok(HooksFileChange::Unchanged) => Ok(()),
         Ok(HooksFileChange::Write { document, back_up }) => {
             if back_up && let Some(bytes) = &bytes {
-                save_a_copy(&path, bytes)?;
+                save_a_copy(&named, bytes)?;
+            }
+            // Codex, or the person, may have written the file since it was read.
+            if read_bytes(&path).map_err(|_| InstallError::Unreadable(path.clone()))? != bytes {
+                return Err(InstallError::Changed(path));
             }
             write(&document, &path)
         }

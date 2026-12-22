@@ -43,6 +43,8 @@ pub struct Shortcuts {
     /// What the settings name.
     wanted: Option<VirtualKeyShortcut>,
     status: ShortcutStatus,
+    /// How it stood when the event log last heard of it.
+    told: ShortcutStatus,
     /// The recorder listens; the combination is let go meanwhile, so that pressing it does not
     /// hide the widget from under the person choosing a new one.
     recording: bool,
@@ -56,20 +58,30 @@ impl Shortcuts {
             registrar: GlobalShortcut::start(on_press).ok(),
             wanted: None,
             status: ShortcutStatus::None,
+            told: ShortcutStatus::None,
             recording: false,
             refused: false,
         }
     }
 
-    /// Holds `wanted`, the settings' combination, unless it is held already.
-    pub fn apply(&mut self, wanted: Option<VirtualKeyShortcut>) {
-        if wanted == self.wanted && matches!(self.status, ShortcutStatus::Active(_)) {
-            return;
+    /// Holds `wanted`, the settings' combination, unless it is held already. True when how it
+    /// stands is news to the event log: the recorder may have changed it before the settings did.
+    pub fn apply(&mut self, wanted: Option<VirtualKeyShortcut>) -> bool {
+        let held = wanted == self.wanted && matches!(self.status, ShortcutStatus::Active(_));
+        if !held {
+            self.wanted = wanted;
+            if !self.recording {
+                self.hold();
+            }
         }
-        self.wanted = wanted;
-        if !self.recording {
-            self.hold();
-        }
+        let news = self.status != self.told;
+        self.told = self.status;
+        news
+    }
+
+    /// The event log's line about the combination, as Swift's `applyShortcut` writes it.
+    pub fn log_line(&self) -> String {
+        format!("Shortcut · {}", status_line(self.status))
     }
 
     fn hold(&mut self) {
@@ -225,6 +237,7 @@ mod tests {
             registrar: None,
             wanted: VirtualKeyShortcut::from_stored("ctrl+alt+W"),
             status: ShortcutStatus::None,
+            told: ShortcutStatus::None,
             recording: false,
             refused: false,
         };
@@ -284,6 +297,25 @@ mod tests {
             Press::Cleared
         );
         assert_eq!(shortcuts.recorder_text(), EMPTY_RECORDER);
+    }
+
+    /// The recorder holds a new combination, or lets one go, before the settings file names it:
+    /// the log still hears of each change once.
+    #[test]
+    fn the_log_hears_of_a_change_the_recorder_made() {
+        let held = VirtualKeyShortcut::from_stored("ctrl+alt+W").unwrap();
+        let mut shortcuts = listening();
+        shortcuts.recording = false;
+        shortcuts.status = ShortcutStatus::Active(held);
+        assert!(shortcuts.apply(Some(held)), "the first it hears of it");
+        assert!(!shortcuts.apply(Some(held)));
+        shortcuts.start_recording();
+        assert_eq!(
+            shortcuts.record(Some(key(Modifiers::NONE, BACKSPACE))),
+            Press::Cleared
+        );
+        assert!(shortcuts.apply(None));
+        assert!(!shortcuts.apply(None));
     }
 
     #[test]

@@ -42,10 +42,31 @@ pub fn save(path: &Path, writes: &[SettingWrite]) -> Result<Option<PathBuf>, Sav
     for write in writes {
         values.insert(write.key.to_owned(), write.value.clone());
     }
+    self::write(path, values)?;
+    Ok(kept)
+}
+
+fn write(path: &Path, values: BTreeMap<String, JsonValue>) -> Result<(), SaveError> {
     // `None` only for a number that is not finite, which no setting is.
     let bytes = configuration_file(&JsonValue::Object(values))
         .ok_or(SaveError::Disk(ErrorKind::InvalidData))?;
-    replace_file(path, &bytes).map_err(|error| SaveError::Disk(error.kind()))?;
+    replace_file(path, &bytes).map_err(|error| SaveError::Disk(error.kind()))
+}
+
+/// Puts in the file every one of `defaults` it does not have yet, creating it when it is missing,
+/// and leaves a complete file alone. Returns where a file that did not read was moved.
+///
+/// # Errors
+///
+/// As `save`.
+pub fn seed(
+    path: &Path,
+    defaults: &BTreeMap<String, JsonValue>,
+) -> Result<Option<PathBuf>, SaveError> {
+    let (mut values, kept) = current_values(path)?;
+    if agent_watch_core::settings_file::seed(&mut values, defaults) {
+        write(path, values)?;
+    }
     Ok(kept)
 }
 
@@ -157,6 +178,31 @@ mod tests {
         assert_eq!(saved.get("showsWidget"), Some(&JsonValue::Bool(false)));
         assert_eq!(saved.get("theme"), Some(&JsonValue::string("Mine")));
         assert_eq!(saved.len(), 4);
+    }
+
+    #[test]
+    fn seeding_fills_in_what_is_missing_and_leaves_a_complete_file_alone() {
+        let scratch = Scratch::new("seeds");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        std::fs::write(scratch.file(), br#"{"showsWidget": false}"#).unwrap();
+        let defaults = BTreeMap::from([
+            ("showsWidget".to_owned(), JsonValue::Bool(true)),
+            ("theme".to_owned(), JsonValue::string("Default")),
+        ]);
+        assert_eq!(seed(&scratch.file(), &defaults), Ok(None));
+        let saved = values(&scratch.file());
+        assert_eq!(saved.get("showsWidget"), Some(&JsonValue::Bool(false)));
+        assert_eq!(saved.get("theme"), Some(&JsonValue::string("Default")));
+
+        // By hand, in a form of its own: a file with every key is not written again.
+        let theirs = br#"{"theme":"Mine","showsWidget":false}"#;
+        std::fs::write(scratch.file(), theirs).unwrap();
+        assert_eq!(seed(&scratch.file(), &defaults), Ok(None));
+        assert_eq!(std::fs::read(scratch.file()).unwrap(), theirs);
+
+        std::fs::write(scratch.file(), b"not settings").unwrap();
+        assert!(seed(&scratch.file(), &defaults).unwrap().is_some());
+        assert_eq!(values(&scratch.file()), defaults);
     }
 
     #[test]

@@ -3,7 +3,9 @@
 
 mod support;
 
-use agent_watch_core::engine::{AgentEnd, EventIngestionError, Withholding};
+use agent_watch_core::engine::{
+    AgentEnd, Departure, DepartureReason, EventIngestionError, IngestNote, RowChange, Withholding,
+};
 use agent_watch_core::supervisor_log;
 use agent_watch_core::supervisor_log::{
     UNREADABLE, continued_note, dialog_gone_note, fact_name, fault_note, ingestion_refusal, label,
@@ -12,7 +14,8 @@ use agent_watch_core::supervisor_log::{
 };
 use agent_watch_core::{
     ActivityKind, AgentSource, EventKind, EventNormalizationError, HookCaptureError,
-    HookIngressError, MonitoringFault, SessionMode, SessionPhase, SessionSnapshot, TranscriptFact,
+    HookIngressError, MonitoringFault, SessionClientKind, SessionMode, SessionPhase,
+    SessionSnapshot, TranscriptFact,
 };
 use support::moment;
 
@@ -279,6 +282,108 @@ fn a_terminal_gone_or_found_is_said() {
     assert_eq!(
         viewer_found_note(&row),
         "Claude · claude:session-0 · on screen in the terminal that sent it to the background; a click goes there"
+    );
+}
+
+#[test]
+fn what_an_event_did_to_the_rows_is_said_in_order() {
+    let row = session(AgentSource::Claude);
+    let landed = |note| RowChange {
+        row: Some(row.clone()),
+        withheld: None,
+        rows_that_left: Vec::new(),
+        note,
+    };
+    let mut start = support::event(
+        AgentSource::Claude,
+        "session-0",
+        EventKind::SessionStarted,
+        moment(100),
+    );
+    assert_eq!(
+        supervisor_log::arrival_notes(&start, &landed(None)),
+        Vec::<String>::new(),
+        "an ordinary event says nothing of its own"
+    );
+
+    let mut closed = session(AgentSource::Claude);
+    closed.phase = SessionPhase::SessionClosed;
+    let left = |reason| Departure {
+        row: closed.clone(),
+        reason,
+    };
+    let withheld = RowChange {
+        row: None,
+        withheld: Some(Withholding::AnnouncedItself),
+        rows_that_left: vec![
+            left(DepartureReason::ClaimedByItsOwnSession),
+            left(DepartureReason::ItsProcessNowRunsAnother),
+        ],
+        note: None,
+    };
+    assert_eq!(
+        supervisor_log::arrival_notes(&start, &withheld),
+        [
+            "Claude · claude:session-0 · closed session dropped; its process now runs another"
+                .to_owned(),
+            withheld_note(&start, Some(Withholding::AnnouncedItself)),
+        ],
+        "a row claimed by its own session is no news"
+    );
+
+    let joined = landed(Some(IngestNote::Continued {
+        folded_own_row: true,
+    }));
+    assert_eq!(
+        supervisor_log::arrival_notes(&start, &joined),
+        [continued_note(&row, false, true)]
+    );
+    start.client_kind = Some(SessionClientKind::Background);
+    assert_eq!(
+        supervisor_log::arrival_notes(&start, &joined),
+        [continued_note(&row, true, true)]
+    );
+    let released = landed(Some(IngestNote::Released {
+        copies: vec!["claude:a".to_owned(), "claude:b".to_owned()],
+        row_was_closed: false,
+    }));
+    assert_eq!(
+        supervisor_log::arrival_notes(&start, &released),
+        [release_note(&row, 2, false)]
+    );
+
+    start.started_as_copy = true;
+    assert_eq!(
+        supervisor_log::arrival_notes(&start, &landed(None)),
+        [unnamed_copy_note(&row)]
+    );
+    start.forked_from_session_id = Some("original".to_owned());
+    assert_eq!(
+        supervisor_log::arrival_notes(&start, &landed(None)),
+        Vec::<String>::new(),
+        "a copy that names its original is no surprise"
+    );
+}
+
+#[test]
+fn silence_a_removed_row_and_a_reset_beacon_are_said() {
+    let row = session(AgentSource::Codex);
+
+    assert_eq!(
+        supervisor_log::no_signal_note(&row),
+        "Codex · codex:session-0 · no signal"
+    );
+    assert_eq!(
+        supervisor_log::removed_note(&row),
+        "Codex · codex:session-0 · session removed"
+    );
+    assert_eq!(
+        supervisor_log::ended_as_asked_note(&row),
+        "Codex · codex:session-0 · its agent ended as asked; session removed"
+    );
+    assert_eq!(
+        supervisor_log::beacon_reset_note(&row),
+        "Codex · codex:session-0 · Codex question beacon reset"
     );
 }
 

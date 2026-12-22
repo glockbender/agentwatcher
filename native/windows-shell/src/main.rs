@@ -21,6 +21,7 @@ mod discovery;
 mod edges;
 mod git_protection;
 mod links;
+mod live_rows;
 mod login;
 mod memory;
 mod overflow;
@@ -73,6 +74,7 @@ use agent_watch_core::settings_pages::{IconHome, SettingsHistory};
 use agent_watch_core::settings_window::{
     OrderDemo, listed_parts, row_layout_writes, synced_listed_parts,
 };
+use agent_watch_core::supervisor_log;
 use agent_watch_core::theme::{LampMotion, Look, Theme};
 use agent_watch_core::theme_editor::ThemeScope;
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
@@ -141,10 +143,15 @@ struct App {
     /// keeps no place for a part it does not show.
     listed_parts: Vec<RowPart>,
     widget: Widget,
+    /// The widget's rows, changed in place (`src/live_rows.rs`).
+    rows: live_rows::LiveRows,
+    /// How high the widget's window was when it was last kept on its screen.
+    kept_height: Option<f64>,
     tray: Tray,
     /// Ticks once a second while a row shows a time; stopped when there is none.
     clock: Timer,
     styled: bool,
+    style_tries: u8,
     /// Asked for by the icon's menu or a second copy: the widget then stays when it has no
     /// rows, saying so, as the widget on macOS does once it is shown.
     revealed: bool,
@@ -252,27 +259,21 @@ fn click_row(index: i32) {
 /// again here, so a row that has spoken since is not taken. The transcript watcher and the card
 /// follow the rows on the refresh below.
 fn dismiss_row(index: i32) {
-    APP.with(|app| {
+    let removed = APP.with(|app| {
         let mut app = app.borrow_mut();
-        let Some(app) = app.as_mut() else {
-            return;
-        };
-        let Some(id) = usize::try_from(index)
-            .ok()
-            .and_then(|index| app.ids.get(index))
-            .cloned()
-        else {
-            return;
-        };
-        let dismissible = app
-            .engine
-            .snapshot(&id)
-            .is_some_and(|snapshot| presence::dismissal(snapshot, now()) == RowDismissal::Now);
-        if dismissible && app.engine.dismiss_session(&id).is_some() {
-            app.exits.unwatch(&id);
+        let app = app.as_mut()?;
+        let id = app.ids.get(usize::try_from(index).ok()?)?.clone();
+        if presence::dismissal(app.engine.snapshot(&id)?, now()) != RowDismissal::Now {
+            return None;
         }
+        let removed = app.engine.dismiss_session(&id)?;
+        app.exits.unwatch(&id);
+        Some(removed)
     });
     refresh();
+    if let Some(removed) = removed {
+        log_event(&supervisor_log::removed_note(&removed));
+    }
 }
 
 /// A click on the menu's line at `index`, answered from the session as it is now: the core's
@@ -418,7 +419,12 @@ fn answered(yes: bool) {
         }
         let sent = match (ending, &session) {
             (Some(AgentEnding::Terminate { process_id }), Some(session)) => {
-                end_run(process_id, session.last_observed_at) == RunEnding::Ended
+                let ended = end_run(process_id, session.last_observed_at) == RunEnding::Ended;
+                // Swift's two lines, without its signal: Windows has none to send.
+                let outcome = if ended { "ended" } else { "could not end" };
+                let name = supervisor_log::label(session);
+                log_event(&format!("{name} · {outcome} the run ({process_id})"));
+                ended
             }
             // A lost terminal's device and a tab's hang-up have no form on Windows.
             _ => false,
@@ -765,8 +771,32 @@ fn note_kept(kept: Option<&std::path::Path>) {
     let Some(name) = kept.and_then(std::path::Path::file_name) else {
         return;
     };
-    let text = settings_window::kept_aside_text(&name.to_string_lossy());
+    let name = name.to_string_lossy();
+    let text = settings_window::kept_aside_text(&name);
     SETTINGS_NOTE.with(|note| *note.borrow_mut() = text);
+    // Said once the app is free: a write runs with the app borrowed, or before it is made.
+    let line = format!("Settings · the settings file could not be read; kept as {name}");
+    Timer::single_shot(Duration::ZERO, move || log_event(&line));
+}
+
+/// Fills in the settings file's missing keys, before anything reads it: Swift's `seed` at every
+/// launch, which is what makes the file name everything the app is going to do.
+fn seed_settings(folder: &std::path::Path) {
+    let defaults = settings::default_values(DEBUG);
+    if let Ok(kept) =
+        agent_watch_windows::settings_file::seed(&folder.join("settings.json"), &defaults)
+    {
+        note_kept(kept.as_deref());
+    }
+}
+
+/// Holds the settings' combination and writes down what came of it, when that changed: a
+/// combination that does not work is otherwise told only on the General page.
+fn apply_shortcut(app: &mut App) {
+    if app.shortcuts.apply(app.settings.toggle_shortcut) {
+        let line = app.shortcuts.log_line();
+        Timer::single_shot(Duration::ZERO, move || log_event(&line));
+    }
 }
 
 /// The updater, with the version it found and the checks the settings ask of it.
@@ -800,7 +830,7 @@ fn write_settings(writes: &[SettingWrite]) {
         let updates_changed = settings.checks_for_updates(app.version.is_none())
             != app.settings.checks_for_updates(app.version.is_none());
         app.settings = settings;
-        app.shortcuts.apply(app.settings.toggle_shortcut);
+        apply_shortcut(app);
         if updates_changed {
             update::schedule(app.settings.checks_for_updates(app.version.is_none()));
         }
@@ -825,6 +855,15 @@ fn write_settings(writes: &[SettingWrite]) {
         run_transcript_steps(reading);
         run_resource_steps(watching);
     }
+}
+
+/// The text the settings file holds under `key`.
+fn setting_text(key: &str) -> Option<String> {
+    APP.with(|app| {
+        let app = app.borrow();
+        let values = app.as_ref()?.settings.values();
+        agent_watch_core::settings_file::string(values, key).map(str::to_owned)
+    })
 }
 
 /// The settings window's made-up rows, which follow the template and the theme as the widget
@@ -922,12 +961,17 @@ fn advance_demo() {
     refresh();
 }
 
+/// How often, and how long apart, the widget's window is looked for to be given its style.
+const STYLE_TRIES: u8 = 20;
+const STYLE_PAUSE: Duration = Duration::from_millis(50);
+
 /// The widget on the screen or off it, as `shows` says.
 fn show_widget(app: &mut App, shows: bool) {
     if !shows {
         let _ = app.widget.hide();
         // A widget hidden under the pointer hears no leave: let its rows go now.
         app.held = None;
+        app.hover = -1;
         return;
     }
     if !app.widget.window().is_visible() {
@@ -935,6 +979,12 @@ fn show_widget(app: &mut App, shows: bool) {
     }
     if !app.styled {
         app.styled = system::never_activate(app.widget.window());
+        // Windows makes the window on a later turn of the event loop than its first show, and with
+        // no session nothing else would come back here.
+        if !app.styled && app.style_tries < STYLE_TRIES {
+            app.style_tries += 1;
+            Timer::single_shot(STYLE_PAUSE, refresh);
+        }
     }
 }
 
@@ -1011,6 +1061,11 @@ fn open_settings() {
     // have been changed by hand since the last write.
     write_settings(&[]);
     if let Some(window) = made.and_then(|weak| weak.upgrade()) {
+        if !window.window().is_visible()
+            && let Some(page) = APP.with(|app| app.borrow().as_ref().map(|app| app.history.page()))
+        {
+            page_opened(page);
+        }
         let _ = window.show();
         let _ = window.window().with_winit_window(|window| {
             window.set_minimized(false);
@@ -1061,7 +1116,9 @@ fn wire_settings(window: &SettingsWindow) {
     window.on_reset_size(|| {
         write_settings(&settings_window::reset_size_writes());
         APP.with(|app| {
-            if let Some(app) = app.borrow().as_ref() {
+            if let Some(app) = app.borrow_mut().as_mut() {
+                // The height follows the rows again, from wherever the widget stands now.
+                app.kept_height = None;
                 fit_size(&app.widget, &app.settings);
             }
         });
@@ -1279,14 +1336,8 @@ fn walk(step: impl FnOnce(&mut SettingsHistory)) {
         }
         Some(app.history.page())
     });
-    if page == Some(agent_watch_core::settings_pages::SettingsPage::Tooling) {
-        tooling_page_opened();
-    }
-    if page == Some(agent_watch_core::settings_pages::SettingsPage::GitProtection) {
-        git_protection::opened();
-    }
-    if page == Some(agent_watch_core::settings_pages::SettingsPage::WorktreeDisk) {
-        working_copies::opened();
+    if let Some(page) = page {
+        page_opened(page);
     }
     // A page that shows themes reads their folder again, as Swift's does: a file dropped in or
     // corrected there by hand is listed.
@@ -1294,6 +1345,18 @@ fn walk(step: impl FnOnce(&mut SettingsHistory)) {
         write_settings(&[]);
     } else {
         refresh();
+    }
+}
+
+/// A page came on screen, by a walk to it or with the window: one that shows files reads them
+/// again, since they may have been changed by hand meanwhile.
+fn page_opened(page: agent_watch_core::settings_pages::SettingsPage) {
+    use agent_watch_core::settings_pages::SettingsPage;
+    match page {
+        SettingsPage::Tooling => tooling_page_opened(),
+        SettingsPage::GitProtection => git_protection::opened(),
+        SettingsPage::WorktreeDisk => working_copies::opened(),
+        _ => {}
     }
 }
 
@@ -1410,10 +1473,14 @@ fn connect_and_leave(source: AgentSource) -> i32 {
 }
 
 /// The uninstaller's last call into the app (Velopack's `--veloapp-uninstall`): the
-/// `agentwatch://` links go, and so do Agent Watch's hooks and Git protection's hook, with
-/// Codex's rule, out of every folder of both agents, since the programs they name are about to go.
+/// `agentwatch://` links and the start at login go, and so do Agent Watch's hooks and Git
+/// protection's hook, with Codex's rule, out of every folder of both agents, since the programs
+/// they name are about to go.
 fn leave_on_uninstall() {
     links::unregister();
+    if let Ok(executable) = std::env::current_exe() {
+        login::forget(login::Keys::for_build(DEBUG), &executable);
+    }
     let home = home_folder(DEBUG);
     let support = support_folder(DEBUG);
     let values = support
@@ -1422,8 +1489,7 @@ fn leave_on_uninstall() {
         .unwrap_or_default();
     let tooling = tooling::Tooling::new(home, support.as_deref());
     tooling.remove_everything(&values);
-    git_protection::GitPage::new(support.as_deref())
-        .remove_every_hook(tooling.agent_profiles(&values));
+    git_protection::take_out_every_hook(tooling.agent_profiles(&values));
 }
 
 fn wire_tooling_page(window: &SettingsWindow) {
@@ -1610,8 +1676,20 @@ fn keep_dragged_place(widget: &Widget, settings_file: Option<std::path::PathBuf>
             DRAG.with(|drag| drag.set(None));
             let at = widget.window().position();
             save_place(settings_file.as_deref(), (at.x, at.y));
+            // The app knows the place too: a widget hidden now is kept on the screen from there.
+            write_settings(&[]);
         }
     });
+}
+
+/// The settings' combination held from the start. A press arrives on the registrar's thread; the
+/// widget lives on the event loop.
+fn held_shortcut(settings: &Settings) -> shortcut::Shortcuts {
+    let mut shortcuts = shortcut::Shortcuts::new(|| {
+        let _ = slint::invoke_from_event_loop(toggle_widget);
+    });
+    shortcuts.apply(settings.toggle_shortcut);
+    shortcuts
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -1630,12 +1708,12 @@ fn main() -> Result<(), slint::PlatformError> {
         Listening::Unavailable => None,
     };
     let widget = make_widget()?;
-    CREATING_WIDGET.with(|creating| creating.set(true));
-    let card_window = Card::new();
-    CREATING_WIDGET.with(|creating| creating.set(false));
-    let card_window = card_window?;
+    let card_window = make_card()?;
 
     // Read at the start, and again after each write of the settings window.
+    if let Some(folder) = support_folder(DEBUG) {
+        seed_settings(&folder);
+    }
     let settings =
         support_folder(DEBUG).map_or_else(Settings::standard, |folder| Settings::load(&folder));
     let settings_file = support_folder(DEBUG).map(|folder| folder.join("settings.json"));
@@ -1648,11 +1726,8 @@ fn main() -> Result<(), slint::PlatformError> {
     keep_dragged_place(&widget, settings_file);
 
     let tray = make_tray()?;
-    // A press arrives on the registrar's thread; the widget lives on the event loop.
-    let mut shortcuts = shortcut::Shortcuts::new(|| {
-        let _ = slint::invoke_from_event_loop(toggle_widget);
-    });
-    shortcuts.apply(settings.toggle_shortcut);
+    let shortcuts = held_shortcut(&settings);
+    let shortcut_line = shortcuts.log_line();
 
     // The agents' folders in the account's home, or a debug build's `AGENT_WATCH_HOME_DIR`, and
     // those a person listed.
@@ -1672,10 +1747,13 @@ fn main() -> Result<(), slint::PlatformError> {
             support: support_folder(DEBUG),
             settings_window: None,
             history: SettingsHistory::new(),
+            rows: live_rows::LiveRows::new(&widget),
+            kept_height: None,
             widget,
             tray,
             clock: Timer::default(),
             styled: false,
+            style_tries: 0,
             revealed: false,
             // Each end is told on a thread of the system's pool and handed to the event loop,
             // where the engine lives.
@@ -1720,6 +1798,7 @@ fn main() -> Result<(), slint::PlatformError> {
             working_copies: working_copies::WorkingCopiesPage::default(),
         });
     });
+    log_event(&shortcut_line);
     started(listening.is_some());
     let result = slint::run_event_loop_until_quit();
     drop(listening);
@@ -1743,6 +1822,10 @@ fn started(listening: bool) {
     discovery::search();
     system::on_wake(|| {
         let _ = slint::invoke_from_event_loop(discovery::search);
+    });
+    // With no session open nothing else would draw the widget in the colours just chosen.
+    system::on_colours_change(|| {
+        let _ = slint::invoke_from_event_loop(refresh);
     });
     open_asked_window();
 }
@@ -1830,6 +1913,12 @@ enum Listening {
     Unavailable,
 }
 
+/// Said when the channel is taken and whoever has it does not answer: without a word the app
+/// would seem not to start at all (ADR-0036, ADR-0047).
+const NO_ANSWER: &str = "Agent Watch could not start: another copy of it is running and does not \
+                         answer, or another program holds its channel.\n\nQuit the other copy in \
+                         Task Manager, then open Agent Watch again. If there is none, restart the PC.";
+
 /// The channel, first of all, so a second copy leaves before it has made a window or an icon.
 /// The channel's thread hands each request to the event loop, which runs them once the app
 /// exists; the engine lives there alone.
@@ -1845,16 +1934,27 @@ fn listen() -> Listening {
     match server {
         Ok(server) => Listening::Started(server),
         Err(ListenError::NameTaken) => {
-            if let Some(page) = links::asked_page() {
+            let answered = if let Some(page) = links::asked_page() {
                 system::give_foreground_away();
-                agent_watch_sender::request_open_page(&name, page);
+                agent_watch_sender::request_open_page(&name, page)
             } else {
-                agent_watch_sender::request_reveal_existing_instance(&name);
+                agent_watch_sender::request_reveal_existing_instance(&name)
+            };
+            if !answered {
+                system::tell(NO_ANSWER);
             }
             Listening::Leave
         }
         Err(_) => Listening::Unavailable,
     }
+}
+
+/// The card's window, made as the widget's is.
+fn make_card() -> Result<Card, slint::PlatformError> {
+    CREATING_WIDGET.with(|creating| creating.set(true));
+    let card = Card::new();
+    CREATING_WIDGET.with(|creating| creating.set(false));
+    card
 }
 
 /// The widget's window, never activated, with its drag and its click wired and placed in the
@@ -1864,10 +1964,7 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     let widget = Widget::new();
     CREATING_WIDGET.with(|creating| creating.set(false));
     let widget = widget?;
-    // The lit edge is drawn in the account's accent, as Swift's in `controlAccentColor`, at 0.9.
-    let accent = system::accent_colour().unwrap_or(0x0000_78D4);
-    let [_, red, green, blue] = accent.to_be_bytes();
-    widget.set_accent(slint::Color::from_argb_u8(230, red, green, blue));
+
     widget.on_edge_at(|x, y, width, height| {
         edges::number(edges::edge_at(
             f64::from(x),
@@ -1928,9 +2025,11 @@ fn make_widget() -> Result<Widget, slint::PlatformError> {
     widget.on_row_clicked(click_row);
     widget.on_projects_clicked(projects_window::show_projects);
     widget.on_settings_clicked(open_settings);
+    // The guide at its first step, wherever it was left, as Swift's `showSetupGuide`.
     widget.on_connect_clicked(|| {
         open_settings();
         walk(|history| history.go(agent_watch_core::settings_pages::SettingsPage::Tooling));
+        with_tooling(|tooling, _| tooling.start_setup());
     });
     widget.on_row_dismissed(dismiss_row);
     widget.on_answered(answered);
@@ -2029,6 +2128,7 @@ fn receive(bytes: &[u8]) {
         return;
     }
     let mut steps = None;
+    let mut notes = Vec::new();
     let message = event_log::handle(
         request.as_ref(),
         |request| {
@@ -2043,11 +2143,30 @@ fn receive(bytes: &[u8]) {
             if first == Some(true) {
                 with_tooling(tooling::Tooling::reread);
             }
-            let event = normalize_request(request, now()).ok()?;
+            let event = match normalize_request(request, now()) {
+                Ok(event) => event,
+                Err(error) => {
+                    let refusal = supervisor_log::refusal(&error);
+                    notes.push(supervisor_log::refused_note(request.source, &refusal));
+                    return None;
+                }
+            };
+            let mut refused = false;
             steps = APP.with(|app| {
                 let mut app = app.borrow_mut();
                 let app = app.as_mut()?;
-                let change = app.engine.receive(&event).ok()?;
+                let change = match app.engine.receive(&event) {
+                    Ok(change) => change,
+                    Err(error) => {
+                        let refusal = supervisor_log::ingestion_refusal(&error);
+                        notes.push(supervisor_log::refused_note(request.source, &refusal));
+                        refused = true;
+                        return None;
+                    }
+                };
+                // A row that never appeared is otherwise indistinguishable from an event that
+                // never came: what the core decided is said, before the event's own line.
+                notes.extend(supervisor_log::arrival_notes(&event, &change));
                 for departure in &change.rows_that_left {
                     app.exits.unwatch(departure.row.id());
                 }
@@ -2059,10 +2178,13 @@ fn receive(bytes: &[u8]) {
                 // sooner.
                 Some(app.transcripts.note_hook(event.observed_at, now()))
             });
-            Some(event)
+            (!refused).then_some(event)
         },
         reveal,
     );
+    for note in &notes {
+        log_event(note);
+    }
     if let Some(message) = message {
         log_event(&message);
     }
@@ -2159,8 +2281,11 @@ impl App {
             return;
         }
         // A process already gone ended between its hook and this line: that is its end.
-        if self.exits.watch(row.id(), process_id) == Watch::Gone {
-            self.engine.agent_process_ended(row.id(), now());
+        if self.exits.watch(row.id(), process_id) == Watch::Gone
+            && let Some(end) = self.engine.agent_process_ended(row.id(), now())
+        {
+            let line = supervisor_log::agent_end_note(&end);
+            Timer::single_shot(Duration::ZERO, move || log_event(&line));
         }
     }
 }
@@ -2178,15 +2303,18 @@ fn agent_exited(session_id: &str) {
     });
     if let Some(end) = end {
         refresh();
-        log_event(&agent_watch_core::supervisor_log::agent_end_note(&end));
+        log_event(&supervisor_log::agent_end_note(&end));
     }
 }
 
 /// A row whose agent a person asked to end goes once its session has closed, before the
 /// transcript watcher and the clock hear of the rows; the question closes when it no longer holds:
-/// its session gone, or its run ended.
-fn settle_the_question(app: &mut App) {
-    app.engine.take_rows_ended_as_asked();
+/// its session gone, or its run ended. Answers with the event log's lines.
+fn settle_the_question(app: &mut App) -> Vec<String> {
+    let ended = app.engine.take_rows_ended_as_asked();
+    for row in &ended {
+        app.exits.unwatch(row.id());
+    }
     if let Some(question) = &app.question
         && !app
             .engine
@@ -2195,6 +2323,10 @@ fn settle_the_question(app: &mut App) {
     {
         let _ = close_question(app);
     }
+    ended
+        .iter()
+        .map(supervisor_log::ended_as_asked_note)
+        .collect()
 }
 
 /// Puts the engine's sessions on the screen: the rows, the icon's summary, whether the widget
@@ -2209,15 +2341,22 @@ fn refresh() {
         drop_expired(app, now);
         // A working session silent for half an hour whose process nobody watches says "no
         // signal", as on macOS; the clock below ticks while it has a row, so nothing else waits.
-        silence::mark_silent(&mut app.engine, &app.exits, now, app.disconnect_after);
-        settle_the_question(app);
+        let mut notes: Vec<String> =
+            silence::mark_silent(&mut app.engine, &app.exits, now, app.disconnect_after)
+                .iter()
+                .map(supervisor_log::no_signal_note)
+                .collect();
+        notes.extend(settle_the_question(app));
         // The memory too, as Swift's history on publish, with the waits still under check.
         app.memory.update(
             app.engine.snapshots().values(),
             app.engine.remembered_waits_awaiting_evidence(),
             now,
         );
-        let heard = tell_the_watchers(app, now);
+        let heard = Heard {
+            notes,
+            ..tell_the_watchers(app, now)
+        };
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
@@ -2250,8 +2389,8 @@ fn refresh() {
             now,
         );
         app.tray.set_summary(rows::summary(&snapshots).into());
-        app.widget
-            .set_rows(row_model(&views, &mut app.agent_icons, dark, pixels));
+        app.rows
+            .show(ui_rows(&views, &mut app.agent_icons, dark, pixels));
         fill_samples(app, &look, &colours, dark, sample_pixels);
         app.ids = views.iter().map(|view| view.id.clone()).collect();
         if app.held.is_some() {
@@ -2277,13 +2416,9 @@ fn refresh() {
             make_beacon,
             refresh,
         );
-        // Nothing can report to the app: the empty widget is shown with the sentence that says
-        // so, the one thing it asks for, as on macOS; hidden by hand, it stays hidden.
-        let asks = app.tooling.complaint();
-        app.widget
-            .set_empty_text(asks.unwrap_or(NO_ACTIVE_SESSIONS).into());
-        app.widget.set_asks_to_connect(asks.is_some());
-        let shows = !app.hidden && (!views.is_empty() || app.revealed || asks.is_some());
+        let asks = views.is_empty() && fill_empty_widget(app);
+        let shows = !app.hidden && (!views.is_empty() || app.revealed || asks);
+        keep_on_screen(app);
         sync_card(app, now, shows);
         app.tray.set_widget_line(
             virtual_key_shortcut::menu_line(
@@ -2298,6 +2433,9 @@ fn refresh() {
         (heard, due_usage_read(app, now), listed)
     });
     let (heard, usage_read, listed) = steps;
+    for note in &heard.notes {
+        log_event(note);
+    }
     projects_window::start(listed);
     run_transcript_steps(heard.transcripts);
     run_resource_steps(heard.resources);
@@ -2305,6 +2443,18 @@ fn refresh() {
         records::read();
     }
     run_sweep(usage_read);
+}
+
+/// What the widget says with no rows. True when nothing can report to the app: the empty widget
+/// is then shown with the sentence that says so, the one thing it asks for, as on macOS; hidden
+/// by hand, it stays hidden. The hooks' files are read again each time: another program may have
+/// changed them, and this is the one time the sentence shows.
+fn fill_empty_widget(app: &App) -> bool {
+    let asks = app.tooling.complaint(app.settings.values());
+    app.widget
+        .set_empty_text(asks.unwrap_or(NO_ACTIVE_SESSIONS).into());
+    app.widget.set_asks_to_connect(asks.is_some());
+    asks.is_some()
 }
 
 /// What the watchers of the rows ask for once they heard of a change, run with no borrow of the
@@ -2315,6 +2465,8 @@ struct Heard {
     resources: resources::Steps,
     /// The records of the waiting sessions are to be read at once.
     reads_records: bool,
+    /// The event log's lines for what the refresh itself did to the rows.
+    notes: Vec<String>,
 }
 
 /// The rows as they are now, for everything that follows them, as Swift's watchers hear of them on
@@ -2325,6 +2477,7 @@ fn tell_the_watchers(app: &mut App, now: Moment) -> Heard {
         reads_records: app.records.update(&rows),
         transcripts: app.transcripts.update(rows.clone(), now),
         resources: app.resources.update(rows, now),
+        notes: Vec::new(),
     }
 }
 
@@ -2547,6 +2700,16 @@ fn resource_timer_fired() {
     run_resource_steps(steps.unwrap_or_default());
 }
 
+/// A pass now rather than at the next tick; nothing while nothing is read.
+fn sample_resources_soon() {
+    let steps = APP.with(|app| {
+        app.borrow_mut()
+            .as_mut()
+            .map(|app| app.resources.sample_soon(now()))
+    });
+    run_resource_steps(steps.unwrap_or_default());
+}
+
 fn resource_pass_finished(finished: resources::Finished) {
     let steps = APP.with(|app| {
         app.borrow_mut()
@@ -2622,7 +2785,12 @@ fn act_on_card(app: &mut App, action: HoverCardAction, now: Moment) {
                     card_countdown_finished(&session_id);
                 });
         }
-        HoverCardAction::Present { session_id } => present_card(app, &session_id, now),
+        HoverCardAction::Present { session_id } => {
+            present_card(app, &session_id, now);
+            // The card's figures should be no older than its opening, as on macOS: a pass now,
+            // and its end draws the card again. After this change of the app.
+            Timer::single_shot(Duration::ZERO, sample_resources_soon);
+        }
         HoverCardAction::Reattach { session_id } => {
             if app.card.shown() == Some(session_id.as_str()) {
                 present_card(app, &session_id, now);
@@ -2682,7 +2850,7 @@ fn present_card(app: &mut App, session_id: &str, now: Moment) {
         reason = "a size on offer, between a half and two"
     )]
     card.set_scale(style.scale() as f32);
-    app.card.show(session_id, &text, index, row, scale);
+    app.card.show(session_id, &text, row, scale);
 }
 
 /// Runs the transcript watcher's steps with the app borrowed only while they are taken, and
@@ -2745,6 +2913,10 @@ fn paint_widget(
 ) -> TextColours {
     let background = look.text_background(true, false);
     let colours = look.text_colours(&background, &settings.theme.timing.widget);
+    // The lit edge is drawn in the account's accent, as Swift's in `controlAccentColor`, at 0.9.
+    let accent = system::accent_colour().unwrap_or(0x0000_78D4);
+    let [_, red, green, blue] = accent.to_be_bytes();
+    widget.set_accent(slint::Color::from_argb_u8(230, red, green, blue));
     widget.set_surface(colour(&look.widget_background(), look.widget_opacity()));
     widget.set_text(colour(&colours.text, 1.0));
     widget.set_secondary(colour(&colours.secondary, 1.0));
@@ -2770,6 +2942,11 @@ fn paint_widget(
 /// them in sight: the core's rule and words (`overflow::badges`).
 fn badges_of(rows: &ModelRc<Row>, row: f32, offset: f32, view: f32) -> ModelRc<Badge> {
     use slint::Model as _;
+    // The list is changed in place, and the window asks again only for what it was told to follow.
+    rows.model_tracker().track_row_count_changes();
+    for index in 0..rows.row_count() {
+        rows.model_tracker().track_row_data_changes(index);
+    }
     let urgent: Vec<bool> = rows.iter().map(|row| row.urgent).collect();
     let badges: Vec<Badge> =
         overflow::badges(&urgent, f64::from(row), f64::from(offset), f64::from(view))
@@ -2791,11 +2968,19 @@ fn row_model(
     dark: bool,
     pixels: u32,
 ) -> ModelRc<Row> {
-    let model: Vec<Row> = views
+    ModelRc::new(VecModel::from(ui_rows(views, icons, dark, pixels)))
+}
+
+fn ui_rows(
+    views: &[rows::RowView],
+    icons: &mut agent_icons::AgentIcons,
+    dark: bool,
+    pixels: u32,
+) -> Vec<Row> {
+    views
         .iter()
         .map(|view| ui_row(view, icons, dark, pixels))
-        .collect();
-    ModelRc::new(VecModel::from(model))
+        .collect()
 }
 
 /// One row for the window.
@@ -2842,6 +3027,9 @@ fn cell(cell: &rows::Cell, icon: slint::Image) -> UiCell {
     UiCell {
         kind,
         text: cell.text.as_str().into(),
+        head: cell.head().into(),
+        ending: cell.ending().into(),
+        widest: cell.widest.as_str().into(),
         glyph: cell.glyph.as_str().into(),
         color: slint::Color::from_argb_encoded(0xFF00_0000 | cell.colour),
         flexible: cell.flexible,
@@ -3095,6 +3283,7 @@ fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
     .to_vec();
     writes.extend(place::moved_to(top_left));
     save_settings(file, &writes);
+    write_settings(&[]);
 }
 
 /// Puts the widget where the core's `origin` says, given the place the file keeps (`place`) and
@@ -3105,9 +3294,6 @@ fn place_widget(
     size: Size,
     follows: bool,
 ) -> (i32, i32) {
-    let scale = f64::from(system::system_scale().max(1.0));
-    let areas: Vec<_> = system::work_areas().into_iter().map(screen_area).collect();
-    let primary = primary_area();
     // Not the window's size: before its first show it has none, 0 by 0 (Measured on Windows
     // 10.0.22621). The widget's width, and the height a hand chose or, while the height follows
     // the rows, the least it is.
@@ -3116,8 +3302,54 @@ fn place_widget(
     } else {
         size.height
     };
+    let scale = f64::from(system::system_scale().max(1.0));
+    let areas: Vec<_> = system::work_areas().into_iter().map(screen_area).collect();
     let size = (size.width * scale, height * scale);
-    let (left, top) = place::opening_top_left(saved, size, &areas, primary, place::MARGIN * scale);
+    let margin = place::MARGIN * scale;
+    let at = place::opening_top_left(saved, size, &areas, primary_area(), margin);
+    put_at(widget, at)
+}
+
+/// A widget whose height follows its rows has grown: its top left corner stays, unless the new
+/// height reaches past the screen's end, and then the widget moves up. Off the screen the place
+/// is the file's, where a drag wrote it.
+fn keep_on_screen(app: &mut App) {
+    let widget = &app.widget;
+    if !widget.get_follows() || DRAG.with(Cell::get).is_some() {
+        return;
+    }
+    let height =
+        widget_style(widget).followed_height(app.ids.len()) + f64::from(widget.get_usage_height());
+    if app
+        .kept_height
+        .is_some_and(|kept| (kept - height).abs() < 0.5)
+    {
+        return;
+    }
+    app.kept_height = Some(height);
+    let window = widget.window();
+    let place = if window.is_visible() {
+        let at = window.position();
+        Some((f64::from(at.x), f64::from(at.y)))
+    } else {
+        app.settings.saved_place()
+    };
+    // The scale of the screen it stands on; a window never shown has none yet.
+    let scale = f64::from(if window.is_visible() {
+        window.scale_factor()
+    } else {
+        system::system_scale().max(1.0)
+    });
+    let areas: Vec<_> = system::work_areas().into_iter().map(screen_area).collect();
+    if let Some((left, top)) =
+        place.and_then(|at| place::raised(at, height * scale, &areas, place::MARGIN * scale))
+    {
+        put_at(widget, (left, top));
+    }
+}
+
+/// Puts the widget's corner there and answers with the whole pixels it stands at.
+fn put_at(widget: &Widget, (left, top): (f64, f64)) -> (i32, i32) {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a place on screen in whole pixels"

@@ -19,7 +19,7 @@ use agent_watch_core::git_rules::{
     self, CheckLevel, DefaultRule, DeletionPreview, FILE_NAME, GitRules, Operation, ProfileHook,
     RuleChange, editor_level, editor_levels, saved_rule, typed_patterns,
 };
-use agent_watch_windows::git_hook::apply_git_hook_written_as;
+use agent_watch_windows::git_hook::{apply_git_hook_written_as, take_out_git_hook};
 use agent_watch_windows::{git_preview, git_rules_file};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -124,10 +124,6 @@ pub struct GitPage {
 impl GitPage {
     /// `support` holds the rules file.
     pub fn new(support: Option<&Path>) -> Self {
-        let executor = std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent().map(|folder| folder.join(EXECUTOR_FILE)))
-            .unwrap_or_else(|| PathBuf::from(EXECUTOR_FILE));
         Self {
             rules_path: support.map(|folder| folder.join(FILE_NAME)),
             rules: None,
@@ -142,7 +138,7 @@ impl GitPage {
             preview: Preview::Idle,
             asking_git: 0,
             profiles: Vec::new(),
-            executor: executor.to_string_lossy().into_owned(),
+            executor: executor(),
             asked: None,
             editing: None,
         }
@@ -163,14 +159,6 @@ impl GitPage {
             .collect();
         for index in 0..self.profiles.len() {
             self.apply_hook(index, GitHookAction::Status);
-        }
-    }
-
-    /// Takes Agent Watch's Git hook, and Codex's rule with it, out of every profile: the
-    /// uninstaller's call, since the executor they name is about to go.
-    pub fn remove_every_hook(&mut self, profiles: Vec<(AgentSource, PathBuf)>) {
-        for (source, folder) in profiles {
-            let _ = self.hook(GitHookAction::Remove, source, &folder);
         }
     }
 
@@ -223,15 +211,7 @@ impl GitPage {
         source: AgentSource,
         folder: &Path,
     ) -> Result<GitHookState, String> {
-        let executor = self.executor.as_str();
-        apply_git_hook_written_as(
-            action,
-            source,
-            folder,
-            GitHookCommand::WindowsExecutor(executor),
-            |command| is_our_command(command, executor),
-        )
-        .map_err(|error| error.text())
+        apply_hook_of(action, source, folder, &self.executor)
     }
 
     fn apply_hook(&mut self, index: usize, action: GitHookAction) {
@@ -762,6 +742,53 @@ impl GitPage {
 
 /// Whether a command found in a profile is Git protection's own: this copy's executor, one from
 /// a copy that moved, or Codex's call of either.
+/// The executor beside the app's own file.
+fn executor() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|folder| folder.join(EXECUTOR_FILE)))
+        .unwrap_or_else(|| PathBuf::from(EXECUTOR_FILE))
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn apply_hook_of(
+    action: GitHookAction,
+    source: AgentSource,
+    folder: &Path,
+    executor: &str,
+) -> Result<GitHookState, String> {
+    apply_git_hook_written_as(
+        action,
+        source,
+        folder,
+        GitHookCommand::WindowsExecutor(executor),
+        |command| is_our_command(command, executor),
+    )
+    .map_err(|error| error.text())
+}
+
+/// Takes Git protection's hook, and Codex's rule with it, out of one agent folder, as the page's
+/// `Remove` does; a folder without it is left as it is.
+///
+/// # Errors
+///
+/// What to tell the person, when the hook stays.
+pub fn remove_hook(source: AgentSource, folder: &Path) -> Result<(), String> {
+    apply_hook_of(GitHookAction::Remove, source, folder, &executor()).map(|_| ())
+}
+
+/// Takes them out of every profile, from a group somebody changed too: the uninstaller's call,
+/// since the executor they name is about to go.
+pub fn take_out_every_hook(profiles: Vec<(AgentSource, PathBuf)>) {
+    let executor = executor();
+    for (source, folder) in profiles {
+        let _ = take_out_git_hook(source, &folder, &executor, |command| {
+            is_our_command(command, &executor)
+        });
+    }
+}
+
 fn is_our_command(command: &str, executor: &str) -> bool {
     let named = |path: &str| {
         Path::new(path).is_absolute()
@@ -982,7 +1009,7 @@ mod tests {
         let installed = std::fs::read_to_string(ours.join("hooks.json")).unwrap();
         assert!(installed.contains("agent-watch-git.exe"));
         assert!(ours.join("rules").join("agent-watch-git.rules").exists());
-        page.remove_every_hook(vec![
+        take_out_every_hook(vec![
             (AgentSource::Claude, untouched.clone()),
             (AgentSource::Codex, ours.clone()),
             (AgentSource::Claude, missing.clone()),

@@ -309,6 +309,12 @@ Test-That 'and Git Protection the executor into Claude''s settings.json and Code
     (Test-Path $codexRule))
 
 # Uninstalling, as Installed apps does: the program goes, the person's settings stay.
+# A person's own additions, which only the uninstaller's removal goes past, and the start at login,
+# whose switch is in the icon's menu, where no script presses.
+[IO.File]::WriteAllText($claudeFile, $claudeBefore.Replace('"onFailure"', '"statusMessage" : "mine", "onFailure"'))
+Test-That 'Claude''s Git hook now holds a key of the person''s own' ((Read-Profile $claudeFile).Contains('"mine"'))
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+Set-ItemProperty $runKey 'Agent Watch' ('"' + (Join-Path $current 'AgentWatch.exe') + '"')
 Test-That 'the support folder holds the event log before the uninstall' (Test-Path (Join-Path $support 'event-debug.log'))
 $uninstaller = Start-Process (Join-Path $root 'Update.exe') -ArgumentList '--uninstall', '--silent' -PassThru -Wait
 Test-That "the uninstall ends well: $($uninstaller.ExitCode)" ($uninstaller.ExitCode -eq 0)
@@ -322,6 +328,8 @@ Test-That 'and Git protection''s hook out of Claude''s settings.json' (
     $claudeAfter -ne '' -and -not $claudeAfter.Contains('agent-watch-git.exe'))
 Test-That 'and Git protection''s hook and rule out of Codex''s profile' (
     -not $codexAfter.Contains('agent-watch-git.exe') -and -not (Test-Path $codexRule))
+Test-That 'nothing starts the program at login any more' (
+    -not (Get-ItemProperty $runKey 'Agent Watch' -ErrorAction SilentlyContinue))
 Test-That 'agentwatch:// links have no program any more' (-not (Test-Path 'HKCU:\Software\Classes\agentwatch'))
 Test-That 'the program is gone' (-not (Test-Path (Join-Path $current 'AgentWatch.exe')))
 Test-That 'the Start menu entry is gone' (-not (Test-Path $startMenu))
