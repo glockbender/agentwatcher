@@ -167,12 +167,38 @@ final class SubagentDialogTests: XCTestCase {
         XCTAssertFalse(stopped.isAwaitingAnswer)
     }
 
+    /// Claude Code reports its own question twice, the second time as a permission request that
+    /// names the tool and no call. The end of the command before it, read late from the
+    /// transcript, used to take the row out of "needs you" with the question still open.
+    func testClaudesOwnQuestionOutlastsTheCommandBeforeIt() throws {
+        for agent in [nil, "reviewer-a"] {
+            var engine = SessionStateEngine()
+            try engine.ingest(hook("UserPromptSubmit"))
+            if let agent {
+                try engine.ingest(hook("SubagentStart", agentID: agent))
+            }
+            try engine.ingest(hook("PreToolUse", agentID: agent, toolUseID: "command"))
+            try engine.ingest(hook("PreToolUse", agentID: agent, toolUseID: "question", tool: "AskUserQuestion"))
+            let asked = try engine.ingest(hook("PermissionRequest", agentID: agent, tool: "AskUserQuestion"))
+            XCTAssertEqual(asked.userInputRequestKind, .selection)
+
+            let command = try XCTUnwrap(asked.activities.first { $0.kind == .shell })
+            let ended = TranscriptFact.callReturned(activityID: command.id, at: start + 1)
+            let row = try XCTUnwrap(engine.apply(ended, toSessionWithID: asked.id))
+            XCTAssertEqual(row.phase, .waitingForUser)
+            XCTAssertEqual(row.userInputRequestKind, .selection)
+
+            let answered = try engine.ingest(hook("PostToolUse", agentID: agent, toolUseID: "question"))
+            XCTAssertEqual(answered.phase, .executing)
+        }
+    }
+
     /// Through the ingress, so `agent_id` goes through the redaction the socket applies.
     private func hook(
         _ event: String,
         agentID: String? = nil,
         toolUseID: String? = nil,
-        tool: String = "Bash"
+        tool: String? = nil
     ) throws -> EventEnvelope {
         var payload: [String: JSONValue] = [
             "session_id": .string("session"),
@@ -183,7 +209,9 @@ final class SubagentDialogTests: XCTestCase {
         }
         if let toolUseID {
             payload["tool_use_id"] = .string(toolUseID)
-            payload["tool_name"] = .string(tool)
+        }
+        if toolUseID != nil || tool != nil {
+            payload["tool_name"] = .string(tool ?? "Bash")
         }
         return try RustCore.event(
             for:
