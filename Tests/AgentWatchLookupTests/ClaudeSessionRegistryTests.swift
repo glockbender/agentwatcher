@@ -96,6 +96,35 @@ final class ClaudeSessionRegistryTests: XCTestCase {
         XCTAssertEqual(registry.liveProcessIDs(), [39806])
     }
 
+    /// A process that died without removing its record leaves the file, and its number may go to
+    /// a process of another folder: the live one's record is read, whichever folder comes first.
+    func testADeadProcesssFileDoesNotHideTheLiveOnes() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folders = ["default", "added"].map { root.appendingPathComponent($0, isDirectory: true) }
+        let files = folders.map { $0.appendingPathComponent("sessions/7.json") }
+        func chosen(startedAt seconds: TimeInterval?) -> String? {
+            ClaudeSessionRegistry.recordURL(
+                ofProcess: 7, inFolders: folders,
+                startTime: { _ in seconds.map(Date.init(timeIntervalSince1970:)) })?.path
+        }
+        for folder in folders {
+            try FileManager.default.createDirectory(
+                at: folder.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+        }
+
+        XCTAssertEqual(chosen(startedAt: 9_000), files[0].path, "no record yet: where most of them are")
+        try Data(#"{"pid":7}"#.utf8).write(to: files[1])
+        XCTAssertEqual(chosen(startedAt: 9_000), files[1].path, "the only file is read without asking")
+
+        try Data(#"{"pid":7,"startedAt":1000000}"#.utf8).write(to: files[0])
+        try Data(#"{"pid":7,"startedAt":9000000}"#.utf8).write(to: files[1])
+        XCTAssertEqual(chosen(startedAt: 9_000), files[1].path)
+        XCTAssertEqual(chosen(startedAt: 1_000), files[0].path)
+        XCTAssertEqual(chosen(startedAt: 5_000), files[0].path, "neither is this process's: the first one")
+        XCTAssertEqual(chosen(startedAt: nil), files[0].path)
+    }
+
     /// A hook runs inside the Claude it reports for, with that Claude's environment: the
     /// variable is how it finds its own process's record.
     func testAHookLooksWhereItsOwnClaudeKeepsRecords() {

@@ -107,11 +107,31 @@ final class SessionRecordWatcherTests: XCTestCase {
         XCTAssertEqual(inbox.last?.status.state, .busy)
     }
 
+    /// A dead process's record in the default folder, with the number now a session's of an added
+    /// folder: the answer to that session's dialog is in the added folder.
+    func testADeadProcesssRecordDoesNotHideTheAnswer() throws {
+        let work = home.appendingPathComponent(".claude-work", isDirectory: true)
+        let sessions = work.appendingPathComponent("sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        try writeRecord(state: "waiting", waitingFor: "permission prompt", updatedAt: start)
+        let startedAt = Int(start.timeIntervalSince1970 * 1000)
+        try Data(
+            #"{"pid":\#(agentProcessID),"startedAt":\#(startedAt),"status":"busy","statusUpdatedAt":\#(startedAt)}"#
+                .utf8
+        ).write(to: sessions.appendingPathComponent("\(agentProcessID).json"))
+
+        makeWatcher(extraClaudeFolders: [work]).update(sessions: [waitingSession()])
+
+        XCTAssertEqual(inbox.map(\.status.state), [.busy])
+    }
+
     // MARK: - Helpers
 
-    private func makeWatcher() -> SessionRecordWatcher {
+    private func makeWatcher(extraClaudeFolders: [URL] = []) -> SessionRecordWatcher {
         let watcher = SessionRecordWatcher(
             claudeHome: home.appendingPathComponent(".claude", isDirectory: true),
+            extraClaudeFolders: { extraClaudeFolders },
+            startTime: { [start] _ in start },
             onStatus: { [weak self] sessionID, status in
                 self?.inbox.append((sessionID, status))
             }

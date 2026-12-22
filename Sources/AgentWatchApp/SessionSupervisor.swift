@@ -140,6 +140,7 @@ final class SessionSupervisor {
     private lazy var sessionRecords = SessionRecordWatcher(
         claudeHome: claudeHome,
         extraClaudeFolders: { [weak self] in self?.agentFolders.extraFolders(for: .claude) ?? [] },
+        startTime: agentProcessStartedAt,
         onStatus: { [weak self] sessionID, status in
             self?.applySessionRecord(status, toSessionWithID: sessionID)
         }
@@ -928,9 +929,9 @@ final class SessionSupervisor {
     private func viewerProcessID(of snapshot: SessionSnapshot) -> Int32? {
         guard
             let agentProcessID = snapshot.agentProcessID,
-            let ownRecord = BackgroundSessionAttach.sessionRecordURL(
-                claudeFolders: [claudeHome] + agentFolders.extraFolders(for: .claude),
-                agentProcessID: agentProcessID),
+            let ownRecord = ClaudeSessionRegistry.recordURL(
+                ofProcess: agentProcessID, inFolders: agentFolders.folders(for: .claude),
+                startTime: agentProcessStartedAt),
             let own = try? Data(contentsOf: ownRecord),
             let jobID = BackgroundSessionAttach.jobID(inSessionRecord: own)
         else {

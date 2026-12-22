@@ -1368,6 +1368,7 @@ final class SessionSupervisorTests: XCTestCase {
 
     /// The same for a session of an added Claude folder, whose records lie in that folder: missed
     /// there, a click would open the session a second time beside the terminal that shows it.
+    /// A record a dead process left in the default folder under the same number changes nothing.
     func testTheTerminalOfAnAddedFoldersSessionIsFoundToo() throws {
         let home = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -1375,8 +1376,9 @@ final class SessionSupervisorTests: XCTestCase {
             in: home, folder: ".claude-work",
             [
                 501: #"{"pid":501,"kind":"interactive","parkedJobId":"job1"}"#,
-                502: #"{"pid":502,"kind":"bg","jobId":"job1"}"#,
+                502: #"{"pid":502,"kind":"bg","jobId":"job1","startedAt":3900000}"#,
             ])
+        try writeSessionRecords(in: home, [502: #"{"pid":502,"kind":"bg","jobId":"job0","startedAt":1000000}"#])
         let work = home.appendingPathComponent(".claude-work", isDirectory: true).path
         let supervisor = try makeSupervisor(
             home: home,
