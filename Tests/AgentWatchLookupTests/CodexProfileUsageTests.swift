@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchTestSupport
 import Foundation
 import XCTest
 
@@ -38,6 +39,93 @@ final class CodexProfileUsageTests: XCTestCase {
             reading.limits.fiveHour, .init(usedPercentage: 35, resetsAt: Date(timeIntervalSince1970: 2_000_000_000)))
         XCTAssertNil(reading.limits.sevenDay)
         XCTAssertEqual(reading.chatTokens, 25)
+    }
+
+    // The Swift side of the cases in `native/core/src/codex_quota.rs`: the same lines, the
+    // same answers.
+
+    private static func raw(
+        _ timestamp: String, _ limitID: String, _ primary: String, _ secondary: String, _ tokens: String
+    ) -> String {
+        #"{"type":"event_msg","timestamp":"\#(timestamp)","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":\#(tokens)}},"rate_limits":{\#(limitID)"primary":\#(primary),"secondary":\#(secondary)}}}"#
+    }
+
+    private static let five = #"{"used_percent":12.5,"window_minutes":300,"resets_at":1800003600}"#
+    private static let seven = #"{"used_percent":40,"window_minutes":10080,"resets_at":1800500000}"#
+
+    private static func reading(_ lines: [String]) -> CodexProfileUsage? {
+        CodexProfileUsage.latest(inTail: Data(lines.joined(separator: "\n").utf8), sessionLabel: "label")
+    }
+
+    func testTheNewestDefaultReadingWinsWithBothWindowsAndTheChatsTokens() throws {
+        let reading = try XCTUnwrap(
+            Self.reading([
+                Self.raw("2027-01-15T08:00:00Z", "", Self.five, Self.seven, "100"),
+                Self.raw("2027-01-15T08:10:00.250Z", #""limit_id":"codex","#, Self.seven, Self.five, "250"),
+                Self.raw("2027-01-15T08:20:00Z", #""limit_id":"other","#, Self.five, Self.seven, "999"),
+                #"not json "rate_limits""#,
+            ]))
+        XCTAssertEqual(reading.limits.observedAt, Date(timeIntervalSince1970: 1_800_000_600.25))
+        XCTAssertEqual(
+            reading.limits.fiveHour, .init(usedPercentage: 12.5, resetsAt: Date(timeIntervalSince1970: 1_800_003_600)))
+        XCTAssertEqual(
+            reading.limits.sevenDay, .init(usedPercentage: 40, resetsAt: Date(timeIntervalSince1970: 1_800_500_000)))
+        XCTAssertEqual(reading.chatTokens, 250)
+        XCTAssertEqual(reading.sessionLabel, "label")
+    }
+
+    func testAReadingWithoutEitherWindowOrOutOfRangeIsNone() {
+        let hourly = #"{"used_percent":5,"window_minutes":60}"#
+        let over = #"{"used_percent":101,"window_minutes":300}"#
+        XCTAssertNil(
+            Self.reading([
+                Self.raw("2027-01-15T08:00:00Z", "", hourly, "null", "1"),
+                Self.raw("2027-01-15T08:00:00Z", "", over, "null", "1"),
+            ]))
+    }
+
+    func testAFieldOfTheWrongTypeCostsTheRecordAndNegativeTokensAreDropped() throws {
+        let reading = try XCTUnwrap(
+            Self.reading([
+                Self.raw("2027-01-15T08:00:00Z", "", Self.five, "null", "-3"),
+                Self.raw("2027-01-15T08:30:00Z", #""limit_id":7,"#, Self.five, Self.seven, "1"),
+            ]))
+        XCTAssertEqual(reading.limits.observedAt, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertNil(reading.chatTokens)
+        XCTAssertNil(reading.limits.sevenDay)
+    }
+
+    func testATailWithoutTheKeyIsNotParsed() {
+        XCTAssertNil(CodexProfileUsage.latest(inTail: Data(#"{"type":"event_msg"}"#.utf8), sessionLabel: "label"))
+    }
+
+    /// The core has the same rule, and no case of its own for it.
+    func testOfTwoReadingsAtTheSameMomentTheLaterLineWins() throws {
+        let reading = try XCTUnwrap(
+            Self.reading([
+                Self.raw("2027-01-15T08:00:00Z", "", Self.five, "null", "1"),
+                Self.raw("2027-01-15T08:00:00Z", "", Self.seven, "null", "2"),
+            ]))
+        XCTAssertEqual(reading.chatTokens, 2)
+    }
+
+    /// `Fixtures/CodexQuota/decoding.json`: which records `JSONDecoder` keeps when a number is
+    /// written in an unusual way. The core reads the same file (`codex_quota_fixture.rs`).
+    func testUnusualNumbersKeepOrCostTheRecordAsTheFixtureSays() throws {
+        struct Fixture: Decodable {
+            let cases: [Case]
+            struct Case: Decodable {
+                let note: String
+                let line: String
+                let kept: Bool
+            }
+        }
+        let bytes = try Data(contentsOf: FixtureFile.url("CodexQuota/decoding.json"))
+        let cases = try JSONDecoder().decode(Fixture.self, from: bytes).cases
+        XCTAssertEqual(cases.count, 6)
+        for row in cases {
+            XCTAssertEqual(Self.reading([row.line]) != nil, row.kept, row.note)
+        }
     }
 
     func testSamplesBelongToTheFolderThatHoldsTheObservedChat() throws {

@@ -318,7 +318,7 @@ public enum WorktreeDiskScanner {
     private static func git(_ arguments: [String], _ folder: URL, _ deadline: Date) throws -> GitCommand.Result {
         let remaining = deadline.timeIntervalSinceNow
         guard remaining > 0 else { throw ScanError.timeout }
-        return try GitCommand.run(arguments, in: folder, timeout: min(remaining, 10))
+        return try GitCommand.run(arguments, in: folder, timeout: min(remaining, GitCommand.timeLimit))
     }
 
     // The index can hide paths from ordinary status, and inspecting a submodule may execute its own

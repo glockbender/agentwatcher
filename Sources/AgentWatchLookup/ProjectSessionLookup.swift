@@ -11,15 +11,18 @@ public struct GitWorkingCopy: Equatable, Sendable {
         commonDirectory.lastPathComponent == ".git" ? commonDirectory.deletingLastPathComponent() : commonDirectory
     }
 
-    public static func read(in directory: URL) -> Self? {
-        guard let common = path("--git-common-dir", in: directory),
-            let root = path("--show-toplevel", in: directory)
+    /// `timeout` is for each of the two questions Git is asked.
+    public static func read(in directory: URL, timeout: TimeInterval = GitCommand.timeLimit) -> Self? {
+        guard let common = path("--git-common-dir", in: directory, timeout: timeout),
+            let root = path("--show-toplevel", in: directory, timeout: timeout)
         else { return nil }
         return Self(commonDirectory: common, root: root)
     }
 
-    private static func path(_ option: String, in directory: URL) -> URL? {
-        guard let result = try? GitCommand.run(["rev-parse", "--path-format=absolute", option], in: directory),
+    private static func path(_ option: String, in directory: URL, timeout: TimeInterval) -> URL? {
+        guard
+            let result = try? GitCommand.run(
+                ["rev-parse", "--path-format=absolute", option], in: directory, timeout: timeout),
             result.status == 0, var path = String(data: result.output, encoding: .utf8), path.last == "\n"
         else { return nil }
         // Each query returns one path. Only Git's final delimiter is removed; a newline

@@ -93,8 +93,11 @@ final class WorktreeCacheCleanupTests: XCTestCase {
         try fixture.git(["commit", "-qm", "ignore both caches"])
 
         let report = try WorktreeDiskScanner.scan(in: fixture.tree, activeFolders: [])
-        let candidates = report.worktrees.flatMap(\.folders).compactMap { $0.cleanup?.candidate }
-        XCTAssertEqual(Set(candidates.map { $0.folder.lastPathComponent }), ["target", "build"])
+        let folders = report.worktrees.flatMap(\.folders)
+        let candidates = folders.compactMap { $0.cleanup?.candidate }
+        XCTAssertEqual(
+            Set(candidates.map { $0.folder.lastPathComponent }), ["target", "build"],
+            "\(folders.map { "\($0.folder.lastPathComponent): \($0.cleanup?.reason ?? "not assessed")" })")
 
         let target = try XCTUnwrap(candidates.first { $0.folder.lastPathComponent == "target" })
         try Data([1]).write(to: fixture.cache.appendingPathComponent("new-build-output"))

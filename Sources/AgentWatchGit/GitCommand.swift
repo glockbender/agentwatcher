@@ -9,7 +9,11 @@ public enum GitCommand {
         public let output: Data
     }
 
-    public static func run(_ arguments: [String], in folder: URL, timeout: TimeInterval = 5) throws -> Result {
+    /// Twenty seconds, because a loaded machine takes more than five over one short query. Callers
+    /// wait off the main thread, so a slow answer holds no window.
+    public static let timeLimit: TimeInterval = 20
+
+    public static func run(_ arguments: [String], in folder: URL, timeout: TimeInterval = timeLimit) throws -> Result {
         var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }
         environment["GIT_OPTIONAL_LOCKS"] = "0"
         // Project inspection must stay local, including when objects are missing in a partial clone.

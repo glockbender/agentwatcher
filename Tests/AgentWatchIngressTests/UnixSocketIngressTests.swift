@@ -14,7 +14,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let results = IngressResults()
         let received = expectation(description: "ingress request")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -28,7 +28,7 @@ final class UnixSocketIngressTests: XCTestCase {
         )
         try send(request, to: socketPath)
 
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         XCTAssertEqual(results.snapshot(), [.success(request)])
     }
 
@@ -57,7 +57,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let results = IngressResults()
         let received = expectation(description: "reveal request arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -66,7 +66,7 @@ final class UnixSocketIngressTests: XCTestCase {
 
         XCTAssertTrue(LocalControlSender.requestRevealExistingInstance(to: socketPath))
 
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         let request = try XCTUnwrap(try results.snapshot().first?.get())
         XCTAssertTrue(LocalAgentWatchControl.isRevealExistingInstance(request))
     }
@@ -82,7 +82,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let senderCompleted = expectation(description: "control sender completes")
         let received = expectation(description: "retried reveal request arrives")
         let delivery = ControlDeliveryResult()
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -105,10 +105,10 @@ final class UnixSocketIngressTests: XCTestCase {
             senderCompleted.fulfill()
         }
 
-        wait(for: [firstFailure, senderCompleted], timeout: 5, enforceOrder: true)
+        wait(for: [firstFailure, senderCompleted], timeout: 30, enforceOrder: true)
         if let error = startFailure.value { throw error }
         XCTAssertTrue(delivery.value)
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         let request = try XCTUnwrap(try results.snapshot().first?.get())
         XCTAssertTrue(LocalAgentWatchControl.isRevealExistingInstance(request))
     }
@@ -120,7 +120,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let results = IngressResults()
         let received = expectation(description: "redacted sender event arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -137,7 +137,7 @@ final class UnixSocketIngressTests: XCTestCase {
         )
 
         XCTAssertEqual(sender.status, 0)
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         let result = try XCTUnwrap(results.snapshot().first)
         let request = try result.get()
         guard case let .object(fields) = request.payload else {
@@ -162,7 +162,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let results = IngressResults()
         let received = expectation(description: "the subagent's call arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -184,7 +184,7 @@ final class UnixSocketIngressTests: XCTestCase {
         )
 
         XCTAssertEqual(sender.status, 0)
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         let request = try results.snapshot().first?.get()
         let event = try RustCore.event(
             for:
@@ -246,7 +246,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let received = expectation(description: "indexed Codex session reaches ingress")
         let results = IngressResults()
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -266,7 +266,7 @@ final class UnixSocketIngressTests: XCTestCase {
         )
 
         XCTAssertEqual(sender.status, 0)
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         let request = try XCTUnwrap(try results.snapshot().first?.get())
         XCTAssertEqual(request.source, .codex)
         XCTAssertNil(request.description?.title)
@@ -294,7 +294,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let received = expectation(description: "the new thread reaches ingress")
         let results = IngressResults()
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -316,7 +316,7 @@ final class UnixSocketIngressTests: XCTestCase {
         )
 
         XCTAssertEqual(sender.status, 0)
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         let request = try XCTUnwrap(try results.snapshot().first?.get())
         XCTAssertEqual(request.source, .codex)
         XCTAssertNil(request.description?.title)
@@ -333,7 +333,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let results = IngressResults()
         let received = expectation(description: "background flag arrives")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -353,7 +353,7 @@ final class UnixSocketIngressTests: XCTestCase {
         )
 
         XCTAssertEqual(sender.status, 0)
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         let request = try XCTUnwrap(try results.snapshot().first?.get())
 
         XCTAssertEqual(request.toolRunsInBackground, true)
@@ -418,13 +418,17 @@ final class UnixSocketIngressTests: XCTestCase {
                 throw SocketTestError.connectFailed
             }
         }
+        let sent = Date()
         let partialMessage = Data("{".utf8)
         partialMessage.withUnsafeBytes { buffer in
             _ = write(descriptor, buffer.baseAddress, buffer.count)
         }
 
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         XCTAssertEqual(results.snapshot(), [.failure(.readTimedOut)])
+        // The app's own limit is 200 ms: connections are read one after another, so a silent one
+        // holds up the events behind it.
+        XCTAssertLessThan(Date().timeIntervalSince(sent), 10)
     }
 
     /// Events are lifecycle transitions, so their order is the whole of their meaning: a
@@ -474,7 +478,7 @@ final class UnixSocketIngressTests: XCTestCase {
             close(secondDescriptor)
         }
 
-        wait(for: [received], timeout: 2)
+        wait(for: [received], timeout: 30)
         XCTAssertEqual(
             results.snapshot().map { try? $0.get().declaredEvent },
             ["first", "second"]
@@ -524,7 +528,7 @@ final class UnixSocketIngressTests: XCTestCase {
         defer { ingress.stop() }
         let old = try openConnection(to: socketPath)
         defer { close(old) }
-        wait(for: [reading], timeout: 5)
+        wait(for: [reading], timeout: 30)
 
         ingress.stop()
         try ingress.start()
@@ -532,7 +536,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let newRequest = request(named: "SessionStart")
         try send(newRequest, to: socketPath)
 
-        wait(for: [received], timeout: 5)
+        wait(for: [received], timeout: 30)
         XCTAssertEqual(results.snapshot(), [.success(newRequest)])
     }
 
@@ -612,7 +616,7 @@ final class UnixSocketIngressTests: XCTestCase {
         let socketPath = directoryURL.appendingPathComponent("agent-watch.sock").path
         let results = IngressResults()
         let received = expectation(description: "still listening")
-        let ingress = UnixSocketIngress(socketPath: socketPath) { result in
+        let ingress = UnixSocketIngress(socketPath: socketPath, readTimeoutMilliseconds: 30_000) { result in
             results.append(result)
             received.fulfill()
         }
@@ -622,7 +626,7 @@ final class UnixSocketIngressTests: XCTestCase {
 
         let request = request(named: "SessionStart")
         try send(request, to: socketPath)
-        wait(for: [received], timeout: 1)
+        wait(for: [received], timeout: 30)
         XCTAssertEqual(results.snapshot(), [.success(request)])
     }
 
@@ -660,7 +664,7 @@ final class UnixSocketIngressTests: XCTestCase {
         }
         _ = shutdown(descriptor, SHUT_WR)
 
-        wait(for: [received], timeout: 6)
+        wait(for: [received], timeout: 30)
         guard case let .failure(error)? = results.snapshot().first else {
             return nil
         }
@@ -750,7 +754,9 @@ final class UnixSocketIngressTests: XCTestCase {
                 domain: "UnixSocketIngressTests", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: "no sender at \(senderURL.path): run `task build-sender`"])
         }
-        process.arguments = arguments
+        // The sender drops an event it could not hand over in 100 ms, so that an agent never waits
+        // for it. A loaded machine takes longer than that, and these tests are about what arrives.
+        process.arguments = arguments + ["--timeout-ms", "30000"]
         process.environment = environment ?? ProcessInfo.processInfo.environment
         let inputPipe = Pipe()
         let outputPipe = Pipe()

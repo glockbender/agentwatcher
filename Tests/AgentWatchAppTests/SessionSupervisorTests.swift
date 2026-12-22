@@ -629,7 +629,7 @@ final class SessionSupervisorTests: XCTestCase {
         secondLaunch.start()
         defer { secondLaunch.stop() }
 
-        await fulfillment(of: [republished], timeout: 2)
+        await fulfillment(of: [republished], timeout: 4)
         XCTAssertEqual(secondLaunch.sessions.first?.lastObservedAt, grewAt)
         XCTAssertEqual(
             secondLaunch.sessions.first?.phase,
@@ -693,7 +693,7 @@ final class SessionSupervisorTests: XCTestCase {
         secondLaunch.start()
         defer { secondLaunch.stop() }
 
-        await fulfillment(of: [renamed], timeout: 2)
+        await fulfillment(of: [renamed], timeout: 4)
         XCTAssertEqual(
             secondLaunch.sessions.first?.phase,
             .disconnected,
@@ -764,7 +764,7 @@ final class SessionSupervisorTests: XCTestCase {
         secondLaunch.start()
         defer { secondLaunch.stop() }
 
-        await fulfillment(of: [named], timeout: 2)
+        await fulfillment(of: [named], timeout: 4)
         XCTAssertEqual(
             secondLaunch.sessions.map(\.id),
             [session.id],
@@ -836,7 +836,7 @@ final class SessionSupervisorTests: XCTestCase {
         // A scan that adds no row at all: the same process, already on the widget.
         secondLaunch.discoverAgentProcesses()
 
-        await fulfillment(of: [named], timeout: 2)
+        await fulfillment(of: [named], timeout: 4)
     }
 
     /// The whole of the second half of a restart, through the application: the file kept the
@@ -888,7 +888,7 @@ final class SessionSupervisorTests: XCTestCase {
             "the row claims nothing until its own file has answered"
         )
 
-        await fulfillment(of: [waitingAgain], timeout: 2)
+        await fulfillment(of: [waitingAgain], timeout: 4)
         XCTAssertEqual(secondLaunch.sessions.first?.userInputRequestKind, .approval)
         XCTAssertEqual(secondLaunch.sessions.first?.unansweredDialogs.first, awaited)
     }
@@ -987,7 +987,7 @@ final class SessionSupervisorTests: XCTestCase {
         )
         secondLaunch.start()
         defer { secondLaunch.stop() }
-        await fulfillment(of: [caughtUp], timeout: 2)
+        await fulfillment(of: [caughtUp], timeout: 4)
 
         XCTAssertEqual(
             secondLaunch.sessions.first?.phase,

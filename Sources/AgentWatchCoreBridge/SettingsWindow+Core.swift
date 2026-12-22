@@ -194,14 +194,48 @@ public enum SettingsWindowCore {
         }
     }
 
-    /// The Edit Theme page: the name field, the scope picker and the link to Timing.
+    /// The Edit Theme page: the name field, the scope picker, its groups and the link to Timing.
     public struct Theme: Codable, Equatable, Sendable {
-        public let name, changesGoInto, timingDetail: String
+        public let name, changesGoInto, timingDetail, timingNote: String
+        public let widget, background, material, opacity: String
+        public let lamps, lampsHint, lampsNote, restoreLamps, fadeToHelp, cycleHelp: String
+        public let lampColumns: [String]
+        public let statesHint, followsLamps, ownColour, mostSessions, oneLamp, sourceHelp, statesNote: String
+        public let stateColumns, motionColumns: [String]
+        public let otherColours: String
 
-        public init(name: String, changesGoInto: String, timingDetail: String) {
+        public init(
+            name: String, changesGoInto: String, timingDetail: String, timingNote: String, widget: String,
+            background: String, material: String, opacity: String, lamps: String, lampsHint: String, lampsNote: String,
+            restoreLamps: String, fadeToHelp: String, cycleHelp: String, lampColumns: [String], statesHint: String,
+            followsLamps: String, ownColour: String, mostSessions: String, oneLamp: String, sourceHelp: String,
+            statesNote: String, stateColumns: [String], motionColumns: [String], otherColours: String
+        ) {
             self.name = name
             self.changesGoInto = changesGoInto
             self.timingDetail = timingDetail
+            self.timingNote = timingNote
+            self.widget = widget
+            self.background = background
+            self.material = material
+            self.opacity = opacity
+            self.lamps = lamps
+            self.lampsHint = lampsHint
+            self.lampsNote = lampsNote
+            self.restoreLamps = restoreLamps
+            self.fadeToHelp = fadeToHelp
+            self.cycleHelp = cycleHelp
+            self.lampColumns = lampColumns
+            self.statesHint = statesHint
+            self.followsLamps = followsLamps
+            self.ownColour = ownColour
+            self.mostSessions = mostSessions
+            self.oneLamp = oneLamp
+            self.sourceHelp = sourceHelp
+            self.statesNote = statesNote
+            self.stateColumns = stateColumns
+            self.motionColumns = motionColumns
+            self.otherColours = otherColours
         }
     }
 

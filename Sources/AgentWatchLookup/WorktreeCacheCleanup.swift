@@ -108,7 +108,7 @@ public enum WorktreeCacheCleanup {
             throw Refusal("A monitored session is using this working copy.")
         }
         func git(_ args: [String]) throws -> GitCommand.Result {
-            try GitCommand.run(args, in: tree, timeout: min(10, try remaining(deadline)))
+            try GitCommand.run(args, in: tree, timeout: min(GitCommand.timeLimit, try remaining(deadline)))
         }
         func gitPath(_ args: [String]) throws -> URL {
             let result = try git(args)
@@ -169,7 +169,7 @@ public enum WorktreeCacheCleanup {
         else { throw Refusal("A linked working copy is registered inside this folder.") }
 
         func git(_ args: [String]) throws -> GitCommand.Result {
-            try GitCommand.run(args, in: tree, timeout: min(10, try remaining(deadline)))
+            try GitCommand.run(args, in: tree, timeout: min(GitCommand.timeLimit, try remaining(deadline)))
         }
         let index = try git(["ls-files", "--cached", "-z", "--", name])
         let head = try git(["ls-tree", "-z", "HEAD", "--", name])
@@ -255,10 +255,13 @@ public enum WorktreeCacheCleanup {
     // link or an alternate mount path. The name is asked for only to tell a revoked descriptor.
     static func openFileIDs(deadline: Date) throws -> Set<OpenFileID> {
         try openFileIDs(attempts: 3) {
+            // Measured on macOS 27.2: one scan takes 2 to 3 seconds at a load of 34, and a busier
+            // machine needs more. A scan cut short refuses a folder that could go; the caller's
+            // deadline still ends the wait.
             let result = try BoundedCommand.run(
                 executable: URL(fileURLWithPath: "/usr/sbin/lsof"),
                 arguments: ["-n", "-P", "-w", "-a", "-u", String(getuid()), "-F0pftDin"],
-                in: URL(fileURLWithPath: "/", isDirectory: true), timeout: min(8, try remaining(deadline)),
+                in: URL(fileURLWithPath: "/", isDirectory: true), timeout: min(20, try remaining(deadline)),
                 outputLimit: 24 * 1024 * 1024)
             return result.status == 0 ? result.output : nil
         }
