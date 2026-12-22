@@ -165,6 +165,64 @@ final class BackgroundSessionAttachTests: XCTestCase {
         )
     }
 
+    /// A job of an added Claude folder is known only to a Claude Code told of that folder, so the
+    /// line names it. The tab is then titled after the whole line, and a second press finds it,
+    /// as it finds one a person opened with an alias of their own.
+    func testAJobOfAnAddedFolderIsAttachedWithThatFolderNamed() {
+        let folder = URL(fileURLWithPath: "/Users/someone/Мои агенты/.claude-work")
+        let line = "env CLAUDE_CONFIG_DIR='/Users/someone/Мои агенты/.claude-work' claude attach 3345bfdf"
+        func decision(_ titles: [String]) -> BackgroundSessionAttach.Decision {
+            BackgroundSessionAttach.decision(
+                among: titles.enumerated().map { GhosttyTerminal(id: "\($0.offset)", name: $0.element) },
+                jobID: "3345bfdf", folder: folder, viewerIsRunning: true)
+        }
+
+        XCTAssertEqual(decision([]), .openTab(typing: line))
+        XCTAssertEqual(decision(["shell", line]), .focus(terminalID: "1"))
+        XCTAssertEqual(decision(["claude attach 3345bfdf"]), .focus(terminalID: "0"))
+        XCTAssertEqual(decision(["claude attach 3345bfdf0", "xclaude attach 3345bfdf"]), .openTab(typing: line))
+    }
+
+    /// The tab of the session itself wins over one listed earlier whose title only ends alike.
+    func testTheTabWithTheExactTitleWinsOverOneThatOnlyEndsAlike() {
+        let work = URL(fileURLWithPath: "/Users/someone/.claude-work")
+        let line = "env CLAUDE_CONFIG_DIR='/Users/someone/.claude-work' claude attach 3345bfdf"
+        let misleading = GhosttyTerminal(id: "other", name: "ssh host claude attach 3345bfdf")
+        for (title, folder) in [(line, work), ("claude attach 3345bfdf", work), ("claude attach 3345bfdf", nil)] {
+            XCTAssertEqual(
+                BackgroundSessionAttach.decision(
+                    among: [misleading, GhosttyTerminal(id: "viewer", name: title)],
+                    jobID: "3345bfdf", folder: folder, viewerIsRunning: true),
+                .focus(terminalID: "viewer"), title)
+        }
+    }
+
+    /// The default folder keeps the short line; only a folder somebody added is named in it.
+    func testOnlyAnAddedFolderIsNamed() {
+        let work = URL(fileURLWithPath: "/Users/someone/.claude-work", isDirectory: true)
+        for home in ["/Users/someone/.claude", "/Users/someone/.claude/"] {
+            let claudeHome = URL(fileURLWithPath: home, isDirectory: true)
+            let own = BackgroundSessionAttach.sessionRecordURL(claudeHome: claudeHome, agentProcessID: 7)
+            let added = BackgroundSessionAttach.sessionRecordURL(claudeHome: work, agentProcessID: 7)
+
+            XCTAssertNil(BackgroundSessionAttach.addedFolder(ofRecord: own, claudeHome: claudeHome), home)
+            XCTAssertEqual(
+                BackgroundSessionAttach.addedFolder(ofRecord: added, claudeHome: claudeHome)?.path, work.path, home)
+        }
+    }
+
+    /// The path is typed too, through a script and a shell, and each has its own way with these.
+    func testAFolderWhoseNameMayNotBeTypedIsRefused() {
+        for name in [
+            "O'Brien", "a\"b", "a\\b", "a!b", "a\nb", "a\u{1B}b", "a\u{2028}b", String(repeating: "ы", count: 500),
+        ] {
+            let folder = URL(fileURLWithPath: "/Users/someone/\(name)")
+            XCTAssertNil(BackgroundSessionAttach.command(attaching: "3345bfdf", in: folder), name)
+        }
+        XCTAssertNotNil(
+            BackgroundSessionAttach.command(attaching: "3345bfdf", in: URL(fileURLWithPath: "/tmp/$(id); x")))
+    }
+
     /// `claude attach -x` is an option, not a job. The shell reads nothing special in a dash,
     /// but the program does, and the guard's promise is a shape that cannot carry anything.
     func testAnIdentifierShapedLikeAnOptionIsRefused() {

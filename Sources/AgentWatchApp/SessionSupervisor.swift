@@ -928,14 +928,16 @@ final class SessionSupervisor {
     private func viewerProcessID(of snapshot: SessionSnapshot) -> Int32? {
         guard
             let agentProcessID = snapshot.agentProcessID,
-            let own = try? Data(
-                contentsOf: BackgroundSessionAttach.sessionRecordURL(
-                    claudeHome: claudeHome, agentProcessID: agentProcessID)),
+            let ownRecord = BackgroundSessionAttach.sessionRecordURL(
+                claudeFolders: [claudeHome] + agentFolders.extraFolders(for: .claude),
+                agentProcessID: agentProcessID),
+            let own = try? Data(contentsOf: ownRecord),
             let jobID = BackgroundSessionAttach.jobID(inSessionRecord: own)
         else {
             return nil
         }
-        let sessions = claudeHome.appendingPathComponent("sessions", isDirectory: true)
+        // The terminal `/bg` was typed in runs under the same Claude folder as the job.
+        let sessions = ownRecord.deletingLastPathComponent()
         let records =
             ((try? FileManager.default.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? [])
             .filter { $0.pathExtension == "json" }

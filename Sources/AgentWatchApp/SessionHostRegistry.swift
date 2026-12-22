@@ -277,6 +277,7 @@ final class SessionHostRegistry {
         let decision = BackgroundSessionAttach.decision(
             among: GhosttyScripting.terminals() ?? [],
             jobID: jobID,
+            folder: BackgroundSessionAttach.addedFolder(ofRecord: record, claudeHome: claudeHome),
             viewerIsRunning: ClaudeProcessRules(
                 registry: ClaudeSessionRegistry(
                     directories: claudeFolders.map(ClaudeSessionRegistry.directory(inFolder:)))
@@ -294,7 +295,8 @@ final class SessionHostRegistry {
             _ = GhosttyScripting.focus(terminalID: terminalID)
         case .decline:
             return FocusOutcome(
-                raised: false, tab: .missing("the job identifier in Claude Code's record is not one that may be typed"))
+                raised: false,
+                tab: .missing("the job identifier or the path of its Claude folder is not one that may be typed"))
         }
         // Without `activateAllWindows`, for the same reason as every other addressed tab: the
         // terminal above has already been focused, and Ghostty's `focus` brings its window

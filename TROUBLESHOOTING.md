@@ -221,7 +221,10 @@ approved therefore keeps the waiting lamp on while it runs.
 
 **What to do:** nothing. The lamp changes when the command ends.
 
-**Checked on:** Codex 0.174.0-alpha.17 on Windows 11.
+**Checked on:** Codex 0.174.0-alpha.17 on Windows 11. On macOS only existing
+transcripts of the desktop app were read, Codex 0.144.5 and 0.169.0-alpha.11.1: 31 commands that
+asked for more rights. They record the end of a command and no answer; whether anybody was asked is
+not visible in them.
 
 ## The waiting lamp stays on after Skip in Codex
 

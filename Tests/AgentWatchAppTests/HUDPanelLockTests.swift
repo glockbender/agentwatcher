@@ -45,6 +45,24 @@ final class HUDPanelLockTests: XCTestCase {
         XCTAssertFalse(panel.styleMask.contains(.resizable), "and must leave the size lock alone")
     }
 
+    /// What keeps the widget in sight over other windows, on every desktop and beside a
+    /// full-screen window, and what keeps a click on it from taking the keyboard. What the window
+    /// server makes of it is seen only on a screen.
+    func testTheWidgetAsksToStayAboveOtherWindowsAndNeverForTheKeyboard() throws {
+        let preferences = try isolatedPreferences()
+        let controller = makeController(
+            preferences: preferences, settings: WidgetSettingsStore(preferences: preferences))
+        defer { controller.shutdown() }
+        let panel = try XCTUnwrap(controller.window as? HUDPanel)
+
+        XCTAssertEqual(panel.level, .floating)
+        XCTAssertTrue(panel.collectionBehavior.isSuperset(of: [.canJoinAllSpaces, .fullScreenAuxiliary]))
+        XCTAssertFalse(panel.hidesOnDeactivate)
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertFalse(panel.canBecomeMain)
+    }
+
     /// The lock stops a drag, not the application. A widget left on a display that has since
     /// been unplugged has to have a way home without turning the lock off first.
     func testALockedWidgetCanStillBeSentBackToTheMiddleOfTheScreen() throws {

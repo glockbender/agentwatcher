@@ -12,13 +12,15 @@ fn every_record_is_kept_or_dropped_as_in_swift() {
     let fixture: Value =
         serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON");
     let cases = fixture["cases"].as_array().expect("cases");
-    assert_eq!(cases.len(), 6);
+    assert_eq!(cases.len(), 12);
     for case in cases {
         let line = case["line"].as_str().expect("line");
         let kept = case["kept"].as_bool().expect("kept");
+        let reading = latest_in_tail(line.as_bytes(), "label");
+        assert_eq!(reading.is_some(), kept, "{}", case["note"]);
         assert_eq!(
-            latest_in_tail(line.as_bytes(), "label").is_some(),
-            kept,
+            reading.and_then(|reading| reading.chat_tokens),
+            case["tokens"].as_i64(),
             "{}",
             case["note"]
         );

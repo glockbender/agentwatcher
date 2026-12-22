@@ -144,6 +144,30 @@ final class SessionSupervisorTests: XCTestCase {
         XCTAssertEqual(publishes, 0)
     }
 
+    /// An agent that is killed or crashes sends no `SessionEnd`: its process ending is all there
+    /// is, and the row has to close on that alone.
+    func testAnAgentWhoseProcessEndsWithoutAWordClosesItsRow() throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        child.arguments = ["60"]
+        try child.run()
+        defer { child.terminate() }
+        let supervisor = try makeSupervisor()
+        supervisor.ingest(
+            testRequest(
+                event: "SessionStart", sessionID: "alpha", agentProcessID: child.processIdentifier, clientKind: .cli))
+        supervisor.ingest(testRequest(event: "UserPromptSubmit", sessionID: "alpha"))
+        XCTAssertNotEqual(supervisor.sessions.first?.phase, .sessionClosed)
+
+        child.terminate()
+        let deadline = Date().addingTimeInterval(30)
+        while supervisor.sessions.first?.phase != .sessionClosed, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+
+        XCTAssertEqual(supervisor.sessions.map(\.phase), [.sessionClosed])
+    }
+
     /// The sweep is what removes a closed session once its retention has run out.
     func testTheSweepRetiresAClosedSessionOnceItsTimeIsUp() throws {
         var clock = start
@@ -1153,10 +1177,12 @@ final class SessionSupervisorTests: XCTestCase {
 
     /// Claude Code's own records of its processes, `~/.claude/sessions/<pid>.json`, under a
     /// home of the test's own.
-    private func writeSessionRecords(in home: URL, _ records: [Int32: String]) throws {
+    private func writeSessionRecords(
+        in home: URL, folder: String = ".claude", _ records: [Int32: String]
+    ) throws {
         let sessions =
             home
-            .appendingPathComponent(".claude", isDirectory: true)
+            .appendingPathComponent(folder, isDirectory: true)
             .appendingPathComponent("sessions", isDirectory: true)
         try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
         for (processID, record) in records {
@@ -1338,6 +1364,30 @@ final class SessionSupervisorTests: XCTestCase {
         XCTAssertEqual(row.agentProcessID, 502)
         XCTAssertEqual(
             log.filter { $0.contains("on screen in the terminal that sent it to the background") }.count, 1, "\(log)")
+    }
+
+    /// The same for a session of an added Claude folder, whose records lie in that folder: missed
+    /// there, a click would open the session a second time beside the terminal that shows it.
+    func testTheTerminalOfAnAddedFoldersSessionIsFoundToo() throws {
+        let home = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try writeSessionRecords(
+            in: home, folder: ".claude-work",
+            [
+                501: #"{"pid":501,"kind":"interactive","parkedJobId":"job1"}"#,
+                502: #"{"pid":502,"kind":"bg","jobId":"job1"}"#,
+            ])
+        let work = home.appendingPathComponent(".claude-work", isDirectory: true).path
+        let supervisor = try makeSupervisor(
+            home: home,
+            extraAgentFolders: { [.claude: [work]] },
+            agentProcessStartedAt: { _ in Date(timeIntervalSince1970: 3_900) }
+        )
+        supervisor.ingest(testRequest(event: "SessionStart", sessionID: "alpha", agentProcessID: 501))
+        supervisor.ingest(copyRequest(event: "SessionStart", sessionID: "beta", of: "alpha", agentProcessID: 502))
+
+        XCTAssertEqual(supervisor.sessions.map(\.viewerProcessID), [501])
+        XCTAssertEqual(supervisor.sessions.first?.hostKind, .cli)
     }
 
     /// The copy's process first runs the two-second session `--resume` always leaves behind,
