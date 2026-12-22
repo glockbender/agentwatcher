@@ -708,7 +708,11 @@ fn started(listening: bool) {
     refresh();
     discovery::search();
     system::on_wake(|| {
-        let _ = slint::invoke_from_event_loop(discovery::search);
+        let _ = slint::invoke_from_event_loop(|| {
+            // The menu's limits as well: a timer does not count the time the PC slept.
+            refresh();
+            discovery::search();
+        });
     });
     // With no session open nothing else would draw the widget in the colours just chosen.
     system::on_colours_change(|| {
