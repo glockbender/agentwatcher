@@ -240,12 +240,19 @@ fn claude_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
 
 /// The subagent a call launched in the background, by the identifier its own hooks carry. The
 /// call itself does not tell: `run_in_background` is absent from most launches of both kinds.
-/// Measured on Claude Code 2.1.354.
+/// One that had ended and is sent a message starts again under the same identifier, always in the
+/// background. Measured on Claude Code 2.1.354.
 fn background_subagent(record: &Object) -> Option<&str> {
     let result = as_object(record.get("toolUseResult"))?;
-    let is_launch = as_bool(result.get("isAsync")) == Some(true)
-        && as_bool(record.get("isSidechain")) != Some(true);
-    as_str(result.get("agentId")).filter(|id| is_launch && !id.is_empty())
+    if as_bool(record.get("isSidechain")) == Some(true) {
+        return None;
+    }
+    let launched = if as_bool(result.get("isAsync")) == Some(true) {
+        as_str(result.get("agentId"))
+    } else {
+        as_str(result.get("resumedAgentId"))
+    };
+    launched.filter(|id| !id.is_empty())
 }
 
 /// The notification of a task that ended while the agent was at work: Claude Code hands it to the
@@ -264,12 +271,12 @@ fn absorbed_notification(record: &Object) -> Option<&str> {
 /// The work a task notification says is over. A command is in the row under its call and a
 /// subagent under its own identifier, which is the task's, so the notification is read as the end
 /// of both. A subagent that was stopped sends no hook: this is its only end. Measured on Claude
-/// Code 2.1.354.
+/// Code 2.1.354. `stopped` is said of work that did not finish, often with no call named.
 fn ended_work(text: &str, at: Moment) -> Vec<TranscriptFact> {
     let is_over = text.starts_with("<task-notification>")
         && text.contains("</task-notification>")
         && element("status", text)
-            .is_some_and(|status| matches!(status, "completed" | "failed" | "killed"));
+            .is_some_and(|status| matches!(status, "completed" | "failed" | "killed" | "stopped"));
     if !is_over {
         return Vec::new();
     }

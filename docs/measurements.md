@@ -33,6 +33,7 @@
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/event.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/reducer.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/reducer.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/reducer.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
@@ -41,6 +42,7 @@
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/event.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/reducer.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/reducer.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_facts.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_facts.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |

@@ -1047,3 +1047,34 @@ fn a_stopped_background_subagent_leaves_with_its_calls_and_its_question() {
         Some(SessionPhase::Executing)
     );
 }
+
+/// A subagent sent a message starts again under its own identifier, and the end of its first run
+/// may be read only then. Measured on Claude Code 2.1.354.
+#[test]
+fn the_end_of_a_subagents_first_run_leaves_its_second_alone() {
+    let mut engine = SessionStateEngine::new();
+    ingest(
+        &mut engine,
+        &claude_event("alpha", EventKind::TurnStarted, start()),
+    );
+    let ended = |second| TranscriptFact::WorkEnded {
+        activity_id: "agent".to_owned(),
+        at: after(second),
+    };
+    ingest(
+        &mut engine,
+        &from_subagent(EventKind::ActivityStarted, after(1)),
+    );
+    ingest(
+        &mut engine,
+        &from_subagent(EventKind::ActivityCompleted, after(3)),
+    );
+    ingest(
+        &mut engine,
+        &from_subagent(EventKind::ActivityStarted, after(5)),
+    );
+    engine.apply_fact(&ended(3), "claude:alpha");
+    assert_eq!(open_in(&engine), ["agent"]);
+    engine.apply_fact(&ended(9), "claude:alpha");
+    assert!(open_in(&engine).is_empty());
+}

@@ -98,21 +98,28 @@ fn a_launch_in_the_background_names_the_subagent_its_hooks_name() {
     };
     let launch = json!({"isAsync": true, "status": "async_launched", "agentId": "agent-1"});
 
-    assert_eq!(
-        result(json!({"toolUseResult": launch})),
-        [
-            returned.clone(),
-            TranscriptFact::CallStarted {
-                activity_id: label_for_raw_identifier("agent-1"),
-                kind: ActivityKind::Subagent,
-                at: now(),
-            }
-        ]
-    );
+    // The second is a finished subagent sent a message: it starts again in the background.
+    for metadata in [
+        json!({"toolUseResult": launch}),
+        json!({"toolUseResult": {"success": true, "resumedAgentId": "agent-1"}}),
+    ] {
+        assert_eq!(
+            result(metadata),
+            [
+                returned.clone(),
+                TranscriptFact::CallStarted {
+                    activity_id: label_for_raw_identifier("agent-1"),
+                    kind: ActivityKind::Subagent,
+                    at: now(),
+                }
+            ]
+        );
+    }
     for metadata in [
         json!({"toolUseResult": launch, "isSidechain": true}),
         json!({"toolUseResult": {"agentId": "agent-1", "status": "completed"}}),
         json!({"toolUseResult": {"isAsync": true, "agentId": ""}}),
+        json!({"toolUseResult": {"resumedAgentId": "agent-1"}, "isSidechain": true}),
         json!({"toolUseResult": "launched"}),
     ] {
         assert_eq!(result(metadata), std::slice::from_ref(&returned));
@@ -193,6 +200,14 @@ fn a_task_notification_handed_to_the_running_turn_ends_the_work_too() {
     assert_eq!(
         read(queued("task-notification", NOTIFICATION), false),
         ended()
+    );
+    // Work that did not finish may name no call.
+    let stopped = NOTIFICATION
+        .replace("completed", "stopped")
+        .replace("<tool-use-id>call-1</tool-use-id>\n", "");
+    assert_eq!(
+        read(queued("task-notification", &stopped), false),
+        ended()[1..]
     );
     assert_eq!(read(queued("human", NOTIFICATION), false), []);
     assert_eq!(read(queued("task-notification", NOTIFICATION), true), []);

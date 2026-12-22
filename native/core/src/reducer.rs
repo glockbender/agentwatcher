@@ -246,7 +246,17 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             // The one case that closes background work. A completion must not: the call it
             // reports hands back a handle while the command runs on, so treating that as the
             // end would close the work as it started. Here the agent has said the work itself
-            // finished or was killed. A subagent takes its own calls with it, as above.
+            // finished or was killed. An end older than the start is of an earlier run: a subagent
+            // sent a message starts again under its own identifier, and the end of its first run
+            // may be read after that. Measured on Claude Code 2.1.354.
+            if next
+                .activities
+                .iter()
+                .any(|activity| activity.id == id && activity.started_at > at)
+            {
+                return next;
+            }
+            // A subagent takes its own calls with it, as above.
             next.activities
                 .retain(|activity| activity.id != id && activity.parent_id.as_ref() != Some(&id));
             end_wait(&mut next, &id, at);
