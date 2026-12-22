@@ -18,6 +18,7 @@ final class ToolingCoordinator {
     private let heard: AgentHeardStore
     private let sender: SenderLink
     private let executableURL: URL
+    private let gitHook: GitHookInstaller
     /// The folders a person listed beside each agent's default one, and how to change the list.
     private let extraFolders: () -> [AgentSource: [String]]
     private let setExtraFolders: (AgentSource, [String]) -> Void
@@ -44,7 +45,8 @@ final class ToolingCoordinator {
         executableURL: URL? = nil,
         extraFolders: @escaping () -> [AgentSource: [String]] = { [:] },
         setExtraFolders: @escaping (AgentSource, [String]) -> Void = { _, _ in },
-        chooseFolder: @escaping (AgentSource) -> URL? = { _ in nil }
+        chooseFolder: @escaping (AgentSource) -> URL? = { _ in nil },
+        gitHook: GitHookInstaller = GitHookInstaller(bundle: Bundle.main.bundleURL)
     ) {
         self.installer = installer
         self.heard = heard
@@ -52,6 +54,7 @@ final class ToolingCoordinator {
         self.extraFolders = extraFolders
         self.setExtraFolders = setExtraFolders
         self.chooseFolder = chooseFolder
+        self.gitHook = gitHook
         self.executableURL =
             (executableURL ?? Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
             .resolvingSymlinksInPath()
@@ -306,26 +309,38 @@ final class ToolingCoordinator {
     }
 
     /// Takes a listed folder off the list, and Agent Watch's hooks out of it first: hooks left
-    /// in a folder nobody lists would keep reporting from a folder no row describes. A removal
-    /// that fails leaves the folder listed, so the row that says what went wrong stays.
+    /// in a folder nobody lists would keep reporting from a folder no row describes. Git
+    /// protection's go too: its page shows the same folders, and a hook left behind refuses the
+    /// agent every command once the app is gone. It goes last, so that a removal that fails
+    /// halfway leaves the protection on. A removal that fails leaves the folder listed, so the row
+    /// that says what went wrong stays.
     private func forgetFolder(_ folder: URL, for source: AgentSource) {
         let folders = agentFolders
         guard !folders.isDefault(folder, for: source) else {
             return
         }
+        let canonical = AgentFolders.canonicalPath(of: folder)
+        let others = folders.folders(for: source).filter { AgentFolders.canonicalPath(of: $0) != canonical }
         perform {
-            switch hookState(for: source, in: folder, folders: folders) {
-            case .absent:
-                break
-            // Never written over, as everywhere: the folder leaves the list and the file stays
-            // as it was, which the log says.
-            case .unreadable:
-                onLog("\(installer.hooksPath(for: source, in: folder).path) cannot be read — left as it is")
-            case .installed, .unheard, .incomplete, .stale:
-                try installer.removeHooks(for: source, in: folder)
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                onLog("\(folder.path) is not there — hooks in it, if any, stay")
+            }
+            // A link can make one file serve two folders, and the other one keeps its hooks.
+            let item = installer.installedItem(for: source, in: folder)
+            if others.contains(where: { installer.installedItem(for: source, in: $0).path == item.path }) {
+                onLog("\(item.path) also serves another \(AgentIcon.name(for: source)) folder — left as it is")
+            } else {
+                try removeHooks(for: source, fromForgotten: folder, folders: folders)
+            }
+            let profile = GitHookInstaller.profileFile(for: source, in: folder)
+            if others.contains(where: { GitHookInstaller.profileFile(for: source, in: $0).path == profile.path }) {
+                if profile.path != item.path {
+                    onLog("\(profile.path) also serves another \(AgentIcon.name(for: source)) folder — left as it is")
+                }
+            } else {
+                try removeGitHook(for: source, in: folder)
             }
             heard.forgetInstall(source, folder: heardFolder(folder, for: source, in: folders))
-            let canonical = AgentFolders.canonicalPath(of: folder)
             setExtraFolders(
                 source,
                 (extraFolders()[source] ?? []).filter {
@@ -333,6 +348,43 @@ final class ToolingCoordinator {
                 })
             onLog("\(folder.path) is no longer a \(AgentIcon.name(for: source)) folder")
         }
+    }
+
+    private func removeHooks(for source: AgentSource, fromForgotten folder: URL, folders: AgentFolders) throws {
+        switch hookState(for: source, in: folder, folders: folders) {
+        case .absent:
+            if source == .claude, try installer.removeClaudeRemains(in: folder) {
+                onLog("The rest of an interrupted removal is gone from \(folder.path)")
+            }
+        // Never written over, as everywhere: the folder leaves the list and the file stays
+        // as it was, which the log says.
+        case .unreadable:
+            onLog("\(installer.hooksPath(for: source, in: folder).path) cannot be read — left as it is")
+        case .installed, .unheard, .incomplete, .stale:
+            try installer.removeHooks(for: source, in: folder)
+        }
+    }
+
+    private func removeGitHook(for source: AgentSource, in folder: URL) throws {
+        do {
+            guard try gitHook.apply(.status, source: source, profile: folder) != .absent else {
+                // A link that leads nowhere, such as to a disk that is not mounted: the hook may
+                // be in the file, and would come back with it.
+                let profile = GitHookInstaller.profileFile(for: source, in: folder)
+                if (try? FileManager.default.destinationOfSymbolicLink(atPath: profile.path)) != nil {
+                    throw ToolingInstallerError.unreadable(profile)
+                }
+                return
+            }
+        } catch {
+            // Without the hook in it, a file nobody can parse is no reason to keep the folder.
+            guard GitHookInstaller.mayHoldTheHook(source: source, profile: folder) else {
+                return
+            }
+            throw error
+        }
+        _ = try gitHook.apply(.remove, source: source, profile: folder)
+        onLog("Git protection's hook removed from \(folder.path)")
     }
 
     /// The same question as `refreshSenderLink` without the announcement, for the page that
@@ -356,8 +408,11 @@ final class ToolingCoordinator {
         do {
             try change()
         } catch {
-            lastError = "Could not change the integration: \(error)"
-            onLog("Tooling change failed: \(error)")
+            // Foundation's own errors have a sentence too; anything else has only its name.
+            let hasASentence = error is LocalizedError || error is CocoaError
+            let reason = hasASentence ? error.localizedDescription : "\(error)"
+            lastError = "Could not change the integration: \(reason)"
+            onLog("Tooling change failed: \(reason)")
         }
         // After both outcomes. A change that failed still changes what the widget should say —
         // a refused write leaves a fault standing — and refreshing only on success left the

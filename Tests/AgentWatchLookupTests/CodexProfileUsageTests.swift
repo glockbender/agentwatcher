@@ -99,7 +99,6 @@ final class CodexProfileUsageTests: XCTestCase {
         XCTAssertNil(CodexProfileUsage.latest(inTail: Data(#"{"type":"event_msg"}"#.utf8), sessionLabel: "label"))
     }
 
-    /// The core has the same rule, and no case of its own for it.
     func testOfTwoReadingsAtTheSameMomentTheLaterLineWins() throws {
         let reading = try XCTUnwrap(
             Self.reading([
