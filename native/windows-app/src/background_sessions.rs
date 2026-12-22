@@ -16,6 +16,8 @@ use agent_watch_core::time::Moment;
 use agent_watch_lookup::resource_sampler::ProcessKernel;
 use agent_watch_lookup::{command_arguments, start_time};
 
+use crate::project_sessions::record_among;
+
 /// The variable that names a Claude Code folder other than the default one.
 const FOLDER_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
 
@@ -26,11 +28,9 @@ pub struct Job {
     pub folder: PathBuf,
 }
 
-/// The job process `process_id` runs, by its record in the first of `claude_folders` that has one.
+/// The job process `process_id` runs, by its own record in one of `claude_folders`.
 pub fn job_of_process(claude_folders: &[PathBuf], process_id: i32) -> Option<Job> {
-    let (folder, record) = claude_folders
-        .iter()
-        .find_map(|folder| Some((folder, record_in(folder, process_id)?)))?;
+    let (folder, record) = record_among(claude_folders, process_id, &start_time)?;
     Some(Job {
         id: background_session::job_id(&record)?,
         folder: folder.clone(),

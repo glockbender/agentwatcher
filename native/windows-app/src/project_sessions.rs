@@ -44,18 +44,42 @@ pub fn record_of_live_process(
         .find_map(|folder| record_in(folder, process_id, start_time))
 }
 
-/// What Claude Code's record of process `process_id` says the session is doing, from the first of
-/// `claude_folders` that has the process's file; nothing when it does not read. The process is
-/// not asked about: a record a dead one left is older than the dialog it would answer for, and
-/// the engine passes it over (`SessionStateEngine::apply_status`).
+/// What Claude Code's record of process `process_id` says the session is doing, by `record_among`;
+/// nothing when it does not read. A record a dead process left alone is older than the dialog it
+/// would answer for, and the engine passes it over (`SessionStateEngine::apply_status`).
 pub fn status_of_process(
     claude_folders: &[PathBuf],
     process_id: i32,
+    start_time: &impl Fn(i32) -> Option<Moment>,
 ) -> Option<ClaudeSessionStatus> {
-    let bytes = claude_folders
-        .iter()
-        .find_map(|folder| std::fs::read(record_file(folder, process_id)).ok())?;
+    let (_, bytes) = record_among(claude_folders, process_id, start_time)?;
     ClaudeSessionStatus::from_session_record(&bytes)
+}
+
+/// The file of process `process_id` and the one of `claude_folders` it is in. A process that died
+/// leaves its file, and Windows soon gives its number to another: where several folders have the
+/// file, the live process's own is taken. One file alone is not checked against the system.
+pub(crate) fn record_among<'a>(
+    claude_folders: &'a [PathBuf],
+    process_id: i32,
+    start_time: &impl Fn(i32) -> Option<Moment>,
+) -> Option<(&'a PathBuf, Vec<u8>)> {
+    let mut found: Vec<_> = claude_folders
+        .iter()
+        .filter_map(|folder| {
+            let bytes = std::fs::read(record_file(folder, process_id)).ok()?;
+            Some((folder, bytes))
+        })
+        .collect();
+    let live = if found.len() > 1 {
+        let started = start_time(process_id);
+        found
+            .iter()
+            .position(|(_, bytes)| ClaudeSessionRecord::live(bytes, process_id, started).is_some())
+    } else {
+        None
+    };
+    (!found.is_empty()).then(|| found.swap_remove(live.unwrap_or(0)))
 }
 
 /// Where Claude Code keeps its record of a process in one of its folders.

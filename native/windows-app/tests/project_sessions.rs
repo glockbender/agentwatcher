@@ -134,7 +134,7 @@ fn codex_and_rows_outside_a_desktop_client_have_no_location() {
 fn a_process_says_what_its_session_does_in_its_own_record() {
     let (default, listed) = (folder(), folder());
     let folders = [default.0.clone(), listed.0.clone()];
-    assert_eq!(status_of_process(&folders, 357), None);
+    assert_eq!(status_of_process(&folders, 357, &started()), None);
 
     let write = |status: &str| {
         let record = serde_json::json!({
@@ -145,7 +145,7 @@ fn a_process_says_what_its_session_does_in_its_own_record() {
             record.to_string(),
         )
         .unwrap();
-        status_of_process(&folders, 357)
+        status_of_process(&folders, 357, &started())
     };
     let at = Moment::from_unix_seconds(1_800_000_000);
     for (word, state) in [
@@ -161,5 +161,29 @@ fn a_process_says_what_its_session_does_in_its_own_record() {
         );
     }
     assert_eq!(write("dreaming"), None);
-    assert_eq!(status_of_process(&folders, 358), None);
+    assert_eq!(status_of_process(&folders, 358, &started()), None);
+}
+
+/// A process that died leaves its file, and its number goes to another one: the file it left in
+/// the default folder does not stand before the live process's in a listed folder.
+#[test]
+fn a_dead_processs_file_does_not_hide_the_live_ones() {
+    let (default, listed) = (folder(), folder());
+    let folders = [default.0.clone(), listed.0.clone()];
+    let write = |folder: &Scratch, status: &str, started_seconds: i64| {
+        let record = serde_json::json!({
+            "pid": 357, "status": status, "startedAt": started_seconds * 1_000,
+            "statusUpdatedAt": 1_800_000_000_000_i64,
+        });
+        let file = folder.0.join("sessions").join("357.json");
+        std::fs::write(file, record.to_string()).unwrap();
+    };
+    let state = || status_of_process(&folders, 357, &started()).map(|status| status.state);
+    write(&default, "waiting", 50);
+    assert_eq!(state(), Some(ClaudeSessionState::Waiting), "one file alone");
+    write(&listed, "busy", 1_000);
+    assert_eq!(state(), Some(ClaudeSessionState::Busy));
+    write(&default, "waiting", 1_000);
+    write(&listed, "busy", 50);
+    assert_eq!(state(), Some(ClaudeSessionState::Waiting));
 }

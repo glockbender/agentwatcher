@@ -13,6 +13,7 @@ use agent_watch_core::SessionSnapshot;
 use agent_watch_core::process::ClaudeSessionStatus;
 use agent_watch_core::record_watch::{READ_INTERVAL, RecordWatch, RecordWatchChange};
 use agent_watch_core::supervisor_log;
+use agent_watch_lookup::start_time;
 use agent_watch_windows::project_sessions::status_of_process;
 use slint::{Timer, TimerMode};
 
@@ -52,7 +53,7 @@ impl Records {
         watched
             .into_iter()
             .filter_map(|(id, process_id)| {
-                let status = status_of_process(claude_folders, process_id)?;
+                let status = status_of_process(claude_folders, process_id, &start_time)?;
                 self.watch.reading(&id, status).then_some((id, status))
             })
             .collect()
