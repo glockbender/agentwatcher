@@ -48,6 +48,28 @@ final class TranscriptLifecycleProvenanceTests: XCTestCase {
             ).isEmpty)
     }
 
+    /// The record of an interruption may name no interrupted message and say only that Claude Code
+    /// wrote it: so were all 55 such records of 2.1.334 to 2.1.353 on one Mac, with either marker,
+    /// measured on Claude Code 2.1.353.
+    func testAHarnessRecordInterruptsTheTurnWithoutNamingAMessage() throws {
+        let written = ["rowSource": "harness"]
+        for text in [marker, "[Request interrupted by user for tool use]"] {
+            XCTAssertEqual(
+                try read(role: "user", content: [["type": "text", "text": text]], metadata: written),
+                [.turnInterrupted(at: now)], text)
+            XCTAssertTrue(
+                try read(role: "user", content: [["type": "text", "text": text + " quoted"]], metadata: written)
+                    .isEmpty, text)
+            for other in [
+                ["promptSource": "typed"], ["rowSource": "local", "promptSource": "sdk"], ["rowSource": ""],
+            ] {
+                XCTAssertTrue(
+                    try read(role: "user", content: [["type": "text", "text": text]], metadata: other).isEmpty,
+                    "\(other)")
+            }
+        }
+    }
+
     func testOnlyASystemTaskNotificationCanEndBackgroundWork() throws {
         let metadata: [String: Any] = ["promptSource": "system", "origin": ["kind": "task-notification"]]
         XCTAssertEqual(
