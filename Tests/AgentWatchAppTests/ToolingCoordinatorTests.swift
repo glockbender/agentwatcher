@@ -177,6 +177,171 @@ final class ToolingCoordinatorTests: XCTestCase {
         XCTAssertEqual(list.paths[.claude], [])
     }
 
+    /// Git Protection lists the same folders. A hook left in a forgotten one could no longer be
+    /// removed there, and refuses the agent every command once the app is gone. A folder it cannot
+    /// be taken out of stays listed.
+    func testForgettingAFolderTakesGitProtectionsHookOutOfIt() throws {
+        for source in AgentSource.allCases {
+            let (coordinator, home, list) = try makeFolderCoordinator()
+            let work = home.appendingPathComponent(".agent-work", isDirectory: true)
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            list.paths[source] = [work.path]
+            let command = list.gitHook.hookCommand(for: source).command
+            let profile = work.appendingPathComponent(source == .claude ? "settings.json" : "hooks.json")
+            func write(_ entries: [[String: Any]]) throws {
+                let groups: [[String: Any]] = [["matcher": "Bash", "hooks": entries]]
+                try JSONSerialization.data(withJSONObject: ["hooks": ["PreToolUse": groups]]).write(to: profile)
+            }
+            let ours: [String: Any] = ["type": "command", "command": command, "timeout": 10]
+
+            try write([ours, ["type": "command", "command": "theirs"]])
+            let customized = try Data(contentsOf: profile)
+            coordinator.press(.forgetFolder(source: source, folder: work.path))
+            XCTAssertEqual(list.paths[source], [work.path], "still listed")
+            XCTAssertTrue(try XCTUnwrap(coordinator.lastError).contains("customized"))
+            XCTAssertEqual(try Data(contentsOf: profile), customized)
+
+            try write([ours])
+            // Codex keeps both kinds in one file, so both removals change it one after the other.
+            coordinator.press(.folderHooks(source: source, folder: work.path))
+            XCTAssertNil(coordinator.lastError)
+            coordinator.press(.forgetFolder(source: source, folder: work.path))
+            XCTAssertEqual(list.paths[source], [], "off the list")
+            XCTAssertNil(coordinator.lastError)
+            let left = String(decoding: try Data(contentsOf: profile), as: UTF8.self)
+            XCTAssertFalse(left.contains("git-guard.sh"), left)
+            XCTAssertFalse(left.contains("AgentWatchSend"), left)
+        }
+    }
+
+    /// People keep one settings file for several folders by linking to it. Forgetting one of them
+    /// must not turn anything off in the others.
+    func testForgettingAFolderLeavesWhatItSharesWithAnotherOne() throws {
+        for source in AgentSource.allCases {
+            let (coordinator, home, list) = try makeFolderCoordinator()
+            let main = home.appendingPathComponent(source == .claude ? ".claude" : ".codex", isDirectory: true)
+            let work = home.appendingPathComponent(".agent-work", isDirectory: true)
+            for folder in [main, work] {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            }
+            let file = source == .claude ? "settings.json" : "hooks.json"
+            let entry: [String: Any] = [
+                "type": "command", "command": list.gitHook.hookCommand(for: source).command, "timeout": 10,
+            ]
+            let groups: [[String: Any]] = [["matcher": "Bash", "hooks": [entry]]]
+            try JSONSerialization.data(withJSONObject: ["hooks": ["PreToolUse": groups]])
+                .write(to: main.appendingPathComponent(file))
+            coordinator.press(.defaultHooks(source))
+            for name in source == .claude ? [file, "skills"] : [file] {
+                try FileManager.default.createSymbolicLink(
+                    at: work.appendingPathComponent(name), withDestinationURL: main.appendingPathComponent(name))
+            }
+            list.paths[source] = [work.path]
+
+            coordinator.press(.forgetFolder(source: source, folder: work.path))
+
+            XCTAssertEqual(list.paths[source], [], "off the list")
+            XCTAssertNil(coordinator.lastError)
+            XCTAssertEqual(try list.gitHook.apply(.status, source: source, profile: main), .registered)
+            let installed = ToolingInstaller(home: home).hookState(for: source, delivery: .arrived)
+            XCTAssertEqual(installed, .installed)
+        }
+    }
+
+    /// A file that does not parse keeps the folder listed only when it may hold Git protection's
+    /// hook, which would work again once the file is mended.
+    func testAProfileThatDoesNotParseKeepsTheFolderOnlyWithTheGitHookInIt() throws {
+        for source in AgentSource.allCases {
+            let (coordinator, home, list) = try makeFolderCoordinator()
+            let work = home.appendingPathComponent(".agent-work", isDirectory: true)
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let profile = work.appendingPathComponent(source == .claude ? "settings.json" : "hooks.json")
+
+            for (text, stays) in [(#"{"a": "/x/git-guard.sh""#, true), (#"{"a": 1"#, false)] {
+                list.paths[source] = [work.path]
+                try Data(text.utf8).write(to: profile)
+                coordinator.press(.forgetFolder(source: source, folder: work.path))
+                XCTAssertEqual(list.paths[source], stays ? [work.path] : [], text)
+                XCTAssertEqual(coordinator.lastError != nil, stays, text)
+                XCTAssertEqual(try Data(contentsOf: profile), Data(text.utf8))
+            }
+        }
+    }
+
+    /// Whether Git protection's hook is there cannot be told while the disk its file is on is away.
+    func testAProfileLinkThatLeadsNowhereKeepsTheFolder() throws {
+        for source in AgentSource.allCases {
+            let (coordinator, home, list) = try makeFolderCoordinator()
+            let work = home.appendingPathComponent(".agent-work", isDirectory: true)
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let link = work.appendingPathComponent(source == .claude ? "settings.json" : "hooks.json")
+            try FileManager.default.createSymbolicLink(
+                at: link, withDestinationURL: home.appendingPathComponent("not-mounted/profile.json"))
+            list.paths[source] = [work.path]
+
+            coordinator.press(.forgetFolder(source: source, folder: work.path))
+            XCTAssertEqual(list.paths[source], [work.path])
+            XCTAssertNotNil(coordinator.lastError)
+        }
+    }
+
+    /// Git protection goes last: when the other hooks cannot be removed, it is still on.
+    func testARemovalThatFailsLeavesGitProtectionOn() throws {
+        try XCTSkipIf(geteuid() == 0, "root removes the file whatever the folder's permissions say")
+        let (coordinator, home, list) = try makeFolderCoordinator()
+        let work = home.appendingPathComponent(".claude-work", isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        list.paths[.claude] = [work.path]
+        let entry: [String: Any] = [
+            "type": "command", "command": list.gitHook.hookCommand(for: .claude).command, "timeout": 10,
+        ]
+        let groups: [[String: Any]] = [["matcher": "Bash", "hooks": [entry]]]
+        try JSONSerialization.data(withJSONObject: ["hooks": ["PreToolUse": groups]])
+            .write(to: work.appendingPathComponent("settings.json"))
+        coordinator.press(.folderHooks(source: .claude, folder: work.path))
+        let hooks = work.appendingPathComponent("skills/agent-watch/hooks").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: hooks)
+
+        coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hooks)
+
+        XCTAssertEqual(list.paths[.claude], [work.path])
+        XCTAssertNotNil(coordinator.lastError)
+        XCTAssertEqual(try list.gitHook.apply(.status, source: .claude, profile: work), .registered)
+    }
+
+    /// What an interrupted removal left of the plugin goes with the folder. A person's own skill
+    /// by that name stays, and so does a plugin they made their own beside our manifest.
+    func testForgettingAFolderFinishesAnInterruptedRemoval() throws {
+        let (coordinator, home, list) = try makeFolderCoordinator()
+        let work = home.appendingPathComponent(".claude-work", isDirectory: true)
+        let plugin = work.appendingPathComponent("skills/agent-watch", isDirectory: true)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        list.paths[.claude] = [work.path]
+        coordinator.press(.folderHooks(source: .claude, folder: work.path))
+        try FileManager.default.removeItem(at: plugin.appendingPathComponent("hooks"))
+        coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plugin.path))
+
+        list.paths[.claude] = [work.path]
+        try FileManager.default.createDirectory(at: plugin, withIntermediateDirectories: true)
+        let skill = plugin.appendingPathComponent("SKILL.md")
+        try Data("their own skill".utf8).write(to: skill)
+        coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: skill.path))
+        XCTAssertEqual(list.paths[.claude], [])
+
+        try FileManager.default.removeItem(at: plugin)
+        list.paths[.claude] = [work.path]
+        coordinator.press(.folderHooks(source: .claude, folder: work.path))
+        XCTAssertNil(coordinator.lastError)
+        try Data("their own skill".utf8).write(to: skill)
+        try FileManager.default.removeItem(at: plugin.appendingPathComponent("hooks"))
+        coordinator.press(.forgetFolder(source: .claude, folder: work.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: skill.path))
+        XCTAssertEqual(list.paths[.claude], [])
+    }
+
     /// A mistyped or removed path: installing would create a folder no agent reads.
     func testNothingIsInstalledIntoAListedFolderThatIsNotThere() throws {
         let (coordinator, home, list) = try makeFolderCoordinator()
@@ -210,6 +375,7 @@ final class ToolingCoordinatorTests: XCTestCase {
         var paths: [AgentSource: [String]] = [:]
         var chosen: URL?
         var heard: AgentHeardStore!
+        var gitHook: GitHookInstaller!
     }
 
     private func makeFolderCoordinator() throws -> (ToolingCoordinator, URL, FolderList) {
@@ -222,6 +388,7 @@ final class ToolingCoordinatorTests: XCTestCase {
         let executable = try makeExecutable(in: home.appendingPathComponent("first-build"))
         let list = FolderList()
         list.heard = AgentHeardStore(directoryURL: home)
+        list.gitHook = GitHookInstaller(bundle: home.appendingPathComponent("AgentWatch.app"))
         let coordinator = ToolingCoordinator(
             installer: ToolingInstaller(home: home),
             heard: list.heard,
@@ -229,7 +396,8 @@ final class ToolingCoordinatorTests: XCTestCase {
             executableURL: executable,
             extraFolders: { list.paths },
             setExtraFolders: { list.paths[$0] = $1 },
-            chooseFolder: { _ in list.chosen }
+            chooseFolder: { _ in list.chosen },
+            gitHook: list.gitHook
         )
         return (coordinator, home, list)
     }

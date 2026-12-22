@@ -80,10 +80,21 @@ struct GitHookInstaller {
         }
     }
 
+    /// The file the hook is kept in: where a link leads, not the link.
+    static func profileFile(for source: AgentSource, in profile: URL) -> URL {
+        profile.appendingPathComponent(source == .claude ? "settings.json" : "hooks.json").resolvingSymlinksInPath()
+    }
+
+    /// Whether a profile that `apply` cannot make sense of may hold the app's hook: its script is
+    /// named there, or the file cannot be opened to look.
+    static func mayHoldTheHook(source: AgentSource, profile: URL) -> Bool {
+        guard let data = try? Data(contentsOf: profileFile(for: source, in: profile)) else { return true }
+        return data.range(of: Data("git-guard.sh".utf8)) != nil
+    }
+
     func apply(_ action: Action, source: AgentSource, profile: URL) throws -> State {
         if action == .install { try checkBundle() }
-        let filename = source == .claude ? "settings.json" : "hooks.json"
-        let url = profile.appendingPathComponent(filename).resolvingSymlinksInPath()
+        let url = Self.profileFile(for: source, in: profile)
         if !FileManager.default.fileExists(atPath: profile.path) {
             guard action == .install else { return .absent }
             try FileManager.default.createDirectory(

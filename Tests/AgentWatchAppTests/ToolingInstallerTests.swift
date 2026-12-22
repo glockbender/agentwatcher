@@ -83,6 +83,122 @@ final class ToolingInstallerTests: XCTestCase {
         XCTAssertEqual(try Self.backups(of: hooksURL).count, 2, "each change saves the file first")
     }
 
+    /// People keep an agent's files in a repository of their own and link to them. The change goes
+    /// where the link leads, and the copy holds the text: a copied link would show the new one.
+    func testACodexHooksFileBehindALinkIsChangedWhereItIs() throws {
+        let home = try makeHome()
+        let sender = try makeSender(in: home)
+        let real = home.appendingPathComponent("dotfiles/codex-hooks.json")
+        let link = home.appendingPathComponent(".codex/hooks.json")
+        for url in [real, link] {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        let before = Data(#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say bye"}]}]}}"#.utf8)
+        try before.write(to: real)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let installer = ToolingInstaller(home: home)
+
+        try installer.installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex))
+
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), real.path)
+        XCTAssertNotEqual(try Data(contentsOf: real), before)
+        XCTAssertEqual(installer.hookState(for: .codex, delivery: .arrived), .installed)
+        let copy = try XCTUnwrap(try Self.backups(of: link).first)
+        XCTAssertEqual(try Data(contentsOf: link.deletingLastPathComponent().appendingPathComponent(copy)), before)
+    }
+
+    /// A link to a file that is not there now, such as one on a disk that is not mounted: a plain
+    /// file in its place would hide the real one when it comes back.
+    func testACodexHooksLinkThatLeadsNowhereIsLeftAlone() throws {
+        let home = try makeHome()
+        let sender = try makeSender(in: home)
+        let link = home.appendingPathComponent(".codex/hooks.json")
+        try FileManager.default.createDirectory(
+            at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let gone = home.appendingPathComponent("not-mounted/hooks.json")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: gone)
+
+        XCTAssertThrowsError(
+            try ToolingInstaller(home: home)
+                .installHooks(for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex)))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), gone.path)
+    }
+
+    /// Codex, or a person, may save the file while this app works on it. Their change stays.
+    func testAChangeMadeToCodexHooksMeanwhileIsNotWrittenOver() throws {
+        let home = try makeHome()
+        let sender = try makeSender(in: home)
+        let url = home.appendingPathComponent(".codex/hooks.json")
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let theirs = Data(#"{"hooks":{"Stop":[]}}"#.utf8)
+        let installer = ToolingInstaller(home: home)
+        installer.beforeWritingCodexHooks = { try? theirs.write(to: url) }
+
+        for before in [Data("{}".utf8), nil] {
+            if let before { try before.write(to: url) } else { try FileManager.default.removeItem(at: url) }
+            XCTAssertThrowsError(
+                try installer.installHooks(
+                    for: .codex, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .codex)))
+            XCTAssertEqual(try Data(contentsOf: url), theirs)
+        }
+    }
+
+    /// The manifest says whose the folder is, so it goes last: a removal that stopped halfway can
+    /// be pressed again.
+    func testARemovalThatStoppedHalfwayCanBeFinished() throws {
+        try XCTSkipIf(geteuid() == 0, "root removes the file whatever the folder's permissions say")
+        let home = try makeHome()
+        let sender = try makeSender(in: home)
+        let installer = ToolingInstaller(home: home)
+        try installer.installHooks(for: .claude, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .claude))
+        let plugin = home.appendingPathComponent(".claude/skills/agent-watch", isDirectory: true)
+        let hooks = plugin.appendingPathComponent("hooks").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: hooks)
+
+        XCTAssertThrowsError(try installer.removeHooks(for: .claude))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hooks)
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: plugin.appendingPathComponent(".claude-plugin/plugin.json").path))
+
+        try installer.removeHooks(for: .claude)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plugin.path))
+    }
+
+    /// What an earlier version's interrupted removal could leave: folders with no file in them.
+    /// They hold nobody's work, and refusing them left no way to install or remove.
+    func testAPluginFolderWithNoFileInItCountsAsOurs() throws {
+        let home = try makeHome()
+        let sender = try makeSender(in: home)
+        let installer = ToolingInstaller(home: home)
+        let plugin = home.appendingPathComponent(".claude/skills/agent-watch", isDirectory: true)
+        let empty = plugin.appendingPathComponent(".claude-plugin", isDirectory: true)
+
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try installer.removeHooks(for: .claude)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plugin.path))
+
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try installer.installHooks(for: .claude, senderPath: sender.path, hooks: ToolingHooks.hooks(for: .claude))
+        XCTAssertEqual(installer.hookState(for: .claude, delivery: .arrived), .installed)
+    }
+
+    /// A link by this name leads to a folder this app did not make, so an empty one is not taken
+    /// for what an interrupted removal left.
+    func testAPluginFolderThatIsALinkToAFolderOfTheirsIsLeftAlone() throws {
+        let home = try makeHome()
+        let theirs = home.appendingPathComponent("their-skill", isDirectory: true)
+        let plugin = home.appendingPathComponent(".claude/skills/agent-watch")
+        for folder in [theirs, plugin.deletingLastPathComponent()] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try FileManager.default.createSymbolicLink(at: plugin, withDestinationURL: theirs)
+
+        XCTAssertThrowsError(try ToolingInstaller(home: home).removeHooks(for: .claude))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: plugin.path), theirs.path)
+    }
+
     /// Every copy `backUp` makes of one file, by the name it gives them.
     private static func backups(of url: URL) throws -> [String] {
         let name = url.lastPathComponent

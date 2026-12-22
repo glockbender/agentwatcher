@@ -10,6 +10,8 @@ import Foundation
 final class ToolingInstaller {
     private let home: URL
     private let fileManager = FileManager.default
+    /// A seam for tests: what happens between reading Codex's file and writing it.
+    var beforeWritingCodexHooks: () -> Void = {}
     /// Use an explicit home when installing into an isolated configuration.
     init(home: URL? = nil) {
         self.home = home ?? AgentWatchPaths.homeDirectory()
@@ -93,6 +95,15 @@ final class ToolingInstaller {
         }
     }
 
+    /// What installing puts in a folder and removing takes out, where links lead: the plugin's own
+    /// folder, or Codex's file. Two folders that share it share the hooks.
+    func installedItem(for source: AgentSource, in folder: URL) -> URL {
+        switch source {
+        case .claude: return claudePluginDirectory(in: folder).resolvingSymlinksInPath()
+        case .codex: return codexHooksURL(in: folder).resolvingSymlinksInPath()
+        }
+    }
+
     private func claudeHookState(in folder: URL, delivery: HookDelivery) -> ToolingInstallationState {
         let document: JSONValue?
         do {
@@ -125,22 +136,48 @@ final class ToolingInstaller {
     /// Refuses a folder it cannot recognise as its own. This deletes a directory under a
     /// person's `~/.claude`, and a person may well have a skill of their own by this name —
     /// removing that would be destroying their work, not uninstalling ours. The manifest is
-    /// the proof: it is written by the installer and names the plugin.
+    /// the proof: it is written by the installer and names the plugin. So it goes last, and a
+    /// removal that stopped halfway can be pressed again.
     private func removeClaudeHooks(in folder: URL) throws {
         let pluginDirectory = claudePluginDirectory(in: folder)
         guard fileManager.fileExists(atPath: pluginDirectory.path) else {
             return
         }
         try refuseAFolderThatIsNotOurs(in: folder)
+        // Of a link only the link is taken away, never what it leads to.
+        if isFolder(pluginDirectory) {
+            let proof = claudeManifestURL(in: folder).deletingLastPathComponent().lastPathComponent
+            for name in try fileManager.contentsOfDirectory(atPath: pluginDirectory.path) where name != proof {
+                try fileManager.removeItem(at: pluginDirectory.appendingPathComponent(name))
+            }
+        }
         try fileManager.removeItem(at: pluginDirectory)
     }
 
-    /// Throws unless the plugin folder is absent or carries our own manifest.
+    /// Takes away what an interrupted removal left of the plugin: our manifest alone, or folders
+    /// with no file in them. Anything more may be a person's own work beside our manifest.
+    /// - Returns: whether there was anything to take.
+    func removeClaudeRemains(in folder: URL) throws -> Bool {
+        let pluginDirectory = claudePluginDirectory(in: folder)
+        let manifest = claudeManifestURL(in: folder)
+        guard isFolder(pluginDirectory), holdsNoFile(pluginDirectory, but: manifest) else {
+            return false
+        }
+        try refuseAFolderThatIsNotOurs(in: folder)
+        try fileManager.removeItem(at: pluginDirectory)
+        return true
+    }
+
+    /// Throws unless the plugin folder is absent, carries our own manifest or holds no file.
     ///
-    /// The manifest is the proof, because the installer is the only thing that writes one.
+    /// The manifest is the proof, because the installer is the only thing that writes one. Empty
+    /// folders are what an interrupted removal could leave, and nobody's work.
     private func refuseAFolderThatIsNotOurs(in folder: URL) throws {
         let pluginDirectory = claudePluginDirectory(in: folder)
         guard fileManager.fileExists(atPath: pluginDirectory.path) else {
+            return
+        }
+        guard !holdsNoFile(pluginDirectory) else {
             return
         }
         guard
@@ -150,6 +187,24 @@ final class ToolingInstaller {
             name == ClaudeHookPlugin.name
         else {
             throw ToolingInstallerError.notOurs(pluginDirectory)
+        }
+    }
+
+    /// A folder itself, not a link to one.
+    private func isFolder(_ url: URL) -> Bool {
+        let type = try? fileManager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+        return type == .typeDirectory
+    }
+
+    /// Whether there is nothing in a folder but folders. One that cannot be read, or holds a link,
+    /// counts as holding something.
+    private func holdsNoFile(_ folder: URL, but expected: URL? = nil) -> Bool {
+        guard isFolder(folder), let names = try? fileManager.contentsOfDirectory(atPath: folder.path) else {
+            return false
+        }
+        return names.allSatisfy { name in
+            let item = folder.appendingPathComponent(name)
+            return item.path == expected?.path || holdsNoFile(item, but: expected)
         }
     }
 
@@ -202,13 +257,24 @@ final class ToolingInstaller {
         let lock = try AgentProfileLock(folder)
         defer { withExtendedLifetime(lock) {} }
         let url = codexHooksURL(in: folder)
-        let existing = try readCodexHooks(url) ?? .object([:])
+        // Changed where a link leads. Measured on macOS 27.2: an atomic write to a link puts a
+        // plain file in its place.
+        let file = url.resolvingSymlinksInPath()
+        guard (try? fileManager.destinationOfSymbolicLink(atPath: file.path)) == nil else {
+            throw ToolingInstallerError.unreadable(url)
+        }
+        let before = try contents(of: url)
+        let existing = try before.map { try codexHooks(in: $0, at: url) } ?? .object([:])
         let changed = change(existing)
         guard changed != existing else {
             return
         }
-        try backUp(url)
-        try write(changed, to: url)
+        try backUp(file, beside: url)
+        beforeWritingCodexHooks()
+        guard try contents(of: url) == before else {
+            throw ToolingInstallerError.changedMeanwhile(url)
+        }
+        try write(changed, to: file)
     }
 
     // MARK: - The disk
@@ -222,9 +288,12 @@ final class ToolingInstaller {
     /// emptiness over the rest of it. One trailing comma in `settings.json` cost the model,
     /// the permissions and every MCP server it named.
     private func read(_ url: URL) throws -> JSONValue? {
+        try contents(of: url).map { try decode($0, at: url) }
+    }
+
+    private func contents(of url: URL) throws -> Data? {
         do {
-            let data = try Data(contentsOf: url)
-            return try JSONDecoder().decode(JSONValue.self, from: data)
+            return try Data(contentsOf: url)
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             return nil
         } catch {
@@ -232,8 +301,20 @@ final class ToolingInstaller {
         }
     }
 
+    private func decode(_ data: Data, at url: URL) throws -> JSONValue {
+        do {
+            return try JSONDecoder().decode(JSONValue.self, from: data)
+        } catch {
+            throw ToolingInstallerError.unreadable(url)
+        }
+    }
+
     private func readCodexHooks(_ url: URL) throws -> JSONValue? {
-        guard let document = try read(url) else { return nil }
+        try contents(of: url).map { try codexHooks(in: $0, at: url) }
+    }
+
+    private func codexHooks(in data: Data, at url: URL) throws -> JSONValue {
+        let document = try decode(data, at: url)
         guard case let .object(root) = document else { throw ToolingInstallerError.unreadable(url) }
         if let hooks = root["hooks"] {
             guard case let .object(events) = hooks else { throw ToolingInstallerError.unreadable(url) }
@@ -249,8 +330,10 @@ final class ToolingInstaller {
     ///
     /// Timestamped rather than fixed: overwriting yesterday's copy with today's would defeat
     /// the point of keeping one.
-    private func backUp(_ url: URL) throws {
-        guard fileManager.fileExists(atPath: url.path) else {
+    /// - Parameter url: the name the copy goes beside, a link to `file` perhaps. The file itself
+    ///   is copied: a copy of the link would lead to the changed text.
+    private func backUp(_ file: URL, beside url: URL) throws {
+        guard fileManager.fileExists(atPath: file.path) else {
             return
         }
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
@@ -264,7 +347,7 @@ final class ToolingInstaller {
             destination = url.appendingPathExtension("agentwatch-backup-\(stamp)-\(attempt)")
             attempt += 1
         }
-        try fileManager.copyItem(at: url, to: destination)
+        try fileManager.copyItem(at: file, to: destination)
     }
 
     private func write(_ document: JSONValue, to url: URL) throws {
@@ -278,7 +361,7 @@ final class ToolingInstaller {
     }
 }
 
-enum ToolingInstallerError: Error {
+enum ToolingInstallerError: LocalizedError {
     /// A path Agent Watch was asked to take back but cannot prove it put there.
     case notOurs(URL)
     /// A configuration file that exists but does not parse. Never written over: what it holds
@@ -286,4 +369,15 @@ enum ToolingInstallerError: Error {
     case unreadable(URL)
     /// A listed folder that is not on disk. Installing would create a folder no agent reads.
     case missingFolder(URL)
+    /// Somebody else saved the file while it was being edited here. Theirs stays.
+    case changedMeanwhile(URL)
+
+    var errorDescription: String? {
+        switch self {
+        case let .notOurs(url): "\(url.path) was not written by Agent Watch"
+        case let .unreadable(url): "\(url.path) cannot be read"
+        case let .missingFolder(url): "\(url.path) is not there"
+        case let .changedMeanwhile(url): "\(url.path) changed while it was being edited; try again"
+        }
+    }
 }

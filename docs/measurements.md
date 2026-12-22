@@ -452,6 +452,7 @@
 | 27.2 | Все замеры — на одной машине arm64 с Xcode 27.2, Swift 6.4.2 и Rust 1.98.1, профиль release с `lto = true` и `codegen-units = 1`. | [0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md, «Что показала проба»](adr/0032-swift-calls-the-rust-core-through-a-hand-written-c-interface.md#что-показала-проба) |
 | 27.2 | В хук свой инструмент он называет `Bash` и на macOS, и на Windows. | [0033-git-protection-reads-powershell-as-windows-powershell-does.md, «На каком языке читать»](adr/0033-git-protection-reads-powershell-as-windows-powershell-does.md#на-каком-языке-читать) |
 | 27.2 | О `launchd` полная запись не ответила, а короткая дала родителя и имя. | [0039-windows-process-facts-come-from-one-lookup-package.md, «Дополнено 2026-12-09»](adr/0039-windows-process-facts-come-from-one-lookup-package.md#дополнено-2026-12-09) |
+| 27.2 | - **`hooks.json` Codex по ссылке меняется там, куда она ведёт**, и ссылка остаётся: обычная атомарная запись поставила бы на её место файл. | [agent-install.md, «Другие папки агента»](agent-install.md#другие-папки-агента) |
 | 27.2 | - **Окружение системных программ macOS не отдаёт.** `ps -E` вернул окружение Python из Homebrew и `go`, но не `/bin/zsh` и `/bin/sleep`. | [agent-processes.md, «Маркер сессии в окружении»](agent-processes.md#маркер-сессии-в-окружении) |
 | 27.2 | В тестовой сборке с оптимизацией проход по 147 процессам агентов стоил 3 мс вместе с привязкой к строкам, первый — 11 мс. | [architecture.md, «Энергоэффективность»](architecture.md#энергоэффективность) |
 | 27.2 | `COMMAND cd` и `TIME cd` запускают программы из `/usr/bin` и папку оболочки не меняют в bash и zsh. | [git-protection.md, «Как уровень применяют обработчик и исполнитель»](git-protection.md#как-уровень-применяют-обработчик-и-исполнитель) |
@@ -545,6 +546,7 @@
 | 27.2 | В настоящих оболочках голый `cd` и `builtin cd` меняют папку, `env cd` и `/usr/bin/cd` — нет, а `command cd` меняет её в bash и не меняет в zsh, поэтому отказ на него верен. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | Полная запись `PROC_PIDTBSDINFO` о процессе другой учётной записи не отвечает: о `launchd` её нет, а родителя и имя дала короткая запись. | [windows-findings.md, «Находки»](windows-findings.md#находки) |
 | 27.2 | Measured on macOS 27.2 against a real menu, in light and dark, at 2x: with the font, insets, height and colour below, the two captures matched to the pixel. | `Sources/AgentWatchApp/MenuSummaryView.swift` |
+| 27.2 | Measured on macOS 27.2: an atomic write to a link puts a plain file in its place. | `Sources/AgentWatchApp/ToolingInstaller.swift` |
 | 27.2 | Measured on macOS 27.2: one scan in 25 on a busy machine, more while tests start and stop processes. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Measured on macOS 27.2: one scan takes 2 to 3 seconds at a load of 34, and a busier machine needs more. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
 | 27.2 | Measured on macOS 27.2: the line is `f<n>` and `n(revoked)`, and a newline in a real name is written as `\n`. | `Sources/AgentWatchLookup/WorktreeCacheCleanup.swift` |
