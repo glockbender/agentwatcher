@@ -284,7 +284,9 @@ final class ProjectBrowserModel: ObservableObject {
                     if let cached = copies[directory] {
                         copy = cached
                     } else {
-                        copy = GitWorkingCopy.read(in: directory)
+                        // Every row waits for the last folder, so one that does not answer gets less
+                        // than Git's usual limit.
+                        copy = GitWorkingCopy.read(in: directory, timeout: 5)
                         copies.updateValue(copy, forKey: directory)
                     }
                 }
@@ -332,10 +334,17 @@ final class ProjectBrowserModel: ObservableObject {
             let location = await Task.detached(priority: .userInitiated) { locate(snapshot, folders) }.value
             guard openGeneration == expected else { return }
             guard let location else {
+                // The chat came back under a new process while the old one was looked for.
+                if let current = snapshots.first(where: { $0.id == entry.id }),
+                    current.agentProcessID != snapshot.agentProcessID
+                {
+                    open(entry)
+                    return
+                }
                 entries.removeAll { $0.id == entry.id }
                 message = "This chat is no longer available in its desktop app."
                 // A lookup under way may have found the chat before it went, and would list it
-                // again. One begun after the click may have found the chat under a new process.
+                // again. One begun after the click may know better than the click's answer.
                 if reading || generation != clicked { readAgain() }
                 return
             }

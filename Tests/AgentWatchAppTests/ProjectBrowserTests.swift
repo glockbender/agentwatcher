@@ -125,10 +125,10 @@ final class ProjectBrowserTests: XCTestCase {
         XCTAssertTrue(model.entries.isEmpty)
     }
 
-    /// The other order: the chat came back under a new process after the click, and the list has
-    /// already found it there. The click's answer is about the old process and must not cost the row.
+    /// The other order: a list read after the click has found the chat, and the click's late answer
+    /// that it is gone must not cost the row.
     @MainActor
-    func testAClickOnTheOldProcessKeepsAChatTheListFoundAgain() async throws {
+    func testALateAnswerToAClickKeepsAChatTheListFoundAfterIt() async throws {
         let folders = AgentFolders(
             home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         let chat = testSession(index: 1, phase: .waitingForUser, clientKind: .desktop, lastObservedAt: now)
@@ -160,6 +160,46 @@ final class ProjectBrowserTests: XCTestCase {
         XCTAssertNotNil(model.message)
         try await finishReading()
         XCTAssertEqual(model.entries.map(\.id), [chat.id])
+    }
+
+    /// The chat came back under a new process while the click looked for the old one: the click
+    /// opens it there instead of calling it gone.
+    @MainActor
+    func testAClickFollowsAChatToItsNewProcess() async throws {
+        let folders = AgentFolders(
+            home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let chat = testSession(
+            index: 1, phase: .waitingForUser, clientKind: .desktop, agentProcessID: 100, lastObservedAt: now)
+        var moved = chat
+        moved.agentProcessID = 200
+        let link = URL(string: "claude://resume?session=chat")!
+        let location = ProjectSessionLocation(link: link, directory: nil)
+        let oldIsLookedFor = expectation(description: "the old process is looked for")
+        let chatHasMoved = DispatchSemaphore(value: 0)
+        let opened = expectation(description: "the link is handed over")
+        let model = ProjectBrowserModel()
+        defer { model.stop() }
+        model.locate = { snapshot, _ in
+            guard snapshot.agentProcessID == 100 else { return location }
+            oldIsLookedFor.fulfill()
+            _ = chatHasMoved.wait(timeout: .now() + 30)
+            return nil
+        }
+        model.locateAll = { _, _, _ in [chat.id: location] }
+        model.openLink = {
+            XCTAssertEqual($0, link)
+            opened.fulfill()
+            return true
+        }
+        model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false)
+
+        model.open(ProjectBrowserEntry(session: chat, copy: nil))
+        await fulfillment(of: [oldIsLookedFor], timeout: 30)
+        model.update([moved], folders: folders, claudeUsage: nil, readsTranscripts: false)
+        chatHasMoved.signal()
+
+        await fulfillment(of: [opened], timeout: 30)
+        XCTAssertNil(model.message)
     }
 
     /// The waiting filter and the waiting beacon's list agree: a Codex question counts while the

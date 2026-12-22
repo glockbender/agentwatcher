@@ -418,6 +418,7 @@ final class UnixSocketIngressTests: XCTestCase {
                 throw SocketTestError.connectFailed
             }
         }
+        let sent = Date()
         let partialMessage = Data("{".utf8)
         partialMessage.withUnsafeBytes { buffer in
             _ = write(descriptor, buffer.baseAddress, buffer.count)
@@ -425,6 +426,9 @@ final class UnixSocketIngressTests: XCTestCase {
 
         wait(for: [received], timeout: 30)
         XCTAssertEqual(results.snapshot(), [.failure(.readTimedOut)])
+        // The app's own limit is 200 ms: connections are read one after another, so a silent one
+        // holds up the events behind it.
+        XCTAssertLessThan(Date().timeIntervalSince(sent), 10)
     }
 
     /// Events are lifecycle transitions, so their order is the whole of their meaning: a
