@@ -232,6 +232,9 @@ pub const COMPACTION_ACTIVITY_ID: &str = "compaction";
 /// ends this one dialog and touches nothing in the session's list of calls.
 pub const ELICITATION_ACTIVITY_ID: &str = "elicitation";
 
+/// The tool Claude Code asks the person a question with.
+const QUESTION_TOOL: &str = "AskUserQuestion";
+
 /// The event a redacted payload reports.
 ///
 /// # Errors
@@ -319,13 +322,20 @@ pub fn normalize(
         }
         HookEventName::Interrupt => EventKind::TurnInterrupted,
         HookEventName::PermissionRequest => {
-            event.user_input_request_kind = Some(UserInputRequestKind::Approval);
+            // Claude Code asks permission for its own question too, right after the call that
+            // asks it. That is the same dialog, and a person has a choice to make in it.
+            let kind = if string("tool_name", fields) == Some(QUESTION_TOOL) {
+                UserInputRequestKind::Selection
+            } else {
+                UserInputRequestKind::Approval
+            };
+            event.user_input_request_kind = Some(kind);
             EventKind::UserInputRequired
         }
         HookEventName::PreToolUse => {
             event.activity_id = Some(call()?);
             let tool_name = string("tool_name", fields).unwrap_or("Tool");
-            if tool_name == "AskUserQuestion" {
+            if tool_name == QUESTION_TOOL {
                 event.user_input_request_kind = Some(UserInputRequestKind::Selection);
                 EventKind::UserInputRequired
             } else {

@@ -208,6 +208,23 @@ fn ask_user_question_maps_to_user_input_required() {
     assert_eq!(event.activity_id.as_deref(), Some("id_question"));
 }
 
+/// The permission request Claude Code sends for its own question names the tool and not the call.
+#[test]
+fn a_permission_request_for_a_question_is_the_choice_and_not_an_approval() {
+    let event = event(
+        AgentSource::Claude,
+        "PermissionRequest",
+        &payload(r#"{"session_id": "id_session", "tool_name": "AskUserQuestion"}"#),
+    );
+
+    assert_eq!(event.kind, EventKind::UserInputRequired);
+    assert_eq!(
+        event.user_input_request_kind,
+        Some(UserInputRequestKind::Selection)
+    );
+    assert_eq!(event.activity_id, None);
+}
+
 /// One fixed identifier for the question, as for compaction: a form question names no agent
 /// and carries no identifier of its own.
 #[test]

@@ -459,6 +459,118 @@ fn a_permission_request_waits_on_the_call_it_followed() {
     );
 }
 
+/// Claude Code reports its own question twice, the second time as a permission request that
+/// names no call. Tied to the last call instead, the question was taken for answered as soon
+/// as the end of the command before it was read.
+#[test]
+fn a_question_reported_again_without_its_call_keeps_waiting_for_its_own_answer() {
+    for agent in [None, Some("reviewer")] {
+        let mut command = activity("command");
+        command.parent_id = agent.map(str::to_owned);
+        let mut session = reduce(
+            claude_session(SessionPhase::Executing, start()),
+            started(command, start()),
+        );
+        session = reduce(
+            session,
+            asked(
+                UserInputRequestKind::Selection,
+                Some("question"),
+                agent,
+                later(1),
+            ),
+        );
+        session = reduce(
+            session,
+            asked(UserInputRequestKind::Selection, None, agent, later(1)),
+        );
+        session = reduce(session, completed("command", later(3)));
+
+        assert_eq!(session.phase, SessionPhase::WaitingForUser, "{agent:?}");
+        assert_eq!(
+            session.unanswered_dialogs(),
+            [dialog(
+                agent,
+                Some("question"),
+                UserInputRequestKind::Selection
+            )],
+        );
+
+        let answered = reduce(session, completed("question", later(4)));
+
+        assert_eq!(answered.phase, SessionPhase::Executing, "{agent:?}");
+        assert!(!answered.is_awaiting_answer(), "{agent:?}");
+    }
+}
+
+/// A permission request for some other call is a dialog of its own, not the question restated.
+#[test]
+fn a_permission_request_after_a_question_replaces_it() {
+    let mut session = reduce(
+        claude_session(SessionPhase::Executing, start()),
+        started(activity("command"), start()),
+    );
+    session = reduce(
+        session,
+        asked(
+            UserInputRequestKind::Selection,
+            Some("question"),
+            None,
+            later(1),
+        ),
+    );
+    session = reduce(
+        session,
+        asked(UserInputRequestKind::Approval, None, None, later(2)),
+    );
+
+    assert_eq!(
+        session.unanswered_dialogs(),
+        [dialog(
+            None,
+            Some("command"),
+            UserInputRequestKind::Approval
+        )]
+    );
+}
+
+/// Another agent's question is no reason to pass over a permission request, and neither is a
+/// permission request from before.
+#[test]
+fn a_permission_request_beside_somebody_elses_question_is_a_dialog_of_its_own() {
+    let mut session = reduce(
+        claude_session(SessionPhase::Executing, start()),
+        asked(
+            UserInputRequestKind::Selection,
+            Some("question"),
+            Some("reviewer"),
+            start(),
+        ),
+    );
+    session = reduce(session, started(activity("first"), later(1)));
+    session = reduce(
+        session,
+        asked(UserInputRequestKind::Approval, None, None, later(1)),
+    );
+    session = reduce(session, started(activity("second"), later(2)));
+    session = reduce(
+        session,
+        asked(UserInputRequestKind::Approval, None, None, later(2)),
+    );
+
+    assert_eq!(
+        session.unanswered_dialogs(),
+        [
+            dialog(
+                Some("reviewer"),
+                Some("question"),
+                UserInputRequestKind::Selection
+            ),
+            dialog(None, Some("second"), UserInputRequestKind::Approval),
+        ]
+    );
+}
+
 /// The two exits that speak for the session rather than for one agent, and so the only ones
 /// that may end every dialog at once: the session's own record saying nothing is being asked
 /// of anybody (ADR-0010), and a person stopping the turn.
