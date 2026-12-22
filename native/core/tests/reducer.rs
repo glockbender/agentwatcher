@@ -620,6 +620,61 @@ fn an_interruption_leaves_background_work_running() {
     assert_eq!(ended.phase, SessionPhase::Idle);
 }
 
+/// A subagent launched in the background goes on after Esc with the calls it made, while one the
+/// turn waited for stops and no hook says so. The next prompt leaves it working, and its own stop
+/// ends it. Measured on Claude Code 2.1.354.
+#[test]
+fn an_interruption_leaves_a_background_subagent_and_its_calls() {
+    let launched = |id: &str, in_background| SessionActivity {
+        outlives_its_call: in_background,
+        ..subagent(id, start())
+    };
+    let call_of = |id: &str, parent: &str| SessionActivity {
+        parent_id: Some(parent.to_owned()),
+        ..activity(id)
+    };
+    let mut session = in_phase(SessionPhase::Executing);
+    session.activities = vec![
+        launched("background", true),
+        call_of("call-of-background", "background"),
+        launched("awaited", false),
+        call_of("call-of-awaited", "awaited"),
+    ];
+
+    let stopped = reduce(session, SessionEvent::TurnInterrupted { at: start() });
+    assert_eq!(ids(&stopped), ["background", "call-of-background"]);
+    assert_eq!(stopped.phase, SessionPhase::Idle);
+
+    let prompted = reduce(
+        stopped.clone(),
+        turn_started(SessionMode::Standard, later(1)),
+    );
+    assert_eq!(ids(&prompted), ["background"]);
+    assert_eq!(
+        ids(&reduce(stopped, completed("background", later(1)))),
+        [""; 0]
+    );
+}
+
+/// Nothing that is asked for reports the end of a subagent's call, so its own end is the last
+/// chance to drop one: left behind, it held the session waiting for a child that had stopped.
+#[test]
+fn a_subagent_takes_its_calls_with_it() {
+    let mut session = in_phase(SessionPhase::WaitingForChildren);
+    session.activities = vec![
+        subagent("agent", start()),
+        SessionActivity {
+            parent_id: Some("agent".to_owned()),
+            ..activity("its-call")
+        },
+    ];
+
+    let result = reduce(session, completed("agent", later(1)));
+
+    assert_eq!(ids(&result), [""; 0]);
+    assert_eq!(result.phase, SessionPhase::Completed);
+}
+
 /// The difference from an interruption: the end of a turn settles only the turn, and a
 /// subagent it spawned keeps working and reports its own end.
 #[test]

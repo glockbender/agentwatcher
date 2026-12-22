@@ -224,7 +224,26 @@ fn claude_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
             _ => {}
         }
     }
+    if is_user && !facts.is_empty() {
+        facts.extend(
+            background_subagent(record).map(|raw| TranscriptFact::CallStarted {
+                activity_id: label_for_raw_identifier(raw),
+                kind: ActivityKind::Subagent,
+                at,
+            }),
+        );
+    }
     facts
+}
+
+/// The subagent a call launched in the background, by the identifier its own hooks carry. The
+/// call itself does not tell: `run_in_background` is absent from most launches of both kinds.
+/// Measured on Claude Code 2.1.354.
+fn background_subagent(record: &Object) -> Option<&str> {
+    let result = as_object(record.get("toolUseResult"))?;
+    let is_launch = as_bool(result.get("isAsync")) == Some(true)
+        && as_bool(record.get("isSidechain")) != Some(true);
+    as_str(result.get("agentId")).filter(|id| is_launch && !id.is_empty())
 }
 
 fn task_notification_tool_use_id(text: &str) -> Option<&str> {

@@ -4,6 +4,8 @@
 //! and knows no other session. Which row an event belongs to, and whether a late one may still
 //! speak, is decided by whoever calls it.
 
+use std::collections::BTreeSet;
+
 use crate::session::{
     ActivityKind, AwaitedDialog, SessionActivity, SessionMode, SessionPhase, SessionSnapshot,
     UserInputRequestKind,
@@ -153,7 +155,7 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             // too, and drops the row early — but that errs towards claiming too little rather
             // than accumulating work that finished long ago.
             next.activities
-                .retain(|activity| activity.outlives_turn && !activity.outlives_its_call);
+                .retain(|activity| activity.outlives_turn && !activity.ends_unreported());
             // And the list of what the last turn left running goes with them, for the reason
             // just given.
             //
@@ -229,8 +231,13 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             // A call reporting success does not always mean its work is over. A background
             // shell hands back a handle and runs on; nothing reports its real end, so only
             // the start of the next turn clears it.
-            next.activities
-                .retain(|activity| activity.id != id || activity.outlives_its_call);
+            //
+            // A subagent takes its own calls with it: no hook that is asked for ends them, and
+            // left behind they held the row waiting for a child that had stopped.
+            next.activities.retain(|activity| {
+                activity.parent_id.as_ref() != Some(&id)
+                    && (activity.id != id || activity.ends_unreported())
+            });
             end_wait(&mut next, &id, at);
             next.last_observed_at = at;
         }
@@ -333,18 +340,29 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
         SessionEvent::TurnInterrupted { at } => {
             next.clear_codex_questions(at);
             next.rate_limit_reached_at = None;
-            // Everything the turn issued stops with it, a subagent included: the interruption
-            // is aimed at the whole turn, not at one call. That is the difference from
-            // `TurnCompleted`, where a subagent goes on working and reports its own end.
+            // What the turn waited for stops with it, a subagent included, and no hook reports
+            // that end. That is the difference from `TurnCompleted`, where a subagent goes on
+            // working and reports its own.
             //
-            // Except what was sent to the background: that goes on, and its end is reported
-            // later. Measured on Claude Code 2.1.354.
+            // What was sent to the background goes on, a subagent with the calls it made
+            // included, and its end is reported later. Measured on Claude Code 2.1.354.
             //
             // Idle, not completed: nothing completed. A green lamp on a turn a person stopped
             // states the opposite of what happened, while idle says what is true — the
             // session is at rest, as it is between a start and the first prompt.
-            next.activities
-                .retain(|activity| activity.outlives_its_call);
+            let going_on: BTreeSet<String> = next
+                .activities
+                .iter()
+                .filter(|activity| activity.outlives_its_call)
+                .map(|activity| activity.id.clone())
+                .collect();
+            next.activities.retain(|activity| {
+                activity.outlives_its_call
+                    || activity
+                        .parent_id
+                        .as_ref()
+                        .is_some_and(|parent| going_on.contains(parent))
+            });
             next.phase = SessionPhase::Idle;
             next.clear_awaited();
             next.last_observed_at = at;
