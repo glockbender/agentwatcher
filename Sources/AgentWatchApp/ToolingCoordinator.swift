@@ -353,8 +353,12 @@ final class ToolingCoordinator {
     private func removeHooks(for source: AgentSource, fromForgotten folder: URL, folders: AgentFolders) throws {
         switch hookState(for: source, in: folder, folders: folders) {
         case .absent:
-            if source == .claude, try installer.removeClaudeRemains(in: folder) {
+            guard source == .claude else { break }
+            let plugin = installer.installedItem(for: source, in: folder).path
+            if try installer.removeClaudeRemains(in: folder) {
                 onLog("The rest of an interrupted removal is gone from \(folder.path)")
+            } else if FileManager.default.fileExists(atPath: plugin) {
+                onLog("\(plugin) is not only Agent Watch's — left as it is")
             }
         // Never written over, as everywhere: the folder leaves the list and the file stays
         // as it was, which the log says.

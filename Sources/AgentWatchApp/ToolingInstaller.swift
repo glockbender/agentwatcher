@@ -160,10 +160,11 @@ final class ToolingInstaller {
     func removeClaudeRemains(in folder: URL) throws -> Bool {
         let pluginDirectory = claudePluginDirectory(in: folder)
         let manifest = claudeManifestURL(in: folder)
-        guard isFolder(pluginDirectory), holdsNoFile(pluginDirectory, but: manifest) else {
+        guard isFolder(pluginDirectory), holdsNoFile(pluginDirectory, but: manifest),
+            (try? refuseAFolderThatIsNotOurs(in: folder)) != nil
+        else {
             return false
         }
-        try refuseAFolderThatIsNotOurs(in: folder)
         try fileManager.removeItem(at: pluginDirectory)
         return true
     }
