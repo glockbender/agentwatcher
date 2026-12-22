@@ -281,6 +281,17 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
                 next.rate_limit_reached_at = None;
             }
             next.phase = SessionPhase::WaitingForUser;
+            // Claude Code reports a question of its own twice: the call, by name, and then a
+            // permission request that names nothing. The second is the same dialog. Guessed at
+            // below, it was tied to the command before the question, and the late end of that
+            // command took the wait away with the question still open.
+            if reason == UserInputRequestKind::Selection
+                && activity_id.is_none()
+                && next.has_open_choice(agent_id.as_deref())
+            {
+                next.last_observed_at = at;
+                return next;
+            }
             // A permission request names no call of its own — measured on Claude Code
             // 2.1.272, it is the one tool hook with no `tool_use_id` — but it always follows the
             // start of the call it is asking about, in that same agent. So the asking agent's

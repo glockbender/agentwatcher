@@ -479,6 +479,16 @@ impl SessionSnapshot {
         !self.unanswered_dialogs().is_empty()
     }
 
+    /// Whether this agent has a choice open whose call is known: the one kind of dialog an
+    /// agent reports by name before it reports it again without one.
+    pub(crate) fn has_open_choice(&self, agent_id: Option<&str>) -> bool {
+        self.unanswered_dialogs().iter().any(|dialog| {
+            dialog.agent_id.as_deref() == agent_id
+                && dialog.kind == Some(UserInputRequestKind::Selection)
+                && dialog.activity_id.is_some()
+        })
+    }
+
     /// The single place the list and the row's summary of it change together.
     ///
     /// The row names one kind, and it is the oldest unanswered question's. Kept beside the
