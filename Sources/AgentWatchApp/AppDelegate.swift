@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// What the icon is currently showing. Kept so that the drawing follows a change rather
     /// than every report: most of what happens to a session moves none of these four numbers.
     private var menuBarCounts = SessionAttentionCounts.empty
+    /// The phases the icon was last drawn for.
+    private var menuBarPhases: [SessionPhase: Int] = [:]
     private let installer = ToolingInstaller()
     /// What the widget says instead of "No active sessions", as last read from the agents'
     /// own configuration files. Read at four moments, shown on every redraw.
@@ -423,9 +425,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updateWaitingBeacon()
         }
         let counts = SessionAttentionCounts(sessions: sessions)
-        let phases = sessions.reduce(into: [SessionPhase: Int]()) { $0[$1.phase, default: 0] += 1 }
-        let phasesMatter = ThemeInUse.look.isRedrawn(forPhases: phases, after: ThemeInUse.phases)
-        ThemeInUse.phases = phases
+        let phases = ThemeInUse.phases
+        let phasesMatter = ThemeInUse.look.isRedrawn(forPhases: phases, after: menuBarPhases)
+        menuBarPhases = phases
         guard counts != menuBarCounts || phasesMatter else {
             return
         }
@@ -464,10 +466,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageLimits: [AgentUsageLimits]? = nil
     ) {
         let shown = (sessions ?? supervisor.sessions).shown(includingHeadlessRuns: settings.showsHeadlessRuns)
-        // The same list, and the same moment. A second source of sessions for the status item
-        // would be a second answer to the question this app exists to answer once. Before the
-        // widget, because it says which phases the theme's colours are for.
-        updateMenuBarIcon(sessions: shown)
         hudController.render(
             WidgetState(
                 sessions: shown,
@@ -475,6 +473,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 complaint: widgetComplaint
             )
         )
+        // The same list, and the same moment. A second source of sessions for the status item
+        // would be a second answer to the question this app exists to answer once. After the
+        // widget, which says what phases the theme's colours are for.
+        updateMenuBarIcon(sessions: shown)
     }
 
     private var transcriptAccessGeneration = 0

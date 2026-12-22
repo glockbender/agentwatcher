@@ -151,7 +151,7 @@ final class TranscriptWatcher {
     private var files: [String: URL] = [:]
     /// The interval the core was last told.
     private var appliedInterval: TimeInterval?
-    private var timer: Timer?
+    private(set) var timer: Timer?
     /// What the armed timer hands back to the core when it fires.
     private var timerGeneration: UInt64?
     /// A cancelled pass still owns its reads until it has left the worker.

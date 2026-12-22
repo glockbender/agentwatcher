@@ -214,6 +214,9 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             return
         }
         self.state = state
+        // Before anything is drawn: a theme can give a state the colour of the lamp most of its
+        // sessions have. The menu bar icon is drawn after the widget and reads the same.
+        ThemeInUse.phases = state.sessions.reduce(into: [:]) { $0[$1.phase, default: 0] += 1 }
         refreshContent()
         closeDialogIfMoot()
     }

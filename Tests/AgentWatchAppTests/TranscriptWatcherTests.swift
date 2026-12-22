@@ -692,6 +692,9 @@ final class TranscriptWatcherTests: XCTestCase {
 
         XCTAssertTrue(watcher.isPolling, "the finished read scheduled the next one")
         XCTAssertEqual(watcher.nextReadAt, start.addingTimeInterval(6))
+        let timer = try XCTUnwrap(watcher.timer, "a time without a timer reads nothing")
+        XCTAssertTrue(timer.isValid)
+        XCTAssertEqual(timer.fireDate.timeIntervalSinceNow, 6, accuracy: 3)
     }
 
     /// An update can call back into the watcher before the answer that carried it has been run:
