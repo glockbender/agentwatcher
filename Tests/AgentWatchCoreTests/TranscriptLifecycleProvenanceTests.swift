@@ -33,17 +33,21 @@ final class TranscriptLifecycleProvenanceTests: XCTestCase {
             activityID: HookCaptureRedactor.label(forRawIdentifier: "call-1"), at: now)
         let launch: [String: Any] = ["isAsync": true, "status": "async_launched", "agentId": "agent-1"]
 
-        XCTAssertEqual(
-            try result(["toolUseResult": launch]),
-            [
-                returned,
-                .callStarted(
-                    activityID: HookCaptureRedactor.label(forRawIdentifier: "agent-1"), kind: .subagent, at: now),
-            ])
+        // The second is a finished subagent sent a message: it starts again in the background.
+        for launched in [launch, ["success": true, "resumedAgentId": "agent-1"]] {
+            XCTAssertEqual(
+                try result(["toolUseResult": launched]),
+                [
+                    returned,
+                    .callStarted(
+                        activityID: HookCaptureRedactor.label(forRawIdentifier: "agent-1"), kind: .subagent, at: now),
+                ], "\(launched)")
+        }
         let others: [[String: Any]] = [
             ["toolUseResult": launch, "isSidechain": true],
             ["toolUseResult": ["agentId": "agent-1", "status": "completed"]],
             ["toolUseResult": ["isAsync": true, "agentId": ""]],
+            ["toolUseResult": ["resumedAgentId": "agent-1"], "isSidechain": true],
             ["toolUseResult": "launched"],
         ]
         for metadata in others {
@@ -118,6 +122,11 @@ final class TranscriptLifecycleProvenanceTests: XCTestCase {
             ])
         }
         XCTAssertEqual(try read(notification, from: "task-notification"), ended)
+        // Work that did not finish may name no call.
+        let stopped = notification.replacingOccurrences(of: "completed", with: "stopped")
+            .replacingOccurrences(of: "<tool-use-id>call-1</tool-use-id>\n", with: "")
+        XCTAssertFalse(stopped.contains("call-1"))
+        XCTAssertEqual(try read(stopped, from: "task-notification"), Array(ended.dropFirst()))
         XCTAssertEqual(try read(notification, from: "human"), [])
         XCTAssertEqual(try read(notification, from: "task-notification", isSidechain: true), [])
         XCTAssertEqual(

@@ -188,6 +188,8 @@ final class TranscriptFactIngestionTests: XCTestCase {
             try engine.ingest(turnStarted())
             try engine.ingest(subagentStarted(id: "agent", at: start + 1))
             engine.apply(.callStarted(activityID: "agent", kind: .subagent, at: start + 1), toSessionWithID: sessionID)
+            // A call of the turn itself, which only an interruption that was heard ends.
+            try engine.ingest(callStarted(id: "own"))
             try engine.ingest(question(of: agentID, at: observedAt))
             engine.apply(.turnInterrupted(at: start + 5), toSessionWithID: sessionID)
             return engine.snapshots[sessionID]
@@ -196,9 +198,26 @@ final class TranscriptFactIngestionTests: XCTestCase {
         let subagents = try row(askedBy: "agent", at: start + 6)
         XCTAssertEqual(subagents?.phase, .waitingForUser)
         XCTAssertEqual(subagents?.lastObservedAt, start + 6)
+        XCTAssertEqual(subagents?.activities.map(\.id), ["agent"])
         let own = try row(askedBy: nil, at: start + 4)
         XCTAssertEqual(own?.phase, .idle)
         XCTAssertEqual(own?.lastObservedAt, start + 5)
+    }
+
+    /// A subagent sent a message starts again under its own identifier, and the end of its first
+    /// run may be read only then. Measured on Claude Code 2.1.354.
+    func testTheEndOfASubagentsFirstRunLeavesItsSecondAlone() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+        engine.apply(.workEnded(activityID: "agent", at: start + 3), toSessionWithID: sessionID)
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities, [])
+        try engine.ingest(subagentStarted(id: "agent", at: start + 5))
+
+        engine.apply(.workEnded(activityID: "agent", at: start + 3), toSessionWithID: sessionID)
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities.map(\.id), ["agent"])
+        engine.apply(.workEnded(activityID: "agent", at: start + 9), toSessionWithID: sessionID)
+        XCTAssertEqual(engine.snapshots[sessionID]?.activities, [])
     }
 
     /// A stopped subagent sends no hook, so the task notification is its only end: it takes the
