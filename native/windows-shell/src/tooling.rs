@@ -27,7 +27,7 @@ use agent_watch_core::tooling_text::{
 use agent_watch_core::widget_settings::{SettingWrite, extra_agent_folders, set_extra_folders};
 use agent_watch_core::{AgentSource, HookIngressRequest, JsonValue, Moment};
 use agent_watch_sender::machine::canonical_path;
-use agent_watch_windows::agent_install::{InstallError, Installer};
+use agent_watch_windows::agent_install::{InstallError, Installer, also_used_by};
 use agent_watch_windows::agent_programs::{self, Places};
 
 /// The file beside the settings that remembers which agents were heard from.
@@ -632,6 +632,8 @@ impl Tooling {
     /// protection's among them: the uninstaller looks only in listed folders, and Git
     /// protection's hook left behind would then refuse the agent every command. A removal that
     /// fails leaves the folder listed, so the row that says what went wrong stays.
+    ///
+    /// Git protection's goes last: a removal that stops before it leaves the agent protected.
     fn forget(
         &mut self,
         source: AgentSource,
@@ -643,29 +645,19 @@ impl Tooling {
         if folders.default_folder(source) == Some(&path) {
             return (Vec::new(), None);
         }
-        if let Err(error) = crate::git_protection::remove_hook(source, &path) {
-            return (self.logged(Err(error)), None);
-        }
-        let mut lines = Vec::new();
-        match self.state(source, &path, false) {
-            InstallationState::Absent => {}
-            InstallationState::Unreadable => lines.push(format!(
-                "{} cannot be read — left as it is",
-                self.installer.hooks_path(source, Some(&path)).display()
-            )),
-            _ => {
-                if let Err(error) = self.installer.remove_hooks(source, Some(&path)) {
-                    return (self.logged(Err(described(&error))), None);
-                }
-            }
-        }
-        if self
-            .heard
-            .forget_install(source, &Self::heard_key(&path, false))
-        {
-            self.write_heard();
-        }
         let canonical = canonical_path(&path);
+        // The default folder counts even when the listed one is a link to it.
+        let others: Vec<PathBuf> = folders
+            .folders(source)
+            .filter(|other| {
+                folders.default_folder(source) == Some(*other) || canonical_path(other) != canonical
+            })
+            .cloned()
+            .collect();
+        let mut lines = match self.take_hooks_out(source, &path, &others) {
+            Ok(lines) => lines,
+            Err(error) => return (self.logged(Err(error)), None),
+        };
         let kept: Vec<String> = extra_agent_folders(settings, source)
             .into_iter()
             .filter(|listed| canonical_path(Path::new(listed)) != canonical)
@@ -676,6 +668,43 @@ impl Tooling {
             source.shown_name()
         ));
         (lines, Some(set_extra_folders(source, &paths)))
+    }
+
+    /// Takes everything of ours out of a folder but what the agent's `others` use too, and says
+    /// for the log which files were left alone.
+    fn take_hooks_out(
+        &mut self,
+        source: AgentSource,
+        path: &Path,
+        others: &[PathBuf],
+    ) -> Result<Vec<String>, String> {
+        let mut lines = Vec::new();
+        let ours = |folder: &Path| self.installer.removed_path(source, folder);
+        if let Some(other) = also_used_by(path, others, ours) {
+            lines.push(left_for(&ours(path), other));
+        } else if self.state(source, path, false) != InstallationState::Absent {
+            match self.installer.remove_hooks(source, Some(path)) {
+                Ok(()) => {}
+                // Git protection's hook lives in the same file, and its removal below decides
+                // whether the folder may go with the file as it is.
+                Err(InstallError::Unreadable(file)) if source == AgentSource::Codex => {
+                    lines.push(left_unread(&file));
+                }
+                Err(error) => return Err(described(&error)),
+            }
+        }
+        if self
+            .heard
+            .forget_install(source, &Self::heard_key(path, false))
+        {
+            self.write_heard();
+        }
+        if let Some(line) = crate::git_protection::forget_hook(source, path, others)?
+            && !lines.contains(&line)
+        {
+            lines.push(line);
+        }
+        Ok(lines)
     }
 
     /// The log's lines for an outcome; a failure is also kept for the page to show.
@@ -698,6 +727,20 @@ impl Tooling {
             let _ = std::fs::write(file, bytes);
         }
     }
+}
+
+/// The log's line for a file another of the agent's folders uses too.
+pub fn left_for(file: &Path, other: &Path) -> String {
+    format!(
+        "{} is also used by {} — left as it is",
+        file.display(),
+        other.display()
+    )
+}
+
+/// The log's line for a file that does not parse.
+pub fn left_unread(file: &Path) -> String {
+    format!("{} cannot be read — left as it is", file.display())
 }
 
 fn described(error: &InstallError) -> String {
@@ -729,34 +772,15 @@ mod tests {
     /// stays listed.
     #[test]
     fn forgetting_a_folder_takes_git_protections_hook_out_of_it() {
-        let root = std::env::temp_dir().join(format!(
-            "aw-forget-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_nanos())
-        ));
+        let root = scratch();
         let listed = root.join("work");
         std::fs::create_dir_all(&listed).unwrap();
-        let entry = r#"{"type": "command", "command": "C:\\AgentWatch\\agent-watch-git.exe",
-            "args": ["hook"], "onFailure": "block", "timeout": 10}"#;
         let profile = listed.join("settings.json");
-        let group = |entries: &str| {
-            format!(
-                r#"{{"hooks": {{"PreToolUse": [{{"matcher": "Bash|PowerShell", "hooks": [{entries}]}}]}}}}"#
-            )
-        };
-        let folder = listed.to_string_lossy().into_owned();
-        let write = set_extra_folders(AgentSource::Claude, &[&folder]);
-        let settings = BTreeMap::from([(write.key.to_owned(), write.value)]);
-        let press = Press::ForgetFolder {
-            source: AgentSource::Claude,
-            folder,
-        };
+        let (settings, press) = listing(&listed);
         let mut tooling = Tooling::new(Some(root.clone()), None);
 
         let customized = group(&format!(
-            r#"{entry}, {{"type": "command", "command": "theirs"}}"#
+            r#"{GIT_ENTRY}, {{"type": "command", "command": "theirs"}}"#
         ));
         std::fs::write(&profile, &customized).unwrap();
         let (_, kept) = tooling.press(&press, &settings);
@@ -764,11 +788,163 @@ mod tests {
         assert!(tooling.last_error().is_some());
         assert_eq!(std::fs::read_to_string(&profile).unwrap(), customized);
 
-        std::fs::write(&profile, group(entry)).unwrap();
+        std::fs::write(&profile, group(GIT_ENTRY)).unwrap();
         let (_, write) = tooling.press(&press, &settings);
         assert!(write.is_some(), "off the list");
         let left = std::fs::read_to_string(&profile).unwrap();
         assert!(!left.contains("agent-watch-git.exe"), "{left}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    const GIT_ENTRY: &str = r#"{"type": "command", "command": "C:\\AgentWatch\\agent-watch-git.exe",
+        "args": ["hook"], "onFailure": "block", "timeout": 10}"#;
+
+    fn group(entries: &str) -> String {
+        format!(
+            r#"{{"hooks": {{"PreToolUse": [{{"matcher": "Bash|PowerShell", "hooks": [{entries}]}}]}}}}"#
+        )
+    }
+
+    fn scratch() -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "aw-forget-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_nanos())
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    /// Settings that list `folder` for Claude Code, and the press that forgets it.
+    fn listing(folder: &Path) -> (BTreeMap<String, JsonValue>, Press) {
+        let folder = folder.to_string_lossy().into_owned();
+        let write = set_extra_folders(AgentSource::Claude, &[&folder]);
+        let press = Press::ForgetFolder {
+            source: AgentSource::Claude,
+            folder,
+        };
+        (BTreeMap::from([(write.key.to_owned(), write.value)]), press)
+    }
+
+    /// A junction, which needs no privilege.
+    fn junction(link: &Path, target: &Path) {
+        let made = std::process::Command::new("cmd")
+            .args(["/d", "/c", "mklink", "/J"])
+            .args([link, target])
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+
+    fn install(tooling: &Tooling, folder: &Path) {
+        let claude = AgentSource::Claude;
+        tooling
+            .installer
+            .install_hooks(claude, Some(folder), r"C:\x.exe", &hooks(claude))
+            .unwrap();
+    }
+
+    /// What a folder shares with another of the agent's through a link is the other's too, and
+    /// forgetting the first must not disconnect or unprotect the second.
+    #[test]
+    fn forgetting_a_folder_leaves_what_another_one_uses() {
+        let root = scratch();
+        let mut tooling = Tooling::new(Some(root.clone()), None);
+        let home = root.join(".claude");
+        install(&tooling, &home);
+        std::fs::write(home.join("settings.json"), group(GIT_ENTRY)).unwrap();
+        let plugin = tooling.installer.hooks_path(AgentSource::Claude, None);
+
+        // Only the skills are shared: the folder's own Git hook goes.
+        let work = root.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        junction(&work.join("skills"), &home.join("skills"));
+        std::fs::write(work.join("settings.json"), group(GIT_ENTRY)).unwrap();
+        let (settings, press) = listing(&work);
+        let (lines, write) = tooling.press(&press, &settings);
+        assert!(write.is_some(), "{lines:?}");
+        assert!(lines[0].contains("is also used by"), "{lines:?}");
+        assert!(plugin.is_file());
+        let left = std::fs::read_to_string(work.join("settings.json")).unwrap();
+        assert!(!left.contains("agent-watch-git.exe"), "{left}");
+
+        // The whole folder is the default one under another name.
+        let alias = root.join("alias");
+        junction(&alias, &home);
+        let (settings, press) = listing(&alias);
+        let (lines, write) = tooling.press(&press, &settings);
+        assert!(write.is_some(), "{lines:?}");
+        assert!(plugin.is_file());
+        let left = std::fs::read_to_string(home.join("settings.json")).unwrap();
+        assert!(left.contains("agent-watch-git.exe"), "{left}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A hook on a disk that is away comes back with the disk, so the folder stays listed until
+    /// it can be looked at.
+    #[test]
+    fn a_folder_behind_a_lost_link_stays_listed() {
+        let root = scratch();
+        let mut tooling = Tooling::new(Some(root.clone()), None);
+        let (disk, away) = (root.join("disk"), root.join("away"));
+        std::fs::create_dir_all(&disk).unwrap();
+        std::fs::write(disk.join("settings.json"), group(GIT_ENTRY)).unwrap();
+        let work = root.join("work");
+        junction(&work, &disk);
+        let (settings, press) = listing(&work);
+
+        std::fs::rename(&disk, &away).unwrap();
+        let (lines, write) = tooling.press(&press, &settings);
+        assert!(write.is_none(), "{lines:?}");
+        assert!(tooling.last_error().is_some());
+
+        std::fs::rename(&away, &disk).unwrap();
+        let (lines, write) = tooling.press(&press, &settings);
+        assert!(write.is_some(), "{lines:?}");
+        let left = std::fs::read_to_string(disk.join("settings.json")).unwrap();
+        assert!(!left.contains("agent-watch-git.exe"), "{left}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Git protection's hook goes last, so a removal that stops earlier leaves the agent
+    /// protected.
+    #[test]
+    fn a_removal_that_fails_leaves_git_protection_in_place() {
+        let root = scratch();
+        let mut tooling = Tooling::new(Some(root.clone()), None);
+        let work = root.join("work");
+        let (settings, press) = listing(&work);
+        install(&tooling, &work);
+        std::fs::write(work.join("settings.json"), group(GIT_ENTRY)).unwrap();
+        let theirs = work.join(r"skills\agent-watch\.claude-plugin\plugin.json");
+        std::fs::write(theirs, r#"{"name": "theirs"}"#).unwrap();
+        let (lines, write) = tooling.press(&press, &settings);
+        assert!(write.is_none(), "{lines:?}");
+        let left = std::fs::read_to_string(work.join("settings.json")).unwrap();
+        assert!(left.contains("agent-watch-git.exe"), "{left}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A broken file keeps the folder listed only while our hook may be in it.
+    #[test]
+    fn a_broken_profile_holds_the_folder_only_when_it_names_our_program() {
+        let root = scratch();
+        let mut tooling = Tooling::new(Some(root.clone()), None);
+        let work = root.join("work");
+        std::fs::create_dir_all(&work).unwrap();
+        let profile = work.join("settings.json");
+        let (settings, press) = listing(&work);
+        for (broken, forgotten) in [
+            (r#"{"hooks": "#.to_owned(), true),
+            (group(GIT_ENTRY).replace("]}]}}", ""), false),
+        ] {
+            std::fs::write(&profile, &broken).unwrap();
+            let (lines, write) = tooling.press(&press, &settings);
+            assert_eq!(write.is_some(), forgotten, "{lines:?}");
+            assert_eq!(std::fs::read_to_string(&profile).unwrap(), broken);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }

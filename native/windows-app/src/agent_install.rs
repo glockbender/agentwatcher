@@ -74,6 +74,14 @@ impl Installer {
         }
     }
 
+    /// What `remove_hooks` takes out or edits: Claude Code's plugin folder, Codex's own file.
+    pub fn removed_path(&self, source: AgentSource, folder: &Path) -> PathBuf {
+        match source {
+            AgentSource::Claude => claude_plugin_path(folder),
+            AgentSource::Codex => codex_hooks_path(folder),
+        }
+    }
+
     /// How much of Agent Watch is in this agent's folder. `delivery` is what is known about the
     /// records ever having run: no file says it, so whoever remembers hands it in.
     pub fn hook_state(
@@ -150,10 +158,10 @@ impl Installer {
         match source {
             AgentSource::Claude => {
                 let plugin = claude_plugin_path(&folder);
+                refuse_a_folder_that_is_not_ours(&folder)?;
                 if !plugin.exists() {
                     return Ok(());
                 }
-                refuse_a_folder_that_is_not_ours(&folder)?;
                 // The hooks first: a removal that stops halfway then leaves the manifest, which
                 // is what lets the next one go on.
                 let hooks = plugin.join("hooks");
@@ -196,11 +204,15 @@ fn codex_hooks_path(folder: &Path) -> PathBuf {
 
 /// Refuses unless the plugin folder is absent, carries our own manifest — the installer is the
 /// only thing that writes one — or holds no file at all, as an install or a removal that stopped
-/// halfway leaves it.
+/// halfway leaves it. One behind a link whose target is away is not absent.
 fn refuse_a_folder_that_is_not_ours(folder: &Path) -> Result<(), InstallError> {
     let plugin = claude_plugin_path(folder);
     if !plugin.exists() {
-        return Ok(());
+        return if link_is_lost(&plugin) {
+            Err(InstallError::Unreadable(plugin))
+        } else {
+            Ok(())
+        };
     }
     let ours = std::fs::read(claude_manifest_path(folder))
         .is_ok_and(|manifest| is_our_plugin_manifest(&manifest));
@@ -256,13 +268,36 @@ fn change_codex(
 }
 
 /// A file's bytes, `None` when there is none. Any other failure is not "none": to a writer the
-/// two are opposites.
-fn read_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+/// two are opposites. `NotFound` is such a failure only for a lost link.
+pub(crate) fn read_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == ErrorKind::NotFound && !link_is_lost(path) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// Whether `path`, or a folder above it, is a link or a junction whose target is not there: a
+/// disk that is away. What stands behind it comes back with the disk, hooks included.
+pub(crate) fn link_is_lost(path: &Path) -> bool {
+    path.ancestors().any(|part| {
+        std::fs::symlink_metadata(part).is_ok_and(|found| found.file_type().is_symlink())
+            && !part.exists()
+    })
+}
+
+/// The first of `others` where `file` names the same file or folder on the disk as it does in
+/// `folder`: two of an agent's folders can share a part through a link, and what is taken out
+/// of one is then gone from the other.
+pub fn also_used_by<'a>(
+    folder: &Path,
+    others: &'a [PathBuf],
+    file: impl Fn(&Path) -> PathBuf,
+) -> Option<&'a PathBuf> {
+    let here = std::fs::canonicalize(file(folder)).ok()?;
+    others
+        .iter()
+        .find(|other| std::fs::canonicalize(file(other)).is_ok_and(|there| there == here))
 }
 
 /// Saves the bytes of a file the app is about to change and does not own, beside it, under a

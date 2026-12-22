@@ -18,7 +18,7 @@ use agent_watch_core::git_hook_profile::{
     profile_bytes, profile_file_name,
 };
 
-use crate::agent_install::replace_file;
+use crate::agent_install::{link_is_lost, read_bytes, replace_file};
 use crate::disk_usage::plain;
 use crate::system::{LockRefused, ProfileLock};
 
@@ -31,6 +31,9 @@ pub enum GitHookError {
     Busy(PathBuf),
     /// The file changed while it was being edited. Trying again reads it anew.
     Changed(PathBuf),
+    /// The path goes through a link whose target is not there: a disk that is away. The hook may
+    /// stand behind it.
+    LinkIsLost(PathBuf),
     /// The disk refused this path.
     Disk(PathBuf, ErrorKind),
 }
@@ -42,6 +45,10 @@ impl GitHookError {
             Self::Refused(refusal, path) => refusal.text(&path.display().to_string()),
             Self::Busy(_) => "Another update is editing this profile. Try again.".to_owned(),
             Self::Changed(_) => "The profile changed during editing. Try again.".to_owned(),
+            Self::LinkIsLost(path) => format!(
+                "{} cannot be read: it is behind a link that leads nowhere.",
+                path.display()
+            ),
             Self::Disk(path, kind) => format!("Could not write {}: {kind}.", path.display()),
         }
     }
@@ -97,6 +104,24 @@ pub fn apply_git_hook_written_as(
     })
 }
 
+/// Takes the hook out as `apply_git_hook_written_as` does, and leaves Codex's rules file: for a
+/// folder that shares it with another one, where the hook stays and needs it.
+///
+/// # Errors
+///
+/// As `apply_git_hook_written_as`.
+pub fn remove_git_hook_and_leave_the_rule(
+    source: AgentSource,
+    profile: &Path,
+    command: GitHookCommand<'_>,
+    is_ours: impl Fn(&str) -> bool,
+) -> Result<GitHookState, GitHookError> {
+    let action = GitHookAction::Remove;
+    change_profile(action, source, profile, None, |original| {
+        edit_git_hook_written_as(original, action, source, command, is_ours)
+    })
+}
+
 /// How often and how long apart `take_out_git_hook` tries a profile somebody else is writing.
 const TAKE_OUT_TRIES: u32 = 10;
 const TAKE_OUT_PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
@@ -141,6 +166,9 @@ fn change_profile(
     edit: impl FnOnce(Option<&[u8]>) -> Result<GitHookEdit, GitHookRefusal>,
 ) -> Result<GitHookState, GitHookError> {
     if !profile.exists() {
+        if link_is_lost(profile) {
+            return Err(GitHookError::LinkIsLost(profile.to_path_buf()));
+        }
         if action != GitHookAction::Install {
             return Ok(GitHookState::Absent);
         }
@@ -221,11 +249,10 @@ fn apply_rule(
 }
 
 fn read(path: &Path) -> Result<Option<Vec<u8>>, GitHookError> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(GitHookError::Disk(path.to_path_buf(), error.kind())),
-    }
+    read_bytes(path).map_err(|error| match error.kind() {
+        ErrorKind::NotFound => GitHookError::LinkIsLost(path.to_path_buf()),
+        kind => GitHookError::Disk(path.to_path_buf(), kind),
+    })
 }
 
 #[cfg(test)]
