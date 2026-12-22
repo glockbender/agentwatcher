@@ -434,12 +434,20 @@ fn a_recorded_row_agrees_with_claudes_own_record() {
             .iter()
             .filter_map(|(at, entry)| Some((*at, entry["record"]["status"].as_str()?)))
             .collect();
-        // Past the last hook of a session that ended there is no process to agree with.
-        let end = recording
-            .entries
-            .iter()
-            .find(|(_, entry)| entry["hook"]["hook_event_name"] == "SessionEnd")
-            .map_or_else(|| recording.end(), |(at, _)| *at);
+        // Past the last hook of a session that ended there is no process to agree with. A
+        // headless one goes from its turn straight to its exit and never writes `idle`: on macOS
+        // the exit took half a second (Claude Code 2.1.354).
+        let newest = |name: &str| {
+            recording
+                .entries
+                .iter()
+                .rfind(|(_, entry)| entry["hook"]["hook_event_name"] == name)
+                .map(|(at, _)| *at)
+        };
+        let stopped = recording.headless.then(|| newest("Stop")).flatten();
+        let end = stopped
+            .or_else(|| newest("SessionEnd"))
+            .unwrap_or_else(|| recording.end());
         for read_takes in [0, 1_500] {
             let said = play(&recording, read_takes);
             for (index, (since, status)) in records.iter().enumerate() {

@@ -202,10 +202,10 @@ fn every_line_about_a_session_is_as_in_swift() {
     each(&notes, "refused", 62, &used, |input| {
         refused_note(source(&input["source"]), &refusal_words(&input["refusal"]))
     });
-    each(&notes, "transcriptFacts", 14, &used, |input| {
+    each(&notes, "transcriptFacts", 16, &used, |input| {
         transcript_fact_note(&session(text(&input["id"])), &fact(&input["fact"]))
     });
-    each(&notes, "refusedFacts", 14, &used, |input| {
+    each(&notes, "refusedFacts", 16, &used, |input| {
         refused_fact_note(text(&input["id"]), &fact(&input["fact"]))
     });
     each(&notes, "faults", 15, &used, |input| {
@@ -216,8 +216,8 @@ fn every_line_about_a_session_is_as_in_swift() {
         )
     });
     assert_eq!(
-        ActivityKind::ALL.len() + 7,
-        14,
+        ActivityKind::ALL.len() + 9,
+        16,
         "a kind of call the fixture does not list"
     );
     let mut used = used.into_inner();

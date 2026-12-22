@@ -938,6 +938,24 @@
     {
       "input" : {
         "fact" : {
+          "fact" : "turnRateLimited"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused usage limit reached — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "turnFailed"
+        },
+        "id" : "codex:gone"
+      },
+      "line" : "codex:gone · transcript · refused turn failed — no such session"
+    },
+    {
+      "input" : {
+        "fact" : {
           "fact" : "callStarted",
           "kind" : "shell"
         },
@@ -1127,6 +1145,24 @@
         "id" : "codex:019a"
       },
       "line" : "Codex · codex:019a · transcript · turn interrupted"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "turnRateLimited"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · usage limit reached"
+    },
+    {
+      "input" : {
+        "fact" : {
+          "fact" : "turnFailed"
+        },
+        "id" : "codex:019a"
+      },
+      "line" : "Codex · codex:019a · transcript · turn failed"
     },
     {
       "input" : {
