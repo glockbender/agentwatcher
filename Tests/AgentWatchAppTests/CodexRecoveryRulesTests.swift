@@ -27,6 +27,10 @@ final class CodexRecoveryRulesTests: XCTestCase {
         #"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"\#(call)","delivery":"async","questions":[{"title":"First"},{"title":"Second"}]}}}"#
     }
 
+    private func ended(_ error: String) -> String {
+        #"{"type":"event_msg","payload":{"type":"task_complete","error":{"codex_error_info":"\#(error)"}}}"#
+    }
+
     private func reply(_ call: String, _ index: Int) throws -> String {
         let id = #"["request_user_input_async","\#(call)",\#(index)]"#
         let json = try JSONSerialization.data(withJSONObject: [["questionItemId": id, "answer": "ok"]])
@@ -71,6 +75,12 @@ final class CodexRecoveryRulesTests: XCTestCase {
                 name: "a text closes the older questions",
                 file: file([Self.opening, asked("call_old"), Self.text, asked("call_new")]),
                 questions: [label("call_old", 0), label("call_new", 0)]),
+            Case(
+                name: "a failed turn closes its questions",
+                file: file([Self.opening, asked("call_saved"), ended("server_overloaded")]), questions: [first]),
+            Case(
+                name: "a usage limit leaves them open",
+                file: file([Self.opening, asked("call_saved"), ended("usage_limit_exceeded")]), questions: [first]),
             Case(
                 name: "the newest record decides",
                 file: file([asked("call_saved"), try reply("call_saved", 1)]), questions: [first, second]),
@@ -135,6 +145,8 @@ final class CodexRecoveryRulesTests: XCTestCase {
             })
         XCTAssertEqual(found["beyond the tail, a line still written"]?.open, [label("call_saved", 0)])
         XCTAssertEqual(found["a text closes the older questions"]?.open, [label("call_new", 0)])
+        XCTAssertEqual(found["a failed turn closes its questions"]?.open, [])
+        XCTAssertEqual(found["a usage limit leaves them open"]?.open, [label("call_saved", 0)])
         XCTAssertEqual(found["the newest record decides"]?.open, [label("call_saved", 0)])
         XCTAssertEqual(found["no complete line"]?.offset, 0)
         XCTAssertEqual(found["a long record doubles the block"]?.open, [label("call_saved", 0)])

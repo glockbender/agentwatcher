@@ -150,7 +150,8 @@ public enum SessionHistory {
 
         /// The remembered dialogs, each with its own ending.
         public let dialogs: [DialogEvidence]
-        /// A whole-turn interruption, judged against the age of the remembered wait.
+        /// A stop of the whole turn, by the person or by an error, judged against the age of the
+        /// remembered wait.
         /// Late observations of calls starting preserve a wait, just as they do live.
         public let newestInterruptionAt: Date?
         public private(set) var openCodexQuestions: Set<String> = []
@@ -170,7 +171,7 @@ public enum SessionHistory {
                 switch fact {
                 case let .codexQuestionAsked(id, _): openCodexQuestions.insert(id)
                 case let .codexQuestionAnswered(id, _): openCodexQuestions.remove(id)
-                case .turnInterrupted, .codexTextSubmitted: openCodexQuestions.removeAll()
+                case .turnInterrupted, .turnFailed, .codexTextSubmitted: openCodexQuestions.removeAll()
                 default: break
                 }
             }
@@ -179,10 +180,10 @@ public enum SessionHistory {
                 return DialogEvidence(dialog: dialog, callEndedAt: endings.map(\.at).max())
             }
             newestInterruptionAt = facts.compactMap { fact in
-                if case let .turnInterrupted(at) = fact {
-                    return at
+                switch fact {
+                case let .turnInterrupted(at), let .turnRateLimited(at), let .turnFailed(at): at
+                default: nil
                 }
-                return nil
             }.max()
         }
     }

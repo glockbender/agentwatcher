@@ -698,6 +698,22 @@ final class TranscriptReaderTests: XCTestCase {
         }
     }
 
+    /// A turn the provider refused ends with no hook: only its last record says so.
+    func testACodexTurnThatEndsWithAnErrorSaysSo() throws {
+        func ended(_ error: String) throws -> [TranscriptFact] {
+            try read(
+                [#"{"type":"event_msg","payload":{"type":"task_complete","error":\#(error)}}"#], source: .codex
+            ).facts
+        }
+
+        XCTAssertEqual(
+            try ended(#"{"message":"text","codex_error_info":"usage_limit_exceeded"}"#), [.turnRateLimited(at: now)])
+        XCTAssertEqual(
+            try ended(#"{"message":"text","codex_error_info":"server_overloaded"}"#), [.turnFailed(at: now)])
+        XCTAssertEqual(try ended(#"{"message":"text"}"#), [.turnFailed(at: now)])
+        XCTAssertEqual(try ended("null"), [], "a turn that ended well has a hook")
+    }
+
     /// A name says something and is short: 64 characters at most.
     func testANameIsNeitherEmptyNorLongerThanSixtyFourCharacters() throws {
         func named(_ model: String) throws -> String? {
@@ -719,7 +735,9 @@ extension TranscriptFact {
     fileprivate var endedActivityID: String? {
         switch self {
         case let .callReturned(id, _), let .callFailed(id, _), let .workEnded(id, _): id
-        case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered, .codexTextSubmitted: nil
+        case .callStarted, .turnInterrupted, .turnRateLimited, .turnFailed, .codexQuestionAsked, .codexQuestionAnswered,
+            .codexTextSubmitted:
+            nil
         }
     }
 }
@@ -739,6 +757,8 @@ private func toTheMillisecond(_ facts: [TranscriptFact]) -> [TranscriptFact] {
         case let .codexQuestionAnswered(id, _): return .codexQuestionAnswered(activityID: id, at: at)
         case .codexTextSubmitted: return .codexTextSubmitted(at: at)
         case .turnInterrupted: return .turnInterrupted(at: at)
+        case .turnRateLimited: return .turnRateLimited(at: at)
+        case .turnFailed: return .turnFailed(at: at)
         }
     }
 }

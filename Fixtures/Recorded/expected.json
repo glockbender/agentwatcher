@@ -26,6 +26,51 @@
     { "at": 5880, "says": "completed" },
     { "at": 6000, "says": "sessionClosed" }
   ],
+  "mac-headless": [
+    { "at": 3000, "says": "executing, 1 shell" },
+    { "at": 6100, "says": "completed" },
+    { "at": 6340, "says": "sessionClosed" }
+  ],
+  "mac-interrupted": [
+    { "at": 6000, "says": "executing, 1 shell" },
+    { "at": 21000, "says": "idle" }
+  ],
+  "mac-permission-beside": [
+    { "at": 7800, "says": "waitingForUser, asks approval, 1 subagent, 1 tool" },
+    { "at": 12000, "says": "waitingForChildren, 1 subagent, 1 left running" },
+    { "at": 19000, "says": "completed" }
+  ],
+  "mac-permission-granted": [
+    { "at": 6000, "says": "waitingForUser, asks approval, 1 shell" },
+    { "at": 12000, "says": "executing, 1 shell" },
+    { "at": 17000, "says": "completed" }
+  ],
+  "mac-permission-refused": [
+    { "at": 6000, "says": "waitingForUser, asks approval, 1 shell" },
+    { "at": 20000, "says": "idle" }
+  ],
+  "mac-question-answered": [
+    { "at": 9000, "says": "waitingForUser, asks selection" },
+    { "at": 16000, "says": "completed" }
+  ],
+  "mac-subagent": [
+    { "at": 6000, "says": "waitingForChildren, 1 shell, 1 subagent, 1 left running" },
+    { "at": 13000, "says": "completed" }
+  ],
+  "mac-subagent-after-escape": [
+    { "at": 9500, "says": "executing, 2 shell, 1 subagent" },
+    { "at": 21500, "says": "idle, 1 shell, 1 subagent" },
+    { "at": 30000, "says": "completed" }
+  ],
+  "mac-subagent-asks": [
+    { "at": 7000, "says": "waitingForUser, asks approval by a subagent, 1 subagent, 1 left running" },
+    { "at": 13000, "says": "executing, 1 subagent, 1 left running" },
+    { "at": 19000, "says": "completed" }
+  ],
+  "mac-two-commands": [
+    { "at": 2000, "says": "executing, 2 shell" },
+    { "at": 15000, "says": "completed" }
+  ],
   "permission-beside-a-search": [
     { "at": 3000, "says": "waitingForUser, asks approval, 2 tool" },
     { "at": 10000, "says": "waitingForUser, asks approval, 1 tool" },

@@ -105,7 +105,7 @@ final class SubagentDialogTests: XCTestCase {
         try engine.ingest(hook("PreToolUse", agentID: "reviewer-a", toolUseID: "a-bash"))
         try engine.ingest(hook("PermissionRequest", agentID: "reviewer-a"))
 
-        let resumed = try engine.ingest(hook("PreToolUse", agentID: "reviewer-a", toolUseID: "a-next"))
+        let resumed = try engine.ingest(hook("PreToolUse", agentID: "reviewer-a", toolUseID: "a-next", after: 5))
 
         XCTAssertEqual(resumed.phase, .executing, "the agent that was asked has gone on working")
         XCTAssertFalse(resumed.isAwaitingAnswer)
@@ -146,7 +146,7 @@ final class SubagentDialogTests: XCTestCase {
         let asked = try engine.ingest(hook("PermissionRequest"))
         XCTAssertEqual(asked.phase, .waitingForUser)
 
-        let next = try engine.ingest(hook("PreToolUse", toolUseID: "main-next"))
+        let next = try engine.ingest(hook("PreToolUse", toolUseID: "main-next", after: 5))
         XCTAssertEqual(next.phase, .executing)
         XCTAssertFalse(next.isAwaitingAnswer)
     }
@@ -194,11 +194,15 @@ final class SubagentDialogTests: XCTestCase {
     }
 
     /// Through the ingress, so `agent_id` goes through the redaction the socket applies.
+    ///
+    /// `after` gives a person the time to answer: a call the agent sent together with the one it
+    /// asks about comes at once and is no answer (ADR-0066).
     private func hook(
         _ event: String,
         agentID: String? = nil,
         toolUseID: String? = nil,
-        tool: String? = nil
+        tool: String? = nil,
+        after seconds: TimeInterval = 0
     ) throws -> EventEnvelope {
         var payload: [String: JSONValue] = [
             "session_id": .string("session"),
@@ -216,7 +220,7 @@ final class SubagentDialogTests: XCTestCase {
         return try RustCore.event(
             for:
                 HookIngressRequest(source: .claude, declaredEvent: event, payload: .object(payload)),
-            observedAt: start
+            observedAt: start + seconds
         )
     }
 }

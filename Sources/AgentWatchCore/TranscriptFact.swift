@@ -2,8 +2,8 @@ import Foundation
 
 /// Something that happened in a session and that no hook reports.
 ///
-/// Every case here was measured on real transcripts before it was written down; the counts
-/// are in `docs/transcript-reader.md`.
+/// Every case here but `turnFailed` was measured on real transcripts before it was written down;
+/// the counts are in `docs/transcript-reader.md`.
 public enum TranscriptFact: Codable, Equatable, Sendable {
     /// A tool call reported back — where the successful end of a call comes from, since
     /// `PostToolUse` is not registered with either agent.
@@ -39,6 +39,11 @@ public enum TranscriptFact: Codable, Equatable, Sendable {
     /// `StopFailure` — while the same session delivered `Stop` twice for turns that ended
     /// normally. Without this the session goes on claiming it is working.
     case turnInterrupted(at: Date)
+    /// The provider refused the turn for a usage limit. Codex reports it to no hook, and Claude
+    /// has one of its own (`StopFailure`).
+    case turnRateLimited(at: Date)
+    /// The turn ended with an error of any other kind, reported to no hook either.
+    case turnFailed(at: Date)
 
     /// When it happened, by the record's own timestamp wherever the record carried one.
     public var at: Date {
@@ -49,6 +54,7 @@ public enum TranscriptFact: Codable, Equatable, Sendable {
         case let .callStarted(_, _, at): at
         case let .codexQuestionAsked(_, at), let .codexQuestionAnswered(_, at): at
         case let .codexTextSubmitted(at), let .turnInterrupted(at): at
+        case let .turnRateLimited(at), let .turnFailed(at): at
         }
     }
 
@@ -64,7 +70,8 @@ public enum TranscriptFact: Codable, Equatable, Sendable {
         switch self {
         case let .callReturned(id, _), let .callFailed(id, _), let .workEnded(id, _):
             return dialog.activityID.map { $0 == id } ?? (dialog.agentID == nil)
-        case .callStarted, .turnInterrupted, .codexQuestionAsked, .codexQuestionAnswered, .codexTextSubmitted:
+        case .callStarted, .turnInterrupted, .turnRateLimited, .turnFailed, .codexQuestionAsked, .codexQuestionAnswered,
+            .codexTextSubmitted:
             return false
         }
     }

@@ -138,7 +138,10 @@ final class SupervisorLogFixtureTests: XCTestCase {
             case "callReturned": return .callReturned(activityID: "call_1", at: at)
             case "callFailed": return .callFailed(activityID: "call_1", at: at)
             case "workEnded": return .workEnded(activityID: "call_1", at: at)
-            default: return .turnInterrupted(at: at)
+            case "turnInterrupted": return .turnInterrupted(at: at)
+            case "turnRateLimited": return .turnRateLimited(at: at)
+            case "turnFailed": return .turnFailed(at: at)
+            default: preconditionFailure("a fact the test does not know: \(fact)")
             }
         }
     }
@@ -147,7 +150,7 @@ final class SupervisorLogFixtureTests: XCTestCase {
         [
             "codexQuestionAsked", "codexQuestionAnswered", "codexTextSubmitted", "callReturned", "callFailed",
             "workEnded",
-            "turnInterrupted",
+            "turnInterrupted", "turnRateLimited", "turnFailed",
         ].map { Fact(fact: $0) }
             + ActivityKind.allCases.map { Fact(fact: "callStarted", kind: $0.rawValue) }
     }
@@ -156,7 +159,7 @@ final class SupervisorLogFixtureTests: XCTestCase {
     private static func listed(_ fact: TranscriptFact) {
         switch fact {
         case .codexQuestionAsked, .codexQuestionAnswered, .codexTextSubmitted, .callStarted, .callReturned,
-            .callFailed, .workEnded, .turnInterrupted:
+            .callFailed, .workEnded, .turnInterrupted, .turnRateLimited, .turnFailed:
             break
         }
     }
