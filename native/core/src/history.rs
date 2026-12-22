@@ -43,7 +43,8 @@ pub struct DialogEvidence {
 pub struct RememberedWaitEvidence {
     /// The remembered dialogs, each with its own ending.
     pub dialogs: Vec<DialogEvidence>,
-    /// A whole-turn interruption, judged against the age of the remembered wait.
+    /// A stop of the whole turn, by the person or by an error, judged against the age of the
+    /// remembered wait.
     pub newest_interruption_at: Option<Moment>,
     pub open_codex_questions: BTreeSet<String>,
 }
@@ -64,8 +65,10 @@ impl RememberedWaitEvidence {
                     open_codex_questions.remove(activity_id);
                 }
                 TranscriptFact::TurnInterrupted { .. }
+                | TranscriptFact::TurnFailed { .. }
                 | TranscriptFact::CodexTextSubmitted { .. } => open_codex_questions.clear(),
-                TranscriptFact::CallReturned { .. }
+                TranscriptFact::TurnRateLimited { .. }
+                | TranscriptFact::CallReturned { .. }
                 | TranscriptFact::CallFailed { .. }
                 | TranscriptFact::WorkEnded { .. }
                 | TranscriptFact::CallStarted { .. } => {}
@@ -86,7 +89,9 @@ impl RememberedWaitEvidence {
             newest_interruption_at: facts
                 .iter()
                 .filter_map(|fact| match fact {
-                    TranscriptFact::TurnInterrupted { at } => Some(*at),
+                    TranscriptFact::TurnInterrupted { at }
+                    | TranscriptFact::TurnRateLimited { at }
+                    | TranscriptFact::TurnFailed { at } => Some(*at),
                     _ => None,
                 })
                 .max(),

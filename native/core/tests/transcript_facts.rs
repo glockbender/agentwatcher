@@ -1083,3 +1083,29 @@ fn the_end_of_a_subagents_first_run_leaves_its_second_alone() {
     engine.apply_fact(&ended(9), "claude:alpha");
     assert!(open_in(&engine).is_empty());
 }
+
+/// The end of a turn the provider refused, which no hook reports. Like an interruption it is read
+/// late, so one from before the newest word is of an earlier turn.
+#[test]
+fn a_turn_refused_in_the_transcript_stops_the_row_unless_a_newer_turn_began() {
+    for (fact, phase) in [
+        (
+            TranscriptFact::TurnRateLimited { at: after(3) },
+            SessionPhase::RateLimited,
+        ),
+        (
+            TranscriptFact::TurnFailed { at: after(3) },
+            SessionPhase::Failed,
+        ),
+    ] {
+        let mut engine = SessionStateEngine::new();
+        ingest(&mut engine, &turn_started());
+        let stopped = engine.apply_fact(&fact, SESSION_ID).expect("a change");
+        assert_eq!(stopped.phase, phase);
+
+        ingest(&mut engine, &turn_started_at(after(5)));
+        assert!(engine.apply_fact(&fact, SESSION_ID).is_none());
+        let row = engine.snapshot(SESSION_ID).expect("the row");
+        assert_eq!(row.phase, SessionPhase::Executing);
+    }
+}

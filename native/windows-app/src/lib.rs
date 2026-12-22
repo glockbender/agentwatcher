@@ -7,8 +7,8 @@
 //! to, where a desktop chat can be opened, the global shortcut's registration, the writer of the
 //! theme files, Windows' Color dialog and the file half of the transcript watcher. On every other
 //! system it builds to the rules of reading a message, of that search, of a colour as the dialog
-//! holds it and the transcript files' plain `std::fs` half, so the checks of every package run
-//! everywhere.
+//! holds it, and to the plain `std::fs` halves: the transcript files and Claude Code's record of a
+//! process. So the checks of every package run everywhere, the recorded sessions' among them.
 
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 // A panic on the app's listening thread would end the listening without a word.
@@ -52,7 +52,6 @@ pub mod git_preview;
 pub mod git_rules_file;
 #[cfg(windows)]
 pub mod git_working_copy;
-#[cfg(windows)]
 pub mod project_sessions;
 #[cfg(windows)]
 pub mod run_ending;

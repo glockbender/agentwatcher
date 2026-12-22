@@ -1251,6 +1251,10 @@ pub(crate) enum Fact {
     CodexTextSubmitted { at: f64 },
     #[serde(rename = "turnInterrupted")]
     TurnInterrupted { at: f64 },
+    #[serde(rename = "turnRateLimited")]
+    TurnRateLimited { at: f64 },
+    #[serde(rename = "turnFailed")]
+    TurnFailed { at: f64 },
 }
 
 impl Fact {
@@ -1293,6 +1297,12 @@ impl Fact {
             TranscriptFact::TurnInterrupted { at } => Self::TurnInterrupted {
                 at: file_seconds(*at)?,
             },
+            TranscriptFact::TurnRateLimited { at } => Self::TurnRateLimited {
+                at: file_seconds(*at)?,
+            },
+            TranscriptFact::TurnFailed { at } => Self::TurnFailed {
+                at: file_seconds(*at)?,
+            },
         })
     }
 
@@ -1333,6 +1343,8 @@ impl Fact {
                 TranscriptFact::CodexTextSubmitted { at: moment(at)? }
             }
             Self::TurnInterrupted { at } => TranscriptFact::TurnInterrupted { at: moment(at)? },
+            Self::TurnRateLimited { at } => TranscriptFact::TurnRateLimited { at: moment(at)? },
+            Self::TurnFailed { at } => TranscriptFact::TurnFailed { at: moment(at)? },
         })
     }
 }
@@ -1611,6 +1623,8 @@ mod tests {
             },
             TranscriptFact::CodexTextSubmitted { at },
             TranscriptFact::TurnInterrupted { at },
+            TranscriptFact::TurnRateLimited { at },
+            TranscriptFact::TurnFailed { at },
         ];
         for fact in facts {
             let written = serde_json::to_vec(&Fact::of(&fact).unwrap()).unwrap();

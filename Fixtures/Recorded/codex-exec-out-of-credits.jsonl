@@ -1,0 +1,19 @@
+{"agent":"codex","version":"0.174.0-alpha.17","system":"Windows 10.0.22621","headless":true,"what":"the same turn in codex exec"}
+{"at":1797970499191,"hook":{"session_id":"00000000-0000-4000-8000-000000000001","transcript_path":"/agent/transcript.jsonl","cwd":"/work/project","hook_event_name":"SessionStart","model":"gpt-6.3-astra","permission_mode":"default","source":"startup"}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:56.847Z","type":"session_meta","payload":{"session_id":"00000000-0000-4000-8000-000000000001","id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-12-22T20:14:55.879Z","cwd":"/work/project","source":"exec","thread_source":"user"}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:56.850Z","type":"event_msg","payload":{"type":"task_started","model_context_window":258400}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.095Z","type":"response_item","payload":{"type":"additional_tools","id":"id-1","role":"developer"}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.095Z","type":"response_item","payload":{"type":"message","id":"msg_1","role":"developer","content":[{"type":"input_text","text":"text"}]}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.095Z","type":"response_item","payload":{"type":"message","id":"msg_2","role":"developer","content":[{"type":"input_text","text":"text"},{"type":"input_text","text":"text"},{"type":"input_text","text":"text"}]}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.095Z","type":"response_item","payload":{"type":"message","id":"msg_3","role":"developer","content":[{"type":"input_text","text":"text"}]}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.095Z","type":"response_item","payload":{"type":"message","id":"msg_4","role":"developer","content":[{"type":"input_text","text":"text"}]}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.095Z","type":"response_item","payload":{"type":"message","id":"msg_5","role":"user","content":[{"type":"input_text","text":"text"}]}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.096Z","type":"world_state","payload":{}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.097Z","type":"turn_context","payload":{"cwd":"/work/project","model":"gpt-6.3-astra"}}}
+{"at":1797970499258,"line":{"timestamp":"2026-12-22T20:14:59.097Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}}
+{"at":1797970499300,"hook":{"session_id":"00000000-0000-4000-8000-000000000001","transcript_path":"/agent/transcript.jsonl","cwd":"/work/project","hook_event_name":"UserPromptSubmit","model":"gpt-6.3-astra","permission_mode":"default","prompt":"text"}}
+{"at":1797970499363,"line":{"timestamp":"2026-12-22T20:14:59.323Z","type":"response_item","payload":{"type":"message","id":"msg_6","role":"user","content":[{"type":"input_text","text":"text"}]}}}
+{"at":1797970499363,"line":{"timestamp":"2026-12-22T20:14:59.324Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"id-2","content":[{"type":"text","text":"text"}]}}}}
+{"at":1797970500343,"line":{"timestamp":"2026-12-22T20:15:00.326Z","type":"event_msg","payload":{"type":"token_count"}}}
+{"at":1797970500343,"line":{"timestamp":"2026-12-22T20:15:00.329Z","type":"event_msg","payload":{"type":"task_complete","error":{"message":"text","codex_error_info":"usage_limit_exceeded"}}}}
+{"at":1797970500442,"hook":{"session_id":"00000000-0000-4000-8000-000000000001","transcript_path":"/agent/transcript.jsonl","cwd":"/work/project","hook_event_name":"SessionEnd","reason":"other"}}

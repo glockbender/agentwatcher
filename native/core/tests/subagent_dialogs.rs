@@ -49,6 +49,19 @@ fn hook_about_tool(
     .expect("a hook this app handles")
 }
 
+/// The same hook, heard once a person had the time to answer: a call the agent sent together
+/// with the one it asks about comes at once and is no answer (`dialog_on_screen.rs`).
+fn hook_after_an_answer(
+    event: &str,
+    agent_id: Option<&str>,
+    tool_use_id: Option<&str>,
+) -> EventEnvelope {
+    EventEnvelope {
+        observed_at: moment(3_005),
+        ..hook(event, agent_id, tool_use_id)
+    }
+}
+
 #[test]
 fn a_subagents_dialog_survives_everything_the_rest_of_the_session_does() {
     let mut engine = SessionStateEngine::new();
@@ -233,7 +246,7 @@ fn the_asked_subagents_own_next_call_does_end_its_wait() {
 
     let resumed = ingest(
         &mut engine,
-        &hook("PreToolUse", Some("reviewer-a"), Some("a-next")),
+        &hook_after_an_answer("PreToolUse", Some("reviewer-a"), Some("a-next")),
     );
 
     assert_eq!(
@@ -311,7 +324,10 @@ fn the_main_threads_own_dialog_still_ends_at_the_next_call() {
     let asked = ingest(&mut engine, &hook("PermissionRequest", None, None));
     assert_eq!(asked.phase, SessionPhase::WaitingForUser);
 
-    let next = ingest(&mut engine, &hook("PreToolUse", None, Some("main-next")));
+    let next = ingest(
+        &mut engine,
+        &hook_after_an_answer("PreToolUse", None, Some("main-next")),
+    );
     assert_eq!(next.phase, SessionPhase::Executing);
     assert!(!next.is_awaiting_answer());
 }

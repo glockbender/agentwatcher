@@ -42,6 +42,11 @@ pub enum TranscriptFact {
     /// The turn was interrupted by a person. An interrupted turn delivers no hook at all, so
     /// without this the session goes on claiming it is working.
     TurnInterrupted { at: Moment },
+    /// The provider refused the turn for a usage limit. Codex reports it to no hook, and Claude
+    /// has one of its own (`StopFailure`).
+    TurnRateLimited { at: Moment },
+    /// The turn ended with an error of any other kind, reported to no hook either.
+    TurnFailed { at: Moment },
 }
 
 impl TranscriptFact {
@@ -55,7 +60,9 @@ impl TranscriptFact {
             | Self::CodexQuestionAsked { at, .. }
             | Self::CodexQuestionAnswered { at, .. }
             | Self::CodexTextSubmitted { at }
-            | Self::TurnInterrupted { at } => *at,
+            | Self::TurnInterrupted { at }
+            | Self::TurnRateLimited { at }
+            | Self::TurnFailed { at } => *at,
         }
     }
 
@@ -72,6 +79,8 @@ impl TranscriptFact {
             | Self::WorkEnded { activity_id, .. } => reducer::dialog_ends(dialog, activity_id),
             Self::CallStarted { .. }
             | Self::TurnInterrupted { .. }
+            | Self::TurnRateLimited { .. }
+            | Self::TurnFailed { .. }
             | Self::CodexQuestionAsked { .. }
             | Self::CodexQuestionAnswered { .. }
             | Self::CodexTextSubmitted { .. } => false,

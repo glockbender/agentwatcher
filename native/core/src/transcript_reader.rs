@@ -322,6 +322,19 @@ fn codex_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
                 .into_iter()
                 .collect()
         }
+        // A turn that ended well names no error, and its end comes with a hook. This one comes
+        // with none. Measured on Codex 0.174.0-alpha.17 with a workspace out of credits; that
+        // another error is written the same way is read from the record's shape.
+        (Some("event_msg"), Some("task_complete")) => as_object(payload.get("error"))
+            .map(|error| {
+                if as_str(error.get("codex_error_info")) == Some("usage_limit_exceeded") {
+                    TranscriptFact::TurnRateLimited { at }
+                } else {
+                    TranscriptFact::TurnFailed { at }
+                }
+            })
+            .into_iter()
+            .collect(),
         (Some("event_msg"), Some("item_completed")) => {
             let Some(item) = as_object(payload.get("item")) else {
                 return Vec::new();

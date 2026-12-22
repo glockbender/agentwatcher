@@ -19,8 +19,8 @@ use crate::process::{
 };
 use crate::reducer::{SessionEvent, reduce};
 use crate::session::{
-    ActivityKind, MonitoringFault, SessionActivity, SessionContextTelemetry, SessionPhase,
-    SessionSnapshot, UserInputRequestKind,
+    ActivityKind, AwaitedDialog, MonitoringFault, SessionActivity, SessionContextTelemetry,
+    SessionPhase, SessionSnapshot, UserInputRequestKind,
 };
 use crate::silence;
 use crate::time::Moment;
@@ -115,6 +115,13 @@ impl RowChange {
     }
 }
 
+/// What a call did, as `SessionStateEngine::keep_open_dialog` weighs it.
+#[derive(Clone, Copy)]
+enum CallMark<'a> {
+    Started { at: Moment },
+    Ended { id: &'a str },
+}
+
 /// What the end of its agent's process did to a row (`SessionStateEngine::agent_process_ended`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum AgentEnd {
@@ -168,6 +175,25 @@ pub struct SessionStateEngine {
     /// How old a row was before its subagents were heard, while nobody else has been since. See
     /// `heard_apart_from_subagents`.
     heard_from_subagents: BTreeMap<String, SubagentsHeard>,
+    /// What is known of the dialog a row waits on beyond the row, while it waits. See
+    /// `keep_open_dialog`.
+    dialogs_on_screen: BTreeMap<String, DialogOnScreen>,
+}
+
+/// The newest dialog of a row, as `keep_open_dialog` weighs it.
+#[derive(Debug, Clone, Copy)]
+struct DialogOnScreen {
+    asked_at: Moment,
+    /// Since when Claude Code's own record has said that it waits, once it was read saying so.
+    waiting_since: Option<Moment>,
+}
+
+impl DialogOnScreen {
+    /// Whether what came at `at` came with the question, too soon to follow from an answer.
+    fn is_together_with(&self, at: Moment) -> bool {
+        at.elapsed_since(self.asked_at)
+            .is_some_and(|since| since < SessionStateEngine::CALLS_SENT_TOGETHER)
+    }
 }
 
 /// A row's age before and after its subagents spoke.
@@ -182,6 +208,11 @@ impl SessionStateEngine {
     /// still that row's resume. A second or two in practice; a minute leaves room for a slow
     /// machine without reaching a row that was closed on purpose earlier in the day.
     pub const RESUME_HANDOVER_WINDOW: Duration = Duration::from_secs(60);
+
+    /// How long after a question the asked agent's next call is still one it sent together with
+    /// the call it asks about, rather than a sign of the answer. Such a call came 15 ms after.
+    /// Measured on Claude Code 2.1.354. By the end of it the record was read twice.
+    const CALLS_SENT_TOGETHER: Duration = Duration::from_secs(1);
 
     pub fn new() -> Self {
         Self::default()
@@ -328,6 +359,9 @@ impl SessionStateEngine {
     }
 
     fn store(&mut self, snapshot: SessionSnapshot) -> SessionSnapshot {
+        if snapshot.phase != SessionPhase::WaitingForUser {
+            self.dialogs_on_screen.remove(snapshot.id());
+        }
         self.snapshots
             .insert(snapshot.id().to_owned(), snapshot.clone());
         snapshot
@@ -486,6 +520,7 @@ impl SessionStateEngine {
         }
 
         let previously_observed_at = snapshot.last_observed_at;
+        let open_dialogs = snapshot.unanswered_dialogs().to_vec();
         let at = event.observed_at;
         // Tool calls can carry a mode too, so apply it before handling the event kind.
         //
@@ -585,6 +620,35 @@ impl SessionStateEngine {
             EventKind::TurnInterrupted => reduce(snapshot, SessionEvent::TurnInterrupted { at }),
         };
 
+        match event.kind {
+            EventKind::UserInputRequired => {
+                // Claude tells of one question of its own twice, and the record may have been
+                // read between the two; read the same again, it would not be news.
+                let told_again = snapshot.unanswered_dialogs() == open_dialogs
+                    && self
+                        .dialogs_on_screen
+                        .get(&snapshot_id)
+                        .is_some_and(|known| known.is_together_with(at));
+                if !told_again {
+                    self.dialogs_on_screen.insert(
+                        snapshot_id.clone(),
+                        DialogOnScreen {
+                            asked_at: at,
+                            waiting_since: None,
+                        },
+                    );
+                }
+            }
+            EventKind::ActivityStarted => {
+                self.keep_open_dialog(&mut snapshot, open_dialogs, CallMark::Started { at });
+            }
+            EventKind::ActivityCompleted | EventKind::ActivityFailed => {
+                let id = activity_id();
+                self.keep_open_dialog(&mut snapshot, open_dialogs, CallMark::Ended { id: &id });
+            }
+            _ => {}
+        }
+
         // Never backwards. A late event is still evidence of activity, but the age this
         // drives — the row's timer and the retention clock — is the age of the newest thing
         // heard, not of the last packet to arrive.
@@ -609,6 +673,46 @@ impl SessionStateEngine {
                 });
         }
         self.store(snapshot)
+    }
+
+    /// Puts back the one dialog a call's start or end has just taken off a Claude row, when it
+    /// is still on screen (ADR-0066).
+    ///
+    /// Both are read as answers by inference: an agent that is asked starts nothing new, and a
+    /// permission request, which names no call, is about the agent's last one. Calls sent in one
+    /// message break both: another of them starts, or ends, with the dialog open. So the record
+    /// Claude Code keeps of itself is asked first, and before it can have been read, the time.
+    fn keep_open_dialog(
+        &self,
+        row: &mut SessionSnapshot,
+        open: Vec<AwaitedDialog>,
+        mark: CallMark<'_>,
+    ) {
+        let [dialog] = open.as_slice() else {
+            return;
+        };
+        if row.source() != AgentSource::Claude || row.is_awaiting_answer() {
+            return;
+        }
+        let Some(on_screen) = self.dialogs_on_screen.get(row.id()) else {
+            return;
+        };
+        let is_open = match mark {
+            CallMark::Started { at } => {
+                on_screen.waiting_since.is_some() || on_screen.is_together_with(at)
+            }
+            // A question and a server's form name their own call, and the end of the asked
+            // subagent takes its dialog with it: none of the three is a guess.
+            CallMark::Ended { id } => {
+                on_screen.waiting_since.is_some()
+                    && dialog.kind == Some(UserInputRequestKind::Approval)
+                    && dialog.agent_id.as_deref() != Some(id)
+            }
+        };
+        if is_open {
+            row.phase = SessionPhase::WaitingForUser;
+            row.set_awaited_dialogs(open);
+        }
     }
 
     /// The age of the newest thing heard from anybody but the row's subagents.
@@ -819,9 +923,28 @@ impl SessionStateEngine {
         let previous = self.live_row(id)?;
         if previous.source() != AgentSource::Claude
             || previous.phase != SessionPhase::WaitingForUser
-            || status.state == ClaudeSessionState::Waiting
-            || status.updated_at < previous.last_observed_at
         {
+            return None;
+        }
+        let asked_at = previous.last_observed_at;
+        if status.state == ClaudeSessionState::Waiting {
+            self.dialogs_on_screen
+                .entry(id.to_owned())
+                .or_insert(DialogOnScreen {
+                    asked_at,
+                    waiting_since: None,
+                })
+                .waiting_since = Some(status.updated_at);
+            return None;
+        }
+        // Once the record was seen waiting on this dialog, any later word of its own is the
+        // answer, however much the row has heard from other calls since.
+        let since = self
+            .dialogs_on_screen
+            .get(id)
+            .and_then(|dialog| dialog.waiting_since)
+            .unwrap_or(asked_at);
+        if status.updated_at < since {
             return None;
         }
         let previously_observed_at = previous.last_observed_at;
@@ -864,21 +987,7 @@ impl SessionStateEngine {
 
         let mut next = match fact {
             TranscriptFact::CodexQuestionAsked { activity_id, at } => {
-                if previous.source() != AgentSource::Codex
-                    || matches!(
-                        previous.phase,
-                        SessionPhase::Disconnected | SessionPhase::TerminalClosed
-                    )
-                    || !previous.can_track_codex_question(*at)
-                {
-                    return None;
-                }
-                let mut next = previous.clone();
-                let mut pending = next.pending_codex_questions().cloned().unwrap_or_default();
-                pending.insert(activity_id.clone(), *at);
-                next.set_pending_codex_questions(Some(pending));
-                next.last_observed_at = *at;
-                next
+                with_codex_question(previous, activity_id, *at)?
             }
             TranscriptFact::CodexQuestionAnswered { activity_id, at } => {
                 let mut pending = previous.pending_codex_questions().cloned()?;
@@ -945,18 +1054,22 @@ impl SessionStateEngine {
                 },
             ),
             TranscriptFact::TurnInterrupted { at } => {
-                // The one fact here that retracts state wholesale rather than closing one
-                // named call, so it is the one that has to be in order. A person who stops a
-                // turn and immediately types the next one is ahead of the reader: the marker
-                // is still unread when the new turn's hook lands, and applying it a read
-                // later would empty a turn that had just begun. Anything heard after the
-                // interruption was written means the interruption is already answered.
-                if *at < self.heard_apart_from_subagents(previous) {
-                    return None;
-                }
-                reduce(previous.clone(), SessionEvent::TurnInterrupted { at: *at })
+                self.stopped(previous, SessionEvent::TurnInterrupted { at: *at }, *at)?
+            }
+            TranscriptFact::TurnRateLimited { at } => {
+                self.stopped(previous, SessionEvent::RateLimited { at: *at }, *at)?
+            }
+            TranscriptFact::TurnFailed { at } => {
+                self.stopped(previous, SessionEvent::Failed { at: *at }, *at)?
             }
         };
+        if let TranscriptFact::CallReturned { activity_id, .. }
+        | TranscriptFact::CallFailed { activity_id, .. }
+        | TranscriptFact::WorkEnded { activity_id, .. } = fact
+        {
+            let open = previous.unanswered_dialogs().to_vec();
+            self.keep_open_dialog(&mut next, open, CallMark::Ended { id: activity_id });
+        }
         // Compared with the age set aside, and the age put back after.
         let observed_at = previous.last_observed_at.max(next.last_observed_at);
         next.last_observed_at = previous.last_observed_at;
@@ -972,6 +1085,23 @@ impl SessionStateEngine {
             self.snapshots.insert(next.id().to_owned(), next);
             None
         }
+    }
+
+    /// The row after `stop`, a turn's end the transcript told at `at`; `None` when something was
+    /// heard since.
+    ///
+    /// These facts retract state wholesale rather than closing one named call, so they are the
+    /// ones that have to be in order. A person who stops a turn and immediately types the next
+    /// one is ahead of the reader: the marker is still unread when the new turn's hook lands, and
+    /// applying it a read later would empty a turn that had just begun. Anything heard after the
+    /// end was written means the end is already answered.
+    fn stopped(
+        &self,
+        previous: &SessionSnapshot,
+        stop: SessionEvent,
+        at: Moment,
+    ) -> Option<SessionSnapshot> {
+        (at >= self.heard_apart_from_subagents(previous)).then(|| reduce(previous.clone(), stop))
     }
 
     /// Forgets the questions a Codex session had open, because something outside its
@@ -1549,6 +1679,29 @@ fn percentage_used(tokens: i64, window: i64) -> f64 {
     )]
     let used = 100.0 * tokens as f64 / window as f64;
     100.0_f64.min(used)
+}
+
+/// `previous` with a question Codex asked at `at`; `None` where the row cannot hold one.
+fn with_codex_question(
+    previous: &SessionSnapshot,
+    activity_id: &str,
+    at: Moment,
+) -> Option<SessionSnapshot> {
+    if previous.source() != AgentSource::Codex
+        || matches!(
+            previous.phase,
+            SessionPhase::Disconnected | SessionPhase::TerminalClosed
+        )
+        || !previous.can_track_codex_question(at)
+    {
+        return None;
+    }
+    let mut next = previous.clone();
+    let mut pending = next.pending_codex_questions().cloned().unwrap_or_default();
+    pending.insert(activity_id.to_owned(), at);
+    next.set_pending_codex_questions(Some(pending));
+    next.last_observed_at = at;
+    Some(next)
 }
 
 /// The row with its subagent `id` marked as launched in the background, or `None` when the row does

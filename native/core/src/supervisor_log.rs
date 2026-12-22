@@ -175,6 +175,8 @@ pub fn fact_name(fact: &TranscriptFact) -> String {
         TranscriptFact::CallFailed { .. } => "call failed".to_owned(),
         TranscriptFact::WorkEnded { .. } => "background work ended".to_owned(),
         TranscriptFact::TurnInterrupted { .. } => "turn interrupted".to_owned(),
+        TranscriptFact::TurnRateLimited { .. } => "usage limit reached".to_owned(),
+        TranscriptFact::TurnFailed { .. } => "turn failed".to_owned(),
     }
 }
 

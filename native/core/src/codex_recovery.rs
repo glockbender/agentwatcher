@@ -172,6 +172,7 @@ impl Recovery {
                     self.unresolved.remove(activity_id);
                 }
                 TranscriptFact::TurnInterrupted { .. }
+                | TranscriptFact::TurnFailed { .. }
                 | TranscriptFact::CodexTextSubmitted { .. } => self.unresolved.clear(),
                 _ => {}
             }

@@ -140,7 +140,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   `choose_folder`, `choose_colour`), where an agent's program is installed (`agent_programs`), the live agents no hook has spoken for (`agent_processes`), the Ed25519 signature
   of the update feed (`update_feed`, ADR-0057) with its key tool `agent-watch-feed-key`, and the
   ending of a headless run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
-  request, of that search, of which logo file a package names and the transcript files' plain `std::fs` half; `src/system.rs` with its submodules is the only place of
+  request, of that search, of which logo file a package names and the plain `std::fs` halves, the transcript files and Claude Code's record of a process; `src/system.rs` with its submodules is the only place of
   the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
   `tests/console_window.rs` opens a console for a few seconds: run it by hand.
 - `windows-shell` — the Windows app itself on Slint 1.19.1 (ADR-0034), with the probe's features:
@@ -204,6 +204,9 @@ that opens real windows on Windows is `#[ignore]`d: run it by hand with
   Rust side and `docs/rust-core-plan.md` in one commit. A case that pins a rule is written for
   `AgentWatchCoreTests` and for the crate under the same name; one that exists on one side only is
   listed in the plan with the reason.
+- **A rule about what a row says is checked on recordings of real sessions too.**
+  `Fixtures/Recorded` holds them and `native/windows-app/tests/recorded_sessions.rs` plays them on
+  every system; `docs/recorded-sessions.md` says how to take a new one.
 - **How Swift reads unusual input is settled by a probe on a Mac, not derived from either
   implementation.** The answer becomes a row in `Fixtures/`, which both sides read.
 - **`task lint-rust` checks the formatting of all nine packages and runs Clippy on `core`,

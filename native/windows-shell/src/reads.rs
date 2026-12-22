@@ -7,6 +7,7 @@ use std::time::Duration;
 use agent_watch_core::menu;
 use agent_watch_core::session_reach;
 use agent_watch_core::settings_pages::IconHome;
+use agent_watch_core::transcript_updates;
 use agent_watch_core::usage::AgentUsageLimits;
 use agent_watch_core::widget_row::WidgetResources;
 use agent_watch_core::widget_text::short_usage_changes_at;
@@ -247,7 +248,7 @@ pub fn run_transcript_steps(steps: transcripts::Steps) {
             transcript_timer_fired,
             transcript_read_finished,
         );
-        transcripts::apply(&mut app.engine, &updates, &mut notes)
+        transcript_updates::apply(&mut app.engine, &updates, &mut notes)
     });
     for note in &notes {
         log_event(note);

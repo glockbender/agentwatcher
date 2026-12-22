@@ -144,6 +144,24 @@ public static class WidgetCheck {
       return (c.R << 16) | (c.G << 8) | c.B;
     }
   }
+  // The strongest colour in row `row`'s lamp box: a pause and a ring have none at the centre.
+  public static int StrongestInLamp(IntPtr h, int row) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0;
+      int best = 0, spread = -1;
+      for (int i = 0; i < (int)Math.Round(12 * s); i++) for (int j = 0; j < (int)Math.Round(12 * s); j++) {
+        int x = (int)Math.Round(38 * s) + i, y = (int)Math.Round((6 + 26 * row + 7) * s) + j;
+        if (x >= b.Width || y >= b.Height) continue;
+        var c = b.GetPixel(x, y);
+        int wide = Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B));
+        if (wide > spread) { spread = wide; best = (c.R << 16) | (c.G << 8) | c.B; }
+      }
+      return best;
+    }
+  }
   // How many pixels of row `row`'s lamp box, 12 logical pixels square, lean to red: a ring has
   // no colour of its own at its centre, where `Lamp` looks.
   public static int RedInLamp(IntPtr h, int row) {
@@ -1894,6 +1912,95 @@ $form.Add_Shown({
     $second.WaitForExit(5000) | Out-Null
     $late.Kill()
     Test-That 'its row goes with its process' ((Wait-RowsNamed 'late' 0) -eq 0)
+
+
+    # Recordings of real sessions (`Fixtures/Recorded`, `docs/recorded-sessions.md`) through the
+    # real sender, channel and files, at the pace they were recorded. The Rust tests play all of
+    # them on a clock of their own; these two are here for what lies between the programs.
+    $recorded = Join-Path $PSScriptRoot 'Recorded'
+    if (-not (Test-Path $recorded)) { $recorded = Join-Path $PSScriptRoot '..\..\Fixtures\Recorded' }
+    # What the lamp of the row that holds `$words` says: its built-in colour, whose hue holds
+    # while it dims. `src/theme.rs` of the core names them.
+    function Get-LampWord($words) {
+        $names = Get-RowNames $process.Id
+        $row = 0..($names.Count - 1) | Where-Object { $names[$_] -like "*$words*" } | Select-Object -First 1
+        if ($null -eq $row) { return 'no row' }
+        $colour = [WidgetCheck]::StrongestInLamp([WidgetCheck]::Titled($process.Id, 'Agent Watch widget'), $row)
+        $red = $colour -shr 16; $green = ($colour -shr 8) -band 0xFF; $blue = $colour -band 0xFF
+        $word = if ($red -ge $green -and $green -gt 2 * $blue) { 'waiting' }
+            elseif ($green -gt $red -and $green -gt $blue) { 'working' }
+            elseif ($blue -gt $red -and $red -gt $green) { 'limit' }
+            else { 'rest' }
+        '{0} {1:X6}' -f $word, $colour
+    }
+    # Plays `$name` for `$seconds` as the session `$id`, moved to now, and answers with what the
+    # lamp of the row that holds `$words` said at each of `$looks`, in seconds from its start.
+    function Play-Recording($name, $id, $folder, $transcript, $agent, $words, $seconds, $looks) {
+        $lines = @(Get-Content (Join-Path $recorded "$name.jsonl") -Encoding UTF8)
+        $source = ($lines[0] | ConvertFrom-Json).agent
+        $first = ($lines[1] | ConvertFrom-Json).at
+        $shift = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $first
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $next = 1; $said = @(); $looked = 0
+        while ($clock.Elapsed.TotalSeconds -lt $seconds) {
+            while ($next -lt $lines.Count -and $lines[$next] -match '^\{"at":(\d+),"(\w+)":(.*)\}$' -and
+                [long]$Matches[1] - $first -le $clock.ElapsedMilliseconds) {
+                $next++
+                $kind = $Matches[2]
+                $body = $Matches[3].Replace('00000000-0000-4000-8000-000000000001', $id).Replace('/agent/transcript.jsonl', $transcript.Replace('\', '\\')).Replace('/work/project', $folder.Replace('\', '\\'))
+                if ($kind -eq 'hook') {
+                    Send-Hook ($body | ConvertFrom-Json).hook_event_name $body $source
+                }
+                elseif ($kind -eq 'line') {
+                    if ($body -match '"timestamp":"([^"]+)"') {
+                        $written = $Matches[1]
+                        $moved = [DateTimeOffset]::Parse($written, [Globalization.CultureInfo]::InvariantCulture).AddMilliseconds($shift)
+                        $body = $body.Replace($written, $moved.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffZ'))
+                    }
+                    [IO.File]::AppendAllText($transcript, "$body`n", $utf8)
+                }
+                elseif ($kind -eq 'record' -and $agent) {
+                    $says = $body | ConvertFrom-Json
+                    if ($says.status) {
+                        $record = @{ pid = $agent.Id; startedAt = ([DateTimeOffset]$agent.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds(); entrypoint = 'cli'; cwd = $folder; sessionId = $id
+                            status = $says.status; statusUpdatedAt = $says.statusUpdatedAt + $shift }
+                        [IO.File]::WriteAllText((Join-Path $records "$($agent.Id).json"), ($record | ConvertTo-Json -Compress), $utf8)
+                    }
+                }
+            }
+            if ($looked -lt $looks.Count -and $clock.Elapsed.TotalSeconds -ge $looks[$looked]) {
+                $looked++
+                $said += Get-LampWord $words
+            }
+            Start-Sleep -Milliseconds 25
+        }
+        $said
+    }
+    # Two calls in one message, permission asked about the first: the second starts 15 ms after
+    # the question, and the row goes on asking until the person closes the question at 11 s.
+    $besideId = 'edededed-3434-4343-8343-edededededed'
+    $beside = Start-QuietAgent 'C:\work\beside' $besideId
+    $second = [System.Diagnostics.Process]::Start($start)
+    $second.WaitForExit(5000) | Out-Null
+    Wait-RowsNamed 'beside' 1 | Out-Null
+    $besideFolder = Join-Path $support '.claude\projects\C--work-beside'
+    New-Item -ItemType Directory -Force $besideFolder | Out-Null
+    $said = @(Play-Recording 'permission-beside-a-search' $besideId 'C:\work\beside' (Join-Path $besideFolder "$besideId.jsonl") $beside 'beside' 14 @(4, 10, 13.5))
+    "a recorded permission beside another call: $($said -join ' || ')"
+    Test-That 'a recorded question outlasts the call sent with it' (
+        $said[0] -like 'waiting*' -and $said[1] -like 'waiting*')
+    Test-That 'and ends when the person closes it' ($said[2] -like 'rest*' -or $said[2] -like 'working*')
+    $beside.Kill()
+    Wait-RowsNamed 'beside' 0 | Out-Null
+    # A Codex turn the provider refuses: no hook tells its end, the transcript does.
+    $refusedId = 'fefefefe-5656-4565-8565-fefefefefefe'
+    $refusedFolder = Join-Path $support '.codex\sessions\2026\12\22'
+    New-Item -ItemType Directory -Force $refusedFolder | Out-Null
+    $said = @(Play-Recording 'codex-out-of-credits' $refusedId 'C:\work\refused' (Join-Path $refusedFolder "rollout-2026-12-22T22-14-58-$refusedId.jsonl") $null 'refused' 14 @(1.5, 13.5))
+    "a recorded Codex turn out of credits: $($said -join ' || ')"
+    Test-That 'a recorded Codex turn the provider refused says so' (
+        $said[0] -like 'working*' -and $said[1] -like 'limit*')
+    Send-Hook 'SessionEnd' "{`"session_id`":`"$refusedId`",`"cwd`":`"C:\\work\\refused`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}" 'codex'
 
     # A widget left at the foot of the screen: two rows fit there, four do not, and the widget
     # moves up to keep them on the screen, no further and not sideways.

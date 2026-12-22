@@ -400,6 +400,9 @@ Claude (`process`). Время приходит от вызывающего ка
   2026-12-13 ([отправитель](rust-core-sender.md), [копии](rust-core-settings.md)). Там же, по
   решению 2026-12-14: сканер процессов спрашивает правила агентов у ядра, а не у
   `ClaudeProcessRules`; `ClosedTerminal.mayHangUp` сводится к `SupervisorRules.mayTerminate` с тестом.
+- Swift ещё не знает фактов `turnRateLimited` и `turnFailed`, которые ядро читает из транскрипта
+  Codex. [Записи настоящих сессий](recorded-sessions.md) на Mac проверяют общий код на Rust; через
+  код Swift их ещё не проигрывают.
 - Правила, которые пока есть у обеих сторон:
   - `TranscriptLocator` у `AgentWatchLookup` и `DesktopSessionLink`, запрос расхода Claude Code и
     разбор его ответа — в `AgentWatchLookup`, у которого нет моста к ядру;

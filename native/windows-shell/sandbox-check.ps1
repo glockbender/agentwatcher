@@ -60,6 +60,7 @@ $in = Join-Path $run 'in'
 $out = Join-Path $run 'out'
 New-Item -ItemType Directory -Force $in, $out | Out-Null
 Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1'), (Join-Path $PSScriptRoot 'projects-check.ps1') $in
+Copy-Item (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Fixtures\Recorded') $in -Recurse
 # A debug build links the C runtime from DLLs a clean Windows may lack; beside the programs they
 # are found first.
 foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll') {

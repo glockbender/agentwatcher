@@ -1,0 +1,65 @@
+{
+  "background-command": [
+    { "at": 1000, "says": "executing" },
+    { "at": 2500, "says": "executing, 1 backgroundTask" },
+    { "at": 9000, "says": "waitingForChildren, 1 backgroundTask, 1 left running" },
+    { "at": 30000, "says": "completed" }
+  ],
+  "background-subagent-after-escape": [
+    { "at": 8000, "says": "executing, 2 shell, 1 subagent" },
+    { "at": 19000, "says": "idle, 1 shell, 1 subagent" },
+    { "at": 23500, "says": "executing" },
+    { "at": 40000, "says": "completed" }
+  ],
+  "codex-exec-out-of-credits": [
+    { "at": 600, "says": "executing" },
+    { "at": 1300, "says": "sessionClosed" }
+  ],
+  "codex-out-of-credits": [
+    { "at": 1000, "says": "executing" },
+    { "at": 20000, "says": "rateLimited" }
+  ],
+  "failed-command": [
+    { "at": 1550, "says": "executing, 1 shell" },
+    { "at": 2500, "says": "executing" },
+    { "at": 4500, "says": "executing, 1 shell" },
+    { "at": 5880, "says": "completed" },
+    { "at": 6000, "says": "sessionClosed" }
+  ],
+  "permission-beside-a-search": [
+    { "at": 3000, "says": "waitingForUser, asks approval, 2 tool" },
+    { "at": 10000, "says": "waitingForUser, asks approval, 1 tool" },
+    { "at": 20000, "says": "idle" }
+  ],
+  "permission-refused": [
+    { "at": 8000, "says": "waitingForUser, asks approval, 1 shell" },
+    { "at": 20000, "says": "idle" }
+  ],
+  "question": [
+    { "at": 3000, "says": "executing, 1 shell" },
+    { "at": 12000, "says": "waitingForUser, asks selection" },
+    { "at": 24000, "says": "idle" }
+  ],
+  "question-beside-a-command": [
+    { "at": 4000, "says": "executing, 1 shell" },
+    { "at": 15000, "says": "waitingForUser, asks selection" },
+    { "at": 28000, "says": "waitingForUser, asks selection" },
+    { "at": 40000, "says": "idle" }
+  ],
+  "subagent-asks": [
+    { "at": 3500, "says": "executing, 1 subagent, 1 tool" },
+    { "at": 6000, "says": "waitingForChildren, 1 shell, 1 subagent, 1 left running" },
+    { "at": 14000, "says": "waitingForUser, asks approval by a subagent, 2 shell, 1 subagent, 1 left running" },
+    { "at": 30000, "says": "completed" }
+  ],
+  "turn-interrupted": [
+    { "at": 5000, "says": "executing, 1 shell" },
+    { "at": 19000, "says": "idle" }
+  ],
+  "two-subagents": [
+    { "at": 10000, "says": "executing, 2 shell, 2 subagent, 2 tool" },
+    { "at": 17600, "says": "executing, 1 shell, 1 subagent, 1 tool" },
+    { "at": 19080, "says": "completed" },
+    { "at": 19200, "says": "sessionClosed" }
+  ]
+}

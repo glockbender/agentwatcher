@@ -48,6 +48,8 @@ fn ended_activity_id(fact: &TranscriptFact) -> Option<&str> {
         | TranscriptFact::WorkEnded { activity_id, .. } => Some(activity_id),
         TranscriptFact::CallStarted { .. }
         | TranscriptFact::TurnInterrupted { .. }
+        | TranscriptFact::TurnRateLimited { .. }
+        | TranscriptFact::TurnFailed { .. }
         | TranscriptFact::CodexQuestionAsked { .. }
         | TranscriptFact::CodexQuestionAnswered { .. }
         | TranscriptFact::CodexTextSubmitted { .. } => None,
@@ -919,4 +921,26 @@ fn every_line_written_in_an_unusual_way_is_dated_as_the_swift_app_dates_it() {
             assert_eq!(increment.consumed_byte_count, data.len(), "{}", row.name);
         }
     }
+}
+
+/// A turn the provider refused ends with no hook. The record is the one
+/// `Fixtures/Recorded/codex-out-of-credits.jsonl` holds.
+#[test]
+fn a_codex_turn_that_ends_with_an_error_says_so() {
+    let ended = |error: &Value| {
+        let line = json!({
+            "timestamp": "2026-12-22T20:15:00.470Z",
+            "type": "event_msg",
+            "payload": { "type": "task_complete", "error": error },
+        });
+        read(&[&line.to_string()], AgentSource::Codex).facts
+    };
+    let at = Moment::from_unix_milliseconds(1_797_970_500_470.0).unwrap();
+    let limit = json!({ "message": "text", "codex_error_info": "usage_limit_exceeded" });
+    assert_eq!(ended(&limit), [TranscriptFact::TurnRateLimited { at }]);
+    let other = json!({ "message": "text", "codex_error_info": "server_overloaded" });
+    assert_eq!(ended(&other), [TranscriptFact::TurnFailed { at }]);
+    let unnamed = json!({ "message": "text" });
+    assert_eq!(ended(&unnamed), [TranscriptFact::TurnFailed { at }]);
+    assert_eq!(ended(&Value::Null), [], "a turn that ended well has a hook");
 }

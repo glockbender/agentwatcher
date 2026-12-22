@@ -31,7 +31,7 @@ Claude и Codex передают похожие, но не идентичные 
 | `PreCompact` / `PostCompact` | `activityStarted` / `activityCompleted` | одна активность на сессию: сессия сжимает один контекст за раз |
 | `SubagentStart` / `SubagentStop` | `activityStarted` / `activityCompleted` | сабагент переживает ход |
 | `PermissionRequest` | `userInputRequired` (разрешение) | |
-| `status` в `~/.claude/sessions/<pid>.json` | конец ожидания человека | не хук; только гасит ожидание, только у Claude — [ADR-0010](adr/0010-the-answer-to-a-dialog-comes-from-the-session-record.md) |
+| `status` в `~/.claude/sessions/<pid>.json` | конец ожидания человека | не хук; только у Claude; гасит ожидание ([ADR-0010](adr/0010-the-answer-to-a-dialog-comes-from-the-session-record.md)) и не даёт соседнему вызову снять его раньше ([ADR-0066](adr/0066-an-open-dialog-is-kept-while-the-record-says-so.md)) |
 
 Режим планирования берётся из `permission_mode: plan` и только при явном значении: отсутствующее
 поле не угадывается.

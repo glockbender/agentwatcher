@@ -141,6 +141,8 @@ fn fact(input: &Value) -> TranscriptFact {
         "callFailed" => TranscriptFact::CallFailed { activity_id, at },
         "workEnded" => TranscriptFact::WorkEnded { activity_id, at },
         "turnInterrupted" => TranscriptFact::TurnInterrupted { at },
+        "turnRateLimited" => TranscriptFact::TurnRateLimited { at },
+        "turnFailed" => TranscriptFact::TurnFailed { at },
         other => panic!("a fact the test does not know: {other}"),
     }
 }
