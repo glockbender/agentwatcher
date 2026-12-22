@@ -143,8 +143,7 @@ struct App {
     /// How high the widget's window was when it was last kept on its screen.
     kept_height: Option<f64>,
     tray: Tray,
-    /// Ticks once a second while a row shows a time; stopped when there is none.
-    clock: Timer,
+    clock: Clock,
     styled: bool,
     style_tries: u8,
     /// Asked for by the icon's menu or a second copy: the widget then stays when it has no
@@ -639,7 +638,7 @@ fn main() -> Result<(), slint::PlatformError> {
             kept_height: None,
             widget,
             tray,
-            clock: Timer::default(),
+            clock: Clock::default(),
             styled: false,
             style_tries: 0,
             revealed: false,
@@ -1274,7 +1273,7 @@ fn refresh() {
         reads::show_limits(app, now);
         fill_tray(app, &look, taskbar_dark);
 
-        run_the_clock(app);
+        run_the_clock(app, now);
         // The beacon of the chats waiting for a reply, on the clock's tick too: a window going
         // full screen tells nothing, and the clock runs while anyone waits.
         app.waiting.update(&snapshots);
@@ -1313,13 +1312,30 @@ fn refresh() {
     reads::run_sweep(usage_read);
 }
 
+#[derive(Default)]
+struct Clock {
+    /// Ticks once a second while a row shows a time; stopped when there is none.
+    seconds: Timer,
+    /// With that stopped, wakes once for the moment the menu's limits say something else.
+    limits_change: Timer,
+}
+
 /// The clock runs while a row shows a time, shown or not, and while a hidden run has a row: it
 /// also retires closed rows.
-fn run_the_clock(app: &App) {
+///
+/// Without it the limits in the icon's menu are looked at once more, when their words change.
+fn run_the_clock(app: &App, now: Moment) {
+    app.clock.limits_change.stop();
     if app.engine.snapshots().is_empty() {
-        app.clock.stop();
-    } else if !app.clock.running() {
+        app.clock.seconds.stop();
+        if let Some(wait) = reads::limits_change_in(app, now) {
+            app.clock
+                .limits_change
+                .start(slint::TimerMode::SingleShot, wait, refresh);
+        }
+    } else if !app.clock.seconds.running() {
         app.clock
+            .seconds
             .start(slint::TimerMode::Repeated, Duration::from_secs(1), refresh);
     }
 }

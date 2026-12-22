@@ -144,7 +144,9 @@ component HiddenRows inherits Rectangle {
     border-width: 1px;
     accessible-role: AccessibleRole.text;
     accessible-label: badge.count + badge.needing + " " + side;
+    // The label above says it all, once.
     number := Text {
+        accessible-role: none;
         x: side-padding;
         y: 1px;
         text: arrow + " " + badge.count;
@@ -153,6 +155,7 @@ component HiddenRows inherits Rectangle {
         font-weight: 500;
     }
     who := Text {
+        accessible-role: none;
         x: side-padding + number.preferred-width;
         y: 1px;
         visible: badge.needing != "" && !short;
@@ -438,9 +441,8 @@ export component Widget inherits Window {
         }
     }
 
-    // The counters of the rows out of sight, at the end of the strip under the list. On macOS they
-    // stand over the end rows and cover what those say; here nothing lies over a row. They take
-    // no clicks: the window's touch area lies over them.
+    // The counters of the rows out of sight, at the end of the strip under the list, where they
+    // cover no row. They take no clicks: the window's touch area lies over them.
     // Two counters with their words may not fit beside even the buttons' symbols.
     property <bool> counters-short: above.full-width + below.full-width + pt(4px) + pt(8px)
         > root.width - 2 * max(7px, pt(8px)) - 2 * NavigationMetrics.symbol-width(pt(11px), pt(8px)) - pt(4px);
@@ -494,6 +496,8 @@ export component Widget inherits Window {
             width: parent.width;
             height: pt(15px);
             visible: line.full != "";
+            // A screen reader has the room for the full one.
+            accessible-label: line.full;
             text: whole.preferred-width > self.width ? line.short : line.full;
             overflow: elide;
             vertical-alignment: center;

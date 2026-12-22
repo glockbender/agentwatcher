@@ -2,11 +2,14 @@
 //! agents' memory and CPU, and the transcripts. When each is due is `usage`'s, `resources`' and
 //! `transcripts`' to say.
 
+use std::time::Duration;
+
 use agent_watch_core::menu;
 use agent_watch_core::session_reach;
 use agent_watch_core::settings_pages::IconHome;
 use agent_watch_core::usage::AgentUsageLimits;
 use agent_watch_core::widget_row::WidgetResources;
+use agent_watch_core::widget_text::short_usage_changes_at;
 use agent_watch_core::wire::AgentSource;
 use agent_watch_core::{Moment, ResourceReport, SessionSnapshot, resource_figures};
 use agent_watch_windows::clock_text;
@@ -53,6 +56,15 @@ pub fn show_limits(app: &App, now: Moment) {
     let shown = app.settings.shows_usage_limits_in_menu();
     app.tray
         .set_usage_line(usage::menu_text(&limits, shown, now, &clock_text).into());
+}
+
+/// How long until the icon's menu says something else of the limits; `None` when it shows none or
+/// their words are settled.
+pub fn limits_change_in(app: &App, now: Moment) -> Option<Duration> {
+    if !app.settings.shows_usage_limits_in_menu() {
+        return None;
+    }
+    short_usage_changes_at(&account_limits(app), now)?.elapsed_since(now)
 }
 
 /// The read of Claude's snapshot to start now, if the sweep has work and one is due.
