@@ -105,6 +105,29 @@ fn an_interruption_requires_the_exact_service_record() {
     );
 }
 
+/// Claude Code 2.1.354 names no message when a person refuses a permission question with Escape;
+/// the record says only that Claude Code itself wrote it. Measured on Claude Code 2.1.354.
+#[test]
+fn a_refused_question_interrupts_the_turn_by_the_harness_record() {
+    let refused = || json!({"rowSource": "harness"});
+    let marker = "[Request interrupted by user for tool use]";
+    assert_eq!(
+        read_with("user", text_parts([marker]), refused()),
+        [TranscriptFact::TurnInterrupted { at: now() }]
+    );
+    assert_eq!(
+        read_with("user", text_parts([&format!("{marker} quoted")]), refused()),
+        []
+    );
+    for typed in [
+        json!({"promptSource": "typed"}),
+        json!({"rowSource": "local", "promptSource": "sdk"}),
+        json!({"rowSource": ""}),
+    ] {
+        assert_eq!(read_with("user", text_parts([marker]), typed), []);
+    }
+}
+
 #[test]
 fn only_a_system_task_notification_can_end_background_work() {
     assert_eq!(

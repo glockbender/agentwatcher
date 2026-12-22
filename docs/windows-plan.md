@@ -84,7 +84,7 @@
 | Другие папки агента | есть: `Add Folder…` ставит хуки, оттуда же читаются транскрипты и записи процессов | тесты ядра `agent_folders`; `windows-app` `transcript_files`; `check.ps1`, агент в добавленной папке | `AgentFoldersTests`, `ToolingCoordinatorTests`, `TranscriptLocatorTests`, `ClaudeSessionRegistryTests` |
 | `×` на строке, уход закрытых сессий | есть | тесты ядра `lifecycle`, `presence`; `check.ps1`, снятие строки и уход закрытых | `SessionPresenceTests`, `HUDRowLayoutTests`, `HUDRowReuseTests`, `DiscoveredProcessRowTests`; уход закрытых — `SessionSupervisorTests` |
 | Счётчики фоновой работы в строке | есть | тесты ядра `event_engine`, `widget_row_parts`; `settings-check.ps1`, `Rows` | `BackgroundWorkTests`, `BackgroundWorkRowTests` |
-| Фоновая сессия `/bg`: одна строка, её терминал | есть: `src/background.rs` ([возврат к сессии](session-focus-windows.md)) | тесты ядра `fork`, `background_row`, `background_session`; тесты `windows-app` `background_sessions`; `check.ps1`; с настоящим `/bg` — ещё нет | `SessionForkTests`, `BackgroundSessionRowTests`, `SessionSupervisorTests`, `BackgroundSessionAttachTests`; с настоящим `/bg` — руками |
+| Фоновая сессия `/bg`: одна строка, её терминал | есть: `src/background.rs` ([возврат к сессии](session-focus-windows.md)) | тесты ядра `fork`, `background_row`, `background_session`; тесты `windows-app` `background_sessions`; `check.ps1`; с настоящим `claude --bg` — руками | `SessionForkTests`, `BackgroundSessionRowTests`, `SessionSupervisorTests`, `BackgroundSessionAttachTests`; с настоящим `/bg` — руками |
 | Предупреждение о нечитаемом транскрипте | есть | тесты ядра `widget_card`; тесты `src/rows.rs`; в окне — руками | `TranscriptFactIngestionTests`, `SessionSupervisorTests`, `HUDRowLayoutTests` |
 | Пустой виджет с подсказкой подключить агента | есть | `check.ps1`; `settings-check.ps1`, мастер `Tooling` | `ToolingSetupTests`, `SetupJourneyTests` |
 | Выбор порядка и вида строк | есть, страницы `Order` и `Rows` | тесты ядра `ordering`, `widget_row`; `settings-check.ps1` | `WidgetOrderTests`, `SessionOrderingTests`, `RowLayout*Tests`; страницы `Order` и `Rows` — руками |
@@ -378,7 +378,8 @@ Windows можно поставить целиком: серые страниц�
 - Пройти таблицу «Что есть сейчас» по строкам на обеих системах: у каждой строки есть проверка.
 - Сквозные сценарии с настоящими клиентами на Windows. Codex пройден: `codex exec` и сессия в
   консоли, где он спросил разрешение и получил ответ ([проверка виджета](widget-windows-check.md)).
-  Claude Code ждёт входа владельца в пробной папке; вместе с ним проверяется `/bg`.
+  Claude Code пройден там же: `claude -p`, `claude --bg` со щелчком по строке, вопрос о разрешении с отказом и
+  лимиты подписки.
 - `README.md` и `TROUBLESHOOTING.md` для человека, который ставит приложение на Windows.
 - Статья не нужна; список изменений пишет навык `release`.
 

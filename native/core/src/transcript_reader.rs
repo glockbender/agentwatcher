@@ -170,10 +170,15 @@ fn claude_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
     let Some(parts) = as_objects(message.get("content")) else {
         return Vec::new();
     };
-    // Older records without this reference are indistinguishable from a literal user
+    // Claude Code names the message it interrupted, but not when a permission question is refused:
+    // there only `rowSource` says that Claude Code wrote the record, and not a person. Measured on
+    // Claude Code 2.1.354. Older records with neither are indistinguishable from a literal user
     // quotation. Losing an ambiguous cancellation is safer than inventing one.
+    let written_by_claude_code = as_str(record.get("interruptedMessageId"))
+        .is_some_and(|id| !id.is_empty())
+        || as_str(record.get("rowSource")) == Some("harness");
     if is_user
-        && as_str(record.get("interruptedMessageId")).is_some_and(|id| !id.is_empty())
+        && written_by_claude_code
         && let [only] = parts.as_slice()
         && as_str(only.get("type")) == Some("text")
         && matches!(
