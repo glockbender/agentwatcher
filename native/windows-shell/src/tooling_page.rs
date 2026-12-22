@@ -39,13 +39,14 @@ pub fn with_tooling(
 /// A press of the Tooling page that writes, its lines into the event log and a setting it
 /// changes into the file; then the disk read again, since every row can change with any press.
 pub fn tooling_press(press: &agent_watch_core::tooling_page::Press) {
+    use agent_watch_core::codex_trust::Purpose;
     use agent_watch_core::tooling_page::Press;
     if let Press::AddFolder(source) = press {
         add_agent_folder(*source);
         return;
     }
     if let Press::TrustCodexHooks { folder } = press {
-        codex_trust::pressed(folder.into());
+        codex_trust::pressed(folder.into(), Purpose::Reporting);
         return;
     }
     let outcome = APP.with(|app| {

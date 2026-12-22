@@ -12,7 +12,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use agent_watch_core::AgentSource;
-use agent_watch_core::codex_trust::{TRUST_HINT, TRUST_TITLE, TRUSTED, TrustOffer};
+use agent_watch_core::codex_trust::{
+    Purpose as TrustPurpose, TRUST_HINT, TRUST_TITLE, TRUSTED, TrustOffer,
+};
 use agent_watch_core::git_hook_profile::{
     CODEX_RULES_FILE, CODEX_RULES_FOLDER, GitHookAction, GitHookCommand, GitHookRefusal,
     GitHookState, codex_windows_executor, profile_file_name,
@@ -477,7 +479,7 @@ impl GitPage {
     fn profile_row(&self, profile: &Profile) -> GitProfile {
         let is_codex = profile.source == AgentSource::Codex;
         let trust = if is_codex && profile.hook == ProfileHook::Registered {
-            codex_trust::offer(&profile.folder, self.has_codex)
+            codex_trust::offer(&profile.folder, TrustPurpose::GitProtection, self.has_codex)
         } else {
             TrustOffer::Unavailable
         };
@@ -987,7 +989,7 @@ pub fn wire(window: &SettingsWindow) {
                 .map(|profile| profile.folder.clone());
         });
         if let Some(folder) = folder {
-            codex_trust::pressed(folder);
+            codex_trust::pressed(folder, TrustPurpose::GitProtection);
         }
     });
     page.on_operation_chosen(|at| {

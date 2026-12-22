@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 
 use agent_watch_core::AgentSource;
 use agent_watch_core::codex_trust::{
-    CONFIRM, ListedHook, OwnHook, QUESTION, TrustOffer, TrustProblem, check_trusted, question_text,
-    reporting_hooks, waiting_for_trust, windows_git_hook,
+    CONFIRM, ListedHook, OwnHook, Purpose, QUESTION, TrustOffer, TrustProblem, check_trusted,
+    question_text, reporting_hooks, waiting_for_trust, windows_git_hook,
 };
 use agent_watch_core::git_rules::CANCEL;
 use agent_watch_windows::agent_install::command_form;
@@ -29,6 +29,8 @@ use crate::{APP, log_event};
 /// A question on the screen: what Codex was asked about, and the hooks shown.
 struct Shown {
     question: Question,
+    /// What Codex listed hooks of ours for, those it trusts already included.
+    listed: BTreeSet<Purpose>,
     hooks: Vec<ListedHook>,
     text: String,
 }
@@ -37,9 +39,11 @@ struct Shown {
 struct State {
     /// The folder Codex is being asked about now; one at a time.
     asking: Option<PathBuf>,
-    /// Folders Codex answered for in this run. Kept nowhere: once an event arrives the row says
-    /// so by itself, and before that asking again costs a press.
-    trusted: BTreeSet<PathBuf>,
+    /// What Codex answered for in this run, by folder and by what the hooks are for: one row
+    /// speaks of the reporting hooks, another of Git protection's, and Codex may list only one of
+    /// them. Kept nowhere: once an event arrives the row says so by itself, and before that asking
+    /// again costs a press.
+    trusted: BTreeSet<(PathBuf, Purpose)>,
     problem: Option<(PathBuf, String)>,
     shown: Option<Shown>,
     /// How often hooks were written or taken out: an answer Codex gave before that is not about
@@ -70,10 +74,10 @@ pub fn codex_program(home: Option<&Path>) -> Option<PathBuf> {
     )
 }
 
-/// What the row of `folder` offers.
-pub fn offer(folder: &Path, has_program: bool) -> TrustOffer {
+/// What the row of `folder` that speaks of the hooks for `purpose` offers.
+pub fn offer(folder: &Path, purpose: Purpose, has_program: bool) -> TrustOffer {
     with_state(|state| {
-        if state.trusted.contains(folder) {
+        if state.trusted.contains(&(folder.to_owned(), purpose)) {
             TrustOffer::Trusted
         } else if !has_program {
             TrustOffer::Unavailable
@@ -102,14 +106,15 @@ pub fn page_opened() {
 /// The hooks in `folder` were written again or taken out, so what Codex said of them is over.
 pub fn hooks_changed(folder: &Path) {
     with_state(|state| {
-        state.trusted.remove(folder);
+        state.trusted.retain(|(trusted, _)| trusted != folder);
         state.problem = None;
         state.changes += 1;
     });
 }
 
-/// The press: Codex is asked which of our hooks it has in `folder`.
-pub fn pressed(folder: PathBuf) {
+/// The press in the row of `folder` that speaks of the hooks for `purpose`: Codex is asked which
+/// of our hooks it has there.
+pub fn pressed(folder: PathBuf, purpose: Purpose) {
     if with_state(|state| state.asking.is_some()) {
         return;
     }
@@ -138,7 +143,7 @@ pub fn pressed(folder: PathBuf) {
         let listed = question.look();
         let _ = slint::invoke_from_event_loop(move || {
             if answered(changes) {
-                looked(question, listed, &sender, &executor);
+                looked(question, purpose, listed, &sender, &executor);
             }
             redraw();
         });
@@ -154,15 +159,31 @@ fn answered(changes: u64) -> bool {
     })
 }
 
+/// The purposes Codex answered for, now that it trusts all it listed in `folder`.
+fn trusted(folder: &Path, listed: BTreeSet<Purpose>) {
+    with_state(|state| {
+        let answered = listed
+            .into_iter()
+            .map(|purpose| (folder.to_owned(), purpose));
+        state.trusted.extend(answered);
+    });
+}
+
 fn looked(
     question: Question,
+    purpose: Purpose,
     listed: Result<Vec<ListedHook>, TrustProblem>,
     sender: &str,
     executor: &str,
 ) {
     match listed {
         Err(problem) => failed(question.folder, &problem),
+        // The row's own hooks are another copy's, or gone: a yes to the rest is not about them.
+        Ok(hooks) if hooks.iter().all(|hook| hook.purpose != purpose) => {
+            failed(question.folder, &TrustProblem::NoneListed);
+        }
         Ok(hooks) => {
+            let listed = hooks.iter().map(|hook| hook.purpose).collect();
             let waiting = waiting_for_trust(&hooks);
             if waiting.is_empty() {
                 if let Err(problem) = check_trusted(&hooks) {
@@ -173,7 +194,7 @@ fn looked(
                     "Codex already trusts Agent Watch's hooks in {}",
                     question.folder.display()
                 ));
-                with_state(|state| state.trusted.insert(question.folder));
+                trusted(&question.folder, listed);
                 return;
             }
             let file = question.folder.join("hooks.json");
@@ -181,6 +202,7 @@ fn looked(
             with_state(|state| {
                 state.shown = Some(Shown {
                     question,
+                    listed,
                     hooks: waiting,
                     text,
                 });
@@ -213,7 +235,7 @@ fn confirmed() {
                         folder.display()
                     ));
                     if is_current {
-                        with_state(|state| state.trusted.insert(folder));
+                        trusted(&folder, shown.listed);
                     }
                 }
                 Err(problem) => failed(folder, &problem),
@@ -280,18 +302,60 @@ mod tests {
     #[test]
     fn a_row_offers_what_the_state_allows() {
         let (one, other) = (Path::new(r"C:\one"), Path::new(r"C:\other"));
-        assert_eq!(offer(one, true), TrustOffer::Ask);
-        assert_eq!(offer(one, false), TrustOffer::Unavailable);
+        let of = |folder: &Path| offer(folder, Purpose::Reporting, true);
+        assert_eq!(of(one), TrustOffer::Ask);
+        assert_eq!(
+            offer(one, Purpose::Reporting, false),
+            TrustOffer::Unavailable
+        );
         with_state(|state| state.asking = Some(one.to_owned()));
-        assert_eq!(offer(other, true), TrustOffer::Asking);
-        with_state(|state| {
-            state.asking = None;
-            state.trusted.insert(one.to_owned());
-        });
-        assert_eq!(offer(one, true), TrustOffer::Trusted);
-        assert_eq!(offer(other, true), TrustOffer::Ask);
+        assert_eq!(of(other), TrustOffer::Asking);
+        with_state(|state| state.asking = None);
+        trusted(one, BTreeSet::from([Purpose::Reporting]));
+        assert_eq!(of(one), TrustOffer::Trusted);
+        assert_eq!(of(other), TrustOffer::Ask);
+        assert_eq!(
+            offer(one, Purpose::GitProtection, true),
+            TrustOffer::Ask,
+            "nobody asked about Git protection's hook"
+        );
         hooks_changed(one);
-        assert_eq!(offer(one, true), TrustOffer::Ask);
+        assert_eq!(of(one), TrustOffer::Ask);
+    }
+
+    /// The reporting hooks there are another copy's, and Git protection's is ours.
+    #[test]
+    fn a_row_whose_own_hooks_codex_does_not_list_is_not_told_they_are_trusted() {
+        let folder = PathBuf::from(r"C:\another-copy");
+        let question = Question::new(
+            PathBuf::from("codex.exe"),
+            PathBuf::from(r"C:\home"),
+            folder.clone(),
+            own_hooks("s", "e"),
+        );
+        let git = |is_trusted| ListedHook {
+            key: "k".to_owned(),
+            hash: "h".to_owned(),
+            event: "PreToolUse",
+            command: "e".to_owned(),
+            purpose: Purpose::GitProtection,
+            is_trusted,
+            is_enabled: true,
+        };
+        for is_trusted in [false, true] {
+            let hooks = Ok(vec![git(is_trusted)]);
+            looked(question.clone(), Purpose::Reporting, hooks, "s", "e");
+            assert!(with_state(|state| state.shown.is_none()), "no question");
+            assert!(problem().is_some_and(|(at, _)| at == folder));
+            assert_eq!(offer(&folder, Purpose::Reporting, true), TrustOffer::Ask);
+        }
+        let hooks = Ok(vec![git(true)]);
+        looked(question, Purpose::GitProtection, hooks, "s", "e");
+        assert_eq!(
+            offer(&folder, Purpose::GitProtection, true),
+            TrustOffer::Trusted
+        );
+        assert_eq!(offer(&folder, Purpose::Reporting, true), TrustOffer::Ask);
     }
 
     #[test]
@@ -308,25 +372,30 @@ mod tests {
             hash: "h".to_owned(),
             event: "Stop",
             command: "s".to_owned(),
-            purpose: agent_watch_core::codex_trust::Purpose::Reporting,
+            purpose: Purpose::Reporting,
             is_trusted: true,
             is_enabled: true,
         };
-        looked(question.clone(), Ok(vec![hook.clone()]), "s", "e");
+        let look = |hook: &ListedHook| {
+            let hooks = Ok(vec![hook.clone()]);
+            looked(question.clone(), Purpose::Reporting, hooks, "s", "e");
+        };
+        let offered = || offer(&folder, Purpose::Reporting, true);
+        look(&hook);
         assert!(with_state(|state| state.shown.is_none()));
-        assert_eq!(offer(&folder, true), TrustOffer::Trusted);
+        assert_eq!(offered(), TrustOffer::Trusted);
 
         // Turned off by the person: it will not run, whatever Codex thinks of its hash.
         hook.is_enabled = false;
         hooks_changed(&folder);
-        looked(question.clone(), Ok(vec![hook.clone()]), "s", "e");
-        assert_eq!(offer(&folder, true), TrustOffer::Ask);
+        look(&hook);
+        assert_eq!(offered(), TrustOffer::Ask);
         assert!(problem().is_some_and(|(_, text)| text.contains("turned off")));
 
         hook.is_enabled = true;
         hook.is_trusted = false;
         hooks_changed(&folder);
-        looked(question, Ok(vec![hook]), "s", "e");
+        look(&hook);
         assert!(with_state(|state| state.shown.is_some()));
     }
 

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use agent_watch_core::agent_folders::{AgentFolders, Folder, folder_label};
 use agent_watch_core::agent_install::{InstallationState, SetupStep, hooks};
 use agent_watch_core::agents_heard::{AgentsHeard, HeardFolder};
-use agent_watch_core::codex_trust::{TRUST_TITLE, TRUSTED, TrustOffer};
+use agent_watch_core::codex_trust::{Purpose, TRUST_TITLE, TRUSTED, TrustOffer};
 use agent_watch_core::session_reach::heard_folder;
 use agent_watch_core::settings_pages::IconHome;
 use agent_watch_core::tooling_page::{
@@ -278,7 +278,7 @@ impl Tooling {
             .programs
             .get(&AgentSource::Codex)
             .is_some_and(Option::is_some);
-        crate::codex_trust::offer(folder, has_program)
+        crate::codex_trust::offer(folder, Purpose::Reporting, has_program)
     }
 
     /// Performs a press that writes into an agent's folder, and says what the event log should

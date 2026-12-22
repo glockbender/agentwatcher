@@ -339,6 +339,7 @@
 | Версия | Что замерено | Где |
 | --- | --- | --- |
 | Codex Desktop 26.1218.5643.0 | - **Codex Desktop по папке приложения — да, по папке пакета над `codex`.** Над хуком стоит общий хост всех тредов, `codex.exe app-server` из `%LOCALAPPDATA%\OpenAI\Codex\bin\<хеш>\`, над ним — служебный `ChatGPT.exe` из папки пакета… | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
+| Codex Desktop 26.1218.5643.0 | По ссылке на убранный в архив тред Codex показывает этот тред и предлагает его разархивировать. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Codex Desktop 26.1218.5643.0 | Транскрипт — тот, что уже нашёл читатель, или найденный в момент щелчка по именам файлов, в `sessions` и в `archived_sessions`: тред, убранный в архив, уносит файл туда. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Codex Desktop 26.1218.5643.0 | - **Чат Codex Desktop — как на macOS.** Ссылку и папку даёт его транскрипт: он лежит в `sessions\<год>\<месяц>\<день>\` папки Codex, а `cwd` его первой записи — абсолютный путь Windows. | [working-copies-windows.md, «Где открыть чат настольного клиента»](working-copies-windows.md#где-открыть-чат-настольного-клиента) |
 | Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621. | `native/core/src/process/agent_rules.rs` |
@@ -940,6 +941,7 @@
 | 10.0.22621 | У канала без буфера, как у `NamedPipeServerStream` по умолчанию, запись принята, когда её прочли, и событие пропадает, если чтение позже времени хука. | [rust-core-sender.md](rust-core-sender.md) |
 | 10.0.22621 | Claude.app объявляет `claude`, и `HKEY_CLASSES_ROOT\claude` открывает `claude.exe` из папки пакета. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Codex Desktop объявляет `codex`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
+| 10.0.22621 | По ссылке на убранный в архив тред Codex показывает этот тред и предлагает его разархивировать. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Проверено по ссылке живого чата, `hostSessionId` из записи Claude Code о его процессе. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Рядом, прямо под главным, идёт второй `codex.exe` с `exec-server`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Транскрипт — тот, что уже нашёл читатель, или найденный в момент щелчка по именам файлов, в `sessions` и в `archived_sessions`: тред, убранный в архив, уносит файл туда. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
