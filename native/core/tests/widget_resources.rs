@@ -106,6 +106,7 @@ fn watching(shows_in_card: bool, report: Option<ResourceReport>) -> WidgetResour
         is_watching: true,
         shows_in_card,
         report,
+        leaves_app_threads_out: false,
     }
 }
 
@@ -263,8 +264,7 @@ fn the_card_says_nothing_unless_watching_and_its_switch_are_on() {
     let reading = report(612 * MEGABYTE, 1.0, std::slice::from_ref(&session));
     let off = WidgetResources {
         is_watching: false,
-        shows_in_card: true,
-        report: Some(reading.clone()),
+        ..watching(true, Some(reading.clone()))
     };
     let no_process = support::session(
         AgentSource::Claude,
@@ -295,6 +295,25 @@ fn the_card_says_nothing_unless_watching_and_its_switch_are_on() {
 
 // MARK: - Only here
 
+/// Windows names no session for a command (ADR-0040), so nothing would be a false zero there.
+#[test]
+fn a_system_that_leaves_app_threads_out_says_nothing_of_them() {
+    let session = measured_session(100);
+    let reading = report(612 * MEGABYTE, 1.0, std::slice::from_ref(&session));
+    let windows = WidgetResources {
+        leaves_app_threads_out: true,
+        ..watching(true, Some(reading.clone()))
+    };
+    let macos = watching(true, Some(reading));
+    let thread = app_thread();
+
+    assert!(macos.can_measure(&thread) && macos.figure(&thread).is_some());
+    assert!(!windows.can_measure(&thread));
+    assert_eq!(windows.figure(&thread), None);
+    assert_eq!(windows.card(&thread), None);
+    assert!(windows.can_measure(&session) && windows.figure(&session).is_some());
+}
+
 #[test]
 fn a_row_has_a_figure_only_while_watched_and_read() {
     let session = measured_session(100);
@@ -303,8 +322,7 @@ fn a_row_has_a_figure_only_while_watched_and_read() {
     assert_eq!(
         WidgetResources {
             is_watching: false,
-            shows_in_card: true,
-            report: Some(reading.clone()),
+            ..watching(true, Some(reading.clone()))
         }
         .figure(&session),
         None,

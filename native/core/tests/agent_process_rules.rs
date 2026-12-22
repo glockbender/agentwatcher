@@ -547,6 +547,96 @@ fn a_codex_thread_in_the_desktop_application_names_no_process() {
     );
 }
 
+const WINDOWS_CODEX: &str =
+    r"C:\Users\someone\AppData\Local\OpenAI\Codex\bin\24dcc9f70415adc7\codex.exe";
+const WINDOWS_CODEX_APP: &str =
+    r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.5643.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe";
+
+/// The chain of a hook in Codex Desktop, as Windows answers it. Measured on Codex Desktop
+/// 26.1218.5643.0, Windows 10.0.22621: the `codex` that holds the threads is outside the package.
+#[test]
+fn a_codex_thread_in_the_windows_desktop_application_names_no_process() {
+    let ancestors = [
+        process(84_612, "codex", Some(WINDOWS_CODEX)),
+        process(79_580, "ChatGPT", Some(WINDOWS_CODEX_APP)),
+        process(83_768, "ChatGPT", Some(WINDOWS_CODEX_APP)),
+        process(46_572, "explorer", Some(r"C:\Windows\explorer.exe")),
+    ];
+
+    assert_eq!(CodexProcessRules.agent_process_id(&ancestors), None);
+    assert_eq!(
+        CodexProcessRules.client_kind(&ancestors, &no_arguments),
+        Some(SessionClientKind::Desktop)
+    );
+}
+
+/// The desktop application's own `codex` started in a terminal is a terminal's: the folder both
+/// lie in says nothing of who runs them.
+#[test]
+fn the_same_codex_in_a_windows_terminal_is_the_terminals() {
+    let ancestors = [
+        process(700, "codex", Some(WINDOWS_CODEX)),
+        process(600, "cmd", Some(r"C:\Windows\System32\cmd.exe")),
+        process(
+            500,
+            "WindowsTerminal",
+            Some(
+                r"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.25.3131.0_x64__8wekyb3d8bbwe\WindowsTerminal.exe",
+            ),
+        ),
+    ];
+
+    assert_eq!(CodexProcessRules.agent_process_id(&ancestors), Some(700));
+    assert_eq!(
+        CodexProcessRules.client_kind(&ancestors, &no_arguments),
+        Some(SessionClientKind::Cli)
+    );
+}
+
+#[test]
+fn a_desktop_application_is_known_by_its_folder() {
+    let codex = |path| CodexProcessRules.desktop_application(path);
+    let rules = by_path_alone();
+    let claude = |path| rules.desktop_application(path);
+
+    assert_eq!(
+        codex("/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"),
+        Some("ChatGPT.app")
+    );
+    assert_eq!(
+        codex("/applications/codex.app/Contents/MacOS/Codex"),
+        Some("Codex.app")
+    );
+    assert_eq!(
+        claude("/Applications/Claude.app/Contents/MacOS/Claude"),
+        Some("Claude.app")
+    );
+    assert_eq!(codex(WINDOWS_CODEX_APP), Some("ChatGPT"));
+    // Another drive, version and architecture, and another case.
+    assert_eq!(
+        codex(r"d:\windowsapps\openai.codex_30.1.0.0_arm64__2p2nqsd0c76g0\app\chatgpt.exe"),
+        Some("ChatGPT")
+    );
+    assert_eq!(
+        claude(
+            r"C:\Program Files\WindowsApps\Claude_19.39161.7.0_x64__pzs8sxrjxfjjc\app\claude.exe"
+        ),
+        Some("Claude")
+    );
+    for stranger in [
+        WINDOWS_CODEX,
+        r"C:\Program Files\WindowsApps\OpenAI.CodexTools_1.0.0.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+        r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.5643.0_x64__8wekyb3d8bbwe\app\ChatGPT.exe",
+        r"C:\Tools\OpenAI.Codex_26.1218.5643.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+        r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.5643.0_x64__2p2nqsd0c76g0",
+        r"C:\Program Files\WindowsApps",
+        "",
+    ] {
+        assert_eq!(codex(stranger), None, "{stranger}");
+        assert_eq!(claude(stranger), None, "{stranger}");
+    }
+}
+
 fn parent_in(table: &[(i32, i32)]) -> impl Fn(i32) -> Option<i32> + '_ {
     move |process_id| {
         table
@@ -599,13 +689,23 @@ fn the_desktop_applications_app_server_is_the_shared_host() {
     let exec_server = || Some(words(&["codex", "exec-server"]));
     let unasked = || -> Option<String> { panic!("the name alone answers") };
     let no_path = || None;
+    let alone = Vec::new;
+    let codex = CodexProcessRules;
 
-    assert!(CodexProcessRules.is_shared_host("codex", &desktop, &app_server));
-    assert!(!CodexProcessRules.is_shared_host("codex", &desktop, &exec_server));
-    assert!(!CodexProcessRules.is_shared_host("codex", &terminal, &app_server));
-    assert!(!CodexProcessRules.is_shared_host("codex", &no_path, &app_server));
-    assert!(!CodexProcessRules.is_shared_host("zsh", &unasked, &app_server));
-    assert!(!by_path_alone().is_shared_host("claude", &desktop, &app_server));
+    assert!(codex.is_shared_host("codex", &desktop, &alone, &app_server));
+    assert!(!codex.is_shared_host("codex", &desktop, &alone, &exec_server));
+    assert!(!codex.is_shared_host("codex", &terminal, &alone, &app_server));
+    assert!(!codex.is_shared_host("codex", &no_path, &alone, &app_server));
+    assert!(!codex.is_shared_host("zsh", &unasked, &alone, &app_server));
+    assert!(!by_path_alone().is_shared_host("claude", &desktop, &alone, &app_server));
+
+    // On Windows the host is outside the package and the application's program is above it.
+    let outside = || Some(WINDOWS_CODEX.to_owned());
+    let under_the_app = || vec![WINDOWS_CODEX_APP.to_owned()];
+    let under_a_shell = || vec![r"C:\Windows\System32\cmd.exe".to_owned()];
+    assert!(codex.is_shared_host("codex", &outside, &under_the_app, &app_server));
+    assert!(!codex.is_shared_host("codex", &outside, &under_the_app, &exec_server));
+    assert!(!codex.is_shared_host("codex", &outside, &under_a_shell, &app_server));
 }
 
 #[test]

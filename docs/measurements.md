@@ -307,6 +307,7 @@
 | Claude Code версия не записана | Прерванный ход не присылает ничего — замерено с контролем: та же сессия за обычные ходы прислала `Stop` дважды, а за прерванный не прислала ни `Stop`, ни `StopFailure`. | [transcript-reader.md, «Концы работы, которых нет в хуках»](transcript-reader.md#концы-работы-которых-нет-в-хуках) |
 | Claude Code версия не записана | Размер окна выбран по замеру: на восьми свежих транскриптах последняя запись заголовка отстояла от конца на 0,5–30 КБ, и одного крупного результата инструмента хватило бы, чтобы вытеснить её из окна вчетверо меньше — тогда у сессии молча… | [transcript-reader.md, «Ограничения чтения и передачи»](transcript-reader.md#ограничения-чтения-и-передачи) |
 | Claude Code версия не записана | Чтение не ограничено границами хода: замер показал, что вызов с чтением хвоста 85-мегабайтного транскрипта и вызов без чтения файла вовсе занимают одинаковые 0,77 с — это целиком запуск процесса. | [transcript-reader.md, «Ограничения чтения и передачи»](transcript-reader.md#ограничения-чтения-и-передачи) |
+| Claude.app 19.39161.7.0 | Measured on Claude.app 19.39161.7.0, Windows 10.0.22621. | `native/core/src/process/agent_rules.rs` |
 | Claude.app 19.28495.1 | Проверено по ссылке живого чата, `hostSessionId` из записи Claude Code о его процессе. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Claude.app 18.35363.2 | Claude Code передаёт потомкам `CLAUDE_CODE_SESSION_ID`, Codex — `CODEX_THREAD_ID`. | [0040-windows-reads-no-other-processs-environment-for-now.md, «Что нужно было решить»](adr/0040-windows-reads-no-other-processs-environment-for-now.md#что-нужно-было-решить) |
 | Claude.app 18.35363.2.0 | Но пакет может прятать запись в `AppData`: у Claude Desktop файл, записанный из пакета, программа вне пакета не видит. | [0046-windows-installs-per-user-without-administrator-rights.md, «Варианты»](adr/0046-windows-installs-per-user-without-administrator-rights.md#варианты) |
@@ -337,7 +338,16 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Codex Desktop 26.1218.5643.0 | - **Codex Desktop по папке приложения — да, по папке пакета над `codex`.** Над хуком стоит общий хост всех тредов, `codex.exe app-server` из `%LOCALAPPDATA%\OpenAI\Codex\bin\<хеш>\`, над ним — служебный `ChatGPT.exe` из папки пакета… | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
+| Codex Desktop 26.1218.5643.0 | Транскрипт — тот, что уже нашёл читатель, или найденный в момент щелчка по именам файлов, в `sessions` и в `archived_sessions`: тред, убранный в архив, уносит файл туда. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
+| Codex Desktop 26.1218.5643.0 | - **Чат Codex Desktop — как на macOS.** Ссылку и папку даёт его транскрипт: он лежит в `sessions\<год>\<месяц>\<день>\` папки Codex, а `cwd` его первой записи — абсолютный путь Windows. | [working-copies-windows.md, «Где открыть чат настольного клиента»](working-copies-windows.md#где-открыть-чат-настольного-клиента) |
+| Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621. | `native/core/src/process/agent_rules.rs` |
+| Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621. | `native/core/src/process/agent_rules.rs` |
+| Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621: the `codex` that holds the threads is outside the package. | `native/core/tests/agent_process_rules.rs` |
+| Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621. | `native/lookup/tests/resource_sampler.rs` |
+| Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621. | `native/sender/src/machine.rs` |
 | Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0. | `native/windows-app/src/agent_programs.rs` |
+| Codex Desktop 26.1218.5643.0 | Measured on Codex Desktop 26.1218.5643.0: `sessions` of `~/.codex`, by day. | `native/windows-app/tests/project_sessions.rs` |
 | Codex Desktop 26.1201.5006.0 | Codex Desktop объявляет `codex`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Codex Desktop 26.1201.5006.0 | Рядом, прямо под главным, идёт второй `codex.exe` с `exec-server`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | Codex Desktop 26.1201.5006.0 | Оба приложения — пакеты MSIX: `Claude_pzs8sxrjxfjjc`, приложение `Claude`, и `OpenAI.Codex_2p2nqsd0c76g0`, приложение `App`. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
@@ -905,6 +915,7 @@
 | 10.0.22621 | Замеры: Claude Code в терминале, `codex exec`. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
 | 10.0.22621 | Замеры: Claude Code в терминале, `codex exec`. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
 | 10.0.22621 | Строка Claude Desktop снята не с хука, а с процесса инструмента оболочки той же сессии, который Claude Code запускает так же своим потомком. | [agent-processes-windows.md, «Что видит хук»](agent-processes-windows.md#что-видит-хук) |
+| 10.0.22621 | - **Codex Desktop по папке приложения — да, по папке пакета над `codex`.** Над хуком стоит общий хост всех тредов, `codex.exe app-server` из `%LOCALAPPDATA%\OpenAI\Codex\bin\<хеш>\`, над ним — служебный `ChatGPT.exe` из папки пакета… | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | 10.0.22621 | Программа в ней — путь через `\`: в кавычках, если в нём пробел, как у `"C:\Program Files\WindowsApps\Claude_…\app\claude.exe" --type=utility …`, и без кавычек у `claude.exe` сессии Claude Desktop. | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | 10.0.22621 | Текст macOS из него не разобрать, а запасной `startedAt` отстаёт от создания процесса на 0,4–68 секунд: при допуске Swift в 60 секунд две из семи живых сессий Claude Desktop не были бы узнаны. | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
 | 10.0.22621 | У `claude -p` из winget — `entrypoint` `sdk-cli`, по которому Swift узнаёт запуск без окна. | [agent-processes-windows.md, «Что из правил macOS держится»](agent-processes-windows.md#что-из-правил-macos-держится) |
@@ -931,6 +942,7 @@
 | 10.0.22621 | Codex Desktop объявляет `codex`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Проверено по ссылке живого чата, `hostSessionId` из записи Claude Code о его процессе. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Рядом, прямо под главным, идёт второй `codex.exe` с `exec-server`. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
+| 10.0.22621 | Транскрипт — тот, что уже нашёл читатель, или найденный в момент щелчка по именам файлов, в `sessions` и в `archived_sessions`: тред, убранный в архив, уносит файл туда. | [session-focus-windows.md, «Настольные клиенты»](session-focus-windows.md#настольные-клиенты) |
 | 10.0.22621 | Консоль сворачивается, и клик по строке её агента делает её передним окном, развёрнутым. | [session-focus-windows.md, «Поднять окно»](session-focus-windows.md#поднять-окно) |
 | 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
@@ -1026,6 +1038,7 @@
 | 10.0.22621 | Программный рендерер на Windows сохраняет попиксельную прозрачность, и виджет выглядит так же. | [windows-shell-probe.md, «Что нашлось»](windows-shell-probe.md#что-нашлось) |
 | 10.0.22621 | Сборка Slint скачала 422 крейта: 61 МБ архивов, около 510 МБ после распаковки. | [windows-shell-probe.md, «Что построено»](windows-shell-probe.md#что-построено) |
 | 10.0.22621 | Сборке iced, уже после Slint, не хватило 26 крейтов, 6 МБ архивов. | [windows-shell-probe.md, «Что построено»](windows-shell-probe.md#что-построено) |
+| 10.0.22621 | - **Чат Codex Desktop — как на macOS.** Ссылку и папку даёт его транскрипт: он лежит в `sessions\<год>\<месяц>\<день>\` папки Codex, а `cwd` его первой записи — абсолютный путь Windows. | [working-copies-windows.md, «Где открыть чат настольного клиента»](working-copies-windows.md#где-открыть-чат-настольного-клиента) |
 | 10.0.22621 | Поэтому на Windows папка — `cwd` записи Claude Code: у сессии Claude Desktop это абсолютный путь, равный папке сессии. | [working-copies-windows.md, «Где открыть чат настольного клиента»](working-copies-windows.md#где-открыть-чат-настольного-клиента) |
 | 10.0.22621 | Что на Windows Claude Desktop ведёт тот же реестр с `entrypoint` `claude-desktop`, замерено раньше: процессы агентов на Windows, «Что из правил macOS держится». | [working-copies-windows.md, «Где открыть чат настольного клиента»](working-copies-windows.md#где-открыть-чат-настольного-клиента) |
 | 10.0.22621 | - **Всё дерево в одном объекте задания.** `git.exe` из `PATH` в Git for Windows 2.45.1 — это `cmd\git.exe`, запускатель: настоящий Git, `mingw64\bin\git.exe`, идёт его дочерним процессом. | [working-copies-windows.md, «Запуск Git»](working-copies-windows.md#запуск-git) |

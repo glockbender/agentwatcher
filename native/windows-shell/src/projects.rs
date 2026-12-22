@@ -25,6 +25,7 @@ use agent_watch_core::waiting_chats::{self, WaitingChats};
 use agent_watch_core::widget_text::compact_elapsed_between;
 use agent_watch_core::wire::AgentSource;
 use agent_watch_windows::codex_profiles::CodexTranscriptIndex;
+use agent_watch_windows::project_sessions::ChatFolders;
 use agent_watch_windows::{date_and_time_text, git_working_copy, project_sessions};
 use slint::{ModelRc, VecModel};
 
@@ -41,6 +42,16 @@ pub struct Source {
     pub claude: Vec<PathBuf>,
     pub codex: Vec<PathBuf>,
     pub reads_transcripts: bool,
+}
+
+impl Source {
+    fn chat_folders(&self) -> ChatFolders<'_> {
+        ChatFolders {
+            claude: &self.claude,
+            codex: &self.codex,
+            reads_transcripts: self.reads_transcripts,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -96,7 +107,7 @@ pub struct CatalogRead {
     number: u64,
     cancelled: Arc<AtomicBool>,
     candidates: Vec<SessionSnapshot>,
-    claude_folders: Vec<PathBuf>,
+    source: Source,
 }
 
 /// What a read of the chats found.
@@ -110,8 +121,9 @@ impl CatalogRead {
     pub fn run(&self) -> CatalogFound {
         let locations = project_sessions::locations(
             &self.candidates,
-            &self.claude_folders,
+            self.source.chat_folders(),
             &agent_watch_lookup::start_time,
+            &self.cancelled,
         );
         let mut copies: BTreeMap<&Path, Option<GitWorkingCopy>> = BTreeMap::new();
         let mut entries = Vec::new();
@@ -154,7 +166,7 @@ impl CatalogRead {
 pub struct OpenChat {
     opened: u64,
     session: SessionSnapshot,
-    claude_folders: Vec<PathBuf>,
+    source: Source,
 }
 
 impl OpenChat {
@@ -162,8 +174,9 @@ impl OpenChat {
     pub fn link(&self) -> Option<String> {
         project_sessions::locations(
             std::slice::from_ref(&self.session),
-            &self.claude_folders,
+            self.source.chat_folders(),
             &agent_watch_lookup::start_time,
+            &AtomicBool::new(false),
         )
         .remove(self.session.id())
         .map(|location| location.link)
@@ -195,8 +208,7 @@ impl Projects {
         }
         self.entries = catalog::refreshed(&self.entries, &now);
         self.candidates = candidates;
-        let claude_folders = source.claude.clone();
-        self.source = Some(source);
+        self.source = Some(source.clone());
         if !wanted {
             return None;
         }
@@ -206,7 +218,7 @@ impl Projects {
             number,
             cancelled,
             candidates: self.candidates.clone(),
-            claude_folders,
+            source,
         })
     }
 
@@ -272,7 +284,7 @@ impl Projects {
         Some(OpenChat {
             opened: self.opened,
             session: session.clone(),
-            claude_folders: self.source.as_ref()?.claude.clone(),
+            source: self.source.clone()?,
         })
     }
 

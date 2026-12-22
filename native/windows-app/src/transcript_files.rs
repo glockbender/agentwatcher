@@ -12,6 +12,7 @@
 //! app's main thread; `cancelled` is looked at between jobs and during a walk, and a cancelled
 //! read still answers, with what it has, because the watcher waits for every read to come back.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -29,7 +30,8 @@ use agent_watch_core::text::sanitized_description;
 use agent_watch_core::time::Moment;
 use agent_watch_core::transcript::{TranscriptFact, TranscriptSignals};
 use agent_watch_core::transcript_locator::{
-    CODEX_THREAD_INDEX_NAME, locate, root_containing, transcript_label,
+    CODEX_ARCHIVE_NAME, CODEX_THREAD_INDEX_NAME, locate, root_containing, transcript_label,
+    unique_matches,
 };
 use agent_watch_core::transcript_reader::{OPENING_BYTE_COUNT, read_opening};
 use agent_watch_core::transcript_watch::{
@@ -473,6 +475,61 @@ pub fn find(
         let files = Walk::new(root, cancelled).map(|file| (components(&file), file));
         locate(session_label, source, &root_parts, files.map(Named)).map(|named| named.0.1)
     })
+}
+
+/// The transcript a click on a Codex thread needs, looked for now, as Swift's
+/// `transcriptOfSession` looks when the watcher holds none: the watcher reads only rows whose
+/// quiet might end without a hook, so a finished turn's file may never have been found. Codex's
+/// archive is searched too: a thread archived in the desktop app takes its file there while its
+/// row stays. Nothing is opened.
+pub fn find_with_archive(
+    session_label: &str,
+    source: AgentSource,
+    roots: &[PathBuf],
+) -> Option<PathBuf> {
+    let searched: Vec<PathBuf> = roots
+        .iter()
+        .flat_map(|root| {
+            let archive =
+                (source == AgentSource::Codex).then(|| root.with_file_name(CODEX_ARCHIVE_NAME));
+            std::iter::once(root.clone()).chain(archive)
+        })
+        .collect();
+    find(session_label, source, &searched, &AtomicBool::new(false))
+}
+
+/// The transcripts of these sessions under these roots, from one walk of each. A session whose
+/// transcript is there twice has neither (`transcript_locator::unique_matches`).
+pub(crate) fn find_each(
+    session_labels: &BTreeSet<String>,
+    source: AgentSource,
+    roots: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> BTreeMap<String, PathBuf> {
+    let roots = roots.iter().map(|root| {
+        let files = Walk::new(root, cancelled).map(|file| Named((components(&file), file)));
+        (components(root), files)
+    });
+    unique_matches(session_labels, source, roots)
+        .into_iter()
+        .map(|(label, named)| (label, named.0.1))
+        .collect()
+}
+
+/// A file of its own, not a link to one elsewhere, as Swift's `isRegularTranscript`.
+pub(crate) fn is_regular(file: &Path) -> bool {
+    fs::symlink_metadata(file).is_ok_and(|metadata| metadata.is_file())
+}
+
+/// The first `count` bytes of a file, or `None` when it cannot be read.
+pub(crate) fn head(file: &Path, count: usize) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(file)
+        .ok()?
+        .take(u64::try_from(count).unwrap_or(u64::MAX))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(bytes)
 }
 
 /// A file as the locator asks for it: its path's components, and the path itself.

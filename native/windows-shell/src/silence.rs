@@ -8,6 +8,8 @@ use agent_watch_core::freshness::DEFAULT_DISCONNECT_AFTER;
 use agent_watch_core::{Moment, SessionSnapshot, SessionStateEngine};
 use agent_watch_lookup::exit_watcher::ExitWatcher;
 
+use crate::desktop_app;
+
 /// The silence after which a session nobody watches says "no signal": the core's half hour. A
 /// debug build takes `AGENT_WATCH_DISCONNECT_AFTER` in seconds instead, so a check need not wait
 /// half an hour; a value that is not a whole number of seconds is no value.
@@ -21,21 +23,23 @@ pub fn threshold(debug: bool) -> Duration {
 
 /// Demotes the sessions silent for `after` whose process nobody watches, and answers with them.
 ///
-/// The watched ones are Swift's `externallyWatchedSessionIDs` without its desktop half: the
-/// Windows app does not yet hear a desktop application quit, so counting its sessions as
-/// watched would leave them with nobody to end them. A process the system would not let us
-/// wait on is not watched either.
+/// The watched ones are Swift's `externallyWatchedSessionIDs`: those whose process is watched, and
+/// the threads of Codex Desktop while the application itself is. A process the system would not
+/// let us wait on is not watched.
 pub fn mark_silent(
     engine: &mut SessionStateEngine,
     exits: &ExitWatcher,
     now: Moment,
     after: Duration,
 ) -> Vec<SessionSnapshot> {
+    let app_is_watched = desktop_app::is_watched(exits);
     let watched: BTreeSet<String> = engine
         .snapshots()
-        .keys()
-        .filter(|id| exits.watched_process(id).is_some())
-        .cloned()
+        .iter()
+        .filter(|(id, row)| {
+            exits.watched_process(id).is_some() || (app_is_watched && desktop_app::holds(row))
+        })
+        .map(|(id, _)| id.clone())
         .collect();
     engine.mark_unwatched_sessions_disconnected(now, after, &watched)
 }
@@ -109,6 +113,25 @@ mod tests {
         // An end told after the demotion still closes the row.
         assert!(engine.mark_session_closed(&desktop, later).is_some());
         assert_eq!(phase(&engine, &desktop), SessionPhase::SessionClosed);
+    }
+
+    /// While the application is watched its threads are quiet, not lost: its end will be told.
+    #[test]
+    fn a_desktop_thread_is_watched_through_its_app() {
+        let heard = Moment::from_unix_seconds(1_700_000_000);
+        let mut engine = SessionStateEngine::new();
+        let desktop = Some(SessionClientKind::Desktop);
+        let thread = turn(&mut engine, "thread", heard, desktop);
+        let terminal = turn(&mut engine, "terminal", heard, Some(SessionClientKind::Cli));
+        let exits = ExitWatcher::new(|_| {});
+        let ours = i32::try_from(std::process::id()).expect("a process number fits");
+        assert_eq!(desktop_app::watch_process(&exits, ours), Watch::Watching);
+
+        let later = heard.after(DEFAULT_DISCONNECT_AFTER);
+        let demoted = mark_silent(&mut engine, &exits, later, DEFAULT_DISCONNECT_AFTER);
+        let ids: Vec<&str> = demoted.iter().map(SessionSnapshot::id).collect();
+        assert_eq!(ids, [terminal.as_str()]);
+        assert!(phase(&engine, &thread).claims_work());
     }
 
     #[test]

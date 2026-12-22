@@ -455,16 +455,33 @@ impl Pass<'_> {
             .map(|found| found.command_name.clone())
             .unwrap_or_default();
         let executable_path = || (kernel.executable_path)(process_id);
+        let ancestor_paths = || self.ancestor_paths(process_id);
         let arguments = || (kernel.arguments)(process_id);
         let host = self
             .agents
             .iter()
-            .find(|(_, rules)| rules.is_shared_host(&command_name, &executable_path, &arguments))
+            .find(|(_, rules)| {
+                rules.is_shared_host(&command_name, &executable_path, &ancestor_paths, &arguments)
+            })
             .map(|(source, _)| *source);
         current.host = host;
         current.host_checked = true;
         self.store(current, process_id);
         host
+    }
+
+    /// The programs above a process, nearest first.
+    fn ancestor_paths(&self, process_id: i32) -> Vec<String> {
+        let mut seen = BTreeSet::from([process_id]);
+        let mut paths = Vec::new();
+        let mut current = process_id;
+        while let Some(parent) = self.parent(current)
+            && seen.insert(parent)
+        {
+            paths.extend((self.kernel.executable_path)(parent));
+            current = parent;
+        }
+        paths
     }
 
     fn markers(&mut self, process_id: i32) -> Vec<SessionMarker> {
@@ -521,32 +538,28 @@ impl Pass<'_> {
             .any(|folder| starts_with(&path, folder, ignore_case))
     }
 
-    /// The bundle of the agent's desktop application the process belongs to.
+    /// The agent's desktop application the process belongs to.
     fn desktop_application(&mut self, process_id: i32) -> Option<&'static str> {
-        let path = self.executable_path(process_id)?.to_lowercase();
+        let path = self.executable_path(process_id)?;
         self.agents
             .iter()
-            .flat_map(|(_, rules)| rules.desktop_application_bundles())
-            .copied()
-            .find(|bundle| path.starts_with(&bundle.to_lowercase()))
+            .find_map(|(_, rules)| rules.desktop_application(&path))
     }
 
     /// The application's name when the process is where an agent's desktop application starts:
     /// one the adopter took, on a system that has one; elsewhere one whose parent is gone or
     /// outside the application.
     fn desktop_application_start(&mut self, process_id: i32) -> Option<String> {
-        let bundle = self.desktop_application(process_id)?;
+        let application = self.desktop_application(process_id)?;
         let parent = self.basics.get(&process_id)?.parent_process_id;
         let starts_here = match self.kernel.adopter {
             Some(adopter) => parent == adopter,
             None => {
-                self.parent_is_gone(process_id) || self.desktop_application(parent) != Some(bundle)
+                self.parent_is_gone(process_id)
+                    || self.desktop_application(parent) != Some(application)
             }
         };
-        if !starts_here {
-            return None;
-        }
-        last_component(bundle, self.kernel.spelling).map(str::to_owned)
+        starts_here.then(|| application.to_owned())
     }
 
     fn executable_path(&mut self, process_id: i32) -> Option<String> {

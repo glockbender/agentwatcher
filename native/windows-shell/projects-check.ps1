@@ -1,10 +1,11 @@
 # Checks the Projects & Recent window of a debug build, in Windows Sandbox only: it gives the
-# account a program of its own for claude:// links, so that a click on a chat is seen to open the
-# chat's link and nothing else. sandbox-check.ps1 runs it; on any other account it refuses.
+# account a program of its own for claude:// and codex:// links, so that a click on a chat is seen
+# to open the chat's link and nothing else. sandbox-check.ps1 runs it; on any other account it refuses.
 #
 # What it makes up: two Git repositories, a stand-in for Claude Desktop's agent (a copy of cmd.exe
-# with Claude Code's record of its process), a session in no terminal that waits for a person, and
-# a Codex transcript with a quota. Everything lies in a folder of its own in TEMP.
+# with Claude Code's record of its process), one for Codex Desktop (two copies of cmd.exe, the upper
+# in a folder named as the app's package), a session in no terminal that waits for a person, and a
+# Codex transcript with a quota. Everything lies in a folder of its own in TEMP.
 # Exit code: the number of failed cases, 98 when the account is not the sandbox's.
 param(
     [Parameter(Mandatory)] [string]$App,
@@ -13,7 +14,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($env:USERNAME -ne 'WDAGUtilityAccount') {
-    'this check registers a program for claude:// links and runs in Windows Sandbox only'
+    'this check registers a program for claude:// and codex:// links and runs in Windows Sandbox only'
     exit 98
 }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -78,12 +79,14 @@ New-Item -ItemType Directory -Force $support | Out-Null
 $support = (Get-Item $support).FullName
 $ellipsis = [string][char]0x2026; $dot = " $([char]0xB7) "
 
-# The program for claude:// links: it writes down what it was given.
+# The program for claude:// and codex:// links: it writes down what it was given.
 $openedFile = Join-Path $support 'opened.txt'
-$scheme = 'HKCU:\Software\Classes\claude'
-New-Item -Force "$scheme\shell\open\command" | Out-Null
-Set-ItemProperty $scheme -Name 'URL Protocol' -Value ''
-Set-ItemProperty "$scheme\shell\open\command" -Name '(default)' -Value "cmd.exe /d /c echo %1>>`"$openedFile`""
+foreach ($name in 'claude', 'codex') {
+    $scheme = "HKCU:\Software\Classes\$name"
+    New-Item -Force "$scheme\shell\open\command" | Out-Null
+    Set-ItemProperty $scheme -Name 'URL Protocol' -Value ''
+    Set-ItemProperty "$scheme\shell\open\command" -Name '(default)' -Value "cmd.exe /d /c echo %1>>`"$openedFile`""
+}
 
 # Two repositories, one with a branch of its own name.
 $git = 'C:\aw\git\cmd\git.exe'
@@ -174,6 +177,35 @@ function Start-Chat($id, $name, $folder, $hosted) {
     $agent
 }
 
+# Codex Desktop, as Windows shows it: the program of the package stands above the `codex` that holds
+# the threads, which lies in a folder of its own. The hook is the lower one's child.
+function Start-CodexDesktop($id, $name, $folder) {
+    $app = Join-Path $support 'WindowsApps\OpenAI.Codex_9.9.9.0_x64__2p2nqsd0c76g0\app'
+    $bin = Join-Path $support 'codex\bin'
+    $sessions = Join-Path $support '.codex\sessions\2026\12\21'
+    New-Item -ItemType Directory -Force $app, $bin, $sessions | Out-Null
+    Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') "$app\ChatGPT.exe"
+    Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') "$bin\codex.exe"
+    $rollout = Join-Path $sessions "rollout-2026-12-21T10-00-00-$id.jsonl"
+    $meta = @{ type = 'session_meta'; payload = @{ id = $id; thread_source = 'user'; source = 'vscode'; cwd = $folder } }
+    [IO.File]::WriteAllText($rollout, ($meta | ConvertTo-Json -Compress) + "`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $support '.codex\session_index.jsonl'), "{`"id`":`"$id`",`"thread_name`":`"$name`"}`n", $utf8)
+    $hook = Join-Path $support "$id.json"
+    $body = @{ session_id = $id; transcript_path = $rollout; cwd = $folder; hook_event_name = 'UserPromptSubmit'; prompt = 'Go' }
+    [IO.File]::WriteAllText($hook, ($body | ConvertTo-Json -Compress), $utf8)
+    $lower = Join-Path $support 'codex-host.cmd'
+    [IO.File]::WriteAllText($lower, "@`"$Sender`" --source codex --event UserPromptSubmit < `"$hook`"`r`n@ping -n 600 127.0.0.1 >nul`r`n", $utf8)
+    $upper = Join-Path $support 'codex-app.cmd'
+    [IO.File]::WriteAllText($upper, "@`"$bin\codex.exe`" /d /c `"$lower`"`r`n", $utf8)
+    $start = New-Object System.Diagnostics.ProcessStartInfo "$app\ChatGPT.exe"
+    $start.Arguments = "/d /c `"$upper`""
+    $start.UseShellExecute = $false; $start.CreateNoWindow = $true
+    $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $start.EnvironmentVariables['CODEX_HOME'] = Join-Path $support '.codex'
+    [System.Diagnostics.Process]::Start($start)
+}
+
 $agents = @()
 $process = Start-App 'agentwatch-dev://projects/'
 try {
@@ -215,6 +247,28 @@ try {
     Test-That 'a chat that is gone leaves the list and says so, and opens nothing' (
         (Wait-Until 10 { Test-Text 'This chat is no longer available in its desktop app.' }) -and
         -not (Test-Chat 'Repaint the lighthouse') -and (Get-Content -Raw $openedFile) -notmatch 'local_harbour')
+
+    # Codex Desktop: a thread names no process of its own, so it is opened by its transcript's name
+    # and lives as long as the app does.
+    $thread = 'dddddddd-0005-4005-8005-dddddddddddd'
+    $desktop = Start-CodexDesktop $thread 'Graft the quince' $repositories.orchard
+    $agents += $desktop
+    Test-That 'a thread of Codex Desktop is listed' (Wait-Until 10 { Test-Chat 'Graft the quince' })
+    $detail = @((Get-Names $text) -like 'Codex*orchard*')[0]
+    "the thread's line: $detail"
+    Test-That 'with its agent and the working copy its transcript names' ($detail -like "Codex${dot}*orchard")
+    Invoke-Part (Get-Part $button 'Graft the quince')
+    Test-That 'a click opens the thread by its link' (
+        Wait-Until 10 { (Get-Content -Raw $openedFile) -match "codex://threads/$thread" })
+    $row = [System.Windows.Automation.AutomationElement]::FromHandle([ProjectsCheck]::Titled($process.Id, 'Agent Watch widget')).FindAll($tree, $every) |
+        Where-Object { $_.Current.ControlType -eq $item -and $_.Current.Name -like '*Graft the quince*' } | Select-Object -First 1
+    Invoke-Part $row
+    Test-That 'a click on its row in the widget opens it too' (
+        Wait-Until 10 { @((Get-Content $openedFile) -like "*codex://threads/$thread*").Count -eq 2 })
+    # The app alone, as when a person quits it: what it started may outlive it.
+    Stop-Process -Id $desktop.Id -Force
+    Test-That 'the app quit, and its thread is over' (Wait-Until 10 { -not (Test-Chat 'Graft the quince') })
+    Test-That 'while the chats of others stay' (Test-Chat 'Prune the pear trees')
 
     # A session of no console that waits for a person: it is in the waiting chats' list, a click
     # reaches nothing, and the line says so until the chat is answered.
@@ -279,7 +333,8 @@ try {
         (Wait-Until 5 { Test-Chat 'Prune the pear trees' }))
 } finally {
     # With what they started: a `ping` left running holds this script's output open, and the
-    # script that waits for it would wait ten minutes.
+    # script that waits for it would wait ten minutes. The stand-in `codex` outlives its app.
+    Get-Process codex -ErrorAction SilentlyContinue | ForEach-Object { taskkill /T /F /PID $_.Id | Out-Null }
     foreach ($started in @($process) + $agents) {
         if ($started -and -not $started.HasExited) { taskkill /T /F /PID $started.Id | Out-Null }
     }

@@ -14,6 +14,7 @@ use agent_watch_core::history::RememberedWait;
 use agent_watch_core::history_store::HistoryWrites;
 use agent_watch_core::memory_files::session_memory_file;
 use agent_watch_core::session_reach::{self, AgentProcessPairs};
+use agent_watch_core::wire::AgentSource;
 use agent_watch_core::{DiscoveredAgentProcess, Moment, SessionSnapshot};
 use agent_watch_windows::session_memory;
 
@@ -50,10 +51,15 @@ impl Memory {
     }
 
     /// Whether something still vouches for a remembered session: its agent's process, on the same
-    /// run of its number. A desktop app vouches for nothing on Windows yet, so a desktop thread
-    /// is vouched for by its process too.
-    pub fn is_host_alive(session: &SessionSnapshot) -> bool {
-        session_reach::is_host_alive(session, agent_watch_lookup::start_time, |_| None)
+    /// run of its number. A thread of Codex Desktop names no process and is vouched for by the
+    /// application, which `codex_desktop_runs` answers for; a chat of Claude Desktop has its own.
+    pub fn is_host_alive(
+        session: &SessionSnapshot,
+        codex_desktop_runs: impl FnOnce() -> bool,
+    ) -> bool {
+        session_reach::is_host_alive(session, agent_watch_lookup::start_time, |source| {
+            (source == AgentSource::Codex).then(codex_desktop_runs)
+        })
     }
 
     /// Pairs the row with its agent process, when it spoke for itself and names one.
@@ -106,7 +112,7 @@ impl Memory {
 mod tests {
     use super::*;
     use agent_watch_core::session_reach::is_still_the_agent;
-    use agent_watch_core::wire::{AgentSource, SessionClientKind};
+    use agent_watch_core::wire::SessionClientKind;
 
     #[test]
     fn this_process_vouches_for_a_session_heard_after_it_started_and_not_before() {
@@ -126,16 +132,26 @@ mod tests {
     }
 
     #[test]
-    fn a_desktop_thread_is_vouched_for_by_its_process_alone() {
-        let own = i32::try_from(std::process::id()).unwrap();
+    fn a_codex_desktop_thread_is_vouched_for_by_the_app_and_a_claude_chat_by_its_process() {
         let mut thread = SessionSnapshot::new("codex:thread", AgentSource::Codex, 1, now_ish());
         thread.client_kind = Some(SessionClientKind::Desktop);
-        assert!(!Memory::is_host_alive(&thread), "no process, no vouching");
-        thread.agent_process_id = Some(own);
-        assert!(Memory::is_host_alive(&thread));
+        assert!(Memory::is_host_alive(&thread, || true));
+        assert!(!Memory::is_host_alive(&thread, || false));
+
+        let own = i32::try_from(std::process::id()).unwrap();
+        let unasked = || -> bool { panic!("not a thread of Codex Desktop") };
+        let mut chat = SessionSnapshot::new("claude:chat", AgentSource::Claude, 2, now_ish());
+        chat.client_kind = Some(SessionClientKind::Desktop);
+        assert!(!Memory::is_host_alive(&chat, unasked), "no process");
+        chat.agent_process_id = Some(own);
+        assert!(Memory::is_host_alive(&chat, unasked));
         // A number no process holds: Windows hands out multiples of four.
-        thread.agent_process_id = Some(i32::MAX - 2);
-        assert!(!Memory::is_host_alive(&thread));
+        chat.agent_process_id = Some(i32::MAX - 2);
+        assert!(!Memory::is_host_alive(&chat, unasked));
+        // The same Codex in a terminal is its own process's.
+        thread.client_kind = Some(SessionClientKind::Cli);
+        thread.agent_process_id = Some(own);
+        assert!(Memory::is_host_alive(&thread, unasked));
     }
 
     fn now_ish() -> Moment {

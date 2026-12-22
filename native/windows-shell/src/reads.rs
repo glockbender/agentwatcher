@@ -176,6 +176,7 @@ pub fn widget_resources(app: &App) -> WidgetResources {
         is_watching: app.settings.watches_resources(),
         shows_in_card: app.settings.shows_resources_in_card(),
         report: app.resources.report().cloned(),
+        leaves_app_threads_out: true,
     }
 }
 

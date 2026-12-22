@@ -104,6 +104,16 @@ impl Transcripts {
         (catch_up.taken, catch_up.steps)
     }
 
+    /// The file the watcher found for a session, if it looked for one.
+    pub fn file_of(&self, session_id: &str) -> Option<&PathBuf> {
+        self.watcher.transcript_file(session_id)
+    }
+
+    /// Where the agents keep their transcripts, as the last read was told.
+    pub const fn roots(&self) -> Option<&TranscriptRoots> {
+        self.roots.as_ref()
+    }
+
     /// The newest quota read from the default Codex folder; none while reading is off.
     pub const fn default_codex_usage(&self) -> Option<&AgentUsageLimits> {
         self.watcher.default_codex_usage()

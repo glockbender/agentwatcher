@@ -6,7 +6,9 @@ use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason};
 use agent_watch_core::{SessionSnapshot, end_agent_question, supervisor_log};
 use agent_watch_windows::run_ending::{RunEnding, end_run};
 
-use crate::{APP, App, background, claude_folders_now, click, log_event, refresh};
+use crate::{
+    APP, App, background, claude_folders_now, click, log_event, refresh, transcript_of_session,
+};
 
 /// The question about ending an agent, while it is open over the rows.
 pub struct Question {
@@ -74,6 +76,7 @@ pub fn answered(yes: bool) {
         let mut clicker = click::Clicker::new(
             mark as fn(&str) -> Option<SessionSnapshot>,
             claude_folders_now(),
+            transcript_of_session,
         );
         let ending = session_reach::end_agent(&session_id, session.as_ref(), &mut clicker);
         for note in &clicker.notes {

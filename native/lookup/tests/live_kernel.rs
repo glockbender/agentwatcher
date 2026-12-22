@@ -133,11 +133,13 @@ fn a_real_tree_below_a_root_is_sampled_with_its_cost() {
     let tree: Vec<_> = table.processes.iter().filter(below_root).collect();
     // The root, its `cmd.exe` and the console host Windows gives the root.
     assert!(tree.len() >= 2, "{tree:?}");
+    // An agent's desktop application is sampled whole, and this test may be run from one.
     assert!(
-        table
-            .processes
-            .iter()
-            .all(|process| process.process_id != sibling_id)
+        !table.applications.is_empty()
+            || table
+                .processes
+                .iter()
+                .all(|process| process.process_id != sibling_id)
     );
     let inner = tree
         .iter()

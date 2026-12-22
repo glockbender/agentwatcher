@@ -14,9 +14,7 @@ use agent_watch_core::settings_window::{
 use agent_watch_core::theme::{LampMotion, Look, ThemeRole, WidgetTiming, srgb_bytes};
 use agent_watch_core::theme_look::{self, IconCell, TextColours, phase_counts};
 use agent_watch_core::widget_card::{LampShape, lamp_shape};
-use agent_watch_core::widget_row::{
-    ResourceStyle, RowPart, WidgetResources, can_measure_resources,
-};
+use agent_watch_core::widget_row::{ResourceStyle, RowPart, WidgetResources};
 use agent_watch_core::widget_row_parts::{
     TimerTone, WIDEST_MEMORY, accessible_row_name, drawn_parts, resource_texts, row_counters,
     timer_tone, widest_load,
@@ -297,7 +295,7 @@ pub type RowFigure = Option<Option<ResourceFigure>>;
 
 /// The session's figure, as the core's `WidgetResources` answers it.
 pub fn figure_of(resources: &WidgetResources, snapshot: &SessionSnapshot) -> RowFigure {
-    (resources.is_watching && can_measure_resources(snapshot)).then(|| resources.figure(snapshot))
+    (resources.is_watching && resources.can_measure(snapshot)).then(|| resources.figure(snapshot))
 }
 
 /// The parts the core says the row draws, each with what it says. `figure` is what its memory

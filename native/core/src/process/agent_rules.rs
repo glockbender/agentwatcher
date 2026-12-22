@@ -142,16 +142,18 @@ pub trait AgentProcessRules {
     /// starts.
     fn session_marker_variable(&self) -> &'static str;
 
-    /// The desktop applications that run this agent's sessions, as the folders of their
-    /// bundles, each ending in a slash.
-    fn desktop_application_bundles(&self) -> &'static [&'static str];
+    /// The desktop application of this agent's that a program is part of, by the program's path
+    /// and named as the system names it, or `None` for a program of no such application.
+    fn desktop_application(&self, executable_path: &str) -> Option<&'static str>;
 
-    /// Whether a process holds many sessions at once and names none of them. The path and the
-    /// arguments are asked for only when the name makes it worth it.
+    /// Whether a process holds many sessions at once and names none of them. The paths and the
+    /// arguments are asked for only when the name makes it worth it; `ancestor_paths` are the
+    /// programs above the process, for a host that lies outside its application's folder.
     fn is_shared_host(
         &self,
         executable_name: &str,
         executable_path: &dyn Fn() -> Option<String>,
+        ancestor_paths: &dyn Fn() -> Vec<String>,
         arguments: &dyn Fn() -> Option<Vec<String>>,
     ) -> bool;
 }
@@ -513,8 +515,11 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
         "CLAUDE_CODE_SESSION_ID"
     }
 
-    fn desktop_application_bundles(&self) -> &'static [&'static str] {
-        &["/Applications/Claude.app/"]
+    fn desktop_application(&self, executable_path: &str) -> Option<&'static str> {
+        if starts_with_ignoring_case(executable_path, "/Applications/Claude.app/") {
+            return Some("Claude.app");
+        }
+        CLAUDE_PACKAGE.holds(executable_path).then_some("Claude")
     }
 
     /// Never: one `claude` process is one session.
@@ -522,6 +527,7 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
         &self,
         _executable_name: &str,
         _executable_path: &dyn Fn() -> Option<String>,
+        _ancestor_paths: &dyn Fn() -> Vec<String>,
         _arguments: &dyn Fn() -> Option<Vec<String>>,
     ) -> bool {
         false
@@ -534,12 +540,15 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
 pub struct CodexProcessRules;
 
 impl CodexProcessRules {
+    /// The application's own program, found among a hook's ancestors. On Windows the `codex` that
+    /// holds the threads lies outside the application's package, in the same folder as the one a
+    /// person may run in a terminal, so only what stands above it tells them apart. Measured on
+    /// Codex Desktop 26.1218.5643.0, Windows 10.0.22621.
     fn is_desktop_process(snapshot: &ProcessSnapshot) -> bool {
-        snapshot.executable_path.as_deref().is_some_and(|path| {
-            let path = path.to_lowercase();
-            path.starts_with("/applications/chatgpt.app/")
-                || path.starts_with("/applications/codex.app/")
-        })
+        snapshot
+            .executable_path
+            .as_deref()
+            .is_some_and(|path| Self.desktop_application(path).is_some())
     }
 
     fn is_cli_process(snapshot: &ProcessSnapshot) -> bool {
@@ -601,15 +610,23 @@ impl AgentProcessRules for CodexProcessRules {
         "CODEX_THREAD_ID"
     }
 
-    fn desktop_application_bundles(&self) -> &'static [&'static str] {
-        &["/Applications/ChatGPT.app/", "/Applications/Codex.app/"]
+    fn desktop_application(&self, executable_path: &str) -> Option<&'static str> {
+        if starts_with_ignoring_case(executable_path, "/Applications/ChatGPT.app/") {
+            return Some("ChatGPT.app");
+        }
+        if starts_with_ignoring_case(executable_path, "/Applications/Codex.app/") {
+            return Some("Codex.app");
+        }
+        CODEX_PACKAGE.holds(executable_path).then_some("ChatGPT")
     }
 
-    /// The desktop application's `codex app-server`, which holds every thread's commands.
+    /// The desktop application's `codex app-server`, which holds every thread's commands: inside
+    /// the application's bundle on macOS, and under its package's program on Windows.
     fn is_shared_host(
         &self,
         executable_name: &str,
         executable_path: &dyn Fn() -> Option<String>,
+        ancestor_paths: &dyn Fn() -> Vec<String>,
         arguments: &dyn Fn() -> Option<Vec<String>>,
     ) -> bool {
         if executable_name.to_lowercase() != "codex" {
@@ -618,11 +635,55 @@ impl AgentProcessRules for CodexProcessRules {
         let Some(path) = executable_path() else {
             return false;
         };
-        if !Self::is_desktop_process(&ProcessSnapshot::new(0, executable_name, Some(&path))) {
+        let belongs = self.desktop_application(&path).is_some()
+            || ancestor_paths()
+                .iter()
+                .any(|path| CODEX_PACKAGE.holds(path));
+        if !belongs {
             return false;
         }
         arguments().is_some_and(|arguments| arguments.iter().any(|word| word == "app-server"))
     }
+}
+
+/// A Windows package, by the two parts of its name that outlive an update: its folder is
+/// `WindowsApps\<name>_<version>_<architecture>__<publisher>`, on whichever drive Windows keeps
+/// packages.
+struct WindowsPackage {
+    name: &'static str,
+    publisher: &'static str,
+}
+
+/// Measured on Claude.app 19.39161.7.0, Windows 10.0.22621.
+const CLAUDE_PACKAGE: WindowsPackage = WindowsPackage {
+    name: "claude",
+    publisher: "pzs8sxrjxfjjc",
+};
+
+/// Measured on Codex Desktop 26.1218.5643.0, Windows 10.0.22621.
+const CODEX_PACKAGE: WindowsPackage = WindowsPackage {
+    name: "openai.codex",
+    publisher: "2p2nqsd0c76g0",
+};
+
+impl WindowsPackage {
+    /// Whether the program at `path` lies in this package's folder.
+    fn holds(&self, path: &str) -> bool {
+        let path = path.to_lowercase();
+        let mut parts = path
+            .split(['\\', '/'])
+            .skip_while(|part| *part != "windowsapps");
+        let Some(folder) = parts.nth(1) else {
+            return false;
+        };
+        folder.split('_').next() == Some(self.name)
+            && folder.rsplit('_').next() == Some(self.publisher)
+            && parts.next().is_some()
+    }
+}
+
+fn starts_with_ignoring_case(path: &str, folder: &str) -> bool {
+    path.to_lowercase().starts_with(&folder.to_lowercase())
 }
 
 /// The value of an option written either as `--name value` or as `--name=value`; `None` when the

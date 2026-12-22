@@ -270,6 +270,60 @@ fn host_is_found_by_its_arguments_and_its_commands_carry_thread_markers() {
     assert_eq!(sampled(&table, 502).working_directory, None);
 }
 
+/// Codex Desktop on Windows: the host lies outside the package, under the application's program,
+/// and the application is what is left of its tree. Measured on Codex Desktop 26.1218.5643.0,
+/// Windows 10.0.22621.
+#[test]
+fn the_windows_host_is_found_under_its_application() {
+    const APP: &str = r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.5643.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe";
+    const CODEX: &str =
+        r"C:\Users\someone\AppData\Local\OpenAI\Codex\bin\24dcc9f70415adc7\codex.exe";
+    let machine = FakeMachine::new(vec![
+        (10, process(4, "explorer").path(r"C:\Windows\explorer.exe")),
+        (600, process(10, "ChatGPT").path(APP)),
+        (601, process(600, "ChatGPT").path(APP)),
+        (
+            500,
+            process(601, "codex")
+                .path(CODEX)
+                .arguments(&[CODEX, "app-server"]),
+        ),
+        (501, process(500, "powershell")),
+        (
+            602,
+            process(600, "codex")
+                .path(CODEX)
+                .arguments(&[CODEX, "exec-server"]),
+        ),
+        // The same program in a terminal is nobody's host.
+        (
+            700,
+            process(10, "codex")
+                .path(CODEX)
+                .arguments(&[CODEX, "app-server"]),
+        ),
+    ]);
+    let mut sampler = ProcessResourceSampler::new(machine.windows_kernel(999_999));
+
+    let table = sampler.sample(&BTreeSet::new(), moment(0));
+
+    assert_eq!(
+        table.hosts,
+        vec![SharedAgentHost {
+            process_id: 500,
+            source: AgentSource::Codex
+        }]
+    );
+    assert_eq!(
+        table.applications,
+        vec![DesktopApplication {
+            process_id: 600,
+            name: "ChatGPT".to_owned()
+        }]
+    );
+    assert_eq!(ids(&table), [500, 501, 600, 601, 602]);
+}
+
 /// A row's tree is decided by the tree, so nothing in it has its environment read.
 #[test]
 fn row_tree_is_read_without_touching_any_environment() {

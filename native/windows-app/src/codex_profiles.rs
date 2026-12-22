@@ -9,10 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use agent_watch_core::agent_folders::transcript_root_name;
 use agent_watch_core::codex_quota::{CodexProfileUsage, latest_in_tail};
-use agent_watch_core::transcript_locator::unique_matches;
 use agent_watch_core::wire::AgentSource;
 
-use crate::transcript_files::{Named, Walk, components, tail};
+use crate::transcript_files::{find_each, is_regular, tail};
 
 /// Where the observed chats' transcripts are in one profile folder. Each chat is looked for once,
 /// so a new chat costs one walk of the folder's transcripts and a closed one costs none. A chat
@@ -32,14 +31,12 @@ impl CodexTranscriptIndex {
             return;
         }
         let root = folder.join(transcript_root_name(AgentSource::Codex));
-        let files = Walk::new(&root, cancelled).map(|file| Named((components(&file), file)));
-        let found = unique_matches(&missing, AgentSource::Codex, [(components(&root), files)]);
+        let found = find_each(&missing, AgentSource::Codex, &[root], cancelled);
         if cancelled.load(Ordering::Relaxed) {
             return;
         }
         self.searched.extend(missing);
-        self.files
-            .extend(found.into_iter().map(|(label, named)| (label, named.0.1)));
+        self.files.extend(found);
     }
 
     /// The newest reading among the chats of `labels` whose transcripts were found.
@@ -71,9 +68,4 @@ impl CodexTranscriptIndex {
         }
         newest
     }
-}
-
-/// A file of its own, not a link to one elsewhere, as Swift's `isRegularTranscript`.
-fn is_regular(file: &Path) -> bool {
-    std::fs::symlink_metadata(file).is_ok_and(|metadata| metadata.is_file())
 }

@@ -64,8 +64,11 @@ Swift спрашивает о папке систему, а Windows её не о
 предков `AgentProcessLocator` — ядро держит в `process::agent_rules`. Цепочку предков, аргументы
 процесса и живую запись Claude Code они получают от вызывающего: обход — с функциями «процесс» и
 «родитель», запись — функцией, которая уже сверила старт записи со стартом процесса в системе, как
-`ClaudeSessionRegistry.record(ofLiveProcess:)`. Пути — по-прежнему macOS: `…/claude/versions/`,
-`/Applications/ChatGPT.app/`, части пути делятся по `/`. Вызывающий на Windows передаёт
+`ClaudeSessionRegistry.record(ofLiveProcess:)`. Пути — macOS: `…/claude/versions/`,
+`/Applications/ChatGPT.app/`, части пути делятся по `/`. К ним у ядра добавлены папки пакетов Windows,
+которых у Swift нет: `desktop_application` называет приложение по пути, а `is_shared_host` спрашивает
+и программы над хостом, потому что `codex` Codex Desktop лежит вне пакета. Эти случаи — только у Rust,
+в `tests/agent_process_rules.rs` и `tests/resource_sampler.rs` пакета `lookup`. Вызывающий на Windows передаёт
 `PathSpelling`: `\` тоже разделяет, программа кончается на `.exe`, — и командную строку процесса,
 одну строку, делит на слова `process::command_line_arguments`
 ([ADR-0039](adr/0039-windows-process-facts-come-from-one-lookup-package.md),
@@ -143,10 +146,6 @@ Swift из этих правил остались только имя и вет�
   запуска процесса другой учётной записи половина macOS не знает там, где Swift его знает: полная
   запись о нём не отвечает (замер: macOS 27.2). Отладочной записи сырых хуков, что
   была у отправителя Swift, нет: владелец решил её убрать (2026-12-13), и её больше нет нигде.
-- Вида клиента Codex Desktop на Windows. Правила узнают это приложение только по его папке на
-  macOS. Если хук Codex Desktop на Windows стоит под `codex.exe`, отправитель скажет `cli` и
-  назовёт процессом агента общий процесс всех потоков. Что стоит над таким хуком, не замерено
-  ([процессы агентов на Windows](agent-processes-windows.md)).
 - Приложения на Windows. Отправитель без `--socket` шлёт в канал, названный по папке поддержки из окружения
   ([ADR-0036](adr/0036-the-windows-channel-belongs-to-one-account.md)). Сервер канала написан в
   `native/windows-app`, его слушает ещё не законченная оболочка `native/windows-shell`. Сервер

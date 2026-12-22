@@ -19,6 +19,7 @@ mod beacon;
 mod card;
 mod click;
 mod codex_trust;
+mod desktop_app;
 mod discovery;
 mod edges;
 mod fit;
@@ -85,17 +86,18 @@ use agent_watch_core::theme_look::IconCell;
 use agent_watch_core::waiting_chats::WaitingChats;
 use agent_watch_core::widget_row::RowPart;
 use agent_watch_core::widget_settings::{ClosedSessionRetention, SettingWrite, set_flag};
-use agent_watch_core::wire::{AgentSource, HookIngressRequest, SessionClientKind, control};
+use agent_watch_core::wire::{AgentSource, HookIngressRequest, control};
 use agent_watch_core::{
     Moment, SessionOrdering, SessionSnapshot, SessionStateEngine, event_log, supervisor_log,
     virtual_key_shortcut,
 };
 use agent_watch_lookup::exit_watcher::{ExitWatcher, Watch};
+use agent_watch_windows::agent_processes::codex_desktop_process;
 use agent_watch_windows::channel::{
     ListenError, Received, Server, channel_endpoint, support_folder,
 };
 use agent_watch_windows::event_log_file::EventLogFile;
-use agent_watch_windows::transcript_files::TranscriptRoots;
+use agent_watch_windows::transcript_files::{self, TranscriptRoots};
 use agent_watch_windows::{home_folder, local_time_of_day};
 use slint::winit_030::winit;
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
@@ -293,6 +295,19 @@ fn claude_folders_now() -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+/// The transcript a click needs: the watcher's, or one looked for now, once for this click.
+fn transcript_of_session(session: &SessionSnapshot) -> Option<PathBuf> {
+    let (found, roots) = APP.with(|app| {
+        let app = app.borrow();
+        let app = app.as_ref()?;
+        let roots = app.transcripts.roots()?.of(session.source()).to_vec();
+        Some((app.transcripts.file_of(session.id()).cloned(), roots))
+    })?;
+    found.or_else(|| {
+        transcript_files::find_with_archive(session.transcript_label(), session.source(), &roots)
+    })
+}
+
 /// Where the agents' transcripts lie, in the default folders and in the listed ones.
 fn transcript_roots(
     tooling: &tooling::Tooling,
@@ -324,6 +339,7 @@ fn click_session(
     let mut clicker = click::Clicker::new(
         mark as fn(&str) -> Option<SessionSnapshot>,
         claude_folders_now(),
+        transcript_of_session,
     );
     let click = click(&mut clicker);
     let asks = matches!(click, SessionClick::AsksToEndAgent(_));
@@ -759,9 +775,11 @@ fn restore_remembered_sessions() {
         if remembered.is_empty() {
             return None;
         }
+        // Asked once, and only when a thread of Codex Desktop is among them.
+        let codex_desktop = std::cell::LazyCell::new(|| codex_desktop_process().is_some());
         let alive: Vec<SessionSnapshot> = remembered
             .iter()
-            .filter(|session| memory::Memory::is_host_alive(session))
+            .filter(|session| memory::Memory::is_host_alive(session, || *codex_desktop))
             .cloned()
             .collect();
         let restored = app.engine.restore(&alive);
@@ -1136,15 +1154,15 @@ fn toggle_event_log() {
 impl App {
     /// Watches the agent's process for its end, as Swift's `SessionHostRegistry.associate`: a
     /// Claude row, or a Codex one whose process is its own — a headless run or the program in a
-    /// terminal, never the desktop application, whose one process holds every thread. The watch
-    /// changes only when the process does.
+    /// terminal. The desktop application, whose one process holds every thread, is watched
+    /// itself (`desktop_app`). The watch changes only when the process does.
     fn watch_agent(&mut self, row: &SessionSnapshot) {
-        let owns_its_process = row.source() == AgentSource::Claude
-            || matches!(
-                row.client_kind,
-                Some(SessionClientKind::Headless | SessionClientKind::Cli)
-            );
-        let Some(process_id) = row.agent_process_id.filter(|_| owns_its_process) else {
+        if desktop_app::holds(row) {
+            // A thread taken up from a terminal does not end with the terminal's `codex`.
+            self.exits.unwatch(row.id());
+            desktop_app::watch(self);
+        }
+        let Some(process_id) = session_reach::watched_process(row) else {
             return;
         };
         if self.exits.watched_process(row.id()) == Some(process_id) {
@@ -1166,6 +1184,10 @@ impl App {
 fn agent_exited(session_id: &str) {
     if let Some(session_id) = background::session_of_viewer(session_id) {
         background::viewer_exited(session_id);
+        return;
+    }
+    if desktop_app::is_watch(session_id) {
+        desktop_app::quit();
         return;
     }
     let end = APP.with(|app| {

@@ -584,6 +584,35 @@ mod tests {
         assert_eq!(facts.forked_from_session_id.as_deref(), Some("ab007d7a"));
     }
 
+    /// The `codex` of Codex Desktop holds every thread and is no thread's own. Measured on Codex
+    /// Desktop 26.1218.5643.0, Windows 10.0.22621.
+    #[test]
+    fn a_codex_desktop_thread_on_windows_is_the_apps_and_names_no_process() {
+        let app = Some(
+            r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.5643.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+        );
+        let codex = Some(r"C:\Users\someone\AppData\Local\OpenAI\Codex\bin\0a\codex.exe");
+        let machine = windows_machine(
+            "codex-desktop",
+            &[],
+            vec![
+                ProcessSnapshot::new(200, "codex", codex),
+                ProcessSnapshot::new(150, "ChatGPT", app),
+                ProcessSnapshot::new(100, "ChatGPT", app),
+            ],
+            BTreeMap::new(),
+            Some(RECORDED_START),
+        );
+        let transcript = temporary("codex-desktop").join("rollout-chat.jsonl");
+        let meta = r#"{"type":"session_meta","payload":{"id":"chat","source":"vscode","thread_source":"user"}}"#;
+        std::fs::write(&transcript, format!("{meta}\n")).unwrap();
+        let payload = json!({"session_id": "chat", "transcript_path": transcript.to_str()});
+
+        let facts = machine.facts(AgentSource::Codex, &payload).unwrap();
+        assert_eq!(facts.agent_process_id, None);
+        assert_eq!(facts.client_kind, Some(SessionClientKind::Desktop));
+    }
+
     /// A Codex hook is described by the thread's own files: `codex exec`, as its transcript says,
     /// is a headless run of its `codex`; a thread typed into a window is a terminal one and takes
     /// its name from the index; a hook about a thread no person started is not sent.

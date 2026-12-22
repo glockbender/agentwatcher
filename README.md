@@ -173,9 +173,8 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
   Windows does not draw them.
 - **A click on a row** brings forward the Windows Terminal window or the console the agent runs
   in, but does not choose the tab. A Claude Code session sent to the background (`/bg`) opens in a
-  new console with `claude attach`. A Claude desktop chat opens in Claude. A thread of the Codex
-  desktop app is not opened, and **Projects & Recent** lists no Codex chats, except those that wait
-  for you. The terminals inside VS Code and JetBrains IDEs have not been tried.
+  new console with `claude attach`. A desktop chat opens in its app, Claude or Codex. The terminals
+  inside VS Code and JetBrains IDEs have not been tried.
 - **A closed terminal** takes its agent with it, so the row closes and no question follows.
 - **Agent Watch has no** JetBrains plugin on Windows yet, no Notification Center widgets, and no
   cleanup in **Working Copies**: that page shows what takes the space and leaves the removal to you.

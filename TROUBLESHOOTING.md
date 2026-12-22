@@ -189,7 +189,8 @@ an agent process of its own, so its row counts the agent and its MCP servers as 
 hover card says "Commands only". A command is found by the thread id in its environment, and some
 programs that come with macOS, `/bin/zsh` and `/bin/sleep` among them, do not show their
 environment to other programs. So a command made only of such programs counts in the shared process, and the
-thread can show 0 MB while it runs.
+thread can show 0 MB while it runs. On Windows the environment of other programs is not read at all,
+so there such a thread shows no figure.
 
 **What to do:** Nothing is wrong. To see the shared process, open **Settings › Resources**: the
 line "Agents" counts every session together with ChatGPT's `app-server` and its MCP servers, and

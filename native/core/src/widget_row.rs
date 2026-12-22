@@ -516,14 +516,27 @@ pub struct WidgetResources {
     pub shows_in_card: bool,
     /// The latest reading, if one has been taken since watching began.
     pub report: Option<ResourceReport>,
+    /// Whether the system names no session for a command, as Windows does not (ADR-0040): the
+    /// commands of a thread in an app then go to nobody, and its figure would be a false zero.
+    pub leaves_app_threads_out: bool,
 }
 
 impl WidgetResources {
+    /// Whether a reading can hold this session: `can_measure_resources`, and not a thread in an
+    /// app where the system leaves those out.
+    pub fn can_measure(&self, snapshot: &SessionSnapshot) -> bool {
+        can_measure_resources(snapshot) && !self.leaves_out(snapshot)
+    }
+
+    fn leaves_out(&self, snapshot: &SessionSnapshot) -> bool {
+        self.leaves_app_threads_out && is_app_thread(snapshot)
+    }
+
     /// The session's total, while watching is on and a reading has it. A thread in
     /// `ChatGPT.app` that a reading does not hold has no command running, which is nothing
     /// rather than unknown.
     pub fn figure(&self, snapshot: &SessionSnapshot) -> Option<ResourceFigure> {
-        if !self.is_watching {
+        if !self.is_watching || self.leaves_out(snapshot) {
             return None;
         }
         let report = self.report.as_ref()?;
@@ -539,6 +552,9 @@ impl WidgetResources {
     /// What the session's hover card says, or `None` for nothing: watching or the card's switch
     /// is off, or the session has no process to measure.
     pub fn card(&self, snapshot: &SessionSnapshot) -> Option<CardResources> {
+        if self.leaves_out(snapshot) {
+            return None;
+        }
         card_resources(
             snapshot,
             self.is_watching,

@@ -502,6 +502,12 @@ impl SessionStateEngine {
             if client_kind != SessionClientKind::Background {
                 snapshot.viewer_process_id = None;
             }
+            // The desktop application's threads share one process and name none of their own. A
+            // thread begun in a terminal and taken up there would otherwise keep the terminal's
+            // `codex`, whose end is not the thread's.
+            if event.source == AgentSource::Codex && client_kind == SessionClientKind::Desktop {
+                snapshot.agent_process_id = None;
+            }
         }
         if let Some(description) = &event.description {
             merge(&mut snapshot, description);

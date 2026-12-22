@@ -217,6 +217,32 @@ fn quitting_the_desktop_app_twice_reports_nothing_the_second_time() {
     assert_eq!(second, []);
 }
 
+/// A thread begun in a terminal and taken up in the desktop app is the app's from then on: the
+/// terminal's `codex` is no longer its process.
+#[test]
+fn a_thread_taken_up_in_the_desktop_app_lets_go_of_the_terminals_process() {
+    let mut engine = SessionStateEngine::new();
+    let mut started = from_client(
+        session_start("thread", AgentSource::Codex),
+        SessionClientKind::Cli,
+    );
+    started.agent_process_id = Some(700);
+    ingest(&mut engine, &started);
+    let row = |engine: &SessionStateEngine| engine.snapshot("codex:thread").cloned().unwrap();
+    assert_eq!(row(&engine).agent_process_id, Some(700));
+
+    ingest(
+        &mut engine,
+        &from_client(
+            session_start("thread", AgentSource::Codex),
+            SessionClientKind::Desktop,
+        ),
+    );
+
+    assert_eq!(row(&engine).client_kind, Some(SessionClientKind::Desktop));
+    assert_eq!(row(&engine).agent_process_id, None);
+}
+
 // MARK: - Loss of signal
 
 #[test]

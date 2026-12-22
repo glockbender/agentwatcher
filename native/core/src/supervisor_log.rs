@@ -234,6 +234,14 @@ pub fn agent_end_note(end: &AgentEnd) -> String {
     }
 }
 
+/// An agent's desktop application quit, and the sessions it held closed with it.
+pub fn desktop_app_closed_note(source: AgentSource, sessions: usize) -> String {
+    format!(
+        "{} · desktop app closed {sessions} session(s)",
+        source.log_name()
+    )
+}
+
 /// Claude Code's own record says the session waits for nobody any more (ADR-0010). The same shape
 /// as the transcript's lines, because the two are read side by side.
 pub fn dialog_gone_note(session: &SessionSnapshot) -> String {
