@@ -11,9 +11,11 @@
 
 mod support;
 
+use std::time::Duration;
+
 use agent_watch_core::{
     AgentSource, ClaudeSessionState, ClaudeSessionStatus, EventKind, Moment, SessionMode,
-    SessionPhase, SessionSnapshot, SessionStateEngine,
+    SessionPhase, SessionSnapshot, SessionStateEngine, TranscriptFact,
 };
 use support::{claude_event, event, ingest, moment, seconds};
 
@@ -243,6 +245,43 @@ fn every_word_but_waiting_ends_a_wait_and_no_word_moves_another_phase() {
             assert_eq!(before.map(|row| row.phase), Some(phase));
         }
     }
+}
+
+/// A refused question ends the turn, and only the transcript says so. Its marker is written 9 ms
+/// before the record leaves `waiting`, and the record is read every half second, so it is heard
+/// first and must not make the marker old. Measured on Claude Code 2.1.354.
+#[test]
+fn a_record_at_rest_does_not_outdate_the_interruption_that_led_to_it() {
+    let marker = TranscriptFact::TurnInterrupted {
+        at: start().after(seconds(60)),
+    };
+    let phase_after = |state| {
+        let mut engine = SessionStateEngine::new();
+        let turn = claude_event("alpha", EventKind::TurnStarted, start());
+        ingest(&mut engine, &turn);
+        let asked = claude_event(
+            "alpha",
+            EventKind::UserInputRequired,
+            start().after(seconds(1)),
+        );
+        ingest(&mut engine, &asked);
+        let said = ClaudeSessionStatus {
+            state,
+            updated_at: start().after(Duration::from_millis(60_009)),
+        };
+        assert!(engine.apply_status(said, "claude:alpha").is_some());
+        engine.apply_fact(&marker, "claude:alpha");
+        engine.snapshot("claude:alpha").map(|row| row.phase)
+    };
+
+    for state in [ClaudeSessionState::Idle, ClaudeSessionState::Shell] {
+        assert_eq!(phase_after(state), Some(SessionPhase::Idle), "{state:?}");
+    }
+    assert_eq!(
+        phase_after(ClaudeSessionState::Busy),
+        Some(SessionPhase::Executing),
+        "an answer after the interruption means it is already behind"
+    );
 }
 
 // MARK: - Reading the record

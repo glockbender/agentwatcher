@@ -333,7 +333,7 @@ pub fn normalize(
                 // shell the agent waits for, and it is the one case where the call's own
                 // completion says nothing about whether the work is over.
                 let runs_in_background =
-                    facts.tool_runs_in_background == Some(true) && tool_name == "Bash";
+                    facts.tool_runs_in_background == Some(true) && is_shell_tool(tool_name);
                 event.activity_kind = Some(if runs_in_background {
                     ActivityKind::BackgroundTask
                 } else {
@@ -427,10 +427,17 @@ pub fn normalize(
 /// as `<redacted>` and lands in the default. So a case added here for a name outside that
 /// list would be dead code.
 fn activity_kind_for_tool_named(tool_name: &str) -> ActivityKind {
-    match tool_name {
-        "Bash" => ActivityKind::Shell,
-        _ => ActivityKind::Tool,
+    if is_shell_tool(tool_name) {
+        ActivityKind::Shell
+    } else {
+        ActivityKind::Tool
     }
+}
+
+/// The tools that run a command: Claude Code on Windows has one named `PowerShell`. Measured on
+/// Claude Code 2.1.354.
+fn is_shell_tool(tool_name: &str) -> bool {
+    matches!(tool_name, "Bash" | "PowerShell")
 }
 
 /// The text a payload holds under `key`. A value of the wrong type is no value: the redaction

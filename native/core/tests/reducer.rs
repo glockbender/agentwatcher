@@ -594,6 +594,32 @@ fn an_interrupted_turn_goes_to_rest_rather_than_claiming_completion() {
     assert_eq!(result.last_observed_at, start());
 }
 
+/// Esc stops the turn and not what the turn had sent to the background: the command goes on, and
+/// its end is reported later. Measured on Claude Code 2.1.354.
+#[test]
+fn an_interruption_leaves_background_work_running() {
+    let mut session = in_phase(SessionPhase::Executing);
+    session.activities = vec![
+        activity("foreground"),
+        background_shell("background", start()),
+        subagent("agent", start()),
+    ];
+
+    let result = reduce(session, SessionEvent::TurnInterrupted { at: start() });
+
+    assert_eq!(ids(&result), ["background"]);
+    assert_eq!(result.phase, SessionPhase::Idle);
+    let ended = reduce(
+        result,
+        SessionEvent::WorkEnded {
+            id: "background".to_owned(),
+            at: later(1),
+        },
+    );
+    assert_eq!(ids(&ended), [""; 0]);
+    assert_eq!(ended.phase, SessionPhase::Idle);
+}
+
 /// The difference from an interruption: the end of a turn settles only the turn, and a
 /// subagent it spawned keeps working and reports its own end.
 #[test]
