@@ -957,6 +957,10 @@ fn an_interruption_leaves_a_background_subagents_question_open() {
             &from_subagent(EventKind::ActivityStarted, after(1)),
         );
         engine.apply_fact(&launched_in_background("agent", after(1)), "claude:alpha");
+        // A call of the turn itself, which only an interruption that was applied takes away.
+        let mut call = claude_event("alpha", EventKind::ActivityStarted, after(2));
+        call.activity_id = Some("own-call".to_owned());
+        ingest(&mut engine, &call);
         let second = if agent.is_some() { 6 } else { 4 };
         let mut question = claude_event("alpha", EventKind::UserInputRequired, after(second));
         question.agent_id = agent.map(str::to_owned);
@@ -965,6 +969,7 @@ fn an_interruption_leaves_a_background_subagents_question_open() {
             &TranscriptFact::TurnInterrupted { at: after(5) },
             "claude:alpha",
         );
+        assert_eq!(open_in(&engine), ["agent"]);
         engine
             .snapshot("claude:alpha")
             .map(|row| (row.phase, row.last_observed_at))
