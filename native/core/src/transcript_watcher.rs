@@ -16,7 +16,7 @@ use crate::silence;
 use crate::time::Moment;
 use crate::transcript::{TranscriptFact, TranscriptSignals};
 use crate::transcript_watch::{
-    LOCATE_GRACE, LOCATE_RETRY_INTERVAL, is_newer_usage, is_watchable, schedule,
+    LOCATE_GRACE, LOCATE_RETRY_INTERVAL, asking_subagents, is_newer_usage, is_watchable, schedule,
 };
 use crate::usage::AgentUsageLimits;
 use crate::wire::{AgentSource, SessionDescription};
@@ -40,6 +40,9 @@ pub struct ReadJob<F> {
     pub remembered_wait: Option<RememberedWait>,
     /// The one read a Codex turn gets after its Stop.
     pub is_final_read: bool,
+    /// Codex subagents a person is being asked for, whose own files say whether the dialog is
+    /// gone: `transcript_watch::subagent_end` over each file's tail, among this read's facts.
+    pub asking_subagents: Vec<String>,
     watch: u64,
 }
 
@@ -471,6 +474,7 @@ impl<F: Clone> TranscriptWatcher<F> {
                 live_since: None,
                 remembered_wait: waits.get(snapshot.id()).cloned(),
                 is_final_read: false,
+                asking_subagents: Vec::new(),
                 watch: identity,
             });
         }
@@ -601,6 +605,7 @@ impl<F: Clone> TranscriptWatcher<F> {
             let id = snapshot.id().to_owned();
             let source = snapshot.source();
             let label = snapshot.transcript_label().to_owned();
+            let asking = asking_subagents(snapshot);
             let mut watch = match self.watches.remove(&id) {
                 Some(watch) => watch,
                 None => self.new_watch(now, label.clone()),
@@ -628,6 +633,7 @@ impl<F: Clone> TranscriptWatcher<F> {
                     live_since: Some(watch.first_seen_at),
                     remembered_wait: None,
                     is_final_read: final_read,
+                    asking_subagents: asking,
                     watch: watch.identity,
                 });
             }

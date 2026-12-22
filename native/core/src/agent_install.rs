@@ -340,6 +340,21 @@ fn sender_words(source: AgentSource, event: &str) -> [String; 4] {
     ]
 }
 
+/// The `command` of an entry of ours, for one event, in the given form.
+pub fn hook_command(
+    source: AgentSource,
+    sender_path: &str,
+    event: &str,
+    form: HookCommandForm,
+) -> String {
+    let words = sender_words(source, event).join(" ");
+    match form {
+        HookCommandForm::PosixShell => format!("{} {words}", shell_quoted(sender_path)),
+        HookCommandForm::ProgramAndArguments => sender_path.to_owned(),
+        HookCommandForm::PowerShellCall => format!("& {} {words}", powershell_quoted(sender_path)),
+    }
+}
+
 /// One entry of ours, for one event, in the given form.
 fn hook_entry(
     source: AgentSource,
@@ -347,12 +362,7 @@ fn hook_entry(
     event: &str,
     form: HookCommandForm,
 ) -> JsonValue {
-    let words = sender_words(source, event).join(" ");
-    let command = match form {
-        HookCommandForm::PosixShell => format!("{} {words}", shell_quoted(sender_path)),
-        HookCommandForm::ProgramAndArguments => sender_path.to_owned(),
-        HookCommandForm::PowerShellCall => format!("& {} {words}", powershell_quoted(sender_path)),
-    };
+    let command = hook_command(source, sender_path, event, form);
     let mut fields = BTreeMap::from([
         ("type".to_owned(), JsonValue::string("command")),
         ("command".to_owned(), JsonValue::String(command)),

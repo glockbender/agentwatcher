@@ -248,6 +248,15 @@ function Get-Text($start) {
     }
     $null
 }
+# A text that comes after a program answered: looked for until it is there, ten seconds at most.
+function Wait-Text($start) {
+    for ($i = 0; $i -lt 40; $i++) {
+        $found = Get-Text $start
+        if ($found) { return $found }
+        Start-Sleep -Milliseconds 250
+    }
+    $null
+}
 # The page the right side shows, by its title: the first text the window has after the sidebar's.
 function Get-Title {
     # Tray Icon before Waiting Beacon: its link to that page has the page's name as its title.
@@ -426,6 +435,17 @@ if (Test-Path (Join-Path $sandboxGit 'git.exe')) {
     $env:PATH = "$sandboxGit;$env:PATH"
     $start.EnvironmentVariables['PATH'] = $env:PATH
 }
+# A stand-in for Codex, first on the search path: the Tooling and Git Protection pages ask it to
+# trust the hooks. sandbox-check.ps1 puts its script beside this one.
+$standIn = Join-Path $PSScriptRoot 'codex-app-server.ps1'
+if (-not (Test-Path $standIn)) {
+    $standIn = Join-Path (Split-Path $PSScriptRoot -Parent) 'windows-app\tests\programs\codex-app-server.ps1'
+}
+$standInFolder = Join-Path $support 'codex-stand-in'
+New-Item -ItemType Directory -Force $standInFolder | Out-Null
+[IO.File]::WriteAllText((Join-Path $standInFolder 'codex.cmd'),
+    "@powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$standIn`"`r`n")
+$start.EnvironmentVariables['PATH'] = "$standInFolder;$env:PATH"
 $process = [System.Diagnostics.Process]::Start($start)
 try {
     Start-Sleep -Milliseconds 2500
@@ -1777,6 +1797,30 @@ try {
     Test-That 'Continue asks to try the agent and waits for its signal' (
         (Get-Text 'Try your first session') -and (Get-Text 'Open Codex and accept its trust prompts') -and
         (Get-Text 'Waiting for a signal') -and (Get-Text "Working $arrow Needs you $arrow Done"))
+    # Codex is asked to trust the hooks (ADR-0067) through the stand-in: the question first, and
+    # nothing written before its yes.
+    $trustName = "Trust in Codex$([char]0x2026)"
+    $trustedFile = Join-Path $support '.codex\trusted'
+    $trustedText = 'Codex trusts these hooks'
+    Press $trustName
+    $asked = Wait-Text 'Report the session to the widget: '
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-codex-trust.png'))
+    Test-That "$trustName lists the hooks and their program before Codex writes anything" (
+        $asked -and $asked.Contains((Split-Path $Sender -Leaf)) -and
+        $asked.Contains('SessionStart') -and $asked.Contains('SubagentStop') -and
+        -not (Test-Path $trustedFile))
+    Press 'Cancel'
+    Test-That 'Cancel leaves the hooks untrusted' (
+        -not (Get-Text 'Report the session') -and -not (Test-Path $trustedFile) -and
+        (Find-Element $trustName ([System.Windows.Automation.ControlType]::Button)))
+    Press $trustName
+    $null = Wait-Text 'Report the session to the widget'
+    Press 'Trust Hooks'
+    $said = Wait-Text $trustedText
+    $trusted = if (Test-Path $trustedFile) { @(Get-Content $trustedFile) } else { @() }
+    Test-That "Trust Hooks has Codex trust the $($trusted.Count) hooks, and the guide says so" (
+        $said -and $trusted.Count -eq 11 -and
+        -not (Find-Element $trustName ([System.Windows.Automation.ControlType]::Button)))
     # The sender passes on a Codex thread a person started: one its index names, as Codex names
     # a thread in its first turn.
     [IO.File]::AppendAllText((Join-Path $support '.codex\session_index.jsonl'),
@@ -1826,6 +1870,18 @@ try {
     Test-That "Install$ellipsis writes the executor beside the app into Claude's settings.json, and the row says so" (
         $written.Contains($executorLeaf) -and $written.Contains('PreToolUse') -and
         (Get-Text 'Open a new Claude Code chat to load the installed hook'))
+    # Codex's profile is the other row, and its hook waits for the same trust.
+    Press "Install$ellipsis"
+    $offered = Find-Element $trustName ([System.Windows.Automation.ControlType]::Button)
+    [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-git-trust.png'))
+    Press $trustName
+    $asked = Wait-Text 'Checks Git commands: PreToolUse'
+    Press 'Trust Hooks'
+    $said = Wait-Text $trustedText
+    Test-That "Codex's Git hook offers $trustName, asks about that hook alone and says when it is trusted" (
+        $offered -and $asked -and $asked.Contains($executorLeaf) -and
+        -not $asked.Contains('Report the session') -and $said -and
+        @(Get-Content $trustedFile).Count -eq 12)
     Press "Remove$ellipsis"
     Test-That "Remove$ellipsis asks before the hook goes" (Get-Text 'Remove Git hook?')
     Press 'Remove Hook'

@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use agent_watch_core::AgentSource;
+use agent_watch_core::codex_trust::{TRUST_HINT, TRUST_TITLE, TRUSTED, TrustOffer};
 use agent_watch_core::git_hook_profile::{
     CODEX_RULES_FILE, CODEX_RULES_FOLDER, GitHookAction, GitHookCommand, GitHookRefusal,
     GitHookState, codex_windows_executor, profile_file_name,
@@ -27,6 +28,7 @@ use agent_watch_windows::git_hook::{
 use agent_watch_windows::{git_preview, git_rules_file};
 use slint::{ComponentHandle, SharedString, VecModel};
 
+use crate::codex_trust;
 use crate::models::strings;
 use crate::ui::{GitDefaultRow, GitProfile, GitProtection, GitRuleRow, SettingsWindow};
 
@@ -122,6 +124,8 @@ pub struct GitPage {
     asking_git: u64,
     profiles: Vec<Profile>,
     executor: String,
+    /// Whether a Codex was found that can be asked to trust the hook.
+    has_codex: bool,
     asked: Option<Asked>,
     editing: Option<Editing>,
 }
@@ -144,14 +148,16 @@ impl GitPage {
             asking_git: 0,
             profiles: Vec::new(),
             executor: executor(),
+            has_codex: false,
             asked: None,
             editing: None,
         }
     }
 
     /// The page opened: the file and every profile read anew.
-    pub fn opened(&mut self, profiles: Vec<(AgentSource, PathBuf)>) {
+    pub fn opened(&mut self, profiles: Vec<(AgentSource, PathBuf)>, has_codex: bool) {
         self.load();
+        self.has_codex = has_codex;
         self.profiles = profiles
             .into_iter()
             .map(|(source, folder)| Profile {
@@ -224,6 +230,9 @@ impl GitPage {
             return;
         };
         let result = self.hook(action, profile.source, &profile.folder);
+        if action != GitHookAction::Status {
+            codex_trust::hooks_changed(&profile.folder);
+        }
         let Some(profile) = self.profiles.get_mut(index) else {
             return;
         };
@@ -465,6 +474,47 @@ impl GitPage {
         }
     }
 
+    fn profile_row(&self, profile: &Profile) -> GitProfile {
+        let is_codex = profile.source == AgentSource::Codex;
+        let trust = if is_codex && profile.hook == ProfileHook::Registered {
+            codex_trust::offer(&profile.folder, self.has_codex)
+        } else {
+            TrustOffer::Unavailable
+        };
+        let error = profile.error.clone().or_else(|| {
+            codex_trust::problem()
+                .filter(|(folder, _)| is_codex && *folder == profile.folder)
+                .map(|(_, text)| text)
+        });
+        GitProfile {
+            client: profile.source.shown_name().into(),
+            path: profile.folder.display().to_string().into(),
+            status: profile.hook.status().into(),
+            tone: match profile.hook {
+                ProfileHook::Registered => 1,
+                ProfileHook::NeedsRepair => 2,
+                _ => 0,
+            },
+            button: profile.hook.button().unwrap_or_default().into(),
+            busy: profile.busy,
+            error: error.unwrap_or_default().into(),
+            note: if trust == TrustOffer::Trusted {
+                TRUSTED
+            } else {
+                profile.hook.note(is_codex).unwrap_or_default()
+            }
+            .into(),
+            trust: if matches!(trust, TrustOffer::Ask | TrustOffer::Asking) {
+                TRUST_TITLE
+            } else {
+                ""
+            }
+            .into(),
+            trust_hint: TRUST_HINT.into(),
+            can_trust: trust == TrustOffer::Ask,
+        }
+    }
+
     /// The page drawn from its state.
     fn draw(&self, page: &GitProtection<'_>) {
         let enabled = self.enabled();
@@ -487,24 +537,7 @@ impl GitPage {
         let profiles: Vec<GitProfile> = self
             .profiles
             .iter()
-            .map(|profile| GitProfile {
-                client: profile.source.shown_name().into(),
-                path: profile.folder.display().to_string().into(),
-                status: profile.hook.status().into(),
-                tone: match profile.hook {
-                    ProfileHook::Registered => 1,
-                    ProfileHook::NeedsRepair => 2,
-                    _ => 0,
-                },
-                button: profile.hook.button().unwrap_or_default().into(),
-                busy: profile.busy,
-                error: profile.error.clone().unwrap_or_default().into(),
-                note: profile
-                    .hook
-                    .note(profile.source == AgentSource::Codex)
-                    .unwrap_or_default()
-                    .into(),
-            })
+            .map(|profile| self.profile_row(profile))
             .collect();
         page.set_profiles(Rc::new(VecModel::from(profiles)).into());
         page.set_rules_heading(git_rules::RULES_HEADING.into());
@@ -749,7 +782,7 @@ impl GitPage {
 /// Whether a command found in a profile is Git protection's own: this copy's executor, one from
 /// a copy that moved, or Codex's call of either.
 /// The executor beside the app's own file.
-fn executor() -> String {
+pub fn executor() -> String {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|folder| folder.join(EXECUTOR_FILE)))
@@ -873,10 +906,14 @@ pub fn opened() {
     let profiles = crate::APP.with(|app| {
         let app = app.borrow();
         let app = app.as_ref()?;
-        Some(app.tooling.agent_profiles(app.settings.values()))
+        Some((
+            app.tooling.agent_profiles(app.settings.values()),
+            codex_trust::codex_program(app.tooling.home()).is_some(),
+        ))
     });
-    if let Some(profiles) = profiles {
-        with_page(|page| page.opened(profiles));
+    if let Some((profiles, has_codex)) = profiles {
+        codex_trust::page_opened();
+        with_page(|page| page.opened(profiles, has_codex));
     }
 }
 
@@ -941,6 +978,18 @@ pub fn wire(window: &SettingsWindow) {
     page.on_enabled_toggled(|on| with_page(|page| page.enabled_toggled(on)));
     page.on_program_toggled(|on| with_page(|page| page.program_toggled(on)));
     page.on_profile_pressed(|at| with_page(|page| page.profile_pressed(index(at))));
+    page.on_trust_pressed(|at| {
+        let mut folder = None;
+        with_page(|page| {
+            folder = page
+                .profiles
+                .get(index(at))
+                .map(|profile| profile.folder.clone());
+        });
+        if let Some(folder) = folder {
+            codex_trust::pressed(folder);
+        }
+    });
     page.on_operation_chosen(|at| {
         with_page(|page| {
             if let Some(&operation) = Operation::ALL.get(index(at)) {

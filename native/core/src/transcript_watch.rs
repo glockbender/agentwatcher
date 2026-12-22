@@ -247,6 +247,32 @@ pub fn codex_wait_evidence(
     }
 }
 
+/// The Codex subagents this session waits for a person on behalf of, by the labels their own
+/// files are found under: a subagent's identifier is its thread's.
+///
+/// Refusing a subagent's permission with Escape stops the subagent and fires no hook, and only
+/// the subagent's own file says so: the row went on asking for a dialog that was gone. Measured
+/// on Codex 0.180.0-alpha.5. For Claude the record it keeps of its process says so (ADR-0010).
+pub fn asking_subagents(snapshot: &SessionSnapshot) -> Vec<String> {
+    if snapshot.source() != AgentSource::Codex {
+        return Vec::new();
+    }
+    snapshot
+        .unanswered_dialogs()
+        .iter()
+        .filter_map(|dialog| dialog.agent_id.clone())
+        .collect()
+}
+
+/// What the end of an asking subagent's own file says: that its work is over, or `None` while
+/// its turn goes on. `tail` may begin inside a record.
+pub fn subagent_end(label: &str, tail: &[u8]) -> Option<TranscriptFact> {
+    transcript_reader::codex_turn_ended_at(tail).map(|at| TranscriptFact::WorkEnded {
+        activity_id: label.to_owned(),
+        at,
+    })
+}
+
 /// Whether a quota read from the default Codex folder replaces the one held: the newer
 /// reading wins, and any reading beats none.
 pub fn is_newer_usage(held: Option<&AgentUsageLimits>, reading: &AgentUsageLimits) -> bool {

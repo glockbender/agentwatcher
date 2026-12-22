@@ -11,13 +11,53 @@
     { "at": 23500, "says": "executing" },
     { "at": 40000, "says": "completed" }
   ],
+  "codex-awaited-subagent-after-escape": [
+    { "at": 9000, "says": "executing, 1 shell, 1 subagent, 1 tool" },
+    { "at": 20000, "says": "idle, 1 shell, 1 subagent" },
+    { "at": 35000, "says": "idle" }
+  ],
   "codex-exec-out-of-credits": [
     { "at": 600, "says": "executing" },
     { "at": 1300, "says": "sessionClosed" }
   ],
+  "codex-failed-command": [
+    { "at": 7500, "says": "executing, 1 shell" },
+    { "at": 9500, "says": "completed" },
+    { "at": 9600, "says": "sessionClosed" }
+  ],
   "codex-out-of-credits": [
     { "at": 1000, "says": "executing" },
     { "at": 20000, "says": "rateLimited" }
+  ],
+  "codex-permission-beside-a-command": [
+    { "at": 6000, "says": "waitingForUser, asks approval, 2 shell" },
+    { "at": 17000, "says": "idle" }
+  ],
+  "codex-subagent": [
+    { "at": 12000, "says": "executing, 1 shell, 1 subagent, 1 tool" },
+    { "at": 17000, "says": "completed" }
+  ],
+  "codex-subagent-after-escape": [
+    { "at": 12000, "says": "executing, 2 shell, 1 subagent" },
+    { "at": 20000, "says": "idle, 1 shell, 1 subagent" },
+    { "at": 40000, "says": "idle" }
+  ],
+  "codex-subagent-asks": [
+    { "at": 12000, "says": "waitingForUser, asks approval by a subagent, 1 shell, 1 subagent, 1 tool" },
+    { "at": 30000, "says": "executing, 1 tool" }
+  ],
+  "codex-subagent-asks-after-turn": [
+    { "at": 10000, "says": "waitingForChildren, 1 shell, 1 subagent" },
+    { "at": 21000, "says": "waitingForUser, asks approval by a subagent, 2 shell, 1 subagent" },
+    { "at": 36000, "says": "completed" }
+  ],
+  "codex-turn-interrupted": [
+    { "at": 8000, "says": "executing, 1 shell" },
+    { "at": 12000, "says": "idle" }
+  ],
+  "codex-two-commands": [
+    { "at": 6000, "says": "executing, 2 shell" },
+    { "at": 20000, "says": "completed" }
   ],
   "failed-command": [
     { "at": 1550, "says": "executing, 1 shell" },

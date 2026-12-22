@@ -73,6 +73,18 @@ export global Tooling {
     callback continue-on();
 }
 
+// The question before Codex is asked to trust the app's hooks (`src/codex_trust.rs`). Two pages
+// lead to it, so it stands over the whole window and belongs to neither.
+export global CodexTrust {
+    in property <bool> asking;
+    in property <string> title;
+    in property <string> message;
+    in property <string> confirm-text;
+    in property <string> cancel-text;
+    callback confirmed();
+    callback cancelled();
+}
+
 // One integration: what it is, where it stands, the file, what is left to do, and its buttons
 // beside it rather than under it.
 component RowView inherits HorizontalLayout {

@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::agent_install::{InstallationState, SetupJourney};
+use crate::codex_trust::{TRUST_HINT, TRUST_TITLE, TRUSTED, TrustOffer};
 use crate::tooling_text::{
     ADD_FOLDER_TITLE, FORGET_FOLDER_HINT, FORGET_FOLDER_TITLE, MISSING_FOLDER_TEXT,
     OTHER_FOLDERS_TITLE, folder_hooks_title, hook_action_title, hook_next_step, hook_state_text,
@@ -92,6 +93,11 @@ pub enum Press {
         source: AgentSource,
         folder: String,
     },
+    /// Ask Codex about Agent Watch's hooks in this folder, and after a yes have it trust them
+    /// (ADR-0067).
+    TrustCodexHooks {
+        folder: String,
+    },
 }
 
 /// One of an agent's folders and where its hooks stand there, read in one go.
@@ -143,6 +149,61 @@ pub fn agent_sections(
             }
         })
         .collect()
+}
+
+/// The sections with the press that has Codex trust Agent Watch's hooks (ADR-0067), in each of
+/// Codex's rows whose hooks are all there. A shell that can ask Codex adds it; the Swift app
+/// cannot yet, so `agent_sections` alone is what it draws.
+///
+/// The press stands beside hooks that have been heard from as well: they are untrusted again
+/// after a repair, and the row cannot know it without asking.
+pub fn offering_codex_trust(
+    mut sections: Vec<Section>,
+    folders: &[FolderReading],
+    offer: impl Fn(&str) -> TrustOffer,
+) -> Vec<Section> {
+    let codex = AgentSource::ALL
+        .iter()
+        .position(|source| *source == AgentSource::Codex);
+    let Some(section) = codex.and_then(|index| sections.get_mut(index)) else {
+        return sections;
+    };
+    // The rows of `agent_sections`: the default folder's, then the listed ones in their order.
+    let (default, listed): (Vec<_>, Vec<_>) =
+        folders.iter().partition(|reading| reading.is_default);
+    for (row, reading) in section
+        .rows
+        .iter_mut()
+        .zip(default.into_iter().chain(listed))
+    {
+        let is_complete = matches!(
+            reading.state,
+            InstallationState::Installed | InstallationState::Unheard
+        );
+        let offer = offer(&reading.folder);
+        if !is_complete || offer == TrustOffer::Unavailable {
+            continue;
+        }
+        if offer == TrustOffer::Trusted {
+            if reading.state == InstallationState::Unheard {
+                row.next_step = Some(TRUSTED.to_owned());
+            }
+            continue;
+        }
+        let press = Action {
+            is_enabled: offer == TrustOffer::Ask,
+            hint: Some(TRUST_HINT.to_owned()),
+            ..Action::new(
+                TRUST_TITLE,
+                Press::TrustCodexHooks {
+                    folder: reading.folder.clone(),
+                },
+            )
+        };
+        // First: while nothing arrives it is what the person came for, and `Remove` is not.
+        row.actions.insert(0, press);
+    }
+    sections
 }
 
 /// The program every entry runs, shown only when the stable link to it could not be made. In

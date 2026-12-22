@@ -689,7 +689,7 @@ fn work_ended_closes_background_work_that_its_own_call_cannot() {
 /// went on claiming to be working with no event that could stop it.
 #[test]
 fn an_interrupted_turn_goes_to_rest_rather_than_claiming_completion() {
-    let mut session = in_phase(SessionPhase::Executing);
+    let mut session = claude_session(SessionPhase::Executing, start().before(seconds(1)));
     session.activities = vec![activity("shell"), subagent("agent", start())];
 
     let result = reduce(session, SessionEvent::TurnInterrupted { at: start() });
@@ -710,7 +710,7 @@ fn an_interrupted_turn_goes_to_rest_rather_than_claiming_completion() {
 /// its end is reported later. Measured on Claude Code 2.1.354.
 #[test]
 fn an_interruption_leaves_background_work_running() {
-    let mut session = in_phase(SessionPhase::Executing);
+    let mut session = claude_session(SessionPhase::Executing, start().before(seconds(1)));
     session.activities = vec![
         activity("foreground"),
         background_shell("background", start()),
@@ -745,7 +745,7 @@ fn an_interruption_leaves_a_background_subagent_and_its_calls() {
         parent_id: Some(parent.to_owned()),
         ..activity(id)
     };
-    let mut session = in_phase(SessionPhase::Executing);
+    let mut session = claude_session(SessionPhase::Executing, start().before(seconds(1)));
     session.activities = vec![
         launched("background", true),
         call_of("call-of-background", "background"),
@@ -765,6 +765,88 @@ fn an_interruption_leaves_a_background_subagent_and_its_calls() {
     assert_eq!(
         ids(&reduce(stopped, completed("background", later(1)))),
         [""; 0]
+    );
+}
+
+/// A Codex subagent is a thread of its own: Esc stops the turn that launched it and not the
+/// subagent, whose own stop is reported later. Measured on Codex 0.180.0-alpha.5.
+#[test]
+fn an_interruption_leaves_a_codex_subagent_and_its_calls() {
+    let mut session = in_phase(SessionPhase::Executing);
+    session.activities = vec![
+        activity("of-the-turn"),
+        subagent("agent", start()),
+        call_of("agent", "of-the-agent", start()),
+    ];
+
+    let stopped = reduce(session, SessionEvent::TurnInterrupted { at: start() });
+    assert_eq!(ids(&stopped), ["agent", "of-the-agent"]);
+    assert_eq!(stopped.phase, SessionPhase::Idle);
+
+    let ended = reduce(stopped, completed("agent", later(1)));
+    assert_eq!(ids(&ended), [""; 0]);
+    assert_eq!(ended.phase, SessionPhase::Idle);
+}
+
+/// An answer to a subagent starts no turn: the row goes back to what the finished or stopped
+/// turn had left it at, whether the dialog came after that end or before it. Such a row went on
+/// claiming to work with nothing to end it. Seen in a recording of Codex 0.180.0-alpha.5.
+#[test]
+fn an_answered_subagent_does_not_restart_a_turn_that_is_over() {
+    let asks = || SessionEvent::UserInputRequired {
+        reason: UserInputRequestKind::Approval,
+        activity_id: None,
+        agent_id: Some("agent".to_owned()),
+        at: later(1),
+    };
+    let working = || {
+        let mut session = in_phase(SessionPhase::Executing);
+        session.worked_once = Some(true);
+        session.activities = vec![subagent("agent", start())];
+        session
+    };
+    let stop = || SessionEvent::TurnInterrupted { at: later(1) };
+    let gone = || SessionEvent::WorkEnded {
+        id: "agent".to_owned(),
+        at: later(2),
+    };
+    let goes_on = || started(call_of("agent", "next", later(2)), later(2));
+
+    for (first, second, after_its_end, after_an_answer) in [
+        (
+            turn_completed(later(1)),
+            asks(),
+            SessionPhase::Completed,
+            SessionPhase::WaitingForChildren,
+        ),
+        (
+            asks(),
+            turn_completed(later(1)),
+            SessionPhase::Completed,
+            SessionPhase::WaitingForChildren,
+        ),
+        (stop(), asks(), SessionPhase::Idle, SessionPhase::Idle),
+        (asks(), stop(), SessionPhase::Idle, SessionPhase::Idle),
+    ] {
+        let asked = reduce(reduce(working(), first), second);
+        assert_eq!(asked.phase, SessionPhase::WaitingForUser);
+        assert_eq!(reduce(asked.clone(), gone()).phase, after_its_end);
+        assert_eq!(reduce(asked.clone(), goes_on()).phase, after_an_answer);
+
+        let prompted = reduce(asked, turn_started(SessionMode::Standard, later(2)));
+        assert_eq!(prompted.phase, SessionPhase::WaitingForUser);
+        assert_eq!(
+            reduce(prompted, gone()).phase,
+            SessionPhase::Executing,
+            "a prompt is a turn of its own"
+        );
+    }
+
+    let asked = reduce(working(), asks());
+    assert_eq!(
+        reduce(asked, gone()).phase,
+        SessionPhase::Executing,
+        "the turn goes on beside its subagent"
     );
 }
 

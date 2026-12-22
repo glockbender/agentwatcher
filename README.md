@@ -125,8 +125,9 @@ On Windows, see [On Windows](#on-windows). On a Mac:
 3. Open Agent Watch. The empty widget offers **Connect Agent →**, which opens a short guide in
    **Settings… → Tooling**. Choose Claude Code or Codex and press **Install Connection**.
 4. **Claude Code:** run `/reload-plugins` in a running session, or start a new one.
-   **Codex:** accept its trust prompt for the hooks. Then send a short request; the session
-   appears in the widget.
+   **Codex:** accept its trust prompt for the hooks; on Windows, **Trust in Codex…** in the guide
+   and in **Tooling** does it for you, after showing the hooks. Then send a short request; the
+   session appears in the widget.
 
 Nothing is written into an agent's configuration until you press an install button. Connect the
 other agent later in **Settings… → Tooling**. The widget shows input tokens for Claude and can show
@@ -164,7 +165,8 @@ The widget, its themes, the card, the waiting beacon, **Projects & Recent**, acc
 protection, updates and all pages of **Settings…** work as on a Mac. What differs:
 
 - **The icon** is in the notification area, at the right end of the taskbar. It is always the
-  sphere, and it does not move. Its settings are on the **Tray Icon** page.
+  sphere, and it does not move. A left click opens **Projects & Recent**, a right click the menu. Its
+  settings are on the **Tray Icon** page.
 - **`Ctrl+Alt+W`** shows or hides the widget. Opening Agent Watch again also shows it, not
   **Projects & Recent**.
 - **The theme editor** has no panel material, highlight or menu marks and no motion for the icon:

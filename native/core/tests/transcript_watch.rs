@@ -14,13 +14,14 @@ use agent_watch_core::freshness::DEFAULT_DISCONNECT_AFTER;
 use agent_watch_core::history::{self, RememberedWait, RememberedWaitEvidence};
 use agent_watch_core::transcript_reader::MAXIMUM_INCREMENT_BYTE_COUNT;
 use agent_watch_core::transcript_watch::{
-    COALESCE_WINDOW, LOCATE_GRACE, LOCATE_RETRY_INTERVAL, codex_wait_evidence, first_read,
-    first_read_start, is_default_codex_transcript, is_newer_usage, is_watchable, needs_tail,
-    ordinary, resynchronized, schedule, tail_wait_evidence, watchable_sessions,
+    COALESCE_WINDOW, LOCATE_GRACE, LOCATE_RETRY_INTERVAL, asking_subagents, codex_wait_evidence,
+    first_read, first_read_start, is_default_codex_transcript, is_newer_usage, is_watchable,
+    needs_tail, ordinary, resynchronized, schedule, subagent_end, tail_wait_evidence,
+    watchable_sessions,
 };
 use agent_watch_core::{
     AgentSource, AgentUsageLimits, AwaitedDialog, Moment, MonitoringFault, SessionMode,
-    SessionPhase, TranscriptFact, UserInputRequestKind,
+    SessionPhase, SessionSnapshot, TranscriptFact, UserInputRequestKind,
 };
 use support::{moment, seconds, session_at_index};
 
@@ -481,4 +482,54 @@ fn the_newer_default_codex_quota_wins() {
         Some(&reading(start())),
         &reading(start().before(seconds(1)))
     ));
+}
+
+/// A Codex subagent asked for a permission is a thread with a file of its own, and only that
+/// file says the person closed the dialog. Measured on Codex 0.180.0-alpha.5.
+#[test]
+fn an_asking_codex_subagents_file_says_when_it_stopped() {
+    let record = |kind: &str, second: u32| {
+        format!(
+            "{{\"timestamp\":\"2027-01-15T08:00:{second:02}.000Z\",\"type\":\"event_msg\",\
+             \"payload\":{{\"type\":\"{kind}\"}}}}\n"
+        )
+    };
+    // The file opens with a copy of the parent's history, its aborted turn included, and the
+    // tail may begin inside a record.
+    let asking = format!(
+        "\"cut\":1}}\n{}{}{}",
+        record("task_started", 1),
+        record("turn_aborted", 1),
+        record("task_started", 2)
+    );
+    assert_eq!(subagent_end("agent", asking.as_bytes()), None);
+    for kind in ["turn_aborted", "task_complete"] {
+        let stopped = format!("{asking}{}", record(kind, 9));
+        assert_eq!(
+            subagent_end("agent", stopped.as_bytes()),
+            Some(TranscriptFact::WorkEnded {
+                activity_id: "agent".to_owned(),
+                at: Moment::from_unix_seconds(1_800_000_009),
+            })
+        );
+    }
+}
+
+#[test]
+fn only_a_codex_row_names_the_subagents_it_waits_beside() {
+    for (source, asked) in [
+        (AgentSource::Codex, vec!["agent".to_owned()]),
+        (AgentSource::Claude, Vec::new()),
+    ] {
+        let mut row = SessionSnapshot::new("row", source, 1, Moment::from_unix_seconds(0));
+        assert_eq!(asking_subagents(&row), [""; 0]);
+        row.set_awaited_dialogs(vec![
+            AwaitedDialog::default(),
+            AwaitedDialog {
+                agent_id: Some("agent".to_owned()),
+                ..AwaitedDialog::default()
+            },
+        ]);
+        assert_eq!(asking_subagents(&row), asked);
+    }
 }

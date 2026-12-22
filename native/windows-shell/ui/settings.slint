@@ -13,7 +13,7 @@ import { MenuBarPage, StateLine } from "menu_bar_page.slint";
 import { AppearancePage } from "appearance_page.slint";
 import { Question, ThemeLine, ThemesPage } from "themes_page.slint";
 import { KindLine, PartLine, RowsPage, VariantSet } from "rows_page.slint";
-import { ToolingPage } from "tooling_page.slint";
+import { CodexTrust, ToolingPage } from "tooling_page.slint";
 import { GitProtectionOverlays, GitProtectionPage } from "git_protection_page.slint";
 import { WorkingCopiesPage } from "working_copies_page.slint";
 import { ResourcesPage } from "resources_page.slint";
@@ -754,6 +754,16 @@ export component SettingsWindow inherits Window {
     if root.page-shown == 10: GitProtectionOverlays {
         width: root.width;
         height: root.height;
+    }
+    if CodexTrust.asking: Question {
+        width: root.width;
+        height: root.height;
+        title: CodexTrust.title;
+        message: CodexTrust.message;
+        confirm-text: CodexTrust.confirm-text;
+        cancel-text: CodexTrust.cancel-text;
+        confirmed => { CodexTrust.confirmed(); }
+        cancelled => { CodexTrust.cancelled(); }
     }
     if root.asking: Question {
         width: root.width;

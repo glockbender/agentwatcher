@@ -12,7 +12,7 @@ use crate::session::{
 };
 use crate::silence;
 use crate::time::Moment;
-use crate::wire::BackgroundWorkKind;
+use crate::wire::{AgentSource, BackgroundWorkKind};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SessionEvent {
@@ -136,6 +136,7 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
 
         SessionEvent::TurnStarted { mode, at } => {
             next.rate_limit_reached_at = None;
+            next.resting_phase = None;
             next.mode = mode;
             // A new prompt ends the previous turn whatever became of it, so the same sweep as
             // `TurnCompleted` runs here — and for the same reason, with the same exception for
@@ -192,6 +193,7 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             let owner = activity.parent_id.clone();
             if owner.is_none() && activity.kind != ActivityKind::Subagent {
                 next.rate_limit_reached_at = None;
+                next.resting_phase = None;
             }
             next.activities.retain(|known| known.id != activity.id);
             next.activities.push(activity);
@@ -277,10 +279,11 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             agent_id,
             at,
         } => {
+            next.wait_for_user();
             if agent_id.is_none() {
                 next.rate_limit_reached_at = None;
+                next.resting_phase = None;
             }
-            next.phase = SessionPhase::WaitingForUser;
             // Claude Code reports a question of its own twice: the call, by name, and then a
             // permission request that names nothing. The second is the same dialog. Guessed at
             // below, it was tied to the command before the question, and the late end of that
@@ -344,12 +347,10 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             // Its wait is released by that child's own stop, by the ending of the call being
             // asked about, or by the session's own record (ADR-0010).
             next.end_dialogs(|dialog| dialog.agent_id.is_none());
-            if !next.is_awaiting_answer() {
-                next.phase = if next.activities.is_empty() {
-                    SessionPhase::Completed
-                } else {
-                    SessionPhase::WaitingForChildren
-                };
+            if next.is_awaiting_answer() {
+                next.resting_phase = Some(SessionPhase::WaitingForChildren);
+            } else {
+                next.phase = phase_after_turn(&next);
             }
             next.last_observed_at = at;
         }
@@ -368,6 +369,8 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             //
             // What was sent to the background goes on, a subagent with the calls it made
             // included, and its end is reported later. Measured on Claude Code 2.1.354.
+            // Every Codex subagent goes on, one the turn waited for included, and reports its
+            // own stop. Measured on Codex 0.180.0-alpha.5.
             //
             // Idle, not completed: nothing completed. A green lamp on a turn a person stopped
             // states the opposite of what happened, while idle says what is true — the
@@ -375,12 +378,16 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             let going_on: BTreeSet<String> = next
                 .activities
                 .iter()
-                .filter(|activity| activity.outlives_its_call)
+                .filter(|activity| {
+                    activity.outlives_its_call
+                        || (next.source() == AgentSource::Codex
+                            && activity.kind == ActivityKind::Subagent)
+                })
                 .map(|activity| activity.id.clone())
                 .collect();
             let goes_on = |id: Option<&String>| id.is_some_and(|id| going_on.contains(id));
             next.activities.retain(|activity| {
-                activity.outlives_its_call || goes_on(activity.parent_id.as_ref())
+                goes_on(Some(&activity.id)) || goes_on(activity.parent_id.as_ref())
             });
             // A background subagent's question may have come after the marker, and nothing would
             // ask it again. One the person did close is ended by the session's record.
@@ -388,6 +395,7 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             next.end_dialogs(|dialog| !goes_on(dialog.agent_id.as_ref()));
             if next.is_awaiting_answer() {
                 next.phase = SessionPhase::WaitingForUser;
+                next.resting_phase = Some(SessionPhase::Idle);
                 // Never back: a record from between the two would then end the wait.
                 next.last_observed_at = next.last_observed_at.max(at);
             } else {
@@ -457,6 +465,10 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
         next.monitoring_fault = None;
     }
 
+    if next.phase != SessionPhase::WaitingForUser {
+        next.resting_phase = None;
+    }
+
     // Here for the reason just given: every way into a phase of a turn runs through this
     // function. Only ever set — a session that has worked stays one that has.
     if next.phase.means_the_session_has_worked() {
@@ -478,7 +490,20 @@ fn phase_after_answer(snapshot: &SessionSnapshot) -> SessionPhase {
     if snapshot.rate_limit_reached_at.is_some() {
         SessionPhase::RateLimited
     } else {
-        working_phase(snapshot.mode)
+        match snapshot.resting_phase {
+            Some(SessionPhase::Idle) => SessionPhase::Idle,
+            Some(_) => phase_after_turn(snapshot),
+            None => working_phase(snapshot.mode),
+        }
+    }
+}
+
+/// Where a turn that ended leaves the row: done, unless something it started still runs.
+fn phase_after_turn(snapshot: &SessionSnapshot) -> SessionPhase {
+    if snapshot.activities.is_empty() {
+        SessionPhase::Completed
+    } else {
+        SessionPhase::WaitingForChildren
     }
 }
 

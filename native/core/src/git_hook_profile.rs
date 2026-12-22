@@ -238,7 +238,7 @@ pub fn owned_group_written_as(source: AgentSource, command: GitHookCommand<'_>) 
                 AgentSource::Codex => {
                     entry.insert(
                         "command".to_owned(),
-                        Value::from(codex_windows_command(path)),
+                        Value::from(codex_windows_hook_command(path)),
                     );
                     "Bash"
                 }
@@ -252,7 +252,7 @@ pub fn owned_group_written_as(source: AgentSource, command: GitHookCommand<'_>) 
 }
 
 /// The PowerShell call Codex on Windows runs as the hook.
-fn codex_windows_command(executor_path: &str) -> String {
+pub fn codex_windows_hook_command(executor_path: &str) -> String {
     format!("& {} hook --host codex", powershell_quoted(executor_path))
 }
 

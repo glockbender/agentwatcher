@@ -18,6 +18,10 @@ export struct GitProfile {
     busy: bool,
     error: string,
     note: string,
+    // Has Codex trust the hook (ADR-0067); empty where there is nothing to ask.
+    trust: string,
+    trust-hint: string,
+    can-trust: bool,
 }
 
 // A default rule's row: its title, the line under it, and the level it asks for.
@@ -112,6 +116,7 @@ export global GitProtection {
     callback enabled-toggled(bool);
     callback program-toggled(bool);
     callback profile-pressed(int);
+    callback trust-pressed(int);
     callback operation-chosen(int);
     callback scope-chosen(int);
     callback choose-rules-folder();
@@ -215,11 +220,25 @@ component ProfileRow inherits VerticalLayout {
     if root.item.error != "": ErrorLine {
         text: root.item.error;
     }
-    if root.item.error == "" && root.item.note != "": Text {
-        text: root.item.note;
-        font-size: 11px;
-        wrap: word-wrap;
-        color: Palette.foreground.with-alpha(0.65);
+    if (root.item.error == "" && root.item.note != "") || root.item.trust != "": HorizontalLayout {
+        spacing: 12px;
+        Text {
+            text: root.item.error == "" ? root.item.note : "";
+            font-size: 11px;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            min-width: 0;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+        if root.item.trust != "": VerticalLayout {
+            alignment: start;
+            Button {
+                text: root.item.trust;
+                enabled: root.item.can-trust;
+                accessible-description: root.item.trust-hint;
+                clicked => { GitProtection.trust-pressed(root.index); }
+            }
+        }
     }
 }
 

@@ -202,6 +202,7 @@ fn job(job: &ReadJob<String>) -> Option<Value> {
         "liveSince": optional(job.live_since, file_seconds).ok()?,
         "rememberedWait": optional(job.remembered_wait.as_ref(), Wait::of).ok()?,
         "isFinalRead": job.is_final_read,
+        "askingSubagents": job.asking_subagents,
     }))
 }
 

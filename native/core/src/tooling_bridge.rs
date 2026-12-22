@@ -389,5 +389,8 @@ fn press_form(press: &Press) -> Value {
         Press::ForgetFolder { source, folder } => {
             json!({ "kind": "forgetFolder", "agent": source.name(), "folder": folder })
         }
+        Press::TrustCodexHooks { folder } => {
+            json!({ "kind": "trustCodexHooks", "folder": folder })
+        }
     }
 }
