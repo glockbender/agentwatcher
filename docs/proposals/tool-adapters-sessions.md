@@ -11,7 +11,7 @@ dev-cache. Чего здесь нет: договор с программой и
 
 **Статус:** связь с сессиями владелец принял 20.12 в разборе договора и ADR. Что добавлено при
 записи без него — ниже, «Добавлено без владельца». У Agent Watch кода нет; со стороны dev-cache
-остались `deferrable` и хук («Что нужно от dev-cache»).
+`deferrable` ждёт слияния, а хук ещё делается («Что нужно от dev-cache»).
 
 > **Коротко.** Файлы после отключения тома без `eject` восстанавливает сам dev-cache. Agent Watch
 > берёт из своих сессий то, чего у инструмента нет: чей процесс держит том и чем занята его сессия.
@@ -125,11 +125,12 @@ failures then came from that, rerun, fix nothing». Так агент не чи�
 
 ## Что нужно от dev-cache
 
-В `main` dev-cache (`f8fa5fa`) уже есть `held_by`, `unclean_detach`, отказ с `held` и уведомление;
-нет `deferrable` и `hook` ([tool-adapter-dev-cache-work.md](tool-adapter-dev-cache-work.md)).
+В `main` dev-cache (`bd02502`) уже есть `held_by`, `unclean_detach`, отказ с `held` и уведомление;
+`deferrable` — в открытом PR 17, `hook` ещё делается
+([tool-adapter-dev-cache-work.md](tool-adapter-dev-cache-work.md)).
 
 - **`held_by` в файле состояния:** `in_use` — процессы программ, которые могут писать через
-  ссылку, пока она на томе: `ps` тех же программ, что ждёт переключение, без обращения к тому;
+  ссылку, пока она на томе: `ps` программ настроенных инструментов, без обращения к тому;
   `switch` и `recovery` — кого ждёт служба. Служба переписывает поле на каждом запуске.
 - **`unclean_detach` в файле состояния:** `seen_at`, `noticed_at`, `recovered_at` последнего
   отключения без `eject`. Сейчас это событие `detached` во внутреннем `events.json`.
