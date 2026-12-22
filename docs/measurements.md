@@ -19,6 +19,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Claude Code 2.1.354 | С настоящим Claude Code не проверено: в папке, которой человек не дал доверия, `claude --bg` отказывает и процесса не оставляет. | [session-focus-windows.md, «Фоновая сессия»](session-focus-windows.md#фоновая-сессия) |
 | Claude Code 2.1.354 | Поля `status` и `statusUpdatedAt` на Windows в ней есть; настоящий ответ на диалог на Windows не замерен, проверка подставляет запись сама. | [widget-windows.md, «Что есть»](widget-windows.md#что-есть) |
 | Claude Code 2.1.353 | У Claude Code команда `Bash` с ненулевым кодом выхода — упавший вызов: в транскрипте её результат несёт `is_error: true`. | [0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md, «Что нужно было решить»](adr/0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md#что-нужно-было-решить) |
 | Claude Code 2.1.339 | Хуком, который отдаёт вход обоим, они дали одинаковые запросы под `claude -p` (6 событий) и под интерактивным `claude` (7 событий, вид `cli`, процесс агента и описание). | [rust-core-sender.md](rust-core-sender.md) |
@@ -852,6 +853,7 @@
 | 10.0.22621 | Консоль сворачивается, и клик по строке её агента делает её передним окном, развёрнутым. | [session-focus-windows.md, «Поднять окно»](session-focus-windows.md#поднять-окно) |
 | 10.0.22621 | Вложенный `cmd` такого окна не получает, его получает внешний. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
 | 10.0.22621 | Так `cmd`, запущенный в новой консоли, открылся во вкладке Windows Terminal 1.25.3131.0, а не в окне `conhost`. | [session-focus-windows.md, «Терминал»](session-focus-windows.md#терминал) |
+| 10.0.22621 | С настоящим Claude Code не проверено: в папке, которой человек не дал доверия, `claude --bg` отказывает и процесса не оставляет. | [session-focus-windows.md, «Фоновая сессия»](session-focus-windows.md#фоновая-сессия) |
 | 10.0.22621 | Процесс, который уже завершился, но которого ещё держит кто-то другой, открывается, и о его выходе сообщается сразу. | [session-recovery.md, «Агент аварийно закрыт»](session-recovery.md#агент-аварийно-закрыт) |
 | 10.0.22621 | 164 из 164 в Windows Sandbox через `sandbox-check.ps1`, как описано в проверке виджета; до страницы `Widget` — 20 из 20 и на машине. | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
 | 10.0.22621 | «Сохранить» так закрывается, ничего не записав, — путь в нём набирается с клавиатуры, как рукой; | [settings-windows-check.md, «Проверка»](settings-windows-check.md#проверка) |
@@ -959,6 +961,7 @@
 | 10.0.22621 | Measured on Windows 10.0.22621: red 18, green 52, blue 86 typed into the dialog came back as 0x563412. | `native/windows-app/src/colour_ref.rs` |
 | 10.0.22621 | The wait still answers a client, and what it wrote is still read (Measured on Windows 10.0.22621). | `native/windows-app/src/system.rs` |
 | 10.0.22621 | Unlike macOS, Windows refuses a combination another process holds (measured on Windows 10.0.22621). | `native/windows-app/src/system/global_shortcut.rs` |
+| 10.0.22621 | in the new console, found it at its end and left at once (Measured on Windows 10.0.22621). | `native/windows-app/src/system/new_console.rs` |
 | 10.0.22621 | Git as its child (measured on Windows 10.0.22621), and ending the launcher alone would leave ! | `native/windows-app/src/system/process_group.rs` |
 | 10.0.22621 | Equal least and most sizes in the markup did not change that; it stayed so once made fixed until its size was asked for again (Measured on Windows 10.0.22621). | `native/windows-shell/src/beacon.rs` |
 | 10.0.22621 | Of several links the last one counts, as on macOS; anything that is not exactly a link to a page names none, but for the slash Windows puts after the name: a click on `agentwatch://projects` arrives as `agentwatch://projects/` (Measured… | `native/windows-shell/src/links.rs` |

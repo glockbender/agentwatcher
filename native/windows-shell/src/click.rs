@@ -21,7 +21,7 @@ use agent_watch_core::{Moment, SessionSnapshot};
 use agent_watch_windows::console_window::console_window;
 use agent_watch_windows::project_sessions::record_of_live_process;
 
-use crate::system;
+use crate::{background, system};
 
 /// The core's host for one click. `mark` marks a row as having lost its terminal in the engine.
 pub struct Clicker<M> {
@@ -136,8 +136,11 @@ impl<M: FnMut(&str) -> Option<SessionSnapshot>> ClickHost for Clicker<M> {
                 },
             );
         }
+        if background::is_shown_nowhere(session) {
+            return background::attach(session, &self.claude_folders);
+        }
         let window = session
-            .agent_process_id
+            .host_process_id()
             .and_then(|process_id| u32::try_from(process_id).ok())
             .and_then(console_window);
         let route = window.as_ref().map(|found| TabRoute::Window {

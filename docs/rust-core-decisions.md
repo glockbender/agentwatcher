@@ -317,7 +317,7 @@ Claude человека (`claude_is_working`), что говорит вопро�
 идентификаторы приложений — его. Ссылку Claude.app из записи Claude Code о процессе ядро строит
 (`claude_for_record`, в Swift — `DesktopSessionLink.claude(record:)`), а саму запись читает
 `process::ClaudeSessionRecord` ([перенос отправителя](rust-core-sender.md)). Правила маршрута у
-настольных клиентов (`claudeDesktopRoute`, `codexDesktopRoute`) и открытие фоновой сессии в новой вкладке (`BackgroundSessionAttach`) —
+настольных клиентов (`claudeDesktopRoute`, `codexDesktopRoute`) и вкладка Ghostty для фоновой сессии —
 возврат к сессии, шаг 5.6, как и вкладка Ghostty (`GhosttyFocus`) и адрес плагина IDE
 (`JetBrainsFocus`).
 
@@ -487,9 +487,9 @@ Claude человека (`claude_is_working`), что говорит вопро�
 
 ## Что осталось
 
-- Запись Claude Code о процессе (`ClaudeSessionRecord`) со ссылкой Claude.app из неё, маршрут у
-  настольных клиентов и открытие фоновой сессии (`BackgroundSessionAttach`) — шаг 5.6, вместе с
-  вкладкой Ghostty и адресом плагина IDE.
+- Маршрут у настольных клиентов, вкладка Ghostty и адрес плагина IDE — шаг 5.6. Правила фоновой
+  сессии (`BackgroundSessionAttach`) перенесены в `background_session`, кроме пяти случаев о вкладке
+  Ghostty: без неё их проверить не на чем.
 - Слова для Windows пишутся вместе с оболочкой и показываются владельцу на её картинках (шаги
   5.3–5.6): подсказка и журнал называют Ghostty, `claude attach` и команды `perl` и `kill`,
   маршрут — `TabRoute::Ghostty` и `TabRoute::JetBrains`, а «macOS could not open this chat.» —
