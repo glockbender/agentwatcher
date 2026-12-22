@@ -134,7 +134,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   copy a folder belongs to (`git_working_copy`), where a desktop chat can be opened
   (`project_sessions`), the global shortcut's registration (`global_shortcut`), the file half
   of the transcript watcher (`transcript_files`), the agents' logos read from their packages
-  (`agent_icon`), the writer of the settings file (`settings_file`), the event log's file (`event_log_file`), the session memory's file (`session_memory`), Claude Code asked for the plan's usage (`claude_usage_probe`), the writer of the theme
+  (`agent_icon`), the writer of the settings file (`settings_file`), the event log's file (`event_log_file`), the session memory's file (`session_memory`), Claude Code asked for the plan's usage (`claude_usage_probe`), the Codex quota of a folder's chats (`codex_profiles`), the writer of the theme
   files, which adds, imports, exports, edits and deletes them to the Recycle Bin (`theme_files`),
   Windows' Open, Save, folder and Color dialogs (`choose_file_to_open`, `choose_file_to_save`,
   `choose_folder`, `choose_colour`), where an agent's program is installed (`agent_programs`), the Ed25519 signature
@@ -151,7 +151,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
   widget fed by the hook channel, whose rows close when their agent's process ends, whose working
   sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
-  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, whose click raises the agent's console window (`docs/widget-windows.md`), and whose shortcut shows and hides it (`src/shortcut.rs`, ADR-0055), and whose rows and cards show what each agent uses while watching is on (`src/resources.rs`), and whose sessions come back after a restart while their agents run (`src/memory.rs`), and which shows the accounts' limits under its rows (`src/usage.rs`); and the settings window with its General, Tooling, Git Protection, Working Copies, Appearance, Edit Theme, Timing, Your Themes, Menu Bar, Waiting Beacon, Widget, Rows, Order, Resources and Diagnostics pages and the event log's window, opened from the icon's menu (`docs/settings-windows.md`, checked as
+  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, whose click raises the agent's console window (`docs/widget-windows.md`), and whose shortcut shows and hides it (`src/shortcut.rs`, ADR-0055), and whose rows and cards show what each agent uses while watching is on (`src/resources.rs`), and whose sessions come back after a restart while their agents run (`src/memory.rs`), and which shows the accounts' limits under its rows (`src/usage.rs`); the Projects & Recent window (`src/projects.rs`, `docs/projects-windows.md`), which the beacon opens too; and the settings window with its General, Tooling, Git Protection, Working Copies, Appearance, Edit Theme, Timing, Your Themes, Menu Bar, Waiting Beacon, Widget, Rows, Order, Resources and Diagnostics pages and the event log's window, opened from the icon's menu (`docs/settings-windows.md`, checked as
   `docs/settings-windows-check.md` says);
   its updates through Velopack from a signed feed (`src/update.rs`, ADR-0046, ADR-0057), packed by
   `release.ps1` and checked in Windows Sandbox by `update-sandbox.ps1`
@@ -160,7 +160,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   `check.ps1` (`docs/widget-windows-check.md`), a real click included, which also takes the widget's picture. It starts copies of
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The
   settings window is checked by `settings-check.ps1`, which starts the debug build with `--settings`.
-  `sandbox-check.ps1` runs both in Windows Sandbox, where neither a hand on the mouse nor another
+  `projects-check.ps1` checks the Projects & Recent window and runs in Windows Sandbox only: it registers a program for `claude://` links. `sandbox-check.ps1` runs all three in Windows Sandbox, where neither a hand on the mouse nor another
   program's window reaches them: run them there. Three cases run only on a desktop with the
   agents' apps and Windows' animation effects on: the two logos and the beacon's turning light.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).

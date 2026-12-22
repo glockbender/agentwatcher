@@ -30,6 +30,8 @@ pub mod agent_programs;
 pub mod channel;
 #[cfg(windows)]
 pub mod claude_usage_probe;
+#[cfg(windows)]
+pub mod codex_profiles;
 pub mod colour_ref;
 pub mod console_window;
 #[cfg(windows)]
@@ -64,12 +66,12 @@ pub mod update_feed;
 pub mod worktree_report;
 
 #[cfg(windows)]
-pub use system::clock_text;
-#[cfg(windows)]
 pub use system::global_shortcut;
 #[cfg(windows)]
 pub use system::home_folder;
 #[cfg(windows)]
 pub use system::{choose_colour, choose_file_to_open, choose_file_to_save, choose_folder};
+#[cfg(windows)]
+pub use system::{clock_text, date_and_time_text};
 #[cfg(windows)]
 pub use system::{local_time_of_day, random_bytes};

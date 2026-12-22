@@ -6,13 +6,11 @@
 //! is not in front, so only the application whose ordinary window is uppermost on a screen can
 //! cover it.
 
-use agent_watch_core::SessionSnapshot;
 use agent_watch_core::geometry::Rect;
 use agent_watch_core::theme::DotTiming;
 use agent_watch_core::waiting_beacon::{
     OtherWindow, SIDE, accessibility_label, count_title, frame, is_covered, target_screens,
 };
-use agent_watch_core::waiting_chats::WaitingChats;
 use agent_watch_core::widget_settings::WaitingBeaconScope;
 use slint::ComponentHandle;
 
@@ -20,11 +18,9 @@ use crate::settings::Settings;
 use crate::system;
 use crate::ui::Beacon;
 
-/// The chats waiting for a reply, as the core lists them, and the beacon's window on each screen
-/// it stands on.
+/// The beacon's window on each screen it stands on.
 #[derive(Default)]
 pub struct Beacons {
-    waiting: WaitingChats,
     /// Each window, whether it was kept from taking focus yet (Windows makes the window at its
     /// first show, and until then there is nothing to restyle), and how many passes in a row its
     /// size was asked for without taking.
@@ -32,18 +28,16 @@ pub struct Beacons {
 }
 
 impl Beacons {
-    /// Puts the beacon where the core says for `sessions`: on no screen, every screen, or the
+    /// Puts the beacon where the core says for `count` waiting chats: on no screen, every screen, or the
     /// screens an application covers, asked of Windows only then. `make` builds a new window and
     /// `again` is asked once more shortly while a window is not restyled or sized yet.
     pub fn show(
         &mut self,
-        sessions: &[SessionSnapshot],
+        count: usize,
         settings: &Settings,
         make: impl Fn() -> Option<Beacon>,
         again: fn(),
     ) {
-        self.waiting.update(sessions);
-        let count = self.waiting.rows().len();
         let screens = system::screens();
         let targets = target_screens(
             count,

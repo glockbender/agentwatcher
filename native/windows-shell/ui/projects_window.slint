@@ -1,0 +1,320 @@
+// The Projects & Recent window, Swift's `ProjectBrowserWindow`: the sidebar of recent chats, usage
+// by profile and the projects, and beside it the chats a filter and a search leave, the chats
+// waiting for a reply, or what is left of each agent folder's quota. It only draws: the words and
+// the lists come from the core through `src/projects.rs`.
+
+import { Button, LineEdit, ScrollView, Palette } from "std-widgets.slint";
+import { Segments } from "form.slint";
+
+// A line of the sidebar: Recent, Usage profiles, a project with its folder, or the chats of no
+// known project.
+export struct ProjectPlace {
+    title: string,
+    path: string,
+}
+
+// A chat. `age` is how long ago it was last heard, `note` what a click on it came to when it
+// brought nothing forward, and `resettable` whether its beacon may be reset by hand.
+export struct ChatLine {
+    title: string,
+    age: string,
+    detail: string,
+    note: string,
+    resettable: bool,
+}
+
+// One agent folder on the usage page: a heading on the first folder of an agent, then either a
+// note in place of a reading or the reading's lines.
+export struct ProfileLine {
+    heading: string,
+    path: string,
+    note: string,
+    observed: string,
+    five-hours: string,
+    seven-days: string,
+    tokens: string,
+}
+
+component SidebarLine inherits Rectangle {
+    in property <ProjectPlace> place;
+    in property <bool> selected;
+    callback chosen();
+    height: place.path == "" ? 28px : 42px;
+    border-radius: 5px;
+    background: selected ? Palette.accent-background.with-alpha(0.25)
+        : touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+    accessible-role: list-item;
+    accessible-label: place.title;
+    accessible-description: place.path;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-action-default => { root.chosen(); }
+    touch := TouchArea {
+        clicked => { root.chosen(); }
+    }
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        alignment: center;
+        Text {
+            text: place.title;
+            font-size: 13px;
+            overflow: elide;
+            color: Palette.foreground;
+        }
+        if place.path != "": Text {
+            text: place.path;
+            font-size: 11px;
+            overflow: elide;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+    }
+}
+
+component Chat inherits Rectangle {
+    in property <ChatLine> line;
+    in property <string> reset-text;
+    callback chosen();
+    callback reset();
+    border-radius: 5px;
+    background: touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
+    accessible-role: button;
+    accessible-label: line.title;
+    accessible-description: line.note == "" ? line.detail : line.detail + ". " + line.note;
+    accessible-action-default => { root.chosen(); }
+    menu := ContextMenuArea {
+        enabled: line.resettable;
+        Menu {
+            MenuItem {
+                title: reset-text;
+                activated => { root.reset(); }
+            }
+        }
+        touch := TouchArea {
+            clicked => { root.chosen(); }
+        }
+    }
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: line.title;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+                color: Palette.foreground;
+            }
+            Text {
+                text: line.detail;
+                font-size: 11px;
+                wrap: word-wrap;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+            if line.note != "": Text {
+                text: line.note;
+                font-size: 11px;
+                wrap: word-wrap;
+                color: Palette.foreground.with-alpha(0.65);
+            }
+        }
+        if line.age != "": Text {
+            text: line.age;
+            font-size: 11px;
+            color: Palette.foreground.with-alpha(0.65);
+        }
+    }
+}
+
+component Small inherits Text {
+    font-size: 11px;
+    wrap: word-wrap;
+    color: Palette.foreground.with-alpha(0.65);
+    accessible-role: text;
+}
+
+component Profile inherits VerticalLayout {
+    in property <ProfileLine> line;
+    spacing: 3px;
+    padding-bottom: 10px;
+    if line.heading != "": Text {
+        text: line.heading;
+        font-size: 13px;
+        font-weight: 600;
+        color: Palette.foreground;
+        accessible-role: text;
+    }
+    Text {
+        text: line.path;
+        font-size: 13px;
+        overflow: elide;
+        color: Palette.foreground;
+        accessible-role: text;
+    }
+    if line.note != "": Small { text: line.note; }
+    if line.observed != "": Small { text: line.observed; }
+    if line.five-hours != "": Small { text: line.five-hours; color: Palette.foreground; }
+    if line.seven-days != "": Small { text: line.seven-days; color: Palette.foreground; }
+    if line.tokens != "": Small { text: line.tokens; color: Palette.foreground; }
+}
+
+export component ProjectsWindow inherits Window {
+    in property <string> window-title;
+    title: window-title;
+
+    preferred-width: 840px;
+    preferred-height: 540px;
+    min-width: 700px;
+    min-height: 370px;
+    background: Palette.background;
+    forward-focus: search-field;
+
+    in property <string> projects-heading;
+    in property <[ProjectPlace]> places;
+    in property <int> selected;
+    callback place-chosen(int);
+
+    in property <string> settings-text;
+    callback open-settings();
+    in property <string> refresh-text;
+    callback refresh();
+
+    in property <string> search-prompt;
+    in-out property <string> search;
+    callback searched(string);
+    in property <[string]> filters;
+    in property <int> filter;
+    callback filter-chosen(int);
+
+    in property <[ChatLine]> chats;
+    // What stands in place of an empty list.
+    in property <string> empty-text;
+    // What the last click came to when the chat could not be opened.
+    in property <string> message;
+    in property <string> note;
+    in property <string> reset-text;
+    callback chat-chosen(int);
+    callback chat-reset(int);
+
+    in property <bool> shows-profiles;
+    in property <string> profiles-title;
+    in property <string> profiles-note;
+    in property <[ProfileLine]> profiles;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.modifiers.control && (event.text == "r" || event.text == "R")) {
+                root.refresh();
+                return accept;
+            }
+            reject
+        }
+        HorizontalLayout {
+            Rectangle {
+                width: 205px;
+                background: Palette.alternate-background;
+                ScrollView {
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 2px;
+                        alignment: start;
+                        for place[i] in places: VerticalLayout {
+                            SidebarLine {
+                                place: place;
+                                selected: i == root.selected;
+                                chosen => { root.place-chosen(i); }
+                            }
+                            // Under the two pages that are no project's, projects or not.
+                            if i == 1: Text {
+                                text: projects-heading;
+                                font-size: 11px;
+                                font-weight: 600;
+                                height: 28px;
+                                vertical-alignment: bottom;
+                                color: Palette.foreground.with-alpha(0.65);
+                                accessible-role: text;
+                            }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    if shows-profiles: Text {
+                        text: profiles-title;
+                        font-size: 20px;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        color: Palette.foreground;
+                        accessible-role: text;
+                    }
+                    search-field := LineEdit {
+                        visible: !shows-profiles;
+                        min-width: shows-profiles ? 0px : 160px;
+                        max-width: shows-profiles ? 0px : 10000px;
+                        horizontal-stretch: 1;
+                        placeholder-text: search-prompt;
+                        accessible-label: search-prompt;
+                        text <=> root.search;
+                        edited(text) => { root.searched(text); }
+                    }
+                    Button {
+                        text: refresh-text;
+                        horizontal-stretch: 0;
+                        clicked => { root.refresh(); }
+                    }
+                    Button {
+                        text: settings-text;
+                        horizontal-stretch: 0;
+                        clicked => { root.open-settings(); }
+                    }
+                }
+                if !shows-profiles: Segments {
+                    titles: filters;
+                    index: filter;
+                    chosen(index) => { root.filter-chosen(index); }
+                }
+                if !shows-profiles && chats.length == 0: Text {
+                    text: empty-text;
+                    vertical-stretch: 1;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    color: Palette.foreground.with-alpha(0.65);
+                    accessible-role: text;
+                }
+                if !shows-profiles && chats.length > 0: ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-right: 12px;
+                        for chat[i] in chats: Chat {
+                            line: chat;
+                            reset-text: root.reset-text;
+                            chosen => { root.chat-chosen(i); }
+                            reset => { root.chat-reset(i); }
+                        }
+                    }
+                }
+                if !shows-profiles && message != "": Small { text: message; }
+                if !shows-profiles && note != "": Small { text: note; }
+                if shows-profiles: Small { text: profiles-note; }
+                if shows-profiles: ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-right: 12px;
+                        for line in profiles: Profile {
+                            line: line;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

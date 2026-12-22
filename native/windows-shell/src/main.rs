@@ -23,6 +23,8 @@ mod login;
 mod memory;
 mod overflow;
 mod place;
+mod projects;
+mod projects_window;
 mod resources;
 mod rows;
 mod settings;
@@ -59,6 +61,7 @@ use agent_watch_core::geometry::Size;
 use agent_watch_core::menu::{self, NO_ACTIVE_SESSIONS, widget_line_title};
 use agent_watch_core::ordering::{SessionBlock, SessionOrder};
 use agent_watch_core::presence::{self, RowDismissal};
+use agent_watch_core::project_catalog::WatchDestination;
 use agent_watch_core::resource_figures;
 use agent_watch_core::session::{self, SessionAttention};
 use agent_watch_core::session_reach::{self, AgentEnding, EndAgentReason, SessionClick};
@@ -72,6 +75,7 @@ use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::theme_store::{NEW_NAME, ThemeShelf};
 use agent_watch_core::usage::AgentUsageLimits;
 use agent_watch_core::virtual_key_shortcut;
+use agent_watch_core::waiting_chats::WaitingChats;
 use agent_watch_core::widget_card::{
     CardMemory, HoverCardAction, LampShape, hover_card_text_counting,
 };
@@ -98,7 +102,8 @@ use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Time
 use settings::Settings;
 use ui::{
     AgentChoice, Badge, Band, Beacon, Card, Cell as UiCell, EventLogWindow, MenuLine, PlacedRow,
-    Row, SettingsWindow, Tooling, ToolingAction, ToolingRow, ToolingSection, Tray, Widget,
+    ProjectsWindow, Row, SettingsWindow, Tooling, ToolingAction, ToolingRow, ToolingSection, Tray,
+    Widget,
 };
 
 /// A debug build listens on the channel of `AGENT_WATCH_SUPPORT_DIR`, as the sender does, so it
@@ -164,8 +169,13 @@ struct App {
     agent_icons: agent_icons::AgentIcons,
     /// The card under a hovered row, and the row the pointer is on: -1 for none.
     card: card::HoverCard,
+    /// The chats waiting for a reply, which the beacon counts and the projects window lists.
+    waiting: WaitingChats,
     /// The waiting beacon's windows.
     beacons: beacon::Beacons,
+    /// The Projects & Recent window, made when it is first asked for, and what it shows.
+    projects_window: Option<ProjectsWindow>,
+    projects: projects::Projects,
     hover: i32,
     /// The rows on screen while the pointer is over the widget, which keep their places
     /// meanwhile; none while it is away.
@@ -280,7 +290,7 @@ fn click_menu_line(index: i32) {
 fn click_session(
     session_id: &str,
     click: impl FnOnce(&mut click::Clicker<fn(&str) -> Option<SessionSnapshot>>) -> SessionClick,
-) {
+) -> SessionClick {
     fn mark(session_id: &str) -> Option<SessionSnapshot> {
         APP.with(|app| {
             app.borrow_mut()
@@ -293,7 +303,8 @@ fn click_session(
         mark as fn(&str) -> Option<SessionSnapshot>,
         home_folder(DEBUG).as_deref(),
     );
-    let asks = matches!(click(&mut clicker), SessionClick::AsksToEndAgent(_));
+    let click = click(&mut clicker);
+    let asks = matches!(click, SessionClick::AsksToEndAgent(_));
     for note in &clicker.notes {
         log_event(note);
     }
@@ -305,6 +316,7 @@ fn click_session(
         });
     }
     refresh();
+    click
 }
 
 /// Puts the question about ending `session_id`'s agent over the rows, in the core's words.
@@ -1547,6 +1559,20 @@ fn reset_position() {
     }
 }
 
+/// Writes where a drag left the widget into the settings file.
+fn keep_dragged_place(widget: &Widget, settings_file: Option<std::path::PathBuf>) {
+    let moved = widget.as_weak();
+    widget.on_drag_ended(move || {
+        if let Some(widget) = moved.upgrade() {
+            // Once more where the pointer let go: the last move may never have been told.
+            follow_pointer(widget.window());
+            DRAG.with(|drag| drag.set(None));
+            let at = widget.window().position();
+            save_place(settings_file.as_deref(), (at.x, at.y));
+        }
+    });
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     update::run_installer_hooks(remove_hooks_on_uninstall);
     if DEBUG && let Some(source) = connect_argument() {
@@ -1578,18 +1604,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if settings.saved_place().is_none() {
         save_place(settings_file.as_deref(), opened_at);
     }
-    widget.on_drag_ended({
-        let moved = widget.as_weak();
-        move || {
-            if let Some(widget) = moved.upgrade() {
-                // Once more where the pointer let go: the last move may never have been told.
-                follow_pointer(widget.window());
-                DRAG.with(|drag| drag.set(None));
-                let at = widget.window().position();
-                save_place(settings_file.as_deref(), (at.x, at.y));
-            }
-        }
-    });
+    keep_dragged_place(&widget, settings_file);
 
     let tray = make_tray()?;
     // A press arrives on the registrar's thread; the widget lives on the event loop.
@@ -1635,7 +1650,10 @@ fn main() -> Result<(), slint::PlatformError> {
             usage: usage::UsageFeed::new(home_folder(DEBUG)),
             agent_icons: agent_icons::AgentIcons::default(),
             card: card::HoverCard::new(card_window),
+            waiting: WaitingChats::default(),
             beacons: beacon::Beacons::default(),
+            projects_window: None,
+            projects: projects::Projects::default(),
             hover: -1,
             held: None,
             order_demo: OrderDemo::default(),
@@ -1677,12 +1695,33 @@ fn started(listening: bool) {
     // would hold none of the sessions about to come back.
     restore_remembered_sessions();
     refresh();
-    // A debug build, or a test build of the installer, started with `--settings` opens the window
-    // at once: how `settings-check.ps1` and `update-check.ps1` reach it, since no script presses
-    // the icon's menu.
+    open_asked_window();
+}
+
+/// Opens the window the app's own arguments ask for: `--settings` in a debug build or a test build
+/// of the installer, which is how `settings-check.ps1` and `update-check.ps1` reach it, since no
+/// script presses the icon's menu; or the `agentwatch://` link somebody opened, which Windows gives
+/// as an argument. Of several links the last one counts, as on macOS.
+fn open_asked_window() {
     if (DEBUG || update::IS_TEST_BUILD) && std::env::args().any(|argument| argument == "--settings")
     {
         open_settings();
+    }
+    if let Some(destination) = std::env::args()
+        .skip(1)
+        .filter_map(|argument| WatchDestination::from_link(&argument, DEBUG))
+        .next_back()
+    {
+        go_to(destination);
+    }
+}
+
+/// Opens the page an `agentwatch://` link names.
+fn go_to(destination: WatchDestination) {
+    match destination {
+        WatchDestination::Projects => projects_window::show_projects(),
+        WatchDestination::Waiting => projects_window::show_waiting(None),
+        WatchDestination::Settings => open_settings(),
     }
 }
 
@@ -1869,6 +1908,7 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
         let _ = slint::quit_event_loop();
     });
     tray.on_toggle_widget(toggle_widget);
+    tray.on_open_projects(projects_window::show_projects);
     tray.on_open_settings(open_settings);
     // Starting at login is the registry's, read when the menu is built and after each change.
     if let Ok(executable) = std::env::current_exe() {
@@ -1902,16 +1942,20 @@ fn window_attributes(
     attributes.with_active(false).with_skip_taskbar(true)
 }
 
-/// A beacon's window, never activated: a click shows the widget, whose rows reach the waiting
-/// chats, until the window of waiting chats comes. Built without the flag, it took the foreground
-/// from a full-screen window at its first show (Measured on Windows 10.0.22621).
+/// A beacon's window, never activated: a click opens the list of waiting chats on its screen.
+/// Built without the flag, it took the foreground from a full-screen window at its first show
+/// (Measured on Windows 10.0.22621).
 fn make_beacon() -> Option<Beacon> {
     CREATING_WIDGET.with(|creating| creating.set(true));
     let beacon = Beacon::new();
     CREATING_WIDGET.with(|creating| creating.set(false));
     let beacon = beacon.ok()?;
     beacon.on_orbit(beacon::orbit);
-    beacon.on_clicked(reveal);
+    let clicked = beacon.as_weak();
+    beacon.on_clicked(move || {
+        let at = clicked.upgrade().map(|beacon| beacon.window().position());
+        projects_window::show_waiting(at.map(|at| (at.x, at.y)));
+    });
     Some(beacon)
 }
 
@@ -2093,19 +2137,15 @@ fn refresh() {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
-            return (Vec::new(), Vec::new(), None);
+            return (
+                Vec::new(),
+                Vec::new(),
+                None,
+                projects_window::Reads::default(),
+            );
         };
         let now = now();
-        // A closed session's row goes after the retention the settings name, as on macOS; kept
-        // by hand, it stays until its `×` is clicked (`dismiss_row`).
-        if let ClosedSessionRetention::After(seconds) = app.settings.retention {
-            for gone in app
-                .engine
-                .remove_expired_closed_sessions(now, Duration::from_secs_f64(seconds))
-            {
-                app.exits.unwatch(&gone);
-            }
-        }
+        drop_expired(app, now);
         // A working session silent for half an hour whose process nobody watches says "no
         // signal", as on macOS; the clock below ticks while it has a row, so nothing else waits.
         silence::mark_silent(&mut app.engine, &app.exits, now, app.disconnect_after);
@@ -2176,8 +2216,13 @@ fn refresh() {
         }
         // The beacon of the chats waiting for a reply, on the clock's tick too: a window going
         // full screen tells nothing, and the clock runs while anyone waits.
-        app.beacons
-            .show(&snapshots, &app.settings, make_beacon, refresh);
+        app.waiting.update(&snapshots);
+        app.beacons.show(
+            app.waiting.rows().len(),
+            &app.settings,
+            make_beacon,
+            refresh,
+        );
         // Nothing can report to the app: the empty widget is shown with the sentence that says
         // so, the one thing it asks for, as on macOS; hidden by hand, it stays hidden.
         let asks = app.tooling.complaint();
@@ -2194,14 +2239,29 @@ fn refresh() {
             .into(),
         );
         fill_settings_window(app);
+        let listed = projects_window::fill(app, now);
         show_widget(app, shows);
-        (steps, watching, due_usage_read(app, now))
+        (steps, watching, due_usage_read(app, now), listed)
     });
-    let (steps, watching, usage_read) = steps;
+    let (steps, watching, usage_read, listed) = steps;
+    projects_window::start(listed);
     run_transcript_steps(steps);
     run_resource_steps(watching);
     if let Some(job) = usage_read {
         run_usage_read(job);
+    }
+}
+
+/// A closed session's row goes after the retention the settings name, as on macOS; kept by hand,
+/// it stays until its `×` is clicked (`dismiss_row`).
+fn drop_expired(app: &mut App, now: Moment) {
+    if let ClosedSessionRetention::After(seconds) = app.settings.retention {
+        for gone in app
+            .engine
+            .remove_expired_closed_sessions(now, Duration::from_secs_f64(seconds))
+        {
+            app.exits.unwatch(&gone);
+        }
     }
 }
 

@@ -4,10 +4,13 @@
 //! Where each chat is — the working copy its folder belongs to, the link that opens it — is the
 //! caller's to find; it arrives in a `CatalogEntry`. So does the moment the window is drawn at.
 
+use std::collections::BTreeSet;
+
 use crate::freshness::{self, DEFAULT_QUIET_AFTER, DEFAULT_STALE_AFTER, SessionFreshness};
 use crate::session::{SessionPhase, SessionSnapshot};
 use crate::spelling::spelled;
 use crate::text::{contains_ignoring_case, trimmed};
+use crate::theme::phase_settings_name;
 use crate::time::Moment;
 use crate::wire::AgentSource;
 use crate::working_copies::is_project_candidate;
@@ -137,6 +140,77 @@ pub fn visible<'a>(
     matched
 }
 
+pub const WINDOW_TITLE: &str = "Projects & Recent";
+pub const RECENT: &str = "Recent";
+pub const USAGE_PROFILES: &str = "Usage profiles";
+pub const PROJECTS: &str = "Projects";
+/// The chats of no known working copy, in the sidebar and in a chat's own line.
+pub const UNKNOWN_PROJECT: &str = "Unknown project";
+pub const SEARCH_PROMPT: &str = "Search chats, projects or branches";
+/// What stands in place of the list while the first read of the disk runs.
+pub const READING: &str = "Reading projects…";
+
+/// What the window lists, said under the list.
+pub fn note() -> String {
+    format!(
+        "Observed desktop chats with a verified link. Recent shows up to {RECENT_LIMIT}. Closed chats are excluded."
+    )
+}
+
+/// The projects the sidebar lists: each repository once, by its shared Git folder, in the order
+/// of the projects' paths.
+pub fn projects(entries: &[CatalogEntry]) -> Vec<&GitWorkingCopy> {
+    let mut seen = BTreeSet::new();
+    let mut projects: Vec<&GitWorkingCopy> = entries
+        .iter()
+        .filter_map(|entry| entry.copy.as_ref())
+        .filter(|copy| seen.insert(copy.common_directory.as_str()))
+        .collect();
+    projects.sort_by(|left, right| left.project.cmp(&right.project));
+    projects
+}
+
+/// Whether the sidebar has a line for the chats of no known project.
+pub fn has_unknown_project(entries: &[CatalogEntry]) -> bool {
+    entries.iter().any(|entry| entry.copy.is_none())
+}
+
+/// A chat's name in the list.
+pub fn title(session: &SessionSnapshot) -> &str {
+    session.title.as_deref().unwrap_or("Untitled chat")
+}
+
+/// The line under a chat's name: the agent, the state as the settings name it, the work started
+/// last, the branch and the working copy, joined by ` · `. Of works started at one moment the
+/// first listed is named.
+pub fn detail(entry: &CatalogEntry) -> String {
+    let session = &entry.session;
+    let agent = match session.source() {
+        AgentSource::Claude => "Claude",
+        AgentSource::Codex => "Codex",
+    };
+    let work = session
+        .activities
+        .iter()
+        .rev()
+        .max_by_key(|activity| activity.started_at)
+        .map(|activity| activity.kind.name());
+    let copy = entry
+        .copy
+        .as_ref()
+        .map_or(UNKNOWN_PROJECT, |copy| copy.root.as_str());
+    [
+        Some(agent),
+        Some(phase_settings_name(session.phase)),
+        work,
+        session.git_branch.as_deref(),
+        Some(copy),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
 /// What the window has chosen: the sidebar, the filter, the search and the message about the
 /// last chat it could not open.
 #[derive(Debug, Clone, PartialEq, Eq)]

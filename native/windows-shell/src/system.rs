@@ -20,11 +20,12 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId,
-    IsIconic, IsWindow, MA_NOACTIVATE, STYLESTRUCT, SW_RESTORE, SW_SHOWNORMAL, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, WM_KEYDOWN, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_SYSKEYDOWN,
-    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    ASFW_ANY, AllowSetForegroundWindow, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
+    GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindow, MA_NOACTIVATE,
+    STYLESTRUCT, SW_RESTORE, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    WM_KEYDOWN, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_SYSKEYDOWN, WS_EX_APPWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 use agent_watch_windows::global_shortcut::{Shortcut, held_modifiers};
@@ -110,6 +111,51 @@ pub fn never_activate(window: &slint::Window) -> bool {
         );
     }
     true
+}
+
+/// Puts the window over every other, a full-screen one too, until `sink_window`.
+pub fn float_window(window: &slint::Window) {
+    if let Some(hwnd) = window_number(window) {
+        put_after(hwnd as HWND, HWND_TOPMOST);
+    }
+}
+
+/// Puts a floating window among the others again, under the one now in the foreground: Windows
+/// would put it on top of them all otherwise, over the window just chosen.
+pub fn sink_window(window: &slint::Window) {
+    let Some(hwnd) = window_number(window).map(|number| number as HWND) else {
+        return;
+    };
+    // SAFETY: both calls take or give a handle by value and check it themselves.
+    let (floats, front) = unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        (
+            style & isize::try_from(WS_EX_TOPMOST).unwrap_or(0) != 0,
+            GetForegroundWindow(),
+        )
+    };
+    if floats && front != hwnd {
+        put_after(hwnd, HWND_NOTOPMOST);
+        if !front.is_null() {
+            put_after(hwnd, front);
+        }
+    }
+}
+
+/// Moves the window in the order of windows, and neither its place, its size nor the focus.
+fn put_after(hwnd: HWND, after: HWND) {
+    // SAFETY: Windows checks both handles itself; a stale one makes the call fail.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            after,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
 }
 
 /// The extended style with the bits that keep a window from taking focus and off the taskbar.

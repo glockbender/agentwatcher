@@ -5,7 +5,9 @@
 use agent_watch_core::time::Moment;
 use agent_watch_core::widget_text::ClockText;
 use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows_sys::Win32::Globalization::{GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS};
+use windows_sys::Win32::Globalization::{
+    DATE_SHORTDATE, GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS,
+};
 use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 
 /// What stands for a moment Windows would not write, so a line never ends in "till ".
@@ -18,6 +20,16 @@ const UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
 pub fn clock_text(moment: Moment, style: ClockText) -> String {
     local_time(moment)
         .and_then(|time| written(&time, style))
+        .unwrap_or_else(|| UNWRITTEN.to_owned())
+}
+
+/// `moment` as a date and a time of day without seconds, both in the region's short form.
+pub fn date_and_time_text(moment: Moment) -> String {
+    local_time(moment)
+        .and_then(|time| {
+            let clock = written(&time, ClockText::TimeOfDay)?;
+            Some(format!("{} {clock}", short_date(&time)?))
+        })
         .unwrap_or_else(|| UNWRITTEN.to_owned())
 }
 
@@ -49,6 +61,23 @@ fn local_time(moment: Moment) -> Option<SYSTEMTIME> {
     Some(local)
 }
 
+fn short_date(time: &SYSTEMTIME) -> Option<String> {
+    let mut buffer = [0_u16; 64];
+    // SAFETY: as in `written`.
+    let length = unsafe {
+        GetDateFormatEx(
+            std::ptr::null(),
+            DATE_SHORTDATE,
+            time,
+            std::ptr::null(),
+            buffer.as_mut_ptr(),
+            i32::try_from(buffer.len()).ok()?,
+            std::ptr::null(),
+        )
+    };
+    text_of(&buffer, length)
+}
+
 fn written(time: &SYSTEMTIME, style: ClockText) -> Option<String> {
     /// `ddd`, the short name of the day of the week, ended with a zero.
     const WEEKDAY: [u16; 4] = [b'd' as u16, b'd' as u16, b'd' as u16, 0];
@@ -77,7 +106,12 @@ fn written(time: &SYSTEMTIME, style: ClockText) -> Option<String> {
             ),
         }
     };
-    // The length counts the zero at the end; nothing written is a length of 0.
+    text_of(&buffer, length)
+}
+
+/// What Windows wrote into `buffer`: the length counts the zero at the end, and nothing written is
+/// a length of 0.
+fn text_of(buffer: &[u16], length: i32) -> Option<String> {
     let end = usize::try_from(length).ok()?.checked_sub(1)?;
     let text = String::from_utf16_lossy(buffer.get(..end)?);
     (!text.is_empty()).then_some(text)
@@ -108,6 +142,10 @@ mod tests {
         assert_ne!(weekday(0), UNWRITTEN);
         assert_eq!(weekday(0), weekday(7));
         assert_ne!(weekday(0), weekday(1));
+        // The date stands before the same time of day, and a day later is another date.
+        let dated = date_and_time_text(moment);
+        assert!(dated.ends_with(&format!(" {time}")), "{dated}");
+        assert_ne!(dated, date_and_time_text(moment.after(day)));
     }
 
     /// The earliest moment the core can name still has a time in Windows; a day no calendar has

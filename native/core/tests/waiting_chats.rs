@@ -8,12 +8,16 @@ use std::collections::BTreeMap;
 
 use agent_watch_core::project_catalog::{
     CHAT_GONE, CatalogChoice, CatalogEntry, CatalogFilter, CatalogScope, GitWorkingCopy,
-    RECENT_LIMIT, WatchDestination, candidates, profile_sessions, refreshed, visible, wants_reread,
+    RECENT_LIMIT, WatchDestination, candidates, detail, has_unknown_project, profile_sessions,
+    projects, refreshed, title, visible, wants_reread,
 };
 use agent_watch_core::waiting_chats::{
     NO_MATCH, NOTHING_WAITING, RESET_BEACON_TITLE, UNAVAILABLE, WaitingChat, WaitingChats,
 };
-use agent_watch_core::{AgentSource, Moment, SessionClientKind, SessionPhase, SessionSnapshot};
+use agent_watch_core::{
+    ActivityKind, AgentSource, Moment, SessionActivity, SessionClientKind, SessionPhase,
+    SessionSnapshot,
+};
 use support::moment;
 
 /// `testSession` of the Swift package: `<source>:session-<index>`, named `Session`.
@@ -603,6 +607,74 @@ fn a_chat_is_searched_by_every_field_the_window_shows_ignoring_case() {
         project: "/b".to_owned(),
     });
     assert!(!catalog.matches_search("hidden"));
+}
+
+#[test]
+fn the_sidebar_lists_each_repository_once_by_the_projects_path() {
+    let copy = |common: &str, root: &str, project: &str| {
+        Some(GitWorkingCopy {
+            common_directory: common.to_owned(),
+            root: root.to_owned(),
+            project: project.to_owned(),
+        })
+    };
+    let mut entries: Vec<CatalogEntry> = (0..4)
+        .map(|index| {
+            entry(chat(
+                index,
+                AgentSource::Claude,
+                SessionPhase::Executing,
+                None,
+                moment(100),
+            ))
+        })
+        .collect();
+    entries[0].copy = copy("/w/b/.git", "/w/b", "/w/b");
+    entries[1].copy = copy("/w/a/.git", "/w/a", "/w/a");
+    entries[2].copy = copy("/w/b/.git", "/elsewhere/b", "/w/b");
+    entries[3].copy = copy("/v/a/.git", "/v/a", "/v/a");
+    let listed: Vec<&str> = projects(&entries)
+        .into_iter()
+        .map(|copy| copy.project.as_str())
+        .collect();
+    assert_eq!(listed, ["/v/a", "/w/a", "/w/b"]);
+    assert!(!has_unknown_project(&entries));
+    entries[1].copy = None;
+    assert!(has_unknown_project(&entries));
+}
+
+#[test]
+fn a_chats_line_names_its_agent_state_latest_work_branch_and_copy() {
+    let mut session = chat(
+        1,
+        AgentSource::Codex,
+        SessionPhase::Executing,
+        None,
+        moment(100),
+    );
+    session.title = None;
+    session.git_branch = None;
+    let mut entry = entry(session);
+    assert_eq!(title(&entry.session), "Untitled chat");
+    let state = agent_watch_core::theme::phase_settings_name(SessionPhase::Executing);
+    assert_eq!(detail(&entry), format!("Codex · {state} · Unknown project"));
+    let work = |id: &str, kind, at| SessionActivity::new(id, kind, moment(at));
+    // Of two works started at one moment the first listed is named, as Swift's `max(by:)`.
+    entry.session.activities = vec![
+        work("a", ActivityKind::Shell, 50),
+        work("b", ActivityKind::Subagent, 60),
+        work("c", ActivityKind::Tool, 60),
+    ];
+    entry.session.git_branch = Some("fix".to_owned());
+    entry.copy = Some(GitWorkingCopy {
+        common_directory: "/w/b/.git".to_owned(),
+        root: "/w/b".to_owned(),
+        project: "/w/b".to_owned(),
+    });
+    assert_eq!(
+        detail(&entry),
+        format!("Codex · {state} · subagent · fix · /w/b")
+    );
 }
 
 #[test]

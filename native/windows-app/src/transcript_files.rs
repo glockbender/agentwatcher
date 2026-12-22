@@ -322,6 +322,12 @@ fn bytes_between(file: &Path, start: u64, end: u64) -> Result<Vec<u8>, (&'static
     Ok(bytes)
 }
 
+/// The transcript's last bytes, as many as a catch-up reads, or `None` when it cannot be read.
+pub(crate) fn tail(file: &Path) -> Option<Vec<u8>> {
+    let length = fs::metadata(file).ok()?.len();
+    bytes_between(file, length.saturating_sub(TAIL), length).ok()
+}
+
 /// The opening record, read once when a file is first found: what it says is said once at the
 /// top and never again. A head that cannot be read costs these signals and nothing else.
 fn opening(file: &Path, source: AgentSource) -> TranscriptSignals {
@@ -363,7 +369,7 @@ pub fn find(
 }
 
 /// A file as the locator asks for it: its path's components, and the path itself.
-struct Named((Vec<String>, PathBuf));
+pub(crate) struct Named(pub(crate) (Vec<String>, PathBuf));
 
 impl AsRef<[String]> for Named {
     fn as_ref(&self) -> &[String] {
@@ -371,7 +377,7 @@ impl AsRef<[String]> for Named {
     }
 }
 
-fn components(path: &Path) -> Vec<String> {
+pub(crate) fn components(path: &Path) -> Vec<String> {
     path.components()
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect()
@@ -380,14 +386,14 @@ fn components(path: &Path) -> Vec<String> {
 /// The files under a root, depth first, skipping hidden names and not following links into
 /// folders: a link could lead back up and walk forever. A folder that cannot be listed is
 /// passed over. Stops when the read is cancelled.
-struct Walk<'a> {
+pub(crate) struct Walk<'a> {
     folders: Vec<PathBuf>,
     files: Vec<PathBuf>,
     cancelled: &'a AtomicBool,
 }
 
 impl<'a> Walk<'a> {
-    fn new(root: &Path, cancelled: &'a AtomicBool) -> Self {
+    pub(crate) fn new(root: &Path, cancelled: &'a AtomicBool) -> Self {
         Self {
             folders: vec![root.to_path_buf()],
             files: Vec::new(),

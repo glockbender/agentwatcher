@@ -546,7 +546,7 @@ impl Tooling {
 
     /// Every folder of each agent: the default one, then those a person listed, absolute and
     /// each once.
-    fn folders(&self, settings: &BTreeMap<String, JsonValue>) -> AgentFolders<PathBuf> {
+    pub fn folders(&self, settings: &BTreeMap<String, JsonValue>) -> AgentFolders<PathBuf> {
         let entry = |folder: PathBuf| Folder {
             canonical_path: canonical_path(&folder),
             folder,

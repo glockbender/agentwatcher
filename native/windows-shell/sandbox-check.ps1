@@ -1,6 +1,6 @@
-# Runs check.ps1 and settings-check.ps1 inside Windows Sandbox, so that neither the person's mouse
+# Runs check.ps1, settings-check.ps1 and projects-check.ps1 inside Windows Sandbox, so that neither the person's mouse
 # nor another program's window can reach them, and they reach nothing of the person's: the
-# sandbox has its own desktop, its own foreground and a clean account with no agents. Both
+# sandbox has its own desktop, its own foreground and a clean account with no agents. The first two
 # checks press and drag with real mouse events; on the host any window that comes forward, or a
 # hand on the mouse, fails cases that have nothing to do with the app.
 #
@@ -16,7 +16,7 @@
 # "shutting down" message on the host that waits for OK. It ends only the processes its own
 # launch started (sandbox-lifecycle.ps1), so another program's sandbox is left alone. The logs
 # and pictures land in the run's `out` folder, which is printed.
-# Exit code 0 when both checks passed, 4 when the sandbox lost its input twice: a sandbox now and
+# Exit code 0 when every check passed, 4 when the sandbox lost its input twice: a sandbox now and
 # then starts with no input desktop, and such a run is repeated once.
 param(
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
@@ -28,6 +28,10 @@ param(
     [switch]$Show,
     # Only settings-check.ps1, a few minutes rather than ten: for a change to the settings window.
     [switch]$SettingsOnly,
+    # Only projects-check.ps1, about two minutes: for a change to the Projects & Recent window.
+    [switch]$ProjectsOnly,
+    # Only check.ps1, about eight minutes: for a change to the widget or the beacon.
+    [switch]$WidgetOnly,
     # Set on the one repeat of a run whose sandbox lost its input.
     [switch]$Repeated
 )
@@ -55,7 +59,7 @@ $run = Join-Path $Root ([guid]::NewGuid().ToString('N'))
 $in = Join-Path $run 'in'
 $out = Join-Path $run 'out'
 New-Item -ItemType Directory -Force $in, $out | Out-Null
-Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1') $in
+Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1'), (Join-Path $PSScriptRoot 'projects-check.ps1') $in
 # A debug build links the C runtime from DLLs a clean Windows may lack; beside the programs they
 # are found first.
 foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll') {
@@ -78,9 +82,17 @@ $gitMapping = if ($gitHome) {
 } else { '' }
 $appName = Split-Path $App -Leaf
 $senderName = Split-Path $Sender -Leaf
-# What the sandbox runs at logon: both checks, from the read-only folder, writing only to `out`,
+# What the sandbox runs at logon: the checks, from the read-only folder, writing only to `out`,
 # then the marker the host waits for. The host ends the sandbox.
-$checkRun = if ($SettingsOnly) { '$check = 0' } else { @"
+$settingsRun = if ($ProjectsOnly -or $WidgetOnly) { '$settings = 0' } else { @"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" -BeaconPagePicture "`$out\settings-beacon.png" *> "`$out\settings-check.log"
+`$settings = `$LASTEXITCODE
+"@ }
+$projectsRun = if ($SettingsOnly -or $WidgetOnly) { '$projects = 0' } else { @"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\projects-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Pictures "`$out" *> "`$out\projects-check.log"
+`$projects = `$LASTEXITCODE
+"@ }
+$checkRun = if ($SettingsOnly -or $ProjectsOnly) { '$check = 0' } else { @"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\widget-names.png" -EmptyPicture "`$out\widget-empty.png" -ThemePicture "`$out\widget-light.png" -PartsPicture "`$out\widget-parts.png" -CardPicture "`$out\widget-card.png" -EdgePicture "`$out\widget-edge.png" -BeaconPicture "`$out\beacon.png" -QuestionPicture "`$out\question.png" -FullQuestionPicture "`$out\question-full.png" -LimitsPicture "`$out\limits.png" *> "`$out\check.log"
 `$check = `$LASTEXITCODE
 "@ }
@@ -98,14 +110,14 @@ while (-not `$reached -and `$clock.Elapsed.TotalSeconds -lt 20) {
 }
 if (-not `$reached) {
     "input lost before the checks: the pointer stays away for 20 s" | Out-File -Encoding ascii "`$out\input.txt"
-    "settings 99 check 99" | Out-File -Encoding ascii "`$out\done.txt"
+    "settings 99 check 99 projects 99" | Out-File -Encoding ascii "`$out\done.txt"
     exit
 }
 "the pointer reached its place `$([int]`$clock.Elapsed.TotalSeconds) s after logon" | Out-File -Encoding ascii "`$out\input.txt"
-& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" -BeaconPagePicture "`$out\settings-beacon.png" *> "`$out\settings-check.log"
-`$settings = `$LASTEXITCODE
+$settingsRun
+$projectsRun
 $checkRun
-"settings `$settings check `$check" | Out-File -Encoding ascii "`$out\done.txt"
+"settings `$settings check `$check projects `$projects" | Out-File -Encoding ascii "`$out\done.txt"
 "@ | Out-File -Encoding ascii (Join-Path $in 'run.ps1')
 $wsb = Join-Path $run 'check.wsb'
 @"
@@ -187,7 +199,8 @@ if ($result[1] -eq '99') {
     }
     exit 4
 }
-foreach ($log in @('settings-check.log') + @(if (-not $SettingsOnly) { 'check.log' })) {
+$logs = if ($SettingsOnly) { 'settings-check.log' } elseif ($ProjectsOnly) { 'projects-check.log' } elseif ($WidgetOnly) { 'check.log' } else { 'settings-check.log', 'projects-check.log', 'check.log' }
+foreach ($log in $logs) {
     $file = Join-Path $out $log
     if (Test-Path $file) {
         $lines = Get-Content $file
@@ -196,4 +209,4 @@ foreach ($log in @('settings-check.log') + @(if (-not $SettingsOnly) { 'check.lo
     } else { "$log`: missing" }
 }
 "logs and pictures: $out"
-if ($result[1] -eq '0' -and $result[3] -eq '0') { exit 0 } else { exit 1 }
+if ($result[1] -eq '0' -and $result[3] -eq '0' -and $result[5] -eq '0') { exit 0 } else { exit 1 }

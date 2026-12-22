@@ -1113,8 +1113,8 @@ $form.Add_Shown({
     # The waiting beacon (`src/beacon.rs`): a copy with `showsFullScreenDot` on and the widget off,
     # and a session waiting for a person. No beacon while nothing is in full screen — the case a
     # window of the desktop or an overlay counted as full screen would fail; one over the
-    # check's own full-screen window, in the top right corner, whose click shows the widget and
-    # leaves the foreground where it was; none once that window closes. With `allModes` it stands
+    # check's own full-screen window, in the top right corner, whose click opens the list of
+    # waiting chats over that window, until another one is chosen; none once it closes. With `allModes` it stands
     # without full screen, and goes when nobody waits.
     $process.Kill(); $process.WaitForExit()
     $file = Join-Path $appFolder 'settings.json'
@@ -1125,7 +1125,7 @@ $form.Add_Shown({
     Send-Hook 'PermissionRequest' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
     Start-Sleep -Milliseconds 2500
     Test-That 'with nothing in full screen the beacon stands on no screen' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
-    $full = Start-FullScreen $false 9000
+    $full = Start-FullScreen $false 13000
     Test-That 'the check''s full-screen window holds the foreground for the beacon' ($full -ne [IntPtr]::Zero)
     Start-Sleep -Milliseconds 1500
     $beacon = [WidgetCheck]::Titled($process.Id, 'Agent Watch beacon')
@@ -1161,15 +1161,25 @@ $form.Add_Shown({
         Start-Sleep -Seconds 3
         $process.Refresh()
         "processor with the beacon's light going round: {0:N1}% of one core" -f (($process.TotalProcessorTime - $orbitFrom).TotalMilliseconds / 30)
-        Test-That 'the widget is off before the click' ([WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -eq [IntPtr]::Zero)
         [WidgetCheck]::SetCursorPos($bx, $by) | Out-Null
         Start-Sleep -Milliseconds 300
         [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
         [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
-        Start-Sleep -Milliseconds 800
-        Test-That 'a click on the beacon shows the widget' ([WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -ne [IntPtr]::Zero)
-        Test-That 'a click on the beacon leaves the foreground with the full-screen window' ([WidgetCheck]::GetForegroundWindow() -eq $full)
-        [WidgetCheck]::SetCursorPos($bx - [int](300 * $scale), $by + [int](300 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 1200
+        $list = [WidgetCheck]::Titled($process.Id, 'Projects & Recent')
+        Test-That 'a click on the beacon opens the waiting chats and leaves the widget off' (
+            $list -ne [IntPtr]::Zero -and [WidgetCheck]::Titled($process.Id, 'Agent Watch widget') -eq [IntPtr]::Zero)
+        Test-That 'the waiting chats take the foreground' ([WidgetCheck]::GetForegroundWindow() -eq $list)
+        Test-That 'and float over the full-screen window' ([bool]([WidgetCheck]::GetWindowLong($list, -20) -band 0x8))
+        # A press on the full-screen window, in the bottom left corner the list does not reach.
+        [WidgetCheck]::SetCursorPos($screen.L + 4, $screen.B - 4) | Out-Null
+        Start-Sleep -Milliseconds 200
+        [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 600
+        Test-That 'once another window is chosen the list floats no more and lies under it' (
+            [WidgetCheck]::GetForegroundWindow() -eq $full -and -not ([WidgetCheck]::GetWindowLong($list, -20) -band 0x8) -and
+            [WidgetCheck]::At([int](($screen.L + $screen.R) / 2), [int](($screen.T + $screen.B) / 2)) -eq $full)
     }
     $script:fullScreen.WaitForExit(15000) | Out-Null
     Start-Sleep -Milliseconds 1800

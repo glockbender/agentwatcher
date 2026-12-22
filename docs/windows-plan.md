@@ -60,7 +60,7 @@
 | Выход процесса агента, «нет связи» | есть: `lookup::exit_watcher`, `src/silence.rs` | `lookup/tests/exit_watcher.rs`; `check.ps1`, смерть без `SessionEnd` | `SessionProcessExitWatcherTests`, `SessionHostLivenessTests` |
 | Агенты без хуков | нет, до 0.8.0; узнавание по папке ждёт [ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md) | нет | `AgentProcessScannerTests`, `DiscoveredProcessRowTests` |
 | Расход ресурсов | есть ([ADR-0054](adr/0054-windows-counts-memory-as-the-private-working-set.md)), по дереву процессов | `lookup/tests/resource_sampler.rs`, `live_kernel.rs`; `settings-check.ps1`, `Resources`; меню значка — руками | `ResourceMonitorTests`, `ProcessResourceSamplerTests` |
-| Лимиты и подписки | частично: под строками виджета и в меню (`src/usage.rs`, `windows-app` `claude_usage_probe`); лимиты по папкам — с окном проектов, до 0.8.0 | тесты ядра `usage_*`, `claude_usage`; `windows-app/tests/claude_usage_probe.rs`; `check.ps1`, лимиты под строками; меню значка — руками | `ClaudeUsageFeedTests`, `UsageProfilesViewTests`, `RateLimitTests` |
+| Лимиты и подписки | есть: под строками виджета, в меню и по папкам в [окне проектов](projects-windows.md) (`src/usage.rs`, `windows-app` `claude_usage_probe`, `codex_profiles`) | тесты ядра `usage_*`, `claude_usage`; `windows-app/tests/claude_usage_probe.rs`, `codex_profiles.rs`; `check.ps1`, лимиты под строками; `projects-check.ps1`; меню значка — руками | `ClaudeUsageFeedTests`, `UsageProfilesViewTests`, `RateLimitTests` |
 | Установка в агентов | есть: `windows-app` `agent_install`, страница `Tooling` | `windows-app/tests/agent_install.rs`; `settings-check.ps1`, мастер `Tooling`; `update-sandbox.ps1` | `ToolingInstallerTests`, `ToolingCoordinatorTests`, `InstallFixtureTests` |
 | Защита Git | есть: `native/git-protection`, страница `Git Protection` | `git-protection/tests/*`, окно — руками; `settings-check.ps1`; `update-sandbox.ps1` | `AgentWatchGitTests`, `GitHookInstallerTests`, `task test-native-git` |
 | Виджет поверх окон | есть, второй монитор не проверен | тесты `src/place.rs`, `edges.rs`, `overflow.rs`, `style.rs`; `check.ps1` | `HUD*Tests`, `Widget*Tests`, `RowLayout*Tests` |
@@ -69,7 +69,7 @@
 | Возврат к сессии по клику | частично: консоль и окно Windows Terminal, без вкладки ([ADR-0041](adr/0041-a-click-raises-the-windows-terminal-window-not-its-tab.md)); чат Claude Desktop по ссылке `claude://`; тред Codex Desktop — нет: его строка не распознаётся | `windows-app/tests/console_window.rs`; `check.ps1`, щелчок по `conhost` | `ReachFixtureTests`, `ClickFixtureTests`, `SessionFocusWindowsTests` |
 | Глобальное сочетание клавиш | есть ([ADR-0055](adr/0055-windows-keeps-the-shortcut-as-a-virtual-key-under-its-own-key.md)) | тесты `src/shortcut.rs`, `windows-app/tests/global_shortcut.rs`; `settings-check.ps1` | `WidgetShortcutTests`, `ShortcutSettingTests` |
 | Рабочие копии и место на диске | есть, без очистки кэша ([ADR-0042](adr/0042-windows-offers-no-cache-cleanup-until-it-can-tell-the-cache-is-unused.md)) | `windows-app/tests/worktree_report.rs`, `disk_usage.rs`, `git_command.rs`; `settings-check.ps1` | `WorkingCopyInventoryTests`, `WorktreeDiskReportTests` |
-| Окно проектов и недавних чатов | нет, до 0.8.0; `git_working_copy` и `project_sessions` написаны без вызова | `windows-app/tests/git_working_copy.rs`, `project_sessions.rs` | `ProjectBrowserTests` |
+| Окно проектов и недавних чатов | есть, без чатов Codex Desktop ([окно](projects-windows.md)) | тесты `src/projects.rs`; `windows-app/tests/git_working_copy.rs`, `project_sessions.rs`; `projects-check.ps1` | `ProjectBrowserTests` |
 | Плагин IDE | после 0.8.0, решение владельца | нет | `IDEPluginInstallationTests`, `task plugin-check` |
 | Обновление приложения | есть: Velopack и подпись ленты ([ADR-0046](adr/0046-windows-installs-per-user-without-administrator-rights.md), [ADR-0057](adr/0057-the-windows-update-feed-carries-an-ed25519-signature.md)); выпуск ждёт ключа владельца | `windows-app/tests/feed_key.rs`; `update-sandbox.ps1` | `ReleaseVersionTests`, `task e2e-update`, `task probe-update` |
 | Один экземпляр, запуск при входе | есть ([ADR-0047](adr/0047-a-second-windows-copy-wakes-the-first-and-exits.md)) | `windows-app/tests/channel.rs`, тесты `src/login.rs`; `check.ps1`, вторая копия; запуск при входе — руками | `SingleInstanceCoordinatorTests` |
@@ -79,10 +79,10 @@
 | Скрытые запуски без окна | есть | тесты ядра `headless_runs`; `check.ps1` | `HeadlessRunsTests` |
 | Карточка сессии при наведении | есть, без строки о том, куда ведёт щелчок | тесты `src/card.rs`; `check.ps1` | `SessionHoverCardTests` |
 | Маячок ожидающих чатов | есть, без меню по правому щелчку | тесты `src/beacon.rs`; `check.ps1`; `settings-check.ps1` | `FullScreenDotTests` |
-| Список ждущих чатов | нет, до 0.8.0 | нет | `WaitingChatsTests` |
+| Список ждущих чатов | есть, в [окне проектов](projects-windows.md) | тесты ядра `waiting_chats`; `projects-check.ps1`; `check.ps1`, щелчок по маяку | `WaitingChatsTests` |
 | Другие папки агента | частично: `Add Folder…` ставит хуки, транскрипты оттуда не читаются | тесты ядра `agent_folders` | `AgentFoldersTests` |
 | Журнал событий для отладки | есть | тесты `windows-app` `event_log_file`; `settings-check.ps1` | `EventDebugLogTests` |
-| Адреса `agentwatch://` | нет, до 0.8.0 | тесты ядра `catalog_fixture` | `CatalogFixtureTests` |
+| Адреса `agentwatch://` | частично: адрес из аргументов открывает окно; записи в Windows и передачи первой копии нет, до 0.8.0 | тесты ядра `catalog_fixture` | `CatalogFixtureTests` |
 | Постоянная ссылка на отправитель | не нужна: хуки называют программы папки `current` ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)) | `update-sandbox.ps1` | `SenderLinkTests` |
 | Запуск доверенной программы | ни на одной системе, после этапа 7 | — | проба `scripts/probe-trusted-program.py` |
 

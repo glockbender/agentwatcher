@@ -1,0 +1,256 @@
+# Checks the Projects & Recent window of a debug build, in Windows Sandbox only: it gives the
+# account a program of its own for claude:// links, so that a click on a chat is seen to open the
+# chat's link and nothing else. sandbox-check.ps1 runs it; on any other account it refuses.
+#
+# What it makes up: two Git repositories, a stand-in for Claude Desktop's agent (a copy of cmd.exe
+# with Claude Code's record of its process), a session in no terminal that waits for a person, and
+# a Codex transcript with a quota. Everything lies in a folder of its own in TEMP.
+# Exit code: the number of failed cases, 98 when the account is not the sandbox's.
+param(
+    [Parameter(Mandatory)] [string]$App,
+    [Parameter(Mandatory)] [string]$Sender,
+    [Parameter(Mandatory)] [string]$Pictures
+)
+$ErrorActionPreference = 'Stop'
+if ($env:USERNAME -ne 'WDAGUtilityAccount') {
+    'this check registers a program for claude:// links and runs in Windows Sandbox only'
+    exit 98
+}
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing @"
+using System; using System.Drawing; using System.Runtime.InteropServices; using System.Text;
+public static class ProjectsCheck {
+    public struct RECT { public int L, T, R, B; }
+    delegate bool Each(IntPtr h, IntPtr p);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr p);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder text, int most);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    // The visible window of this process with this title: only the app's own are asked.
+    public static IntPtr Titled(int process, string title) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((h, p) => {
+            uint owner; GetWindowThreadProcessId(h, out owner);
+            if (owner != process || !IsWindowVisible(h)) return true;
+            var text = new StringBuilder(200); GetWindowTextW(h, text, 200);
+            if (text.ToString() != title) return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static void Shot(IntPtr h, string file) {
+        RECT r; GetWindowRect(h, out r);
+        using (var picture = new Bitmap(r.R - r.L, r.B - r.T)) {
+            using (var graphics = Graphics.FromImage(picture)) {
+                IntPtr dc = graphics.GetHdc(); PrintWindow(h, dc, 2); graphics.ReleaseHdc(dc);
+            }
+            picture.Save(file);
+        }
+    }
+}
+"@
+$failed = 0
+function Test-That($name, $passed) {
+    if ($passed) { "PASS $name" } else { "FAIL $name"; $script:failed++ }
+}
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$support = Join-Path $env:TEMP ("aw-projects-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force $support | Out-Null
+$support = (Get-Item $support).FullName
+$ellipsis = [string][char]0x2026; $dot = " $([char]0xB7) "
+
+# The program for claude:// links: it writes down what it was given.
+$openedFile = Join-Path $support 'opened.txt'
+$scheme = 'HKCU:\Software\Classes\claude'
+New-Item -Force "$scheme\shell\open\command" | Out-Null
+Set-ItemProperty $scheme -Name 'URL Protocol' -Value ''
+Set-ItemProperty "$scheme\shell\open\command" -Name '(default)' -Value "cmd.exe /d /c echo %1>>`"$openedFile`""
+
+# Two repositories, one with a branch of its own name.
+$git = 'C:\aw\git\cmd\git.exe'
+$repositories = @{}
+foreach ($name in 'orchard', 'harbour') {
+    $folder = Join-Path $support "work\$name"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    & $git -c init.defaultBranch=main init --quiet $folder
+    & $git -C $folder -c user.name=check -c user.email=check@example.invalid commit --quiet --allow-empty -m start
+    $repositories[$name] = $folder
+}
+$env:PATH = "C:\aw\git\cmd;$env:PATH"
+
+function Start-App($argument) {
+    $start = New-Object System.Diagnostics.ProcessStartInfo $App
+    $start.UseShellExecute = $false
+    $start.Arguments = $argument
+    $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    [System.Diagnostics.Process]::Start($start)
+}
+function Wait-Until($seconds, $holds) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt $seconds) {
+        if (& $holds) { return $true }
+        Start-Sleep -Milliseconds 200
+    }
+    $false
+}
+$tree = [System.Windows.Automation.TreeScope]::Descendants
+$every = [System.Windows.Automation.Condition]::TrueCondition
+# The window's parts of one kind that are on the screen, as a screen reader finds them.
+function Get-Parts($kind) {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:window)
+    @($root.FindAll($tree, $every) | Where-Object { $_.Current.ControlType -eq $kind })
+}
+$button = [System.Windows.Automation.ControlType]::Button
+$item = [System.Windows.Automation.ControlType]::ListItem
+$text = [System.Windows.Automation.ControlType]::Text
+$field = [System.Windows.Automation.ControlType]::Edit
+function Get-Names($kind) { @(Get-Parts $kind | ForEach-Object { $_.Current.Name }) }
+function Test-Text($words) { (Get-Names $text) -contains $words }
+function Get-Part($kind, $name) { Get-Parts $kind | Where-Object { $_.Current.Name -eq $name } | Select-Object -First 1 }
+function Invoke-Part($part) {
+    $pattern = $null
+    foreach ($kind in [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.SelectionItemPattern]::Pattern) {
+        if ($part -and $part.TryGetCurrentPattern($kind, [ref]$pattern)) {
+            if ($pattern.Invoke) { $pattern.Invoke() } else { $pattern.Select() }
+            Start-Sleep -Milliseconds 400
+            return
+        }
+    }
+    throw 'no such part to press'
+}
+function Set-Search($words) {
+    $pattern = (Get-Parts $field | Select-Object -First 1).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $pattern.SetValue($words)
+    Start-Sleep -Milliseconds 400
+}
+function Test-Chat($name) { (Get-Names $button) -contains $name }
+
+# A stand-in for the agent of a Claude Desktop chat: a copy of cmd.exe where Claude Code installs
+# its versions. It waits until its record is written, sends its hook and lives on.
+$versions = Join-Path $support 'claude\versions'
+$records = Join-Path $support '.claude\sessions'
+New-Item -ItemType Directory -Force $versions, $records | Out-Null
+$program = Join-Path $versions '9.9.9.exe'
+Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') $program
+function Start-Chat($id, $name, $folder, $hosted) {
+    $transcript = Join-Path $support "$id.jsonl"
+    [IO.File]::WriteAllText($transcript, "{`"type`":`"ai-title`",`"aiTitle`":`"$name`",`"sessionId`":`"$id`"}`n", $utf8)
+    $hook = Join-Path $support "$id.json"
+    $body = @{ session_id = $id; transcript_path = $transcript; cwd = $folder; hook_event_name = 'UserPromptSubmit'; prompt = 'Go' }
+    [IO.File]::WriteAllText($hook, ($body | ConvertTo-Json -Compress), $utf8)
+    $go = Join-Path $support "$id.go"
+    $script = Join-Path $support "$id.cmd"
+    [IO.File]::WriteAllText($script, "@echo off`r`n:wait`r`nif not exist `"$go`" (ping -n 2 127.0.0.1 >nul & goto wait)`r`n`"$Sender`" --source claude --event UserPromptSubmit < `"$hook`"`r`nping -n 600 127.0.0.1 >nul`r`n", $utf8)
+    $start = New-Object System.Diagnostics.ProcessStartInfo $program
+    $start.Arguments = "/d /c `"$script`""
+    $start.UseShellExecute = $false; $start.CreateNoWindow = $true
+    $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $start.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $agent = [System.Diagnostics.Process]::Start($start)
+    $started = ([DateTimeOffset]$agent.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds()
+    $record = @{ pid = $agent.Id; startedAt = $started; entrypoint = 'claude-desktop'; sessionId = $id; hostSessionId = $hosted; cwd = $folder }
+    [IO.File]::WriteAllText((Join-Path $records "$($agent.Id).json"), ($record | ConvertTo-Json -Compress), $utf8)
+    [IO.File]::WriteAllText($go, '', $utf8)
+    $agent
+}
+
+$agents = @()
+$process = Start-App 'agentwatch-dev://projects'
+try {
+    $title = 'Projects & Recent'
+    Test-That 'a copy started with agentwatch-dev://projects opens the window' (
+        Wait-Until 10 { [ProjectsCheck]::Titled($process.Id, $title) -ne [IntPtr]::Zero })
+    $window = [ProjectsCheck]::Titled($process.Id, $title)
+    if ($window -eq [IntPtr]::Zero) { exit 1 }
+    Test-That 'with no chats it says so, in Recent, with no project beside it' (
+        (Wait-Until 5 { Test-Text 'No matching chats' }) -and ((Get-Names $item) -join ',') -eq 'Recent,Usage profiles,All,Working,Waiting for you,No recent activity')
+
+    $agents += Start-Chat 'aaaaaaaa-0001-4001-8001-aaaaaaaaaaaa' 'Prune the pear trees' $repositories.orchard 'local_orchard'
+    $agents += Start-Chat 'aaaaaaaa-0002-4002-8002-aaaaaaaaaaaa' 'Repaint the lighthouse' $repositories.harbour 'local_harbour'
+    Test-That 'both desktop chats are listed' (Wait-Until 20 { (Test-Chat 'Prune the pear trees') -and (Test-Chat 'Repaint the lighthouse') })
+    Test-That 'both projects stand in the sidebar, by path' (
+        Wait-Until 10 { ((Get-Names $item)[0..3] -join ',') -eq 'Recent,Usage profiles,harbour,orchard' })
+    "sidebar: $((Get-Names $item) -join ' | ')"
+    $detail = @((Get-Names $text) -like '*orchard*' -like 'Claude*')[0]
+    "the chat's line: $detail"
+    [ProjectsCheck]::Shot($window, (Join-Path $Pictures 'projects.png'))
+    Test-That 'a chat says its agent, its state and its working copy' ($detail -like "Claude${dot}*orchard")
+
+    Invoke-Part (Get-Part $item 'harbour')
+    Test-That 'a project lists its own chats alone' ((Test-Chat 'Repaint the lighthouse') -and -not (Test-Chat 'Prune the pear trees'))
+    Invoke-Part (Get-Part $item 'Recent')
+    Set-Search 'pear'
+    Test-That 'a search leaves the chat it names' ((Test-Chat 'Prune the pear trees') -and -not (Test-Chat 'Repaint the lighthouse'))
+    Set-Search 'no such words'
+    Test-That 'a search that finds nothing says so' (Test-Text 'No matching chats')
+    Set-Search ''
+    Test-That 'an empty search brings them back' ((Test-Chat 'Prune the pear trees') -and (Test-Chat 'Repaint the lighthouse'))
+
+    Invoke-Part (Get-Part $button 'Prune the pear trees')
+    Test-That 'a click opens the chat by its link' (
+        Wait-Until 10 { (Test-Path $openedFile) -and (Get-Content -Raw $openedFile) -match 'claude://code/continue\?session=local_orchard' })
+    "opened: $(if (Test-Path $openedFile) { (Get-Content $openedFile) -join ' | ' })"
+    Remove-Item (Join-Path $records "$($agents[1].Id).json")
+    Invoke-Part (Get-Part $button 'Repaint the lighthouse')
+    Test-That 'a chat that is gone leaves the list and says so, and opens nothing' (
+        (Wait-Until 10 { Test-Text 'This chat is no longer available in its desktop app.' }) -and
+        -not (Test-Chat 'Repaint the lighthouse') -and (Get-Content -Raw $openedFile) -notmatch 'local_harbour')
+
+    # A session of no console that waits for a person: it is in the waiting chats' list, a click
+    # reaches nothing, and the line says so until the chat is answered.
+    $waiter = 'bbbbbbbb-0003-4003-8003-bbbbbbbbbbbb'
+    function Send-Hook($event, $body) {
+        $file = Join-Path $support 'hook.json'
+        [IO.File]::WriteAllText($file, ($body | ConvertTo-Json -Compress -Depth 5), $utf8)
+        cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& `"$Sender`" --source claude --event $event < `"$file`""
+    }
+    Send-Hook 'PermissionRequest' @{ session_id = $waiter; cwd = 'C:\work\beacon'; hook_event_name = 'PermissionRequest'; tool_name = 'Bash'; tool_input = @{ command = 'npm test' } }
+    Invoke-Part (Get-Part $item 'Waiting for you')
+    Test-That 'the waiting filter lists the waiting session alone, a terminal''s too' (
+        Wait-Until 5 { (Test-Chat 'beacon') -and -not (Test-Chat 'Prune the pear trees') })
+    Invoke-Part (Get-Part $button 'beacon')
+    $unavailable = @((Get-Names $text) -like '*Open it in its app or try again.')[0]
+    "the waiting line after the click: $unavailable"
+    Test-That 'a waiting chat that could not be opened says so' ([bool]$unavailable)
+    [ProjectsCheck]::Shot($window, (Join-Path $Pictures 'projects-waiting.png'))
+    Send-Hook 'UserPromptSubmit' @{ session_id = $waiter; cwd = 'C:\work\beacon'; hook_event_name = 'UserPromptSubmit'; prompt = 'Go on' }
+    Test-That 'once it is answered nobody waits' (Wait-Until 5 { Test-Text 'All caught up. No chats are waiting for a reply.' })
+
+    # The usage page: a Codex session of the default folder whose transcript holds a quota.
+    $thread = 'cccccccc-0004-4004-8004-cccccccccccc'
+    $sessions = Join-Path $support '.codex\sessions\2026\12\22'
+    New-Item -ItemType Directory -Force $sessions | Out-Null
+    $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    $reset = [DateTimeOffset]::UtcNow.AddHours(3).ToUnixTimeSeconds()
+    $rollout = Join-Path $sessions "rollout-2026-12-22T10-00-00-$thread.jsonl"
+    [IO.File]::WriteAllText($rollout, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$thread`",`"thread_source`":`"user`",`"source`":`"cli`"}}`n{`"timestamp`":`"$stamp`",`"type`":`"event_msg`",`"payload`":{`"type`":`"token_count`",`"info`":{`"total_token_usage`":{`"total_tokens`":1234567}},`"rate_limits`":{`"limit_id`":`"codex`",`"primary`":{`"used_percent`":42.5,`"window_minutes`":300,`"resets_at`":$reset}}}}`n", $utf8)
+    $file = Join-Path $support 'hook.json'
+    [IO.File]::WriteAllText($file, (@{ session_id = $thread; transcript_path = $rollout; cwd = 'C:\work\codex'; hook_event_name = 'UserPromptSubmit'; prompt = 'Go' } | ConvertTo-Json -Compress), $utf8)
+    cmd /d /c "set AGENT_WATCH_SUPPORT_DIR=$support&& set AGENT_WATCH_HOME_DIR=$support&& set CODEX_HOME=$support\.codex&& `"$Sender`" --source codex --event UserPromptSubmit < `"$file`""
+    Invoke-Part (Get-Part $item 'Usage profiles')
+    Test-That 'the usage page names both agents'' folders' (
+        Wait-Until 5 { (Test-Text 'Usage by profile') -and (Test-Text "$support\.claude") -and (Test-Text "$support\.codex") })
+    Test-That 'Claude''s folder says no quota is recorded' (Test-Text 'No quota recorded for the default profile.')
+    Test-That 'Codex''s folder says what is left and the chat''s tokens' (
+        Wait-Until 8 { ((Get-Names $text) -join "`n") -match '5 hours .* 57\.5% remaining at reading' -and ((Get-Names $text) -join "`n") -match 'at this reading: 1,234,567' })
+    "usage page: $((Get-Names $text) -join ' | ')"
+    [ProjectsCheck]::Shot($window, (Join-Path $Pictures 'projects-usage.png'))
+
+    # Closed, the window is put away; the app stays.
+    [ProjectsCheck]::PostMessageW($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    Test-That 'the close button puts the window away and the app stays' (
+        (Wait-Until 5 { [ProjectsCheck]::Titled($process.Id, $title) -eq [IntPtr]::Zero }) -and -not $process.HasExited)
+} finally {
+    # With what they started: a `ping` left running holds this script's output open, and the
+    # script that waits for it would wait ten minutes.
+    foreach ($started in @($process) + $agents) {
+        if ($started -and -not $started.HasExited) { taskkill /T /F /PID $started.Id | Out-Null }
+    }
+}
+"$failed failed"
+exit $failed
