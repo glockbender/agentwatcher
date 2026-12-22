@@ -1582,8 +1582,9 @@ try {
         [math]::Abs(($r.L + $r.R) / 2 - $middle) -le 2 -and $values.widgetOriginX -eq $r.L -and $values.widgetOriginY -eq $r.T)
 
     # A new size resizes the widget shown, now that its height follows the rows: at 200% the
-    # standard width meets the floor of 400 and the height of the rows doubles; back at 100% the
-    # widget is as it was. The file keeps the width Reset Size wrote; only the scale is written.
+    # standard width meets the floor of 400 and the height of the rows doubles, while the strip
+    # with the buttons grows from 28 to 47 (`Style::navigation_height`); back at 100% the widget is
+    # as it was. The file keeps the width Reset Size wrote; only the scale is written.
     Open-Page 'Appearance'
     [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $standard = @(($r.R - $r.L), ($r.B - $r.T))
@@ -1592,8 +1593,8 @@ try {
     [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $grown = @(($r.R - $r.L), ($r.B - $r.T))
     $values = Read-Settings
-    Test-That "at 200% the following widget is drawn 400 wide and twice as high at once: $($standard -join ' by ') then $($grown -join ' by '), widgetWidth $($values.widgetWidth)" (
-        [math]::Abs($grown[0] - 400 * $scale) -le 2 -and [math]::Abs($grown[1] - 2 * $standard[1]) -le 2 -and
+    Test-That "at 200% the following widget is drawn 400 wide, its rows twice as high at once: $($standard -join ' by ') then $($grown -join ' by '), widgetWidth $($values.widgetWidth)" (
+        [math]::Abs($grown[0] - 400 * $scale) -le 2 -and [math]::Abs($grown[1] - (2 * $standard[1] - 9 * $scale)) -le 2 -and
         $values.widgetWidth -eq 380 -and $values.widgetSizeFollowsSessions -eq $true)
     Choose-Size '100%'
     Start-Sleep -Milliseconds 800

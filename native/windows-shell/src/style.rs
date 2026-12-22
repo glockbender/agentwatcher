@@ -84,12 +84,19 @@ impl WidgetStyle {
         2.0 * self.points(4.0) + 1.0 + count * self.points(15.0) + (count - 1.0) * self.points(2.0)
     }
 
+    /// The strip under the list with `Projects` and `Settings`, as Swift's `navigationHeight`: the
+    /// buttons, never lower than 21, and 7 under them, out of the reach of the edge's strip.
+    pub fn navigation_height(self) -> f64 {
+        self.points(20.0).max(21.0) + 7.0
+    }
+
     /// How tall the widget is while its height follows `rows` rows: one row's room when there
-    /// are none, for the words that say so, and at most `MOST_ROWS_FOLLOWED`.
+    /// are none, for the words that say so, and at most `MOST_ROWS_FOLLOWED`; and the strip under
+    /// them, which is there without a row too.
     #[expect(clippy::cast_precision_loss, reason = "a count of rows, at most eight")]
     pub fn followed_height(self, rows: usize) -> f64 {
         let shown = rows.clamp(1, MOST_ROWS_FOLLOWED) as f64;
-        2.0 * self.list_padding() + self.row() * shown
+        2.0 * self.list_padding() + self.row() * shown + self.navigation_height()
     }
 
     /// The smallest a hand may make the widget: the core's width at this size, and the widget
@@ -117,7 +124,7 @@ mod tests {
     use super::*;
 
     /// At the standard size the widget is the one tuned by hand: rows of 26, a padding of 10, a
-    /// floor of 200 by 46 and the width of 380.
+    /// floor of 200 by 74 and the width of 380.
     #[test]
     fn the_standard_size_is_the_tuned_widget() {
         let style = WidgetStyle::STANDARD;
@@ -130,10 +137,11 @@ mod tests {
             ),
             (26.0, 10.0, 4.0, 32.0)
         );
-        assert_eq!(style.minimum(), Size::new(200.0, 46.0));
+        assert_eq!(style.navigation_height(), 28.0);
+        assert_eq!(style.minimum(), Size::new(200.0, 74.0));
         assert_eq!(style.standard_width(), STANDARD_WIDTH);
-        assert_eq!(style.followed_height(3), 98.0);
-        assert_eq!(style.followed_height(20), 228.0);
+        assert_eq!(style.followed_height(3), 126.0);
+        assert_eq!(style.followed_height(20), 256.0);
         assert_eq!(
             [0, 1, 2].map(|lines| style.usage_height(lines)),
             [0.0, 24.0, 41.0]
@@ -160,10 +168,10 @@ mod tests {
             }
             assert!(style.standard_width() >= style.minimum().width, "{scale}");
         }
-        assert_eq!(WidgetStyle::new(2.0).minimum(), Size::new(400.0, 92.0));
+        assert_eq!(WidgetStyle::new(2.0).minimum(), Size::new(400.0, 139.0));
         assert_eq!(WidgetStyle::new(0.65).list_padding(), 7.0);
         assert_eq!(WidgetStyle::new(2.0).standard_width(), 400.0);
-        assert_eq!(WidgetStyle::new(0.5).minimum(), Size::new(100.0, 23.0));
+        assert_eq!(WidgetStyle::new(0.5).minimum(), Size::new(100.0, 51.0));
     }
 
     /// Every size on offer handed to the window as `f32` and read back measures as the one the

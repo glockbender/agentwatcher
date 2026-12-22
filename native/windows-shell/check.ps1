@@ -393,8 +393,8 @@ try {
     if ($widget -eq [IntPtr]::Zero) { exit 1 }
     $r = New-Object WidgetCheck+RECT
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
-    $high = [int][Math]::Round(98 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
-    Test-That "three rows: the widget is $high pixels high, 98 logical" ($r.B - $r.T -eq $high)
+    $high = [int][Math]::Round(126 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
+    Test-That "three rows: the widget is $high pixels high, 126 logical" ($r.B - $r.T -eq $high)
     Test-That 'showing the widget left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     Test-Style $widget 'after the first show'
     [WidgetCheck]::Shot($widget, $Picture)
@@ -705,8 +705,8 @@ try {
     Test-That 'the first copy shows its widget when a second one starts' ($widget -ne [IntPtr]::Zero)
     if ($widget -eq [IntPtr]::Zero) { exit 1 }
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
-    $high = [int][Math]::Round(46 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
-    Test-That "with no rows it is one line high: $high pixels, 46 logical" ($r.B - $r.T -eq $high)
+    $high = [int][Math]::Round(74 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
+    Test-That "with no rows it is one line high: $high pixels, 74 logical" ($r.B - $r.T -eq $high)
     # Left with a row, opened with none and so of another height: its top-left corner is where the
     # widget was left.
     Test-That "a fresh copy opens where the widget was left: $($r.L), $($r.T), left at $draggedTo" (
@@ -1067,7 +1067,7 @@ $form.Add_Shown({
         Test-Style $widget 'after a resize'
         Send-Drag ($f3[0] + [int]($f3[2] / 2)) ($f3[1] + 2) 0 300
         $f4 = Get-Frame
-        $least = [int][Math]::Round(46 * $scale)
+        $least = [int][Math]::Round(74 * $scale)
         Test-Frame 'the top edge dragged far down stops at the least height, the bottom held still' $f4 @($f3[0], ($f3[1] + $f3[3] - $least), $f3[2], $least)
         $values = Get-Content -Raw (Join-Path $appFolder 'settings.json') | ConvertFrom-Json
         Test-That "the file keeps the size in logical pixels and ends the following: $($values.widgetWidth) by $($values.widgetHeight), following $($values.widgetSizeFollowsSessions)" (
@@ -1191,6 +1191,28 @@ $form.Add_Shown({
     Send-Hook 'PermissionRequest' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
     Start-Sleep -Milliseconds 2500
     Test-That 'with allModes the beacon stands without full screen' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -ne [IntPtr]::Zero)
+    # Its menu, by a real right click: Down and Enter choose the one line.
+    $beacon = [WidgetCheck]::Titled($process.Id, 'Agent Watch beacon')
+    if ($beacon -ne [IntPtr]::Zero) {
+        [WidgetCheck]::GetWindowRect($beacon, [ref]$r) | Out-Null
+        [WidgetCheck]::SetCursorPos([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) | Out-Null
+        Start-Sleep -Milliseconds 300
+        [WidgetCheck]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
+        [WidgetCheck]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
+        Start-Sleep -Milliseconds 1500
+        $page = [WidgetCheck]::Titled($process.Id, 'Agent Watch Settings')
+        $heading = if ($page -ne [IntPtr]::Zero) {
+            [System.Windows.Automation.AutomationElement]::FromHandle($page).FindFirst(
+                [System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Show waiting beacon')))
+        }
+        Test-That 'a right click on the beacon has a menu that opens its settings' ([bool]$heading)
+        # Off the beacon's place: the next copy's widget may open under it, and would hold its rows.
+        [WidgetCheck]::SetCursorPos(40, 400) | Out-Null
+    }
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go on`"}"
     Start-Sleep -Milliseconds 1500
     Test-That 'once nobody waits the beacon goes' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
@@ -1292,7 +1314,7 @@ $form.Add_Shown({
     if ($widget -ne [IntPtr]::Zero) {
         [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
-        $eight = [int][Math]::Round(228 * $scale)
+        $eight = [int][Math]::Round(256 * $scale)
         Test-That "ten rows make the widget eight rows high: $($r.B - $r.T), expected $eight" ([Math]::Abs($r.B - $r.T - $eight) -le 1)
         # As with the buttons, the tree may not have the counters yet: read until it does.
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -1384,7 +1406,7 @@ $form.Add_Shown({
             $fits -eq 8 -and $counters.above -eq '' -and $counters.below -eq '+2')
     }
     $process.Kill(); $process.WaitForExit()
-    [IO.File]::WriteAllText($file, '{"widgetWidth": 380, "widgetHeight": 100, "widgetSizeFollowsSessions": false}', (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($file, '{"widgetWidth": 380, "widgetHeight": 128, "widgetSizeFollowsSessions": false}', (New-Object System.Text.UTF8Encoding $false))
     $process = [System.Diagnostics.Process]::Start($start)
     Start-Sleep -Milliseconds 1500
     foreach ($n in 1..10) {
@@ -1398,7 +1420,7 @@ $form.Add_Shown({
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
         $counters = Get-Counters $widget
         Test-That "a height chosen by hand stays with ten rows and scrolls: $($r.B - $r.T), below '$($counters.below)'" (
-            [Math]::Abs($r.B - $r.T - [int][Math]::Round(100 * $scale)) -le 1 -and $counters.below -eq '+7')
+            [Math]::Abs($r.B - $r.T - [int][Math]::Round(128 * $scale)) -le 1 -and $counters.below -eq '+7')
     } else {
         Test-That 'the hand-sized copy shows its widget' $false
     }
@@ -1438,7 +1460,7 @@ $form.Add_Shown({
         $inset = [Math]::Round(4 * $size, [MidpointRounding]::AwayFromZero)
         $cross = [Math]::Round(32 * $size, [MidpointRounding]::AwayFromZero)
         $wide = [Math]::Max(380, [Math]::Round(200 * $size, [MidpointRounding]::AwayFromZero))
-        $high = 2 * $pad + 8 * $row
+        $high = 2 * $pad + 8 * $row + [Math]::Max(21, [Math]::Round(20 * $size, [MidpointRounding]::AwayFromZero)) + 7
         Test-That "at $percent% ten rows make the widget eight of its rows high and its width: $($r.R - $r.L) by $($r.B - $r.T), expected $([int][Math]::Round($wide * $scale)) by $([int][Math]::Round($high * $scale))" (
             [Math]::Abs($r.B - $r.T - $high * $scale) -le 1 -and [Math]::Abs($r.R - $r.L - $wide * $scale) -le 1)
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -1663,7 +1685,7 @@ $form.Add_Shown({
     $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
     $height = Get-Height $widget
     Test-That "Claude's limits stand under its row, and the widget grew by their line: $($lines -join ' | '), height $height" (
-        $lines.Count -eq 1 -and $lines[0] -match '^Claude  .  5h 21% till .+  .  7d 3% till .+  .  as of .+' -and $height -eq 70)
+        $lines.Count -eq 1 -and $lines[0] -match '^Claude  .  5h 21% till .+  .  7d 3% till .+  .  as of .+' -and $height -eq 98)
     $codexId = '019a2b3c-7c7c-7c7c-8c7c-7c7c7c7c7c7c'
     $rollout = Join-Path $runSessions "rollout-$codexId.jsonl"
     [IO.File]::WriteAllText($rollout, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$codexId`",`"thread_source`":`"user`",`"source`":`"cli`"}}`n", $utf8)
@@ -1676,9 +1698,24 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 300
     $height = Get-Height $widget
     Test-That "Codex's limits from its transcript stand under Claude's: $($lines -join ' | '), height $height" (
-        $lines.Count -eq 2 -and $lines[0] -match '^Claude ' -and $lines[1] -match '^Codex  .  5h 42% till .+  .  as of .+' -and $height -eq 113)
+        $lines.Count -eq 2 -and $lines[0] -match '^Claude ' -and $lines[1] -match '^Codex  .  5h 42% till .+  .  as of .+' -and $height -eq 141)
     [WidgetCheck]::Shot($widget, $LimitsPicture)
     "picture of the limits: $LimitsPicture"
+
+    # The buttons under the list, with a real click each: a press on one opens its window and
+    # drags nothing.
+    foreach ($pair in @('Open Projects', 'Projects & Recent'), @('Open Settings', 'Agent Watch Settings')) {
+        $before = Get-Frame
+        $button = [System.Windows.Automation.AutomationElement]::FromHandle($widget).FindFirst(
+            [System.Windows.Automation.TreeScope]::Descendants,
+            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $pair[0])))
+        if (-not $button) { Test-That "the widget has the button $($pair[0])" $false; continue }
+        $box = $button.Current.BoundingRectangle
+        Send-Click ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+        $opened = [WidgetCheck]::Titled($process.Id, $pair[1])
+        Test-That "$($pair[0]) under the list opens $($pair[1]) in the foreground and moves nothing" (
+            $opened -ne [IntPtr]::Zero -and [WidgetCheck]::GetForegroundWindow() -eq $opened -and "$(Get-Frame)" -eq "$before")
+    }
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
