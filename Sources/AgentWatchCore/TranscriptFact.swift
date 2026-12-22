@@ -25,6 +25,9 @@ public enum TranscriptFact: Codable, Equatable, Sendable {
     ///
     /// The one fact here that opens an activity rather than closing one. Everything else the
     /// widget shows as running was announced by a hook first; an advisor call never is.
+    ///
+    /// With the kind `subagent` it opens nothing: it says that the subagent, which its own hook
+    /// announces, was launched in the background, so stopping the turn does not stop it.
     case callStarted(activityID: String, kind: ActivityKind, at: Date)
     /// A Codex async question was delivered, or the user answered that exact question.
     case codexQuestionAsked(activityID: String, at: Date)

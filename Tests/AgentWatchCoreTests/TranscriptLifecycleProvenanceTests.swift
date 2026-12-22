@@ -20,6 +20,37 @@ final class TranscriptLifecycleProvenanceTests: XCTestCase {
         }
     }
 
+    /// Claude Code writes a launch in the background into the result of the call, with the
+    /// identifier the subagent's own hooks carry. A subagent the turn waits for has no `isAsync`,
+    /// and one that a subagent launched is not the session's. Measured on Claude Code 2.1.354.
+    func testALaunchInTheBackgroundNamesTheSubagentItsHooksName() throws {
+        func result(_ metadata: [String: Any]) throws -> [TranscriptFact] {
+            try read(
+                role: "user", content: [["type": "tool_result", "tool_use_id": "call-1", "content": "launched"]],
+                metadata: metadata)
+        }
+        let returned = TranscriptFact.callReturned(
+            activityID: HookCaptureRedactor.label(forRawIdentifier: "call-1"), at: now)
+        let launch: [String: Any] = ["isAsync": true, "status": "async_launched", "agentId": "agent-1"]
+
+        XCTAssertEqual(
+            try result(["toolUseResult": launch]),
+            [
+                returned,
+                .callStarted(
+                    activityID: HookCaptureRedactor.label(forRawIdentifier: "agent-1"), kind: .subagent, at: now),
+            ])
+        let others: [[String: Any]] = [
+            ["toolUseResult": launch, "isSidechain": true],
+            ["toolUseResult": ["agentId": "agent-1", "status": "completed"]],
+            ["toolUseResult": ["isAsync": true, "agentId": ""]],
+            ["toolUseResult": "launched"],
+        ]
+        for metadata in others {
+            XCTAssertEqual(try result(metadata), [returned], "\(metadata)")
+        }
+    }
+
     func testAnInterruptionRequiresTheExactServiceRecord() throws {
         for text in [marker, "[Request interrupted by user for tool use]"] {
             XCTAssertEqual(

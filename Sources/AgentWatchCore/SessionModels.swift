@@ -289,6 +289,9 @@ public struct SessionActivity: Identifiable, Codable, Equatable, Sendable {
     /// Independent of `outlivesTurn`, and both are needed: a subagent outlives the turn and
     /// is ended by `SubagentStop`, a background shell outlives it and is ended by nothing
     /// but the next turn starting.
+    ///
+    /// Set on a subagent too, once the transcript says it was launched in the background: the
+    /// call that launched it has returned, and stopping the turn does not stop it.
     public let outlivesItsCall: Bool
 
     public init(

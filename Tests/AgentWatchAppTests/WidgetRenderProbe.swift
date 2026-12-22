@@ -106,6 +106,9 @@ final class WidgetRenderProbe: XCTestCase {
         try draw(highlightedWidget(.left), named: "edge-left", in: directory)
         try draw(highlightedWidget(.bottomRight), named: "edge-corner", in: directory)
         try draw(listView(width: 190), named: "narrow", in: directory)
+        for width: CGFloat in [200, 260] {
+            try draw(listView(width: width), named: "narrow-\(Int(width))", in: directory)
+        }
         try draw(crampedList(), named: "cramped", in: directory)
         try draw(crampedListScrolledIntoTheMiddle(), named: "cramped-mid", in: directory)
         try draw(
