@@ -213,6 +213,16 @@ apply the edit.
 
 **Checked on:** not recorded.
 
+## Codex still looks as if it waits after you approved a command
+
+**Why:** Codex says when it asks for your approval, but not when you answer. Agent Watch learns that
+the wait is over from what comes next: the end of the command or of the turn. A long command you
+approved therefore keeps the waiting lamp on while it runs.
+
+**What to do:** nothing. The lamp changes when the command ends.
+
+**Checked on:** Codex 0.174.0-alpha.17 on Windows 11.
+
 ## The waiting lamp stays on after Skip in Codex
 
 **Why:** Codex can keep working while one of its questions is open. In the checked desktop
