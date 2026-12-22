@@ -19,6 +19,7 @@ param(
     [string]$EdgePicture = (Join-Path $env:TEMP 'agent-watch-widget-edge.png'),
     [string]$BeaconPicture = (Join-Path $env:TEMP 'agent-watch-beacon.png'),
     [string]$QuestionPicture = (Join-Path $env:TEMP 'agent-watch-question.png'),
+    [string]$LimitsPicture = (Join-Path $env:TEMP 'agent-watch-limits.png'),
     [string]$FullQuestionPicture = (Join-Path $env:TEMP 'agent-watch-question-full.png'),
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
@@ -308,7 +309,6 @@ function Send-Hook($event, $json, $source = 'claude') {
     Remove-Item $file
 }
 
-$foregroundBefore = [WidgetCheck]::GetForegroundWindow()
 $start = New-Object System.Diagnostics.ProcessStartInfo $App
 $start.UseShellExecute = $false
 $start.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
@@ -368,6 +368,9 @@ try {
     [IO.File]::WriteAllText($ta, "{`"type`":`"ai-title`",`"aiTitle`":`"Fix the flaky login test`",`"sessionId`":`"$a`"}`n", (New-Object System.Text.UTF8Encoding $false))
     [IO.File]::WriteAllText($tb, "{`"type`":`"ai-title`",`"aiTitle`":`"Migrate billing to v2`",`"sessionId`":`"$b`"}`n", (New-Object System.Text.UTF8Encoding $false))
     $ja = $ta.Replace('\', '\\'); $jb = $tb.Replace('\', '\\')
+    # Taken here, not at the start: the settings window the asking widget opened took the
+    # foreground and left it to whichever window Windows chose when it closed.
+    $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$a`",`"transcript_path`":`"$ja`",`"cwd`":`"C:\\work\\agentwatcher`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Fix it`"}"
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Migrate`"}"
     Send-Hook 'PermissionRequest' "{`"session_id`":`"$b`",`"transcript_path`":`"$jb`",`"cwd`":`"C:\\work\\billing`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
@@ -662,8 +665,12 @@ try {
     foreach ($id in $a, $b, $c) {
         Send-Hook 'SessionEnd' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
     }
+    # The rows go by the clock on the wall, which the sandbox's host may set while the script
+    # sleeps by another: how far it moved is printed, for a failure to be read by.
     "waiting 125 seconds for the closed rows to go"
+    $wall = [DateTime]::UtcNow
     Start-Sleep -Seconds 125
+    "the clock moved by {0:N1} s meanwhile" -f ([DateTime]::UtcNow - $wall).TotalSeconds
     "visible windows: $([WidgetCheck]::Visible($process.Id)); rows: $((Get-RowNames $process.Id) -join ' | ')"
     Test-That 'the widget hides once the closed rows are gone, the dead agent''s too' ([WidgetCheck]::Widest($process.Id, 300) -eq [IntPtr]::Zero)
     $foregroundBefore = [WidgetCheck]::GetForegroundWindow()
@@ -1604,6 +1611,64 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 2000
     $question = Get-Question $process.Id
     Test-That 'the question closes when its run ends by itself' (-not $question.End)
+
+    # The accounts' limits under the rows: Claude's from the snapshot in the scratch home, read
+    # within a sweep of fifteen seconds while a session works, and Codex's from its transcript.
+    # The snapshot is a minute old, so no Claude Code is started to ask.
+    function Get-LimitLines($id) {
+        $root = [System.Windows.Automation.AutomationElement]::RootElement
+        $mine = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
+        $lines = @()
+        foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+            $texts = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                (New-Object System.Windows.Automation.PropertyCondition(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::Text)))
+            foreach ($text in $texts) { if ($text.Current.Name -match '^(Claude|Codex) .*as of ') { $lines += $text.Current.Name } }
+        }
+        , $lines
+    }
+    function Wait-LimitLines($id, $count) {
+        $until = (Get-Date).AddSeconds(20)
+        do { Start-Sleep -Milliseconds 500; $lines = Get-LimitLines $id } while ($lines.Count -lt $count -and (Get-Date) -lt $until)
+        , $lines
+    }
+    function Get-Height($window) {
+        [WidgetCheck]::GetWindowRect($window, [ref]$r) | Out-Null
+        [Math]::Round(($r.B - $r.T) / ([WidgetCheck]::GetDpiForWindow($window) / 96))
+    }
+    $process.Kill(); $process.WaitForExit()
+    Remove-Item $file
+    Remove-Item (Join-Path $appFolder 'sessions-remembered.json') -ErrorAction SilentlyContinue
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $now = [DateTime]::UtcNow
+    $reset = @{ five = $now.AddHours(2).ToString('yyyy-MM-ddTHH:mm:ssZ'); seven = $now.AddDays(3).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    $fetched = [DateTimeOffset]::UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds()
+    [IO.File]::WriteAllText((Join-Path $support '.claude.json'), "{`"cachedUsageUtilization`":{`"fetchedAtMs`":$fetched,`"utilization`":{`"five_hour`":{`"utilization`":21,`"resets_at`":`"$($reset.five)`"},`"seven_day`":{`"utilization`":3,`"resets_at`":`"$($reset.seven)`"}}}}", $utf8)
+    $process = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Milliseconds 1500
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c`",`"cwd`":`"C:\\work\\limits`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task`"}"
+    $lines = Wait-LimitLines $process.Id 1
+    $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
+    $height = Get-Height $widget
+    Test-That "Claude's limits stand under its row, and the widget grew by their line: $($lines -join ' | '), height $height" (
+        $lines.Count -eq 1 -and $lines[0] -match '^Claude  .  5h 21% till .+  .  7d 3% till .+  .  as of .+' -and $height -eq 70)
+    $codexId = '019a2b3c-7c7c-7c7c-8c7c-7c7c7c7c7c7c'
+    $rollout = Join-Path $runSessions "rollout-$codexId.jsonl"
+    [IO.File]::WriteAllText($rollout, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$codexId`",`"thread_source`":`"user`",`"source`":`"cli`"}}`n", $utf8)
+    Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$codexId`",`"transcript_path`":`"$($rollout.Replace('\', '\\'))`",`"cwd`":`"C:\\work\\codex-limits`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task`"}" 'codex'
+    Start-Sleep -Milliseconds 500
+    $resetSeconds = [DateTimeOffset]::UtcNow.AddHours(1).ToUnixTimeSeconds()
+    $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    [IO.File]::AppendAllText($rollout, "{`"type`":`"event_msg`",`"timestamp`":`"$stamp`",`"payload`":{`"type`":`"token_count`",`"rate_limits`":{`"limit_id`":`"codex`",`"primary`":{`"used_percent`":42,`"window_minutes`":300,`"resets_at`":$resetSeconds}}}}`n", $utf8)
+    $lines = Wait-LimitLines $process.Id 2
+    Start-Sleep -Milliseconds 300
+    $height = Get-Height $widget
+    Test-That "Codex's limits from its transcript stand under Claude's: $($lines -join ' | '), height $height" (
+        $lines.Count -eq 2 -and $lines[0] -match '^Claude ' -and $lines[1] -match '^Codex  .  5h 42% till .+  .  as of .+' -and $height -eq 113)
+    [WidgetCheck]::Shot($widget, $LimitsPicture)
+    "picture of the limits: $LimitsPicture"
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

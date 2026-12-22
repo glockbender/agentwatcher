@@ -55,9 +55,9 @@
   как у macOS.
 - **`Tray Icon`** (`menu-bar-*.png`, целиком `drawn/menu-bar-default-*.png`). Совпадать обязаны:
   группы `Icon` и `Menu` с четырьмя состояниями в одном порядке и их сноски, ссылка
-  `Menu details` с двумя переключателями расхода, ссылка `Waiting Beacon, When and where to show
+  `Menu details` с `Account limits` и двумя переключателями расхода, ссылка `Waiting Beacon, When and where to show
   it`; с наблюдением — `settings-menubar-details.png` против `drawn/menu-bar-watching-*.png`, где включены только расходы агентов, а на снимке Windows проверка уже включила и строку PC. Допустимы отличия, у каждого своя причина
-  (выше): нет `Style`, `Sessions before scrolling` и `Account limits`, сноска `Menu` — первая фраза,
+  (выше): нет `Style` и `Sessions before scrolling`, сноска `Menu` — первая фраза,
   машина — `PC`.
 - **`Waiting Beacon`** (`waiting-beacon-*.png`). Совпадать обязаны: `Show waiting beacon` и
   `Show in` в одной группе, под ней фраза о кольце; заголовок `Size and position` и под ним
@@ -158,7 +158,8 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
 - `Idle` меню записан;
 - выключенный `List sessions in the menu` записан, а переключатели состояний меню серые; включённый
   снова открывает их, ссылка открывает `Waiting Beacon`, а ‹ возвращает на `Tray Icon`;
-- в `Menu details` без наблюдения нет `Account limits`, оба переключателя расхода серые, а ссылка
+- в `Menu details` `Account limits` выключен, открыт и без наблюдения и пишет
+  `showsUsageLimitsInMenu`; без наблюдения оба переключателя расхода серые, а ссылка
   `Resources, Turn on resource monitoring` открывает `Resources`, и ‹ возвращает назад; с
   наблюдением оба открыты, ссылки нет, а `PC memory and CPU` пишет
   `showsMachineResourcesInMenu`;

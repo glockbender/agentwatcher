@@ -36,6 +36,7 @@ mod theme_editor;
 mod tooling;
 mod transcripts;
 mod update;
+mod usage;
 mod working_copies;
 
 #[allow(
@@ -69,6 +70,7 @@ use agent_watch_core::theme::{LampMotion, Look, Theme};
 use agent_watch_core::theme_editor::ThemeScope;
 use agent_watch_core::theme_look::{IconCell, TextColours, phase_counts};
 use agent_watch_core::theme_store::{NEW_NAME, ThemeShelf};
+use agent_watch_core::usage::AgentUsageLimits;
 use agent_watch_core::virtual_key_shortcut;
 use agent_watch_core::widget_card::{
     CardMemory, HoverCardAction, LampShape, hover_card_text_counting,
@@ -89,7 +91,7 @@ use agent_watch_windows::event_log_file::EventLogFile;
 use agent_watch_windows::run_ending::{RunEnding, end_run};
 use agent_watch_windows::theme_files;
 use agent_watch_windows::transcript_files::TranscriptRoots;
-use agent_watch_windows::{home_folder, local_time_of_day};
+use agent_watch_windows::{clock_text, home_folder, local_time_of_day};
 use slint::winit_030::{WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, VecModel};
 
@@ -156,6 +158,8 @@ struct App {
     transcripts: transcripts::Transcripts,
     /// What the agents use, read every five seconds while watching is on and a row is open.
     resources: resources::Resources,
+    /// When Claude's limits are read and asked for; what is known of them is the engine's.
+    usage: usage::UsageFeed,
     /// The agents' logos, read once per background and size.
     agent_icons: agent_icons::AgentIcons,
     /// The card under a hovered row, and the row the pointer is on: -1 for none.
@@ -1628,6 +1632,7 @@ fn main() -> Result<(), slint::PlatformError> {
             painted: None,
             transcripts,
             resources: resources::Resources::new(watches_resources),
+            usage: usage::UsageFeed::new(home_folder(DEBUG)),
             agent_icons: agent_icons::AgentIcons::default(),
             card: card::HoverCard::new(card_window),
             beacons: beacon::Beacons::default(),
@@ -2088,7 +2093,7 @@ fn refresh() {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
-            return (Vec::new(), Vec::new());
+            return (Vec::new(), Vec::new(), None);
         };
         let now = now();
         // A closed session's row goes after the retention the settings name, as on macOS; kept
@@ -2158,6 +2163,7 @@ fn refresh() {
         if app.held.is_some() {
             app.held = Some(app.ids.clone());
         }
+        show_limits(app, now);
         fill_tray(app, &look, taskbar_dark);
 
         // The clock runs while a row shows a time, shown or not, and while a hidden run has a row:
@@ -2189,11 +2195,14 @@ fn refresh() {
         );
         fill_settings_window(app);
         show_widget(app, shows);
-        (steps, watching)
+        (steps, watching, due_usage_read(app, now))
     });
-    let (steps, watching) = steps;
+    let (steps, watching, usage_read) = steps;
     run_transcript_steps(steps);
     run_resource_steps(watching);
+    if let Some(job) = usage_read {
+        run_usage_read(job);
+    }
 }
 
 /// The icon's menu and sphere: the menu lists the sessions where the widget has their rows, and
@@ -2222,6 +2231,112 @@ fn fill_tray(app: &mut App, look: &Look, taskbar_dark: bool) {
         let ink = app.settings.theme.timing.menu_bar.empty_mark;
         app.tray.set_sphere(sphere(&cells, taskbar_dark, ink));
         app.painted = Some((cells, taskbar_dark));
+    }
+}
+
+/// Every account's limits known now: the engine's and the default Codex folder's, as Swift's
+/// widget and menu are handed them.
+fn account_limits(app: &App) -> Vec<AgentUsageLimits> {
+    [AgentSource::Claude, AgentSource::Codex]
+        .into_iter()
+        .filter_map(|source| app.engine.usage_limits(source))
+        .chain(app.transcripts.default_codex_usage())
+        .copied()
+        .collect()
+}
+
+/// Puts the accounts' limits under the widget's rows and into the icon's menu. A widget with no
+/// row has none, as on macOS: it holds one sentence and the height of one row.
+fn show_limits(app: &App, now: Moment) {
+    let limits = account_limits(app);
+    let lines = if app.ids.is_empty() {
+        Vec::new()
+    } else {
+        usage::widget_lines(&limits, &clock_text)
+    };
+    let line = |index: usize| lines.get(index).map(String::as_str).unwrap_or_default();
+    app.widget.set_usage_first(line(0).into());
+    app.widget.set_usage_second(line(1).into());
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a widget's length in logical pixels"
+    )]
+    app.widget
+        .set_usage_height(app.settings.style().usage_height(lines.len()) as f32);
+    let shown = app.settings.shows_usage_limits_in_menu();
+    app.tray
+        .set_usage_line(usage::menu_text(&limits, shown, now, &clock_text).into());
+}
+
+/// The read of Claude's snapshot to start now, if the sweep has work and one is due.
+fn due_usage_read(app: &mut App, now: Moment) -> Option<usage::ReadJob> {
+    let phases = app.engine.snapshots().values().map(|session| session.phase);
+    if !session_reach::has_maintenance_work_in(phases, app.settings.retention) {
+        return None;
+    }
+    app.usage.due_read(std::time::Instant::now(), now)
+}
+
+/// Reads Claude's snapshot on a thread of its own.
+fn run_usage_read(job: usage::ReadJob) {
+    let not_run = job.not_run();
+    let started = std::thread::Builder::new()
+        .name("claude usage snapshot".into())
+        .spawn(move || {
+            let outcome = job.run();
+            let _ = slint::invoke_from_event_loop(move || usage_read_finished(outcome));
+        });
+    if started.is_err() {
+        usage_read_finished(not_run);
+    }
+}
+
+/// The snapshot is read: the engine takes what it holds, and only then is a run of Claude Code
+/// considered, since the snapshot may be fresher than anything a run would bring.
+fn usage_read_finished(outcome: usage::ReadOutcome) {
+    let (changed, probe) = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let Some(app) = app.as_mut() else {
+            return (false, None);
+        };
+        let changed = app
+            .usage
+            .finish_read(outcome)
+            .is_some_and(|limits| app.engine.merge_usage_limits(limits));
+        let sessions: Vec<SessionSnapshot> = app.engine.snapshots().values().cloned().collect();
+        let known = app
+            .engine
+            .usage_limits(AgentSource::Claude)
+            .map(|limits| limits.observed_at);
+        let working = session_reach::claude_is_working(&sessions);
+        (changed, app.usage.due_probe(now(), known, working))
+    });
+    if let Some(probe) = probe {
+        let started = std::thread::Builder::new()
+            .name("claude usage run".into())
+            .spawn(move || {
+                let outcome = probe.run(now);
+                let _ = slint::invoke_from_event_loop(move || usage_probe_finished(&outcome));
+            });
+        if started.is_err() {
+            usage_probe_finished(&usage::ProbeOutcome::Said(None));
+        }
+    }
+    if changed {
+        refresh();
+    }
+}
+
+fn usage_probe_finished(outcome: &usage::ProbeOutcome) {
+    let changed = APP.with(|app| {
+        app.borrow_mut().as_mut().is_some_and(|app| {
+            app.usage
+                .finish_probe(outcome)
+                .is_some_and(|limits| app.engine.merge_usage_limits(limits))
+        })
+    });
+    if changed {
+        refresh();
     }
 }
 
@@ -2400,7 +2515,9 @@ fn present_card(app: &mut App, session_id: &str, now: Moment) {
     let at = window.position();
     // The row where the scroll has put it, cut to the part of the list in sight: a row scrolled
     // half away has its card against the half that shows.
-    let list_bottom = f64::from(window.size().height) / scale - padding;
+    let list_bottom = f64::from(window.size().height) / scale
+        - padding
+        - f64::from(app.widget.get_usage_height());
     let row_top = padding + step * f64::from(u32::try_from(index).unwrap_or(0))
         - f64::from(app.widget.get_offset());
     let top = row_top.max(padding);

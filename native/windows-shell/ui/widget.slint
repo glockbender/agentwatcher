@@ -97,7 +97,12 @@ export component Widget inherits Window {
     // The list's scroll, as the wheel left it; `offset` is that held to what the rows can reach,
     // so a list that has grown shorter lands as far down as it now goes rather than on nothing.
     property <length> scroll: 0px;
-    property <length> view-height: root.height - 2 * list-padding;
+    // The accounts' limits under the rows, a line each, or nothing, and the height of their band
+    // with its divider, worked out in `src/style.rs`: the list and the card are measured by it too.
+    in property <string> usage-first;
+    in property <string> usage-second;
+    in property <length> usage-height: 0px;
+    property <length> view-height: max(0px, root.height - 2 * list-padding - usage-height);
     out property <length> offset: max(0px, min(scroll, row-height * rows.length - view-height));
     // What the rows could not reach is given up, as a clip view gives it up: a list that shrank
     // to fit and grows again opens at its top, not scrolled down where it once was.
@@ -110,7 +115,7 @@ export component Widget inherits Window {
     // The row at a point `y` of the window, scrolled rows counted, or -1 off the list. Past the
     // last row it answers an index no row has.
     pure function row-at(y: length) -> int {
-        y >= list-padding && y < root.height - list-padding ? floor((y - list-padding + offset) / row-height) : -1
+        y >= list-padding && y < list-padding + view-height ? floor((y - list-padding + offset) / row-height) : -1
     }
     in property <string> icon-font: "Segoe Fluent Icons";
     property <int> hover: -1;
@@ -178,7 +183,7 @@ export component Widget inherits Window {
     background: transparent;
     width: fixed-width;
     // Up to eight rows, as Swift's `maximumAutoSizedRowCount`: past them the list scrolls.
-    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) : fixed-height;
+    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) + usage-height : fixed-height;
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
@@ -248,7 +253,7 @@ export component Widget inherits Window {
         height: 0px;
         if row-height * i - offset >= view-height || row-height * i - offset + row-height <= 0px: Rectangle {
             x: row-inset;
-            y: row-height * i - offset < 0px ? list-padding : root.height - list-padding - 1px;
+            y: row-height * i - offset < 0px ? list-padding : list-padding + view-height - 1px;
             width: root.width - 2 * row-inset;
             height: 1px;
             accessible-role: list-item;
@@ -266,7 +271,8 @@ export component Widget inherits Window {
     for badge[k] in badges: Rectangle {
         visible: badge.count != "";
         x: root.width - self.width - pt(2px);
-        y: k == 0 ? pt(2px) : root.height - self.height - pt(2px);
+        // The lower one stops above the divider: under it there is no row to announce.
+        y: k == 0 ? pt(2px) : (usage-height > 0px ? list-padding + view-height + pt(4px) : root.height) - self.height - pt(2px);
         width: line.preferred-width;
         height: line.preferred-height;
         // The widget's own colour, opaque, because what it covers is text.
@@ -294,6 +300,33 @@ export component Widget inherits Window {
                 font-size: pt(11px);
                 font-weight: 500;
             }
+        }
+    }
+
+    // The accounts' limits, under a hairline that stays one at every size.
+    if usage-height > 0px: Rectangle {
+        x: row-inset + pt(8px);
+        y: list-padding + view-height + pt(4px);
+        width: root.width - 2 * self.x;
+        height: usage-height - pt(4px);
+        clip: true;
+        Rectangle {
+            y: 0px;
+            height: 1px;
+            background: secondary.with-alpha(counter-border-quiet);
+        }
+        for line[i] in [usage-first, usage-second]: Text {
+            x: 0px;
+            y: 1px + pt(4px) + i * (pt(15px) + pt(2px));
+            width: parent.width;
+            height: pt(15px);
+            visible: line != "";
+            text: line;
+            overflow: elide;
+            vertical-alignment: center;
+            color: secondary;
+            font-size: pt(11px);
+            font-weight: 500;
         }
     }
 
@@ -661,6 +694,8 @@ export component Tray inherits SystemTrayIcon {
     in property <string> figure;
     // The PC's memory and CPU above the widget's line, or nothing.
     in property <string> machine-line;
+    // The accounts' limits in short under the summary, or nothing.
+    in property <string> usage-line;
     // The sessions, in the widget's order.
     in property <[MenuLine]> sessions;
     // "Show Widget" or "Hide Widget", as the core says for the widget's state.
@@ -680,6 +715,10 @@ export component Tray inherits SystemTrayIcon {
     Menu {
         MenuItem {
             title: figure == "" ? summary : summary + "\u{9}" + figure;
+            enabled: false;
+        }
+        if usage-line != "": MenuItem {
+            title: usage-line;
             enabled: false;
         }
         for line[i] in sessions: MenuItem {

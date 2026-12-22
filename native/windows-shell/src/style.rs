@@ -72,6 +72,18 @@ impl WidgetStyle {
         self.points(32.0)
     }
 
+    /// The band under the rows for `lines` lines of account limits: the hairline that divides it
+    /// from the list with 4 above and below, and the lines, 2 apart; nothing for no line. A line
+    /// is 15 high, which holds its 11-point type.
+    #[expect(clippy::cast_precision_loss, reason = "a count of lines, at most two")]
+    pub fn usage_height(self, lines: usize) -> f64 {
+        if lines == 0 {
+            return 0.0;
+        }
+        let count = lines as f64;
+        2.0 * self.points(4.0) + 1.0 + count * self.points(15.0) + (count - 1.0) * self.points(2.0)
+    }
+
     /// How tall the widget is while its height follows `rows` rows: one row's room when there
     /// are none, for the words that say so, and at most `MOST_ROWS_FOLLOWED`.
     #[expect(clippy::cast_precision_loss, reason = "a count of rows, at most eight")]
@@ -122,6 +134,10 @@ mod tests {
         assert_eq!(style.standard_width(), STANDARD_WIDTH);
         assert_eq!(style.followed_height(3), 98.0);
         assert_eq!(style.followed_height(20), 228.0);
+        assert_eq!(
+            [0, 1, 2].map(|lines| style.usage_height(lines)),
+            [0.0, 24.0, 41.0]
+        );
     }
 
     /// At every size on offer the lengths are whole pixels, the floor is the widget with no rows,

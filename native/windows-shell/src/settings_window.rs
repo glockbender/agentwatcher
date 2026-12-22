@@ -119,7 +119,7 @@ const fn page_shown(page: SettingsPage) -> i32 {
 }
 
 /// A switch that writes one flag, as the window numbers it: the General page's, the Tray Icon
-/// page's list and its PC line, and the Resources page's three.
+/// page's list, its PC line and its limits, and the Resources page's three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switch {
     ShowsWidget,
@@ -133,6 +133,7 @@ pub enum Switch {
     ResourcesInMenu,
     ResourcesInCard,
     MachineInMenu,
+    LimitsInMenu,
 }
 
 impl Switch {
@@ -149,6 +150,7 @@ impl Switch {
             8 => Some(Self::ResourcesInMenu),
             9 => Some(Self::ResourcesInCard),
             10 => Some(Self::MachineInMenu),
+            11 => Some(Self::LimitsInMenu),
             _ => None,
         }
     }
@@ -168,6 +170,7 @@ impl Switch {
             Self::ResourcesInMenu => key::RESOURCES_IN_MENU,
             Self::ResourcesInCard => key::RESOURCES_IN_CARD,
             Self::MachineInMenu => key::SHOWS_MACHINE_RESOURCES_IN_MENU,
+            Self::LimitsInMenu => key::SHOWS_USAGE_LIMITS_IN_MENU,
         };
         set_flag(key, is_on)
     }
@@ -755,6 +758,8 @@ fn fill_resources(window: &SettingsWindow, settings: &Settings, now: ResourcesNo
     shown.set_agents_text(menu_bar::AGENT_RESOURCES.into());
     shown.set_machine_text(menu_bar::machine_resources(ICON_HOME).into());
     shown.set_shows_machine(settings.shows_machine_resources_in_menu());
+    shown.set_limits_text(menu_bar::ACCOUNT_LIMITS.into());
+    shown.set_shows_limits(settings.shows_usage_limits_in_menu());
     let page = SettingsPage::Resources.title();
     shown.set_link_title(page.into());
     shown.set_link_detail(menu_bar::RESOURCES_DETAIL.into());
@@ -974,7 +979,7 @@ mod tests {
 
     #[test]
     fn each_switch_writes_its_own_key() {
-        let keys: Vec<&str> = (0..11)
+        let keys: Vec<&str> = (0..12)
             .filter_map(Switch::from_index)
             .map(|switch| switch.write(true).key)
             .collect();
@@ -991,10 +996,11 @@ mod tests {
                 key::RESOURCES_ENABLED,
                 key::RESOURCES_IN_MENU,
                 key::RESOURCES_IN_CARD,
-                key::SHOWS_MACHINE_RESOURCES_IN_MENU
+                key::SHOWS_MACHINE_RESOURCES_IN_MENU,
+                key::SHOWS_USAGE_LIMITS_IN_MENU
             ]
         );
-        assert_eq!(Switch::from_index(11), None);
+        assert_eq!(Switch::from_index(12), None);
         assert_eq!(Switch::LocksSize.write(false).value, JsonValue::Bool(false));
     }
 

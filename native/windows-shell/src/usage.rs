@@ -1,0 +1,377 @@
+//! The account's limits: when Claude's are read and asked for, and the lines they are shown as.
+//!
+//! Claude's come from Claude Code's own snapshot, `.claude.json` in the home folder, and from a
+//! rare run of Claude Code when that is old (ADR-0026), as Swift's `ClaudeUsageFeed` takes them.
+//! The feed is offered every refresh and takes one sweep in fifteen seconds, only while the
+//! core's `has_maintenance_work` holds, so nothing here runs while the app is at rest. The file
+//! is read only when it changed; both the read and the run happen on a thread of their own, and
+//! what they bring comes back through the event loop.
+//!
+//! Codex's are read from its transcripts by the watcher (`src/transcripts.rs`).
+
+use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime};
+
+use agent_watch_core::claude_usage::{
+    ClaudeUsageProbePolicy, ClaudeUsageReply, limits_in_config_file,
+};
+use agent_watch_core::menu;
+use agent_watch_core::session_reach::MAINTENANCE_INTERVAL;
+use agent_watch_core::usage::AgentUsageLimits;
+use agent_watch_core::widget_card::ordered_usage_limits;
+use agent_watch_core::widget_text::{ClockText, usage_text};
+use agent_watch_core::{AgentSource, Moment};
+use agent_watch_windows::agent_programs::{self, Places};
+use agent_watch_windows::claude_usage_probe::{self, TIMEOUT};
+
+/// The most accounts the widget shows under its rows, as Swift's `makeUsageStack`.
+const MOST_LINES: usize = 2;
+
+pub struct UsageFeed {
+    /// `None` when there is no home to find the snapshot in: nothing is read or asked then.
+    home: Option<PathBuf>,
+    policy: ClaudeUsageProbePolicy,
+    /// When the file last read whole was written.
+    read_modified: Option<SystemTime>,
+    next_sweep: Option<Instant>,
+    is_reading: bool,
+    is_probing: bool,
+}
+
+/// One read of the snapshot, for a thread to run.
+pub struct ReadJob {
+    file: PathBuf,
+    last_read: Option<SystemTime>,
+    now: Moment,
+}
+
+/// What a read brought: the limits, and the file's date when it need not be read again until it
+/// changes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReadOutcome {
+    limits: Option<AgentUsageLimits>,
+    modified: Option<SystemTime>,
+}
+
+/// One run of Claude Code, for a thread to run.
+pub struct ProbeJob {
+    home: PathBuf,
+}
+
+/// What a run brought.
+#[derive(Debug, PartialEq)]
+pub enum ProbeOutcome {
+    /// There is no Claude Code to start.
+    NoProgram,
+    /// What it said, or nothing usable in time.
+    Said(Option<ClaudeUsageReply>),
+}
+
+impl UsageFeed {
+    pub fn new(home: Option<PathBuf>) -> Self {
+        Self {
+            home,
+            policy: ClaudeUsageProbePolicy::new(),
+            read_modified: None,
+            next_sweep: None,
+            is_reading: false,
+            is_probing: false,
+        }
+    }
+
+    /// The sweep's read, when one is due at `at` and none is under way.
+    pub fn due_read(&mut self, at: Instant, now: Moment) -> Option<ReadJob> {
+        let file = self.home.as_ref()?.join(".claude.json");
+        if self.is_reading || self.next_sweep.is_some_and(|next| at < next) {
+            return None;
+        }
+        self.next_sweep = at.checked_add(MAINTENANCE_INTERVAL);
+        self.is_reading = true;
+        Some(ReadJob {
+            file,
+            last_read: self.read_modified,
+            now,
+        })
+    }
+
+    /// The read is over: the limits it found, for the engine.
+    pub fn finish_read(&mut self, outcome: ReadOutcome) -> Option<AgentUsageLimits> {
+        self.is_reading = false;
+        self.read_modified = outcome.modified;
+        outcome.limits
+    }
+
+    /// The run to start now, if the core's policy wants one. Asked after the read has landed: a
+    /// snapshot two minutes old is fresher than anything a run would bring, and on the first
+    /// sweep the app knows of no limits at all until it has read one.
+    pub fn due_probe(
+        &mut self,
+        now: Moment,
+        known_observed_at: Option<Moment>,
+        claude_is_working: bool,
+    ) -> Option<ProbeJob> {
+        let home = self.home.clone()?;
+        if self.is_probing
+            || !self
+                .policy
+                .should_probe(now, known_observed_at, claude_is_working)
+        {
+            return None;
+        }
+        self.policy.record_attempt(now);
+        self.is_probing = true;
+        Some(ProbeJob { home })
+    }
+
+    /// The run is over: the limits it brought, for the engine. After an answer that will not
+    /// change — no Claude Code, no plan limits, or a Claude Code that does not know the request
+    /// or words its reply in a way the core cannot read — none is started until the app is.
+    pub fn finish_probe(&mut self, outcome: &ProbeOutcome) -> Option<AgentUsageLimits> {
+        self.is_probing = false;
+        match outcome {
+            ProbeOutcome::Said(Some(ClaudeUsageReply::Limits(limits))) => return Some(*limits),
+            ProbeOutcome::NoProgram
+            | ProbeOutcome::Said(Some(
+                ClaudeUsageReply::NoPlanLimits
+                | ClaudeUsageReply::Refused
+                | ClaudeUsageReply::UnknownShape,
+            )) => self.policy.stop(),
+            ProbeOutcome::Said(
+                None | Some(ClaudeUsageReply::UnavailableNow | ClaudeUsageReply::Unrecognised),
+            ) => {}
+        }
+        None
+    }
+}
+
+impl ReadJob {
+    /// What a read that could not be started brought: nothing, and the file is read next time.
+    pub const fn not_run(&self) -> ReadOutcome {
+        ReadOutcome {
+            limits: None,
+            modified: self.last_read,
+        }
+    }
+
+    pub fn run(&self) -> ReadOutcome {
+        let modified = modified(&self.file);
+        if modified.is_none() || modified == self.last_read {
+            return ReadOutcome {
+                limits: None,
+                modified,
+            };
+        }
+        let bytes = std::fs::read(&self.file).unwrap_or_default();
+        // A file caught in the middle of a write is read again on the next sweep; a whole one
+        // that holds nothing usable is not, until it changes.
+        let is_whole = serde_json::from_slice::<serde_json::Value>(&bytes).is_ok();
+        ReadOutcome {
+            limits: limits_in_config_file(&bytes, self.now),
+            modified: if is_whole { modified } else { self.last_read },
+        }
+    }
+}
+
+fn modified(file: &Path) -> Option<SystemTime> {
+    std::fs::metadata(file).ok()?.modified().ok()
+}
+
+impl ProbeJob {
+    /// Blocks for as long as the run takes: about a second, and at most twelve.
+    pub fn run(&self, now: fn() -> Moment) -> ProbeOutcome {
+        let places = Places::of_this_account(Some(self.home.clone()));
+        agent_programs::find(AgentSource::Claude, &places).map_or(
+            ProbeOutcome::NoProgram,
+            |program| {
+                ProbeOutcome::Said(claude_usage_probe::ask(
+                    &program,
+                    &self.home,
+                    &std::env::temp_dir(),
+                    TIMEOUT,
+                    now,
+                ))
+            },
+        )
+    }
+}
+
+/// The lines under the widget's rows, one for an account, in the order of the agents' names.
+pub fn widget_lines(
+    limits: &[AgentUsageLimits],
+    clock: &dyn Fn(Moment, ClockText) -> String,
+) -> Vec<String> {
+    ordered_usage_limits(limits)
+        .into_iter()
+        .take(MOST_LINES)
+        .map(|limits| usage_text(limits, None, clock))
+        .collect()
+}
+
+/// The icon's menu's line, or an empty text for none. Windows' menu has no tooltips, so what
+/// Swift's says there is left to the widget.
+pub fn menu_text(
+    limits: &[AgentUsageLimits],
+    is_shown: bool,
+    now: Moment,
+    clock: &dyn Fn(Moment, ClockText) -> String,
+) -> String {
+    if !is_shown {
+        return String::new();
+    }
+    menu::usage_line(limits, now, clock)
+        .map(|line| line.title)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use agent_watch_core::usage::UsageWindow;
+
+    use super::*;
+
+    fn at(seconds: i64) -> Moment {
+        Moment::from_unix_seconds(1_800_000_000 + seconds)
+    }
+
+    fn limits(source: AgentSource, observed_at: Moment) -> AgentUsageLimits {
+        AgentUsageLimits {
+            source,
+            five_hour: Some(UsageWindow {
+                used_percentage: 21.0,
+                resets_at: None,
+            }),
+            seven_day: None,
+            observed_at,
+        }
+    }
+
+    fn feed() -> UsageFeed {
+        UsageFeed::new(Some(PathBuf::from(r"C:\no such home")))
+    }
+
+    fn clock(_: Moment, _: ClockText) -> String {
+        "14:05".to_owned()
+    }
+
+    #[test]
+    fn one_read_runs_at_a_time_and_the_next_waits_for_the_sweep() {
+        let mut feed = feed();
+        let start = Instant::now();
+        let job = feed.due_read(start, at(0)).expect("the first read");
+        assert!(
+            feed.due_read(start + MAINTENANCE_INTERVAL, at(15))
+                .is_none()
+        );
+        assert_eq!(feed.finish_read(job.run()), None);
+        assert!(
+            feed.due_read(start + Duration::from_secs(1), at(1))
+                .is_none()
+        );
+        assert!(
+            feed.due_read(start + MAINTENANCE_INTERVAL, at(15))
+                .is_some()
+        );
+        assert!(UsageFeed::new(None).due_read(start, at(0)).is_none());
+    }
+
+    /// The file is read when it changed, read again when it was caught half written, and left
+    /// alone when it is whole and holds nothing.
+    #[test]
+    fn the_snapshot_is_read_when_it_changed() {
+        let home = std::env::temp_dir().join(format!("aw-usage-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let file = home.join(".claude.json");
+        let job = |last_read| ReadJob {
+            file: file.clone(),
+            last_read,
+            now: at(0),
+        };
+        std::fs::write(&file, br#"{"cachedUsageUtil"#).unwrap();
+        assert_eq!(job(None).run().modified, None);
+        std::fs::write(
+            &file,
+            format!(
+                r#"{{"cachedUsageUtilization":{{"fetchedAtMs":{},"utilization":{{"five_hour":{{"utilization":21,"resets_at":null}}}}}}}}"#,
+                at(-60).unix_nanoseconds() / 1_000_000
+            ),
+        )
+        .unwrap();
+        let read = job(None).run();
+        assert_eq!(read.limits.map(|found| found.observed_at), Some(at(-60)));
+        assert!(read.modified.is_some());
+        assert_eq!(job(read.modified).run().limits, None);
+        std::fs::write(&file, b"{}").unwrap();
+        let empty = job(None).run();
+        assert!(empty.limits.is_none() && empty.modified.is_some());
+        std::fs::remove_file(&file).unwrap();
+        std::fs::remove_dir(&home).unwrap();
+    }
+
+    #[test]
+    fn a_run_is_started_while_claude_works_and_nothing_fresh_is_known() {
+        let mut feed = feed();
+        assert!(feed.due_probe(at(0), None, false).is_none());
+        assert!(feed.due_probe(at(0), Some(at(-60)), true).is_none());
+        assert!(feed.due_probe(at(0), None, true).is_some());
+        assert!(feed.due_probe(at(3_600), None, true).is_none(), "one runs");
+        let found = limits(AgentSource::Claude, at(1));
+        let said = ProbeOutcome::Said(Some(ClaudeUsageReply::Limits(found)));
+        assert_eq!(feed.finish_probe(&said), Some(found));
+        // An attempt counts whether or not it brought anything.
+        assert!(feed.due_probe(at(60), None, true).is_none());
+        assert!(feed.due_probe(at(3_600), None, true).is_some());
+    }
+
+    #[test]
+    fn an_answer_that_will_not_change_ends_the_runs() {
+        for (outcome, goes_on) in [
+            (ProbeOutcome::NoProgram, false),
+            (
+                ProbeOutcome::Said(Some(ClaudeUsageReply::NoPlanLimits)),
+                false,
+            ),
+            (ProbeOutcome::Said(Some(ClaudeUsageReply::Refused)), false),
+            (
+                ProbeOutcome::Said(Some(ClaudeUsageReply::UnknownShape)),
+                false,
+            ),
+            (
+                ProbeOutcome::Said(Some(ClaudeUsageReply::UnavailableNow)),
+                true,
+            ),
+            (ProbeOutcome::Said(None), true),
+        ] {
+            let mut feed = feed();
+            assert!(feed.due_probe(at(0), None, true).is_some());
+            assert_eq!(feed.finish_probe(&outcome), None);
+            assert_eq!(
+                feed.due_probe(at(3_600), None, true).is_some(),
+                goes_on,
+                "{outcome:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lines_go_by_the_agents_names_and_the_menu_only_when_switched_on() {
+        let both = [
+            limits(AgentSource::Codex, at(0)),
+            limits(AgentSource::Claude, at(0)),
+        ];
+        assert_eq!(
+            widget_lines(&both, &clock),
+            [
+                "Claude  ·  5h 21%  ·  as of 14:05",
+                "Codex  ·  5h 21%  ·  as of 14:05"
+            ]
+        );
+        assert_eq!(menu_text(&both, false, at(0), &clock), "");
+        assert_eq!(
+            menu_text(&both, true, at(0), &clock),
+            "Claude 5h 21%  |  Codex 5h 21%"
+        );
+        assert_eq!(menu_text(&[], true, at(0), &clock), "");
+    }
+}

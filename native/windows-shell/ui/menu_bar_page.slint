@@ -30,7 +30,7 @@ export component MenuBarPage inherits VerticalLayout {
     callback lists-switched(bool);
     callback menu-state-switched(int, bool);
     callback beacon-chosen();
-    // A Menu details switch: 8 the agents' figure, 10 the PC's line.
+    // A Menu details switch: 8 the agents' figure, 10 the PC's line, 11 the limits.
     callback switched(int, bool);
     callback resources-chosen();
     alignment: start;
@@ -64,6 +64,11 @@ export component MenuBarPage inherits VerticalLayout {
     }
     Group {
         heading: ResourcesShown.details-heading;
+        Switch {
+            text: ResourcesShown.limits-text;
+            checked <=> ResourcesShown.shows-limits;
+            toggled => { root.switched(11, self.checked); }
+        }
         Switch {
             text: ResourcesShown.agents-text;
             checked <=> ResourcesShown.shows-in-menu;

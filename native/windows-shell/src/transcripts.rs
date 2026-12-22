@@ -20,6 +20,7 @@ use agent_watch_core::supervisor_log;
 use agent_watch_core::transcript_watcher::{
     ReadRequest, ReadResult, TranscriptUpdate, TranscriptWatcher, WatcherStep,
 };
+use agent_watch_core::usage::AgentUsageLimits;
 use agent_watch_core::{Moment, SessionSnapshot, SessionStateEngine};
 use agent_watch_windows::transcript_files::{TranscriptRoots, perform};
 use slint::{Timer, TimerMode};
@@ -87,6 +88,11 @@ impl Transcripts {
     ) -> (BTreeSet<String>, Steps) {
         let catch_up = self.watcher.catch_up(restored, waits, now);
         (catch_up.taken, catch_up.steps)
+    }
+
+    /// The newest quota read from the default Codex folder; none while reading is off.
+    pub const fn default_codex_usage(&self) -> Option<&AgentUsageLimits> {
+        self.watcher.default_codex_usage()
     }
 
     /// A hook arrived at `at`: its record is probably in the file already.

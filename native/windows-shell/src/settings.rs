@@ -161,6 +161,12 @@ impl Settings {
         agent_watch_core::widget_settings::shows_resources_in_card(&self.values)
     }
 
+    /// `showsUsageLimitsInMenu`: the accounts' limits as a line of the icon's menu, off until
+    /// asked for.
+    pub fn shows_usage_limits_in_menu(&self) -> bool {
+        agent_watch_core::widget_settings::shows_usage_limits_in_menu(&self.values)
+    }
+
     /// `showsMachineResourcesInMenu`: the PC's memory and CPU as a line of the icon's menu,
     /// while watching.
     pub fn shows_machine_resources_in_menu(&self) -> bool {

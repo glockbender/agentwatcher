@@ -26,11 +26,13 @@ export global ResourcesShown {
     in property <string> machine-note;
     in property <[ResourceLine]> lines;
     // The Tray Icon page's Menu details: the agents' figure beside the summary (the same switch
-    // as `shows-in-menu`), the PC's line, and a link here while watching is off.
+    // as `shows-in-menu`), the PC's line, the accounts' limits, which no watching greys, and a link here while watching is off.
     in property <string> details-heading;
     in property <string> agents-text;
     in property <string> machine-text;
     in-out property <bool> shows-machine;
+    in property <string> limits-text;
+    in-out property <bool> shows-limits;
     in property <string> link-title;
     in property <string> link-detail;
     in property <string> link-label;

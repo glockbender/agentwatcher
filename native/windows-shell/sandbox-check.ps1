@@ -81,7 +81,7 @@ $senderName = Split-Path $Sender -Leaf
 # What the sandbox runs at logon: both checks, from the read-only folder, writing only to `out`,
 # then the marker the host waits for. The host ends the sandbox.
 $checkRun = if ($SettingsOnly) { '$check = 0' } else { @"
-& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\widget-names.png" -EmptyPicture "`$out\widget-empty.png" -ThemePicture "`$out\widget-light.png" -PartsPicture "`$out\widget-parts.png" -CardPicture "`$out\widget-card.png" -EdgePicture "`$out\widget-edge.png" -BeaconPicture "`$out\beacon.png" -QuestionPicture "`$out\question.png" -FullQuestionPicture "`$out\question-full.png" *> "`$out\check.log"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\widget-names.png" -EmptyPicture "`$out\widget-empty.png" -ThemePicture "`$out\widget-light.png" -PartsPicture "`$out\widget-parts.png" -CardPicture "`$out\widget-card.png" -EdgePicture "`$out\widget-edge.png" -BeaconPicture "`$out\beacon.png" -QuestionPicture "`$out\question.png" -FullQuestionPicture "`$out\question-full.png" -LimitsPicture "`$out\limits.png" *> "`$out\check.log"
 `$check = `$LASTEXITCODE
 "@ }
 @"

@@ -765,16 +765,22 @@ try {
     Test-That "the menu's states turn again, and the link opens Waiting Beacon with Tray Icon one step back: listed $((Read-Settings).listsSessionsInMenu), $(Get-StateMarks), $linked, back on $(Get-Title)" (
         (Read-Settings).listsSessionsInMenu -eq $true -and (Get-StateMarks) -eq '0,0,0,1-,1,0,1,1' -and
         $linked -eq 'Waiting Beacon/Waiting Beacon' -and (Get-Title) -eq 'Tray Icon')
-    # Menu details, below: no account limits, as Windows reads none; the two figures grey while
-    # nothing is watched, and a link to Resources under them.
+    # Menu details, below: the accounts' limits, off and open whatever is watched; the two figures
+    # grey while nothing is watched, and a link to Resources under them.
     $agentsText = "Agents$([char]0x2019) memory and CPU"
     $resourcesLink = 'Resources, Turn on resource monitoring'
     $link = Show-Element $resourcesLink ([System.Windows.Automation.ControlType]::Button) -5
     $agents = Find-Element $agentsText ([System.Windows.Automation.ControlType]::Button)
     $pc = Find-Element 'PC memory and CPU' ([System.Windows.Automation.ControlType]::Button)
     Test-That "Menu details has the agents' and the PC's figures, grey while nothing is watched, and the link to Resources: agents $($agents.Current.IsEnabled), PC $($pc.Current.IsEnabled), link $($null -ne $link)" (
-        (Get-Text 'Menu details') -and $null -eq (Get-Text 'Account limits') -and
-        $agents -and -not $agents.Current.IsEnabled -and $pc -and -not $pc.Current.IsEnabled -and $link)
+        (Get-Text 'Menu details') -and $agents -and -not $agents.Current.IsEnabled -and $pc -and -not $pc.Current.IsEnabled -and $link)
+    $limits = Find-Element 'Account limits' ([System.Windows.Automation.ControlType]::Button)
+    $before = $limits -and $limits.Current.IsEnabled -and $limits.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off'
+    Switch-Over 'Account limits'
+    $written = (Read-Settings).showsUsageLimitsInMenu
+    Switch-Over 'Account limits'
+    Test-That "Account limits is off and open with nothing watched, and writes showsUsageLimitsInMenu: off $before, written $written, then $((Read-Settings).showsUsageLimitsInMenu)" (
+        $before -and $written -eq $true -and (Read-Settings).showsUsageLimitsInMenu -eq $false)
     Press $resourcesLink
     $linked = "$(Get-Title)/$(Get-Marked)"
     Press 'Back'
