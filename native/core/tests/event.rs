@@ -90,6 +90,7 @@ fn what_kind_of_work_each_tool_name_arrives_as() {
     };
 
     assert_eq!(kind_of("Bash"), Some(ActivityKind::Shell));
+    assert_eq!(kind_of("PowerShell"), Some(ActivityKind::Shell));
     assert_eq!(kind_of("Read"), Some(ActivityKind::Tool));
     // A call to the subagent tool is an ordinary tool call however it arrives — the subagent
     // itself comes from its own start. Here it also happens to be unnameable, like every MCP
@@ -99,6 +100,29 @@ fn what_kind_of_work_each_tool_name_arrives_as() {
         kind_of("mcp__claude_ai_Atlassian__getJiraIssue"),
         Some(ActivityKind::Tool)
     );
+}
+
+/// Claude Code on Windows runs a command through a tool named `PowerShell`, and sends one to the
+/// background with the same flag as `Bash`. Measured on Claude Code 2.1.354.
+#[test]
+fn a_background_command_is_background_work_in_either_shell() {
+    for tool_name in ["Bash", "PowerShell"] {
+        let mut request = HookIngressRequest::new(
+            AgentSource::Claude,
+            "PreToolUse",
+            payload(&format!(
+                r#"{{"session_id": "session", "tool_use_id": "tool", "tool_name": "{tool_name}"}}"#
+            )),
+        );
+        request.tool_runs_in_background = Some(true);
+        let started = normalize_request(&request, start()).unwrap();
+        assert_eq!(
+            started.activity_kind,
+            Some(ActivityKind::BackgroundTask),
+            "{tool_name}"
+        );
+        assert!(started.activity_outlives_turn && started.activity_outlives_its_call);
+    }
 }
 
 /// The identifier that tells a subagent's call from the main thread's, end to end.

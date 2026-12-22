@@ -337,11 +337,14 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             // is aimed at the whole turn, not at one call. That is the difference from
             // `TurnCompleted`, where a subagent goes on working and reports its own end.
             //
+            // Except what was sent to the background: that goes on, and its end is reported
+            // later. Measured on Claude Code 2.1.354.
+            //
             // Idle, not completed: nothing completed. A green lamp on a turn a person stopped
             // states the opposite of what happened, while idle says what is true — the
-            // session is at rest with nothing running, exactly as it is between a start and
-            // the first prompt.
-            next.activities.clear();
+            // session is at rest, as it is between a start and the first prompt.
+            next.activities
+                .retain(|activity| activity.outlives_its_call);
             next.phase = SessionPhase::Idle;
             next.clear_awaited();
             next.last_observed_at = at;

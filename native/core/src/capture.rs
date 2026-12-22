@@ -292,6 +292,7 @@ fn supports_value(key: &str, value: &str) -> bool {
             "Glob",
             "Grep",
             "NotebookEdit",
+            "PowerShell",
             "Read",
             "Skill",
             "Task",

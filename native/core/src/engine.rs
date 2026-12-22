@@ -780,13 +780,24 @@ impl SessionStateEngine {
             return None;
         }
         let previously_observed_at = previous.last_observed_at;
+        // At rest right after a dialog means the answer ended the turn. The transcript says how,
+        // in a marker written some milliseconds before this record, and `apply_fact` drops an
+        // interruption older than the row. So this word leaves the row its age.
+        let is_at_rest = matches!(
+            status.state,
+            ClaudeSessionState::Idle | ClaudeSessionState::Shell
+        );
         let mut next = reduce(
             previous.clone(),
             SessionEvent::UserInputResolved {
                 at: status.updated_at,
             },
         );
-        next.last_observed_at = previously_observed_at.max(next.last_observed_at);
+        next.last_observed_at = if is_at_rest {
+            previously_observed_at
+        } else {
+            previously_observed_at.max(next.last_observed_at)
+        };
         Some(self.store(next))
     }
 

@@ -25,7 +25,7 @@ Claude и Codex передают похожие, но не идентичные 
 | `Stop` | `turnCompleted` | несёт список работы, оставшейся после хода |
 | `StopFailure` | `turnFailed`; у Claude с `error: rate_limit` — `turnRateLimited` | ход кончился ошибкой API, а не ответом |
 | `Interrupt` | `turnInterrupted` | только Codex; сессия садится в `idle`, а не в `completed` |
-| `PreToolUse` | `activityStarted`; для `AskUserQuestion` — `userInputRequired` (выбор) | фоновый `Bash` — фоновая работа |
+| `PreToolUse` | `activityStarted`; для `AskUserQuestion` — `userInputRequired` (выбор) | фоновый `Bash` или `PowerShell` — фоновая работа |
 | `PostToolUse` | `activityCompleted` | понимается, но не запрашивается |
 | `PostToolUseFailure`, `PermissionDenied` | `activityFailed` | |
 | `PreCompact` / `PostCompact` | `activityStarted` / `activityCompleted` | одна активность на сессию: сессия сжимает один контекст за раз |
@@ -67,7 +67,7 @@ mode denies a tool call») и про отказ человека в диалог
 
 | Вызов | От вызова до ответа | Что происходит дальше |
 |---|---|---|
-| `Bash` с `run_in_background` | ~5 с | команда работает сколько угодно, и её конец сам открывает следующий ход |
+| `Bash` или `PowerShell` с `run_in_background` | ~5 с | команда работает сколько угодно, и её конец сам открывает следующий ход |
 | `Agent` | медиана 2.1 с, 151 из 152 быстрее 10 с | сабагент работает дальше, его конец — `SubagentStop` |
 | обычный вызов | сколько работал | работа закончена |
 
