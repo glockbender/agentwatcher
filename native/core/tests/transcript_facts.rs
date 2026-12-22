@@ -940,3 +940,110 @@ fn a_subagent_heard_after_the_interruption_does_not_outdate_it() {
         "the person has already asked for something else"
     );
 }
+
+/// The question of a background subagent, asked after Esc and heard before its marker is read,
+/// stays: the subagent stands still at it, and nothing would ask it again. The turn's own does
+/// not.
+#[test]
+fn an_interruption_leaves_a_background_subagents_question_open() {
+    let asked_by = |agent: Option<&str>| {
+        let mut engine = SessionStateEngine::new();
+        ingest(
+            &mut engine,
+            &claude_event("alpha", EventKind::TurnStarted, start()),
+        );
+        ingest(
+            &mut engine,
+            &from_subagent(EventKind::ActivityStarted, after(1)),
+        );
+        engine.apply_fact(&launched_in_background("agent", after(1)), "claude:alpha");
+        let second = if agent.is_some() { 6 } else { 4 };
+        let mut question = claude_event("alpha", EventKind::UserInputRequired, after(second));
+        question.agent_id = agent.map(str::to_owned);
+        ingest(&mut engine, &question);
+        engine.apply_fact(
+            &TranscriptFact::TurnInterrupted { at: after(5) },
+            "claude:alpha",
+        );
+        engine
+            .snapshot("claude:alpha")
+            .map(|row| (row.phase, row.last_observed_at))
+    };
+
+    assert_eq!(
+        asked_by(Some("agent")),
+        Some((SessionPhase::WaitingForUser, after(6)))
+    );
+    assert_eq!(asked_by(None), Some((SessionPhase::Idle, after(5))));
+}
+
+/// The session's own word between two of a subagent's calls makes the interruption old, though
+/// the newest thing heard is the subagent's.
+#[test]
+fn a_prompt_between_a_subagents_calls_outdates_the_interruption() {
+    let mut engine = SessionStateEngine::new();
+    ingest(
+        &mut engine,
+        &claude_event("alpha", EventKind::TurnStarted, start()),
+    );
+    ingest(
+        &mut engine,
+        &from_subagent(EventKind::ActivityStarted, after(1)),
+    );
+    engine.apply_fact(&launched_in_background("agent", after(1)), "claude:alpha");
+    let call = |second: u64| {
+        let mut call = claude_event("alpha", EventKind::ActivityStarted, after(second));
+        call.activity_id = Some(format!("call-{second}"));
+        call.agent_id = Some("agent".to_owned());
+        call
+    };
+    ingest(&mut engine, &call(4));
+    ingest(
+        &mut engine,
+        &claude_event("alpha", EventKind::TurnStarted, after(6)),
+    );
+    ingest(&mut engine, &call(7));
+    engine.apply_fact(
+        &TranscriptFact::TurnInterrupted { at: after(5) },
+        "claude:alpha",
+    );
+    assert_eq!(
+        engine.snapshot("claude:alpha").map(|row| row.phase),
+        Some(SessionPhase::Executing)
+    );
+}
+
+/// A stopped subagent sends no hook, so the task notification is its only end: it takes the calls
+/// it made and the question it stood at.
+#[test]
+fn a_stopped_background_subagent_leaves_with_its_calls_and_its_question() {
+    let mut engine = SessionStateEngine::new();
+    ingest(
+        &mut engine,
+        &claude_event("alpha", EventKind::TurnStarted, start()),
+    );
+    ingest(
+        &mut engine,
+        &from_subagent(EventKind::ActivityStarted, after(1)),
+    );
+    let mut call = claude_event("alpha", EventKind::ActivityStarted, after(2));
+    call.activity_id = Some("call".to_owned());
+    call.agent_id = Some("agent".to_owned());
+    ingest(&mut engine, &call);
+    let mut question = claude_event("alpha", EventKind::UserInputRequired, after(3));
+    question.agent_id = Some("agent".to_owned());
+    ingest(&mut engine, &question);
+
+    engine.apply_fact(
+        &TranscriptFact::WorkEnded {
+            activity_id: "agent".to_owned(),
+            at: after(9),
+        },
+        "claude:alpha",
+    );
+    assert!(open_in(&engine).is_empty());
+    assert_eq!(
+        engine.snapshot("claude:alpha").map(|row| row.phase),
+        Some(SessionPhase::Executing)
+    );
+}

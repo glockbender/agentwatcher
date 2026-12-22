@@ -106,10 +106,10 @@ fn a_task_notification_ends_work_that_outlived_its_call() {
 
     assert_eq!(
         increment.facts,
-        [TranscriptFact::WorkEnded {
-            activity_id: label_for_raw_identifier(RAW_TOOL_USE_ID),
+        [RAW_TOOL_USE_ID, "b9qwjr452"].map(|raw| TranscriptFact::WorkEnded {
+            activity_id: label_for_raw_identifier(raw),
             at: moment(1_788_574_196),
-        }]
+        })
     );
 }
 

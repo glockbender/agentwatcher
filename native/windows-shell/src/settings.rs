@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(fresh.style(), WidgetStyle::STANDARD);
         assert_eq!(
             fresh.widget_size(fresh.style()),
-            (Size::new(380.0, 74.0), true)
+            (Size::new(380.0, 66.0), true)
         );
         assert!(!fresh.locks_size && !fresh.locks_position);
         assert_eq!(fresh.beacon, None);
@@ -351,7 +351,7 @@ mod tests {
         // No key for following, and a size: the file of a version where a size meant for good.
         assert_eq!(
             chosen.widget_size(chosen.style()),
-            (Size::new(520.0, 74.0), false)
+            (Size::new(520.0, 66.0), false)
         );
         assert!(chosen.locks_size && !chosen.locks_position);
         assert_eq!(chosen.beacon, Some(WaitingBeaconScope::AllModes));
@@ -373,13 +373,13 @@ mod tests {
         assert_eq!(chosen.style(), WidgetStyle::new(2.0));
         assert_eq!(
             chosen.widget_size(chosen.style()),
-            (Size::new(400.0, 139.0), false)
+            (Size::new(400.0, 123.0), false)
         );
         let fresh =
             Settings::from_values_for_test(values_of(&[("widgetScale", JsonValue::Number(2.0))]));
         assert_eq!(
             fresh.widget_size(fresh.style()),
-            (Size::new(400.0, 139.0), true)
+            (Size::new(400.0, 123.0), true)
         );
         let at = WidgetStyle::STANDARD;
         assert_eq!(chosen.widget_size(at).0, Size::new(300.0, 80.0));

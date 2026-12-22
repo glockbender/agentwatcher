@@ -91,6 +91,11 @@ pub enum CellKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cell {
     pub kind: CellKind,
+    /// The part of the template it belongs to, by which a narrow row knows what to give up; none
+    /// for a lamp drawn outside a row.
+    pub part: Option<RowPart>,
+    /// What a counter counts.
+    pub counts: Option<ActivityKind>,
     pub text: String,
     /// The symbol's character in the icon font, for `Symbol`.
     pub glyph: String,
@@ -126,9 +131,11 @@ pub struct Lamp {
 impl Eq for Lamp {}
 
 impl Cell {
-    fn new(kind: CellKind, text: impl Into<String>, colour: u32) -> Self {
+    pub fn new(kind: CellKind, text: impl Into<String>, colour: u32) -> Self {
         Self {
             kind,
+            part: None,
+            counts: None,
             text: text.into(),
             glyph: String::new(),
             colour,
@@ -138,46 +145,6 @@ impl Cell {
             agent: None,
             widest: String::new(),
         }
-    }
-    /// Where the words are cut when they do not fit: before their last few characters, so that
-    /// both ends stay, as on macOS; at the start of a word where one is near, since the cut
-    /// leaves a gap. `None` where a cut is not worth it or not safe: short words, a script whose
-    /// letters join or stand in for one another, or no plain letter to start at.
-    fn cut(&self) -> Option<usize> {
-        const SHORTEST_CUT: usize = 16;
-        /// How many characters may stay after the cut: from a word's start, and else.
-        const WORDS: std::ops::RangeInclusive<usize> = 4..=14;
-        const ENDING: usize = 8;
-        let text = &self.text;
-        let joins = |character: char| matches!(character, '\u{590}'..='\u{1FFF}' | '\u{200D}' | '\u{A800}'..='\u{ABFF}' | '\u{FB1D}'..='\u{FEFC}');
-        let count = text.chars().count();
-        if !self.flexible || count < SHORTEST_CUT || text.chars().any(joins) {
-            return None;
-        }
-        // Each letter or digit, which starts a character of its own: where it is, how many
-        // characters stay from it on, and whether it starts a word.
-        let mut previous = ' ';
-        let mut starts = Vec::new();
-        for (index, (at, character)) in text.char_indices().enumerate() {
-            if character.is_alphanumeric() {
-                starts.push((at, count - index, previous.is_whitespace()));
-            }
-            previous = character;
-        }
-        starts
-            .iter()
-            .find(|(_, stay, is_word)| *is_word && WORDS.contains(stay))
-            .or_else(|| starts.iter().find(|(_, stay, _)| *stay <= ENDING))
-            .map(|(at, _, _)| *at)
-    }
-
-    /// The words before the cut, and those after it; both empty where there is none.
-    pub fn head(&self) -> &str {
-        self.cut().map_or("", |at| &self.text[..at])
-    }
-
-    pub fn ending(&self) -> &str {
-        self.cut().map_or("", |at| &self.text[at..])
     }
 
     fn symbol(glyph: char, text: Option<String>, colour: u32) -> Self {
@@ -348,6 +315,7 @@ pub fn cells(
     let secondary = rgb(&colours.secondary);
     let mut cells = Vec::new();
     for part in drawn_parts(snapshot, layout, figure.is_some()) {
+        let before = cells.len();
         match part {
             RowPart::Timer => {
                 let tone = match timer_tone(snapshot, now) {
@@ -413,6 +381,9 @@ pub fn cells(
                     ..Cell::new(CellKind::Text, words, if strong { text } else { secondary })
                 });
             }
+        }
+        for cell in cells.iter_mut().skip(before) {
+            cell.part = Some(part);
         }
     }
     cells
@@ -491,7 +462,10 @@ pub fn lamp_trip(tick: i64, cycle: f32) -> f32 {
 }
 
 fn counter(kind: ActivityKind, count: usize, colour: u32) -> Cell {
-    Cell::symbol(glyph::activity(kind), counter_text(kind, count), colour)
+    Cell {
+        counts: Some(kind),
+        ..Cell::symbol(glyph::activity(kind), counter_text(kind, count), colour)
+    }
 }
 
 /// The icon's summary: the same sentence as the menu's first line on macOS.
@@ -566,42 +540,6 @@ mod tests {
             &settings.theme.timing.widget,
         );
         (settings, look, colours)
-    }
-
-    #[test]
-    fn long_words_are_cut_before_their_last_characters() {
-        let words = |text: &str| Cell {
-            flexible: true,
-            ..Cell::new(CellKind::Text, text, 0)
-        };
-        let cut = |text: &str| {
-            let cell = words(text);
-            (cell.head().to_owned(), cell.ending().to_owned())
-        };
-        let parts = |head: &str, ending: &str| (head.to_owned(), ending.to_owned());
-        assert_eq!(
-            cut("Fix the flaky login test in staging"),
-            parts("Fix the flaky login test ", "in staging")
-        );
-        assert_eq!(
-            cut("Починить вход и выход из почты"),
-            parts("Починить вход и ", "выход из почты")
-        );
-        assert_eq!(
-            cut("feature/reconcile-invoices"),
-            parts("feature/reconcile-", "invoices"),
-            "no word starts near"
-        );
-        assert_eq!(cut("Short name"), parts("", ""), "no worth in cutting it");
-        assert_eq!(
-            cut("إصلاح اختبار تسجيل الدخول غير المستقر"),
-            parts("", ""),
-            "its letters join"
-        );
-        assert_eq!(cut("Rockets 🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀"), parts("", ""));
-        let mut held = words("Fix the flaky login test in staging");
-        held.flexible = false;
-        assert_eq!(held.ending(), "", "only the part that gives way");
     }
 
     /// While the pointer is over the list, the rows on screen keep their places whatever the

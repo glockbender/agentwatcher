@@ -1510,7 +1510,7 @@ impl SessionStateEngine {
             .map(|row| row.id().to_owned())
             .collect();
         for id in &expired {
-            self.snapshots.remove(id);
+            self.remove_session(id);
         }
         expired
     }

@@ -24,6 +24,12 @@ export struct Badge {
     needing: string,
 }
 
+// An account's limits in full, and in the short form for a widget too narrow for that.
+export struct UsageLine {
+    full: string,
+    short: string,
+}
+
 // A window onto the widget's outline that lights up, in the window's own pixels.
 export struct Band {
     x: length,
@@ -62,14 +68,26 @@ component QuestionButton inherits Rectangle {
     }
 }
 
+// How wide a button of the strip is while it shows its symbol.
+global NavigationMetrics {
+    pure public function symbol-width(size: length, side-padding: length) -> length {
+        round(size * 1.3 / 1px) * 1px + 2 * side-padding
+    }
+}
+
 // A button under the widget's list: Swift's `HUDActionButton`, a small pill of the text's colour.
+// Where the strip has no room for the words it shows their symbol.
 component NavigationButton inherits Rectangle {
     in property <string> title;
+    in property <string> glyph;
+    in property <string> icon-font;
+    in property <bool> as-symbol;
+    out property <length> full-width: words.preferred-width + 2 * side-padding;
     in property <length> size;
     in property <length> side-padding;
     in property <color> ink;
     callback pressed();
-    width: words.preferred-width + 2 * side-padding;
+    width: as-symbol ? NavigationMetrics.symbol-width(size, side-padding) : full-width;
     border-radius: self.height / 2;
     background: ink.with-alpha(touch.pressed ? 0.3 : touch.has-hover ? 0.22 : 0.12);
     accessible-role: button;
@@ -78,10 +96,19 @@ component NavigationButton inherits Rectangle {
         root.pressed();
     }
     words := Text {
+        visible: !as-symbol;
         text: title;
         color: ink;
         font-size: size;
         font-weight: 500;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    if as-symbol: Text {
+        text: glyph;
+        color: ink;
+        font-family: icon-font;
+        font-size: size * 1.2;
         vertical-alignment: center;
         horizontal-alignment: center;
     }
@@ -92,6 +119,50 @@ component NavigationButton inherits Rectangle {
     }
 }
 
+// How many rows are out of sight past one end of the list and how many of those wait for a
+// person, with an arrow to that end. Nothing, and no width, when there are none.
+component HiddenRows inherits Rectangle {
+    in property <Badge> badge;
+    in property <string> arrow;
+    in property <string> side;
+    in property <length> size;
+    in property <length> side-padding;
+    in property <color> ink;
+    in property <color> urgent-ink;
+    // How strongly the border takes the colour of a person needed, or without one the other's.
+    in property <float> strong-border;
+    in property <float> quiet-border;
+    border-color: badge.needing != "" ? urgent-ink.with-alpha(strong-border) : ink.with-alpha(quiet-border);
+    // Without the words: the border's colour still says that somebody waits.
+    in property <bool> short;
+    out property <length> full-width: badge.count == "" ? 0px
+        : number.preferred-width + (badge.needing == "" ? 0px : who.preferred-width) + 2 * side-padding;
+    visible: badge.count != "";
+    width: badge.count != "" && short ? number.preferred-width + 2 * side-padding : full-width;
+    height: number.preferred-height + 2px;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: badge.count + badge.needing + " " + side;
+    number := Text {
+        x: side-padding;
+        y: 1px;
+        text: arrow + " " + badge.count;
+        color: ink;
+        font-size: size;
+        font-weight: 500;
+    }
+    who := Text {
+        x: side-padding + number.preferred-width;
+        y: 1px;
+        visible: badge.needing != "" && !short;
+        text: badge.needing;
+        color: urgent-ink;
+        font-size: size;
+        font-weight: 500;
+    }
+}
+
 export component Widget inherits Window {
     in property <[Row]> rows;
     // The size the widget is drawn at (`widgetScale`), and the lengths the app measures with as
@@ -99,9 +170,9 @@ export component Widget inherits Window {
     // Corners, hairlines and the lit edge stay as they are, as in Swift.
     in property <float> scale: 1;
     in property <length> row-height: 26px;
-    in property <length> list-padding: 10px;
+    in property <length> list-padding: 6px;
     in property <length> row-inset: 4px;
-    in property <length> dismiss-width: 32px;
+    in property <length> dismiss-width: 26px;
     // A length tuned at the standard size, at this one, in whole pixels: the core's `points`.
     pure function pt(base: length) -> length {
         round(base * scale / 1px) * 1px
@@ -130,8 +201,8 @@ export component Widget inherits Window {
     property <length> scroll: 0px;
     // The accounts' limits under the rows, a line each, or nothing, and the height of their band
     // with its divider, worked out in `src/style.rs`: the list and the card are measured by it too.
-    in property <string> usage-first;
-    in property <string> usage-second;
+    in property <UsageLine> usage-first;
+    in property <UsageLine> usage-second;
     in property <length> usage-height: 0px;
     // The strip under them with `Projects` and `Settings`, there with no rows too.
     in property <length> navigation-height: 28px;
@@ -144,7 +215,7 @@ export component Widget inherits Window {
     changed offset => {
         scroll = offset;
     }
-    // The counters above and below the list, worked out in Rust by the core's rule.
+    // The counters of the rows above and below the list's view, by the core's rule.
     pure callback badges-of([Row], length, length, length) -> [Badge];
     property <[Badge]> badges: root.badges-of(rows, row-height, offset, view-height);
     // The row at a point `y` of the window, scrolled rows counted, or -1 off the list. Past the
@@ -153,6 +224,19 @@ export component Widget inherits Window {
         y >= list-padding && y < list-padding + view-height ? floor((y - list-padding + offset) / row-height) : -1
     }
     in property <string> icon-font: "Segoe Fluent Icons";
+    // A text as wide as a row draws it, for `src/fit.rs`: only the window knows its type. `face`:
+    // 0 the name, 1 other words, 2 the icon font.
+    in property <string> measured-text;
+    in property <int> measured-face;
+    in property <float> measured-scale: 1;
+    out property <length> measured-width: probe.preferred-width;
+    probe := Text {
+        visible: false;
+        text: measured-text;
+        font-family: measured-face == 2 ? root.icon-font : root.default-font-family;
+        font-size: round((measured-face == 0 ? 15 : 13) * measured-scale) * 1px;
+        font-weight: measured-face == 0 ? 600 : 400;
+    }
     property <int> hover: -1;
     changed hover => {
         root.hover-changed(hover);
@@ -218,7 +302,8 @@ export component Widget inherits Window {
     background: transparent;
     width: fixed-width;
     // Up to eight rows, as Swift's `maximumAutoSizedRowCount`: past them the list scrolls.
-    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) + usage-height + navigation-height : fixed-height;
+    // `followed_height` of `src/style.rs`, with its little more for the words that stand for rows.
+    height: follows ? 2 * list-padding + row-height * min(max(rows.length, 1), 8) + (rows.length == 0 ? pt(6px) : 0px) + usage-height + navigation-height : fixed-height;
     default-font-family: "Segoe UI Variable Text";
 
     Rectangle {
@@ -231,9 +316,10 @@ export component Widget inherits Window {
     // lies over it, so a press anywhere on it is the button's, and a drag still moves the widget.
     if rows.length == 0: Rectangle {
         x: pt(10px);
-        y: pt(3px);
+        // No margin of its own: at the least height the two lines take all the room above the strip.
+        y: 0px;
         width: root.width - 2 * self.x;
-        height: root.height - navigation-height - 2 * self.y;
+        height: root.height - navigation-height;
         for dot in 4: Rectangle {
             property <length> side: pt(8px);
             x: mod(dot, 2) * (self.side + pt(2px));
@@ -247,11 +333,10 @@ export component Widget inherits Window {
             x: pt(27px);
             width: parent.width - self.x;
             alignment: center;
-            spacing: pt(2px);
             if !asks-to-connect: Text {
                 text: "Agent Watch";
                 overflow: elide;
-                font-size: pt(14px);
+                font-size: pt(13px);
                 font-weight: 600;
                 color: root.text;
             }
@@ -269,7 +354,7 @@ export component Widget inherits Window {
                     }
                     connect := Text {
                         text: "Connect Agent →";
-                        font-size: pt(14px);
+                        font-size: pt(13px);
                         font-weight: 600;
                         color: root.text;
                     }
@@ -353,46 +438,47 @@ export component Widget inherits Window {
         }
     }
 
-    // Over the end rows, into the widget's border, as Swift's: it covers most of an end row's
-    // `×` rather than all of it. Takes no clicks: the window's touch area lies over it.
-    for badge[k] in badges: Rectangle {
-        visible: badge.count != "";
-        x: root.width - self.width - pt(2px);
-        // The lower one stops above the divider: under it there is no row to announce.
-        y: k == 0 ? pt(2px) : (usage-height > 0px ? list-padding + view-height + pt(4px) : root.height - navigation-height) - self.height - pt(2px);
-        width: line.preferred-width;
-        height: line.preferred-height;
-        // The widget's own colour, opaque, because what it covers is text.
-        background: surface.with-alpha(1);
-        border-radius: self.height / 2;
-        border-width: 1px;
-        border-color: badge.needing != "" ? urgent-ink.with-alpha(counter-border) : secondary.with-alpha(counter-border-quiet);
-        accessible-role: AccessibleRole.text;
-        accessible-label: badge.count + badge.needing;
-        line := HorizontalLayout {
-            padding-left: pt(4px);
-            padding-right: pt(4px);
-            padding-top: 1px;
-            padding-bottom: 1px;
-            // Swift's 9 points beside its 11 for secondary text.
-            Text {
-                text: badge.count;
-                color: secondary;
-                font-size: pt(11px);
-                font-weight: 500;
-            }
-            if badge.needing != "": Text {
-                text: badge.needing;
-                color: urgent-ink;
-                font-size: pt(11px);
-                font-weight: 500;
-            }
+    // The counters of the rows out of sight, at the end of the strip under the list. On macOS they
+    // stand over the end rows and cover what those say; here nothing lies over a row. They take
+    // no clicks: the window's touch area lies over them.
+    // Two counters with their words may not fit beside even the buttons' symbols.
+    property <bool> counters-short: above.full-width + below.full-width + pt(4px) + pt(8px)
+        > root.width - 2 * max(7px, pt(8px)) - 2 * NavigationMetrics.symbol-width(pt(11px), pt(8px)) - pt(4px);
+    counters := HorizontalLayout {
+        x: root.width - self.width - max(7px, pt(8px));
+        y: root.height - navigation-height + (navigation-height - 7px - self.height) / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        spacing: above.width > 0px && below.width > 0px ? pt(4px) : 0px;
+        above := HiddenRows {
+            badge: badges[0];
+            arrow: "↑";
+            side: "above";
+            short: counters-short;
+            size: pt(11px);
+            side-padding: pt(4px);
+            ink: secondary;
+            urgent-ink: root.urgent-ink;
+            strong-border: counter-border;
+            quiet-border: counter-border-quiet;
+        }
+        below := HiddenRows {
+            badge: badges[1];
+            arrow: "↓";
+            side: "below";
+            short: counters-short;
+            size: pt(11px);
+            side-padding: pt(4px);
+            ink: secondary;
+            urgent-ink: root.urgent-ink;
+            strong-border: counter-border;
+            quiet-border: counter-border-quiet;
         }
     }
 
     // The accounts' limits, under a hairline that stays one at every size.
     if usage-height > 0px: Rectangle {
-        x: row-inset + pt(8px);
+        x: row-inset + pt(4px);
         y: list-padding + view-height + pt(4px);
         width: root.width - 2 * self.x;
         height: usage-height - pt(4px);
@@ -407,13 +493,19 @@ export component Widget inherits Window {
             y: 1px + pt(4px) + i * (pt(15px) + pt(2px));
             width: parent.width;
             height: pt(15px);
-            visible: line != "";
-            text: line;
+            visible: line.full != "";
+            text: whole.preferred-width > self.width ? line.short : line.full;
             overflow: elide;
             vertical-alignment: center;
             color: secondary;
             font-size: pt(11px);
             font-weight: 500;
+            whole := Text {
+                visible: false;
+                text: line.full;
+                font-size: pt(11px);
+                font-weight: 500;
+            }
         }
     }
 
@@ -532,15 +624,20 @@ export component Widget inherits Window {
 
     // Over the window's touch area, so a press on a button drags nothing; what is left of the
     // strip still does. Gone while the question is open, which covers the whole widget.
-    if !asking: Rectangle {
-        x: max(7px, pt(10px));
+    if !asking: strip := Rectangle {
+        x: max(7px, pt(8px));
         y: root.height - navigation-height;
         width: projects.width + pt(4px) + settings.width;
         height: navigation-height - 7px;
+        // The counters of hidden rows share the strip: the words give way to them.
+        property <bool> as-symbols: projects.full-width + settings.full-width + pt(4px) + counters.width + pt(8px) > root.width - 2 * self.x;
         projects := NavigationButton {
             x: 0px;
             height: parent.height;
             title: "Projects";
+            glyph: "\u{E8B7}";
+            icon-font: root.icon-font;
+            as-symbol: strip.as-symbols;
             size: pt(11px);
             side-padding: pt(8px);
             ink: root.text;
@@ -552,6 +649,9 @@ export component Widget inherits Window {
             x: projects.width + pt(4px);
             height: parent.height;
             title: "Settings";
+            glyph: "\u{E713}";
+            icon-font: root.icon-font;
+            as-symbol: strip.as-symbols;
             size: pt(11px);
             side-padding: pt(8px);
             ink: root.text;

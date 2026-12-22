@@ -19,6 +19,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Claude Code 2.1.354 | Вопрос, который уже на экране, Esc закрывает, не прерывая главный ход, и ожидание гасит запись сессии. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Claude Code 2.1.354 | Кроме диалогов прерывание убирает и вызовы хода, а работу, запущенную в фоне, — нет: команда продолжает идти и после Esc. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Claude Code 2.1.354 | С настоящим Claude Code не проверено: в папке, которой человек не дал доверия, `claude --bg` отказывает и процесса не оставляет. | [session-focus-windows.md, «Фоновая сессия»](session-focus-windows.md#фоновая-сессия) |
 | Claude Code 2.1.354 | `claude agents` с другой папкой его сессий не показывает. | [session-focus.md, «Фоновая сессия»](session-focus.md#фоновая-сессия) |
@@ -31,6 +32,9 @@
 | Claude Code 2.1.354 | A job of another folder is known only to a Claude Code told of that folder: `claude agents` under one `CLAUDE_CONFIG_DIR` lists none of another's sessions, measured on Claude Code 2.1.354. | `Sources/AgentWatchCore/BackgroundSessionAttach.swift` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/event.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/reducer.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/reducer.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/claude_status.rs` |
@@ -38,6 +42,7 @@
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/reducer.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/reducer.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_facts.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |
 | Claude Code 2.1.353 | У Claude Code команда `Bash` с ненулевым кодом выхода — упавший вызов: в транскрипте её результат несёт `is_error: true`. | [0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md, «Что нужно было решить»](adr/0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md#что-нужно-было-решить) |
@@ -835,6 +840,7 @@
 | 10.0.22621 | `COLORREF` хранит красный в младшем байте, `0x00BBGGRR`; перевод — `agent_watch_windows::colour_ref`, проверяемый везде. | [0064-windows-edits-a-themes-colours-in-the-system-colour-dialog.md, «Решение»](adr/0064-windows-edits-a-themes-colours-in-the-system-colour-dialog.md#решение) |
 | 10.0.22621 | On Windows a click brings the terminal forward, but not the tab | [TROUBLESHOOTING.md, «On Windows a click brings the terminal forward, but not the tab»](../TROUBLESHOOTING.md#on-windows-a-click-brings-the-terminal-forward-but-not-the-tab) |
 | 10.0.22621 | The widget hides or shows when I type AltGr+W on Windows | [TROUBLESHOOTING.md, «The widget hides or shows when I type AltGr+W on Windows»](../TROUBLESHOOTING.md#the-widget-hides-or-shows-when-i-type-altgrw-on-windows) |
+| 10.0.22621 | Вопрос, который уже на экране, Esc закрывает, не прерывая главный ход, и ожидание гасит запись сессии. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | 10.0.22621 | Кроме диалогов прерывание убирает и вызовы хода, а работу, запущенную в фоне, — нет: команда продолжает идти и после Esc. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | 10.0.22621 | Плагин Claude, который записал этот писатель, Claude Code загрузил, а снятие убрало его каталог. | [agent-install.md, «Запись на Windows»](agent-install.md#запись-на-windows) |
 | 10.0.22621 | После снятия документ остался прежним, изменился только порядок ключей. | [agent-install.md, «Запись на Windows»](agent-install.md#запись-на-windows) |

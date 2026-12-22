@@ -145,6 +145,9 @@ pub fn read(
 // MARK: - Claude
 
 fn claude_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
+    if let Some(text) = absorbed_notification(record) {
+        return ended_work(text, at);
+    }
     let Some(message) = as_object(record.get("message")) else {
         return Vec::new();
     };
@@ -160,12 +163,11 @@ fn claude_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
         && as_object(record.get("origin")).and_then(|origin| as_str(origin.get("kind")))
             == Some("task-notification")
         && let Some(text) = as_str(message.get("content"))
-        && let Some(raw) = task_notification_tool_use_id(text)
     {
-        return vec![TranscriptFact::WorkEnded {
-            activity_id: label_for_raw_identifier(raw),
-            at,
-        }];
+        let ended = ended_work(text, at);
+        if !ended.is_empty() {
+            return ended;
+        }
     }
     let Some(parts) = as_objects(message.get("content")) else {
         return Vec::new();
@@ -246,15 +248,39 @@ fn background_subagent(record: &Object) -> Option<&str> {
     as_str(result.get("agentId")).filter(|id| is_launch && !id.is_empty())
 }
 
-fn task_notification_tool_use_id(text: &str) -> Option<&str> {
-    if !text.starts_with("<task-notification>") || !text.contains("</task-notification>") {
-        return None;
+/// The notification of a task that ended while the agent was at work: Claude Code hands it to the
+/// running turn and writes it as an attachment, not as a message of its own. Measured on Claude
+/// Code 2.1.354.
+fn absorbed_notification(record: &Object) -> Option<&str> {
+    let attachment = as_object(record.get("attachment"))?;
+    let kind = as_object(attachment.get("origin")).and_then(|origin| as_str(origin.get("kind")));
+    let is_notification = as_str(record.get("type")) == Some("attachment")
+        && as_str(attachment.get("type")) == Some("queued_command")
+        && kind == Some("task-notification")
+        && as_bool(record.get("isSidechain")) != Some(true);
+    as_str(attachment.get("prompt")).filter(|_| is_notification)
+}
+
+/// The work a task notification says is over. A command is in the row under its call and a
+/// subagent under its own identifier, which is the task's, so the notification is read as the end
+/// of both. A subagent that was stopped sends no hook: this is its only end. Measured on Claude
+/// Code 2.1.354.
+fn ended_work(text: &str, at: Moment) -> Vec<TranscriptFact> {
+    let is_over = text.starts_with("<task-notification>")
+        && text.contains("</task-notification>")
+        && element("status", text)
+            .is_some_and(|status| matches!(status, "completed" | "failed" | "killed"));
+    if !is_over {
+        return Vec::new();
     }
-    let status = element("status", text)?;
-    if !matches!(status, "completed" | "failed" | "killed") {
-        return None;
-    }
-    element("tool-use-id", text)
+    ["tool-use-id", "task-id"]
+        .into_iter()
+        .filter_map(|name| element(name, text))
+        .map(|raw| TranscriptFact::WorkEnded {
+            activity_id: label_for_raw_identifier(raw),
+            at,
+        })
+        .collect()
 }
 
 /// One element's text, by searching for its two tags: the surrounding document is a
