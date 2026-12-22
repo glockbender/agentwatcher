@@ -59,12 +59,12 @@ final class TranscriptReaderTests: XCTestCase {
 
         XCTAssertEqual(
             increment.facts,
-            [
+            [rawToolUseID, "b9qwjr452"].map {
                 .workEnded(
-                    activityID: HookCaptureRedactor.label(forRawIdentifier: rawToolUseID),
+                    activityID: HookCaptureRedactor.label(forRawIdentifier: $0),
                     at: Date(timeIntervalSince1970: 1_788_574_196)
                 )
-            ]
+            }
         )
     }
 

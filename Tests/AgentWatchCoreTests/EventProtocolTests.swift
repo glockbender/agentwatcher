@@ -14,6 +14,7 @@ final class EventProtocolTests: XCTestCase {
     /// never deliver.
     func testWhatKindOfWorkEachToolNameArrivesAs() throws {
         XCTAssertEqual(try activityKind(ofToolNamed: "Bash"), .shell)
+        XCTAssertEqual(try activityKind(ofToolNamed: "PowerShell"), .shell)
         XCTAssertEqual(try activityKind(ofToolNamed: "Read"), .tool)
         // A call to the subagent tool is an ordinary tool call however it arrives — the
         // subagent itself comes from `SubagentStart`, see `testOneSubagentIsCountedOnce`.
@@ -357,6 +358,27 @@ final class EventProtocolTests: XCTestCase {
         )
 
         XCTAssertEqual(afterCall.activities.map(\.kind), [.backgroundTask], "still running")
+    }
+
+    /// Claude Code on Windows runs a command through a tool named `PowerShell`, and sends one to
+    /// the background with the same flag as `Bash`. Measured on Claude Code 2.1.354.
+    func testABackgroundCommandIsBackgroundWorkInEitherShell() throws {
+        for toolName in ["Bash", "PowerShell"] {
+            let started = try RustCore.event(
+                source: .claude,
+                declaredEvent: "PreToolUse",
+                payload: .object([
+                    "session_id": .string("id_session"),
+                    "tool_use_id": .string("id_call"),
+                    "tool_name": .string(toolName),
+                ]),
+                observedAt: start,
+                toolRunsInBackground: true
+            )
+
+            XCTAssertEqual(started.activityKind, .backgroundTask, toolName)
+            XCTAssertTrue(started.activityOutlivesTurn && started.activityOutlivesItsCall, toolName)
+        }
     }
 
     func testAShellTheAgentWaitsForStaysAnOrdinaryShell() throws {

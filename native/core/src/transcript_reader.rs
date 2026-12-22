@@ -238,10 +238,11 @@ fn claude_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
     facts
 }
 
-/// The subagent a call launched in the background, by the identifier its own hooks carry. The
-/// call itself does not tell: `run_in_background` is absent from most launches of both kinds.
-/// One that had ended and is sent a message starts again under the same identifier, always in the
-/// background. Measured on Claude Code 2.1.354.
+/// The subagent a call launched in the background, by the identifier its own hooks carry. One
+/// that had ended and is sent a message starts again under the same identifier, always in the
+/// background. Measured on Claude Code 2.1.354. The call itself does not tell: without
+/// `run_in_background`, and with it set to `true`, a launch goes either way. Measured on Claude
+/// Code 2.1.353.
 fn background_subagent(record: &Object) -> Option<&str> {
     let result = as_object(record.get("toolUseResult"))?;
     if as_bool(record.get("isSidechain")) == Some(true) {
