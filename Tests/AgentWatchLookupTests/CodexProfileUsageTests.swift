@@ -117,13 +117,16 @@ final class CodexProfileUsageTests: XCTestCase {
                 let note: String
                 let line: String
                 let kept: Bool
+                let tokens: Int?
             }
         }
         let bytes = try Data(contentsOf: FixtureFile.url("CodexQuota/decoding.json"))
         let cases = try JSONDecoder().decode(Fixture.self, from: bytes).cases
-        XCTAssertEqual(cases.count, 6)
+        XCTAssertEqual(cases.count, 12)
         for row in cases {
-            XCTAssertEqual(Self.reading([row.line]) != nil, row.kept, row.note)
+            let reading = Self.reading([row.line])
+            XCTAssertEqual(reading != nil, row.kept, row.note)
+            XCTAssertEqual(reading?.chatTokens, row.tokens, row.note)
         }
     }
 

@@ -87,18 +87,32 @@ enum GhosttyScripting {
 
     /// Whether a line can be written into a script and then typed into a shell.
     ///
-    /// Letters, digits, spaces, `_`, `-` and `.`, and nothing else: both places would read a
-    /// quote, a `;` or a `$` as more than text. The one line typed today is `claude attach`
-    /// and a job identifier already checked by `BackgroundSessionAttach`, so this is a second
-    /// fence around the same field rather than the first.
+    /// Letters, digits, spaces, `_`, `-`, `.` and `=`, and between single quotes anything but a
+    /// `"`, a backslash, a `!` and a control character: outside them both places would read a `;` or a
+    /// `$` as more than text. The one line typed today is `claude attach`, a job identifier and
+    /// perhaps a folder, already checked by `BackgroundSessionAttach`, so this is a second fence
+    /// around the same fields rather than the first.
     static func isTypeable(_ line: String) -> Bool {
-        guard !line.isEmpty, line.count <= 200 else {
+        guard !line.isEmpty, line.utf8.count < BackgroundSessionAttach.longestLine else {
             return false
         }
-        return line.unicodeScalars.allSatisfy { scalar in
-            ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
-                || scalar == " " || scalar == "_" || scalar == "-" || scalar == "."
+        var quoted = false
+        for scalar in line.unicodeScalars {
+            if scalar == "'" {
+                quoted.toggle()
+                continue
+            }
+            let plain =
+                ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
+                || " _-.=".unicodeScalars.contains(scalar)
+            let readAsText =
+                !"\"\\!".unicodeScalars.contains(scalar) && !CharacterSet.controlCharacters.contains(scalar)
+                && !CharacterSet.newlines.contains(scalar)
+            guard plain || (quoted && readAsText) else {
+                return false
+            }
         }
+        return !quoted
     }
 
     /// One script, run and answered. An error — a refused permission most of all — is a

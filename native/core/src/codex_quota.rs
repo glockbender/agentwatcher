@@ -63,19 +63,11 @@ fn reading(line: &[u8], session_label: &str) -> Option<CodexProfileUsage> {
     }
     let observed_at = timestamp(&record.timestamp)?;
     let windows = [limits.primary, limits.secondary];
-    // A fraction of a minute is a field Swift's `Int` refuses, and that refusal costs the record.
-    if windows.iter().flatten().any(|window| {
-        window
-            .window_minutes
-            .is_some_and(|minutes| minutes.fract() != 0.0)
-    }) {
-        return None;
-    }
     let window = |minutes: i64| {
         windows
             .iter()
             .flatten()
-            .find(|window| window.minutes() == Some(minutes))
+            .find(|window| window.window_minutes == Some(WholeNumber(minutes)))
             .and_then(RateWindow::usage)
     };
     let five_hour = window(FIVE_HOURS_IN_MINUTES);
@@ -88,6 +80,7 @@ fn reading(line: &[u8], session_label: &str) -> Option<CodexProfileUsage> {
         .info
         .and_then(|info| info.total_token_usage)
         .and_then(|tokens| tokens.total_tokens)
+        .map(|WholeNumber(tokens)| tokens)
         .filter(|&tokens| tokens >= 0);
     Some(CodexProfileUsage {
         limits: AgentUsageLimits {
@@ -128,7 +121,37 @@ struct Info {
 
 #[derive(Deserialize)]
 struct Tokens {
-    total_tokens: Option<i64>,
+    total_tokens: Option<WholeNumber>,
+}
+
+/// A number as `JSONDecoder` reads one into an `Int`: `300.0` and `3e2` are 300, and a fraction
+/// or one past the largest is refused, which costs the record. A number too long for an `f64` is
+/// rounded where Swift keeps every digit: past 2^53 with a decimal point, or below the smallest
+/// `i64`. No token count or window comes near.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(try_from = "serde_json::Number")]
+struct WholeNumber(i64);
+
+impl TryFrom<serde_json::Number> for WholeNumber {
+    type Error = &'static str;
+
+    fn try_from(number: serde_json::Number) -> Result<Self, Self::Error> {
+        /// Two to the power of 63, the first number past the largest `i64`.
+        const LIMIT: f64 = 9_223_372_036_854_775_808.0;
+        if let Some(whole) = number.as_i64() {
+            return Ok(Self(whole));
+        }
+        let value = number.as_f64().ok_or("not a number")?;
+        if value.fract() != 0.0 || !(-LIMIT..LIMIT).contains(&value) {
+            return Err("not a whole number of this size");
+        }
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number within the limits, both checked above"
+        )]
+        let whole = value as i64;
+        Ok(Self(whole))
+    }
 }
 
 #[derive(Deserialize)]
@@ -141,23 +164,11 @@ struct Limits {
 #[derive(Deserialize)]
 struct RateWindow {
     used_percent: f64,
-    /// A number, as `JSONDecoder` reads one into an `Int`: `300.0` and `3e2` are 300.
-    window_minutes: Option<f64>,
+    window_minutes: Option<WholeNumber>,
     resets_at: Option<f64>,
 }
 
 impl RateWindow {
-    /// The window's length in whole minutes; a fraction was refused with its record already.
-    fn minutes(&self) -> Option<i64> {
-        let minutes = self.window_minutes?;
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a whole number, compared with two small lengths"
-        )]
-        let whole = minutes as i64;
-        (minutes.fract() == 0.0).then_some(whole)
-    }
-
     /// A share outside 0–100 is no reading of this window.
     fn usage(&self) -> Option<UsageWindow> {
         (0.0..=100.0)

@@ -37,6 +37,13 @@ public enum BackgroundSessionAttach {
         return candidates.first { fileExists($0.path) } ?? candidates.first
     }
 
+    /// The Claude folder a record lies in, or `nil` when that is the default one, whose jobs a
+    /// Claude Code with no folder named finds.
+    public static func addedFolder(ofRecord record: URL, claudeHome: URL) -> URL? {
+        let folder = record.deletingLastPathComponent().deletingLastPathComponent()
+        return folder.path == claudeHome.path ? nil : folder
+    }
+
     /// The job identifier in one such record, or `nil` when there is none worth typing.
     ///
     /// An interactive session has a record too and no `jobId` in it, which is the ordinary
@@ -127,31 +134,67 @@ public enum BackgroundSessionAttach {
     /// idle for a day still carried a session's name. The promise reaches as far as Ghostty's
     /// tabs: a viewer somebody started in another terminal application is not seen from here,
     /// and a press opens a Ghostty one beside it.
+    /// - Parameter folder: the Claude folder the job is recorded in, `nil` for the default one.
     public static func decision(
         among terminals: [GhosttyTerminal],
         jobID: String,
+        folder: URL? = nil,
         viewerIsRunning: Bool
     ) -> Decision {
-        guard let line = command(attaching: jobID) else {
+        guard let attach = command(attaching: jobID), let line = command(attaching: jobID, in: folder) else {
             return .decline
         }
-        if viewerIsRunning,
-            let viewer = terminals.first(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) == line })
-        {
-            return .focus(terminalID: viewer.id)
+        // The title is the whole line as typed, so one that names a folder ends with the command.
+        // That looser reading comes last: a tab where somebody typed `ssh host claude attach …`
+        // ends the same way.
+        let rules: [(String) -> Bool] = [{ $0 == line }, { $0 == attach }, { $0.hasSuffix(" " + attach) }]
+        if viewerIsRunning {
+            for fits in rules {
+                if let viewer = terminals.first(where: {
+                    fits($0.name.trimmingCharacters(in: .whitespacesAndNewlines))
+                }) {
+                    return .focus(terminalID: viewer.id)
+                }
+            }
         }
         return .openTab(typing: line)
     }
+
+    /// What a terminal takes in one line before a shell reads it, `MAX_CANON`, in bytes.
+    public static let longestLine = 1024
 
     /// The line typed into the new terminal, or `nil` for an identifier that may not be typed.
     ///
     /// `claude` by name rather than by path: the terminal runs the person's own shell, and
     /// their shell knows where their `claude` is — the agent's executable would only say which
     /// build the *session* runs, and attaching is a job for the current one.
-    public static func command(attaching jobID: String) -> String? {
+    ///
+    /// A job of another folder is known only to a Claude Code told of that folder: `claude agents`
+    /// under one `CLAUDE_CONFIG_DIR` lists none of another's sessions, measured on Claude Code
+    /// 2.1.354. The folder is named through `env`, because every shell runs it alike. `env` looks
+    /// for a program, so a `claude` that is only an alias or a function of the shell is not found.
+    /// - Parameter folder: the Claude folder the job is recorded in, `nil` for the default one.
+    ///   One with a quote, a backslash, a `!` or a control character in its path is refused: the
+    ///   line passes through a script and a shell, and each reads those in its own way (`tcsh`
+    ///   expands a `!` even between single quotes). So is one too long for a terminal's line.
+    public static func command(attaching jobID: String, in folder: URL? = nil) -> String? {
         guard isAddressableJobID(jobID) else {
             return nil
         }
-        return "claude attach \(jobID)"
+        guard let folder else {
+            return "claude attach \(jobID)"
+        }
+        let path = folder.path
+        guard
+            path.hasPrefix("/"),
+            !path.unicodeScalars.contains(where: {
+                "'\"\\!".unicodeScalars.contains($0) || CharacterSet.controlCharacters.contains($0)
+                    || CharacterSet.newlines.contains($0)
+            })
+        else {
+            return nil
+        }
+        let line = "env CLAUDE_CONFIG_DIR=\(ShellWord.quoted(path)) claude attach \(jobID)"
+        return line.utf8.count < longestLine ? line : nil
     }
 }

@@ -30,6 +30,39 @@
       "note": "a null limit_id is the default limit",
       "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"limit_id\":null,\"primary\":{\"used_percent\":12,\"window_minutes\":300}}}}",
       "kept": true
+    },
+    {
+      "note": "a whole token total written as a float",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300}},\"info\":{\"total_token_usage\":{\"total_tokens\":250.0}}}}",
+      "kept": true,
+      "tokens": 250
+    },
+    {
+      "note": "a whole token total in exponent form",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300}},\"info\":{\"total_token_usage\":{\"total_tokens\":2.5e2}}}}",
+      "kept": true,
+      "tokens": 250
+    },
+    {
+      "note": "a negative zero is zero tokens",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300}},\"info\":{\"total_token_usage\":{\"total_tokens\":-0.0}}}}",
+      "kept": true,
+      "tokens": 0
+    },
+    {
+      "note": "a fraction of a token drops the whole record",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300}},\"info\":{\"total_token_usage\":{\"total_tokens\":250.5}}}}",
+      "kept": false
+    },
+    {
+      "note": "a token total past the largest whole number drops the whole record",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300}},\"info\":{\"total_token_usage\":{\"total_tokens\":9223372036854775808}}}}",
+      "kept": false
+    },
+    {
+      "note": "a window length past the largest whole number drops the whole record",
+      "line": "{\"type\":\"event_msg\",\"timestamp\":\"2027-01-15T08:00:00Z\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":12,\"window_minutes\":300},\"secondary\":{\"used_percent\":12,\"window_minutes\":1e30}}}}",
+      "kept": false
     }
   ]
 }
