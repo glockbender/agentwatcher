@@ -2,6 +2,7 @@ import AgentWatchLookup
 import AgentWatchTestSupport
 import Foundation
 import XCTest
+import os
 
 @testable import AgentWatchApp
 @testable import AgentWatchCore
@@ -77,6 +78,88 @@ final class ProjectBrowserTests: XCTestCase {
         await fulfillment(of: [opened], timeout: 5)
         XCTAssertEqual(links, [link])
         XCTAssertNil(model.message)
+    }
+
+    /// A click that finds the chat gone drops its row. A reread that looked before the chat went
+    /// and answers after the click must not bring the row back.
+    @MainActor
+    func testARereadBegunBeforeTheClickDoesNotBringAGoneChatBack() async throws {
+        let folders = AgentFolders(
+            home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let chat = testSession(index: 1, phase: .waitingForUser, clientKind: .desktop, lastObservedAt: now)
+        let location = ProjectSessionLocation(link: URL(string: "claude://resume?session=chat")!, directory: nil)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let lookedTooEarly = expectation(description: "the second read has looked")
+        let clickAnswered = DispatchSemaphore(value: 0)
+        let model = ProjectBrowserModel()
+        defer { model.stop() }
+        model.locate = { _, _ in nil }
+        model.locateAll = { _, _, _ in
+            let read = reads.withLock { count in
+                count += 1
+                return count
+            }
+            if read == 2 {
+                lookedTooEarly.fulfill()
+                _ = clickAnswered.wait(timeout: .now() + 30)
+            }
+            return read <= 2 ? [chat.id: location] : [:]
+        }
+        func finishReading() async throws {
+            for _ in 0..<1_200 where model.reading { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertFalse(model.reading)
+        }
+        model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false)
+        try await finishReading()
+        XCTAssertEqual(model.entries.map(\.id), [chat.id])
+
+        model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false, refresh: true)
+        await fulfillment(of: [lookedTooEarly], timeout: 30)
+        model.open(ProjectBrowserEntry(session: chat, copy: nil))
+        for _ in 0..<1_200 where model.message == nil { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertNotNil(model.message)
+        XCTAssertTrue(model.entries.isEmpty)
+        clickAnswered.signal()
+
+        try await finishReading()
+        XCTAssertTrue(model.entries.isEmpty)
+    }
+
+    /// The other order: the chat came back under a new process after the click, and the list has
+    /// already found it there. The click's answer is about the old process and must not cost the row.
+    @MainActor
+    func testAClickOnTheOldProcessKeepsAChatTheListFoundAgain() async throws {
+        let folders = AgentFolders(
+            home: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let chat = testSession(index: 1, phase: .waitingForUser, clientKind: .desktop, lastObservedAt: now)
+        let location = ProjectSessionLocation(link: URL(string: "claude://resume?session=chat")!, directory: nil)
+        let clickIsLooking = expectation(description: "the click's lookup has begun")
+        let listIsRead = DispatchSemaphore(value: 0)
+        let model = ProjectBrowserModel()
+        defer { model.stop() }
+        model.locate = { _, _ in
+            clickIsLooking.fulfill()
+            _ = listIsRead.wait(timeout: .now() + 30)
+            return nil
+        }
+        model.locateAll = { _, _, _ in [chat.id: location] }
+        func finishReading() async throws {
+            for _ in 0..<1_200 where model.reading { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertFalse(model.reading)
+        }
+        model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false)
+        try await finishReading()
+
+        model.open(ProjectBrowserEntry(session: chat, copy: nil))
+        await fulfillment(of: [clickIsLooking], timeout: 30)
+        model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false, refresh: true)
+        try await finishReading()
+        listIsRead.signal()
+
+        for _ in 0..<1_200 where model.message == nil { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertNotNil(model.message)
+        try await finishReading()
+        XCTAssertEqual(model.entries.map(\.id), [chat.id])
     }
 
     /// The waiting filter and the waiting beacon's list agree: a Codex question counts while the
