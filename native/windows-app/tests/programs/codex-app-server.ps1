@@ -2,6 +2,9 @@
 # hooks of the folder's hooks.json, keeps the trust it is told to write in the file trusted, and
 # notes every method it was asked in the file asked. The hash of a hook is its command's length
 # after h, so a changed command has another one. The file mode picks how it misbehaves.
+# PowerShell's own modules only: the first cmdlet otherwise makes it read every installed module,
+# and a machine of GitHub's holds enough of them to outlast the time limit.
+$env:PSModulePath = "$PSHOME\Modules"
 $here = $env:CODEX_HOME
 $mode = if (Test-Path "$here\mode") { (Get-Content -Raw "$here\mode").Trim() } else { '' }
 function Reply($id, $result) {
