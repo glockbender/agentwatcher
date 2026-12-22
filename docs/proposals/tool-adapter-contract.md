@@ -11,9 +11,10 @@
 [tool-adapter-dev-cache-work.md](tool-adapter-dev-cache-work.md); как устроен сам dev-cache — его
 `DESIGN.md` в репозитории `glockbender/dev-cache`.
 
-**Статус:** принят владельцем 2026-12-20. До кода версия 1 могла меняться без нового номера; код
-есть, выпусков нет, и закрыта ли она, владелец не решал. Поля `held_by`, `unclean_detach`,
-`deferrable` и код `held` добавлены при записи связи с сессиями, владелец их не разбирал
+**Статус:** принят владельцем 2026-12-20. Версия 1 меняется без нового номера до первого выпуска
+любой из сторон: это, обязательный `setup` в `describe` и порядок шагов для службы другой копии
+решено 22.12 без владельца. Поля `held_by`, `unclean_detach`, `deferrable` и код `held` добавлены
+при записи связи с сессиями, владелец их не разбирал
 ([tool-adapters-sessions.md](tool-adapters-sessions.md)). Решения владельца 21.12 — отмена,
 `valid_for`, ожидание замка, подтверждение — внесены. 22.12 договор сверен с `main` dev-cache
 (`99632f5`: `DESIGN.md` и код) и с первой вехой Agent Watch (ветка
@@ -207,7 +208,8 @@ dev-cache её назовёт dev-cache, а `init` и `make install` должн�
   Страница запускает `grant-access` с тем же файлом ответов, что потом `setup`, и инструмент берёт
   из него том; после настройки — из своих настроек. Подключён ли диск, страница заранее не знает и
   узнаёт это из ответа: на `no_volume` она переходит к `setup`, а не останавливается. Тогда `setup`
-  том не трогает и пишет `needed`, и шаг ждёт диска.
+  том не трогает и пишет `needed`, и шаг ждёт диска. Если службу запускает другая копия, `setup`
+  забирает её первым ([«Настройка и служба»](tool-adapter-dev-cache-work.md#настройка-и-служба)).
 - **Ход и итог.** Событие `progress` — «Waiting for your answer in the macOS dialog». `done` —
   проба прошла, и инструмент записал `granted` с требованием нынешней подписи. `refused` с
   `denied` — macOS отказал; разрешить теперь можно только в System Settings → Privacy & Security, и
@@ -243,10 +245,10 @@ dev-cache её назовёт dev-cache, а `init` и `make install` должн�
 
 `describe` быстр, ничего не меняет, не берёт замок и никогда не трогает съёмный том, поэтому
 страница вызывает его при каждом заходе. Он печатает описание с `"type": "describe"` и `result`.
-Ниже описание dev-cache (версия условная, часть кэшей опущена, `agent_hook` пока лишь в ветке хука):
+Ниже описание dev-cache (часть кэшей опущена, `agent_hook` пока лишь в ветке хука):
 
 ```json
-{"type": "describe", "contract": 1, "tool": {"id": "dev-cache", "version": "0.4.0"}, "sandbox": true,
+{"type": "describe", "contract": 1, "tool": {"id": "dev-cache", "version": "0.1.0"}, "sandbox": true,
  "service": {"kind": "launchd", "label": "io.github.glockbender.dev-cache"},
  "requirements": [{"program": "go", "found": "/opt/homebrew/bin/go", "needed_for": ["go-build", "go-mod"]},
                   {"program": "cargo", "found": null, "needed_for": ["cargo-build"]}],
@@ -257,13 +259,10 @@ dev-cache её назовёт dev-cache, а `init` и `make install` должн�
      {"id": "tart", "title": "tart virtual machines and images", "state": "off", "note": "Existing VMs stay in ~/.tart until moved by hand."}]},
    {"id": "volume", "kind": "text", "title": "Volume name", "default": "devcache", "max_length": 255}]},
  "actions": [
-   {"id": "eject", "title": "Eject Cache Disk", "menu": true, "touches_removable_volume": true,
-    "deferrable": true},
-   {"id": "eject-force", "title": "Force Eject Cache Disk", "menu": true,
-    "touches_removable_volume": true, "may_stop_processes": true},
+   {"id": "eject", "title": "Eject Cache Disk", "menu": true, "touches_removable_volume": true, "deferrable": true},
+   {"id": "eject-force", "title": "Force Eject Cache Disk", "menu": true, "touches_removable_volume": true, "may_stop_processes": true},
    {"id": "doctor", "title": "Check Setup", "touches_removable_volume": true},
-   {"id": "switch-force", "title": "Move Caches to Disk Now", "menu": true,
-    "touches_removable_volume": true, "may_stop_processes": true},
+   {"id": "switch-force", "title": "Move Caches to Disk Now", "menu": true, "touches_removable_volume": true, "may_stop_processes": true},
    {"id": "prune-local", "title": "Clear Local Fallback Caches", "touches_removable_volume": true}],
  "agent_hook": {"triggers": ["tool_failure", "turn_start"], "arguments": ["hook"], "timeout": 5,
                 "output_reaches_agent": true, "optional": true,
@@ -273,6 +272,7 @@ dev-cache её назовёт dev-cache, а `init` и `make install` должн�
 
 - `service.label` — только для показа: с launchd говорит инструмент, Agent Watch — нет. Без службы
   `"service": {"kind": "none"}`.
+- `setup` обязателен: без вопросов `questions` пуст, а описание без `setup` или с `null` отвергается.
 - `setup.touches_removable_volume` относится и к `repair` с `uninstall`: своего признака у них нет,
   и трогают они то же, что `setup`. `start` и `stop` тома не трогают.
 - `access` — разрешение macOS, которое нужно службе; в версии 1 только `removable_volumes`. `null`
@@ -318,7 +318,7 @@ dev-cache её назовёт dev-cache, а `init` и `make install` должн�
   этого файла — часть договора, и он зависит от версии договора, а не от версии инструмента.
 
 ```json
-{"contract": 1, "tool": {"id": "dev-cache", "version": "0.4.0"},
+{"contract": 1, "tool": {"id": "dev-cache", "version": "0.1.0"},
  "program": "/Users/<имя>/Library/Application Support/AgentWatch/Tools/dev-cache/dev-cache",
  "written_at": 1797700000, "setup": "done",
  "service": {"state": "enabled", "last_error": null,
