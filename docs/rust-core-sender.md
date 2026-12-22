@@ -78,7 +78,16 @@ Swift спрашивает о папке систему, а Windows её не о
 приложением, есть на обеих сторонах под одними именами: Swift спрашивает в них, узнан ли процесс
 Claude (`isAgentProcess`), Rust — какой процесс назван (`agent_process_id`). Не перенесены случаи,
 что спрашивают ядро о самом процессе теста, и `liveSessions` Codex — единственный случай
-`AgentProcessRulesTests`: поиск сессий по всей таблице процессов остаётся у вызывающего. В
+`AgentProcessRulesTests`: у Codex живых сессий по процессам не считают. Выбор сессий Claude среди
+всех процессов машины — `ClaudeProcessRules::live_sessions`, двойник `liveSessions` Swift; номера
+процессов и ответы о каждом даёт вызывающий. Нужен он приложению Windows, Swift держит свой, и у
+Swift на сам выбор случая нет: четыре случая `tests/live_sessions.rs` есть только у Rust, один из
+них — имя папки из записи Claude Code (`ClaudeSessionRecord::project_name`), которое Swift
+спрашивает у системы. Конец процесса решает `SessionStateEngine::agent_process_ended`: строка,
+построенная из процесса, уходит, услышанная сессия закрывается. У Swift это
+`SessionSupervisor.handleAgentProcessExit`, и случай там зовётся
+`testAnAgentThatQuitsTakesItsRowAwayRatherThanClosingIt`. Три строки журнала о таких агентах
+(`supervisor_log`) повторяют слова `SessionSupervisor`. В
 `classifies_claude_hook_as_cli_without_sending_its_host_path` Rust не спрашивает аргументы
 процесса 400 у системы, как Swift, а получает «не знаю». Случай `isSharedHost` есть только у Rust:
 у Swift его нет.

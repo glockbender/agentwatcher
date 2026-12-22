@@ -2,7 +2,7 @@
 //! cases of `AgentProcessLocatorTests` and `AgentProcessRulesTests`, and the two of
 //! `ClaudeUsageProbeTests` about a Claude Code the app started, under the same names. Left on the
 //! Swift side: the two cases that ask the kernel about the test's own process, and Codex's
-//! `liveSessions`, which needs the process table. `the_desktop_applications_app_server_is_the_shared_host`
+//! `liveSessions`, which finds none; the choice of Claude's is in `live_sessions`. `the_desktop_applications_app_server_is_the_shared_host`
 //! is Rust's own: Swift has no case for `isSharedHost`.
 
 use agent_watch_core::process::{

@@ -115,6 +115,14 @@ impl RowChange {
     }
 }
 
+/// What the end of its agent's process did to a row (`SessionStateEngine::agent_process_ended`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentEnd {
+    Closed(SessionSnapshot),
+    /// The row is gone: it was built from the process and nothing was ever heard from it.
+    Withdrawn(SessionSnapshot),
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SessionStateEngine {
     snapshots: BTreeMap<String, SessionSnapshot>,
@@ -1022,6 +1030,16 @@ impl SessionStateEngine {
         }
         snapshot.monitoring_fault = fault;
         Some(self.store(snapshot))
+    }
+
+    /// The agent's process ended. A session closes; a row built from a process goes, since it was
+    /// never more than the process it named: closed, it would leave a tombstone for a session
+    /// nobody ever saw anything about.
+    pub fn agent_process_ended(&mut self, id: &str, at: Moment) -> Option<AgentEnd> {
+        if self.snapshots.get(id)?.discovered_process.is_some() {
+            return self.remove_session(id).map(AgentEnd::Withdrawn);
+        }
+        self.mark_session_closed(id, at).map(AgentEnd::Closed)
     }
 
     /// Closes a session because something other than its own event says it ended.

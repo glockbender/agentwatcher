@@ -419,9 +419,10 @@ try {
 
     # A real drag: press, move in steps, release. The press is given a moment before the first
     # move, as a hand gives it: once in Windows Sandbox the press reached the widget where the
-    # first jump had already put the pointer, and the drag came out a step short.
+    # first jump had already put the pointer, and the drag came out a step short; after 60 ms it
+    # happened once more.
     [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 60
+    Start-Sleep -Milliseconds 250
     foreach ($step in 1..8) {
         [WidgetCheck]::SetCursorPos($x - 10 * $step, $y + 5 * $step) | Out-Null
         Start-Sleep -Milliseconds 30
@@ -622,7 +623,13 @@ try {
         $widget = [WidgetCheck]::Widest($process.Id, 300)
         [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
         $highBefore = $r.B - $r.T
-        $before = Get-RowNames $process.Id
+        # As above: the tree may still be following the rows.
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $before = Get-RowNames $process.Id
+            if ($before.Count -eq 5) { break }
+            Start-Sleep -Milliseconds 250
+        } while ($clock.Elapsed.TotalSeconds -lt 4)
         [WidgetCheck]::SetCursorPos($buttons[2].X, $buttons[2].Y) | Out-Null
         # The move reaches the window before the press, which Slint places where the last move was.
         Start-Sleep -Milliseconds 300
@@ -631,6 +638,7 @@ try {
         Start-Sleep -Milliseconds 700
         $left = Get-RowNames $process.Id
         [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
+        "rows before the click: $($before -join ' | ')"
         "rows after the click: $($left -join ' | ')"
         Test-That 'a click on the working × of the last row takes that row only' (
             $left.Count -eq 4 -and (@($left) -join '|') -eq (@($before[0..3]) -join '|'))
@@ -1497,7 +1505,13 @@ $form.Add_Shown({
         foreach ($n in 1..10) {
             Send-Hook 'SessionEnd' "{`"session_id`":`"$($sized[$n - 1])`",`"cwd`":`"C:\\work\\sized$n`",`"hook_event_name`":`"SessionEnd`",`"reason`":`"other`"}"
         }
-        Start-Sleep -Milliseconds 1500
+        # Until every row drawn is closed: only then does its x work.
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            Start-Sleep -Milliseconds 250
+            $working = @((Get-DismissButtons $process.Id) | Where-Object { $_.Enabled }).Count
+        } while ($working -lt 8 -and $clock.Elapsed.TotalSeconds -lt 6)
+        Start-Sleep -Milliseconds 500
         $shown = Get-RowAt $widget $thirdY
         [WidgetCheck]::SetCursorPos($r.R - [int](($inset + $cross / 2) * $scale), $thirdY) | Out-Null
         Start-Sleep -Milliseconds 400
@@ -1507,7 +1521,7 @@ $form.Add_Shown({
         [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
         Start-Sleep -Milliseconds 400
         $after = Get-RowNames $process.Id
-        Test-That "at $percent% a click on the fourth row's x takes that row, '$shown', and no other: $($after.Count) left" (
+        Test-That "at $percent% a click on the fourth row's x takes that row, '$shown', and no other: $working worked, $($after.Count) left" (
             $shown -ne '' -and $after.Count -eq 9 -and $after -notcontains $shown)
     }
 
@@ -1716,6 +1730,54 @@ $form.Add_Shown({
         Test-That "$($pair[0]) under the list opens $($pair[1]) in the foreground and moves nothing" (
             $opened -ne [IntPtr]::Zero -and [WidgetCheck]::GetForegroundWindow() -eq $opened -and "$(Get-Frame)" -eq "$before")
     }
+
+    # Agents no hook has spoken for (`src/discovery.rs`). The first runs before the app does and
+    # has Claude Code's record of it: its row takes its name from the transcript the record's
+    # session has, and the session's first hook lands on that row, not beside it. The second starts
+    # while the app runs and is found when a person asks for the widget; its row goes with its
+    # process at once, with no closed row left for the retention.
+    $process.Kill(); $process.WaitForExit()
+    [IO.File]::WriteAllText($file, '{}', $utf8)
+    $records = Join-Path $support '.claude\sessions'
+    New-Item -ItemType Directory -Force $records | Out-Null
+    function Start-QuietAgent($folder, $session) {
+        $quietStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
+        $quietStart.Arguments = '/d /c "ping -n 121 127.0.0.1 >nul"'
+        $quietStart.UseShellExecute = $false; $quietStart.CreateNoWindow = $true
+        $agent = [System.Diagnostics.Process]::Start($quietStart)
+        $record = @{ pid = $agent.Id; startedAt = ([DateTimeOffset]$agent.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds(); entrypoint = 'cli'; cwd = $folder }
+        if ($session) { $record.sessionId = $session }
+        [IO.File]::WriteAllText((Join-Path $records "$($agent.Id).json"), ($record | ConvertTo-Json -Compress), $utf8)
+        $agent
+    }
+    # The rows that say `$words`, once there are `$count` of them or ten seconds have passed.
+    function Wait-RowsNamed($words, $count) {
+        foreach ($attempt in 1..40) {
+            $rows = @((Get-RowNames $process.Id) -like "*$words*")
+            if ($rows.Count -eq $count) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        $rows.Count
+    }
+    $quietId = 'abababab-7777-4777-8777-abababababab'
+    $quietFolder = Join-Path $support '.claude\projects\C--work-quiet'
+    New-Item -ItemType Directory -Force $quietFolder | Out-Null
+    $quietTranscript = Join-Path $quietFolder "$quietId.jsonl"
+    [IO.File]::WriteAllText($quietTranscript, "{`"type`":`"ai-title`",`"aiTitle`":`"Water the quiet ferns`",`"sessionId`":`"$quietId`"}`n", $utf8)
+    Start-QuietAgent 'C:\work\quiet' $quietId | Out-Null
+    $process = [System.Diagnostics.Process]::Start($start)
+    Test-That 'an agent that ran before the app has a row, named by its transcript' ((Wait-RowsNamed 'Water the quiet ferns' 1) -eq 1)
+    "rows with nothing heard: $((Get-RowNames $process.Id) -join ' | ')"
+    Send-Hook 'Stop' "{`"session_id`":`"$quietId`",`"transcript_path`":`"$($quietTranscript.Replace('\', '\\'))`",`"cwd`":`"C:\\work\\quiet`",`"hook_event_name`":`"Stop`"}"
+    Start-Sleep -Milliseconds 1500
+    $rows = Get-RowNames $process.Id
+    Test-That "its first hook lands on that row: $($rows -join ' | ')" ($rows.Count -eq 1 -and $rows[0] -like '*Water the quiet ferns*')
+    $late = Start-QuietAgent 'C:\work\late' $null
+    $second = [System.Diagnostics.Process]::Start($start)
+    Test-That 'an agent that started since is found when the widget is asked for' ((Wait-RowsNamed 'late' 1) -eq 1)
+    $second.WaitForExit(5000) | Out-Null
+    $late.Kill()
+    Test-That 'its row goes with its process' ((Wait-RowsNamed 'late' 0) -eq 0)
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }

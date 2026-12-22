@@ -58,7 +58,7 @@
 | Приём событий от агентов | есть: канал `windows-app`, `native/sender` | `windows-app/tests/channel.rs`, `sender/tests/executable.rs`; `check.ps1` шлёт настоящим отправителем | `AgentWatchIngressTests`, `HookIngressControllerTests`, `WireFixtureTests` |
 | Чтение транскриптов | частично: без добавленных папок и имени треда Codex | тесты ядра `transcript_*`, `windows-app` `transcript_files`; `check.ps1`, прерванный ход | `TranscriptWatcherTests`, `TranscriptReaderTests`, `TranscriptLocatorTests` |
 | Выход процесса агента, «нет связи» | есть: `lookup::exit_watcher`, `src/silence.rs` | `lookup/tests/exit_watcher.rs`; `check.ps1`, смерть без `SessionEnd` | `SessionProcessExitWatcherTests`, `SessionHostLivenessTests` |
-| Агенты без хуков | нет, до 0.8.0; узнавание по папке ждёт [ADR-0040](adr/0040-windows-reads-no-other-processs-environment-for-now.md) | нет | `AgentProcessScannerTests`, `DiscoveredProcessRowTests` |
+| Агенты без хуков | есть, только Claude, как на macOS: `ClaudeProcessRules::live_sessions` ядра, `windows-app` `agent_processes`, `src/discovery.rs`; при открытии меню значка поиска нет ([виджет](widget-windows.md)) | тесты ядра `live_sessions`, `discovered_process`; `windows-app/tests/agent_processes.rs`; `check.ps1`, агенты без хуков | `AgentProcessScannerTests`, `DiscoveredProcessRowTests` |
 | Расход ресурсов | есть ([ADR-0054](adr/0054-windows-counts-memory-as-the-private-working-set.md)), по дереву процессов | `lookup/tests/resource_sampler.rs`, `live_kernel.rs`; `settings-check.ps1`, `Resources`; меню значка — руками | `ResourceMonitorTests`, `ProcessResourceSamplerTests` |
 | Лимиты и подписки | есть: под строками виджета, в меню и по папкам в [окне проектов](projects-windows.md) (`src/usage.rs`, `windows-app` `claude_usage_probe`, `codex_profiles`) | тесты ядра `usage_*`, `claude_usage`; `windows-app/tests/claude_usage_probe.rs`, `codex_profiles.rs`; `check.ps1`, лимиты под строками; `projects-check.ps1`; меню значка — руками | `ClaudeUsageFeedTests`, `UsageProfilesViewTests`, `RateLimitTests` |
 | Установка в агентов | есть: `windows-app` `agent_install`, страница `Tooling` | `windows-app/tests/agent_install.rs`; `settings-check.ps1`, мастер `Tooling`; `update-sandbox.ps1` | `ToolingInstallerTests`, `ToolingCoordinatorTests`, `InstallFixtureTests` |
@@ -78,7 +78,7 @@
 | Завершение агента по клику | запуск без окна ([ADR-0051](adr/0051-a-headless-run-on-windows-ends-by-terminating-its-process.md)); закрытого терминала у Windows нет | `windows-app/tests/run_ending.rs`; `check.ps1` | `EndAgentDialogTests`, `HeadlessRunRowTests` |
 | Скрытые запуски без окна | есть | тесты ядра `headless_runs`; `check.ps1` | `HeadlessRunsTests` |
 | Карточка сессии при наведении | есть, без строки о том, куда ведёт щелчок | тесты `src/card.rs`; `check.ps1` | `SessionHoverCardTests` |
-| Маячок ожидающих чатов | есть, без меню по правому щелчку | тесты `src/beacon.rs`; `check.ps1`; `settings-check.ps1` | `FullScreenDotTests` |
+| Маячок ожидающих чатов | есть | тесты `src/beacon.rs`; `check.ps1`; `settings-check.ps1` | `FullScreenDotTests` |
 | Список ждущих чатов | есть, в [окне проектов](projects-windows.md) | тесты ядра `waiting_chats`; `projects-check.ps1`; `check.ps1`, щелчок по маяку | `WaitingChatsTests` |
 | Другие папки агента | частично: `Add Folder…` ставит хуки, транскрипты оттуда не читаются | тесты ядра `agent_folders` | `AgentFoldersTests` |
 | Журнал событий для отладки | есть | тесты `windows-app` `event_log_file`; `settings-check.ps1` | `EventDebugLogTests` |

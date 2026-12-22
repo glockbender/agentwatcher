@@ -17,6 +17,7 @@ mod agent_icons;
 mod beacon;
 mod card;
 mod click;
+mod discovery;
 mod edges;
 mod git_protection;
 mod links;
@@ -147,6 +148,8 @@ struct App {
     revealed: bool,
     /// The agents' processes, watched for their end by session.
     exits: ExitWatcher,
+    /// The search for live agents the app has not heard from (`src/discovery.rs`).
+    discovery: discovery::Discovery,
     /// The sessions and pairings kept for the next launch (`src/memory.rs`).
     memory: memory::Memory,
     /// The silence after which a session nobody watches says "no signal" (`silence`).
@@ -412,6 +415,8 @@ fn reveal() {
         agent_watch_core::widget_settings::key::SHOWS_WIDGET,
         true,
     )]);
+    // A person asking what is going on: the moment an agent never heard from is worth finding.
+    discovery::search();
 }
 
 /// The menu's widget line: hides a widget on the screen, and shows one that is not.
@@ -1642,6 +1647,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let session_id = session_id.to_owned();
                 let _ = slint::invoke_from_event_loop(move || agent_exited(&session_id));
             }),
+            discovery: discovery::Discovery::default(),
             memory: memory::Memory::open(support_folder(DEBUG)),
             disconnect_after: silence::threshold(DEBUG),
             ids: Vec::new(),
@@ -1697,6 +1703,10 @@ fn started(listening: bool) {
     // would hold none of the sessions about to come back.
     restore_remembered_sessions();
     refresh();
+    discovery::search();
+    system::on_wake(|| {
+        let _ = slint::invoke_from_event_loop(discovery::search);
+    });
     open_asked_window();
 }
 
@@ -2113,23 +2123,25 @@ impl App {
         }
         // A process already gone ended between its hook and this line: that is its end.
         if self.exits.watch(row.id(), process_id) == Watch::Gone {
-            self.engine.mark_session_closed(row.id(), now());
+            self.engine.agent_process_ended(row.id(), now());
         }
     }
 }
 
-/// The agent's process ended: its session is closed, and its row leaves after the retention.
+/// The agent's process ended: its session is closed, and its row leaves after the retention; the
+/// row of an agent never heard from goes at once.
 /// A refusal to watch is no end, so only a real one comes here (`ExitWatcher`).
 fn agent_exited(session_id: &str) {
-    let changed = APP.with(|app| {
-        app.borrow_mut().as_mut().is_some_and(|app| {
-            // Its pairing goes with it, so the next launch does not ask about it.
-            app.memory.forget_ended_processes();
-            app.engine.mark_session_closed(session_id, now()).is_some()
-        })
+    let end = APP.with(|app| {
+        let mut app = app.borrow_mut();
+        let app = app.as_mut()?;
+        // Its pairing goes with it, so the next launch does not ask about it.
+        app.memory.forget_ended_processes();
+        app.engine.agent_process_ended(session_id, now())
     });
-    if changed {
+    if let Some(end) = end {
         refresh();
+        log_event(&agent_watch_core::supervisor_log::agent_end_note(&end));
     }
 }
 
@@ -2264,9 +2276,7 @@ fn refresh() {
     projects_window::start(listed);
     run_transcript_steps(steps);
     run_resource_steps(watching);
-    if let Some(job) = usage_read {
-        run_usage_read(job);
-    }
+    run_sweep(usage_read);
 }
 
 /// A closed session's row goes after the retention the settings name, as on macOS; kept by hand,
@@ -2352,6 +2362,15 @@ fn due_usage_read(app: &mut App, now: Moment) -> Option<usage::ReadJob> {
         return None;
     }
     app.usage.due_read(std::time::Instant::now(), now)
+}
+
+/// What the sweep does beside the rows: the read of the plan's usage when one is due, and the
+/// search for agents the app has not heard from.
+fn run_sweep(usage_read: Option<usage::ReadJob>) {
+    if let Some(job) = usage_read {
+        run_usage_read(job);
+    }
+    discovery::sweep();
 }
 
 /// Reads Claude's snapshot on a thread of its own.

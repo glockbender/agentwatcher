@@ -3,7 +3,8 @@
 
 mod support;
 
-use agent_watch_core::engine::{EventIngestionError, Withholding};
+use agent_watch_core::engine::{AgentEnd, EventIngestionError, Withholding};
+use agent_watch_core::supervisor_log;
 use agent_watch_core::supervisor_log::{
     UNREADABLE, continued_note, fact_name, fault_note, ingestion_refusal, label, label_of_id,
     refusal, refused_fact_note, refused_note, release_note, terminal_closed_note,
@@ -274,5 +275,27 @@ fn a_terminal_gone_or_found_is_said() {
     assert_eq!(
         viewer_found_note(&row),
         "Claude · claude:session-0 · on screen in the terminal that sent it to the background; a click goes there"
+    );
+}
+
+#[test]
+fn an_agent_found_running_and_its_end_are_said() {
+    let row = session(AgentSource::Claude);
+
+    assert_eq!(
+        supervisor_log::unheard_agent_note(&row),
+        "Claude · claude:session-0 · agent running, nothing heard from it"
+    );
+    assert_eq!(
+        supervisor_log::withdrawn_note(row.id()),
+        "Claude · claude:session-0 · agent gone; row withdrawn"
+    );
+    assert_eq!(
+        supervisor_log::agent_end_note(&AgentEnd::Closed(row.clone())),
+        "Claude · claude:session-0 · session closed"
+    );
+    assert_eq!(
+        supervisor_log::agent_end_note(&AgentEnd::Withdrawn(row)),
+        "Claude · claude:session-0 · agent process ended"
     );
 }

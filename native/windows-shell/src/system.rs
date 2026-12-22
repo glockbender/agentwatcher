@@ -11,8 +11,13 @@
 )]
 #![deny(clippy::undocumented_unsafe_blocks)]
 
+use std::ffi::c_void;
+
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::Power::{
+    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, PowerRegisterSuspendResumeNotification,
+};
 use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
     RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
@@ -20,12 +25,12 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindow, MA_NOACTIVATE,
-    STYLESTRUCT, SW_RESTORE, SW_SHOWNORMAL, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    WM_KEYDOWN, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_SYSKEYDOWN, WS_EX_APPWINDOW,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    ASFW_ANY, AllowSetForegroundWindow, DEVICE_NOTIFY_CALLBACK, GWL_EXSTYLE, GetForegroundWindow,
+    GetWindowLongPtrW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindow,
+    MA_NOACTIVATE, PBT_APMRESUMEAUTOMATIC, STYLESTRUCT, SW_RESTORE, SW_SHOWNORMAL,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_KEYDOWN, WM_MOUSEACTIVATE, WM_STYLECHANGING,
+    WM_SYSKEYDOWN, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 use agent_watch_windows::global_shortcut::{Shortcut, held_modifiers};
@@ -80,6 +85,42 @@ unsafe extern "system" fn key_subclass(
     }
     // SAFETY: the arguments are the ones the system gave this procedure.
     unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+/// Calls `woken` whenever Windows comes back from sleep, for the rest of the program and on a
+/// thread of the system's. Asked without a window: the widget's exists only once it has been shown.
+pub fn on_wake(woken: fn()) {
+    static WOKEN: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+    unsafe extern "system" fn power_changed(
+        _context: *const c_void,
+        change: u32,
+        _setting: *const c_void,
+    ) -> u32 {
+        if change == PBT_APMRESUMEAUTOMATIC
+            && let Some(woken) = WOKEN.get()
+        {
+            woken();
+        }
+        ERROR_SUCCESS
+    }
+    if WOKEN.set(woken).is_err() {
+        return;
+    }
+    // Windows keeps the address it is given for as long as it calls back: the program's life.
+    let recipient = Box::leak(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
+        Callback: Some(power_changed),
+        Context: std::ptr::null_mut(),
+    }));
+    let mut registration = std::ptr::null_mut();
+    // SAFETY: `recipient` lives for the whole program, as the callback does, and `registration`
+    // for the call; the registration is never taken back.
+    unsafe {
+        PowerRegisterSuspendResumeNotification(
+            DEVICE_NOTIFY_CALLBACK,
+            std::ptr::from_mut(recipient).cast(),
+            &raw mut registration,
+        );
+    }
 }
 
 /// Keeps the window from ever taking focus. False while the window does not exist yet.

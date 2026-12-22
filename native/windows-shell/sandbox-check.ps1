@@ -136,7 +136,7 @@ $wsb = Join-Path $run 'check.wsb'
 "@ | Out-File -Encoding utf8 $wsb
 
 "run folder: $run"
-Add-Type -Namespace SandboxCheck -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [StructLayout(LayoutKind.Sequential)] public struct LastInput { public uint Size; public uint Time; } [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LastInput info);'
+Add-Type -Namespace SandboxCheck -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int show); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool EnableWindow(IntPtr h, bool on); [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [StructLayout(LayoutKind.Sequential)] public struct LastInput { public uint Size; public uint Time; } [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LastInput info);'
 # How long this machine had no input when the sandbox started: a clue, should a sandbox's lost
 # input turn out to follow the host's.
 $last = New-Object SandboxCheck.Win+LastInput
@@ -167,8 +167,13 @@ if (-not $Show) {
         # SW_SHOWNOACTIVATE, then HWND_BOTTOM with SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE.
         [SandboxCheck.Win]::ShowWindow($window, 4) | Out-Null
         [SandboxCheck.Win]::SetWindowPos($window, [IntPtr]1, 0, 0, 0, 0, 0x13) | Out-Null
+        # The window may stay the active one all the same, and then this machine's mouse goes into
+        # the sandbox: the pointer inside stood 11 pixels off where a check had put it in 5 of 60
+        # moves, and clicks and hovers missed (Measured on Windows 10.0.22621). Disabled, the
+        # window takes no input from here; what the checks send inside is their own.
+        [SandboxCheck.Win]::EnableWindow($window, $false) | Out-Null
         Start-Sleep -Milliseconds 300
-        "sandbox window behind the others: minimized $([SandboxCheck.Win]::IsIconic($window)), in front $([SandboxCheck.Win]::GetForegroundWindow() -eq $window)"
+        "sandbox window behind the others: minimized $([SandboxCheck.Win]::IsIconic($window)), in front $([SandboxCheck.Win]::GetForegroundWindow() -eq $window), takes input $([SandboxCheck.Win]::IsWindowEnabled($window))"
     } else { 'the sandbox showed no window to put behind' }
 }
 $done = Join-Path $out 'done.txt'
