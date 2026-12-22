@@ -124,7 +124,6 @@ struct SampleRowsPreview: NSViewRepresentable {
                 onRemove: {},
                 texts: texts
             )
-            row.setFlexibleText(layout.flexible.flatMap { texts.parts[$0.rawValue] }, display: .fullName)
             stack.addArrangedSubview(row)
         }
     }

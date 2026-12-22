@@ -48,10 +48,9 @@ final class HUDRowEdgeTests: XCTestCase {
         )
     }
 
-    /// A row that cannot shrink to fit keeps its own width and is reached by scrolling. The
-    /// rows that do fit must not be dragged along with it — measured at 190 pt, that used to
-    /// push their dismiss button to 180…204 with only 178 visible.
-    func testARowTooWideToFitDoesNotWidenTheRowsThatFit() {
+    /// A busy row used to keep its own width in a narrow widget and push the others' dismiss
+    /// button out of sight: measured at 190 pt, to 180…204 with only 178 visible.
+    func testABusyRowIsHeldToTheWidgetAndWidensNoOther() {
         let width: CGFloat = 190
         let list = listView(width: width)
         place(list, width: width, height: 200)
@@ -60,7 +59,7 @@ final class HUDRowEdgeTests: XCTestCase {
         let busy = rows(in: list).first { !$0.snapshot.activities.isEmpty }
         let closed = rows(in: list).first { $0.snapshot.phase == .sessionClosed }
 
-        XCTAssertGreaterThan(busy?.frame.width ?? 0, visible, "this row really cannot fit")
+        XCTAssertEqual(busy?.frame.width ?? 0, visible, accuracy: 0.5)
         XCTAssertEqual(closed?.frame.width ?? 0, visible, accuracy: 0.5)
 
         let button = closed?.arrangedSubviews.compactMap { $0 as? NSButton }.last

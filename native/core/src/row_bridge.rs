@@ -20,6 +20,7 @@ use crate::resource_figures::ResourceFigure;
 use crate::session::{ActivityKind, SessionPhase, SessionSnapshot};
 use crate::time::Moment;
 use crate::widget_card::no_name_text;
+use crate::widget_fit::{PieceFit, RowPiece, RowRoom, fit_row};
 use crate::widget_row::{
     ContextStyle, ModelStyle, NameStyle, ResourceStyle, RowLayout, RowLayoutChange, RowPart,
     can_measure_resources, row_layout_from_settings, row_layout_settings, row_list_update,
@@ -453,6 +454,83 @@ pub(crate) struct Counted {
     count: usize,
 }
 
+/// Rows as the app measured them, all drawn in one size.
+#[derive(Debug, Deserialize)]
+pub(crate) struct MeasuredRows {
+    rows: Vec<MeasuredRow>,
+    spacing: f64,
+    comfortable: f64,
+    least: f64,
+}
+
+#[derive(Debug, Deserialize)]
+struct MeasuredRow {
+    pieces: Vec<MeasuredPiece>,
+    #[serde(rename = "givesWay")]
+    gives_way: Option<String>,
+    /// From the row's first piece to its last.
+    width: f64,
+}
+
+#[derive(Debug, Deserialize)]
+struct MeasuredPiece {
+    part: String,
+    counts: Option<String>,
+    width: f64,
+    bare: Option<f64>,
+    #[serde(default, rename = "isSingle")]
+    is_single: bool,
+}
+
+impl MeasuredPiece {
+    fn piece(&self) -> Option<RowPiece> {
+        let counts = match &self.counts {
+            Some(kind) => Some(ActivityKind::named(kind)?),
+            None => None,
+        };
+        Some(RowPiece {
+            part: RowPart::named(&self.part)?,
+            counts,
+            width: self.width,
+            bare: self.bare,
+            is_single: self.is_single,
+        })
+    }
+}
+
+/// `rowFits`: what becomes of each piece of each row (`widget_fit`): `whole`, `bare`, `leftOut`,
+/// or a number, the width its words are cut to. One question for the whole list, which a new
+/// width builds anew. A row with a piece this core does not know
+/// is `null` in its own place.
+pub(crate) fn fits(measured: &MeasuredRows) -> Value {
+    let row_fits = |row: &MeasuredRow| {
+        let pieces: Vec<RowPiece> = row
+            .pieces
+            .iter()
+            .map(MeasuredPiece::piece)
+            .collect::<Option<_>>()?;
+        let gives_way = row.gives_way.as_deref().and_then(RowPart::named);
+        let room = RowRoom {
+            width: row.width,
+            spacing: measured.spacing,
+            comfortable: measured.comfortable,
+            least: measured.least,
+        };
+        Some(
+            fit_row(&pieces, gives_way, room)
+                .into_iter()
+                .map(|fit| match fit {
+                    PieceFit::Whole => json!("whole"),
+                    PieceFit::Bare => json!("bare"),
+                    PieceFit::LeftOut => json!("leftOut"),
+                    PieceFit::Cut(width) => json!(width),
+                })
+                .collect::<Vec<_>>(),
+        )
+    };
+    json!(measured.rows.iter().map(row_fits).collect::<Vec<_>>())
+}
+
 /// `elapsedTexts`: each row's timer. One question a tick for the whole list.
 pub(crate) fn elapsed_texts(seconds: &[f64]) -> Value {
     json!(
@@ -623,6 +701,37 @@ mod tests {
         assert_eq!(
             ask(&json!({ "op": "rowWidestFigures", "cores": 14 })),
             Some(json!({ "memory": ["1023 MB", "99.9 GB"], "load": "999%" }))
+        );
+    }
+
+    #[test]
+    fn each_row_is_fitted_in_its_own_place() {
+        let pieces = json!([
+            { "part": "name", "width": 200.0 },
+            { "part": "branch", "width": 80.0 },
+            { "part": "gap", "width": 0.0 },
+            { "part": "counters", "counts": "shell", "width": 23.0, "bare": 13.0, "isSingle": true },
+            { "part": "counters", "counts": "tool", "width": 13.0 },
+        ]);
+        let fits = |rows: Value| {
+            ask(
+                &json!({ "op": "rowFits", "spacing": 6.0, "comfortable": 104.0, "least": 52.0,
+                "rows": rows }),
+            )
+        };
+        assert_eq!(
+            fits(json!([
+                { "pieces": pieces, "givesWay": "name", "width": 340.0 },
+                { "pieces": pieces, "givesWay": "name", "width": 200.0 },
+                { "pieces": pieces, "givesWay": null, "width": 90.0 },
+                { "pieces": [{ "part": "nothing", "width": 1.0 }], "width": 90.0 },
+            ])),
+            Some(json!([
+                ["whole", "whole", "whole", "whole", "whole"],
+                [156.0, "leftOut", "whole", "bare", "whole"],
+                [65.0, "leftOut", "whole", "bare", "leftOut"],
+                null,
+            ]))
         );
     }
 

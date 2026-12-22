@@ -55,34 +55,16 @@ final class HUDRowModelTests: XCTestCase {
         )
     }
 
-    /// The row is measured without the part that gives way and that part is put back
-    /// afterwards, so the model has to carry its text — which is the name only as long as the
-    /// name is the part that gives way.
-    func testTheModelCarriesTheTextOfThePartThatGivesWay() {
-        var session = testSession(title: "Fix the row", lastObservedAt: now)
-        session.gitBranch = "feature/probe"
-        let branchGivesWay = RowLayout(parts: [.timer, .name, .branch, .gap], flexible: .branch)
-
-        XCTAssertEqual(
-            HUDRowModel(snapshot: session, now: now, layout: branchGivesWay).flexibleText,
-            "feature/probe"
-        )
-        XCTAssertEqual(
-            HUDRowModel(snapshot: session, now: now, layout: .standard).flexibleText,
-            "Fix the row"
-        )
-    }
-
-    /// `Name only` says what it does, and the model is where that shows up: the part that
-    /// gives way has nothing to say, so the row is left a lamp and a clock. That is the
+    /// `Name only` says what it does, and the model is where that shows up: the name has
+    /// nothing to say, so the row is left a lamp and a clock. That is the
     /// person's choice to make — see ADR-0011.
     func testNameOnlyLeavesANamelessSessionWithoutOne() {
         let nameless = testSession(title: nil, projectName: "agent-watch", lastObservedAt: now)
         let titleOnly = RowLayout(parts: RowLayout.standard.parts, nameStyle: .title)
 
-        XCTAssertNil(HUDRowModel(snapshot: nameless, now: now, layout: titleOnly).flexibleText)
+        XCTAssertNil(HUDRowModel(snapshot: nameless, now: now, layout: titleOnly).texts.parts["name"])
         XCTAssertEqual(
-            HUDRowModel(snapshot: nameless, now: now, layout: .standard).flexibleText,
+            HUDRowModel(snapshot: nameless, now: now, layout: .standard).texts.parts["name"],
             "[still no name] in agent-watch ⓘ"
         )
     }

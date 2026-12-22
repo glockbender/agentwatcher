@@ -29,8 +29,8 @@ final class WidgetRenderProbe: XCTestCase {
 
         try draw(listView(width: 420), named: "wide", in: directory)
         // A template nobody would get by default, and the one the arithmetic was never proved
-        // against: the part that gives way sits *after* the gap, where `furnitureWidth` — whose
-        // comment assumed it came before — has to give the same answer. Narrow on purpose, so
+        // against: the part that gives way sits *after* the gap, where the
+        // row's slack stands before it. Narrow on purpose, so
         // there is not enough room and the row has to decide what to shorten.
         try draw(
             listView(
@@ -106,8 +106,18 @@ final class WidgetRenderProbe: XCTestCase {
         try draw(highlightedWidget(.left), named: "edge-left", in: directory)
         try draw(highlightedWidget(.bottomRight), named: "edge-corner", in: directory)
         try draw(listView(width: 190), named: "narrow", in: directory)
-        for width: CGFloat in [200, 260] {
-            try draw(listView(width: width), named: "narrow-\(Int(width))", in: directory)
+        // Every part a row can have, at the widths where it has to give most of them up, with
+        // rows out of sight past both ends (ADR-0065).
+        for width: CGFloat in [200, 260, 420] {
+            try draw(listView(width: width, layout: Self.everyPart), named: "every-part-\(Int(width))", in: directory)
+        }
+        for scale: CGFloat in [0.5, 1, 2] {
+            for width: CGFloat in [200, 260, 420] {
+                try draw(
+                    crampedListScrolledIntoTheMiddle(
+                        width: width * scale, style: WidgetStyle(scale: scale), layout: Self.everyPart),
+                    named: "narrow-\(Int(width))-at-\(Int(scale * 100))", in: directory)
+            }
         }
         try draw(crampedList(), named: "cramped", in: directory)
         try draw(crampedListScrolledIntoTheMiddle(), named: "cramped-mid", in: directory)
@@ -213,6 +223,11 @@ final class WidgetRenderProbe: XCTestCase {
             SessionActivity(id: "advisor", kind: .advisor, startedAt: now),
             SessionActivity(id: "tool", kind: .tool, startedAt: now),
         ]
+        // The fullest row, for the widths where most of it has to go.
+        consulting.projectName = "agent-watch"
+        consulting.gitBranch = "claude/mac-narrow-rows"
+        consulting.modelName = "claude-opus-4-8"
+        consulting.contextTelemetry = .init(totalInputTokens: 333_000)
 
         // The turn is over and a detached command is still running — the state the widget
         // used to show as finished with nothing in the row.
@@ -347,6 +362,7 @@ final class WidgetRenderProbe: XCTestCase {
             lampScheme: LampScheme(),
             backgroundOpacity: 1,
             style: style,
+            navigation: HUDNavigation(projects: {}, settings: {}),
             restoredScrollOffset: nil,
             onScroll: { _ in }
         )
@@ -354,23 +370,31 @@ final class WidgetRenderProbe: XCTestCase {
             sessionCount: sessions().count,
             usageLimits: [AgentUsageLimits(source: .claude, fiveHour: .init(usedPercentage: 17), observedAt: now)],
             background: background,
-            style: style
+            style: style,
+            navigation: true
         )
         place(list, size: NSSize(width: width, height: height))
         return list
     }
 
-    /// A widget too short for its sessions, which is the only state where a `+N` badge is on
-    /// screen. Drawn because a badge lies over a row: what it has to prove is that it reads
-    /// as a separate mark rather than as part of the row it covers.
-    private func crampedList(style: WidgetStyle = .standard) -> HUDSessionListView {
-        let list = listView(width: 420, style: style)
-        place(list, size: NSSize(width: 420, height: style.points(150)))
+    private static let everyPart = RowLayout(
+        parts: [
+            .timer, .lamp, .agent, .fault, .name, .project, .branch, .model, .host, .thread, .gap, .counters, .context,
+        ],
+        flexible: .name)
+
+    /// A widget too short for its sessions, which is the only state where a count of the rows out
+    /// of sight is on screen.
+    private func crampedList(
+        width: CGFloat = 420, style: WidgetStyle = .standard, layout: RowLayout = .standard
+    ) -> HUDSessionListView {
+        let list = listView(width: width, style: style, layout: layout)
+        place(list, size: NSSize(width: width, height: style.points(150) + style.navigationHeight))
         list.layoutSubtreeIfNeeded()
         return list
     }
 
-    /// A widget three points shorter than its rows need, which is the case the badge must NOT
+    /// A widget three points shorter than its rows need, which is the case the count must NOT
     /// stand up for: the last row is clipped by three points of its nineteen and reads whole,
     /// so a counter over it would promise a session that is already on screen.
     private func listShortByAWhisker() -> HUDSessionListView {
@@ -380,7 +404,8 @@ final class WidgetRenderProbe: XCTestCase {
         let fits = HUDSessionListView.selfSizedHeight(
             sessionCount: list.rows.count,
             usageLimits: [AgentUsageLimits(source: .claude, fiveHour: .init(usedPercentage: 17), observedAt: now)],
-            background: .graphite
+            background: .graphite,
+            navigation: true
         )
         place(list, size: NSSize(width: 420, height: fits - 3))
         list.layoutSubtreeIfNeeded()
@@ -388,15 +413,12 @@ final class WidgetRenderProbe: XCTestCase {
         return list
     }
 
-    /// The same widget scrolled off the top, which is where both badges stand at once. The
-    /// upper one is the thing to look at: it lies over the first row in view, and what it has
-    /// to prove is the same claim as the lower one — a mark on the list, not part of a name.
-    ///
-    /// Drawn at half and at double size as well. Half is where the measurement says the upper
-    /// badge leaves the least of the row's `×` showing, a quarter of it, and a number that
-    /// small is one to look at rather than only to assert.
-    private func crampedListScrolledIntoTheMiddle(style: WidgetStyle = .standard) -> HUDSessionListView {
-        let list = crampedList(style: style)
+    /// The same widget scrolled off the top, which is where both counts stand at once. Drawn at half
+    /// and at double size as well: at half the buttons beside them stop shrinking first.
+    private func crampedListScrolledIntoTheMiddle(
+        width: CGFloat = 420, style: WidgetStyle = .standard, layout: RowLayout = .standard
+    ) -> HUDSessionListView {
+        let list = crampedList(width: width, style: style, layout: layout)
         func scrollView(_ view: NSView) -> NSScrollView? {
             if let found = view as? NSScrollView { return found }
             return view.subviews.lazy.compactMap { scrollView($0) }.first

@@ -296,6 +296,89 @@ public enum RowCore {
         RustCore.ask(WidestFigures(cores: cores), answering: Widest.self).map { ($0.memory, $0.load) }
     }
 
+    /// One thing a row draws, as the app measured it. The counters are a piece each.
+    public struct Piece: Encodable, Equatable, Sendable {
+        /// The template's part it belongs to, by its spelling.
+        public let part: String
+        /// What a counter counts.
+        public let counts: String?
+        public let width: Double
+        /// How wide its symbol is without the number, for a counter that has both.
+        public let bare: Double?
+        /// Whether that number is one: the symbol alone then says the same.
+        public let isSingle: Bool
+
+        public init(part: String, counts: String? = nil, width: Double, bare: Double? = nil, isSingle: Bool = false) {
+            self.part = part
+            self.counts = counts
+            self.width = width
+            self.bare = bare
+            self.isSingle = isSingle
+        }
+    }
+
+    /// A row's pieces in their order, and the room from the first to the last.
+    public struct MeasuredRow: Encodable, Equatable, Sendable {
+        public let pieces: [Piece]
+        /// The part the template lets be cut.
+        public let givesWay: String?
+        public let width: Double
+
+        public init(pieces: [Piece], givesWay: String?, width: Double) {
+            self.pieces = pieces
+            self.givesWay = givesWay
+            self.width = width
+        }
+    }
+
+    /// What becomes of one piece (`widget_fit::PieceFit`).
+    public enum PieceFit: Decodable, Equatable, Sendable {
+        case whole
+        /// The symbol without its number.
+        case bare
+        /// Words cut to this width.
+        case cut(Double)
+        case leftOut
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let width = try? container.decode(Double.self) {
+                self = .cut(width)
+                return
+            }
+            switch try container.decode(String.self) {
+            case "whole": self = .whole
+            case "bare": self = .bare
+            case "leftOut": self = .leftOut
+            case let fit:
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "No piece is \(fit)")
+            }
+        }
+    }
+
+    /// What each row gives up in the room it has (`widget_fit`, ADR-0065): one question for the
+    /// whole list. The words that give way keep `comfortable` before other words go, and `least`
+    /// before a counter or a figure does. `nil` in the place of a row the core could not read.
+    public static func fits(
+        _ rows: [MeasuredRow], spacing: Double, comfortable: Double, least: Double
+    ) -> [[PieceFit]?]? {
+        guard !rows.isEmpty else {
+            return []
+        }
+        return RustCore.ask(
+            Fits(rows: rows, spacing: spacing, comfortable: comfortable, least: least), answering: [[PieceFit]?].self)
+    }
+
+    private struct Fits: Encodable {
+        let op = "rowFits"
+        let rows: [MeasuredRow]
+        let spacing: Double
+        let comfortable: Double
+        let least: Double
+
+        private enum CodingKeys: String, CodingKey { case op, rows, spacing, comfortable, least }
+    }
+
     private struct ResourceTexts: Encodable {
         let op = "rowResourceTexts"
         let style: String

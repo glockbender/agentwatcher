@@ -9,7 +9,7 @@ import XCTest
 ///
 /// The rules these check are the kind that read as obviously true and are not: a label
 /// truncates only against a width it was actually given, and a stack reclaims the space of
-/// a hidden arranged subview. Both were wrong in the widget before, and neither shows up in
+/// an arranged subview that went. Both were wrong in the widget before, and neither shows up in
 /// a test of the sizing arithmetic alone.
 @MainActor
 final class HUDRowLayoutTests: XCTestCase {
@@ -17,14 +17,18 @@ final class HUDRowLayoutTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 5_000)
 
     func testACappedNameIsHeldToTheCapInsteadOfWideningTheRow() throws {
-        let capped = row(titleDisplay: .truncated(toWidth: 90))
-        let full = row(titleDisplay: .fullName)
+        let full = row()
+        let whole = try XCTUnwrap(titleLabel(in: full)).frame.width
+        let capped = row()
+        HUDSessionRowView.fit([capped], toWidth: full.fittingSize.width - whole + 90, style: .standard)
+        capped.frame.size.width = capped.fittingSize.width
+        capped.layoutSubtreeIfNeeded()
 
         let cappedWidth = try XCTUnwrap(titleLabel(in: capped)).frame.width
         XCTAssertLessThanOrEqual(cappedWidth, 90.5, "the cap has to bind the frame, insets and all")
         XCTAssertGreaterThan(cappedWidth, 85, "and it has to use the room it was given")
         XCTAssertGreaterThan(
-            try XCTUnwrap(titleLabel(in: full)).frame.width,
+            whole,
             120,
             "a full name is the label's own width, which for this name is far past the cap"
         )
@@ -33,10 +37,6 @@ final class HUDRowLayoutTests: XCTestCase {
             full.fittingSize.width,
             "capping the name has to narrow the row, or the widget scrolls sideways instead"
         )
-    }
-
-    func testHidingTheNameLeavesItOutOfTheRowEntirely() {
-        XCTAssertNil(titleLabel(in: row(titleDisplay: .hidden)))
     }
 
     /// Freshness deliberately does not track `waiting for user` — a person may take an hour
@@ -60,15 +60,6 @@ final class HUDRowLayoutTests: XCTestCase {
             .notOffered(until: justAsked.lastObservedAt + SessionFreshnessEvaluator.defaultDisconnectAfter),
             "an ordinary approval prompt is not something to offer to delete"
         )
-    }
-
-    /// The narrowest widget keeps a first letter rather than an empty space: it can be
-    /// hovered, and it still tells two neighbouring rows apart.
-    func testTheNarrowestRowKeepsAFirstLetter() throws {
-        let laidOut = row(titleDisplay: .initial)
-        let label = try XCTUnwrap(laidOut.arrangedSubviews.compactMap { $0 as? NSTextField }.last)
-
-        XCTAssertEqual(label.stringValue, "A…")
     }
 
     /// One card for the whole row replaced a tooltip on each picture, so no element may keep
@@ -1011,23 +1002,6 @@ final class HUDRowLayoutTests: XCTestCase {
         )
     }
 
-    /// The point of the budget: a row given the width the widget has must fit inside it.
-    /// It did not before — the name was capped against room the row never had, and the row
-    /// spilled over and took the horizontal scroller with it.
-    func testARowBuiltToTheBudgetFitsTheWidthItWasMeasuredFor() {
-        let session = snapshot()
-        let contentWidth: CGFloat = 320
-        let furniture = nameless(session).furnitureWidth
-        let display = chooseTitleDisplay(
-            availableWidth: contentWidth - furniture,
-            fullTitleWidth: labelWidth(of: session.title ?? "", font: WidgetStyle.standard.titleFont),
-            minimumTitleWidth: WidgetStyle.standard.minimumTitleWidth
-        )
-
-        XCTAssertEqual(display, .truncated(toWidth: contentWidth - furniture), "this name is too long to fit")
-        XCTAssertLessThanOrEqual(row(snapshot: session, titleDisplay: display).fittingSize.width, contentWidth)
-    }
-
     /// The blink is installed on the lamp's backing layer, and joining a layer-backed
     /// hierarchy can hand a view a fresh one. Set up once in `init`, the animation was lost
     /// on the way into the window, so the lamp only ever appeared to flash when its row was
@@ -1092,7 +1066,7 @@ final class HUDRowLayoutTests: XCTestCase {
     }
 
     func testTheLampIsDrawnAtItsOwnSizeRatherThanStretched() {
-        let laidOut = row(titleDisplay: .fullName)
+        let laidOut = row()
         let lamp = laidOut.arrangedSubviews.compactMap { $0 as? SessionLampView }.first
 
         XCTAssertEqual(lamp?.frame.width ?? 0, WidgetStyle.standard.lampDiameter, accuracy: 0.5)
@@ -1127,20 +1101,6 @@ final class HUDRowLayoutTests: XCTestCase {
     }
 
     // MARK: - Building a row
-
-    /// A row before it is given a name — the state its furniture width is measured in.
-    private func nameless(_ snapshot: SessionSnapshot) -> HUDSessionRowView {
-        HUDSessionRowView(
-            snapshot: snapshot,
-            now: now,
-            background: .graphite,
-            lampScheme: LampScheme(),
-            layout: .standard,
-            onFocus: {},
-            dismissal: coreDismissal(of: snapshot, now: now),
-            onRemove: {}
-        )
-    }
 
     /// Disable and explain, never hide. The row a person asks about — one that has finished
     /// but is still held — keeps its button greyed instead of losing it, and the card says
@@ -1206,7 +1166,6 @@ final class HUDRowLayoutTests: XCTestCase {
 
     private func row(
         snapshot: SessionSnapshot? = nil,
-        titleDisplay: SessionTitleDisplay = .fullName,
         onFocus: @escaping () -> Void = {},
         dismissal: RowDismissal = .notOffered(until: .distantFuture),
         lampScheme: LampScheme = LampScheme(),
@@ -1223,7 +1182,6 @@ final class HUDRowLayoutTests: XCTestCase {
             dismissal: dismissal,
             onRemove: {}
         )
-        view.setFlexibleText((snapshot ?? self.snapshot()).title, display: titleDisplay)
         view.frame = NSRect(x: 0, y: 0, width: view.fittingSize.width, height: view.fittingSize.height)
         view.layoutSubtreeIfNeeded()
         return view

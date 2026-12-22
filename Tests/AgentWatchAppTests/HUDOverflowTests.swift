@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import AppKit
 import XCTest
@@ -17,8 +18,8 @@ final class HUDOverflowTests: XCTestCase {
         place(list, height: 300)
 
         XCTAssertEqual(list.hiddenSessions, .none)
-        XCTAssertTrue(list.overflowBadgeAbove.isHidden)
-        XCTAssertTrue(list.overflowBadgeBelow.isHidden)
+        XCTAssertTrue(list.counterAbove.isHidden)
+        XCTAssertTrue(list.counterBelow.isHidden)
     }
 
     func testRowsPastTheBottomAreReported() {
@@ -29,18 +30,18 @@ final class HUDOverflowTests: XCTestCase {
         XCTAssertEqual(list.hiddenSessions.above, 0, "nothing has been scrolled past yet")
     }
 
-    /// Each counter says how many rows lie that way, in as few characters as the fact needs.
-    /// The arrow it used to carry said the same thing as the corner it sits in.
-    func testEachCounterReadsAsAPlainCount() throws {
+    /// Each counter says how many rows lie that way, and which way that is: both stand in one
+    /// corner.
+    func testEachCounterNamesItsSideAndItsCount() throws {
         let list = listView(sessionCount: 8)
         place(list, height: 80)
         let below = list.hiddenSessions.below
         XCTAssertGreaterThan(below, 0, "this size really does cut rows off")
-        XCTAssertEqual(list.overflowBadgeBelow.label.stringValue, "+\(below)")
+        XCTAssertEqual(list.counterBelow.label.stringValue, "↓ +\(below)")
 
         try scrollToBottom(list)
 
-        XCTAssertEqual(list.overflowBadgeAbove.label.stringValue, "+\(list.hiddenSessions.above)")
+        XCTAssertEqual(list.counterAbove.label.stringValue, "↑ +\(list.hiddenSessions.above)")
     }
 
     /// The complaint the two counters answer: one number counting both ways stood at the
@@ -51,14 +52,14 @@ final class HUDOverflowTests: XCTestCase {
         let list = listView(sessionCount: 8)
         place(list, height: 80)
         XCTAssertGreaterThan(list.hiddenSessions.below, 0, "this size really does cut rows off")
-        XCTAssertTrue(list.overflowBadgeAbove.isHidden, "nothing is above the view at the top")
+        XCTAssertTrue(list.counterAbove.isHidden, "nothing is above the view at the top")
 
         try scrollToBottom(list)
 
         XCTAssertEqual(list.hiddenSessions.below, 0, "nothing is below the view any more")
-        XCTAssertTrue(list.overflowBadgeBelow.isHidden)
+        XCTAssertTrue(list.counterBelow.isHidden)
         XCTAssertGreaterThan(list.hiddenSessions.above, 0, "but the rows scrolled past are")
-        XCTAssertFalse(list.overflowBadgeAbove.isHidden)
+        XCTAssertFalse(list.counterAbove.isHidden)
     }
 
     /// A counter still counts every row that way, and when some of them need a person it
@@ -70,15 +71,15 @@ final class HUDOverflowTests: XCTestCase {
         let list = listView(sessionCount: 8, phases: [0: .waitingForUser, 1: .failed])
         place(list, height: 80)
         XCTAssertEqual(list.hiddenNeedingYou.below, 0, "both rows that need you are in view at the top")
-        XCTAssertEqual(list.overflowBadgeBelow.label.stringValue, "+\(list.hiddenSessions.below)")
+        XCTAssertEqual(list.counterBelow.label.stringValue, "↓ +\(list.hiddenSessions.below)")
 
         try scrollToBottom(list)
 
         let above = list.hiddenSessions.above
         XCTAssertGreaterThan(above, 2, "rows that do not need you are scrolled past too")
         XCTAssertEqual(list.hiddenNeedingYou.above, 2)
-        let label = list.overflowBadgeAbove.label
-        XCTAssertEqual(label.stringValue, "+\(above) · 2 need you")
+        let label = list.counterAbove.label
+        XCTAssertEqual(label.stringValue, "↑ +\(above) · 2 need you")
         let urgent = (label.stringValue as NSString).range(of: "2 need you")
         XCTAssertEqual(
             label.attributedStringValue.attribute(.foregroundColor, at: urgent.location, effectiveRange: nil)
@@ -127,19 +128,19 @@ final class HUDOverflowTests: XCTestCase {
     /// The widget sizes itself from this height, and its list carries the Projects and Settings
     /// strip: every row fits only when the height counts the strip.
     func testTheSelfSizedHeightLeavesRoomForTheNavigationStrip() {
-        let navigation = HUDNavigation(projects: {}, settings: {})
+        let strip = WidgetStyle.standard.navigationHeight
         let fits = HUDSessionListView.selfSizedHeight(
             sessionCount: 4, usageLimits: [], background: .graphite, navigation: true)
 
-        let sized = listView(sessionCount: 4, navigation: navigation)
-        place(sized, height: fits)
+        let sized = listView(sessionCount: 4)
+        place(sized, height: fits - strip)
         XCTAssertEqual(sized.hiddenSessions, .none)
 
-        let withoutStrip = listView(sessionCount: 4, navigation: navigation)
+        let withoutStrip = listView(sessionCount: 4)
         place(
             withoutStrip,
             height: HUDSessionListView.selfSizedHeight(
-                sessionCount: 4, usageLimits: [], background: .graphite))
+                sessionCount: 4, usageLimits: [], background: .graphite) - strip)
         XCTAssertEqual(withoutStrip.hiddenSessions.below, 1, "the strip takes a row's worth of the list")
     }
 
@@ -149,12 +150,12 @@ final class HUDOverflowTests: XCTestCase {
         let barely = listView(sessionCount: 4)
         place(barely, height: fits - 3)
         XCTAssertEqual(barely.hiddenSessions, .none, "the last row is clipped by 3 points of 19 and still readable")
-        XCTAssertTrue(barely.overflowBadgeBelow.isHidden)
+        XCTAssertTrue(barely.counterBelow.isHidden)
 
         let properly = listView(sessionCount: 4)
         place(properly, height: fits - 8)
         XCTAssertEqual(properly.hiddenSessions.below, 1, "8 points of 19 is past the third and worth saying")
-        XCTAssertFalse(properly.overflowBadgeBelow.isHidden)
+        XCTAssertFalse(properly.counterBelow.isHidden)
     }
 
     /// The two features have to hold together: the badge answers for what is cut off, and the
@@ -172,38 +173,14 @@ final class HUDOverflowTests: XCTestCase {
             let percent = Int(scale * 100)
 
             let under = listView(sessionCount: 8, style: style)
-            place(under, height: fits - (allowance - 1))
+            place(under, height: fits - (allowance - 1), style: style)
             let over = listView(sessionCount: 8, style: style)
-            place(over, height: fits - (allowance + 1))
+            place(over, height: fits - (allowance + 1), style: style)
 
             XCTAssertEqual(
                 over.hiddenSessions.below,
                 under.hiddenSessions.below + 1,
                 "at \(percent)% the row clipped past the allowance counts and the one under it does not"
-            )
-        }
-    }
-
-    /// A widget at double size holds fewer rows in the same height, so the two badges come
-    /// closest to each other at the largest size — and they must not meet, because one
-    /// capsule sitting on another reads as neither.
-    func testTheTwoCountersNeverMeetAtAnySize() throws {
-        for scale in WidgetSettingsStore.offeredScales {
-            let style = WidgetStyle(scale: scale)
-            let fits = HUDSessionListView.selfSizedHeight(
-                sessionCount: 8, usageLimits: [], background: .graphite, style: style
-            )
-            let list = listView(sessionCount: 8, style: style)
-            place(list, height: fits * 0.6)
-            try scroll(list, by: style.rowHeight + style.rowSpacing)
-            let percent = Int(scale * 100)
-
-            XCTAssertGreaterThan(list.hiddenSessions.above, 0, "at \(percent)% rows really are above")
-            XCTAssertGreaterThan(list.hiddenSessions.below, 0, "at \(percent)% rows really are below")
-            XCTAssertFalse(
-                list.overflowBadgeAbove.convert(list.overflowBadgeAbove.bounds, to: list)
-                    .intersects(list.overflowBadgeBelow.convert(list.overflowBadgeBelow.bounds, to: list)),
-                "at \(percent)% the two capsules overlap"
             )
         }
     }
@@ -301,7 +278,7 @@ final class HUDOverflowTests: XCTestCase {
         place(list, height: 80)
 
         XCTAssertEqual(list.hiddenSessions.above, 2, "two rows were scrolled past before the rebuild")
-        XCTAssertFalse(list.overflowBadgeAbove.isHidden)
+        XCTAssertFalse(list.counterAbove.isHidden)
         XCTAssertEqual(list.hiddenSessions.below, fromTheTop.hiddenSessions.below - 2)
     }
 
@@ -338,165 +315,190 @@ final class HUDOverflowTests: XCTestCase {
         XCTAssertFalse(reported.isEmpty, "and a scroll after that is still reported back")
     }
 
-    /// The counter used to sit under the list and take a strip of height from it, so it was
-    /// partly the cause of what it reported: while it was there the widget showed one row
-    /// fewer. As a badge over the list it costs the rows nothing.
-    func testTheCounterTakesNoHeightFromTheList() throws {
-        let list = listView(sessionCount: 8)
-        place(list, height: 60)
-        XCTAssertGreaterThan(list.hiddenSessions.below, 0, "this size really does cut rows off")
-
-        let scrollView = try XCTUnwrap(firstScrollView(in: list))
-        let badge = list.overflowBadgeBelow
-        XCTAssertEqual(
-            scrollView.frame.maxY,
-            list.bounds.maxY - WidgetStyle.standard.listVerticalPadding,
-            accuracy: 0.5,
-            "the list reaches the bottom of the widget whether or not the counter is showing"
-        )
-        XCTAssertFalse(badge.isHidden)
-        XCTAssertTrue(
-            badge.frame.intersects(scrollView.frame),
-            "the badge is over the list, which is the only way it can cost it nothing"
-        )
-    }
-
-    /// Wherever it sits the badge hides part of a row, so it sits in the margin the rows
-    /// already leave clear — past their right edge and below their last line — rather than in
-    /// line with them. The rows keep their own inset; only the badge goes into the border.
-    func testTheCounterSitsInTheMarginTheRowsLeaveClear() throws {
-        let list = listView(sessionCount: 8)
-        place(list, height: 80)
-        let scrollView = try XCTUnwrap(firstScrollView(in: list))
-        let badge = list.overflowBadgeBelow
-        let frame = badge.convert(badge.bounds, to: list)
-        let rows = scrollView.convert(scrollView.bounds, to: list)
-
-        XCTAssertGreaterThan(frame.maxX, rows.maxX, "past the right edge the rows stop at")
-        XCTAssertLessThan(frame.minY, rows.minY, "and below the line they stop at")
-        XCTAssertTrue(list.bounds.contains(frame), "without leaving the widget")
-    }
-
-    /// The same margin at the other end. The list view is not flipped, so "above the rows"
-    /// is the larger `y` here.
-    func testTheCounterAboveSitsInTheSameMargin() throws {
-        let list = listView(sessionCount: 8)
-        place(list, height: 80)
-        try scrollToBottom(list)
-        let scrollView = try XCTUnwrap(firstScrollView(in: list))
-        let badge = list.overflowBadgeAbove
-        XCTAssertFalse(badge.isHidden, "the list really is scrolled past some rows")
-        let frame = badge.convert(badge.bounds, to: list)
-        let rows = scrollView.convert(scrollView.bounds, to: list)
-
-        XCTAssertGreaterThan(frame.maxX, rows.maxX, "past the right edge the rows stop at")
-        XCTAssertGreaterThan(frame.maxY, rows.maxY, "and above the line they start at")
-        XCTAssertTrue(list.bounds.contains(frame), "without leaving the widget")
-    }
-
-    /// Both counters can stand at once — a list scrolled to the middle has rows either way —
-    /// and neither may land on the other.
-    func testBothCountersCanStandAtOnceWithoutMeeting() throws {
-        let list = listView(sessionCount: 20)
-        place(list, height: 120)
-        try scroll(list, by: 3 * (WidgetStyle.standard.rowHeight + WidgetStyle.standard.rowSpacing))
-
-        XCTAssertGreaterThan(list.hiddenSessions.above, 0)
-        XCTAssertGreaterThan(list.hiddenSessions.below, 0)
-        XCTAssertFalse(list.overflowBadgeAbove.isHidden)
-        XCTAssertFalse(list.overflowBadgeBelow.isHidden)
-        XCTAssertFalse(
-            list.overflowBadgeAbove.convert(list.overflowBadgeAbove.bounds, to: list)
-                .intersects(list.overflowBadgeBelow.convert(list.overflowBadgeBelow.bounds, to: list))
-        )
-    }
-
-    /// A badge lands where a row keeps its `×`, and that button is the only way to clear a
-    /// session that has stopped. What has to survive is the mark, not the box around it: the
-    /// bezel is 22 points at full size and the `×` drawn inside it is 16, so a badge can take a
-    /// third of the bezel and none of the mark. Counted in ink on a bitmap, because the mark
-    /// is the button's title and has no frame of its own to ask.
-    ///
-    /// The bar is in two parts, and both halves are measurements rather than preferences. From
-    /// full size up at least half the mark stays showing under either badge: 56, 57, 50, 55
-    /// and 62 per cent at the five sizes from 100 to 200, so the bar is "not less than half"
-    /// and 150 % is the size that sits exactly on it. Below full size the badge keeps
-    /// floors the row does not — `NSTextField` will not let the label shrink past its text —
-    /// so at 75 % 46 % of the mark is left and at half size 25 %. Deliberately left there: the
-    /// badge takes no clicks, so the `×` under it is still pressed, and what a small widget
-    /// loses is a glance, not a gesture.
-    ///
-    /// Half size asks for nothing at all, and that is measured too. Those 25 % are one point of a
-    /// four-point mark on a Retina screen. On a screen of one pixel per point — the CI machine,
-    /// `1.0x`, measured on macOS 15 — the badge lands on the mark's own bottom edge and covers
-    /// the whole of it: mark 50–54, badge 50–59, where this machine has the mark at 59–63 and
-    /// the badge from 60.
-    func testEitherCounterLeavesTheDismissMarkShowing() throws {
+    /// The counter used to sit under the list and take a strip of height from it, so it was partly
+    /// the cause of what it reported; then it lay over the end rows and hid what those say. In the
+    /// strip that is there anyway it costs the rows neither.
+    func testTheCountersCostTheRowsNothingAndCoverNoneOfThem() throws {
         for scale in WidgetSettingsStore.offeredScales {
             let style = WidgetStyle(scale: scale)
-            let fits = HUDSessionListView.selfSizedHeight(
-                sessionCount: 8, usageLimits: [], background: .graphite, style: style
-            )
-            let list = listView(sessionCount: 8, phase: .sessionClosed, style: style)
-            place(list, height: fits * 0.6)
-            try scroll(list, by: style.rowHeight + style.rowSpacing)
-            let percent = Int(scale * 100)
-            let whole = try wholeRowsInView(of: list)
+            for base: CGFloat in [200, 420] {
+                let label = "\(Int(base)) points at \(Int(scale * 100))%"
+                let width = style.points(base)
+                let list = listView(
+                    sessionCount: 40, phases: [0: .waitingForUser], usageLimits: [limits], style: style, width: width)
+                let height = 5 * (style.rowHeight + style.rowSpacing) + 60 * scale
+                place(list, width: width, height: height, style: style)
+                let scrollView = try XCTUnwrap(firstScrollView(in: list))
+                let atTheTop = scrollView.frame
+                // Two digits on each side.
+                try scroll(list, by: 15 * (style.rowHeight + style.rowSpacing))
 
-            for (badge, row) in [
-                (list.overflowBadgeAbove, whole.first),
-                (list.overflowBadgeBelow, whole.last),
-            ] {
-                XCTAssertFalse(badge.isHidden, "at \(percent)% this size really does cut rows off")
-                let mark = try XCTUnwrap(dismissMarkInk(of: try XCTUnwrap(row), in: list))
-                let covering = badge.convert(badge.bounds, to: list)
-                let left = mark.height - covering.intersection(mark).height
-                // Where each one lies, so that a failure on another machine says why: this one
-                // failed only on CI, at a screen scale this machine does not have.
-                let geometry = "mark \(mark), badge \(covering), \(list.window?.backingScaleFactor ?? 0)x"
+                XCTAssertGreaterThan(list.hiddenSessions.above, 9, label)
+                XCTAssertGreaterThan(list.hiddenSessions.below, 9, label)
+                XCTAssertEqual(scrollView.frame, atTheTop, label)
 
-                if scale > 0.5 {
-                    XCTAssertGreaterThan(left, 0, "at \(percent)% the mark is wholly covered — \(geometry)")
-                }
-                if scale >= 1 {
-                    XCTAssertGreaterThanOrEqual(
-                        left,
-                        mark.height / 2,
-                        "at \(percent)% half the mark has to stay in sight — \(geometry)"
-                    )
+                let strip = try XCTUnwrap(list.strip)
+                XCTAssertFalse(strip.frame.intersects(scrollView.frame), label)
+                let shown = strip.subviews.filter { !$0.isHidden }
+                XCTAssertEqual(shown.count, 4, "two buttons and two counters, \(label)")
+                for (index, view) in shown.enumerated() {
+                    XCTAssertTrue(strip.bounds.contains(view.frame), "\(view.frame) leaves the strip, \(label)")
+                    for other in shown.dropFirst(index + 1) {
+                        XCTAssertFalse(
+                            view.frame.intersects(other.frame), "\(view.frame) meets \(other.frame), \(label)")
+                    }
                 }
             }
         }
     }
 
-    /// The badge drops into the border below the list. Where there is an account usage block
-    /// down there the border is all it may take: the divider and the figures under it are not
-    /// a row, and nothing announces them.
-    func testTheCounterStaysClearOfTheUsageBlock() throws {
-        let list = listView(
-            sessionCount: 8,
-            usageLimits: [AgentUsageLimits(source: .claude, fiveHour: .init(usedPercentage: 17), observedAt: now)]
-        )
-        place(list, height: 120)
-        let badge = list.overflowBadgeBelow
-        XCTAssertFalse(badge.isHidden, "this size really does cut rows off")
-        let divider = try XCTUnwrap(allSubviews(of: list).compactMap { $0 as? NSBox }.first)
+    /// Where the words of the buttons and the counters do not fit side by side the buttons show
+    /// their symbols, and where that is not enough the counters keep the number alone. The border
+    /// still says that somebody waits, and what is heard stays whole.
+    func testTheStripGivesUpTheButtonsWordsFirstAndTheCountersWordsNext() throws {
+        let middle = 3 * (WidgetStyle.standard.rowHeight + WidgetStyle.standard.rowSpacing)
+        func strip(width: CGFloat, scrolledBy offset: CGFloat) throws -> HUDStrip {
+            // By arrival, so that one of those waiting is past each end.
+            let list = listView(
+                sessionCount: 12, phases: [0: .waitingForUser, 1: .waitingForUser, 2: .waitingForUser], width: width)
+            place(list, width: width, height: 100)
+            try scroll(list, by: offset)
+            return try XCTUnwrap(list.strip)
+        }
+        func symbolsShown(_ strip: HUDStrip) -> Bool {
+            strip.subviews.compactMap { $0 as? HUDActionButton }.filter { !$0.isHidden }
+                .allSatisfy { $0.imagePosition == .imageOnly }
+        }
 
-        XCTAssertGreaterThanOrEqual(
-            badge.convert(badge.bounds, to: list).minY,
-            divider.convert(divider.bounds, to: list).maxY
-        )
+        let wide = try strip(width: 420, scrolledBy: middle)
+        XCTAssertFalse(symbolsShown(wide))
+        XCTAssertEqual(wide.above.label.stringValue, "↑ +3 · 3 need you")
+
+        let narrow = try strip(width: 240, scrolledBy: middle)
+        XCTAssertTrue(symbolsShown(narrow))
+        XCTAssertEqual(narrow.above.label.stringValue, "↑ +3 · 3 need you")
+
+        let narrowest = try strip(width: 200, scrolledBy: middle)
+        XCTAssertTrue(symbolsShown(narrowest))
+        XCTAssertEqual(narrowest.above.label.stringValue, "↑ +3")
+        XCTAssertEqual(narrowest.above.accessibilityLabel(), "+3 · 3 need you above")
+        XCTAssertEqual(
+            narrowest.above.layer?.borderColor,
+            SessionAttention.needsPerson.accent
+                .withAlphaComponent(ThemeInUse.timing.widget.counterBorder).cgColor)
     }
 
-    /// It lies over a row a person can hover, dismiss and scroll. A badge that took those
-    /// presses would cost more than it tells.
-    func testNeitherCounterTakesClicks() {
+    /// The rest of the strip moves the widget, so a counter takes no press.
+    func testNeitherCounterTakesClicks() throws {
         let list = listView(sessionCount: 8)
         place(list, height: 60)
+        let strip = try XCTUnwrap(list.strip)
 
-        for badge in [list.overflowBadgeAbove, list.overflowBadgeBelow] {
+        for badge in [strip.above, strip.below] {
             XCTAssertNil(badge.hitTest(NSPoint(x: badge.bounds.midX, y: badge.bounds.midY)))
         }
+        let counter = NSPoint(
+            x: strip.frame.minX + strip.below.frame.midX, y: strip.frame.minY + strip.below.frame.midY)
+        XCTAssertNil(strip.hitTest(counter), "and the strip hands it on to the widget")
+    }
+
+    // MARK: - The limits under the rows
+
+    private var limits: AgentUsageLimits {
+        AgentUsageLimits(
+            source: .claude, fiveHour: .init(usedPercentage: 21, resetsAt: now + 3_600),
+            sevenDay: .init(usedPercentage: 3, resetsAt: now + 86_400 * 3), observedAt: now)
+    }
+
+    private func limitsLine(in list: HUDSessionListView) -> NSTextField? {
+        allSubviews(of: list).compactMap { $0 as? NSTextField }.first { $0.stringValue.hasPrefix("Claude") }
+    }
+
+    /// The line in full does not fit a narrow widget, and cut at its end it lost the week. The
+    /// menu's short form says both windows.
+    func testANarrowWidgetSaysTheLimitsInTheirShortForm() throws {
+        let full = widgetUsageText(for: limits)
+        let wide = try XCTUnwrap(limitsLine(in: listView(sessionCount: 2, usageLimits: [limits], width: 420)))
+        XCTAssertEqual(wide.stringValue, full)
+
+        let narrow = try XCTUnwrap(limitsLine(in: listView(sessionCount: 2, usageLimits: [limits], width: 200)))
+        XCTAssertEqual(narrow.stringValue, "Claude 5h 21% · 7d 3%")
+    }
+
+    /// The short form has no times in it, so it says itself when a window has started again.
+    func testTheShortFormOfTheLimitsFollowsTheMoment() throws {
+        let list = listView(sessionCount: 2, usageLimits: [limits], width: 200)
+        let line = try XCTUnwrap(limitsLine(in: list))
+
+        list.apply(models: rowModels((0..<2).map { session(index: $0) }, now: now + 3_700), now: now + 3_700)
+
+        XCTAssertEqual(line.stringValue, "Claude 5h expired · 7d 3%")
+        XCTAssertEqual(list.limitsChangeAt, now + 86_400 * 3)
+    }
+
+    /// The moments the widget wakes for are the ones at which the core changes a word: checked
+    /// against its words, a second to each side.
+    func testTheShortFormChangesExactlyWhenTheWidgetWakes() throws {
+        func figures(fiveHour: Date?, sevenDay: Date?) -> AgentUsageLimits {
+            AgentUsageLimits(
+                source: .claude, fiveHour: .init(usedPercentage: 21, resetsAt: fiveHour),
+                sevenDay: .init(usedPercentage: 3, resetsAt: sevenDay), observedAt: now)
+        }
+        for limits in [
+            limits, figures(fiveHour: nil, sevenDay: nil), figures(fiveHour: now - 60, sevenDay: now + 90),
+        ] {
+            var moment = now
+            var words = widgetUsageText(for: limits, compactAt: moment)
+            for _ in 0..<2 {
+                let change = try XCTUnwrap(CardCore.shortUsageChange([limits], after: moment))
+                XCTAssertEqual(widgetUsageText(for: limits, compactAt: change - 1), words)
+                let next = widgetUsageText(for: limits, compactAt: change)
+                XCTAssertNotEqual(next, words)
+                (moment, words) = (change, next)
+            }
+            XCTAssertNil(CardCore.shortUsageChange([limits], after: moment))
+        }
+        XCTAssertNil(listView(sessionCount: 2, usageLimits: [limits], width: 420).limitsChangeAt)
+    }
+
+    /// What VoiceOver reaches: the element AppKit hands out for the line, not the view it is in.
+    func testTheLimitsAndTheCountersAreHeardOnceAndWhole() throws {
+        let list = listView(sessionCount: 8, usageLimits: [limits], width: 200)
+        place(list, width: 200, height: 80)
+        let line = try XCTUnwrap(limitsLine(in: list))
+        let element = try XCTUnwrap(NSAccessibility.unignoredDescendant(of: line) as? NSAccessibilityProtocol)
+        XCTAssertEqual(line.stringValue, "Claude 5h 21% · 7d 3%")
+        XCTAssertEqual(element.accessibilityValue() as? String, widgetUsageText(for: limits))
+        list.apply(models: rowModels((0..<8).map { session(index: $0) }, now: now + 3_700), now: now + 3_700)
+        XCTAssertEqual(line.stringValue, "Claude 5h expired · 7d 3%")
+        XCTAssertEqual(element.accessibilityValue() as? String, widgetUsageText(for: limits))
+        XCTAssertEqual(try XCTUnwrap(list.strip).below.accessibilityChildren()?.count, 0)
+    }
+
+    /// The theme can change a counter's colours while the counts stay as they are.
+    func testACounterFollowsTheThemeWithoutANewList() throws {
+        let sessions = (0..<8).map { session(index: $0) }
+        let list = listView(sessionCount: 8)
+        place(list, height: 80)
+        let badge = list.counterBelow
+        let before = try XCTUnwrap(badge.layer?.borderColor)
+
+        let timing = ThemeInUse.timing
+        defer { ThemeInUse.timing = timing }
+        ThemeInUse.timing.widget.counterBorderQuiet = timing.widget.counterBorderQuiet / 2
+        XCTAssertFalse(list.apply(models: rowModels(sessions, now: now), now: now), "no row changed")
+
+        let after = try XCTUnwrap(badge.layer?.borderColor)
+        XCTAssertEqual(after.alpha, before.alpha / 2, accuracy: 0.01)
+        XCTAssertFalse(badge.isHidden)
+    }
+
+    /// Every row that is wholly in view, top to bottom. The first and the last of them are the
+    /// rows the two badges land on.
+    private func wholeRowsInView(of list: HUDSessionListView) throws -> [HUDSessionRowView] {
+        let scrollView = try XCTUnwrap(firstScrollView(in: list))
+        let visible = scrollView.documentVisibleRect
+        return list.rows.filter { visible.contains($0.frame) }
     }
 
     private func firstScrollView(in view: NSView) -> NSScrollView? {
@@ -519,53 +521,6 @@ final class HUDOverflowTests: XCTestCase {
         let scrollView = try XCTUnwrap(firstScrollView(in: list))
         let document = try XCTUnwrap(scrollView.documentView)
         try scroll(list, by: document.bounds.height - scrollView.documentVisibleRect.maxY)
-    }
-
-    /// Every row that is wholly in view, top to bottom. The first and the last of them are the
-    /// rows the two badges land on.
-    private func wholeRowsInView(of list: HUDSessionListView) throws -> [HUDSessionRowView] {
-        let scrollView = try XCTUnwrap(firstScrollView(in: list))
-        let visible = scrollView.documentVisibleRect
-        return list.rows.filter { visible.contains($0.frame) }
-    }
-
-    /// The box the row's `×` mark actually occupies, in the list's own coordinates.
-    ///
-    /// Counted in ink rather than asked of a view: with a bezel the mark is the button's
-    /// title, which has no frame to read, and the bezel is half again as tall as the mark
-    /// inside it. The button is drawn on its own, so no badge can erase the ink being
-    /// measured.
-    private func dismissMarkInk(of row: HUDSessionRowView, in list: HUDSessionListView) throws -> NSRect? {
-        let button = try XCTUnwrap(allSubviews(of: row).compactMap { $0 as? RowDismissButton }.first)
-        let bounds = button.bounds
-        guard let rep = button.bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
-        button.cacheDisplay(in: bounds, to: rep)
-
-        // The corner is the button's own background; ink is anything far enough from it.
-        guard let corner = rep.colorAt(x: 0, y: 0) else { return nil }
-        var top: Int?
-        var bottom: Int?
-        for y in 0..<rep.pixelsHigh
-        where (0..<rep.pixelsWide).contains(where: { x in
-            guard let pixel = rep.colorAt(x: x, y: y) else { return false }
-            return colourDistance(pixel, corner) > 0.18
-        }) {
-            if top == nil { top = y }
-            bottom = y
-        }
-        guard let top, let bottom else { return nil }
-
-        // The bitmap counts down from the top; the button's own coordinates count up.
-        let perPixel = bounds.height / CGFloat(rep.pixelsHigh)
-        return button.convert(
-            NSRect(
-                x: bounds.minX,
-                y: bounds.maxY - CGFloat(bottom + 1) * perPixel,
-                width: bounds.width,
-                height: CGFloat(bottom - top + 1) * perPixel
-            ),
-            to: list
-        )
     }
 
     private func colourDistance(_ a: NSColor, _ b: NSColor) -> CGFloat {
@@ -693,7 +648,7 @@ final class HUDOverflowTests: XCTestCase {
         for scale in [CGFloat(0.5), 1, 2] {
             let style = WidgetStyle(scale: scale)
             let list = listView(sessionCount: 12, phase: .completed, style: style)
-            place(list, width: 400, height: 120)
+            place(list, width: 400, height: 120, style: style)
             let scroll = try XCTUnwrap(firstScrollView(in: list))
             scroll.flashScrollers()
             list.layoutSubtreeIfNeeded()
@@ -711,7 +666,7 @@ final class HUDOverflowTests: XCTestCase {
 
     func testNarrowViewportKeepsVisibleDismissButtonsOutsideScrollbarAtEveryHorizontalOffset() throws {
         let list = listView(sessionCount: 12, phase: .completed, style: WidgetStyle(scale: 2))
-        place(list, width: 180, height: 120)
+        place(list, width: 180, height: 120, style: WidgetStyle(scale: 2))
         let scroll = try XCTUnwrap(firstScrollView(in: list))
         let document = try XCTUnwrap(scroll.documentView)
         let overflow = document.frame.width - scroll.contentView.bounds.width
@@ -834,7 +789,7 @@ final class HUDOverflowTests: XCTestCase {
                 background: .graphite,
                 style: style
             )
-            place(list, height: expected)
+            place(list, height: expected, style: style)
 
             let rows = allSubviews(of: list).compactMap { $0 as? HUDSessionRowView }
             let scrollView = try XCTUnwrap(allSubviews(of: list).compactMap { $0 as? NSScrollView }.first)
@@ -973,7 +928,7 @@ final class HUDOverflowTests: XCTestCase {
         phases: [Int: SessionPhase] = [:],
         usageLimits: [AgentUsageLimits] = [],
         style: WidgetStyle = .standard,
-        navigation: HUDNavigation? = nil,
+        width: CGFloat = 400,
         restoredScrollOffset: NSPoint? = nil
     ) -> HUDSessionListView {
         HUDSessionListView(
@@ -983,20 +938,24 @@ final class HUDOverflowTests: XCTestCase {
             ),
             usageLimits: usageLimits,
             now: now,
-            availableWidth: 400,
+            availableWidth: width,
             focus: { _ in },
             remove: { _ in },
             background: .graphite,
             lampScheme: LampScheme(),
             backgroundOpacity: 1,
             style: style,
-            navigation: navigation,
+            navigation: HUDNavigation(projects: {}, settings: {}),
             restoredScrollOffset: restoredScrollOffset,
             onScroll: { _ in }
         )
     }
 
-    private func place(_ list: HUDSessionListView, width: CGFloat = 400, height: CGFloat) {
+    /// - Parameter height: what the rows and the limits have; the strip comes on top.
+    private func place(
+        _ list: HUDSessionListView, width: CGFloat = 400, height: CGFloat, style: WidgetStyle = .standard
+    ) {
+        let height = height + (list.strip == nil ? 0 : style.navigationHeight)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
             styleMask: [.borderless],
@@ -1030,4 +989,9 @@ private final class CountingListView: HUDSessionListView {
         layoutPasses += 1
         super.layout()
     }
+}
+
+extension HUDSessionListView {
+    fileprivate var counterAbove: HUDOverflowBadge { strip!.above }
+    fileprivate var counterBelow: HUDOverflowBadge { strip!.below }
 }

@@ -647,6 +647,9 @@ enum Query {
     /// The number beside each counter.
     #[serde(rename = "counterTexts")]
     CounterTexts { counts: Vec<row_bridge::Counted> },
+    /// What each row gives up when the widget is too narrow for it.
+    #[serde(rename = "rowFits")]
+    RowFits(row_bridge::MeasuredRows),
     /// Each row's timer, from the seconds since its session last spoke.
     #[serde(rename = "elapsedTexts")]
     ElapsedTexts { seconds: Vec<f64> },
@@ -691,6 +694,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             watches_resources,
         } => row_bridge::rows(sessions, &template, moment(now)?, watches_resources)?,
         Query::RowListUpdate { old, new } => row_bridge::list_update(&old, &new),
+        Query::RowFits(measured) => row_bridge::fits(&measured),
         Query::Dismissals { sessions, now } => row_bridge::dismissals(sessions, moment(now)?),
         Query::HoverCard(question) => card_bridge::hover_card(*question)?,
         Query::LookDecisions(question) => theme_bridge::look_decisions(&question)?,
@@ -807,11 +811,21 @@ enum RuleQuery {
     /// One of the rules about where windows stand (`window_bridge`), answered as the rule's value.
     #[serde(rename = "windowRule")]
     Window { rule: window_bridge::Rule },
+    /// When the short form of these lines next says something else by itself.
+    #[serde(rename = "shortUsageChange")]
+    ShortUsageChange {
+        limits: Vec<Value>,
+        /// Seconds since 2001.
+        now: f64,
+    },
 }
 
 impl RuleQuery {
     fn answer(self) -> Option<Value> {
         Some(match self {
+            RuleQuery::ShortUsageChange { limits, now } => {
+                card_bridge::short_usage_change(limits, moment(now)?)
+            }
             RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
             RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
             RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),

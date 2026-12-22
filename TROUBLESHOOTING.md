@@ -111,6 +111,18 @@ before the list scrolls.
 
 **Checked on:** macOS 15.3.1.
 
+## A part ticked in Rows is missing from a row
+
+**Why:** The widget is too narrow for everything the row was asked to show. It shortens the name
+first, then leaves out the words beside it — branch, project, model — and only then symbols, so that
+no figure is ever cut in half. A busy session gives up more than a quiet one beside it.
+
+**What to do:** Drag an edge of the widget to make it wider, choose a smaller size, or untick the parts
+you need least. Hover over the row: the card does not depend on the width. Memory
+and CPU are on it when **Resources** has them switched on for the card.
+
+**Checked on:** not recorded.
+
 ## No question mark on the row while an MCP server asks you something
 
 **Why:** Two things have to be in place, and updating Agent Watch brings neither by itself. Claude
