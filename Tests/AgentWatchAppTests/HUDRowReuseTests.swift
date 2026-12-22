@@ -251,6 +251,39 @@ final class HUDRowReuseTests: XCTestCase {
         XCTAssertEqual(controller.nextThresholdAt, now + 86_400 * 3)
     }
 
+    /// A theme can colour "needs you" as the lamp most of its sessions have, and the counts of
+    /// hidden rows stay the same while that lamp changes.
+    func testACounterTakesTheColourOfThePhasesItCountsNow() throws {
+        let (look, phases) = (ThemeInUse.look, ThemeInUse.phases)
+        defer { (ThemeInUse.look, ThemeInUse.phases) = (look, phases) }
+        ThemeInUse.look.setFollowsLamps(true)
+        let waiting = ThemeInUse.look.accent(for: .needsPerson, phases: [.waitingForUser: 1])
+        let failed = ThemeInUse.look.accent(for: .needsPerson, phases: [.failed: 1])
+        XCTAssertNotEqual(waiting.srgbHex, failed.srgbHex)
+
+        let controller = try makeController()
+        defer { controller.shutdown() }
+        controller.clock = { self.now }
+        func render(_ phase: SessionPhase) throws -> String? {
+            // More rows than the widget grows to by itself.
+            let sessions = (0..<12).map {
+                testSession(index: $0, phase: $0 == 11 ? phase : .completed, lastObservedAt: now)
+            }
+            controller.render(WidgetState(sessions: sessions))
+            // Shown once: showing draws again, and would hide a colour that came a drawing late.
+            if controller.window?.isVisible != true {
+                controller.show()
+            }
+            let list = try XCTUnwrap(controller.visibleRows.first?.enclosingList)
+            list.layoutSubtreeIfNeeded()
+            let badge = try XCTUnwrap(list.strip).below
+            XCTAssertFalse(badge.isHidden)
+            return badge.layer?.borderColor.flatMap { NSColor(cgColor: $0)?.withAlphaComponent(1).srgbHex }
+        }
+        XCTAssertEqual(try render(.waitingForUser), waiting.srgbHex)
+        XCTAssertEqual(try render(.failed), failed.srgbHex)
+    }
+
     private func allLabels(in view: NSView?) -> [String] {
         (view?.subviews ?? []).flatMap { [($0 as? NSTextField)?.stringValue].compactMap { $0 } + allLabels(in: $0) }
     }
@@ -320,5 +353,11 @@ final class HUDRowReuseTests: XCTestCase {
         )
         controller.showWindow(nil)
         return controller
+    }
+}
+
+extension NSView {
+    fileprivate var enclosingList: HUDSessionListView? {
+        sequence(first: self as NSView, next: \.superview).lazy.compactMap { $0 as? HUDSessionListView }.first
     }
 }
