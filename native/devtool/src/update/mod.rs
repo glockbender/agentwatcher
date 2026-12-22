@@ -305,7 +305,8 @@ pub(super) fn host(args: &[String]) -> R {
         .stdout(io(log.try_clone())?)
         .stderr(log)
         .spawn())?);
-    let deadline = Instant::now() + Duration::from_secs(180);
+    // A machine alone is up in well under a minute; beside another one it took longer than three.
+    let deadline = Instant::now() + Duration::from_secs(600);
     loop {
         if interrupted.load(std::sync::atomic::Ordering::Relaxed) {
             return Err("Interrupted".into());
@@ -331,7 +332,7 @@ pub(super) fn host(args: &[String]) -> R {
         }
         if Instant::now() >= deadline {
             return Err(format!(
-                "The guest did not report a running Dock within 180 seconds. See {}/guest-login.log",
+                "The guest did not report a running Dock within 600 seconds. See {}/guest-login.log",
                 work.display()
             ));
         }

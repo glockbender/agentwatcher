@@ -386,6 +386,30 @@ fn codex_facts(record: &Object, at: Moment) -> Vec<TranscriptFact> {
     }
 }
 
+/// When the last turn in a Codex thread's file ended, or `None` while one is under way.
+///
+/// `tail` is the end of the file and may begin inside a record. The last turn decides: the file
+/// of a subagent opens with a copy of its parent's history, an aborted turn included.
+pub fn codex_turn_ended_at(tail: &[u8]) -> Option<Moment> {
+    let mut ended_at = None;
+    for line in complete_lines(tail) {
+        let Some(record) = foreign_json::object(line.bytes) else {
+            continue;
+        };
+        if as_str(record.get("type")) != Some("event_msg") {
+            continue;
+        }
+        match as_object(record.get("payload")).and_then(|payload| as_str(payload.get("type"))) {
+            Some("task_started") => ended_at = None,
+            Some("turn_aborted" | "task_complete") => {
+                ended_at = as_str(record.get("timestamp")).and_then(timestamp);
+            }
+            _ => {}
+        }
+    }
+    ended_at
+}
+
 fn is_question_call_id(raw: &str) -> bool {
     raw.starts_with("call_") && raw != "call_"
 }

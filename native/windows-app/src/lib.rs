@@ -3,7 +3,7 @@
 //!
 //! So far it holds the channel hooks send to (ADR-0036), the writers of the agents' hooks and of
 //! Git protection's hook, the search for the window that shows a process's console, Git run with
-//! a time limit, Claude Code asked for the plan's usage, the disk walk and report of working copies, the working copy a folder belongs
+//! a time limit, Claude Code asked for the plan's usage, Codex asked to trust the app's hooks, the disk walk and report of working copies, the working copy a folder belongs
 //! to, where a desktop chat can be opened, the global shortcut's registration, the writer of the
 //! theme files, Windows' Color dialog and the file half of the transcript watcher. On every other
 //! system it builds to the rules of reading a message, of that search, of a colour as the dialog
@@ -36,6 +36,8 @@ pub mod channel;
 pub mod claude_usage_probe;
 #[cfg(windows)]
 pub mod codex_profiles;
+#[cfg(windows)]
+pub mod codex_trust;
 pub mod colour_ref;
 pub mod console_window;
 #[cfg(windows)]

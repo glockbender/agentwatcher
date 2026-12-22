@@ -297,6 +297,10 @@ pub struct SessionSnapshot {
     /// The foreground turn's limit survives a child's dialog temporarily taking the row.
     /// Cleared by foreground resumption, another ending, or loss of the observed state.
     pub rate_limit_reached_at: Option<Moment>,
+    /// What the row said when a subagent's dialog took it, if its own turn was already over: the
+    /// phase to go back to, since an answer to a child starts no turn. Not remembered over a
+    /// restart, as the limit above is not.
+    pub(crate) resting_phase: Option<SessionPhase>,
     pub activities: Vec<SessionActivity>,
     pub last_observed_at: Moment,
     pub agent_process_id: Option<i32>,
@@ -354,6 +358,7 @@ impl SessionSnapshot {
             codex_questions_cleared_at: None,
             codex_text_submitted_at: None,
             rate_limit_reached_at: None,
+            resting_phase: None,
             activities: Vec::new(),
             last_observed_at,
             agent_process_id: None,
@@ -477,6 +482,21 @@ impl SessionSnapshot {
     /// Whether somebody is still being waited for.
     pub fn is_awaiting_answer(&self) -> bool {
         !self.unanswered_dialogs().is_empty()
+    }
+
+    /// Lets a dialog take the row, keeping what a finished turn had left it at.
+    pub(crate) fn wait_for_user(&mut self) {
+        let turn_is_over = match self.phase {
+            SessionPhase::WaitingForChildren | SessionPhase::Completed => true,
+            // Stopped by the person. An idle row that never worked says nothing of a turn: the
+            // app may have come in the middle of one.
+            SessionPhase::Idle => self.has_worked(),
+            _ => false,
+        };
+        if turn_is_over {
+            self.resting_phase = Some(self.phase);
+        }
+        self.phase = SessionPhase::WaitingForUser;
     }
 
     /// Whether this agent has a choice open whose call is known: the one kind of dialog an

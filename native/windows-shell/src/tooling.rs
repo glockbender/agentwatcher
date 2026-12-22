@@ -15,10 +15,12 @@ use std::path::{Path, PathBuf};
 use agent_watch_core::agent_folders::{AgentFolders, Folder, folder_label};
 use agent_watch_core::agent_install::{InstallationState, SetupStep, hooks};
 use agent_watch_core::agents_heard::{AgentsHeard, HeardFolder};
+use agent_watch_core::codex_trust::{TRUST_TITLE, TRUSTED, TrustOffer};
 use agent_watch_core::session_reach::heard_folder;
 use agent_watch_core::settings_pages::IconHome;
 use agent_watch_core::tooling_page::{
-    FolderReading, Press, Row, Section, ToolingModel, ToolingReading, agent_sections, sender_note,
+    FolderReading, Press, Row, Section, ToolingModel, ToolingReading, agent_sections,
+    offering_codex_trust, sender_note,
 };
 use agent_watch_core::tooling_text::{
     agent_installation_text, complaint, hook_action_title, hook_next_step, hooks_installed_message,
@@ -60,6 +62,7 @@ const TRY_CLAUDE: &str = "Open Claude Code. In an existing session, run /reload-
 const TRY_CODEX: &str = "Open Codex and accept its trust prompts for the new hooks. Then start a \
                          session and send a short request. Until you trust the hooks, no signals \
                          arrive.";
+const THEN_SEND: &str = "Then send a short request.";
 const HEARD: &str = "A signal has been received from this agent. Send a new request to confirm \
                      your current session in the widget.";
 const WAITING: &str = "Waiting for a signal… This page updates when an event arrives. You can \
@@ -161,6 +164,11 @@ impl Tooling {
         }
     }
 
+    /// The account's home folder, which holds the agents' default ones.
+    pub fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+
     /// The sender every hook names.
     pub fn sender_path(&self) -> String {
         self.sender.to_string_lossy().into_owned()
@@ -245,9 +253,32 @@ impl Tooling {
         self.model.continue_to_verification();
     }
 
-    /// The guide's install press, if it offers one now.
+    /// The guide's press for its step, if it offers one now: the installation, and once Codex's
+    /// hooks are there, having Codex trust them.
     pub fn connect_press(&self) -> Option<Press> {
+        let is_trying = self
+            .model
+            .journey()
+            .is_some_and(|journey| journey.step() == SetupStep::Verify);
+        if is_trying {
+            return Some(Press::TrustCodexHooks {
+                folder: self
+                    .installer
+                    .default_folder(AgentSource::Codex)
+                    .to_string_lossy()
+                    .into_owned(),
+            });
+        }
         self.model.connect()
+    }
+
+    /// What the row of one of Codex's folders offers about its trust.
+    fn trust_offer(facts: &Facts, folder: &Path) -> TrustOffer {
+        let has_program = facts
+            .programs
+            .get(&AgentSource::Codex)
+            .is_some_and(Option::is_some);
+        crate::codex_trust::offer(folder, has_program)
     }
 
     /// Performs a press that writes into an agent's folder, and says what the event log should
@@ -259,6 +290,11 @@ impl Tooling {
     ) -> (Vec<String>, Option<SettingWrite>) {
         self.last_error = None;
         let folders = self.folders(settings);
+        if is_about_codex(press) {
+            for folder in folders.folders(AgentSource::Codex) {
+                crate::codex_trust::hooks_changed(folder);
+            }
+        }
         let outcome = match press {
             Press::DefaultHooks(source) => self.toggle(*source, None, true, &folders),
             Press::InstallHooks(source) => self.toggle(*source, None, false, &folders),
@@ -268,10 +304,12 @@ impl Tooling {
             Press::ForgetFolder { source, folder } => {
                 return self.forget(*source, folder, settings, &folders);
             }
-            // The plugin is not on Windows yet, and a folder is listed through its dialog.
-            Press::AddFolder(_) | Press::IdePluginsPage { .. } | Press::IdePluginCheck { .. } => {
-                Ok(Vec::new())
-            }
+            // The plugin is not on Windows yet, a folder is listed through its dialog, and Codex
+            // is asked on a thread of its own.
+            Press::AddFolder(_)
+            | Press::IdePluginsPage { .. }
+            | Press::IdePluginCheck { .. }
+            | Press::TrustCodexHooks { .. } => Ok(Vec::new()),
         };
         (self.logged(outcome), None)
     }
@@ -316,6 +354,14 @@ impl Tooling {
             |source| facts.hooks_paths.get(&source).cloned().unwrap_or_default(),
             |source| facts.folders.get(&source).cloned().unwrap_or_default(),
             self.home.as_ref().and_then(|home| home.to_str()),
+        );
+        sections = offering_codex_trust(
+            sections,
+            facts
+                .folders
+                .get(&AgentSource::Codex)
+                .map_or(&[], Vec::as_slice),
+            |folder| Self::trust_offer(facts, Path::new(folder)),
         );
         sections.push(Section {
             title: IDE_TITLE.to_owned(),
@@ -448,12 +494,23 @@ impl Tooling {
                 let ready = journey.step() == SetupStep::Ready;
                 let state = state_of(source);
                 (if ready { READY_HEADING } else { TRY_HEADING }).clone_into(&mut guide.heading);
+                let trust = match source {
+                    AgentSource::Claude => TrustOffer::Unavailable,
+                    AgentSource::Codex => {
+                        Self::trust_offer(facts, &self.installer.default_folder(source))
+                    }
+                };
+                if !ready && matches!(trust, TrustOffer::Ask | TrustOffer::Asking) {
+                    TRUST_TITLE.clone_into(&mut guide.button);
+                }
                 guide.lines = vec![
                     match source {
-                        AgentSource::Claude => TRY_CLAUDE,
-                        AgentSource::Codex => TRY_CODEX,
-                    }
-                    .to_owned(),
+                        AgentSource::Claude => TRY_CLAUDE.to_owned(),
+                        AgentSource::Codex if trust == TrustOffer::Trusted => {
+                            format!("{TRUSTED} {THEN_SEND}")
+                        }
+                        AgentSource::Codex => TRY_CODEX.to_owned(),
+                    },
                     (if ready { HEARD } else { WAITING }).to_owned(),
                 ];
                 if !matches!(
@@ -740,6 +797,17 @@ impl Tooling {
             }
             let _ = std::fs::write(file, bytes);
         }
+    }
+}
+
+/// Whether a press writes into Codex's file, so that what Codex said of it before is over.
+fn is_about_codex(press: &Press) -> bool {
+    match press {
+        Press::DefaultHooks(source)
+        | Press::InstallHooks(source)
+        | Press::FolderHooks { source, .. }
+        | Press::ForgetFolder { source, .. } => *source == AgentSource::Codex,
+        _ => false,
     }
 }
 

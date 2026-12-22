@@ -72,7 +72,7 @@
   ней; `Order rows by` — четыре порядка с объяснением в рамке группы; `Blocks` с подсказкой и
   четыре блока.
 - **`Tooling`** (`tooling-*.png`; у Windows `settings-tooling-guide.png`,
-  `settings-tooling-ready.png` и `settings-tooling.png`). Совпадать обязаны: мастер с заголовком,
+  `settings-tooling-ready.png`, `settings-codex-trust.png` и `settings-tooling.png`). Совпадать обязаны: мастер с заголовком,
   тремя шагами, выбором агента с логотипом и кнопками `Back`, `Finish Later` или `Done` и
   `Continue →`; обзор с `Step-by-step setup`, разделом на агента и кнопками справа от строки.
   Допустимы отличия выше: «this PC», меню значка, раздел IDE без плагина.
@@ -260,11 +260,13 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
 - `Updates` у отладочной копии говорит `Development build`, `Check Now` и переключатель серые;
 - `Tooling` без подключённых агентов открывается мастером с обоими агентами; `Set Up Codex`
   ведёт к записи, `Continue →` ждёт её; `Install Connection` пишет `hooks.json` Codex в папку,
-  данную копии, с отправителем рядом с приложением, и `Continue →` открывается; первое событие
+  данную копии, с отправителем рядом с приложением, и `Continue →` открывается; `Trust in Codex…`
+  показывает хуки и их программу, `Cancel` ничего не пишет, `Trust Hooks` доверяет все одиннадцать
+  (вместо Codex отвечает `codex-app-server.ps1` из тестов `native/windows-app`); первое событие
   Codex само ведёт к «✓ Your agent has reported»; `Done` показывает обзор с `Remove`, разделом IDE,
   а `agents-heard.json` помнит Codex; `Remove` убирает записи из файла;
 - `Git Protection`: `Install…` пишет исполнитель в `settings.json` Claude, `Remove…` спрашивает и
-  убирает его; выключение защиты спрашивает, `Cancel` ничего не пишет, `Turn Off Protection` пишет
+  убирает его; у хука Codex `Trust in Codex…` спрашивает о нём одном и говорит, когда он доверен; выключение защиты спрашивает, `Cancel` ничего не пишет, `Turn Off Protection` пишет
   `"enabled" : false`, включение не спрашивает; ввод программ спрашивает и пишет
   `windowAcceptsProgramInput`, выключенный убирает поле; набранный шаблон становится правилом
   удаления с именем шаблонов, `Remove Rule…` спрашивает и убирает его;
@@ -283,7 +285,7 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
   пишет `Off` в каждой строке;
 - закрытое окно оставляет приложение и виджет.
 
-164 из 164 в Windows Sandbox через `sandbox-check.ps1`, как описано в
+168 из 168 в Windows Sandbox через `sandbox-check.ps1`, как описано в
 [проверке виджета](widget-windows-check.md); до страницы `Widget` — 20 из 20 и на машине (замер: Windows
 10.0.22621). Негативные прогоны:
 

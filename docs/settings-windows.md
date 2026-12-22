@@ -242,7 +242,8 @@ macOS и сценарий проверки — в [проверке окна н�
   (`tooling_page`, `tooling_text`); что записать в файл агента — ядра и `agent_install` из
   `windows-app`. Пока ни один агент не подключён, страница открывается мастером: `Choose` с обоими
   агентами, их логотипами и тем, найдена ли их программа (`agent_programs` ищет в `PATH`, в
-  `.local\bin`, `npm` профиля, `.volta\bin`, `.bun\bin` и у Claude в `.claude\local`), затем
+  `.local\bin`, `npm` профиля, `.volta\bin`, `.bun\bin`, у Claude в `.claude\local`, у Codex —
+  новейшую из `%LOCALAPPDATA%\OpenAI\Codex\bin`, куда её кладёт настольное приложение), затем
   `Connect` с кнопкой записи и путём файла, затем `Try it`, который сам переходит к «✓ Your agent
   has reported», когда от агента приходит первое событие. Иначе — обзор: `Step-by-step setup` с
   `Set Up Again…`, раздел каждого агента со строкой папки по умолчанию, строками перечисленных
@@ -254,7 +255,11 @@ macOS и сценарий проверки — в [проверке окна н�
   - в мастере нет группы `Using a JetBrains terminal?`: плагина на Windows ещё нет;
   - хуки называют `agent-watch-send.exe` рядом с приложением, в папке `current` Velopack, а не
     стабильную ссылку: путь переживает обновления
-    ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)).
+    ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md));
+  - `Trust in Codex…` просит Codex доверять нашим хукам, показав их
+    ([ADR-0067](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md)): в строках
+    Codex, на шаге `Try it` мастера и у хука Git на соседней странице (`src/codex_trust.rs`).
+    Вопрос стоит над всем окном, ответ Codex строка помнит до закрытия приложения.
   Каждое пришедшее событие отмечается в `agents-heard.json` в папке поддержки, тем же файлом и по
   тем же правилам, что у Swift (`agents_heard`): только он говорит, что хуки хоть раз сработали.
   Удаление приложения убирает хуки из всех папок обоих агентов, а с ними хук защиты Git.

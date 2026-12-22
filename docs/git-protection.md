@@ -6,16 +6,16 @@
 ## Подключение профиля
 
 1. Поместите Agent Watch в постоянное место, например `/Applications/AgentWatch.app`.
-2. В `Settings… → Git Protection → Agent profiles` нажмите `Install…` рядом с нужным профилем.
-   `Installed` означает, что в профиле записана актуальная команда Agent Watch. `Needs repair`
-   означает, что запись устарела или настроена вручную. `Remove…` удаляет запись выбранного профиля.
-3. В Codex откройте `Settings → Hooks` или `/hooks` в терминале и нажмите `Trust` у обработчика
-   `PreToolUse` от Agent Watch. Затем откройте новый чат. В Claude Code также откройте новый чат.
+2. В `Settings… → Git Protection → Agent profiles` нажмите `Install…` у нужного профиля. `Installed`:
+   команда актуальна. `Needs repair`: она устарела или настроена вручную. `Remove…` удаляет её.
+3. В Codex нажмите `Trust` у `PreToolUse` от Agent Watch (`Settings → Hooks` или `/hooks`), на Windows —
+   [`Trust in Codex…`](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md) под строкой
+   профиля. Затем откройте новый чат, в Claude Code тоже.
 
 Claude хранит команду в `settings.json` своего профиля, Codex — в `hooks.json`. Команда указывает
 на файл внутри установленного приложения. При обновлении по тому же пути следующий вызов запускает
-новую версию. Если приложение перенесли, восстановите привязку через `Repair…` и проверьте доверие
-в Codex. Если обработчик недоступен по указанному пути, клиент получает отказ со ссылкой на ремонт.
+новую версию. Если приложение перенесли, нажмите `Repair…` и проверьте доверие в Codex. Если
+обработчика по указанному пути нет, клиент получает отказ со ссылкой на ремонт.
 
 ### Профиль на Windows
 
@@ -29,8 +29,8 @@ Claude Code получает путь исполнителя в `command`, `["ho
 Рядом с хуком Codex приложение пишет свой файл `rules/agent-watch-git.rules` с правилом из
 [ADR-0038](adr/0038-codex-runs-the-executor-outside-its-sandbox-by-a-rule.md): путь исполнителя
 буква в букву, как его печатает обработчик; Codex читает каждый `.rules` этой папки (замер: Codex
-0.174.0-alpha.17). Хук без правила требует починки, а удаление хука удаляет и файл.
-Запись на диск — `git_hook::apply_git_hook_written_as` в `native/windows-app`, под замком профиля.
+0.174.0-alpha.17). Хук без правила требует починки, удаление хука удаляет и файл. Запись на диск —
+`git_hook::apply_git_hook_written_as` в `native/windows-app`, под замком профиля.
 
 ## Общий переключатель
 

@@ -10,7 +10,7 @@ export { NamedLine } from "order_page.slint";
 export { NumberLine } from "number_line.slint";
 export { ThemeEditorShown } from "theme_editor_page.slint";
 export { StateLine } from "menu_bar_page.slint";
-export { AgentChoice, Tooling, ToolingAction, ToolingRow, ToolingSection } from "tooling_page.slint";
+export { AgentChoice, CodexTrust, Tooling, ToolingAction, ToolingRow, ToolingSection } from "tooling_page.slint";
 export { GitDefaultRow, GitProfile, GitProtection, GitRuleRow } from "git_protection_page.slint";
 export { WorkingCopies, WorkingCopy, WorkingCopyFolder } from "working_copies_page.slint";
 export { ResourcesShown, ResourceLine } from "resources_page.slint";
@@ -948,6 +948,8 @@ export component Tray inherits SystemTrayIcon {
 
     icon: sphere;
     tooltip: "Agent Watch — " + summary;
+    // The left button; the right one opens the menu.
+    clicked => { open-projects(); }
 
     Menu {
         MenuItem {

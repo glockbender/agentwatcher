@@ -173,11 +173,19 @@ impl App {
         self.rows_changed(now);
     }
 
-    fn append(&self, line: &Value) {
+    /// Adds a line to the session's transcript, or to the file of its Codex subagent `thread`.
+    fn append(&self, thread: Option<&str>, line: &Value) {
+        let path = thread.map_or_else(
+            || self.transcript.clone(),
+            |thread| {
+                self.transcript
+                    .with_file_name(format!("rollout-2026-12-22T22-14-59-{thread}.jsonl"))
+            },
+        );
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(&self.transcript)
+            .open(path)
             .unwrap();
         writeln!(file, "{line}").unwrap();
     }
@@ -326,7 +334,7 @@ fn play(recording: &Recording, read_takes: i64) -> Vec<(i64, Shown)> {
             if entry["hook"].is_object() {
                 app.receive(recording, &entry["hook"], *at);
             } else if entry["line"].is_object() {
-                app.append(&entry["line"]);
+                app.append(entry["thread"].as_str(), &entry["line"]);
             } else if entry["record"].is_object() {
                 app.write_record(&entry["record"]);
             }

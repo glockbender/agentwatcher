@@ -9,11 +9,12 @@ use slint::ComponentHandle;
 use crate::models::strings;
 use crate::settings_pages::settings_owner;
 use crate::ui::{AgentChoice, SettingsWindow, Tooling, ToolingAction, ToolingRow, ToolingSection};
-use crate::{APP, App, agent_icons, log_event, system, tooling, write_settings};
+use crate::{APP, App, agent_icons, codex_trust, log_event, system, tooling, write_settings};
 
 /// The Tooling page came on screen: the disk read again, and the guide started when nothing is
 /// connected.
 pub fn tooling_page_opened() {
+    codex_trust::page_opened();
     with_tooling(tooling::Tooling::page_opened);
 }
 
@@ -41,6 +42,10 @@ pub fn tooling_press(press: &agent_watch_core::tooling_page::Press) {
     use agent_watch_core::tooling_page::Press;
     if let Press::AddFolder(source) = press {
         add_agent_folder(*source);
+        return;
+    }
+    if let Press::TrustCodexHooks { folder } = press {
+        codex_trust::pressed(folder.into());
         return;
     }
     let outcome = APP.with(|app| {
@@ -92,6 +97,7 @@ pub fn add_agent_folder(source: AgentSource) {
 }
 
 pub fn wire_tooling_page(window: &SettingsWindow) {
+    codex_trust::wire(window);
     let page = window.global::<Tooling>();
     page.on_pressed(|index| {
         let press = TOOLING_PRESSES.with(|presses| {
@@ -159,7 +165,12 @@ pub fn fill_tooling(app: &mut App) {
         .collect();
     TOOLING_PRESSES.with(|presses| *presses.borrow_mut() = drawing.presses);
     page.set_sections(std::rc::Rc::new(slint::VecModel::from(sections)).into());
-    page.set_error(app.tooling.last_error().unwrap_or_default().into());
+    let error = app
+        .tooling
+        .last_error()
+        .map(str::to_owned)
+        .or_else(|| codex_trust::problem().map(|(_, text)| text));
+    page.set_error(error.unwrap_or_default().into());
     page.set_setup_title(tooling::SETUP_TITLE.into());
     page.set_setup_button(tooling::SETUP_BUTTON.into());
     page.set_setup_footnote(tooling::SETUP_FOOTNOTE.into());

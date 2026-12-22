@@ -710,7 +710,7 @@ impl SessionStateEngine {
             }
         };
         if is_open {
-            row.phase = SessionPhase::WaitingForUser;
+            row.wait_for_user();
             row.set_awaited_dialogs(open);
         }
     }

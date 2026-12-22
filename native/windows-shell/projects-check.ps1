@@ -30,6 +30,21 @@ public static class ProjectsCheck {
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder name, int most);
+    // A left click on the app's icon, as the taskbar tells its hidden window of one.
+    public static bool ClickIcon(int process) {
+        IntPtr icon = IntPtr.Zero;
+        EnumWindows((h, p) => {
+            uint owner; GetWindowThreadProcessId(h, out owner);
+            if (owner != process) return true;
+            var name = new StringBuilder(100); GetClassNameW(h, name, 100);
+            if (name.ToString() != "SlintSystemTrayWindow") return true;
+            icon = h; return false;
+        }, IntPtr.Zero);
+        if (icon == IntPtr.Zero) return false;
+        PostMessageW(icon, 0x8001, (IntPtr)1, (IntPtr)0x202);
+        return true;
+    }
     // The visible window of this process with this title: only the app's own are asked.
     public static IntPtr Titled(int process, string title) {
         IntPtr found = IntPtr.Zero;
@@ -258,6 +273,10 @@ try {
     [ProjectsCheck]::PostMessageW($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     Test-That 'the close button puts the window away and the app stays' (
         (Wait-Until 5 { [ProjectsCheck]::Titled($process.Id, $title) -eq [IntPtr]::Zero }) -and -not $process.HasExited)
+    Test-That 'a left click on the icon opens the window again, on every recent chat' (
+        [ProjectsCheck]::ClickIcon($process.Id) -and
+        (Wait-Until 5 { [ProjectsCheck]::Titled($process.Id, $title) -ne [IntPtr]::Zero }) -and
+        (Wait-Until 5 { Test-Chat 'Prune the pear trees' }))
 } finally {
     # With what they started: a `ping` left running holds this script's output open, and the
     # script that waits for it would wait ten minutes.

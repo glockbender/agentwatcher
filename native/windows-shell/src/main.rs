@@ -18,6 +18,7 @@ mod background;
 mod beacon;
 mod card;
 mod click;
+mod codex_trust;
 mod discovery;
 mod edges;
 mod fit;

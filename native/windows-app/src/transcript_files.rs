@@ -27,12 +27,14 @@ use agent_watch_core::session_description::{
 };
 use agent_watch_core::text::sanitized_description;
 use agent_watch_core::time::Moment;
-use agent_watch_core::transcript::TranscriptSignals;
-use agent_watch_core::transcript_locator::{CODEX_THREAD_INDEX_NAME, locate, root_containing};
+use agent_watch_core::transcript::{TranscriptFact, TranscriptSignals};
+use agent_watch_core::transcript_locator::{
+    CODEX_THREAD_INDEX_NAME, locate, root_containing, transcript_label,
+};
 use agent_watch_core::transcript_reader::{OPENING_BYTE_COUNT, read_opening};
 use agent_watch_core::transcript_watch::{
     TranscriptRead, codex_wait_evidence, first_read, first_read_start, is_default_codex_transcript,
-    needs_tail, ordinary, resynchronized, tail_wait_evidence,
+    needs_tail, ordinary, resynchronized, subagent_end, tail_wait_evidence,
 };
 use agent_watch_core::transcript_watcher::{ReadJob, ReadKind, ReadRequest, ReadResult};
 use agent_watch_core::usage::AgentUsageLimits;
@@ -87,14 +89,48 @@ pub fn perform(
             break;
         }
         let roots = roots.of(job.source);
-        let result = match (request.kind, &job.file) {
+        let mut result = match (request.kind, &job.file) {
             (ReadKind::Live, Some(file)) => read_on(job, file, roots, observed_at),
             (ReadKind::Live, None) => locate_live(job, roots, cancelled),
             (ReadKind::CatchUp, _) => locate_and_date(job, roots, cancelled),
         };
+        let ended = ended_subagents(job, result.file.as_deref(), roots, cancelled);
+        result.facts.extend(ended);
         results.push(result);
     }
     results
+}
+
+/// The subagents among `job.asking_subagents` whose own files say they stopped. `beside` is the
+/// session's file: Codex keeps a day's threads in one folder, so a subagent's is looked for
+/// there before every root is walked.
+fn ended_subagents(
+    job: &ReadJob<PathBuf>,
+    beside: Option<&Path>,
+    roots: &[PathBuf],
+    cancelled: &AtomicBool,
+) -> Vec<TranscriptFact> {
+    let day = beside.and_then(Path::parent).map(Path::to_path_buf);
+    job.asking_subagents
+        .iter()
+        .filter_map(|label| {
+            let file = day
+                .as_ref()
+                .and_then(|day| in_folder(label, job.source, day))
+                .or_else(|| find(label, job.source, roots, cancelled))?;
+            subagent_end(label, &tail(&file)?)
+        })
+        .collect()
+}
+
+/// The thread's file directly in `folder`.
+fn in_folder(label: &str, source: AgentSource, folder: &Path) -> Option<PathBuf> {
+    let names = fs::read_dir(folder).ok()?.flatten();
+    names.map(|entry| entry.path()).find(|file| {
+        file.file_name().is_some_and(|name| {
+            transcript_label(&name.to_string_lossy(), source).as_deref() == Some(label)
+        })
+    })
 }
 
 /// A result with nothing found and `fault`, which may be none.
@@ -350,7 +386,6 @@ fn bytes_between(file: &Path, start: u64, end: u64) -> Result<Vec<u8>, (&'static
 }
 
 /// The transcript's last bytes, as many as a catch-up reads, or `None` when it cannot be read.
-#[cfg(windows)]
 pub(crate) fn tail(file: &Path) -> Option<Vec<u8>> {
     let length = fs::metadata(file).ok()?.len();
     bytes_between(file, length.saturating_sub(TAIL), length).ok()
@@ -468,7 +503,7 @@ mod tests {
     use std::time::Duration;
 
     use agent_watch_core::capture::label_for_raw_identifier;
-    use agent_watch_core::transcript::TranscriptFact;
+    use agent_watch_core::session::AwaitedDialog;
     use agent_watch_core::transcript_watcher::{TranscriptWatcher, WatcherStep};
     use agent_watch_core::{SessionPhase, SessionSnapshot};
 
@@ -818,5 +853,56 @@ mod tests {
         let detail = failure_detail("open", &error);
         assert!(detail.starts_with("open: "), "{detail}");
         assert!(!detail.contains("secret-name"), "{detail}");
+    }
+
+    /// The file of a Codex subagent that asks is read beside its session's own, wherever its day
+    /// put it, and only while it asks.
+    #[test]
+    fn an_asking_codex_subagents_own_file_is_read() {
+        const AGENT: &str = "1c6a4e3f-8d2b-4f9c-a071-3e5d9b2f7c48";
+        let label = label_for_raw_identifier(AGENT);
+        for (day, name) in [("22", "same-day"), ("23", "next-day")] {
+            let home = Home::new(name);
+            let sessions = home.0.join(".codex/sessions/2026/12");
+            let write = |day: &str, thread: &str, kinds: &[&str]| {
+                let folder = sessions.join(day);
+                fs::create_dir_all(&folder).unwrap();
+                let lines: String = kinds
+                    .iter()
+                    .map(|kind| {
+                        format!(
+                            r#"{{"timestamp":"2027-01-15T08:00:05Z","type":"event_msg","payload":{{"type":"{kind}"}}}}"#
+                        ) + "\n"
+                    })
+                    .collect();
+                let file = format!("rollout-2026-12-{day}T22-50-16-{thread}.jsonl");
+                fs::write(folder.join(file), lines).unwrap();
+            };
+            write("22", RAW, &["task_started"]);
+            let id = SessionSnapshot::id_for(AgentSource::Codex, &label_for_raw_identifier(RAW));
+            let mut row = SessionSnapshot::new(&id, AgentSource::Codex, 1, at(0));
+            row.phase = SessionPhase::WaitingForUser;
+            row.set_awaited_dialogs(vec![AwaitedDialog {
+                agent_id: Some(label.clone()),
+                ..AwaitedDialog::default()
+            }]);
+            let mut watcher = TranscriptWatcher::new(Some(Duration::from_secs(5)));
+            watcher.update(vec![row.clone()], at(0));
+
+            write(day, AGENT, &["task_started"]);
+            assert_eq!(run(&mut watcher, &home, at(1)).1, []);
+            write(day, AGENT, &["task_started", "turn_aborted"]);
+            assert_eq!(
+                run(&mut watcher, &home, at(6)).1,
+                [TranscriptFact::WorkEnded {
+                    activity_id: label.clone(),
+                    at: at(5)
+                }]
+            );
+            row.clear_awaited();
+            row.phase = SessionPhase::Executing;
+            watcher.update(vec![row], at(6));
+            assert_eq!(run(&mut watcher, &home, at(11)).1, []);
+        }
     }
 }

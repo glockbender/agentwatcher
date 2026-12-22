@@ -42,6 +42,7 @@ fn places(root: &Path, search: &[&str]) -> Places {
         search_path: std::env::join_paths(search.iter().map(|folder| root.join(folder))).unwrap(),
         home: Some(root.join("home")),
         roaming: Some(root.join("roaming")),
+        local: Some(root.join("local")),
     }
 }
 
@@ -81,6 +82,30 @@ fn claude_s_older_local_install_is_claude_s_alone() {
     let places = places(&root.0, &[]);
     assert!(find(AgentSource::Claude, &places).is_some());
     assert_eq!(find(AgentSource::Codex, &places), None);
+}
+
+/// The desktop app keeps its older programs beside the newest, and one it is still unpacking.
+#[test]
+fn the_codex_desktop_app_s_newest_program_comes_last() {
+    let root = scratch();
+    let bin = root.0.join("local\\OpenAI\\Codex\\bin");
+    let (old, new) = (bin.join("f0ld\\codex.exe"), bin.join("0new\\codex.exe"));
+    put(&new);
+    put(&old);
+    std::fs::create_dir_all(bin.join("zz-empty")).unwrap();
+    let hour = std::time::Duration::from_secs(3600);
+    let file = std::fs::File::options().write(true).open(&old).unwrap();
+    file.set_modified(std::time::SystemTime::now() - hour)
+        .unwrap();
+    let places = places(&root.0, &[]);
+    assert_eq!(find(AgentSource::Codex, &places), Some(new));
+    assert_eq!(find(AgentSource::Claude, &places), None);
+
+    put(&root.0.join("roaming\\npm\\codex.cmd"));
+    assert_eq!(
+        find(AgentSource::Codex, &places),
+        Some(root.0.join("roaming\\npm\\codex.cmd"))
+    );
 }
 
 #[test]
