@@ -323,6 +323,7 @@ fn bytes_between(file: &Path, start: u64, end: u64) -> Result<Vec<u8>, (&'static
 }
 
 /// The transcript's last bytes, as many as a catch-up reads, or `None` when it cannot be read.
+#[cfg(windows)]
 pub(crate) fn tail(file: &Path) -> Option<Vec<u8>> {
     let length = fs::metadata(file).ok()?.len();
     bytes_between(file, length.saturating_sub(TAIL), length).ok()
