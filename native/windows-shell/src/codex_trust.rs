@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use agent_watch_core::AgentSource;
 use agent_watch_core::codex_trust::{
-    CONFIRM, ListedHook, OwnHook, QUESTION, TrustOffer, TrustProblem, question_text,
+    CONFIRM, ListedHook, OwnHook, QUESTION, TrustOffer, TrustProblem, check_trusted, question_text,
     reporting_hooks, waiting_for_trust, windows_git_hook,
 };
 use agent_watch_core::git_rules::CANCEL;
@@ -42,6 +42,9 @@ struct State {
     trusted: BTreeSet<PathBuf>,
     problem: Option<(PathBuf, String)>,
     shown: Option<Shown>,
+    /// How often hooks were written or taken out: an answer Codex gave before that is not about
+    /// what stands there now.
+    changes: u64,
 }
 
 thread_local! {
@@ -93,6 +96,7 @@ pub fn page_opened() {
         state.problem = None;
         state.shown = None;
     });
+    draw_question();
 }
 
 /// The hooks in `folder` were written again or taken out, so what Codex said of them is over.
@@ -100,6 +104,7 @@ pub fn hooks_changed(folder: &Path) {
     with_state(|state| {
         state.trusted.remove(folder);
         state.problem = None;
+        state.changes += 1;
     });
 }
 
@@ -123,18 +128,30 @@ pub fn pressed(folder: PathBuf) {
         return;
     };
     let question = Question::new(program, home, folder.clone(), own_hooks(&sender, &executor));
-    with_state(|state| {
+    let changes = with_state(|state| {
         state.problem = None;
         state.asking = Some(folder);
+        state.changes
     });
     redraw();
     std::thread::spawn(move || {
         let listed = question.look();
         let _ = slint::invoke_from_event_loop(move || {
-            looked(question, listed, &sender, &executor);
+            if answered(changes) {
+                looked(question, listed, &sender, &executor);
+            }
             redraw();
         });
     });
+}
+
+/// Codex answered. Whether the answer is still about the hooks that stand there, given how many
+/// changes there had been when it was asked.
+fn answered(changes: u64) -> bool {
+    with_state(|state| {
+        state.asking = None;
+        state.changes == changes
+    })
 }
 
 fn looked(
@@ -143,12 +160,15 @@ fn looked(
     sender: &str,
     executor: &str,
 ) {
-    with_state(|state| state.asking = None);
     match listed {
         Err(problem) => failed(question.folder, &problem),
         Ok(hooks) => {
             let waiting = waiting_for_trust(&hooks);
             if waiting.is_empty() {
+                if let Err(problem) = check_trusted(&hooks) {
+                    failed(question.folder, &problem);
+                    return;
+                }
                 log_event(&format!(
                     "Codex already trusts Agent Watch's hooks in {}",
                     question.folder.display()
@@ -172,14 +192,18 @@ fn looked(
 /// The yes: Codex is asked to trust the hooks that were shown.
 fn confirmed() {
     let Some(shown) = with_state(|state| state.shown.take()) else {
+        draw_question();
         return;
     };
-    with_state(|state| state.asking = Some(shown.question.folder.clone()));
+    let changes = with_state(|state| {
+        state.asking = Some(shown.question.folder.clone());
+        state.changes
+    });
     redraw();
     std::thread::spawn(move || {
         let outcome = shown.question.trust(&shown.hooks);
         let _ = slint::invoke_from_event_loop(move || {
-            with_state(|state| state.asking = None);
+            let is_current = answered(changes);
             let folder = shown.question.folder;
             match outcome {
                 Ok(()) => {
@@ -188,7 +212,9 @@ fn confirmed() {
                         shown.hooks.len(),
                         folder.display()
                     ));
-                    with_state(|state| state.trusted.insert(folder));
+                    if is_current {
+                        with_state(|state| state.trusted.insert(folder));
+                    }
                 }
                 Err(problem) => failed(folder, &problem),
             }
@@ -210,6 +236,11 @@ fn failed(folder: PathBuf, problem: &TrustProblem) {
 fn redraw() {
     crate::tooling_page::with_tooling(|_, _| {});
     crate::git_protection::with_page(|_| {});
+    draw_question();
+}
+
+/// The question over the window, or its absence.
+fn draw_question() {
     APP.with(|app| {
         let app = app.borrow();
         let window = app.as_ref().and_then(|app| app.settings_window.as_ref());
@@ -285,9 +316,25 @@ mod tests {
         assert!(with_state(|state| state.shown.is_none()));
         assert_eq!(offer(&folder, true), TrustOffer::Trusted);
 
+        // Turned off by the person: it will not run, whatever Codex thinks of its hash.
+        hook.is_enabled = false;
+        hooks_changed(&folder);
+        looked(question.clone(), Ok(vec![hook.clone()]), "s", "e");
+        assert_eq!(offer(&folder, true), TrustOffer::Ask);
+        assert!(problem().is_some_and(|(_, text)| text.contains("turned off")));
+
+        hook.is_enabled = true;
         hook.is_trusted = false;
         hooks_changed(&folder);
         looked(question, Ok(vec![hook]), "s", "e");
         assert!(with_state(|state| state.shown.is_some()));
+    }
+
+    #[test]
+    fn an_answer_from_before_the_hooks_were_rewritten_does_not_count() {
+        let asked = with_state(|state| state.changes);
+        assert!(answered(asked));
+        hooks_changed(Path::new(r"C:\rewritten"));
+        assert!(!answered(asked));
     }
 }

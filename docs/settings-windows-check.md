@@ -285,7 +285,7 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
   пишет `Off` в каждой строке;
 - закрытое окно оставляет приложение и виджет.
 
-168 из 168 в Windows Sandbox через `sandbox-check.ps1`, как описано в
+169 из 169 в Windows Sandbox через `sandbox-check.ps1`, как описано в
 [проверке виджета](widget-windows-check.md); до страницы `Widget` — 20 из 20 и на машине (замер: Windows
 10.0.22621). Негативные прогоны:
 

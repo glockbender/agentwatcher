@@ -103,6 +103,8 @@ pub enum TrustProblem {
     /// The hooks are not the ones the person was shown. Nothing was trusted.
     Changed,
     StillNotTrusted(Vec<String>),
+    /// A person turned these off in Codex. Trust does not turn a hook on.
+    TurnedOff(Vec<String>),
 }
 
 impl TrustProblem {
@@ -124,6 +126,13 @@ impl TrustProblem {
             }
             Self::StillNotTrusted(events) => {
                 format!("Codex still does not trust: {}.", events.join(", "))
+            }
+            Self::TurnedOff(events) => {
+                return format!(
+                    "These hooks are turned off in Codex, so it does not run them: {}. Turn them \
+                     on in Codex: Settings \u{2192} Hooks or /hooks.",
+                    events.join(", ")
+                );
             }
         };
         format!("{what} {BY_HAND}")
@@ -287,21 +296,27 @@ pub fn still_the_shown_ones(
     }
 }
 
-/// Whether Codex trusts them all, from a listing taken after the write.
+/// Whether Codex trusts them all and runs them, from a listing taken when nothing waits for a
+/// person's yes.
 ///
 /// # Errors
 ///
-/// `StillNotTrusted` with the events of those it does not.
+/// `StillNotTrusted` with the events of those it does not trust, `TurnedOff` with those a person
+/// turned off there.
 pub fn check_trusted(after: &[ListedHook]) -> Result<(), TrustProblem> {
-    let left: Vec<String> = after
-        .iter()
-        .filter(|hook| hook.wants_trust())
-        .map(|hook| hook.event.to_owned())
-        .collect();
-    if left.is_empty() {
+    let events = |which: fn(&ListedHook) -> bool| -> Vec<String> {
+        let chosen = after.iter().filter(|hook| which(hook));
+        chosen.map(|hook| hook.event.to_owned()).collect()
+    };
+    let left = events(ListedHook::wants_trust);
+    if !left.is_empty() {
+        return Err(TrustProblem::StillNotTrusted(left));
+    }
+    let off = events(|hook| !hook.is_enabled);
+    if off.is_empty() {
         Ok(())
     } else {
-        Err(TrustProblem::StillNotTrusted(left))
+        Err(TrustProblem::TurnedOff(off))
     }
 }
 
