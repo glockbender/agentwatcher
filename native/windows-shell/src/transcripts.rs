@@ -69,6 +69,21 @@ impl Transcripts {
             .set_poll_interval(poll.filter(|_| self.roots.is_some()), now)
     }
 
+    /// The agents' folders, asked again after a change of the settings: a folder added is searched
+    /// from the next read, and a file found in one taken off the list is not read any more.
+    pub fn set_roots(&mut self, roots: TranscriptRoots, now: Moment) -> Steps {
+        if self.roots.as_ref().is_none_or(|known| *known == roots) {
+            return Vec::new();
+        }
+        let steps = self
+            .watcher
+            .folders_changed(now, |session, file: &PathBuf| {
+                roots.hold(file, session.source())
+            });
+        self.roots = Some(roots);
+        steps
+    }
+
     /// Whether a transcript is being read now, as Swift's `isPolling` says it: reading is on and
     /// a read is due or under way.
     pub fn is_polling(&self) -> bool {

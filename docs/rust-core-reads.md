@@ -470,8 +470,8 @@ Codex в покое, порог крестика ровно, сроки и ра�
 | `testCatchingUpTakesTheSessionsCurrentNameFromTheEndOfTheFile` | шаг 4: правило — в ядре, `session_description`; его вызова при догоне нет |
 | `testCatchingUpTakesTheBranchTheSessionIsOnNow` | шаг 4: правило — в ядре, `session_description`; его вызова при догоне нет |
 | `testAnOrdinaryPollDoesNotReadTheTailForADescription` | здесь, `transcript_watcher` |
-| `testCatchingUpTakesACodexThreadsNameFromTheIndexBesideIt` | шаг 4: имя потока Codex (`CodexThreadIndex`) |
-| `testCatchingUpTakesTheNameFromTheIndexOfTheFolderTheThreadLivesIn` | шаг 4: имя потока Codex (`CodexThreadIndex`) |
+| `testCatchingUpTakesACodexThreadsNameFromTheIndexBesideIt` | правило — в ядре, `codex_thread_name`; случай — в `windows-app`, `transcript_files` |
+| `testCatchingUpTakesTheNameFromTheIndexOfTheFolderTheThreadLivesIn` | правило — в ядре, `codex_thread_name`; случай — в `windows-app`, `transcript_files` |
 
 Страницы ресурсов и квот: под именами Swift перенесены 2 случая `ResourcesPaneTests` — отчёт в
 них строит `resource_attribution::report` над той же выдуманной таблицей — и случай

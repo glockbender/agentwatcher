@@ -10,7 +10,8 @@ use agent_watch_core::working_copies::project_folder;
 
 use crate::worktree_report::git_path;
 
-/// How long each of Git's two answers may take, as `GitCommand.run` waits by default.
+/// How long each of Git's two answers may take, as Swift gives them. The projects window shows
+/// its rows once every folder has answered, so one that does not must not hold them for long.
 const CALL_LIMIT: Duration = Duration::from_secs(5);
 
 /// The working copy `folder` lies in, its paths resolved as `plain_canonical` spells them; `None`

@@ -192,6 +192,12 @@ pub fn agent_end_note(end: &AgentEnd) -> String {
     }
 }
 
+/// Claude Code's own record says the session waits for nobody any more (ADR-0010). The same shape
+/// as the transcript's lines, because the two are read side by side.
+pub fn dialog_gone_note(session: &SessionSnapshot) -> String {
+    format!("{} · record · the dialog is gone", label(session))
+}
+
 /// A session's terminal was found gone with its agent left behind (ADR-0013).
 pub fn terminal_closed_note(session: &SessionSnapshot) -> String {
     format!(

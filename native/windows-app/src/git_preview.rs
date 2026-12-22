@@ -15,7 +15,7 @@ use crate::disk_usage::plain_canonical;
 use crate::git_command::{CommandOutput, git};
 
 /// As long as Swift gives `GitCommand`.
-const TIMEOUT: Duration = Duration::from_secs(10);
+const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The configuration key in which a repository names the branches it protects.
 const PROTECTED_BRANCH: &str = "mothership.protectedBranch";

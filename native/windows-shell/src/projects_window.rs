@@ -216,9 +216,13 @@ fn open_waiting(id: &str) {
 
 fn open_chat(id: &str) {
     let chat = APP.with(|app| app.borrow().as_ref()?.projects.open(id));
-    let Some(chat) = chat else {
-        return;
-    };
+    if let Some(chat) = chat {
+        find_link(chat);
+    }
+}
+
+/// Asks where the chat is now, on a thread of its own.
+fn find_link(chat: OpenChat) {
     let started = std::thread::Builder::new()
         .name("chat link".into())
         .spawn(move || {
@@ -228,7 +232,8 @@ fn open_chat(id: &str) {
     drop(started);
 }
 
-/// The chat's link was asked again after the click: it is opened, unless the window has closed.
+/// The chat's link was asked again after the click: it is opened, unless the window has closed. A
+/// chat that got a new process meanwhile is looked for once more under that one.
 fn link_found(chat: &OpenChat, link: Option<&str>) {
     let is_open = APP.with(|app| {
         app.borrow()
@@ -239,7 +244,11 @@ fn link_found(chat: &OpenChat, link: Option<&str>) {
         return;
     }
     let was_opened = link.map(system::open_address);
-    change(|app| app.projects.finish_open(chat, was_opened));
+    let mut again = None;
+    change(|app| again = app.projects.finish_open(chat, was_opened));
+    if let Some(chat) = again {
+        find_link(chat);
+    }
 }
 
 /// The window, while it is open, as the app now is.

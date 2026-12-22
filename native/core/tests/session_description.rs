@@ -7,10 +7,12 @@
 use std::cell::{Cell, RefCell};
 
 use agent_watch_core::JsonValue;
+use agent_watch_core::capture::label_for_raw_identifier;
 use agent_watch_core::process::PathSpelling;
 use agent_watch_core::session_description::{
     CODEX_INDEX_BYTE_COUNT, CodexSessionResolution, TRANSCRIPT_TAIL_BYTE_COUNT, TitleFiles,
-    claude_description_in_transcript_tail, project_name, resolve, resolve_codex_session,
+    claude_description_in_transcript_tail, codex_thread_name, project_name, resolve,
+    resolve_codex_session,
 };
 use agent_watch_core::wire::{AgentSource, SessionDescription};
 
@@ -621,4 +623,66 @@ fn a_codex_payload_without_a_session_id_resolves_to_no_title() {
         None
     );
     assert_eq!(reads.into_inner(), None);
+}
+
+// The cases of `CodexThreadIndexTests`: the name found by the session's label.
+
+const THREAD: &str = "01a05e55-adab-7881-abc6-b9fe09056a27";
+const OTHER: &str = "019dcf8f-dbab-7573-8b4e-00720b3d58c3";
+
+fn named(id: &str, name: &str) -> String {
+    format!(r#"{{"id":"{id}","thread_name":"{name}"}}"#)
+}
+
+fn name_of_the_thread(index: &[&str]) -> Option<String> {
+    codex_thread_name(&label_for_raw_identifier(THREAD), &lines(index))
+}
+
+#[test]
+fn a_thread_is_found_by_hashing_the_identifiers_in_the_index() {
+    let index = [
+        &named(OTHER, "someone else's thread")[..],
+        &named(THREAD, "Разобрать тред и задачи"),
+    ];
+    assert_eq!(
+        name_of_the_thread(&index).as_deref(),
+        Some("Разобрать тред и задачи")
+    );
+}
+
+#[test]
+fn the_last_name_a_thread_was_given_is_the_one_it_goes_by() {
+    let index = [
+        &named(THREAD, "New voice chat")[..],
+        &named(OTHER, "someone else's thread"),
+        &named(THREAD, "Realtime Voice Chat"),
+        // Swift keeps the name it has when a later line gives none.
+        &format!(r#"{{"id":"{THREAD}"}}"#),
+    ];
+    assert_eq!(
+        name_of_the_thread(&index).as_deref(),
+        Some("Realtime Voice Chat")
+    );
+}
+
+#[test]
+fn an_unreadable_line_does_not_hide_the_threads_below_it() {
+    let index = [
+        &format!(r#"{{"id":"{THREAD}","thread_name"#)[..],
+        &named(THREAD, "Разобрать тред и задачи"),
+        r#"{"id":"01a05e55-adab"#,
+    ];
+    assert_eq!(
+        name_of_the_thread(&index).as_deref(),
+        Some("Разобрать тред и задачи")
+    );
+}
+
+#[test]
+fn a_thread_the_index_does_not_name_has_no_name() {
+    let index = [
+        &named(OTHER, "someone else's thread")[..],
+        &format!(r#"{{"id":"{THREAD}"}}"#),
+    ];
+    assert_eq!(name_of_the_thread(&index), None);
 }

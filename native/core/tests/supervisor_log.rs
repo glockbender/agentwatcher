@@ -6,8 +6,8 @@ mod support;
 use agent_watch_core::engine::{AgentEnd, EventIngestionError, Withholding};
 use agent_watch_core::supervisor_log;
 use agent_watch_core::supervisor_log::{
-    UNREADABLE, continued_note, fact_name, fault_note, ingestion_refusal, label, label_of_id,
-    refusal, refused_fact_note, refused_note, release_note, terminal_closed_note,
+    UNREADABLE, continued_note, dialog_gone_note, fact_name, fault_note, ingestion_refusal, label,
+    label_of_id, refusal, refused_fact_note, refused_note, release_note, terminal_closed_note,
     transcript_fact_note, unnamed_copy_note, viewer_found_note, viewer_gone_note, withheld_note,
 };
 use agent_watch_core::{
@@ -264,6 +264,10 @@ fn a_fault_is_said_with_its_detail_and_its_recovery_without() {
 fn a_terminal_gone_or_found_is_said() {
     let row = session(AgentSource::Claude);
 
+    assert_eq!(
+        dialog_gone_note(&row),
+        "Claude · claude:session-0 · record · the dialog is gone"
+    );
     assert_eq!(
         terminal_closed_note(&row),
         "Claude · claude:session-0 · terminal closed; its agent hangs without it"

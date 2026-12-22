@@ -7,10 +7,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use agent_watch_core::capture::label_for_raw_identifier;
 use agent_watch_core::desktop_session_link::claude;
+use agent_watch_core::process::{ClaudeSessionState, ClaudeSessionStatus};
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::time::Moment;
 use agent_watch_core::wire::{AgentSource, SessionClientKind};
-use agent_watch_windows::project_sessions::{locations, record_of_live_process};
+use agent_watch_windows::project_sessions::{locations, record_of_live_process, status_of_process};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
@@ -125,4 +126,40 @@ fn codex_and_rows_outside_a_desktop_client_have_no_location() {
     let mut terminal_row = claude_row;
     terminal_row.client_kind = Some(SessionClientKind::Cli);
     assert!(locations(&[terminal_row], &folders, &started()).is_empty());
+}
+
+/// The one thing no hook tells: what the session does now, read from the process's own file in
+/// the first folder that has it. A record that says no known word teaches nothing.
+#[test]
+fn a_process_says_what_its_session_does_in_its_own_record() {
+    let (default, listed) = (folder(), folder());
+    let folders = [default.0.clone(), listed.0.clone()];
+    assert_eq!(status_of_process(&folders, 357), None);
+
+    let write = |status: &str| {
+        let record = serde_json::json!({
+            "pid": 357, "status": status, "statusUpdatedAt": 1_800_000_000_000_i64,
+        });
+        std::fs::write(
+            listed.0.join("sessions").join("357.json"),
+            record.to_string(),
+        )
+        .unwrap();
+        status_of_process(&folders, 357)
+    };
+    let at = Moment::from_unix_seconds(1_800_000_000);
+    for (word, state) in [
+        ("waiting", ClaudeSessionState::Waiting),
+        ("busy", ClaudeSessionState::Busy),
+    ] {
+        assert_eq!(
+            write(word),
+            Some(ClaudeSessionStatus {
+                state,
+                updated_at: at
+            })
+        );
+    }
+    assert_eq!(write("dreaming"), None);
+    assert_eq!(status_of_process(&folders, 358), None);
 }

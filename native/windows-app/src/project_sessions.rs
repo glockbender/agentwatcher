@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use agent_watch_core::desktop_session_link::claude_for_record;
-use agent_watch_core::process::ClaudeSessionRecord;
+use agent_watch_core::process::{ClaudeSessionRecord, ClaudeSessionStatus};
 use agent_watch_core::session::SessionSnapshot;
 use agent_watch_core::time::Moment;
 use agent_watch_core::wire::AgentSource;
@@ -44,15 +44,33 @@ pub fn record_of_live_process(
         .find_map(|folder| record_in(folder, process_id, start_time))
 }
 
+/// What Claude Code's record of process `process_id` says the session is doing, from the first of
+/// `claude_folders` that has the process's file; nothing when it does not read. The process is
+/// not asked about: a record a dead one left is older than the dialog it would answer for, and
+/// the engine passes it over (`SessionStateEngine::apply_status`).
+pub fn status_of_process(
+    claude_folders: &[PathBuf],
+    process_id: i32,
+) -> Option<ClaudeSessionStatus> {
+    let bytes = claude_folders
+        .iter()
+        .find_map(|folder| std::fs::read(record_file(folder, process_id)).ok())?;
+    ClaudeSessionStatus::from_session_record(&bytes)
+}
+
+/// Where Claude Code keeps its record of a process in one of its folders.
+fn record_file(folder: &Path, process_id: i32) -> PathBuf {
+    folder
+        .join(ClaudeSessionRecord::FOLDER)
+        .join(ClaudeSessionRecord::file_name(process_id))
+}
+
 fn record_in(
     folder: &Path,
     process_id: i32,
     start_time: &impl Fn(i32) -> Option<Moment>,
 ) -> Option<ClaudeSessionRecord> {
-    let file = folder
-        .join(ClaudeSessionRecord::FOLDER)
-        .join(ClaudeSessionRecord::file_name(process_id));
-    let bytes = std::fs::read(file).ok()?;
+    let bytes = std::fs::read(record_file(folder, process_id)).ok()?;
     ClaudeSessionRecord::live(&bytes, process_id, start_time(process_id))
 }
 

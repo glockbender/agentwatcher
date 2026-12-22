@@ -1740,7 +1740,11 @@ $form.Add_Shown({
     [IO.File]::WriteAllText($file, '{}', $utf8)
     $records = Join-Path $support '.claude\sessions'
     New-Item -ItemType Directory -Force $records | Out-Null
-    function Start-QuietAgent($folder, $session) {
+    # The last one keeps its files in a folder a person listed beside the default one.
+    $listed = Join-Path $support 'claude-work'
+    New-Item -ItemType Directory -Force (Join-Path $listed 'sessions'), (Join-Path $listed 'projects\C--work-listed') | Out-Null
+    [IO.File]::WriteAllText($file, (@{ claudeFolders = @($listed) } | ConvertTo-Json -Compress), $utf8)
+    function Start-QuietAgent($folder, $session, $records = $records) {
         $quietStart = New-Object System.Diagnostics.ProcessStartInfo $agentProgram
         $quietStart.Arguments = '/d /c "ping -n 121 127.0.0.1 >nul"'
         $quietStart.UseShellExecute = $false; $quietStart.CreateNoWindow = $true
@@ -1764,14 +1768,35 @@ $form.Add_Shown({
     New-Item -ItemType Directory -Force $quietFolder | Out-Null
     $quietTranscript = Join-Path $quietFolder "$quietId.jsonl"
     [IO.File]::WriteAllText($quietTranscript, "{`"type`":`"ai-title`",`"aiTitle`":`"Water the quiet ferns`",`"sessionId`":`"$quietId`"}`n", $utf8)
-    Start-QuietAgent 'C:\work\quiet' $quietId | Out-Null
+    $quiet = Start-QuietAgent 'C:\work\quiet' $quietId
+    $listedId = 'cdcdcdcd-8888-4888-8888-cdcdcdcdcdcd'
+    [IO.File]::WriteAllText((Join-Path $listed "projects\C--work-listed\$listedId.jsonl"), "{`"type`":`"ai-title`",`"aiTitle`":`"Sort the listed seeds`",`"sessionId`":`"$listedId`"}`n", $utf8)
+    Start-QuietAgent 'C:\work\listed' $listedId (Join-Path $listed 'sessions') | Out-Null
     $process = [System.Diagnostics.Process]::Start($start)
     Test-That 'an agent that ran before the app has a row, named by its transcript' ((Wait-RowsNamed 'Water the quiet ferns' 1) -eq 1)
+    Test-That 'so has one in a folder a person listed, named by its transcript there' ((Wait-RowsNamed 'Sort the listed seeds' 1) -eq 1)
     "rows with nothing heard: $((Get-RowNames $process.Id) -join ' | ')"
     Send-Hook 'Stop' "{`"session_id`":`"$quietId`",`"transcript_path`":`"$($quietTranscript.Replace('\', '\\'))`",`"cwd`":`"C:\\work\\quiet`",`"hook_event_name`":`"Stop`"}"
     Start-Sleep -Milliseconds 1500
     $rows = Get-RowNames $process.Id
-    Test-That "its first hook lands on that row: $($rows -join ' | ')" ($rows.Count -eq 1 -and $rows[0] -like '*Water the quiet ferns*')
+    Test-That "its first hook lands on that row: $($rows -join ' | ')" (
+        $rows.Count -eq 2 -and @($rows -like '*Water the quiet ferns*').Count -eq 1)
+    # A person answers its dialog: no hook says so, only Claude Code's record of the process does
+    # (`src/records.rs`). While the record still says `waiting` the row waits.
+    function Write-QuietStatus($status) {
+        $record = @{ pid = $quiet.Id; startedAt = ([DateTimeOffset]$quiet.StartTime.ToUniversalTime()).ToUnixTimeMilliseconds(); entrypoint = 'cli'; cwd = 'C:\work\quiet'; sessionId = $quietId
+            status = $status; statusUpdatedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+        [IO.File]::WriteAllText((Join-Path $records "$($quiet.Id).json"), ($record | ConvertTo-Json -Compress), $utf8)
+    }
+    function Get-DialogsGone { @(Get-Content (Join-Path $support 'AgentWatch\event-debug.log') -Encoding UTF8 | Where-Object { $_ -match 'record . the dialog is gone' }).Count }
+    Send-Hook 'PermissionRequest' "{`"session_id`":`"$quietId`",`"transcript_path`":`"$($quietTranscript.Replace('\', '\\'))`",`"cwd`":`"C:\\work\\quiet`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+    Write-QuietStatus 'waiting'
+    Start-Sleep -Milliseconds 1500
+    $before = Get-DialogsGone
+    Write-QuietStatus 'busy'
+    foreach ($attempt in 1..12) { Start-Sleep -Milliseconds 250; if ((Get-DialogsGone) -gt $before) { break } }
+    Test-That "a dialog answered ends the wait by the process's own record, after $($attempt * 250) ms; $before such ends before it" (
+        $before -eq 0 -and (Get-DialogsGone) -eq 1)
     $late = Start-QuietAgent 'C:\work\late' $null
     $second = [System.Diagnostics.Process]::Start($start)
     Test-That 'an agent that started since is found when the widget is asked for' ((Wait-RowsNamed 'late' 1) -eq 1)

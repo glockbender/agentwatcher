@@ -2,7 +2,7 @@
 
 Situations that look like a bug in Agent Watch, why they happen, and what to do.
 
-Each entry says which version it was checked on. Claude Code, Codex and macOS change without
+Each entry says which version it was checked on. Claude Code, Codex, macOS and Windows change without
 notice, so on a newer version an entry may no longer be true.
 
 ## A Claude session shows `[still no name]`
@@ -276,3 +276,33 @@ to Agent Watch, and a character that layout puts on AltGr+W is not typed.
 combination, for example Ctrl+Shift+W, or press **Clear** to have none.
 
 **Checked on:** Windows 10.0.22621, keys sent by scan code in Windows Sandbox.
+
+## Windows warns about the installer
+
+**Why:** The installer is not signed by a publisher Windows knows, so SmartScreen says that Windows
+protected your PC.
+
+**What to do:** Check that you downloaded the file from the project's
+[Releases](https://github.com/glockbender/agentwatcher/releases) page. Then choose **More info → Run
+anyway**. Updates the app installs itself are checked against its own signature.
+
+**Checked on:** not recorded.
+
+## The Agent Watch icon is not on the Windows taskbar
+
+**Why:** Windows 11 puts the icon of a new app behind the arrow (`^`) at the right end of the
+taskbar.
+
+**What to do:** Click the arrow and drag the icon onto the taskbar. Or turn it on in **Windows
+Settings → Personalization → Taskbar → Other system tray icons**.
+
+**Checked on:** not recorded.
+
+## On Windows a click brings the terminal forward, but not the tab
+
+**Why:** Windows Terminal has no way to tell another program which tab an agent runs in. Agent Watch
+brings the right window forward and leaves the tab as it was.
+
+**What to do:** Choose the tab yourself. An agent in a window of its own is reached with one click.
+
+**Checked on:** Windows Terminal 1.25.3131.0, Windows 10.0.22621.

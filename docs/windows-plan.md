@@ -56,7 +56,8 @@
 |---|---|---|---|
 | Строки сессий: состояние, фаза, порядок | есть: ядро и `src/rows.rs` | тесты ядра `event_engine`, `reducer`, `ordering`, `lifecycle`; тесты `src/rows.rs`; `check.ps1` | `SessionLifecycleTests`, `SessionOrderingTests`, `RustCoreTests` |
 | Приём событий от агентов | есть: канал `windows-app`, `native/sender` | `windows-app/tests/channel.rs`, `sender/tests/executable.rs`; `check.ps1` шлёт настоящим отправителем | `AgentWatchIngressTests`, `HookIngressControllerTests`, `WireFixtureTests` |
-| Чтение транскриптов | частично: без добавленных папок и имени треда Codex | тесты ядра `transcript_*`, `windows-app` `transcript_files`; `check.ps1`, прерванный ход | `TranscriptWatcherTests`, `TranscriptReaderTests`, `TranscriptLocatorTests` |
+| Чтение транскриптов | есть, и в добавленных папках | тесты ядра `transcript_*`, `windows-app` `transcript_files`; `check.ps1`, прерванный ход | `TranscriptWatcherTests`, `TranscriptReaderTests`, `TranscriptLocatorTests` |
+| Конец ожидания из записи процесса Claude | есть: `src/records.rs`, правила — `record_watch` ядра ([виджет](widget-windows.md)) | тесты ядра `record_watch`; `windows-app/tests/project_sessions.rs`; `check.ps1`, ответ на диалог | `SessionRecordWatcherTests`, `ClaudeSessionStatusTests` |
 | Выход процесса агента, «нет связи» | есть: `lookup::exit_watcher`, `src/silence.rs` | `lookup/tests/exit_watcher.rs`; `check.ps1`, смерть без `SessionEnd` | `SessionProcessExitWatcherTests`, `SessionHostLivenessTests` |
 | Агенты без хуков | есть, только Claude, как на macOS: `ClaudeProcessRules::live_sessions` ядра, `windows-app` `agent_processes`, `src/discovery.rs`; при открытии меню значка поиска нет ([виджет](widget-windows.md)) | тесты ядра `live_sessions`, `discovered_process`; `windows-app/tests/agent_processes.rs`; `check.ps1`, агенты без хуков | `AgentProcessScannerTests`, `DiscoveredProcessRowTests` |
 | Расход ресурсов | есть ([ADR-0054](adr/0054-windows-counts-memory-as-the-private-working-set.md)), по дереву процессов | `lookup/tests/resource_sampler.rs`, `live_kernel.rs`; `settings-check.ps1`, `Resources`; меню значка — руками | `ResourceMonitorTests`, `ProcessResourceSamplerTests` |
@@ -80,7 +81,7 @@
 | Карточка сессии при наведении | есть, без строки о том, куда ведёт щелчок | тесты `src/card.rs`; `check.ps1` | `SessionHoverCardTests` |
 | Маячок ожидающих чатов | есть | тесты `src/beacon.rs`; `check.ps1`; `settings-check.ps1` | `FullScreenDotTests` |
 | Список ждущих чатов | есть, в [окне проектов](projects-windows.md) | тесты ядра `waiting_chats`; `projects-check.ps1`; `check.ps1`, щелчок по маяку | `WaitingChatsTests` |
-| Другие папки агента | частично: `Add Folder…` ставит хуки, транскрипты оттуда не читаются | тесты ядра `agent_folders` | `AgentFoldersTests` |
+| Другие папки агента | есть: `Add Folder…` ставит хуки, оттуда же читаются транскрипты и записи процессов | тесты ядра `agent_folders`; `windows-app` `transcript_files`; `check.ps1`, агент в добавленной папке | `AgentFoldersTests` |
 | Журнал событий для отладки | есть | тесты `windows-app` `event_log_file`; `settings-check.ps1` | `EventDebugLogTests` |
 | Адреса `agentwatch://` | есть (`src/links.rs`) | тесты ядра `catalog_fixture`, `wire`; тесты `src/links.rs`; `projects-check.ps1`, передача первой копии; `update-check.ps1`, запись при установке | `CatalogFixtureTests` |
 | Постоянная ссылка на отправитель | не нужна: хуки называют программы папки `current` ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)) | `update-sandbox.ps1` | `SenderLinkTests` |

@@ -27,6 +27,7 @@ mod overflow;
 mod place;
 mod projects;
 mod projects_window;
+mod records;
 mod resources;
 mod rows;
 mod settings;
@@ -53,6 +54,7 @@ mod ui {
 }
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agent_watch_core::end_agent_question;
@@ -165,6 +167,8 @@ struct App {
     painted: Option<(Vec<IconCell>, bool)>,
     /// Each working session's transcript, read on the core's schedule.
     transcripts: transcripts::Transcripts,
+    /// Claude Code's record of each session that waits for a person (`src/records.rs`).
+    records: records::Records,
     /// What the agents use, read every five seconds while watching is on and a row is open.
     resources: resources::Resources,
     /// When Claude's limits are read and asked for; what is known of them is the engine's.
@@ -287,6 +291,33 @@ fn click_menu_line(index: i32) {
     }
 }
 
+/// Every folder Claude Code keeps its files in: the default one, then those a person listed,
+/// asked on every use, so a folder added in Tooling counts from the next one.
+fn claude_folders(app: &App) -> Vec<PathBuf> {
+    app.tooling
+        .folders(app.settings.values())
+        .folders(AgentSource::Claude)
+        .cloned()
+        .collect()
+}
+
+fn claude_folders_now() -> Vec<PathBuf> {
+    APP.with(|app| app.borrow().as_ref().map(claude_folders))
+        .unwrap_or_default()
+}
+
+/// Where the agents' transcripts lie, in the default folders and in the listed ones.
+fn transcript_roots(
+    tooling: &tooling::Tooling,
+    values: &std::collections::BTreeMap<String, agent_watch_core::JsonValue>,
+) -> TranscriptRoots {
+    let folders = tooling.folders(values);
+    TranscriptRoots::in_folders(
+        folders.folders(AgentSource::Claude),
+        folders.folders(AgentSource::Codex),
+    )
+}
+
 /// Runs a click through the core with no borrow of the app held while a window is raised:
 /// Windows may send this thread's windows messages meanwhile. When the core answers with its
 /// question about ending an agent, the widget puts it over the rows, shown even if it was hidden:
@@ -305,7 +336,7 @@ fn click_session(
     }
     let mut clicker = click::Clicker::new(
         mark as fn(&str) -> Option<SessionSnapshot>,
-        home_folder(DEBUG).as_deref(),
+        claude_folders_now(),
     );
     let click = click(&mut clicker);
     let asks = matches!(click, SessionClick::AsksToEndAgent(_));
@@ -379,7 +410,7 @@ fn answered(yes: bool) {
         }
         let mut clicker = click::Clicker::new(
             mark as fn(&str) -> Option<SessionSnapshot>,
-            home_folder(DEBUG).as_deref(),
+            claude_folders_now(),
         );
         let ending = session_reach::end_agent(&session_id, session.as_ref(), &mut clicker);
         for note in &clicker.notes {
@@ -738,8 +769,6 @@ fn note_kept(kept: Option<&std::path::Path>) {
     SETTINGS_NOTE.with(|note| *note.borrow_mut() = text);
 }
 
-/// `writes` put into the settings file, when there are any, and the app read again from the
-/// support folder: the settings file and the themes.
 /// The updater, with the version it found and the checks the settings ask of it.
 fn start_updates() {
     let version = update::start();
@@ -752,6 +781,8 @@ fn start_updates() {
     update::schedule(checks.unwrap_or(false));
 }
 
+/// `writes` put into the settings file, when there are any, and the app read again from the
+/// support folder: the settings file and the themes.
 fn write_settings(writes: &[SettingWrite]) {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
@@ -781,14 +812,17 @@ fn write_settings(writes: &[SettingWrite]) {
         let watching = app
             .resources
             .set_enabled(app.settings.watches_resources(), now());
-        Some((
-            poll_changed.then(|| app.transcripts.set_poll(poll, now())),
-            watching,
-        ))
+        let mut reading = Vec::new();
+        if poll_changed {
+            reading.extend(app.transcripts.set_poll(poll, now()));
+        }
+        let roots = transcript_roots(&app.tooling, app.settings.values());
+        reading.extend(app.transcripts.set_roots(roots, now()));
+        Some((reading, watching))
     });
     refresh();
-    if let Some((steps, watching)) = steps {
-        run_transcript_steps(steps.unwrap_or_default());
+    if let Some((reading, watching)) = steps {
+        run_transcript_steps(reading);
         run_resource_steps(watching);
     }
 }
@@ -1620,10 +1654,12 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     shortcuts.apply(settings.toggle_shortcut);
 
-    // The agents' folders in the account's home, or a debug build's `AGENT_WATCH_HOME_DIR`.
+    // The agents' folders in the account's home, or a debug build's `AGENT_WATCH_HOME_DIR`, and
+    // those a person listed.
+    let tooling = tooling::Tooling::new(home_folder(DEBUG), support_folder(DEBUG).as_deref());
     let transcripts = transcripts::Transcripts::new(
         settings.transcript_poll,
-        home_folder(DEBUG).map(|home| TranscriptRoots::in_home(&home)),
+        home_folder(DEBUG).map(|_| transcript_roots(&tooling, settings.values())),
     );
     let watches_resources = settings.watches_resources();
     APP.with(|app| {
@@ -1654,6 +1690,7 @@ fn main() -> Result<(), slint::PlatformError> {
             menu_ids: Vec::new(),
             painted: None,
             transcripts,
+            records: records::Records::default(),
             resources: resources::Resources::new(watches_resources),
             usage: usage::UsageFeed::new(home_folder(DEBUG)),
             agent_icons: agent_icons::AgentIcons::default(),
@@ -1678,7 +1715,7 @@ fn main() -> Result<(), slint::PlatformError> {
             event_log: support_folder(DEBUG).and_then(|folder| EventLogFile::open(&folder)),
             event_window: None,
             version: None,
-            tooling: tooling::Tooling::new(home_folder(DEBUG), support_folder(DEBUG).as_deref()),
+            tooling,
             git_protection: git_protection::GitPage::new(support_folder(DEBUG).as_deref()),
             working_copies: working_copies::WorkingCopiesPage::default(),
         });
@@ -2166,12 +2203,7 @@ fn refresh() {
     let steps = APP.with(|app| {
         let mut app = app.borrow_mut();
         let Some(app) = app.as_mut() else {
-            return (
-                Vec::new(),
-                Vec::new(),
-                None,
-                projects_window::Reads::default(),
-            );
+            return (Heard::default(), None, projects_window::Reads::default());
         };
         let now = now();
         drop_expired(app, now);
@@ -2185,14 +2217,7 @@ fn refresh() {
             app.engine.remembered_waits_awaiting_evidence(),
             now,
         );
-        // The transcript watcher hears of every change of the rows, as Swift's does on publish.
-        let steps = app
-            .transcripts
-            .update(app.engine.snapshots().values().cloned().collect(), now);
-        // And so does the resource monitor, which keeps them while it is off.
-        let watching = app
-            .resources
-            .update(app.engine.snapshots().values().cloned().collect(), now);
+        let heard = tell_the_watchers(app, now);
         // The taskbar says light or dark, for the theme in `auto` and for the empty ring's ink.
         let taskbar_dark = system::taskbar_is_dark();
         let look = app.settings.look(taskbar_dark).clone();
@@ -2270,13 +2295,37 @@ fn refresh() {
         fill_settings_window(app);
         let listed = projects_window::fill(app, now);
         show_widget(app, shows);
-        (steps, watching, due_usage_read(app, now), listed)
+        (heard, due_usage_read(app, now), listed)
     });
-    let (steps, watching, usage_read, listed) = steps;
+    let (heard, usage_read, listed) = steps;
     projects_window::start(listed);
-    run_transcript_steps(steps);
-    run_resource_steps(watching);
+    run_transcript_steps(heard.transcripts);
+    run_resource_steps(heard.resources);
+    if heard.reads_records {
+        records::read();
+    }
     run_sweep(usage_read);
+}
+
+/// What the watchers of the rows ask for once they heard of a change, run with no borrow of the
+/// app held.
+#[derive(Default)]
+struct Heard {
+    transcripts: transcripts::Steps,
+    resources: resources::Steps,
+    /// The records of the waiting sessions are to be read at once.
+    reads_records: bool,
+}
+
+/// The rows as they are now, for everything that follows them, as Swift's watchers hear of them on
+/// publish. The resource monitor keeps them while it is off.
+fn tell_the_watchers(app: &mut App, now: Moment) -> Heard {
+    let rows: Vec<SessionSnapshot> = app.engine.snapshots().values().cloned().collect();
+    Heard {
+        reads_records: app.records.update(&rows),
+        transcripts: app.transcripts.update(rows.clone(), now),
+        resources: app.resources.update(rows, now),
+    }
 }
 
 /// A closed session's row goes after the retention the settings name, as on macOS; kept by hand,

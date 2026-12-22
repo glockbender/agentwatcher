@@ -26,7 +26,7 @@ use crate::git_command::{CommandFailure, CommandOutput, git};
 use crate::system::file_facts;
 
 /// The longest one Git call runs, as in Swift.
-const CALL_LIMIT: Duration = Duration::from_secs(10);
+const CALL_LIMIT: Duration = Duration::from_secs(20);
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
 /// The working copies of one repository.

@@ -18,17 +18,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
 
-use agent_watch_core::agent_folders::{default_folder_name, transcript_root_name};
+use agent_watch_core::agent_folders::transcript_root_name;
 use agent_watch_core::codex_quota::latest_in_tail;
 use agent_watch_core::codex_recovery;
 use agent_watch_core::session::MonitoringFault;
 use agent_watch_core::session_description::{
-    TRANSCRIPT_TAIL_BYTE_COUNT, claude_description_in_transcript_tail,
+    TRANSCRIPT_TAIL_BYTE_COUNT, claude_description_in_transcript_tail, codex_thread_name,
 };
 use agent_watch_core::text::sanitized_description;
 use agent_watch_core::time::Moment;
 use agent_watch_core::transcript::TranscriptSignals;
-use agent_watch_core::transcript_locator::locate;
+use agent_watch_core::transcript_locator::{CODEX_THREAD_INDEX_NAME, locate, root_containing};
 use agent_watch_core::transcript_reader::{OPENING_BYTE_COUNT, read_opening};
 use agent_watch_core::transcript_watch::{
     TranscriptRead, codex_wait_evidence, first_read, first_read_start, is_default_codex_transcript,
@@ -36,7 +36,7 @@ use agent_watch_core::transcript_watch::{
 };
 use agent_watch_core::transcript_watcher::{ReadJob, ReadKind, ReadRequest, ReadResult};
 use agent_watch_core::usage::AgentUsageLimits;
-use agent_watch_core::wire::AgentSource;
+use agent_watch_core::wire::{AgentSource, SessionDescription};
 
 /// Where each agent keeps its transcripts, the default folder's root first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,17 +46,23 @@ pub struct TranscriptRoots {
 }
 
 impl TranscriptRoots {
-    /// The roots of the agents' default folders in `home`: `.claude\projects` and
-    /// `.codex\sessions`. A folder a person lists beside them comes with the settings window.
-    pub fn in_home(home: &Path) -> Self {
-        let root = |source| {
-            home.join(default_folder_name(source))
-                .join(transcript_root_name(source))
-        };
+    /// The roots of these folders: `projects` in each of Claude Code's and `sessions` in each of
+    /// Codex's, the default folder of each agent first (`agent_folders`).
+    pub fn in_folders<'a>(
+        claude: impl IntoIterator<Item = &'a PathBuf>,
+        codex: impl IntoIterator<Item = &'a PathBuf>,
+    ) -> Self {
+        let root = |source| move |folder: &PathBuf| folder.join(transcript_root_name(source));
         Self {
-            claude: vec![root(AgentSource::Claude)],
-            codex: vec![root(AgentSource::Codex)],
+            claude: claude.into_iter().map(root(AgentSource::Claude)).collect(),
+            codex: codex.into_iter().map(root(AgentSource::Codex)).collect(),
         }
+    }
+
+    /// Whether `file` lies under one of the agent's roots: a transcript found in a folder that is
+    /// no longer listed is not read any more.
+    pub fn hold(&self, file: &Path, source: AgentSource) -> bool {
+        owner(file, source, self.of(source)).is_some()
     }
 
     pub fn of(&self, source: AgentSource) -> &[PathBuf] {
@@ -229,8 +235,8 @@ fn read_on(
 /// Catching up after a restart, as Swift's `locateAndDate`: the file found and when it was last
 /// written, which for a transcript is when its session last said anything; then from one tail
 /// what a Claude session calls itself and what the file says of the wait it was remembered in,
-/// with a Codex wait's questions read back from the end, and the default folder's Codex quota.
-/// A Codex thread's name from its index is not read on Windows yet.
+/// with a Codex wait's questions read back from the end, and the default folder's Codex quota. A
+/// Codex thread is named by the index beside its transcript.
 fn locate_and_date(
     job: &ReadJob<PathBuf>,
     roots: &[PathBuf],
@@ -255,13 +261,11 @@ fn locate_and_date(
     .flatten();
     // Read on a restart too, so the quota row has a reading while every restored chat is idle.
     result.codex_usage = codex_usage(job, &file, roots, tail.as_deref());
-    if job.source == AgentSource::Claude {
-        result.description = sanitized_description(
-            tail.as_deref()
-                .map(claude_description_in_transcript_tail)
-                .as_ref(),
-        );
-    }
+    let described = match job.source {
+        AgentSource::Claude => tail.as_deref().map(claude_description_in_transcript_tail),
+        AgentSource::Codex => codex_description(job, &file, roots),
+    };
+    result.description = sanitized_description(described.as_ref());
     if let Some(wait) = &job.remembered_wait {
         let evidence = tail_wait_evidence(tail.as_deref(), wait, job.source);
         result.wait_evidence =
@@ -284,6 +288,29 @@ fn locate_and_date(
             };
     }
     result
+}
+
+/// The thread's name in the index of the folder its transcript lies in: a thread of a listed
+/// folder is named in that folder's index and in no other. One short record per thread, so the
+/// file is read whole.
+fn codex_description(
+    job: &ReadJob<PathBuf>,
+    file: &Path,
+    roots: &[PathBuf],
+) -> Option<SessionDescription> {
+    let root = owner(file, job.source, roots)?;
+    let index = fs::read(root.with_file_name(CODEX_THREAD_INDEX_NAME)).ok()?;
+    let title = codex_thread_name(&job.session_label, &index)?;
+    Some(SessionDescription {
+        title: Some(title),
+        ..SessionDescription::default()
+    })
+}
+
+/// The root of `roots` that holds `file`.
+fn owner<'a>(file: &Path, source: AgentSource, roots: &'a [PathBuf]) -> Option<&'a PathBuf> {
+    let parts: Vec<Vec<String>> = roots.iter().map(|root| components(root)).collect();
+    roots.get(root_containing(&components(file), source, &parts)?)
 }
 
 /// The account's Codex quota in `bytes`, when the file is a Codex transcript in the default
@@ -463,6 +490,11 @@ mod tests {
             Self(path)
         }
 
+        /// The default folders' roots, as the app hands them over.
+        fn roots(&self) -> TranscriptRoots {
+            TranscriptRoots::in_folders([&self.0.join(".claude")], [&self.0.join(".codex")])
+        }
+
         fn transcript(&self) -> PathBuf {
             self.0
                 .join(".claude")
@@ -536,12 +568,7 @@ mod tests {
         now: Moment,
     ) -> (Vec<ReadResult<PathBuf>>, Vec<TranscriptFact>) {
         let request = request(watcher.poll(now));
-        let results = perform(
-            &request,
-            &TranscriptRoots::in_home(&home.0),
-            now,
-            &AtomicBool::new(false),
-        );
+        let results = perform(&request, &home.roots(), now, &AtomicBool::new(false));
         let facts = updates(watcher.finish(request.generation, results.clone(), now));
         (results, facts)
     }
@@ -586,12 +613,7 @@ mod tests {
         let catch_up = watcher.catch_up(std::slice::from_ref(&restored), &waits, at(20));
         assert!(catch_up.taken.contains(restored.id()));
         let request = request(catch_up.steps);
-        let results = perform(
-            &request,
-            &TranscriptRoots::in_home(&home.0),
-            at(20),
-            &AtomicBool::new(false),
-        );
+        let results = perform(&request, &home.roots(), at(20), &AtomicBool::new(false));
         assert!(results[0].newest_record_at.is_some());
         let evidence = results[0]
             .wait_evidence
@@ -646,7 +668,7 @@ mod tests {
         let catch_up = watcher.catch_up(std::slice::from_ref(&restored), &waits, at(20));
         let results = perform(
             &request(catch_up.steps),
-            &TranscriptRoots::in_home(&home.0),
+            &home.roots(),
             at(20),
             &AtomicBool::new(false),
         );
@@ -661,6 +683,79 @@ mod tests {
             evidence.open_codex_questions,
             std::collections::BTreeSet::from([question(0)])
         );
+    }
+
+    /// A Codex folder with one thread's transcript, its quota at `percent`, and an index that
+    /// calls the thread `name`.
+    fn codex_folder(folder: &Path, percent: u32, name: &str) {
+        let day = folder.join("sessions").join("2026").join("09").join("05");
+        fs::create_dir_all(&day).unwrap();
+        let quota = format!(
+            r#"{{"type":"event_msg","timestamp":"2027-01-15T08:00:05Z","payload":{{"type":"token_count","rate_limits":{{"primary":{{"used_percent":{percent},"window_minutes":300}}}}}}}}"#
+        );
+        fs::write(
+            day.join(format!("rollout-2026-09-05T00-00-00-{RAW}.jsonl")),
+            format!("{quota}\n"),
+        )
+        .unwrap();
+        fs::write(
+            folder.join("session_index.jsonl"),
+            format!("{{\"id\":\"{RAW}\",\"thread_name\":\"{name}\"}}\n"),
+        )
+        .unwrap();
+    }
+
+    /// The Codex thread of the last launch, read once from `roots`.
+    fn catch_up_codex(roots: &TranscriptRoots) -> ReadResult<PathBuf> {
+        let id = SessionSnapshot::id_for(AgentSource::Codex, &label_for_raw_identifier(RAW));
+        let restored = SessionSnapshot::new(&id, AgentSource::Codex, 1, at(0));
+        let mut watcher = TranscriptWatcher::new(Some(Duration::from_secs(5)));
+        let catch_up = watcher.catch_up(
+            std::slice::from_ref(&restored),
+            &std::collections::BTreeMap::new(),
+            at(20),
+        );
+        perform(
+            &request(catch_up.steps),
+            roots,
+            at(20),
+            &AtomicBool::new(false),
+        )
+        .remove(0)
+    }
+
+    #[test]
+    fn catching_up_takes_a_codex_threads_name_from_the_index_beside_it() {
+        let home = Home::new("codex-name");
+        codex_folder(&home.0.join(".codex"), 30, "Realtime Voice Chat");
+
+        let read = catch_up_codex(&home.roots());
+        let title = read.description.and_then(|described| described.title);
+        assert_eq!(title.as_deref(), Some("Realtime Voice Chat"));
+        assert!(read.codex_usage.is_some());
+    }
+
+    /// The default folder's index names a thread of the same identifier too: only the index of
+    /// the folder the transcript lies in counts, and that folder's quota is not the account's.
+    #[test]
+    fn catching_up_takes_the_name_from_the_index_of_the_folder_the_thread_lives_in() {
+        let home = Home::new("codex-work");
+        let (default, work) = (home.0.join(".codex"), home.0.join(".codex-work"));
+        codex_folder(&default, 30, "A thread of the default folder");
+        fs::remove_dir_all(default.join("sessions")).unwrap();
+        codex_folder(&work, 73, "Work thread");
+        assert_eq!(catch_up_codex(&home.roots()).file, None);
+
+        let roots = TranscriptRoots::in_folders([], [&default, &work]);
+        let read = catch_up_codex(&roots);
+        let title = read.description.and_then(|described| described.title);
+        assert_eq!(title.as_deref(), Some("Work thread"));
+        assert_eq!(read.codex_usage, None);
+
+        // Taken off the list, its transcripts are nobody's any more.
+        let file = read.file.expect("the thread's transcript");
+        assert!(roots.hold(&file, AgentSource::Codex));
+        assert!(!home.roots().hold(&file, AgentSource::Codex));
     }
 
     #[test]
@@ -700,7 +795,7 @@ mod tests {
         fs::create_dir_all(&hidden).unwrap();
         fs::write(hidden.join(format!("{RAW}.jsonl")), "").unwrap();
         let label = label_for_raw_identifier(RAW);
-        let roots = TranscriptRoots::in_home(&home.0);
+        let roots = home.roots();
         let calm = AtomicBool::new(false);
         assert_eq!(
             find(&label, AgentSource::Claude, &roots.claude, &calm),

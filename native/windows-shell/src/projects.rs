@@ -281,18 +281,27 @@ impl Projects {
     }
 
     /// What the click came to: a chat no longer where it was leaves the list. `was_opened` says
-    /// whether Windows took the link, and is `None` when there was none.
-    pub fn finish_open(&mut self, chat: &OpenChat, was_opened: Option<bool>) {
+    /// whether Windows took the link, and is `None` when there was none. A chat whose process has
+    /// changed since the click was asked about under the old one: the answer is then the question
+    /// to ask again, and the row stays meanwhile.
+    pub fn finish_open(&mut self, chat: &OpenChat, was_opened: Option<bool>) -> Option<OpenChat> {
         match was_opened {
             Some(true) => {}
             Some(false) => self.choice.message = Some(NOT_OPENED.to_owned()),
             None => {
+                let moved = self
+                    .open(chat.session.id())
+                    .filter(|now| now.session.agent_process_id != chat.session.agent_process_id);
+                if moved.is_some() {
+                    return moved;
+                }
                 self.entries.retain(|entry| entry.id() != chat.session.id());
                 self.choice.message = Some(catalog::CHAT_GONE.to_owned());
                 // A read started before the click may still name the chat, and would bring it back.
                 self.ask_refresh();
             }
         }
+        None
     }
 
     /// The read of the agents' quotas to start, when the page that shows them is open and what it
@@ -788,12 +797,33 @@ mod tests {
         projects.finish_read(&found(&read));
         let id = chat("one").id().to_owned();
         let click = projects.open(&id).unwrap();
-        projects.finish_open(&click, Some(false));
+        assert!(projects.finish_open(&click, Some(false)).is_none());
         assert_eq!(projects.choice.message.as_deref(), Some(NOT_OPENED));
-        projects.finish_open(&click, None);
+        assert!(projects.finish_open(&click, None).is_none());
         assert_eq!(projects.choice.message.as_deref(), Some(catalog::CHAT_GONE));
         assert_eq!(projects.entries.len(), 1);
         assert_eq!(projects.entries[0].id(), chat("two").id());
+    }
+
+    #[test]
+    fn a_chat_under_a_new_process_since_the_click_is_looked_for_again() {
+        let mut projects = Projects::default();
+        let mut moved = chat("one");
+        let read = projects
+            .update(std::slice::from_ref(&moved), source())
+            .unwrap();
+        projects.finish_read(&found(&read));
+        let click = projects.open(moved.id()).unwrap();
+        moved.agent_process_id = Some(5353);
+        projects.update(&[moved], source());
+
+        let again = projects.finish_open(&click, None).expect("asked again");
+        assert_eq!(again.session.agent_process_id, Some(5353));
+        assert_eq!(projects.entries.len(), 1);
+        assert_eq!(projects.choice.message, None);
+        // Not found under the new process either, it is gone.
+        assert!(projects.finish_open(&again, None).is_none());
+        assert!(projects.entries.is_empty());
     }
 
     #[test]
@@ -805,7 +835,7 @@ mod tests {
         projects.ask_refresh();
         let early = projects.update(&chats, source()).unwrap();
         let click = projects.open(chats[0].id()).unwrap();
-        projects.finish_open(&click, None);
+        assert!(projects.finish_open(&click, None).is_none());
         assert!(projects.update(&chats, source()).is_some());
         assert!(!projects.finish_read(&found(&early)));
         assert_eq!(projects.entries.len(), 1);

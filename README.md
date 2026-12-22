@@ -5,8 +5,9 @@
 
 **See which Claude Code or Codex session needs you, without switching between terminals.**
 
-A menu bar app for Apple Silicon Macs. Alpha: used every day, still changing.
-Runtime checks use the macOS version installed on the development Mac.
+A menu bar app for Apple Silicon Macs and a tray app for Windows 11. Alpha: used every day on macOS,
+new on Windows, still changing. Runtime checks use the macOS and Windows versions installed on the
+development machines. The pictures here show macOS; [On Windows](#on-windows) says what differs.
 [Download](https://github.com/glockbender/agentwatcher/releases) · [Install](#install) ·
 [What it works with](#what-it-works-with) · [Troubleshooting](TROUBLESHOOTING.md)
 
@@ -104,6 +105,8 @@ headless runs** lists them; a click on one offers to end it.
 
 ## Install
 
+On Windows, see [On Windows](#on-windows). On a Mac:
+
 > [!NOTE]
 > Alpha builds are signed ad hoc, not with an Apple Developer ID, so macOS blocks them until
 > step 2 below.
@@ -146,6 +149,34 @@ from `~/.claude` or `~/.codex`. Its sessions do not appear until Agent Watch has
 Agent Watch reads the sessions of every listed folder. **Forget Folder** takes the hooks out of
 a folder and removes it from the list.
 Details: [installing into the agents](docs/agent-install.md).
+
+## On Windows
+
+Agent Watch needs Windows 11 on an x64 processor and no administrator rights.
+
+1. Download `AgentWatch-<version>-windows-x64-Setup.exe` from
+   [Releases](https://github.com/glockbender/agentwatcher/releases) and run it. The file has no
+   publisher's signature, so SmartScreen warns about it: choose **More info → Run anyway**.
+2. The app starts by itself, and later from the Start menu. Click the empty widget to connect an
+   agent, then continue as in steps 3 and 4 [above](#install).
+
+The widget, its themes, the card, the waiting beacon, **Projects & Recent**, account limits, Git
+protection, updates and all pages of **Settings…** work as on a Mac. What differs:
+
+- **The icon** is in the notification area, at the right end of the taskbar. It is always the
+  sphere, and it does not move. Its settings are on the **Tray Icon** page.
+- **`Ctrl+Alt+W`** shows or hides the widget.
+- **A click on a row** brings forward the Windows Terminal window or the console the agent runs
+  in, but does not choose the tab. A Claude desktop chat opens in Claude. A thread of the Codex
+  desktop app is not opened. The terminals inside VS Code and JetBrains IDEs have not been tried.
+- **Agent Watch has no** JetBrains plugin on Windows yet, no Notification Center widgets, and no
+  cleanup in **Working Copies**: that page shows what takes the space and leaves the removal to you.
+- **App state** lives in `%APPDATA%\AgentWatch\`, and the agents' files are the ones named in
+  [Privacy](#privacy), in your user folder.
+
+To uninstall, remove **Agent Watch** in **Windows Settings → Apps → Installed apps**. It takes its
+hooks out of Claude Code and Codex, also in the folders you added. Your settings stay; to forget
+them too, move `%APPDATA%\AgentWatch\` to the Recycle Bin.
 
 ## Make it yours
 
@@ -248,7 +279,8 @@ Trash. Each proposed action names the folder and explains why it qualifies.
 
 ## Privacy
 
-- Session monitoring sends events over a local socket only your user can open. When the app is
+- Session monitoring sends events over a local socket (a named pipe on Windows) only your user can
+  open. When the app is
   closed, monitoring lets the agent continue. Git protection runs on demand and can still ask
   for confirmation while the app is closed.
 - For names, branch and context size the app reads the agent's own files on disk, such as the
@@ -266,6 +298,8 @@ Trash. Each proposed action names the folder and explains why it qualifies.
 Details: [installing into the agents](docs/agent-install.md), [architecture](docs/architecture.md).
 
 ## Uninstall
+
+On Windows, see [On Windows](#on-windows). On a Mac:
 
 1. In **Settings… → Git Protection**, use **Remove…** beside each installed profile.
    In **Settings… → Tooling**, press **Remove** for each agent, **Forget Folder** for every folder

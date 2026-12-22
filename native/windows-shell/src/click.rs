@@ -12,9 +12,8 @@ use agent_watch_core::session_reach::{
     self, AgentEnding, AgentProcessFacts, ClickHost, FocusOutcome, SessionClick, TabFocusAttempt,
     TabRoute, TerminalState,
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use agent_watch_core::agent_folders::default_folder_name;
 use agent_watch_core::desktop_session_link::claude_for_record;
 use agent_watch_core::widget_card;
 use agent_watch_core::wire::{AgentSource, SessionClientKind};
@@ -27,20 +26,17 @@ use crate::system;
 /// The core's host for one click. `mark` marks a row as having lost its terminal in the engine.
 pub struct Clicker<M> {
     mark: M,
-    /// Where Claude Code keeps its records of live processes: `.claude` in the account's home.
+    /// The folders Claude Code keeps its records of live processes in, the default one first.
     claude_folders: Vec<PathBuf>,
     /// The event log's lines the click wrote, for the caller.
     pub notes: Vec<String>,
 }
 
 impl<M: FnMut(&str) -> Option<SessionSnapshot>> Clicker<M> {
-    pub fn new(mark: M, home: Option<&Path>) -> Self {
+    pub fn new(mark: M, claude_folders: Vec<PathBuf>) -> Self {
         Self {
             mark,
-            claude_folders: home
-                .map(|home| home.join(default_folder_name(AgentSource::Claude)))
-                .into_iter()
-                .collect(),
+            claude_folders,
             notes: Vec::new(),
         }
     }

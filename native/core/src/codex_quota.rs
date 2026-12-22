@@ -259,6 +259,17 @@ mod tests {
     }
 
     #[test]
+    fn of_two_readings_at_the_same_moment_the_later_line_wins() {
+        let tail = [
+            line("2027-01-15T08:00:00Z", "", FIVE, "null", "1"),
+            line("2027-01-15T08:00:00Z", "", SEVEN, "null", "2"),
+        ]
+        .join("\n");
+        let reading = latest_in_tail(tail.as_bytes(), "label").unwrap();
+        assert_eq!(reading.chat_tokens, Some(2));
+    }
+
+    #[test]
     fn a_tail_without_the_key_is_not_parsed() {
         assert_eq!(latest_in_tail(b"{\"type\":\"event_msg\"}", "label"), None);
     }

@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::capture::label_for_raw_identifier;
 use crate::json::JsonValue;
 use crate::process::PathSpelling;
 use crate::text::trimmed;
@@ -238,6 +239,24 @@ fn codex_index_entry(session_id: &str, index: &[u8]) -> Option<CodexIndexEntry> 
         .map(|fields| CodexIndexEntry {
             thread_name: field_str(&fields, "thread_name").map(str::to_owned),
         })
+}
+
+/// The name a Codex thread goes by in `index`, the whole of `session_index.jsonl`, found by the
+/// session's label. The app never holds a raw identifier, so every line's is put through the
+/// label's hash and compared, as `transcript_locator` does with file names.
+///
+/// A thread is written again when it is renamed, and the name it started with stays in the file
+/// above the real one: the last line that names it is the answer. A line that says no name takes
+/// none away, and one that does not read is passed over.
+pub fn codex_thread_name(session_label: &str, index: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(index);
+    lines_newest_first(&text)
+        .iter()
+        .filter_map(|line| object_in_line(line))
+        .filter(|fields| {
+            field_str(fields, "id").is_some_and(|id| label_for_raw_identifier(id) == session_label)
+        })
+        .find_map(|fields| field_str(&fields, "thread_name").map(str::to_owned))
 }
 
 /// The lines of a JSON-lines text, newest first, the empty ones left out. A tail can begin in
