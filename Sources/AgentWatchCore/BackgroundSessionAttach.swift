@@ -37,8 +37,8 @@ public enum BackgroundSessionAttach {
         return candidates.first { fileExists($0.path) } ?? candidates.first
     }
 
-    /// The Claude folder a record lies in, or `nil` when that is the default one, whose jobs any
-    /// Claude Code finds without being told.
+    /// The Claude folder a record lies in, or `nil` when that is the default one, whose jobs a
+    /// Claude Code with no folder named finds.
     public static func addedFolder(ofRecord record: URL, claudeHome: URL) -> URL? {
         let folder = record.deletingLastPathComponent().deletingLastPathComponent()
         return folder.path == claudeHome.path ? nil : folder
