@@ -66,15 +66,42 @@ public struct ClaudeSessionRegistry: Sendable {
     /// whose process has gone, or whose number now belongs to somebody else, is no record.
     public func record(ofLiveProcess processID: Int32) -> ClaudeSessionRecord? {
         for directory in directories {
-            if let record = record(ofLiveProcess: processID, in: directory) {
+            let file = Self.file(of: processID, in: directory)
+            if let record = Self.record(in: file, ofLiveProcess: processID, startTime: startTime) {
                 return record
             }
         }
         return nil
     }
 
-    private func record(ofLiveProcess processID: Int32, in directory: URL) -> ClaudeSessionRecord? {
-        let file = directory.appendingPathComponent("\(processID).json", isDirectory: false)
+    /// The record of a running process in whichever of Claude's folders holds it, or in the
+    /// first folder when none does: a process writes its record only in the folder it was
+    /// started with, and a record not written yet is looked for where most of them are.
+    ///
+    /// Several folders can have the file: a process that died without removing its record leaves
+    /// it, and its number is handed out again. The live process's own record is taken then, or
+    /// the first one when none is its own. One file alone is not asked about its process, so a
+    /// record that names no start still counts.
+    /// - Parameter startTime: when the process with this number started, by the kernel.
+    public static func recordURL(
+        ofProcess processID: Int32, inFolders folders: [URL], startTime: (Int32) -> Date?
+    ) -> URL? {
+        let files = folders.map { file(of: processID, in: directory(inFolder: $0)) }
+        let present = files.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard present.count > 1 else {
+            return present.first ?? files.first
+        }
+        return present.first { record(in: $0, ofLiveProcess: processID, startTime: startTime) != nil }
+            ?? present.first
+    }
+
+    private static func file(of processID: Int32, in directory: URL) -> URL {
+        directory.appendingPathComponent("\(processID).json", isDirectory: false)
+    }
+
+    private static func record(
+        in file: URL, ofLiveProcess processID: Int32, startTime: (Int32) -> Date?
+    ) -> ClaudeSessionRecord? {
         guard
             let data = try? Data(contentsOf: file),
             let record = ClaudeSessionRecord(data: data),

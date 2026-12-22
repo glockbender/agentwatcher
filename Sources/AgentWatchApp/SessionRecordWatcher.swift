@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchLookup
 import Foundation
 
 /// Watches Claude Code's own record of a process for the one fact nothing else reports: the
@@ -36,6 +37,7 @@ final class SessionRecordWatcher {
     /// The Claude folders a person added beside the default one, asked on every read so a
     /// folder added while a dialog is open is read from the next tick.
     private let extraClaudeFolders: () -> [URL]
+    private let startTime: (Int32) -> Date?
     private let onStatus: (String, ClaudeSessionStatus) -> Void
     /// The process each watched row runs on, and the last reading announced for it. The
     /// reading is kept so that a record which has not changed is not announced twice a
@@ -46,10 +48,12 @@ final class SessionRecordWatcher {
     init(
         claudeHome: URL,
         extraClaudeFolders: @escaping () -> [URL] = { [] },
+        startTime: @escaping (Int32) -> Date?,
         onStatus: @escaping (String, ClaudeSessionStatus) -> Void
     ) {
         self.claudeHome = claudeHome
         self.extraClaudeFolders = extraClaudeFolders
+        self.startTime = startTime
         self.onStatus = onStatus
     }
 
@@ -109,8 +113,8 @@ final class SessionRecordWatcher {
         let folders = [claudeHome] + extraClaudeFolders()
         for entry in watched {
             guard
-                let record = BackgroundSessionAttach.sessionRecordURL(
-                    claudeFolders: folders, agentProcessID: entry.processID),
+                let record = ClaudeSessionRegistry.recordURL(
+                    ofProcess: entry.processID, inFolders: folders, startTime: startTime),
                 let contents = try? Data(contentsOf: record),
                 let status = ClaudeSessionStatus(sessionRecord: contents)
             else {

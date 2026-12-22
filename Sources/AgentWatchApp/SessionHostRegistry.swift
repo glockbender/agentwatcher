@@ -253,8 +253,9 @@ final class SessionHostRegistry {
             return FocusOutcome(raised: false, tab: .missing("no agent process to look the job up by"))
         }
         guard
-            let record = BackgroundSessionAttach.sessionRecordURL(
-                claudeFolders: claudeFolders, agentProcessID: agentProcessID),
+            let record = ClaudeSessionRegistry.recordURL(
+                ofProcess: agentProcessID, inFolders: claudeFolders,
+                startTime: AgentProcessLocator.startTime(of:)),
             let contents = try? Data(contentsOf: record)
         else {
             return FocusOutcome(

@@ -82,21 +82,20 @@
 | Маячок ожидающих чатов | есть | тесты `src/beacon.rs`; `check.ps1`; `settings-check.ps1` | `FullScreenDotTests` |
 | Список ждущих чатов | есть, в [окне проектов](projects-windows.md) | тесты ядра `waiting_chats`; `projects-check.ps1`; `check.ps1`, щелчок по маяку | `WaitingChatsTests` |
 | Другие папки агента | есть: `Add Folder…` ставит хуки, оттуда же читаются транскрипты и записи процессов | тесты ядра `agent_folders`; `windows-app` `transcript_files`; `check.ps1`, агент в добавленной папке | `AgentFoldersTests`, `ToolingCoordinatorTests`, `TranscriptLocatorTests`, `ClaudeSessionRegistryTests` |
-| `×` на строке, уход закрытых сессий | есть | тесты ядра `lifecycle`, `presence`; `check.ps1`, снятие строки и уход закрытых | тесты не названы |
-| Счётчики фоновой работы в строке | есть | тесты ядра `event_engine`, `widget_row_parts`; `settings-check.ps1`, `Rows` | тесты не названы |
-| Фоновая сессия `/bg`: одна строка, её терминал | есть: `src/background.rs` ([возврат к сессии](session-focus-windows.md)) | тесты ядра `fork`, `background_row`, `background_session`; тесты `windows-app` `background_sessions`; `check.ps1`; с настоящим `/bg` — ещё нет | тесты не названы |
-| Предупреждение о нечитаемом транскрипте | есть | тесты ядра `widget_card`; тесты `src/rows.rs`; в окне — руками | тесты не названы |
-| Пустой виджет с подсказкой подключить агента | есть | `check.ps1`; `settings-check.ps1`, мастер `Tooling` | тесты не названы |
-| Выбор порядка и вида строк | есть, страницы `Order` и `Rows` | тесты ядра `ordering`, `widget_row`; `settings-check.ps1` | тесты не названы |
-| Повторное открытие приложения | вторая копия показывает виджет, а не `Projects & Recent`, как на macOS ([ADR-0047](adr/0047-a-second-windows-copy-wakes-the-first-and-exits.md)) | `check.ps1`, вторая копия | тесты не названы |
+| `×` на строке, уход закрытых сессий | есть | тесты ядра `lifecycle`, `presence`; `check.ps1`, снятие строки и уход закрытых | `SessionPresenceTests`, `HUDRowLayoutTests`, `HUDRowReuseTests`, `DiscoveredProcessRowTests`; уход закрытых — `SessionSupervisorTests` |
+| Счётчики фоновой работы в строке | есть | тесты ядра `event_engine`, `widget_row_parts`; `settings-check.ps1`, `Rows` | `BackgroundWorkTests`, `BackgroundWorkRowTests` |
+| Фоновая сессия `/bg`: одна строка, её терминал | есть: `src/background.rs` ([возврат к сессии](session-focus-windows.md)) | тесты ядра `fork`, `background_row`, `background_session`; тесты `windows-app` `background_sessions`; `check.ps1`; с настоящим `/bg` — ещё нет | `SessionForkTests`, `BackgroundSessionRowTests`, `SessionSupervisorTests`, `BackgroundSessionAttachTests`; с настоящим `/bg` — руками |
+| Предупреждение о нечитаемом транскрипте | есть | тесты ядра `widget_card`; тесты `src/rows.rs`; в окне — руками | `TranscriptFactIngestionTests`, `SessionSupervisorTests`, `HUDRowLayoutTests` |
+| Пустой виджет с подсказкой подключить агента | есть | `check.ps1`; `settings-check.ps1`, мастер `Tooling` | `ToolingSetupTests`, `SetupJourneyTests` |
+| Выбор порядка и вида строк | есть, страницы `Order` и `Rows` | тесты ядра `ordering`, `widget_row`; `settings-check.ps1` | `WidgetOrderTests`, `SessionOrderingTests`, `RowLayout*Tests`; страницы `Order` и `Rows` — руками |
+| Повторное открытие приложения | вторая копия показывает виджет, а не `Projects & Recent`, как на macOS ([ADR-0047](adr/0047-a-second-windows-copy-wakes-the-first-and-exits.md)) | `check.ps1`, вторая копия | руками |
 | Журнал событий для отладки | есть | тесты `windows-app` `event_log_file`; `settings-check.ps1` | `EventDebugLogTests` |
 | Адреса `agentwatch://` | есть (`src/links.rs`) | тесты ядра `catalog_fixture`, `wire`; тесты `src/links.rs`; `projects-check.ps1`, передача первой копии; `update-check.ps1`, запись при установке | `CatalogFixtureTests` — разбор адреса; открытие страницы по нему — руками |
 | Постоянная ссылка на отправитель | не нужна: хуки называют программы папки `current` ([ADR-0056](adr/0056-the-agents-hooks-name-programs-in-velopacks-current-folder.md)) | `update-sandbox.ps1` | `SenderLinkTests` |
 | Запуск доверенной программы | ни на одной системе, после этапа 7 | — | проба `scripts/probe-trusted-program.py` |
 
 Колонка macOS сверена с тестами 22 декабря 2026: около половины файлов прочитаны, у остальных
-сверены названия самих тестов; где сказано «руками», теста нет. «Тесты не названы» — функция на
-macOS есть, а какие тесты её проверяют, сверка не записала. Опись приложения — в
+сверены названия самих тестов; где сказано «руками», теста нет. Опись приложения — в
 [описи](app-inventory.md) (шаг 3.0); функция без строки здесь не попадёт в сверку.
 
 Только macOS и переносу не подлежат: отказ от Mac App Store
