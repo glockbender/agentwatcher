@@ -7,15 +7,12 @@
 export struct Cell {
     kind: int,
     text: string,
-    // The words cut in two where they may lose their middle, or nothing: what stands before the
-    // `…`, and the last few characters, which stay.
-    head: string,
-    ending: string,
     // The widest a symbol's number may get, a line each, or nothing: its room is kept.
     widest: string,
     glyph: string,
     color: color,
-    // The part that gives way: its words are cut when the row is too narrow.
+    // The part that gives way. Its words come already cut to the row's width (`src/fit.rs`); a
+    // script whose letters join comes whole and is cut here.
     flexible: bool,
     // The name: larger and heavier than the other words.
     strong: bool,
@@ -90,8 +87,8 @@ export component LampDot inherits Rectangle {
 }
 
 // The parts in the template's order. Each cell is a layout of its own, so the size of whatever it
-// holds reaches the row's: the words that give way may shrink to nothing, every other part keeps
-// its width, and the gap takes the slack.
+// holds reaches the row's: every part keeps its width and the gap takes the slack. What does not
+// fit into the row is not in it: `src/fit.rs` has taken it out.
 export component RowLine inherits HorizontalLayout {
     in property <Row> line;
     // The widget's size (`widgetScale`): every length below is tuned at 1 and drawn at this, in
@@ -108,54 +105,12 @@ export component RowLine inherits HorizontalLayout {
     pure callback lamp-trip(duration, float) -> float;
     // A screen reader pressed the working `×`.
     callback dismissed();
-    padding-left: pt(8px);
-    padding-right: pt(10px);
-    spacing: pt(8px);
+    padding-left: pt(4px);
+    padding-right: pt(4px);
+    spacing: pt(6px);
     for cell in line.cells: HorizontalLayout {
         horizontal-stretch: cell.kind == 5 ? 1 : 0;
-        // The words that give way lose their middle, as on macOS, while the end they keep takes
-        // less than half of the room; in less room than that they lose their end.
-        if cell.kind == 0 && cell.ending != "": Rectangle {
-            property <bool> loses-middle: self.width + 0.5px < whole.preferred-width && self.width > 2 * ending.preferred-width;
-            min-width: 0px;
-            preferred-width: whole.preferred-width;
-            max-width: whole.preferred-width;
-            whole := Text {
-                x: 0px;
-                width: parent.width;
-                height: parent.height;
-                visible: !loses-middle;
-                text: cell.text;
-                color: cell.color;
-                font-size: cell.strong ? pt(15px) : pt(13px);
-                font-weight: cell.strong ? 600 : 400;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            Text {
-                x: 0px;
-                width: parent.width - ending.preferred-width;
-                height: parent.height;
-                visible: loses-middle;
-                text: cell.head;
-                color: cell.color;
-                font-size: whole.font-size;
-                font-weight: whole.font-weight;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            ending := Text {
-                x: parent.width - self.preferred-width;
-                height: parent.height;
-                visible: loses-middle;
-                text: cell.ending;
-                color: cell.color;
-                font-size: whole.font-size;
-                font-weight: whole.font-weight;
-                vertical-alignment: center;
-            }
-        }
-        if cell.kind == 0 && cell.ending == "": Text {
+        if cell.kind == 0: Text {
             text: cell.text;
             color: cell.color;
             font-size: cell.strong ? pt(15px) : pt(13px);
@@ -167,7 +122,7 @@ export component RowLine inherits HorizontalLayout {
         }
         if cell.kind == 1: Text {
             // Three characters wide, so the columns line up down the list.
-            width: pt(32px);
+            width: pt(24px);
             text: cell.text;
             color: cell.color;
             horizontal-alignment: right;

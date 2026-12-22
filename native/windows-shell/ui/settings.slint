@@ -32,6 +32,13 @@ export component SettingsWindow inherits Window {
     min-width: 520px;
     min-height: 360px;
     background: Palette.background;
+    // How wide a sample row is: what the sidebar, the page's margins, the scroll bar's lane, the
+    // group's margins and the panel's leave. `src/fit.rs` fits the samples to it.
+    out property <length> sample-room: root.width - 190px - 2 * 16px - 12px - 2 * 12px - 2 * 6px;
+    callback samples-resized();
+    changed sample-room => {
+        root.samples-resized();
+    }
 
     in property <[SidebarEntry]> pages;
     in property <int> selected;

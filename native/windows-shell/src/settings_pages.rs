@@ -17,13 +17,15 @@ use slint::winit_030::WinitWindowAccessor;
 
 use crate::row_view::{row_model, ui_row};
 use crate::settings::Settings;
+use crate::style::WidgetStyle;
 use crate::themes_page::{wire_beacon_page, wire_themes_page};
 use crate::tooling_page::{tooling_page_opened, wire_tooling_page};
 use crate::ui::{PlacedRow, SettingsWindow};
 use crate::widget_frame::{fit_size, reset_position};
 use crate::{
-    APP, App, SETTINGS_NOTE, git_protection, hide_widget, refresh, reveal, rows, settings_window,
-    shortcut, system, theme_editor, toggle_event_log, update, working_copies, write_settings,
+    APP, App, SETTINGS_NOTE, fit, git_protection, hide_widget, refresh, reveal, rows,
+    settings_window, shortcut, system, theme_editor, toggle_event_log, update, working_copies,
+    write_settings,
 };
 
 /// The settings window's number, for a dialog to belong to it.
@@ -40,9 +42,19 @@ pub fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: boo
     let Some(window) = &app.settings_window else {
         return;
     };
-    let samples = rows::sample_rows(&app.settings, look, colours);
+    let room = sample_room(window);
+    let mut fit = |views: &[rows::RowView]| {
+        fit::fit_all(
+            views,
+            room,
+            WidgetStyle::STANDARD,
+            &app.widget,
+            &mut app.widths,
+        )
+    };
+    let samples = fit(&rows::sample_rows(&app.settings, look, colours));
     window.set_sample_rows(row_model(&samples, &mut app.agent_icons, dark, pixels));
-    let phases = rows::phase_rows(&app.settings, look, colours);
+    let phases = fit(&rows::phase_rows(&app.settings, look, colours));
     window.set_phase_rows(row_model(&phases, &mut app.agent_icons, dark, pixels));
     window.set_sample_surface(app.widget.get_surface());
     window.set_sample_secondary(app.widget.get_secondary());
@@ -51,10 +63,16 @@ pub fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: boo
         dark_on_screen: dark,
     };
     theme_editor::panel_samples(window, &app.settings, edited, |look, colours| {
-        let rows = rows::phase_rows(&app.settings, look, colours);
+        let rows = fit(&rows::phase_rows(&app.settings, look, colours));
         row_model(&rows, &mut app.agent_icons, edited.dark(), pixels)
     });
     fill_order_demo(app, look, colours, dark, pixels);
+}
+
+/// How wide a sample row is in the settings window: what the sidebar, the page's and the group's
+/// margins and the panel's own leave (`ui/settings.slint`).
+fn sample_room(window: &SettingsWindow) -> f64 {
+    f64::from(window.get_sample_room())
 }
 
 /// The Order page's made-up list as it now stands, each row at its place so that a move slides;
@@ -82,6 +100,13 @@ pub fn fill_order_demo(app: &mut App, look: &Look, colours: &TextColours, dark: 
         look,
         colours,
         demo.now(),
+    );
+    let views = fit::fit_all(
+        &views,
+        sample_room(window),
+        WidgetStyle::STANDARD,
+        &app.widget,
+        &mut app.widths,
     );
     let fixed: Vec<&str> = demo.sessions().iter().map(SessionSnapshot::id).collect();
     let ordered: Vec<&str> = views.iter().map(|view| view.id.as_str()).collect();
@@ -188,6 +213,7 @@ pub fn open_settings() {
             let window = SettingsWindow::new().ok()?;
             settings_window::label(&window);
             wire_settings(&window);
+            window.on_samples_resized(refresh);
             // Closing the window stops the recorder, which would otherwise keep the shortcut let go.
             window.window().on_close_requested(|| {
                 with_shortcuts(shortcut::Shortcuts::stop_recording);

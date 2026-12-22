@@ -248,6 +248,7 @@ pub fn resize_step(widget: &Widget) -> Option<card::ScreenRect> {
         widget.set_fixed_width((frame.width / scale) as f32);
         widget.set_fixed_height((frame.height / scale) as f32);
     }
+    crate::refit_rows();
     Some(frame)
 }
 

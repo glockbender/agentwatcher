@@ -19,6 +19,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Claude Code 2.1.354 | Вопрос, который уже на экране, Esc закрывает, не прерывая главный ход, и ожидание гасит запись сессии. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Claude Code 2.1.354 | Кроме диалогов прерывание убирает и вызовы хода, а команду, запущенную с `run_in_background`, — нет: она продолжает идти и после Esc. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Claude Code 2.1.354 | С настоящим Claude Code не проверено: в папке, которой человек не дал доверия, `claude --bg` отказывает и процесса не оставляет. | [session-focus-windows.md, «Фоновая сессия»](session-focus-windows.md#фоновая-сессия) |
 | Claude Code 2.1.354 | `claude agents` с другой папкой его сессий не показывает. | [session-focus.md, «Фоновая сессия»](session-focus.md#фоновая-сессия) |
@@ -35,8 +36,12 @@
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354 on Windows. | `Tests/AgentWatchCoreTests/TranscriptFactIngestionTests.swift` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354 on Windows. | `Tests/AgentWatchCoreTests/TranscriptFactIngestionTests.swift` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `Tests/AgentWatchCoreTests/TranscriptLifecycleProvenanceTests.swift` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `Tests/AgentWatchCoreTests/TranscriptLifecycleProvenanceTests.swift` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/event.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/reducer.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/reducer.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/src/transcript_reader.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/claude_status.rs` |
@@ -44,6 +49,7 @@
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/reducer.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/reducer.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_facts.rs` |
+| Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |
 | Claude Code 2.1.354 | Measured on Claude Code 2.1.354. | `native/core/tests/transcript_provenance.rs` |
 | Claude Code 2.1.353 | У Claude Code команда `Bash` с ненулевым кодом выхода — упавший вызов: в транскрипте её результат несёт `is_error: true`. | [0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md, «Что нужно было решить»](adr/0060-a-tool-may-ask-for-an-agent-hook-in-a-group-of-its-own.md#что-нужно-было-решить) |
@@ -144,7 +150,7 @@
 | Claude Code 2.1.291 | На тринадцати живых процессах, у которых были и пара, и запись, обе назвали одну и ту же сессию. | [session-recovery.md, «Агент работает, а приложение о нём не слышало»](session-recovery.md#агент-работает-а-приложение-о-нём-не-слышало) |
 | Claude Code 2.1.291 | The record and a hook's pairing named the same session on all thirteen live processes that had both, measured on Claude Code 2.1.281, 2.1.282, 2.1.283, 2.1.284, 2.1.289, 2.1.291 and 2.1.292. | `Sources/AgentWatchLookup/ClaudeProcessRules.swift` |
 | Claude Code 2.1.289 | A Claude app session appears as soon as you open it | [TROUBLESHOOTING.md, «A Claude app session appears as soon as you open it»](../TROUBLESHOOTING.md#a-claude-app-session-appears-as-soon-as-you-open-it) |
-| Claude Code 2.1.289 | Фоновый сабагент после прерывания тоже может работать дальше: в готовых транскриптах одного Mac в версиях от 2.1.259 до 2.1.289 он писал свои записи и после прерывания в 12 случаях из 18, и в 11 из них в транскрипт сессии пришло… | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
+| Claude Code 2.1.289 | Фоновый сабагент тоже может работать дальше: в готовых транскриптах одного Mac в версиях от 2.1.259 до 2.1.289 он писал свои записи и после прерывания в 12 случаях из 18, и в 11 из них в транскрипт сессии пришло уведомление о конце. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Claude Code 2.1.289 | - В транскрипте настольной сессии есть число входных токенов. | [agent-processes.md, «Claude.app»](agent-processes.md#claudeapp) |
 | Claude Code 2.1.289 | В ней два поля, которых нет у терминальных сессий: `entrypoint: "claude-desktop"` и `hostSessionId: "local_…"` — идентификатор сессии в самом приложении. | [agent-processes.md, «Claude.app»](agent-processes.md#claudeapp) |
 | Claude Code 2.1.289 | Выход из приложения останавливает все его сессии. | [agent-processes.md, «Claude.app»](agent-processes.md#claudeapp) |
@@ -270,7 +276,7 @@
 | Claude Code 2.1.269 | Measured on Claude Code 2.1.269: the copy starts as `claude --fork-session --resume <the original's transcript>`, sends `SessionStart` under its own identifier, and the original process stays alive but silent. | `Tests/AgentWatchCoreTests/SessionForkTests.swift` |
 | Claude Code 2.1.269 | Measured on Claude Code 2.1.269: the host runs from `ClaudeCode.app`, not from `versions/`, and names itself by a flag — `claude --bg-pty-host …` — so neither the executable rule nor the first-word rule saw it, and the session was… | `Tests/AgentWatchLookupTests/AgentProcessLocatorTests.swift` |
 | Claude Code 2.1.269 | Measured on Claude Code 2.1.269: `--resume` names the transcript file, named after the session, when Claude Code started the copy itself, and the identifier when a person typed it. | `native/core/src/process/agent_rules.rs` |
-| Claude Code 2.1.259 | Фоновый сабагент после прерывания тоже может работать дальше: в готовых транскриптах одного Mac в версиях от 2.1.259 до 2.1.289 он писал свои записи и после прерывания в 12 случаях из 18, и в 11 из них в транскрипт сессии пришло… | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
+| Claude Code 2.1.259 | Фоновый сабагент тоже может работать дальше: в готовых транскриптах одного Mac в версиях от 2.1.259 до 2.1.289 он писал свои записи и после прерывания в 12 случаях из 18, и в 11 из них в транскрипт сессии пришло уведомление о конце. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Claude Code версия не записана | Вместе `PreToolUse` и `PostToolUse` добавляли 1,55 с к каждому вызову инструмента, при полу в 1,57 с на кругах `Read`, `Edit` и `Write`. | [agent-events.md, «Отклонено: `PostToolUse`»](agent-events.md#отклонено-posttooluse) |
 | Claude Code версия не записана | Пока это всё, что приложение знало, любое ожидание принадлежало сессии целиком, и первое же событие от кого угодно его гасило: замерено на живой сессии — диалог открылся в 19:48:09, а в 19:48:10 старт вызова *другого* сабагента вернул… | [agent-events.md, «У диалога есть хозяин»](agent-events.md#у-диалога-есть-хозяин) |
 | Claude Code версия не записана | Соответствие «процесс → файл сессии» не разрешается и у Claude, и это замерено: `claude` не держит транскрипт открытым, по рабочему каталогу однозначны только 3 процесса из 8, а сессия бывает старше своего процесса на несколько суток. | [agent-processes.md, «Почему живой агент находится только у Claude»](agent-processes.md#почему-живой-агент-находится-только-у-claude) |
@@ -849,6 +855,7 @@
 | 10.0.22621 | `COLORREF` хранит красный в младшем байте, `0x00BBGGRR`; перевод — `agent_watch_windows::colour_ref`, проверяемый везде. | [0064-windows-edits-a-themes-colours-in-the-system-colour-dialog.md, «Решение»](adr/0064-windows-edits-a-themes-colours-in-the-system-colour-dialog.md#решение) |
 | 10.0.22621 | On Windows a click brings the terminal forward, but not the tab | [TROUBLESHOOTING.md, «On Windows a click brings the terminal forward, but not the tab»](../TROUBLESHOOTING.md#on-windows-a-click-brings-the-terminal-forward-but-not-the-tab) |
 | 10.0.22621 | The widget hides or shows when I type AltGr+W on Windows | [TROUBLESHOOTING.md, «The widget hides or shows when I type AltGr+W on Windows»](../TROUBLESHOOTING.md#the-widget-hides-or-shows-when-i-type-altgrw-on-windows) |
+| 10.0.22621 | Вопрос, который уже на экране, Esc закрывает, не прерывая главный ход, и ожидание гасит запись сессии. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | 10.0.22621 | Кроме диалогов прерывание убирает и вызовы хода, а команду, запущенную с `run_in_background`, — нет: она продолжает идти и после Esc. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | 10.0.22621 | Плагин Claude, который записал этот писатель, Claude Code загрузил, а снятие убрало его каталог. | [agent-install.md, «Запись на Windows»](agent-install.md#запись-на-windows) |
 | 10.0.22621 | После снятия документ остался прежним, изменился только порядок ключей. | [agent-install.md, «Запись на Windows»](agent-install.md#запись-на-windows) |

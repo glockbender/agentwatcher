@@ -179,6 +179,43 @@ final class TranscriptFactIngestionTests: XCTestCase {
         XCTAssertEqual(engine.snapshots[sessionID]?.phase, .executing)
     }
 
+    /// The question of a background subagent, asked after Esc and heard before its marker is read,
+    /// stays: the subagent stands still at it, and nothing would ask it again. The turn's own does
+    /// not.
+    func testAnInterruptionLeavesABackgroundSubagentsQuestionOpen() throws {
+        func row(askedBy agentID: String?, at observedAt: Date) throws -> SessionSnapshot? {
+            var engine = SessionStateEngine()
+            try engine.ingest(turnStarted())
+            try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+            engine.apply(.callStarted(activityID: "agent", kind: .subagent, at: start + 1), toSessionWithID: sessionID)
+            try engine.ingest(question(of: agentID, at: observedAt))
+            engine.apply(.turnInterrupted(at: start + 5), toSessionWithID: sessionID)
+            return engine.snapshots[sessionID]
+        }
+
+        let subagents = try row(askedBy: "agent", at: start + 6)
+        XCTAssertEqual(subagents?.phase, .waitingForUser)
+        XCTAssertEqual(subagents?.lastObservedAt, start + 6)
+        let own = try row(askedBy: nil, at: start + 4)
+        XCTAssertEqual(own?.phase, .idle)
+        XCTAssertEqual(own?.lastObservedAt, start + 5)
+    }
+
+    /// A stopped subagent sends no hook, so the task notification is its only end: it takes the
+    /// calls it made and the question it stood at.
+    func testAStoppedBackgroundSubagentLeavesWithItsCallsAndItsQuestion() throws {
+        var engine = SessionStateEngine()
+        try engine.ingest(turnStarted())
+        try engine.ingest(subagentStarted(id: "agent", at: start + 1))
+        try engine.ingest(subagentCall(id: "call", of: "agent", at: start + 2))
+        try engine.ingest(question(of: "agent", at: start + 3))
+
+        let ended = engine.apply(.workEnded(activityID: "agent", at: start + 9), toSessionWithID: sessionID)
+
+        XCTAssertEqual(ended?.activities, [])
+        XCTAssertEqual(ended?.phase, .executing)
+    }
+
     /// A person who stops a turn and immediately types the next one is ahead of this reader:
     /// the marker is still unread when the new turn's hook lands. Applied a poll later, it
     /// would empty a turn that had only just begun and leave the row at rest while the agent
@@ -642,6 +679,18 @@ final class TranscriptFactIngestionTests: XCTestCase {
             kind: .activityStarted,
             mode: .standard,
             activityKind: .shell,
+            agentID: agentID
+        )
+    }
+
+    private func question(of agentID: String?, at observedAt: Date) -> EventEnvelope {
+        EventEnvelope(
+            source: .claude,
+            sessionID: "alpha",
+            observedAt: observedAt,
+            kind: .userInputRequired,
+            mode: .standard,
+            userInputRequestKind: .approval,
             agentID: agentID
         )
     }

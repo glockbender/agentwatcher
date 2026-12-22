@@ -195,15 +195,22 @@ impl ProbeJob {
     }
 }
 
-/// The lines under the widget's rows, one for an account, in the order of the agents' names.
+/// The lines under the widget's rows, one for an account, in the order of the agents' names:
+/// each in full and in the menu's short form as of `now`, for a widget too narrow for the first.
 pub fn widget_lines(
     limits: &[AgentUsageLimits],
+    now: Moment,
     clock: &dyn Fn(Moment, ClockText) -> String,
-) -> Vec<String> {
+) -> Vec<(String, String)> {
     ordered_usage_limits(limits)
         .into_iter()
         .take(MOST_LINES)
-        .map(|limits| usage_text(limits, None, clock))
+        .map(|limits| {
+            (
+                usage_text(limits, None, clock),
+                usage_text(limits, Some(now), clock),
+            )
+        })
         .collect()
 }
 
@@ -361,11 +368,12 @@ mod tests {
             limits(AgentSource::Claude, at(0)),
         ];
         assert_eq!(
-            widget_lines(&both, &clock),
+            widget_lines(&both, at(0), &clock),
             [
-                "Claude  ·  5h 21%  ·  as of 14:05",
-                "Codex  ·  5h 21%  ·  as of 14:05"
+                ("Claude  ·  5h 21%  ·  as of 14:05", "Claude 5h 21%"),
+                ("Codex  ·  5h 21%  ·  as of 14:05", "Codex 5h 21%")
             ]
+            .map(|(full, short)| (full.to_owned(), short.to_owned()))
         );
         assert_eq!(menu_text(&both, false, at(0), &clock), "");
         assert_eq!(

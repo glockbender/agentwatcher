@@ -132,15 +132,15 @@ public static class WidgetCheck {
     return found;
   }
   // The colour at the centre of row `row`'s lamp, as `0xRRGGBB`, in the standard template: the
-  // row starts 4 in and 10 down, 26 high, and its parts follow a padding of 8 and a gap of 8 —
-  // the timer 32 wide, then the lamp, 12 wide (`ui/widget.slint`).
+  // row starts 4 in and 6 down, 26 high, and its parts follow a padding of 4 and a gap of 6 —
+  // the timer 24 wide, then the lamp, 12 wide (`ui/widget.slint`).
   public static int Lamp(IntPtr h, int row) {
     RECT r; GetWindowRect(h, out r);
     using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
     using (var g = Graphics.FromImage(b)) {
       IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
       double s = GetDpiForWindow(h) / 96.0;
-      var c = b.GetPixel((int)Math.Round(58 * s), (int)Math.Round((10 + 26 * row + 13) * s));
+      var c = b.GetPixel((int)Math.Round(44 * s), (int)Math.Round((6 + 26 * row + 13) * s));
       return (c.R << 16) | (c.G << 8) | c.B;
     }
   }
@@ -154,14 +154,28 @@ public static class WidgetCheck {
       double s = GetDpiForWindow(h) / 96.0;
       int red = 0;
       for (int i = 0; i < (int)Math.Round(12 * s); i++) for (int j = 0; j < (int)Math.Round(12 * s); j++) {
-        var c = b.GetPixel((int)Math.Round(52 * s) + i, (int)Math.Round((10 + 26 * row + 7) * s) + j);
+        var c = b.GetPixel((int)Math.Round(38 * s) + i, (int)Math.Round((6 + 26 * row + 7) * s) + j);
         if (c.R > c.G + 16 && c.R > c.B + 16) red++;
       }
       return red;
     }
   }
+  // How many pixels at the right end of row `row` are not the widget's own colour: the row's inset
+  // and padding, 8 wide, stay empty however much the row has to say.
+  public static int PastTheRow(IntPtr h, int row) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0; int top = (int)Math.Round((6 + 26 * row + 3) * s), seen = 0;
+      int plain = b.GetPixel(b.Width - 3, top).ToArgb();
+      for (int x = b.Width - (int)(7 * s); x < b.Width - 2; x++) for (int y = top; y < top + (int)(20 * s); y++)
+        if (b.GetPixel(x, y).ToArgb() != plain) seen++;
+      return seen;
+    }
+  }
   // How many colours row `row`'s agent logo shows on a grid of its box: the box is 15 logical
-  // pixels at x 72, after the lamp and a gap of 8. A square of one colour shows a few, at its
+  // pixels at x 56, after the lamp and a gap of 6. A square of one colour shows a few, at its
   // edges; a drawn logo shows many.
   public static int LogoColours(IntPtr h, int row) {
     RECT r; GetWindowRect(h, out r);
@@ -171,7 +185,7 @@ public static class WidgetCheck {
       double s = GetDpiForWindow(h) / 96.0;
       var seen = new System.Collections.Generic.HashSet<int>();
       for (int i = 0; i < 15; i++) for (int j = 0; j < 15; j++)
-        seen.Add(b.GetPixel((int)Math.Round((72 + i + 0.5) * s), (int)Math.Round((10 + 26 * row + 5.5 + j) * s)).ToArgb());
+        seen.Add(b.GetPixel((int)Math.Round((56 + i + 0.5) * s), (int)Math.Round((6 + 26 * row + 5.5 + j) * s)).ToArgb());
       return seen.Count;
     }
   }
@@ -435,8 +449,8 @@ try {
     if ($widget -eq [IntPtr]::Zero) { exit 1 }
     $r = New-Object WidgetCheck+RECT
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
-    $high = [int][Math]::Round(126 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
-    Test-That "three rows: the widget is $high pixels high, 126 logical" ($r.B - $r.T -eq $high)
+    $high = [int][Math]::Round(118 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
+    Test-That "three rows: the widget is $high pixels high, 118 logical" ($r.B - $r.T -eq $high)
     Test-That 'showing the widget left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundBefore)
     Test-Style $widget 'after the first show'
     [WidgetCheck]::Shot($widget, $Picture)
@@ -515,7 +529,7 @@ try {
         Start-Sleep -Milliseconds 500
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
         [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
-        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((6 + 26 * 3 + 13) * $scale)
         Test-That 'the console agent''s row is under the pointer' ([WidgetCheck]::At($x, $y) -eq $widget)
         [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
         [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
@@ -527,7 +541,7 @@ try {
         Start-Sleep -Milliseconds 700
         Test-That 'a drag that starts on the row raises nothing' ([WidgetCheck]::IsIconic($consoleWindow))
         [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
-        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        $x = $r.L + [int](200 * $scale); $y = $r.T + [int]((6 + 26 * 3 + 13) * $scale)
         [WidgetCheck]::SetCursorPos($x, $y) | Out-Null
         [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
         [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
@@ -587,8 +601,8 @@ try {
     [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
     Start-Sleep -Milliseconds 800
     $foregroundCard = [WidgetCheck]::GetForegroundWindow()
-    $rowTop = $r.T + [int](10 * $scale); $rowBottom = $r.T + [int](36 * $scale)
-    [WidgetCheck]::SetCursorPos($r.L + [int](200 * $scale), $r.T + [int](23 * $scale)) | Out-Null
+    $rowTop = $r.T + [int](6 * $scale); $rowBottom = $r.T + [int](32 * $scale)
+    [WidgetCheck]::SetCursorPos($r.L + [int](200 * $scale), $r.T + [int](19 * $scale)) | Out-Null
     # Hooks keep coming for longer than the countdown, and the card is looked for right after the
     # last: had any of them started the countdown again, the card would not be up yet.
     $hovered = [Diagnostics.Stopwatch]::StartNew(); $call = 3
@@ -754,8 +768,8 @@ try {
     Test-That 'the first copy shows its widget when a second one starts' ($widget -ne [IntPtr]::Zero)
     if ($widget -eq [IntPtr]::Zero) { exit 1 }
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
-    $high = [int][Math]::Round(74 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
-    Test-That "with no rows it is one line high: $high pixels, 74 logical" ($r.B - $r.T -eq $high)
+    $high = [int][Math]::Round(72 * [WidgetCheck]::GetDpiForWindow($widget) / 96)
+    Test-That "with no rows it is one line high: $high pixels, 72 logical" ($r.B - $r.T -eq $high)
     # Left with a row, opened with none and so of another height: its top-left corner is where the
     # widget was left.
     Test-That "a fresh copy opens where the widget was left: $($r.L), $($r.T), left at $draggedTo" (
@@ -980,7 +994,7 @@ $form.Add_Shown({
     $widget = [WidgetCheck]::Widest($process.Id, 300)
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
-    $x = $r.L + [int](200 * $scale); $y = $r.T + [int](23 * $scale)
+    $x = $r.L + [int](200 * $scale); $y = $r.T + [int](19 * $scale)
     $full = Start-FullScreen $false 4000
     Test-That 'a full-screen window of the check''s own holds the foreground' ($full -ne [IntPtr]::Zero)
     if ($full -ne [IntPtr]::Zero) {
@@ -1116,7 +1130,7 @@ $form.Add_Shown({
         Test-Style $widget 'after a resize'
         Send-Drag ($f3[0] + [int]($f3[2] / 2)) ($f3[1] + 2) 0 300
         $f4 = Get-Frame
-        $least = [int][Math]::Round(74 * $scale)
+        $least = [int][Math]::Round(66 * $scale)
         Test-Frame 'the top edge dragged far down stops at the least height, the bottom held still' $f4 @($f3[0], ($f3[1] + $f3[3] - $least), $f3[2], $least)
         $values = Get-Content -Raw (Join-Path $appFolder 'settings.json') | ConvertFrom-Json
         Test-That "the file keeps the size in logical pixels and ends the following: $($values.widgetWidth) by $($values.widgetHeight), following $($values.widgetSizeFollowsSessions)" (
@@ -1310,17 +1324,12 @@ $form.Add_Shown({
     # pointer, not to the one that stood there before; a list a row shorter lands as far down as it
     # now goes. A size chosen by hand keeps its height and scrolls too.
     function Get-Counters($window) {
-        $box = New-Object WidgetCheck+RECT
-        [WidgetCheck]::GetWindowRect($window, [ref]$box) | Out-Null
-        $middle = ($box.T + $box.B) / 2
         $found = @{ above = ''; below = '' }
         $all = [System.Windows.Automation.AutomationElement]::FromHandle($window).FindAll(
             [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
         foreach ($element in $all) {
             $name = $element.Current.Name
-            if ($name -notlike '+*') { continue }
-            $side = if ($element.Current.BoundingRectangle.Y -lt $middle) { 'above' } else { 'below' }
-            if ($name.Length -gt $found[$side].Length) { $found[$side] = $name }
+            if ($name -match '^(\+.+) (above|below)$') { $found[$Matches[2]] = $Matches[1] }
         }
         $found
     }
@@ -1363,7 +1372,7 @@ $form.Add_Shown({
     if ($widget -ne [IntPtr]::Zero) {
         [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
-        $eight = [int][Math]::Round(256 * $scale)
+        $eight = [int][Math]::Round(248 * $scale)
         Test-That "ten rows make the widget eight rows high: $($r.B - $r.T), expected $eight" ([Math]::Abs($r.B - $r.T - $eight) -le 1)
         # As with the buttons, the tree may not have the counters yet: read until it does.
         $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -1378,7 +1387,7 @@ $form.Add_Shown({
         Test-That "a screen reader still finds every row, once each, the two out of sight as well: $($names.Count)" (
             $names.Count -eq 10 -and @($names | Select-Object -Unique).Count -eq 10)
         $foregroundLong = [WidgetCheck]::GetForegroundWindow()
-        $thirdY = $r.T + [int]((10 + 26 * 3 + 13) * $scale)
+        $thirdY = $r.T + [int]((6 + 26 * 3 + 13) * $scale)
         [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
         Start-Sleep -Milliseconds 300
         [WidgetCheck]::SetCursorPos($r.L + [int](150 * $scale), $thirdY) | Out-Null
@@ -1395,7 +1404,7 @@ $form.Add_Shown({
         if ($card -ne [IntPtr]::Zero) {
             $cardRect = New-Object WidgetCheck+RECT
             [WidgetCheck]::GetWindowRect($card, [ref]$cardRect) | Out-Null
-            $rowBottom = $r.T + [int]((10 + 26 * 4) * $scale)
+            $rowBottom = $r.T + [int]((6 + 26 * 4) * $scale)
             Test-That "the card stands under the row shown there: $($cardRect.T - $rowBottom) pixels below it" (
                 $cardRect.T -ge $rowBottom -and $cardRect.T - $rowBottom -le [int](8 * $scale))
             $folder = [regex]::Match((Get-RowAt $widget $thirdY), 'project\d+').Value
@@ -1439,7 +1448,7 @@ $form.Add_Shown({
         Start-Sleep -Milliseconds 300
         [WidgetCheck]::mouse_event(0x800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]-120), 0), [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 600
-        [WidgetCheck]::SetCursorPos($r.R - [int](20 * $scale), $r.T + [int]((10 + 13) * $scale)) | Out-Null
+        [WidgetCheck]::SetCursorPos($r.R - [int](20 * $scale), $r.T + [int]((6 + 13) * $scale)) | Out-Null
         Start-Sleep -Milliseconds 400
         [WidgetCheck]::mouse_event(0x2, 0, 0, 0, [UIntPtr]::Zero)
         [WidgetCheck]::mouse_event(0x4, 0, 0, 0, [UIntPtr]::Zero)
@@ -1455,7 +1464,7 @@ $form.Add_Shown({
             $fits -eq 8 -and $counters.above -eq '' -and $counters.below -eq '+2')
     }
     $process.Kill(); $process.WaitForExit()
-    [IO.File]::WriteAllText($file, '{"widgetWidth": 380, "widgetHeight": 128, "widgetSizeFollowsSessions": false}', (New-Object System.Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($file, '{"widgetWidth": 200, "widgetHeight": 120, "widgetSizeFollowsSessions": false}', (New-Object System.Text.UTF8Encoding $false))
     $process = [System.Diagnostics.Process]::Start($start)
     Start-Sleep -Milliseconds 1500
     foreach ($n in 1..10) {
@@ -1469,7 +1478,44 @@ $form.Add_Shown({
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
         $counters = Get-Counters $widget
         Test-That "a height chosen by hand stays with ten rows and scrolls: $($r.B - $r.T), below '$($counters.below)'" (
-            [Math]::Abs($r.B - $r.T - [int][Math]::Round(128 * $scale)) -le 1 -and $counters.below -eq '+7')
+            [Math]::Abs($r.B - $r.T - [int][Math]::Round(120 * $scale)) -le 1 -and $counters.below -eq '+7')
+        # A working row with every counter, in the narrowest widget: it says less and stays inside.
+        $id = '78787801-7878-4878-8878-787878787801'
+        foreach ($call in @('Bash', 'Read')) {
+            Send-Hook 'PreToolUse' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\hand1`",`"hook_event_name`":`"PreToolUse`",`"tool_name`":`"$call`",`"tool_use_id`":`"narrow$call`",`"tool_input`":{`"command`":`"npm test`"}}"
+        }
+        Send-Hook 'SubagentStart' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\hand1`",`"hook_event_name`":`"SubagentStart`",`"agent_id`":`"narrow`"}"
+        Start-Sleep -Milliseconds 800
+        # Off the widget: a row under the pointer is washed to its end.
+        [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 400
+        $past = @(0..2 | ForEach-Object { [WidgetCheck]::PastTheRow($widget, $_) })
+        Test-That "in the narrowest widget no row runs past its end: $($past -join ', ') pixels" (($past | Measure-Object -Sum).Sum -eq 0)
+        [WidgetCheck]::Shot($widget, ($Picture -replace '\.png$', '-narrow.png'))
+        $buttons = @([System.Windows.Automation.AutomationElement]::FromHandle($widget).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+            ForEach-Object { $_.Current.Name } | Where-Object { $_ -in @('Open Projects', 'Open Settings') })
+        Test-That "a screen reader still finds both buttons under it: $($buttons -join ', ')" ($buttons.Count -eq 2)
+        # Scrolled to the middle, with a session that waits past either end: both counters and both
+        # buttons share the strip, and none lies on another.
+        foreach ($n in 1, 10) {
+            $id = '787878{0:D2}-7878-4878-8878-7878787878{0:D2}' -f $n
+            Send-Hook 'PermissionRequest' "{`"session_id`":`"$id`",`"cwd`":`"C:\\work\\hand$n`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
+        }
+        [WidgetCheck]::SetCursorPos($r.L + [int](100 * $scale), $r.T + [int](45 * $scale)) | Out-Null
+        Start-Sleep -Milliseconds 400
+        [WidgetCheck]::mouse_event(0x800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]-120), 0), [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 800
+        $strip = @([System.Windows.Automation.AutomationElement]::FromHandle($widget).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+            Where-Object { $_.Current.Name -match '^Open (Projects|Settings)$|^\+.+ (above|below)$' } |
+            ForEach-Object { [pscustomobject]@{ Name = $_.Current.Name; Left = $_.Current.BoundingRectangle.Left; Right = $_.Current.BoundingRectangle.Right } } |
+            Sort-Object Left)
+        $apart = $true
+        for ($k = 1; $k -lt $strip.Count; $k++) { if ($strip[$k].Left -lt $strip[$k - 1].Right) { $apart = $false } }
+        Test-That "in the narrowest strip nothing lies on another: $(($strip | ForEach-Object { "$($_.Name) $($_.Left)-$($_.Right)" }) -join ', ')" (
+            $strip.Count -eq 4 -and @($strip | Where-Object { $_.Name -like '*1 needs you*' }).Count -eq 2 -and $apart)
+        [WidgetCheck]::Shot($widget, ($Picture -replace '\.png$', '-narrow-scrolled.png'))
     } else {
         Test-That 'the hand-sized copy shows its widget' $false
     }
@@ -1505,9 +1551,9 @@ $form.Add_Shown({
         $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
         # Rounded half away from zero, as the core's `points`.
         $row = [Math]::Round(26 * $size, [MidpointRounding]::AwayFromZero)
-        $pad = [Math]::Round(10 * $size, [MidpointRounding]::AwayFromZero)
+        $pad = [Math]::Round(6 * $size, [MidpointRounding]::AwayFromZero)
         $inset = [Math]::Round(4 * $size, [MidpointRounding]::AwayFromZero)
-        $cross = [Math]::Round(32 * $size, [MidpointRounding]::AwayFromZero)
+        $cross = [Math]::Round(26 * $size, [MidpointRounding]::AwayFromZero)
         $wide = [Math]::Max(380, [Math]::Round(200 * $size, [MidpointRounding]::AwayFromZero))
         $high = 2 * $pad + 8 * $row + [Math]::Max(21, [Math]::Round(20 * $size, [MidpointRounding]::AwayFromZero)) + 7
         Test-That "at $percent% ten rows make the widget eight of its rows high and its width: $($r.R - $r.L) by $($r.B - $r.T), expected $([int][Math]::Round($wide * $scale)) by $([int][Math]::Round($high * $scale))" (
@@ -1642,7 +1688,7 @@ $form.Add_Shown({
     $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
-    $rowY = $r.T + [int](23 * $scale)
+    $rowY = $r.T + [int](19 * $scale)
     Send-Click ($r.L + [int](150 * $scale)) $rowY
     $question = Get-Question $process.Id
     Test-That "a click on a run asks to end it in one line, its height being one row's: $($question.Texts -join ' | ')" (
@@ -1686,7 +1732,7 @@ $form.Add_Shown({
     $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
     [WidgetCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $scale = [WidgetCheck]::GetDpiForWindow($widget) / 96
-    Send-Click ($r.L + [int](150 * $scale)) ($r.T + [int](23 * $scale))
+    Send-Click ($r.L + [int](150 * $scale)) ($r.T + [int](19 * $scale))
     $question = Get-Question $process.Id
     Test-That "a taller widget asks with the heading and the sentence that names the run: $($question.Texts -join ' | ')" (
         $question.End -and $question.Texts -contains 'Headless run' -and ($question.Texts -join '|') -match "^.*\u201Crun3\u201D: a program started it")
@@ -1740,7 +1786,7 @@ $form.Add_Shown({
     $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
     $height = Get-Height $widget
     Test-That "Claude's limits stand under its row, and the widget grew by their line: $($lines -join ' | '), height $height" (
-        $lines.Count -eq 1 -and $lines[0] -match '^Claude  .  5h 21% till .+  .  7d 3% till .+  .  as of .+' -and $height -eq 98)
+        $lines.Count -eq 1 -and $lines[0] -match '^Claude  .  5h 21% till .+  .  7d 3% till .+  .  as of .+' -and $height -eq 90)
     $codexId = '019a2b3c-7c7c-7c7c-8c7c-7c7c7c7c7c7c'
     $rollout = Join-Path $runSessions "rollout-$codexId.jsonl"
     [IO.File]::WriteAllText($rollout, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$codexId`",`"thread_source`":`"user`",`"source`":`"cli`"}}`n", $utf8)
@@ -1753,7 +1799,7 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 300
     $height = Get-Height $widget
     Test-That "Codex's limits from its transcript stand under Claude's: $($lines -join ' | '), height $height" (
-        $lines.Count -eq 2 -and $lines[0] -match '^Claude ' -and $lines[1] -match '^Codex  .  5h 42% till .+  .  as of .+' -and $height -eq 141)
+        $lines.Count -eq 2 -and $lines[0] -match '^Claude ' -and $lines[1] -match '^Codex  .  5h 42% till .+  .  as of .+' -and $height -eq 133)
     [WidgetCheck]::Shot($widget, $LimitsPicture)
     "picture of the limits: $LimitsPicture"
 

@@ -246,8 +246,9 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             // The one case that closes background work. A completion must not: the call it
             // reports hands back a handle while the command runs on, so treating that as the
             // end would close the work as it started. Here the agent has said the work itself
-            // finished or was killed.
-            next.activities.retain(|activity| activity.id != id);
+            // finished or was killed. A subagent takes its own calls with it, as above.
+            next.activities
+                .retain(|activity| activity.id != id && activity.parent_id.as_ref() != Some(&id));
             end_wait(&mut next, &id, at);
             next.last_observed_at = at;
         }
@@ -356,16 +357,22 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
                 .filter(|activity| activity.outlives_its_call)
                 .map(|activity| activity.id.clone())
                 .collect();
+            let goes_on = |id: Option<&String>| id.is_some_and(|id| going_on.contains(id));
             next.activities.retain(|activity| {
-                activity.outlives_its_call
-                    || activity
-                        .parent_id
-                        .as_ref()
-                        .is_some_and(|parent| going_on.contains(parent))
+                activity.outlives_its_call || goes_on(activity.parent_id.as_ref())
             });
-            next.phase = SessionPhase::Idle;
-            next.clear_awaited();
-            next.last_observed_at = at;
+            // A background subagent's question may have come after the marker, and nothing would
+            // ask it again. One the person did close is ended by the session's record.
+            // Measured on Claude Code 2.1.354.
+            next.end_dialogs(|dialog| !goes_on(dialog.agent_id.as_ref()));
+            if next.is_awaiting_answer() {
+                next.phase = SessionPhase::WaitingForUser;
+                // Never back: a record from between the two would then end the wait.
+                next.last_observed_at = next.last_observed_at.max(at);
+            } else {
+                next.phase = SessionPhase::Idle;
+                next.last_observed_at = at;
+            }
         }
 
         SessionEvent::RateLimited { at } => {

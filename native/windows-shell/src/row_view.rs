@@ -136,8 +136,6 @@ pub fn cell(cell: &rows::Cell, icon: slint::Image) -> UiCell {
     UiCell {
         kind,
         text: cell.text.as_str().into(),
-        head: cell.head().into(),
-        ending: cell.ending().into(),
         widest: cell.widest.as_str().into(),
         glyph: cell.glyph.as_str().into(),
         color: slint::Color::from_argb_encoded(0xFF00_0000 | cell.colour),

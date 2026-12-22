@@ -12,6 +12,7 @@ use agent_watch_core::{Moment, ResourceReport, SessionSnapshot, resource_figures
 use agent_watch_windows::clock_text;
 
 use crate::settings::Settings;
+use crate::ui::UsageLine;
 use crate::{APP, App, discovery, log_event, now, refresh, resources, transcripts, usage};
 
 /// Every account's limits known now: the engine's and the default Codex folder's, as Swift's
@@ -32,11 +33,17 @@ pub fn show_limits(app: &App, now: Moment) {
     let lines = if app.ids.is_empty() {
         Vec::new()
     } else {
-        usage::widget_lines(&limits, &clock_text)
+        usage::widget_lines(&limits, now, &clock_text)
     };
-    let line = |index: usize| lines.get(index).map(String::as_str).unwrap_or_default();
-    app.widget.set_usage_first(line(0).into());
-    app.widget.set_usage_second(line(1).into());
+    let line = |index: usize| {
+        let (full, short) = lines.get(index).cloned().unwrap_or_default();
+        UsageLine {
+            full: full.into(),
+            short: short.into(),
+        }
+    };
+    app.widget.set_usage_first(line(0));
+    app.widget.set_usage_second(line(1));
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a widget's length in logical pixels"

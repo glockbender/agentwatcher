@@ -167,14 +167,52 @@ fn a_refused_question_interrupts_the_turn_by_the_harness_record() {
     }
 }
 
+/// The end of what `NOTIFICATION` names: the call, and the task, which is a subagent's own name.
+fn ended() -> [TranscriptFact; 2] {
+    ["call-1", "task-1"].map(|raw| TranscriptFact::WorkEnded {
+        activity_id: label_for_raw_identifier(raw),
+        at: now(),
+    })
+}
+
+/// A task that ends while the agent works is told to the running turn, in an attachment. Measured
+/// on Claude Code 2.1.354.
+#[test]
+fn a_task_notification_handed_to_the_running_turn_ends_the_work_too() {
+    let read = |attachment: Value, is_sidechain: bool| {
+        let record = json!({
+            "type": "attachment", "isSidechain": is_sidechain, "attachment": attachment
+        });
+        let mut bytes = serde_json::to_vec(&record).expect("a record of strings and objects");
+        bytes.push(b'\n');
+        transcript_reader::read(&bytes, AgentSource::Claude, now())
+            .expect("an increment of one short line")
+            .facts
+    };
+    let queued = |kind: &str, prompt: &str| json!({"type": "queued_command", "prompt": prompt, "origin": {"kind": kind}});
+    assert_eq!(
+        read(queued("task-notification", NOTIFICATION), false),
+        ended()
+    );
+    assert_eq!(read(queued("human", NOTIFICATION), false), []);
+    assert_eq!(read(queued("task-notification", NOTIFICATION), true), []);
+    assert_eq!(
+        read(
+            queued(
+                "task-notification",
+                &NOTIFICATION.replace("completed", "running")
+            ),
+            false
+        ),
+        []
+    );
+}
+
 #[test]
 fn only_a_system_task_notification_can_end_background_work() {
     assert_eq!(
         read_with("user", Value::from(NOTIFICATION), task_notification()),
-        [TranscriptFact::WorkEnded {
-            activity_id: label_for_raw_identifier("call-1"),
-            at: now(),
-        }]
+        ended()
     );
     assert_eq!(
         read_with("assistant", Value::from(NOTIFICATION), task_notification()),

@@ -20,6 +20,7 @@ mod card;
 mod click;
 mod discovery;
 mod edges;
+mod fit;
 mod git_protection;
 mod hovered_card;
 mod links;
@@ -136,6 +137,9 @@ struct App {
     widget: Widget,
     /// The widget's rows, changed in place (`src/live_rows.rs`).
     rows: live_rows::LiveRows,
+    /// What those rows say in full: a widget made wider shows more of it (`src/fit.rs`).
+    views: Vec<rows::RowView>,
+    widths: fit::Widths,
     /// How high the widget's window was when it was last kept on its screen.
     kept_height: Option<f64>,
     tray: Tray,
@@ -630,6 +634,8 @@ fn main() -> Result<(), slint::PlatformError> {
             settings_window: None,
             history: SettingsHistory::new(),
             rows: live_rows::LiveRows::new(&widget),
+            views: Vec::new(),
+            widths: fit::Widths::default(),
             kept_height: None,
             widget,
             tray,
@@ -1171,6 +1177,33 @@ fn agent_exited(session_id: &str) {
     }
 }
 
+/// Draws the rows as far as they fit the widget's width.
+fn show_rows(app: &mut App, dark: bool, pixels: u32) {
+    let style = widget_frame::widget_style(&app.widget);
+    let width = f64::from(app.widget.get_fixed_width()) - 2.0 * style.row_inset();
+    let fitted = fit::fit_all(&app.views, width, style, &app.widget, &mut app.widths);
+    app.rows.show(row_view::ui_rows(
+        &fitted,
+        &mut app.agent_icons,
+        dark,
+        pixels,
+    ));
+}
+
+/// The rows again at the width the widget now has: a resize brings nothing else new.
+fn refit_rows() {
+    APP.with(|app| {
+        if let Ok(mut app) = app.try_borrow_mut()
+            && let Some(app) = app.as_mut()
+        {
+            let dark = app.settings.is_dark(system::taskbar_is_dark());
+            let screen = app.widget.window().scale_factor();
+            let pixels = agent_icons::pixels(screen, app.settings.style().scale());
+            show_rows(app, dark, pixels);
+        }
+    });
+}
+
 /// Puts the engine's sessions on the screen: the rows, the icon's summary, whether the widget
 /// shows at all and whether the clock ticks.
 fn refresh() {
@@ -1231,14 +1264,10 @@ fn refresh() {
             now,
         );
         app.tray.set_summary(rows::summary(&snapshots).into());
-        app.rows.show(row_view::ui_rows(
-            &views,
-            &mut app.agent_icons,
-            dark,
-            pixels,
-        ));
         settings_pages::fill_samples(app, &look, &colours, dark, sample_pixels);
         app.ids = views.iter().map(|view| view.id.clone()).collect();
+        app.views = views;
+        show_rows(app, dark, pixels);
         if app.held.is_some() {
             app.held = Some(app.ids.clone());
         }
@@ -1255,8 +1284,8 @@ fn refresh() {
             make_beacon,
             refresh,
         );
-        let asks = views.is_empty() && fill_empty_widget(app);
-        let shows = !app.hidden && (!views.is_empty() || app.revealed || asks);
+        let asks = app.views.is_empty() && fill_empty_widget(app);
+        let shows = !app.hidden && (!app.views.is_empty() || app.revealed || asks);
         widget_frame::keep_on_screen(app);
         hovered_card::sync_card(app, now, shows);
         app.tray.set_widget_line(

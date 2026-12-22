@@ -211,6 +211,7 @@ pub mod waiting_beacon;
 mod waiting_bridge;
 pub mod waiting_chats;
 pub mod widget_card;
+pub mod widget_fit;
 pub mod widget_frame;
 pub mod widget_row;
 pub mod widget_row_parts;

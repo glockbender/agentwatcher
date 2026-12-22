@@ -38,7 +38,7 @@ impl WidgetStyle {
 
     /// The size a window holds, which Slint keeps as `f32`: moved back to the size on offer it
     /// stands for, as the core's `normalized_scale` does. Most sizes on offer are not exact in
-    /// `f32`, and 0.65 read back as such gave a padding of 6 where the window was laid out with 7.
+    /// `f32`, and 0.65 read back as such gave a padding a pixel off the one the window was laid out with.
     pub fn from_window(scale: f32) -> Self {
         Self::new(normalized_scale(f64::from(scale)))
     }
@@ -59,7 +59,7 @@ impl WidgetStyle {
 
     /// The gap above the first row and below the last.
     pub fn list_padding(self) -> f64 {
-        self.points(10.0)
+        self.points(6.0)
     }
 
     /// How far a row's hover wash stands in from the window's sides.
@@ -67,9 +67,53 @@ impl WidgetStyle {
         self.points(4.0)
     }
 
-    /// The `×` column at a row's end, where neither a click on the row nor a card starts.
+    /// The `×` column at a row's end, where neither a click on the row nor a card starts: the
+    /// column of 18, the row's padding of 4 past it and 4 before it.
     pub fn dismiss_width(self) -> f64 {
-        self.points(32.0)
+        self.points(26.0)
+    }
+
+    /// The `×` itself, at the end of a row that has one.
+    pub fn dismiss_column(self) -> f64 {
+        self.points(18.0)
+    }
+
+    /// Before a row's first part and after its last.
+    pub fn row_padding(self) -> f64 {
+        self.points(4.0)
+    }
+
+    /// Between two parts of a row.
+    pub fn row_spacing(self) -> f64 {
+        self.points(6.0)
+    }
+
+    /// The timer: three characters, so the columns line up down the list.
+    pub fn timer(self) -> f64 {
+        self.points(24.0)
+    }
+
+    pub fn lamp(self) -> f64 {
+        self.points(12.0)
+    }
+
+    pub fn logo(self) -> f64 {
+        self.points(15.0)
+    }
+
+    /// Between a symbol and its number.
+    pub fn symbol_gap(self) -> f64 {
+        self.points(3.0)
+    }
+
+    /// The name is left this much before other words stay beside it: some twelve letters.
+    pub fn comfortable_words(self) -> f64 {
+        2.0 * self.least_words()
+    }
+
+    /// And at least this much beside the symbols, as Swift's `minimumTitleWidth`.
+    pub fn least_words(self) -> f64 {
+        self.points(52.0)
     }
 
     /// The band under the rows for `lines` lines of account limits: the hairline that divides it
@@ -90,21 +134,22 @@ impl WidgetStyle {
         self.points(20.0).max(21.0) + 7.0
     }
 
-    /// How tall the widget is while its height follows `rows` rows: one row's room when there
-    /// are none, for the words that say so, and at most `MOST_ROWS_FOLLOWED`; and the strip under
-    /// them, which is there without a row too.
+    /// How tall the widget is while its height follows `rows` rows: one row's room and a little
+    /// more when there are none, for the two lines that say so, and at most `MOST_ROWS_FOLLOWED`;
+    /// and the strip under them, which is there without a row too.
     #[expect(clippy::cast_precision_loss, reason = "a count of rows, at most eight")]
     pub fn followed_height(self, rows: usize) -> f64 {
         let shown = rows.clamp(1, MOST_ROWS_FOLLOWED) as f64;
-        2.0 * self.list_padding() + self.row() * shown + self.navigation_height()
+        let words = if rows == 0 { self.points(6.0) } else { 0.0 };
+        2.0 * self.list_padding() + self.row() * shown + words + self.navigation_height()
     }
 
     /// The smallest a hand may make the widget: the core's width at this size, and the widget
-    /// with no rows, which is what the core's floor stands for. A function of the size, as
+    /// with one row, which is what the core's floor stands for. A function of the size, as
     /// Swift's `minimumWindowSize` is: a floor that stayed put would clip the rows of a larger
     /// widget.
     pub fn minimum(self) -> Size {
-        Size::new(self.points(MINIMUM_SIZE.width), self.followed_height(0))
+        Size::new(self.points(MINIMUM_SIZE.width), self.followed_height(1))
     }
 
     /// The width while no size was chosen by hand, widened to the floor.
@@ -123,8 +168,8 @@ mod tests {
 
     use super::*;
 
-    /// At the standard size the widget is the one tuned by hand: rows of 26, a padding of 10, a
-    /// floor of 200 by 74 and the width of 380.
+    /// At the standard size the widget is the one tuned by hand: rows of 26, a padding of 6, a
+    /// floor of 200 by 66 and the width of 380.
     #[test]
     fn the_standard_size_is_the_tuned_widget() {
         let style = WidgetStyle::STANDARD;
@@ -135,20 +180,21 @@ mod tests {
                 style.row_inset(),
                 style.dismiss_width()
             ),
-            (26.0, 10.0, 4.0, 32.0)
+            (26.0, 6.0, 4.0, 26.0)
         );
         assert_eq!(style.navigation_height(), 28.0);
-        assert_eq!(style.minimum(), Size::new(200.0, 74.0));
+        assert_eq!(style.minimum(), Size::new(200.0, 66.0));
         assert_eq!(style.standard_width(), STANDARD_WIDTH);
-        assert_eq!(style.followed_height(3), 126.0);
-        assert_eq!(style.followed_height(20), 256.0);
+        assert_eq!(style.followed_height(0), 72.0);
+        assert_eq!(style.followed_height(3), 118.0);
+        assert_eq!(style.followed_height(20), 248.0);
         assert_eq!(
             [0, 1, 2].map(|lines| style.usage_height(lines)),
             [0.0, 24.0, 41.0]
         );
     }
 
-    /// At every size on offer the lengths are whole pixels, the floor is the widget with no rows,
+    /// At every size on offer the lengths are whole pixels, the floor is the widget with one row,
     /// the followed height steps by exactly one row up to eight, and the width without a hand's
     /// choice is never under the floor.
     #[test]
@@ -168,10 +214,10 @@ mod tests {
             }
             assert!(style.standard_width() >= style.minimum().width, "{scale}");
         }
-        assert_eq!(WidgetStyle::new(2.0).minimum(), Size::new(400.0, 139.0));
-        assert_eq!(WidgetStyle::new(0.65).list_padding(), 7.0);
+        assert_eq!(WidgetStyle::new(2.0).minimum(), Size::new(400.0, 123.0));
+        assert_eq!(WidgetStyle::new(0.65).list_padding(), 4.0);
         assert_eq!(WidgetStyle::new(2.0).standard_width(), 400.0);
-        assert_eq!(WidgetStyle::new(0.5).minimum(), Size::new(100.0, 51.0));
+        assert_eq!(WidgetStyle::new(0.5).minimum(), Size::new(100.0, 47.0));
     }
 
     /// Every size on offer handed to the window as `f32` and read back measures as the one the
