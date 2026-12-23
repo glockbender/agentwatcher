@@ -120,6 +120,24 @@ fn another_part_that_gives_way_is_cut_and_then_leaves_the_rest_to_the_name() {
     assert_eq!(fit(150.0), [Cut(144.0), LeftOut, Whole]);
 }
 
+/// The project goes before the question to the person does: with it gone there is room for the
+/// question, and dropping both would hide it for nothing.
+#[test]
+fn another_part_that_gives_way_goes_before_a_symbol_does() {
+    let pieces = [
+        RowPiece::new(RowPart::Name, 200.0),
+        RowPiece::new(RowPart::Project, 150.0),
+        RowPiece::new(RowPart::Gap, 0.0),
+        counter(ActivityKind::Elicitation, false),
+    ];
+    let fit = |width: f64| fit_row(&pieces, Some(RowPart::Project), room(width));
+    assert_eq!(fit(293.0), [Whole, Cut(52.0), Whole, Whole]);
+    assert_eq!(fit(292.0), [Whole, LeftOut, Whole, Whole]);
+    assert_eq!(fit(263.0), [Whole, LeftOut, Whole, Whole]);
+    assert_eq!(fit(87.0), [Cut(52.0), LeftOut, Whole, Whole]);
+    assert_eq!(fit(86.0), [Cut(61.0), LeftOut, Whole, Bare]);
+}
+
 #[test]
 fn a_part_that_gives_way_with_nothing_to_say_leaves_the_cut_to_the_name() {
     let pieces = [

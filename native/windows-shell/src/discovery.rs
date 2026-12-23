@@ -136,13 +136,12 @@ fn found(live: &[DiscoveredAgentProcess]) {
 }
 
 /// Brings the rows in step with the live agents, and answers the event log's lines and whether a
-/// row changed. A dismissed row does not come back, and a pairing goes when its process does.
+/// row changed. A pairing goes when its process does.
 fn reconcile(app: &mut App, live: &[DiscoveredAgentProcess]) -> (Vec<String>, bool) {
     app.memory.forget_ended_processes();
     let live: Vec<DiscoveredAgentProcess> = live
         .iter()
         .map(|process| app.memory.recognised(process))
-        .filter(|process| !app.engine.was_dismissed(&process.snapshot_id()))
         .collect();
     let change = app.engine.reconcile_discovered_processes(&live);
     let mut notes = Vec::new();

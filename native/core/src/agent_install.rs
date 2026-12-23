@@ -18,7 +18,7 @@ use std::io;
 use serde::Serialize;
 
 use crate::hook_event::HookEventName;
-use crate::json::JsonValue;
+use crate::json::{JsonValue, without_byte_order_mark};
 use crate::time::Moment;
 use crate::wire::AgentSource;
 
@@ -159,7 +159,7 @@ pub fn claude_plugin_manifest() -> JsonValue {
 /// trusts this, and installing refuses a folder of the same name without it: a person may have
 /// a skill of their own called that.
 pub fn is_our_plugin_manifest(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<JsonValue>(bytes).is_ok_and(|manifest| {
+    serde_json::from_slice::<JsonValue>(without_byte_order_mark(bytes)).is_ok_and(|manifest| {
         manifest
             .as_object()
             .and_then(|fields| fields.get("name"))
@@ -502,7 +502,7 @@ pub struct Unreadable;
 /// `Unreadable` when the bytes are not JSON.
 pub fn read_hooks_file(bytes: Option<&[u8]>) -> Result<Option<JsonValue>, Unreadable> {
     bytes
-        .map(|bytes| serde_json::from_slice(bytes).map_err(|_| Unreadable))
+        .map(|bytes| serde_json::from_slice(without_byte_order_mark(bytes)).map_err(|_| Unreadable))
         .transpose()
 }
 

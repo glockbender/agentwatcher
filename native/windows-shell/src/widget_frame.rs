@@ -31,11 +31,10 @@ pub fn reset_position() {
         )]
         let at = (origin.x.round() as i32, origin.y.round() as i32);
         window.set_position(slint::PhysicalPosition::new(at.0, at.1));
-        Some((at, app.support.clone()))
+        Some(at)
     });
-    if let Some((at, Some(folder))) = at {
-        save_place(Some(&folder.join("settings.json")), at);
-        write_settings(&[]);
+    if let Some(at) = at {
+        write_settings(&place::moved_to(at));
     }
 }
 
@@ -72,7 +71,7 @@ pub fn wire_drag(widget: &Widget) {
 }
 
 /// Writes where a drag left the widget into the settings file.
-pub fn keep_dragged_place(widget: &Widget, settings_file: Option<std::path::PathBuf>) {
+pub fn keep_dragged_place(widget: &Widget) {
     let moved = widget.as_weak();
     widget.on_drag_ended(move || {
         if let Some(widget) = moved.upgrade() {
@@ -80,9 +79,8 @@ pub fn keep_dragged_place(widget: &Widget, settings_file: Option<std::path::Path
             follow_pointer(widget.window());
             DRAG.with(|drag| drag.set(None));
             let at = widget.window().position();
-            save_place(settings_file.as_deref(), (at.x, at.y));
             // The app knows the place too: a widget hidden now is kept on the screen from there.
-            write_settings(&[]);
+            write_settings(&place::moved_to((at.x, at.y)));
         }
     });
 }
@@ -113,11 +111,7 @@ pub fn follow_pointer(window: &slint::Window) {
 
 /// Gives the widget the size and the locks the file names, wires the resize from its edges and
 /// places the widget; answers where.
-pub fn size_widget(
-    widget: &Widget,
-    settings: &Settings,
-    settings_file: Option<std::path::PathBuf>,
-) -> (i32, i32) {
+pub fn size_widget(widget: &Widget, settings: &Settings) -> (i32, i32) {
     let (size, follows) = fit_size(widget, settings);
     widget.on_resize_started({
         let resized = widget.as_weak();
@@ -137,10 +131,9 @@ pub fn size_widget(
     });
     widget.on_resize_ended({
         let resized = widget.as_weak();
-        let file = settings_file;
         move || {
             if let Some(widget) = resized.upgrade() {
-                resize_ended(&widget, file.as_deref());
+                resize_ended(&widget);
             }
         }
     });
@@ -257,7 +250,7 @@ pub fn resize_step(widget: &Widget) -> Option<card::ScreenRect> {
 /// ends the following, so a new session does not resize what a hand has just sized. A press that
 /// changed nothing writes nothing and gives the following back: Swift saves even then, and both
 /// return to following through Reset Size in the settings window.
-pub fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
+pub fn resize_ended(widget: &Widget) {
     let frame = resize_step(widget);
     let start = RESIZE.with(Cell::take);
     let (Some(frame), Some((_, initial, _, followed))) = (frame, start) else {
@@ -273,9 +266,6 @@ pub fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
         widget.set_follows(followed);
         return;
     }
-    let Some(file) = file else {
-        return;
-    };
     let scale = f64::from(widget.window().scale_factor());
     #[expect(
         clippy::cast_possible_truncation,
@@ -288,8 +278,7 @@ pub fn resize_ended(widget: &Widget, file: Option<&std::path::Path>) {
     )
     .to_vec();
     writes.extend(place::moved_to(top_left));
-    save_settings(file, &writes);
-    write_settings(&[]);
+    write_settings(&writes);
 }
 
 /// Puts the widget where the core's `origin` says, given the place the file keeps (`place`) and

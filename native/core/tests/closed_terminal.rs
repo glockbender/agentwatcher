@@ -178,6 +178,93 @@ fn the_end_of_a_dismissed_row_makes_no_row_again() {
     assert!(engine.was_dismissed(row.id()));
 }
 
+/// The session was copied (`/bg`, `/fork`) and went on in the same row. The copy's end is the
+/// row's too.
+#[test]
+fn the_end_of_a_copy_that_continued_a_dismissed_row_makes_no_row_again() {
+    let mut engine = SessionStateEngine::new();
+    let row = ingest(
+        &mut engine,
+        &terminal_event(EventKind::SessionStarted, started()),
+    );
+    let mut copied = claude_event(
+        "copy",
+        EventKind::SessionStarted,
+        started().after(seconds(1)),
+    );
+    copied.forked_from_session_id = Some("devx".to_owned());
+    assert_eq!(ingest(&mut engine, &copied).id(), row.id());
+    engine.dismiss_session(row.id());
+
+    let change = engine
+        .receive(&claude_event(
+            "copy",
+            EventKind::SessionEnded,
+            started().after(seconds(5)),
+        ))
+        .expect("an event of the current schema version");
+
+    assert_eq!(change.row, None);
+    assert_eq!(
+        change.withheld,
+        Some(Withholding::EndedAfterItsRowWasDismissed)
+    );
+    assert!(engine.snapshots().is_empty());
+}
+
+/// The row was dismissed, its session was resumed and got a new row, and the copy, still running,
+/// joined that row again: its end is news of a row on the widget.
+#[test]
+fn the_end_of_a_copy_that_joined_a_row_again_closes_it() {
+    let mut engine = SessionStateEngine::new();
+    let copied = |kind, at| {
+        let mut event = claude_event("copy", kind, started().after(seconds(at)));
+        event.forked_from_session_id = Some("devx".to_owned());
+        event
+    };
+    let row = ingest(
+        &mut engine,
+        &terminal_event(EventKind::SessionStarted, started()),
+    );
+    ingest(&mut engine, &copied(EventKind::SessionStarted, 1));
+    engine.dismiss_session(row.id());
+    ingest(
+        &mut engine,
+        &terminal_event(EventKind::SessionStarted, started().after(seconds(2))),
+    );
+    let joined = ingest(&mut engine, &copied(EventKind::SessionStarted, 3));
+    assert_eq!(joined.id(), row.id());
+
+    let change = engine
+        .receive(&copied(EventKind::SessionEnded, 5))
+        .expect("an event of the current schema version");
+
+    assert_eq!(change.withheld, None);
+    assert_eq!(
+        change.row.map(|row| row.id().to_owned()),
+        Some(row.id().to_owned())
+    );
+}
+
+/// The next scan finds the same agent still running.
+#[test]
+fn a_dismissed_row_built_from_a_process_does_not_come_back_with_the_next_scan() {
+    let mut engine = SessionStateEngine::new();
+    let processes = [DiscoveredAgentProcess {
+        source: AgentSource::Claude,
+        process_id: 5_929,
+        started_at: started(),
+        project_name: Some("devx".to_owned()),
+        known_session_label: None,
+        client_kind: None,
+    }];
+    let added = engine.reconcile_discovered_processes(&processes).added;
+    engine.dismiss_session(added[0].id());
+
+    assert!(engine.reconcile_discovered_processes(&processes).is_empty());
+    assert!(engine.snapshots().is_empty());
+}
+
 /// Only a person's dismissal counts: a row taken away for any other reason — a process row
 /// whose agent ended — does not silence the session's end.
 #[test]

@@ -995,6 +995,48 @@ fn a_shell_that_changes_owner_keeps_what_it_reaped_out_of_the_new_bucket() {
     assert_close(load_of_the_host(&second), 0.1, 0.001);
 }
 
+/// The shell reaps the thread's command and, with it, the command of another thread nested in
+/// it, and moves to the host. The other thread's time is no work of the first one's.
+#[test]
+fn a_shell_that_changes_owner_does_not_leave_a_nested_threads_time_behind() {
+    let hosts = [codex_host(500)];
+    let threads = [
+        thread("t1", AgentSource::Codex),
+        at_index(thread("t2", AgentSource::Codex), 1),
+    ];
+    let first = report(
+        &table_with_hosts(
+            start(),
+            vec![
+                process(500, 1, "codex").cpu(100.0),
+                process(501, 500, "zsh").cpu(1.0),
+                process(502, 501, "go").cpu(1.0).marked(codex_marker("t1")),
+                process(503, 502, "go").cpu(20.0).marked(codex_marker("t2")),
+                process(510, 500, "go").cpu(10.0).marked(codex_marker("t1")),
+            ],
+            &hosts,
+        ),
+        &threads,
+        None,
+    );
+    let second = report(
+        &table_with_hosts(
+            after(5),
+            vec![
+                process(500, 1, "codex").cpu(100.0),
+                process(501, 500, "zsh").cpu(1.0).finished(21.0),
+                process(510, 500, "go").cpu(10.5).marked(codex_marker("t1")),
+            ],
+            &hosts,
+        ),
+        &threads,
+        Some(&first),
+    );
+
+    assert_close(load_of(&second, "codex:t1"), 0.1, 0.001);
+    assert_close(load_of_the_host(&second), 0.0, 0.001);
+}
+
 #[test]
 fn a_session_first_seen_in_a_report_has_no_load_yet() {
     let known = row("a", 100);
@@ -1123,6 +1165,60 @@ fn a_reaped_subtree_takes_off_only_the_time_of_its_own_bucket() {
 
     let report = second_report((&first, &sessions), (&second, &sessions));
 
+    assert_close(load_of(&report, "claude:a"), 0.4, 0.0001);
+}
+
+/// Windows keeps no time of finished children, and on macOS a nested root whose shell ended
+/// before it is reaped by launchd: nothing came to the session, and its own work still shows.
+#[test]
+fn a_nested_row_that_was_not_reaped_here_takes_nothing_off_the_session() {
+    let sessions = [row("a", 100), at_index(row("b", 102), 1)];
+    let first = table(
+        start(),
+        vec![
+            process(100, 1, "claude").cpu(10.0),
+            process(101, 100, "zsh").cpu(1.0),
+            process(102, 101, "claude").cpu(50.0),
+        ],
+    );
+    let second = table(
+        after(5),
+        vec![
+            process(100, 1, "claude").cpu(12.0),
+            process(101, 100, "zsh").cpu(1.0),
+        ],
+    );
+
+    let report = second_report((&first, &sessions), (&second, &sessions));
+
+    assert_close(load_of(&report, "claude:a"), 0.4, 0.0001);
+}
+
+/// A process that left the session takes its own counter of finished children with it. What
+/// another one reaped in the same interval is still the nested row's time.
+#[test]
+fn a_counter_that_left_the_session_does_not_hide_what_another_process_reaped() {
+    let sessions = [row("a", 100), at_index(row("b", 102), 1)];
+    let first = table(
+        start(),
+        vec![
+            process(100, 1, "claude").cpu(10.0),
+            process(101, 100, "zsh").cpu(1.0),
+            process(102, 101, "claude").cpu(20.0),
+            process(103, 100, "zsh").cpu(1.0).finished(15.0),
+        ],
+    );
+    let second = table(
+        after(5),
+        vec![
+            process(100, 1, "claude").cpu(28.0),
+            process(101, 100, "zsh").cpu(1.0).finished(20.0),
+        ],
+    );
+
+    let report = second_report((&first, &sessions), (&second, &sessions));
+
+    // 18 s of the agent's own work, less the 16 s that left with the other shell.
     assert_close(load_of(&report, "claude:a"), 0.4, 0.0001);
 }
 

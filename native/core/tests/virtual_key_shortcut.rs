@@ -156,16 +156,3 @@ fn the_note_says_why_a_shortcut_does_not_work() {
     assert!(status_line(ShortcutStatus::Refused(shortcut, 5)).contains("(error 5)"));
     assert!(status_line(ShortcutStatus::None).starts_with("No shortcut."));
 }
-
-#[test]
-fn every_offered_key_is_one_a_shortcut_may_use_and_f12_is_not_offered() {
-    let offered: Vec<u16> = VirtualKeyShortcut::offered_keys().collect();
-    assert_eq!(offered.len(), 10 + 26 + 23 + 7);
-    assert!(!offered.contains(&0x7B));
-    for key in offered {
-        assert!(
-            VirtualKeyShortcut::new(CONTROL_ALT, key).is_some(),
-            "{key:#x}"
-        );
-    }
-}

@@ -421,11 +421,14 @@ impl SessionSnapshot {
     }
 
     pub fn needs_user_reply(&self) -> bool {
-        self.phase == SessionPhase::WaitingForUser
-            || self
-                .pending_codex_questions
-                .as_ref()
-                .is_some_and(|questions| !questions.is_empty())
+        self.phase == SessionPhase::WaitingForUser || self.has_open_codex_question()
+    }
+
+    /// Whether a question Codex asked in its transcript still waits for its answer.
+    pub fn has_open_codex_question(&self) -> bool {
+        self.pending_codex_questions
+            .as_ref()
+            .is_some_and(|questions| !questions.is_empty())
     }
 
     /// The kind of place a click on the row reaches: the terminal showing a background

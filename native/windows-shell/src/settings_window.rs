@@ -33,14 +33,14 @@ use agent_watch_core::widget_settings::{
 };
 use agent_watch_core::{JsonValue, ResourceReport};
 use agent_watch_windows::theme_files::EditError;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::models::strings;
+use crate::models::{refreshed, strings};
 use crate::settings::Settings;
 use crate::theme_editor::{self, Edited, EditorShown, HeldNumber, beacon_lines};
 use crate::ui::{
-    KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, SettingsWindow, SidebarEntry,
-    StateLine, ThemeLine, VariantSet,
+    KindLine, NamedLine, PartLine, ResourceLine, ResourcesShown, SettingsWindow, StateLine,
+    ThemeLine, VariantSet,
 };
 
 /// The app's icon lives in the notification area, so its page is `Tray Icon`.
@@ -54,31 +54,6 @@ const DEVELOPMENT_BUILD: &str = "Development build";
 const CHECK_NOW: &str = "Check Now";
 const CHECK_AUTOMATICALLY: &str = "Check for updates automatically";
 
-/// The pages Windows draws: every page of macOS's now. A page left out would stand greyed in the
-/// sidebar, and a link to it greyed too.
-const DRAWN: [SettingsPage; 15] = [
-    SettingsPage::General,
-    SettingsPage::Tooling,
-    SettingsPage::GitProtection,
-    SettingsPage::WorktreeDisk,
-    SettingsPage::Resources,
-    SettingsPage::Diagnostics,
-    SettingsPage::Appearance,
-    SettingsPage::Theme,
-    SettingsPage::Timing,
-    SettingsPage::Themes,
-    SettingsPage::MenuBar,
-    SettingsPage::WaitingBeacon,
-    SettingsPage::Widget,
-    SettingsPage::Rows,
-    SettingsPage::Order,
-];
-
-/// Whether Windows draws `page`.
-pub fn is_drawn(page: SettingsPage) -> bool {
-    DRAWN.contains(&page)
-}
-
 /// Whether `page` shows themes, so that opening it reads their folder again, as Swift's
 /// `SettingsModel` does: the Appearance pages and Waiting Beacon.
 pub fn shows_themes(page: SettingsPage) -> bool {
@@ -86,7 +61,8 @@ pub fn shows_themes(page: SettingsPage) -> bool {
 }
 
 /// The page a link opens: 0 Rows and 1 Order from the Widget page, 2 Waiting Beacon from the
-/// Menu Bar page, 3 Edit Theme and 4 Your Themes from the Appearance page.
+/// Menu Bar page, 3 Edit Theme and 4 Your Themes from the Appearance page, 5 Resources from the
+/// pages that show its figures.
 pub const fn link_target(index: i32) -> Option<SettingsPage> {
     match index {
         0 => Some(SettingsPage::Rows),
@@ -303,6 +279,10 @@ pub fn appearance_note(settings: &Settings, problem: &str) -> String {
 pub const UNREADABLE_SETTINGS: &str = "The settings file is not one Agent Watch can read, and it \
 could not be moved aside, so the theme is left as it is.";
 
+/// What the window says while the last change did not reach the settings file.
+pub const NOT_SAVED: &str = "The settings file could not be written, so the last change is not \
+kept.";
+
 /// What the window says once a settings file that did not read was moved aside, as the file
 /// `name` beside the new one: a file moved in silence is a person's settings reset for no reason.
 pub fn kept_aside_text(name: &str) -> String {
@@ -427,28 +407,9 @@ pub fn kind_lines(layout: &RowLayout) -> Vec<KindLine> {
         .collect()
 }
 
-/// `lines` put into the window's list: row by row where the list keeps its length, so a list,
-/// a panel or a tooltip open on it stays through the clock's refresh each second; or a new list,
-/// which the caller sets.
-pub fn refreshed<T: Clone + PartialEq + 'static>(
-    current: &ModelRc<T>,
-    lines: Vec<T>,
-) -> Option<ModelRc<T>> {
-    if current.row_count() != lines.len() {
-        return Some(ModelRc::new(VecModel::from(lines)));
-    }
-    for (index, line) in lines.into_iter().enumerate() {
-        if current.row_data(index).as_ref() != Some(&line) {
-            current.set_row_data(index, line);
-        }
-    }
-    None
-}
-
-/// The sidebar's page at `index`, when Windows draws it.
+/// The sidebar's page at `index`.
 pub fn page_at(index: i32) -> Option<SettingsPage> {
-    let page = *SIDEBAR.get(usize::try_from(index).ok()?)?;
-    is_drawn(page).then_some(page)
+    SIDEBAR.get(usize::try_from(index).ok()?).copied()
 }
 
 /// Where a choice stands among the offered ones, or -1 for a value a hand wrote that is not
@@ -463,15 +424,9 @@ fn index_of<T: PartialEq>(offered: &[T], value: &T) -> i32 {
 
 /// The words that never change, said once when the window is made.
 pub fn label(window: &SettingsWindow) {
-    window.set_pages(ModelRc::new(VecModel::from(
-        SIDEBAR
-            .iter()
-            .map(|page| SidebarEntry {
-                title: page.title_for(ICON_HOME).into(),
-                enabled: DRAWN.contains(page),
-            })
-            .collect::<Vec<_>>(),
-    )));
+    window.set_pages(strings(
+        SIDEBAR.iter().map(|page| page.title_for(ICON_HOME)),
+    ));
     window.set_widget_heading("Widget".into());
     window.set_show_widget_text(general::SHOW_WIDGET.into());
     window.set_lock_position_text(general::LOCK_POSITION.into());
@@ -503,7 +458,6 @@ pub fn label(window: &SettingsWindow) {
     window.set_sample_footnote(widget::SAMPLE_FOOTNOTE.into());
     window.set_rows_title(SettingsPage::Rows.title().into());
     window.set_order_title(SettingsPage::Order.title().into());
-    window.set_rows_enabled(is_drawn(SettingsPage::Rows));
     window.set_parts_heading(rows::PARTS.into());
     window.set_parts_hint(rows::PARTS_HINT.into());
     window.set_gap_text(rows::GAP.into());
@@ -522,7 +476,6 @@ pub fn label(window: &SettingsWindow) {
             })
             .collect::<Vec<_>>(),
     )));
-    window.set_order_enabled(is_drawn(SettingsPage::Order));
     window.set_order_heading(order::ORDER_BY.into());
     window.set_orders(ModelRc::new(VecModel::from(
         SessionOrder::ALL
@@ -559,11 +512,9 @@ pub fn label(window: &SettingsWindow) {
     window.set_beacon_title(beacon.into());
     window.set_beacon_detail(menu_bar::BEACON_DETAIL.into());
     window.set_beacon_label(widget::link_label(beacon, menu_bar::BEACON_DETAIL).into());
-    window.set_beacon_enabled(is_drawn(SettingsPage::WaitingBeacon));
     label_appearance(window);
 }
 
-/// The Appearance page's words, the core's.
 /// The General page's Updates group and the Diagnostics page's row.
 fn label_updates_and_diagnostics(window: &SettingsWindow) {
     window.set_updates_heading(UPDATES_HEADING.into());
@@ -574,6 +525,7 @@ fn label_updates_and_diagnostics(window: &SettingsWindow) {
     window.set_event_log_footnote(event_log::ROW_FOOTNOTE.into());
 }
 
+/// The Appearance and Your Themes pages' words, the core's.
 fn label_appearance(window: &SettingsWindow) {
     window.set_theme_heading(appearance::THEME.into());
     window.set_theme_text(appearance::THEME.into());
@@ -585,9 +537,7 @@ fn label_appearance(window: &SettingsWindow) {
         offered_scales().into_iter().map(appearance::scale_title),
     ));
     window.set_edit_title(SettingsPage::Theme.title().into());
-    window.set_edit_enabled(is_drawn(SettingsPage::Theme));
     window.set_kept_title(SettingsPage::Themes.title().into());
-    window.set_kept_enabled(is_drawn(SettingsPage::Themes));
     window.set_themes_heading(themes::YOUR_THEMES.into());
     window.set_none_yet(themes::NONE_YET.into());
     window.set_in_use_text(themes::IN_USE.into());
@@ -1059,20 +1009,14 @@ mod tests {
         assert_eq!(link_target(2), Some(SettingsPage::WaitingBeacon));
         assert_eq!(link_target(3), Some(SettingsPage::Theme));
         assert_eq!(link_target(4), Some(SettingsPage::Themes));
-        assert!(is_drawn(SettingsPage::Theme) && is_drawn(SettingsPage::Timing));
         assert_eq!(link_target(5), Some(SettingsPage::Resources));
         assert_eq!(link_target(6), None);
         assert_eq!(page_shown(SettingsPage::General), 0);
         assert_eq!(page_shown(SettingsPage::Widget), 1);
-        assert!(is_drawn(SettingsPage::Rows));
         assert_eq!(page_shown(SettingsPage::Rows), 2);
-        assert!(is_drawn(SettingsPage::Order));
-        assert!(is_drawn(SettingsPage::WaitingBeacon));
         assert_eq!(page_shown(SettingsPage::WaitingBeacon), 4);
         assert_eq!(page_shown(SettingsPage::Order), 3);
-        assert!(is_drawn(SettingsPage::MenuBar));
         assert_eq!(page_shown(SettingsPage::MenuBar), 5);
-        assert!(is_drawn(SettingsPage::Appearance));
         assert_eq!(page_shown(SettingsPage::Appearance), 6);
         assert_eq!(page_shown(SettingsPage::Themes), 7);
     }

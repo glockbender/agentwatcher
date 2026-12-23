@@ -59,9 +59,7 @@ pub const fn schedule(floor: Duration) -> TranscriptReadSchedule {
 /// all night for a row the person can already clear. A working session gets no such bound,
 /// because its quiet is the fault being watched for.
 pub fn is_watchable(snapshot: &SessionSnapshot, now: Moment) -> bool {
-    snapshot
-        .pending_codex_questions()
-        .is_some_and(|questions| !questions.is_empty())
+    snapshot.has_open_codex_question()
         || (silence::may_end_without_a_hook(snapshot)
             && !(snapshot.phase == SessionPhase::WaitingForUser
                 && presence::dismissal(snapshot, now) == RowDismissal::Now))

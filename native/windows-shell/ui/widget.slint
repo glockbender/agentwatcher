@@ -1,7 +1,7 @@
 // The widget and the notification-area icon. They only draw: what each row says, and in what
 // order, comes from the core through `src/rows.rs`.
 
-export { SettingsWindow, SidebarEntry } from "settings.slint";
+export { SettingsWindow } from "settings.slint";
 export { ChatLine, ProfileLine, ProjectPlace, ProjectsWindow } from "projects_window.slint";
 export { EventLogWindow } from "event_log_window.slint";
 export { NoteLine, UpdateWindow } from "update_window.slint";
@@ -191,7 +191,6 @@ export component Widget inherits Window {
     in property <color> text: #FFFFFF;
     in property <color> secondary: #B8C4CF;
     in property <color> hover-wash: #FFFFFF1A;
-    // Segoe Fluent Icons on Windows 11; Windows 10 has the same symbols in Segoe MDL2 Assets.
     // Where a lamp with a trip of `cycle` seconds is at `tick`, from 0 to 1 and back.
     pure callback lamp-trip(duration, float) -> float;
     // The colour of a session that needs a person, and how strongly a counter's border takes it
@@ -228,6 +227,7 @@ export component Widget inherits Window {
     pure function row-at(y: length) -> int {
         y >= list-padding && y < list-padding + view-height ? floor((y - list-padding + offset) / row-height) : -1
     }
+    // Segoe Fluent Icons on Windows 11; Windows 10 has the same symbols in Segoe MDL2 Assets.
     in property <string> icon-font: "Segoe Fluent Icons";
     // A text as wide as a row draws it, for `src/fit.rs`: only the window knows its type. `face`:
     // 0 the name, 1 other words, 2 the icon font.
@@ -247,7 +247,6 @@ export component Widget inherits Window {
         root.hover-changed(hover);
     }
     property <bool> dragging: false;
-    // The widget moves by a delta in logical pixels; Rust moves the window.
     // A drag began from this point of the window, which has not moved yet; then the pointer moved
     // again. The app places the window by where the pointer is on the screen, not by these steps.
     callback drag-started(length, length);
@@ -284,15 +283,15 @@ export component Widget inherits Window {
     pure callback edge-at(length, length, length, length) -> int;
     // The windows onto the outline that light up for an edge, the core's too.
     pure callback bands-of(int, length, length) -> [Band];
-    // A press on an edge strip, at this point of the window, began a resize; each move and the
-    // release follow. Rust sizes and moves the window from where the pointer is on the screen, as
-    // it does for a drag.
     // The question a click puts before it ends an agent (`end_agent_question`), over the rows.
     in property <bool> asking;
     in property <string> question-heading;
     in property <string> question-text;
     in property <string> question-short;
     callback answered(bool);
+    // A press on an edge strip, at this point of the window, began a resize; each move and the
+    // release follow. Rust sizes and moves the window from where the pointer is on the screen, as
+    // it does for a drag.
     callback resize-started(int, length, length);
     callback resized();
     callback resize-ended();

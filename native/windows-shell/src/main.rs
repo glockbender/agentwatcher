@@ -1,12 +1,12 @@
 //! Agent Watch on Windows: the shell on Slint (ADR-0034) over `agent_watch_core` and
 //! `agent_watch_windows`. The rules stay in the core; this package draws and wires.
 //!
-//! So far: the hook channel feeds the core's session engine, the widget shows a row for each
-//! session (step 5.3 of `docs/windows-plan.md`), and the icon in the notification area says how
-//! many sessions are in which state and quits. The widget never takes focus. An agent's process
-//! is watched, and its end closes the session; a working session's transcript is read on the
-//! core's schedule, so a turn the hooks never end — an interruption — ends all the same; one
-//! whose process nobody watches says "no signal" after half an hour of silence.
+//! The hook channel feeds the core's session engine, and `refresh` puts what the engine holds on
+//! the screen: the widget's rows, the icon and its menu, and the windows that are open. The widget
+//! never takes focus. An agent's process is watched, and its end closes the session; a working
+//! session's transcript is read on the core's schedule, so a turn the hooks never end — an
+//! interruption — ends all the same; one whose process nobody watches says "no signal" after half
+//! an hour of silence. `docs/widget-windows.md` and the documents it links say what each part does.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -97,6 +97,7 @@ use agent_watch_windows::channel::{
     ListenError, Received, Server, channel_endpoint, support_folder,
 };
 use agent_watch_windows::event_log_file::EventLogFile;
+use agent_watch_windows::settings_file::SaveError;
 use agent_watch_windows::transcript_files::{self, TranscriptRoots};
 use agent_watch_windows::{home_folder, local_time_of_day};
 use slint::winit_030::winit;
@@ -119,6 +120,9 @@ thread_local! {
     /// What the settings window says about the settings file: where a file that did not read
     /// was moved this run, or nothing.
     static SETTINGS_NOTE: RefCell<String> = const { RefCell::new(String::new()) };
+    /// The last write of the settings file failed: said in place of that note until one goes
+    /// through.
+    static NOT_WRITTEN: Cell<bool> = const { Cell::new(false) };
 }
 
 struct App {
@@ -357,12 +361,23 @@ fn click_session(
     click
 }
 
+/// Shows `window` over the others, a minimized one too, and gives it the keyboard.
+fn bring_forward<W: ComponentHandle>(window: &W) {
+    use slint::winit_030::WinitWindowAccessor;
+    let _ = window.show();
+    let _ = window.window().with_winit_window(|window| {
+        window.set_minimized(false);
+        window.focus_window();
+    });
+}
+
 /// Shows the widget, with no rows too: Swift's `revealExistingInstance`.
 fn reveal() {
     APP.with(|app| {
         if let Some(app) = app.borrow_mut().as_mut() {
             app.hidden = false;
             app.revealed = true;
+            question::keep_widget(app);
         }
     });
     write_settings(&[set_flag(
@@ -389,6 +404,7 @@ fn hide_widget() {
         if let Some(app) = app.borrow_mut().as_mut() {
             app.hidden = true;
             app.revealed = false;
+            question::keep_widget(app);
         }
     });
     write_settings(&[set_flag(
@@ -398,10 +414,24 @@ fn hide_widget() {
 }
 
 /// `writes` put into the settings file `file`. A failed write leaves the app as it is: the next
-/// one tries again. A file that did not read and was moved aside is said in the settings window.
+/// one tries again.
 fn save_settings(file: &std::path::Path, writes: &[SettingWrite]) {
-    if let Ok(kept) = agent_watch_windows::settings_file::save(file, writes) {
-        note_kept(kept.as_deref());
+    note_written(agent_watch_windows::settings_file::save(file, writes));
+}
+
+/// What a write of the settings file came to, for the settings window: a file that did not read
+/// and was moved aside, or a write that failed, until one goes through.
+fn note_written(written: Result<Option<std::path::PathBuf>, SaveError>) {
+    match written {
+        Ok(kept) => {
+            NOT_WRITTEN.set(false);
+            note_kept(kept.as_deref());
+        }
+        Err(error) => {
+            NOT_WRITTEN.set(true);
+            let line = format!("Settings · the settings file was not written: {error:?}");
+            Timer::single_shot(Duration::ZERO, move || log_event(&line));
+        }
     }
 }
 
@@ -422,11 +452,10 @@ fn note_kept(kept: Option<&std::path::Path>) {
 /// launch, which is what makes the file name everything the app is going to do.
 fn seed_settings(folder: &std::path::Path) {
     let defaults = settings::default_values(DEBUG);
-    if let Ok(kept) =
-        agent_watch_windows::settings_file::seed(&folder.join("settings.json"), &defaults)
-    {
-        note_kept(kept.as_deref());
-    }
+    note_written(agent_watch_windows::settings_file::seed(
+        &folder.join("settings.json"),
+        &defaults,
+    ));
 }
 
 /// Holds the settings' combination and writes down what came of it, when that changed: a
@@ -541,7 +570,7 @@ fn connect_argument() -> Option<AgentSource> {
     let name = arguments.get(at + 1)?;
     AgentSource::ALL
         .into_iter()
-        .find(|source| source.log_name().eq_ignore_ascii_case(name))
+        .find(|source| source.short_name().eq_ignore_ascii_case(name))
 }
 
 /// A debug copy started with `--connect <agent>` installs that agent's hooks into its home with
@@ -619,13 +648,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let settings =
         support_folder(DEBUG).map_or_else(Settings::standard, |folder| Settings::load(&folder));
     let settings_file = support_folder(DEBUG).map(|folder| folder.join("settings.json"));
-    let opened_at = widget_frame::size_widget(&widget, &settings, settings_file.clone());
+    let opened_at = widget_frame::size_widget(&widget, &settings);
     // Swift's first placement too: the file then says where the widget is rather than leaving it
     // to an absence only the source explains. Only the copy holding the channel gets this far.
     if settings.saved_place().is_none() {
         widget_frame::save_place(settings_file.as_deref(), opened_at);
     }
-    widget_frame::keep_dragged_place(&widget, settings_file);
+    widget_frame::keep_dragged_place(&widget);
 
     let tray = make_tray()?;
     let shortcuts = held_shortcut(&settings);
@@ -949,7 +978,7 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
     tray.on_toggle_widget(toggle_widget);
     tray.on_open_projects(projects_window::show_projects);
     tray.on_open_settings(settings_pages::open_settings);
-    // Starting at login is the registry's, read when the menu is built and after each change.
+    // Starting at login is the registry's, read once here and after each change.
     if let Ok(executable) = std::env::current_exe() {
         let keys = login::Keys::for_build(DEBUG);
         tray.set_starts_at_login(login::starts_at_login(keys, &executable));
@@ -1289,7 +1318,6 @@ fn refresh() {
             &colours,
             now,
         );
-        app.tray.set_summary(rows::summary(&snapshots).into());
         settings_pages::fill_samples(app, &look, &colours, dark, sample_pixels);
         app.ids = views.iter().map(|view| view.id.clone()).collect();
         app.views = views;
@@ -1298,7 +1326,8 @@ fn refresh() {
             app.held = Some(app.ids.clone());
         }
         reads::show_limits(app, now);
-        fill_tray(app, &look, taskbar_dark);
+        let ordered = ordered_sessions(app);
+        paint_icon(app, &ordered, &look, taskbar_dark);
 
         run_the_clock(app, now);
         // The beacon of the chats waiting for a reply, on the clock's tick too: a window going
@@ -1314,13 +1343,15 @@ fn refresh() {
         let shows = !app.hidden && (!app.views.is_empty() || app.revealed || asks);
         widget_frame::keep_on_screen(app);
         hovered_card::sync_card(app, now, shows);
-        app.tray.set_widget_line(
-            virtual_key_shortcut::menu_line(
-                widget_line_title(shows),
-                app.shortcuts.active().as_ref(),
-            )
-            .into(),
-        );
+        if system::menu_is_open() {
+            app.clock.menu_closed.start(
+                slint::TimerMode::SingleShot,
+                MENU_LOOKED_AT_AGAIN,
+                refresh,
+            );
+        } else {
+            fill_menu(app, &ordered, rows::summary(&snapshots), shows, now);
+        }
         settings_pages::fill_settings_window(app);
         let listed = projects_window::fill(app, now);
         show_widget(app, shows);
@@ -1345,7 +1376,12 @@ struct Clock {
     seconds: Timer,
     /// With that stopped, wakes once for the moment the menu's limits say something else.
     limits_change: Timer,
+    /// Looks again whether the icon's menu has closed, to bring its lines up to date.
+    menu_closed: Timer,
 }
+
+/// How soon a menu found open is looked at again.
+const MENU_LOOKED_AT_AGAIN: Duration = Duration::from_millis(250);
 
 /// The clock runs while a row shows a time, shown or not, and while a hidden run has a row: it
 /// also retires closed rows.
@@ -1416,15 +1452,33 @@ fn drop_expired(app: &mut App, now: Moment) {
     }
 }
 
-/// The icon's menu and sphere: the menu lists the sessions where the widget has their rows, and
-/// the sphere is painted again only when its marks or the taskbar's shade changed.
-fn fill_tray(app: &mut App, look: &Look, taskbar_dark: bool) {
-    let ordered: Vec<SessionSnapshot> = app
-        .ids
+/// The sessions where the widget has their rows.
+fn ordered_sessions(app: &App) -> Vec<SessionSnapshot> {
+    app.ids
         .iter()
         .filter_map(|id| app.engine.snapshot(id).cloned())
-        .collect();
-    let lines = rows::menu_lines(&ordered, &app.settings, click::can_end);
+        .collect()
+}
+
+/// The icon's menu, which lists `ordered`, and its tooltip, `summary`.
+///
+/// Not called while the menu is on the screen. Any change here makes Slint build the menu anew,
+/// and it looks the chosen line up by its place in the menu as it is then: a session that came
+/// meanwhile would turn a click on Quit into one on the line above it.
+fn fill_menu(
+    app: &mut App,
+    ordered: &[SessionSnapshot],
+    summary: String,
+    shows: bool,
+    now: Moment,
+) {
+    app.tray.set_summary(summary.into());
+    app.tray.set_usage_line(reads::menu_limits(app, now).into());
+    app.tray.set_widget_line(
+        virtual_key_shortcut::menu_line(widget_line_title(shows), app.shortcuts.active().as_ref())
+            .into(),
+    );
+    let lines = rows::menu_lines(ordered, &app.settings, click::can_end);
     app.menu_ids = lines.iter().map(|line| line.session_id.clone()).collect();
     let menu: Vec<MenuLine> = lines
         .iter()
@@ -1437,7 +1491,11 @@ fn fill_tray(app: &mut App, look: &Look, taskbar_dark: bool) {
     let (figure, machine) = reads::tray_resources(&app.settings, app.resources.report());
     app.tray.set_figure(figure.into());
     app.tray.set_machine_line(machine.into());
-    let cells = rows::icon_cells(&ordered, &app.settings, look);
+}
+
+/// The icon's sphere, painted again only when its marks or the taskbar's shade changed.
+fn paint_icon(app: &mut App, ordered: &[SessionSnapshot], look: &Look, taskbar_dark: bool) {
+    let cells = rows::icon_cells(ordered, &app.settings, look);
     if app.painted.as_ref() != Some(&(cells.clone(), taskbar_dark)) {
         let ink = app.settings.theme.timing.menu_bar.empty_mark;
         app.tray.set_sphere(sphere(&cells, taskbar_dark, ink));

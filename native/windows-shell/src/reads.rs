@@ -30,7 +30,13 @@ pub fn account_limits(app: &App) -> Vec<AgentUsageLimits> {
         .collect()
 }
 
-/// Puts the accounts' limits under the widget's rows and into the icon's menu. A widget with no
+/// The accounts' limits as the icon's menu says them, or nothing.
+pub fn menu_limits(app: &App, now: Moment) -> String {
+    let shown = app.settings.shows_usage_limits_in_menu();
+    usage::menu_text(&account_limits(app), shown, now, &clock_text)
+}
+
+/// Puts the accounts' limits under the widget's rows. A widget with no
 /// row has none, as on macOS: it holds one sentence and the height of one row.
 pub fn show_limits(app: &App, now: Moment) {
     let limits = account_limits(app);
@@ -54,9 +60,6 @@ pub fn show_limits(app: &App, now: Moment) {
     )]
     app.widget
         .set_usage_height(app.settings.style().usage_height(lines.len()) as f32);
-    let shown = app.settings.shows_usage_limits_in_menu();
-    app.tray
-        .set_usage_line(usage::menu_text(&limits, shown, now, &clock_text).into());
 }
 
 /// How long until the icon's menu says something else of the limits; `None` when it shows none or

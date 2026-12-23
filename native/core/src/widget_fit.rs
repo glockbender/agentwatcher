@@ -113,13 +113,6 @@ pub fn fit_row(pieces: &[RowPiece], gives_way: Option<RowPart>, room: RowRoom) -
         room,
     };
     row.give_up();
-    // The chosen part is not the name and has no room even alone: the name is then all that is
-    // left to cut.
-    if row.cut != Some(RowPart::Name) && holds(RowPart::Name) && !row.holds_with(room.least) {
-        let given_up = row.cut;
-        row.leave_out(|piece| Some(piece.part) == given_up);
-        row.cut = Some(RowPart::Name);
-    }
     row.cut_words();
     row.fits
 }
@@ -150,6 +143,17 @@ impl Fitting<'_> {
         }
         if self.holds_with(least) {
             return;
+        }
+        // A chosen part that is not the name has no room even at its least: it goes before any
+        // symbol does, and the name is cut from here on.
+        let name = Some(RowPart::Name);
+        if self.cut != name && self.pieces.iter().any(|piece| Some(piece.part) == name) {
+            let given_up = self.cut;
+            self.leave_out(|piece| Some(piece.part) == given_up);
+            self.cut = name;
+            if self.holds_with(least) {
+                return;
+            }
         }
         self.make_bare(|_| true);
         for (part, kind) in SYMBOLS_GIVEN_UP {

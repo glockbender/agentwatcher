@@ -202,13 +202,7 @@ impl Drop for Server {
     fn drop(&mut self) {
         // Closing the input ends the server; the job, dropped next, stops one that stays.
         self.input = None;
-        let until = Instant::now() + GRACE;
-        while Instant::now() < until {
-            match self.group.child().try_wait() {
-                Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-                Ok(Some(_)) | Err(_) => break,
-            }
-        }
+        let _ = self.group.wait_until(Instant::now() + GRACE);
     }
 }
 

@@ -13,8 +13,8 @@ use agent_watch_core::widget_row::{RowLayout, WidgetResources};
 use agent_watch_core::widget_settings::SettingWrite;
 use agent_watch_core::{SessionOrdering, SessionSnapshot, event_log, virtual_key_shortcut};
 use slint::ComponentHandle;
-use slint::winit_030::WinitWindowAccessor;
 
+use crate::models::refreshed;
 use crate::row_view::{row_model, ui_row};
 use crate::settings::Settings;
 use crate::style::WidgetStyle;
@@ -23,7 +23,7 @@ use crate::tooling_page::{tooling_page_opened, wire_tooling_page};
 use crate::ui::{PlacedRow, SettingsWindow};
 use crate::widget_frame::{fit_size, reset_position};
 use crate::{
-    APP, App, SETTINGS_NOTE, fit, git_protection, hide_widget, refresh, reveal, rows,
+    APP, App, NOT_WRITTEN, SETTINGS_NOTE, fit, git_protection, hide_widget, refresh, reveal, rows,
     settings_window, shortcut, system, theme_editor, toggle_event_log, update, working_copies,
     write_settings,
 };
@@ -39,7 +39,12 @@ pub fn settings_owner() -> Option<isize> {
 /// The settings window's made-up rows, which follow the template and the theme as the widget
 /// does: the Widget page's two samples and the Order page's list.
 pub fn fill_samples(app: &mut App, look: &Look, colours: &TextColours, dark: bool, pixels: u32) {
-    let Some(window) = &app.settings_window else {
+    let Some(window) = app
+        .settings_window
+        .as_ref()
+        .filter(|window| window.window().is_visible())
+    else {
+        app.demo_timer.stop();
         return;
     };
     let room = sample_room(window);
@@ -122,7 +127,7 @@ pub fn fill_order_demo(app: &mut App, look: &Look, colours: &TextColours, dark: 
         })
         .collect();
     // Row by row, so a row the order moved slides to its place instead of being drawn anew.
-    if let Some(model) = settings_window::refreshed(&window.get_placed_rows(), placed) {
+    if let Some(model) = refreshed(&window.get_placed_rows(), placed) {
         window.set_placed_rows(model);
     }
     let plays = settings_window::demo_plays(
@@ -154,12 +159,16 @@ pub fn advance_demo() {
     refresh();
 }
 
-/// The settings window, when it has been made, as the app now is.
+/// The settings window, while it is open, as the app now is.
 pub fn fill_settings_window(app: &mut App) {
     // The list read again when the row was changed from somewhere else, the file by hand
     // included; kept as it is otherwise, so a part switched off stays where a drag put it.
     app.listed_parts = synced_listed_parts(&app.listed_parts, &app.settings.layout);
-    let Some(window) = &app.settings_window else {
+    let Some(window) = app
+        .settings_window
+        .as_ref()
+        .filter(|window| window.window().is_visible())
+    else {
         return;
     };
     let faulted_sessions = app
@@ -188,7 +197,11 @@ pub fn fill_settings_window(app: &mut App) {
                 scope: app.theme_scope,
                 dark_on_screen: app.settings.is_dark(system::taskbar_is_dark()),
             },
-            settings_note: &SETTINGS_NOTE.with(|note| note.borrow().clone()),
+            settings_note: &if NOT_WRITTEN.get() {
+                crate::settings_window::NOT_SAVED.to_owned()
+            } else {
+                SETTINGS_NOTE.with(|note| note.borrow().clone())
+            },
             shortcuts: &app.shortcuts,
             event_log_button: if app
                 .event_window
@@ -233,13 +246,8 @@ pub fn open_settings() {
         {
             page_opened(page);
         }
-        let _ = window.show();
-        let _ = window.window().with_winit_window(|window| {
-            window.set_minimized(false);
-            window.focus_window();
-        });
-        // Once more, now that the window is on the screen: the made-up list of the Order page
-        // plays only then, and with no session nothing else would refresh it.
+        crate::bring_forward(&window);
+        // The window is filled only while it is on the screen.
         refresh();
     }
 }
@@ -299,9 +307,7 @@ pub fn wire_settings(window: &SettingsWindow) {
     window.on_go_back(|| walk(SettingsHistory::go_back));
     window.on_go_forward(|| walk(SettingsHistory::go_forward));
     window.on_link_chosen(|index| {
-        if let Some(page) =
-            settings_window::link_target(index).filter(|page| settings_window::is_drawn(*page))
-        {
+        if let Some(page) = settings_window::link_target(index) {
             walk(|history| history.go(page));
         }
     });
@@ -489,18 +495,14 @@ pub fn edit_rows(edit: settings_window::RowsEdit) {
     }
 }
 
-/// A step through the settings window's pages; one Windows does not draw yet is not stepped to.
+/// A step through the settings window's pages.
 pub fn walk(step: impl FnOnce(&mut SettingsHistory)) {
     let page = APP.with(|app| {
         let mut app = app.borrow_mut();
         let app = app.as_mut()?;
-        let mut history = app.history.clone();
-        step(&mut history);
+        step(&mut app.history);
         // The recorder goes with its page and stops listening, as on macOS.
         app.shortcuts.stop_recording();
-        if settings_window::is_drawn(history.page()) {
-            app.history = history;
-        }
         Some(app.history.page())
     });
     if let Some(page) = page {

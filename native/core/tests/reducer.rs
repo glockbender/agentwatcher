@@ -631,6 +631,22 @@ fn failure_raises_error_attention() {
     assert_eq!(result.last_observed_at, start());
 }
 
+/// The turn is over, and nothing reads the end of its calls later: a row that says it failed
+/// does not go on counting them. What was sent to the background goes on.
+#[test]
+fn failure_ends_the_calls_of_the_turn_and_keeps_work_in_the_background() {
+    let background = SessionActivity {
+        outlives_turn: true,
+        ..SessionActivity::new("background-1", ActivityKind::BackgroundTask, start())
+    };
+    let mut initial = in_phase(SessionPhase::Executing);
+    initial.activities = vec![activity("shell-1"), background.clone()];
+
+    let result = reduce(initial, SessionEvent::Failed { at: start() });
+
+    assert_eq!(result.activities, [background]);
+}
+
 #[test]
 fn disconnect_marks_session_without_discarding_activities() {
     let mut initial = in_phase(SessionPhase::Executing);

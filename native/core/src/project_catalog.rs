@@ -185,10 +185,7 @@ pub fn title(session: &SessionSnapshot) -> &str {
 /// first listed is named.
 pub fn detail(entry: &CatalogEntry) -> String {
     let session = &entry.session;
-    let agent = match session.source() {
-        AgentSource::Claude => "Claude",
-        AgentSource::Codex => "Codex",
-    };
+    let agent = session.source().short_name();
     let work = session
         .activities
         .iter()

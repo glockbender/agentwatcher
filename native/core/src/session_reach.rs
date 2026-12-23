@@ -170,7 +170,8 @@ pub fn verified_agent(
 ) -> Option<(i32, Moment)> {
     let process_id = session.agent_process_id?;
     let started_at = facts.started_at(process_id)?;
-    (started_at <= session.last_observed_at).then_some((process_id, started_at))
+    is_still_the_agent(process_id, session.last_observed_at, |_| Some(started_at))
+        .then_some((process_id, started_at))
 }
 
 /// How a click ends a headless run: asked to stop, while the run has not ended and its process
@@ -542,16 +543,8 @@ pub fn viewer_worth_asking(session: &SessionSnapshot, even_if_known: bool) -> bo
 pub const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(15);
 
 /// Whether the sweep has anything to do: a session claims work and its age is worth watching,
-/// or a closed session waits to be removed on its own.
-pub fn has_maintenance_work(
-    sessions: &[SessionSnapshot],
-    retention: ClosedSessionRetention,
-) -> bool {
-    has_maintenance_work_in(sessions.iter().map(|session| session.phase), retention)
-}
-
-/// The same, from the sessions' phases alone: all the rule reads, and all a shell that asks on
-/// every change of a row need send.
+/// or a closed session waits to be removed on its own. From the sessions' phases alone: all the
+/// rule reads, and all a shell that asks on every change of a row need send.
 pub fn has_maintenance_work_in(
     phases: impl IntoIterator<Item = SessionPhase>,
     retention: ClosedSessionRetention,

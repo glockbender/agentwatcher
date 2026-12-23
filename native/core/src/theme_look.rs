@@ -294,12 +294,6 @@ impl Look {
             .any(|attention| self.colour_source(attention) == ColourSource::MostSessions)
     }
 
-    /// Whether sessions moving from one set of phases to another change a colour this look
-    /// draws, which is what the menu bar's icon is redrawn for besides its counts.
-    pub fn is_redrawn(&self, phases: &PhaseCounts, previous: &PhaseCounts) -> bool {
-        self.depends_on_session_phases() && phases != previous
-    }
-
     /// The state's mark as the grid and the menu draw it: its colour and how it moves.
     pub fn mark_style(&self, attention: SessionAttention, phases: &PhaseCounts) -> LampStyle {
         let stored = self
@@ -343,19 +337,6 @@ impl Look {
                 cycle: clamped_or(cycle, &ANIMATION_CYCLE_RANGE, MARK_CYCLE),
             },
         );
-    }
-
-    /// Changes one thing about the state's mark and keeps the rest as this look has it — which
-    /// matters when a change goes into both looks and they differ.
-    pub fn change_mark_style(
-        &mut self,
-        attention: SessionAttention,
-        change: impl FnOnce(&mut LampStyle),
-    ) {
-        // Without the sessions' phases: only the movement is written, never the colour.
-        let mut style = self.mark_style(attention, &PhaseCounts::new());
-        change(&mut style);
-        self.set_mark_motion(attention, style.motion, &style.fade_to, style.cycle);
     }
 
     /// A menu line's mark, for a session in this phase: the colour and the movement the

@@ -10,9 +10,10 @@
 
 mod support;
 
+use agent_watch_core::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use agent_watch_core::widget_card::{
-    HoverCardAction, HoverCardState, MAX_USAGE_LINES, OverflowBadge, attention_summary_phrase,
-    ordered_for_display, overflow_badge, shown_usage_limits,
+    HoverCardAction, HoverCardState, OverflowBadge, attention_summary_phrase, ordered_usage_limits,
+    overflow_badge,
 };
 use agent_watch_core::{
     AgentSource, AgentUsageLimits, SessionAttention, SessionMode, SessionPhase, SessionSnapshot,
@@ -56,27 +57,6 @@ fn moving_to_another_row_starts_that_rows_countdown() {
     hover.pointer_entered("a");
 
     assert_eq!(hover.pointer_entered("b"), arm("b"));
-}
-
-/// A row being replaced reports its own exit on the way out. Acting on that would close the
-/// card under a pointer that had already moved to the next row.
-#[test]
-fn a_row_left_behind_cannot_close_somebody_elses_card() {
-    let mut hover = HoverCardState::new();
-    hover.pointer_entered("a");
-    hover.pointer_entered("b");
-
-    assert_eq!(hover.pointer_left("a"), HoverCardAction::None);
-    assert_eq!(hover.hovered_session_id(), Some("b"));
-}
-
-#[test]
-fn leaving_the_row_the_pointer_is_on_closes_the_card() {
-    let mut hover = HoverCardState::new();
-    hover.pointer_entered("a");
-
-    assert_eq!(hover.pointer_left("a"), HoverCardAction::Dismiss);
-    assert_eq!(hover.hovered_session_id(), None);
 }
 
 #[test]
@@ -154,7 +134,7 @@ fn a_countdown_that_outlives_the_pointer_shows_nothing() {
 fn coming_back_to_a_row_after_the_card_closed_starts_the_countdown_again() {
     let mut hover = HoverCardState::new();
     hover.pointer_entered("a");
-    hover.pointer_left("a");
+    hover.pointer_left_widget();
 
     assert_eq!(hover.pointer_entered("a"), arm("a"));
 }
@@ -185,7 +165,13 @@ fn row(index: i64) -> SessionSnapshot {
 }
 
 fn arrival_order(sessions: &[SessionSnapshot]) -> Vec<i64> {
-    ordered_for_display(sessions)
+    SessionOrdering::new()
+        .order(
+            sessions,
+            SessionOrder::Arrival,
+            &SessionBlock::DEFAULT_ORDER,
+            moment(1_000),
+        )
         .into_iter()
         .map(|session| session.arrival_index)
         .collect()
@@ -250,37 +236,12 @@ fn usage_lines_stand_in_the_order_of_the_agents_names() {
         limits(AgentSource::Claude, 2),
     ];
 
-    let shown: Vec<AgentSource> = shown_usage_limits(&given)
+    let shown: Vec<AgentSource> = ordered_usage_limits(&given)
         .into_iter()
         .map(|limits| limits.source)
         .collect();
 
     assert_eq!(shown, [AgentSource::Claude, AgentSource::Codex]);
-}
-
-/// One line per agent is the most there is room for; a third is never drawn, whichever came
-/// first.
-#[test]
-fn no_more_than_two_usage_lines_are_shown() {
-    let given = [
-        limits(AgentSource::Codex, 1),
-        limits(AgentSource::Codex, 2),
-        limits(AgentSource::Claude, 3),
-    ];
-
-    // Which of two Codex limits stays is not promised: Swift's sort does not keep their order.
-    let shown: Vec<AgentSource> = shown_usage_limits(&given)
-        .into_iter()
-        .map(|limits| limits.source)
-        .collect();
-
-    assert_eq!(MAX_USAGE_LINES, 2);
-    assert_eq!(shown, [AgentSource::Claude, AgentSource::Codex]);
-}
-
-#[test]
-fn without_limits_there_is_no_usage_line() {
-    assert!(shown_usage_limits(&[]).is_empty());
 }
 
 // MARK: - Counters of hidden rows

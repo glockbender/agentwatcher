@@ -16,7 +16,6 @@ export component ThemesPage inherits VerticalLayout {
     in property <string> none-yet;
     in property <string> in-use-text;
     in property <string> edit-text;
-    in property <bool> edit-enabled;
     in property <string> duplicate-text;
     in property <string> export-text;
     in property <bool> export-enabled;
@@ -65,7 +64,6 @@ export component ThemesPage inherits VerticalLayout {
             }
             Button {
                 text: root.edit-text;
-                enabled: root.edit-enabled;
                 accessible-label: root.edit-text + " " + line.name;
                 clicked => { root.edit(i); }
             }

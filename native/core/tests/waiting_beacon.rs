@@ -16,7 +16,7 @@ use std::cell::Cell;
 
 use agent_watch_core::geometry::{Rect, Size};
 use agent_watch_core::waiting_beacon::{
-    MENU_GAP, OtherWindow, SETTINGS_ITEM, SIDE, TOOL_TIP, accessibility_label, count_title, frame,
+    MENU_GAP, OtherWindow, SETTINGS_ITEM, SIDE, accessibility_label, count_title, frame,
     is_covered, target_screens,
 };
 use agent_watch_core::widget_settings::WaitingBeaconScope;
@@ -318,10 +318,6 @@ fn the_label_says_one_chat_in_the_singular() {
 }
 
 #[test]
-fn the_beacon_says_what_a_click_and_a_right_click_do() {
-    assert_eq!(
-        TOOL_TIP,
-        "Click to open waiting chats. Right-click for beacon settings."
-    );
+fn the_beacons_menu_names_its_settings() {
     assert_eq!(SETTINGS_ITEM, "Waiting Beacon Settings…");
 }

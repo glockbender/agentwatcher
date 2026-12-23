@@ -12,8 +12,6 @@ use crate::widget_settings::WaitingBeaconScope;
 pub const SIDE: f64 = 44.0;
 /// The gap between the menu bar and the beacon.
 pub const MENU_GAP: f64 = 4.0;
-
-pub const TOOL_TIP: &str = "Click to open waiting chats. Right-click for beacon settings.";
 pub const SETTINGS_ITEM: &str = "Waiting Beacon Settings…";
 
 /// The screens the beacon stands on: none while it is off or nothing waits; every screen for

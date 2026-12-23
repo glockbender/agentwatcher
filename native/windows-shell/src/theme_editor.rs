@@ -432,7 +432,7 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
         .iter()
         .map(|scope| scope.title().into())
         .collect();
-    if let Some(model) = refreshed(&editor.get_scope_titles(), scopes) {
+    if let Some(model) = replaced(&editor.get_scope_titles(), scopes) {
         editor.set_scope_titles(model);
     }
     editor.set_scope_index(
@@ -460,7 +460,7 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     let background = look.widget_background();
     editor.set_background(crate::row_view::colour(&background, 1.0));
     editor.set_background_spelling(background.as_str().into());
-    if let Some(model) = refreshed(&editor.get_panel_lines(), panel_lines(look, shown.held)) {
+    if let Some(model) = replaced(&editor.get_panel_lines(), panel_lines(look, shown.held)) {
         editor.set_panel_lines(model);
     }
     editor.set_panel_note(words::PLAIN_PANEL_NOTE.into());
@@ -468,7 +468,7 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
     fill_lamps(&editor, look, theme, shown.held);
     fill_states(&editor, look, shown);
     editor.set_other_heading(words::OTHER_COLOURS.into());
-    if let Some(model) = refreshed(&editor.get_role_lines(), role_lines(look)) {
+    if let Some(model) = replaced(&editor.get_role_lines(), role_lines(look)) {
         editor.set_role_lines(model);
     }
 
@@ -480,7 +480,7 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
         &widget_fields(),
         held_in(shown.held, NumberGroup::Widget),
     );
-    if let Some(model) = refreshed(&editor.get_widget_lines(), widget_lines) {
+    if let Some(model) = replaced(&editor.get_widget_lines(), widget_lines) {
         editor.set_widget_lines(model);
     }
     editor.set_icon_heading(timing::icon_heading(ICON_HOME).into());
@@ -490,7 +490,7 @@ pub fn fill(window: &SettingsWindow, shown: &EditorShown<'_>) {
         &MenuBarTiming::fields(),
         held_in(shown.held, NumberGroup::Icon),
     );
-    if let Some(model) = refreshed(&editor.get_icon_lines(), icon_lines) {
+    if let Some(model) = replaced(&editor.get_icon_lines(), icon_lines) {
         editor.set_icon_lines(model);
     }
     let beacon = SettingsPage::WaitingBeacon.title();
@@ -509,11 +509,11 @@ fn fill_lamps(editor: &ThemeEditorShown<'_>, look: &Look, theme: &Theme, held: O
         .iter()
         .map(|&title| title.into())
         .collect();
-    if let Some(model) = refreshed(&editor.get_lamp_columns(), columns) {
+    if let Some(model) = replaced(&editor.get_lamp_columns(), columns) {
         editor.set_lamp_columns(model);
     }
     let motions: Vec<SharedString> = MOTIONS.iter().map(|motion| motion.title().into()).collect();
-    if let Some(model) = refreshed(&editor.get_motion_titles(), motions) {
+    if let Some(model) = replaced(&editor.get_motion_titles(), motions) {
         editor.set_motion_titles(model);
     }
     editor.set_cycle_minimum(as_slider(*ANIMATION_CYCLE_RANGE.start()));
@@ -526,7 +526,7 @@ fn fill_lamps(editor: &ThemeEditorShown<'_>, look: &Look, theme: &Theme, held: O
     let lamps = lamp_lines(look, &theme.timing.widget, held, &|cell| {
         crate::row_view::cell(cell, slint::Image::default())
     });
-    if let Some(model) = refreshed(&editor.get_lamp_lines(), lamps) {
+    if let Some(model) = replaced(&editor.get_lamp_lines(), lamps) {
         editor.set_lamp_lines(model);
     }
 }
@@ -545,10 +545,10 @@ fn fill_states(editor: &ThemeEditorShown<'_>, look: &Look, shown: &EditorShown<'
         .iter()
         .map(|&title| title.into())
         .collect();
-    if let Some(model) = refreshed(&editor.get_state_columns(), columns) {
+    if let Some(model) = replaced(&editor.get_state_columns(), columns) {
         editor.set_state_columns(model);
     }
-    if let Some(model) = refreshed(&editor.get_state_lines(), state_lines(look)) {
+    if let Some(model) = replaced(&editor.get_state_lines(), state_lines(look)) {
         editor.set_state_lines(model);
     }
     editor.set_source_help(words::SOURCE_HELP.into());
@@ -669,8 +669,10 @@ fn state_lines(look: &Look) -> Vec<StateColourLine> {
 }
 
 /// `lines` as a model for the window, or nothing when the one it shows already holds them, so a
-/// slider in the hand is not drawn again under it.
-fn refreshed<T: Clone + PartialEq + 'static>(
+/// slider in the hand is not drawn again under it. A whole new model rather than the changed rows
+/// put in place, as `models::refreshed` does: a list box a person has chosen in no longer follows
+/// its row, and only a box drawn anew shows a choice that was refused or reset.
+fn replaced<T: Clone + PartialEq + 'static>(
     shown: &ModelRc<T>,
     lines: Vec<T>,
 ) -> Option<ModelRc<T>> {

@@ -201,11 +201,6 @@ impl ClaudeUsageProbePolicy {
         self.last_attempt_at
     }
 
-    /// Set once a run shows that asking again cannot help, until the app is restarted.
-    pub fn is_stopped(&self) -> bool {
-        self.stopped
-    }
-
     pub fn should_probe(
         &self,
         now: Moment,

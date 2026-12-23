@@ -80,7 +80,7 @@ pub struct ProcessKernel {
 impl ProcessKernel {
     /// Windows, as the sampler asks it, through documented calls only. Another process's
     /// environment and working folder are not read: Windows gives them only from the process's
-    /// memory, which is the owner's decision (ADR-0040, proposed). So no process names a session
+    /// memory, which is the owner's decision (ADR-0040). So no process names a session
     /// and no host's helper is grouped by folder.
     pub fn live() -> Self {
         use crate::system::{arguments, machine, process};
@@ -180,19 +180,13 @@ struct ProcessFacts {
 /// start, so a new process under a reused number is read afresh.
 pub struct ProcessResourceSampler {
     kernel: ProcessKernel,
-    sources: Vec<AgentSource>,
     known: BTreeMap<ProcessIdentity, ProcessFacts>,
 }
 
 impl ProcessResourceSampler {
     pub fn new(kernel: ProcessKernel) -> Self {
-        Self::for_agents(kernel, vec![AgentSource::Claude, AgentSource::Codex])
-    }
-
-    pub fn for_agents(kernel: ProcessKernel, sources: Vec<AgentSource>) -> Self {
         Self {
             kernel,
-            sources,
             known: BTreeMap::new(),
         }
     }
@@ -201,10 +195,9 @@ impl ProcessResourceSampler {
     /// still open.
     pub fn sample(&mut self, root_process_ids: &BTreeSet<i32>, at: Moment) -> ProcessTable {
         let spelling = self.kernel.spelling;
-        let agents: Vec<_> = self
-            .sources
-            .iter()
-            .map(|&source| (source, process_rules(source, &no_record, spelling)))
+        let agents: Vec<_> = AgentSource::ALL
+            .into_iter()
+            .map(|source| (source, process_rules(source, &no_record, spelling)))
             .collect();
         let mut pass = Pass {
             kernel: &self.kernel,

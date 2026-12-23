@@ -11,10 +11,8 @@ use crate::json::JsonValue;
 use crate::session::{SessionAttentionCounts, SessionPhase};
 use crate::spelling::spelled;
 use crate::theme::{
-    LampMotion, Look, Sphere, TOP_LEFT, TOP_RIGHT, Theme, TimingUnit, WidgetMaterial,
-    phase_settings_name,
+    LampMotion, Look, TOP_LEFT, TOP_RIGHT, Theme, TimingUnit, WidgetMaterial, phase_settings_name,
 };
-use crate::theme_look::PhaseCounts;
 use crate::theme_store::{Editable, ThemeShelf, is_built_in};
 
 spelled! {
@@ -154,15 +152,6 @@ pub fn state_colour_help(lamp: Option<SessionPhase>) -> String {
     )
 }
 
-impl Sphere {
-    /// The halo's breath — its cycle and the two strengths it breathes between — applies only to
-    /// a halo that breathes. The halo's other fields follow `halo`, the sway's `sway`, the swell's
-    /// `swell`.
-    pub const fn breath_applies(&self) -> bool {
-        self.halo && self.halo_breathes
-    }
-}
-
 /// The note under the theme's name: what the last change was refused for, else what a change
 /// does — to the built-in theme, a copy first.
 pub fn name_note<'a>(problem: Option<&'a str>, in_use: &Theme) -> &'a str {
@@ -298,10 +287,3 @@ pub const PREVIEW_LINES: [(&str, SessionPhase); 5] = [
     ("Docs for the project", SessionPhase::Completed),
     ("Background script", SessionPhase::Idle),
 ];
-
-/// Whether the menu example has frames to draw: only while one of its marks moves.
-pub fn preview_lines_move(look: &Look, phases: &PhaseCounts) -> bool {
-    PREVIEW_LINES
-        .iter()
-        .any(|(_, phase)| look.menu_mark_style(*phase, phases).motion != LampMotion::Steady)
-}

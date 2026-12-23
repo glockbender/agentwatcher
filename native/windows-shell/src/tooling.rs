@@ -9,6 +9,7 @@
 //! guide's own sentences are Swift's `SetupGuide`'s, word for word, except where Windows has no
 //! such thing: the IDE plugin is not on Windows yet, so the guide does not offer it.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -116,6 +117,9 @@ pub struct Choice {
     pub button: String,
 }
 
+/// The folders a person listed for each agent, and what they came to.
+type FoundFolders = (Vec<Vec<String>>, AgentFolders<PathBuf>);
+
 pub struct Tooling {
     installer: Installer,
     home: Option<PathBuf>,
@@ -126,6 +130,8 @@ pub struct Tooling {
     last_error: Option<String>,
     sender: PathBuf,
     tied_to_this_build: bool,
+    /// The agents' folders for the listed ones they were found for.
+    folders: RefCell<Option<FoundFolders>>,
 }
 
 impl Tooling {
@@ -154,6 +160,7 @@ impl Tooling {
         Self {
             installer: Installer::new(home.clone().unwrap_or_default()),
             home,
+            folders: RefCell::default(),
             heard,
             heard_file,
             model: ToolingModel::new(),
@@ -402,8 +409,6 @@ impl Tooling {
         agent_installation_text(path.as_deref(), IconHome::Tray)
     }
 
-    /// Takes Agent Watch's hooks out of every folder of both agents, for the uninstaller.
-    /// Fail-open: a folder that refuses is left, and the rest are still tried.
     /// Every folder of each agent, the default one first: the profiles Git protection's hook goes
     /// into, as Swift's `GitProtectionProfiles` lists them.
     pub fn agent_profiles(
@@ -422,6 +427,8 @@ impl Tooling {
         profiles
     }
 
+    /// Takes Agent Watch's hooks out of every folder of both agents, for the uninstaller.
+    /// Fail-open: a folder that refuses is left, and the rest are still tried.
     pub fn remove_everything(&self, settings: &BTreeMap<String, JsonValue>) {
         let folders = self.folders(settings);
         for source in AgentSource::ALL {
@@ -533,6 +540,7 @@ impl Tooling {
     }
 
     fn read(&self, settings: &BTreeMap<String, JsonValue>) -> Facts {
+        self.folders.take();
         let folders = self.folders(settings);
         let places = Places::of_this_account(self.home.clone());
         let mut readings = BTreeMap::new();
@@ -605,8 +613,24 @@ impl Tooling {
     }
 
     /// Every folder of each agent: the default one, then those a person listed, absolute and
-    /// each once.
+    /// each once. Asked on every refresh, and telling two spellings of one folder apart asks the
+    /// disk, so the answer is kept until the list changes or the Tooling page is read again.
     pub fn folders(&self, settings: &BTreeMap<String, JsonValue>) -> AgentFolders<PathBuf> {
+        let listed: Vec<_> = AgentSource::ALL
+            .into_iter()
+            .map(|source| extra_agent_folders(settings, source))
+            .collect();
+        if let Some((found_for, folders)) = &*self.folders.borrow()
+            && *found_for == listed
+        {
+            return folders.clone();
+        }
+        let folders = self.find_folders(settings);
+        self.folders.replace(Some((listed, folders.clone())));
+        folders
+    }
+
+    fn find_folders(&self, settings: &BTreeMap<String, JsonValue>) -> AgentFolders<PathBuf> {
         let entry = |folder: PathBuf| Folder {
             canonical_path: canonical_path(&folder),
             folder,

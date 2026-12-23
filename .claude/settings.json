@@ -8,12 +8,16 @@
       "PowerShell(*claude* --bg*)",
       "PowerShell(claude \"*)",
       "PowerShell(claude '*)",
+      "PowerShell(claude -* \"*)",
+      "PowerShell(claude -* '*)",
       "PowerShell(*codex* exec)",
       "PowerShell(*codex* exec *)",
       "PowerShell(codex e *)",
       "PowerShell(codex review*)",
       "PowerShell(codex \"*)",
       "PowerShell(codex '*)",
+      "PowerShell(codex -* \"*)",
+      "PowerShell(codex -* '*)",
       "Bash(*paid-check.ps1* -O*)",
       "Bash(*paid-check.ps1* -o*)",
       "Bash(*claude* -p)",
@@ -22,12 +26,16 @@
       "Bash(*claude* --bg*)",
       "Bash(claude \"*)",
       "Bash(claude '*)",
+      "Bash(claude -* \"*)",
+      "Bash(claude -* '*)",
       "Bash(*codex* exec)",
       "Bash(*codex* exec *)",
       "Bash(codex e *)",
       "Bash(codex review*)",
       "Bash(codex \"*)",
-      "Bash(codex '*)"
+      "Bash(codex '*)",
+      "Bash(codex -* \"*)",
+      "Bash(codex -* '*)"
     ]
   }
 }

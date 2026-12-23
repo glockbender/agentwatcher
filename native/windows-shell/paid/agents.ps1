@@ -25,9 +25,12 @@ function Get-ConnectedSender {
     if (-not (Test-Path $hooks)) { return }
     if ([IO.File]::ReadAllText($hooks) -match '"command"\s*:\s*"([^"]+agent-watch-send\.exe)"') { $Matches[1].Replace('\\', '\') }
 }
-function Test-Older([string]$program, [string[]]$sources) {
+. (Join-Path $Shell 'freshness.ps1')
+# The connected sender is a copy, without Cargo's list of its sources: the folders are compared,
+# less the files of the other systems.
+function Test-OlderCopy([string]$program, [string[]]$sources) {
     $built = (Get-Item $program).LastWriteTimeUtc
-    [bool](Get-ChildItem ($sources | ForEach-Object { Join-Path $Native $_ }) -Recurse -File |
+    [bool](Get-ChildItem ($sources | ForEach-Object { Join-Path $Native $_ }) -Recurse -File -Exclude 'macos.rs', 'unix.rs' |
         Where-Object { $_.LastWriteTimeUtc -gt $built } | Select-Object -First 1)
 }
 
@@ -46,11 +49,11 @@ function Get-Missing($chosen) {
     }
     if ($chosen.kind -notcontains 'check') { return }
     if (-not (Test-Path $App)) { "the app is not built: $App" }
-    elseif (Test-Older $App 'windows-shell\src', 'windows-shell\ui', 'windows-app\src', 'core\src') { 'the app is older than its sources: build it first' }
+    elseif (Get-NewerSource $App) { 'the app is older than its sources: build it first' }
     $sender = Get-ConnectedSender
     if (-not $sender) { "$ClaudeFolder is not connected: connect it from Tooling of a debug copy of the app" }
     elseif (-not (Test-Path $sender)) { "the connected sender is gone: $sender" }
-    elseif (Test-Older $sender 'sender\src', 'lookup\src', 'core\src') { "the connected sender is older than its sources: copy a fresh build to $sender" }
+    elseif (Test-OlderCopy $sender 'sender\src', 'lookup\src', 'core\src') { "the connected sender is older than its sources: copy a fresh build to $sender" }
 }
 
 # A folder for this run, and an environment that names no session of ours to the agent.

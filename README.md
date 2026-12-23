@@ -182,6 +182,10 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
   [Privacy](#privacy), in your user folder. Git protection also writes
   `rules\agent-watch-git.rules` into a Codex folder: it lets Codex start Agent Watch's push tool
   outside its sandbox, where the tool can ask you to confirm.
+- **Git protection with Claude Code** needs Claude Code 2.1.334 or newer: an older one may run the
+  command when the check itself fails.
+- **An agent inside WSL** is not connected: it keeps its own folders there, and Agent Watch writes only
+  into those of your Windows account.
 
 To uninstall, remove **Agent Watch** in **Windows Settings → Apps → Installed apps**. It takes its
 hooks out of Claude Code and Codex, also in the folders you added. Your settings stay; to forget
@@ -331,7 +335,7 @@ A session does not appear, has no name, or a lamp looks stuck: see [Troubleshoot
 
 ## Build from source
 
-Requires Xcode 16 or newer, [Task](https://taskfile.dev/) and Rust 1.98.1 installed through rustup with its `clippy` and `rustfmt` components. Liquid Glass needs Xcode 26 and its
+On a Mac this requires Xcode 16 or newer, [Task](https://taskfile.dev/) and Rust 1.98.1 installed through rustup with its `clippy` and `rustfmt` components. Liquid Glass needs Xcode 26 and its
 macOS 26 SDK; with an older Xcode the widget is frosted instead.
 
 ```sh
@@ -340,7 +344,7 @@ task dev      # build and open Agent Watch Dev beside the installed app
 task dev:git  # run Dev with Git protection in fresh local agent profiles
 ```
 
-Development notes are in [AGENTS.md](AGENTS.md); project documents, in Russian, are in
+How to build and check the Windows app, and other development notes, are in [AGENTS.md](AGENTS.md); project documents, in Russian, are in
 [docs](docs/).
 
 MIT — see [LICENSE](LICENSE).

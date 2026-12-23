@@ -84,14 +84,6 @@ impl VirtualKeyShortcut {
         })
     }
 
-    /// Every virtual key a shortcut may use, for a recorder that asks which of them is down.
-    pub fn offered_keys() -> impl Iterator<Item = u16> {
-        (0x30..=0x39)
-            .chain(0x41..=0x5A)
-            .chain((F1..=F24).filter(|code| *code != F12))
-            .chain(NAMED_KEYS.iter().map(|(_, code)| *code))
-    }
-
     /// Reads the file's text: modifiers and the key's name joined by `+`, `ctrl+alt+W`. A name it
     /// does not know — `win` among them — makes it no shortcut.
     pub fn from_stored(text: &str) -> Option<Self> {

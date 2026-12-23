@@ -3,7 +3,7 @@
 //! Claude's come from Claude Code's own snapshot, `.claude.json` in the home folder, and from a
 //! rare run of Claude Code when that is old (ADR-0026), as Swift's `ClaudeUsageFeed` takes them.
 //! The feed is offered every refresh and takes one sweep in fifteen seconds, only while the
-//! core's `has_maintenance_work` holds, so nothing here runs while the app is at rest. The file
+//! core's `has_maintenance_work_in` holds, so nothing here runs while the app is at rest. The file
 //! is read only when it changed; both the read and the run happen on a thread of their own, and
 //! what they bring comes back through the event loop.
 //!

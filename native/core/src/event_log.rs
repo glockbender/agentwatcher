@@ -61,7 +61,7 @@ pub fn describe(event: &EventEnvelope) -> String {
         kind.push(' ');
         kind.push_str(activity_kind.name());
     }
-    let mut parts = vec![event.source.log_name(), event.session_id.as_str(), &kind];
+    let mut parts = vec![event.source.short_name(), event.session_id.as_str(), &kind];
     if let Some(activity_id) = &event.activity_id {
         parts.push(activity_id);
     }

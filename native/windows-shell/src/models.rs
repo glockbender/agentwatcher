@@ -17,6 +17,24 @@ pub fn change_in_place<T: Clone + PartialEq + 'static>(model: &VecModel<T>, item
     }
 }
 
+/// `lines` put into the window's list: row by row where the list keeps its length, so a list,
+/// a panel or a tooltip open on it stays through the clock's refresh each second; or a new list,
+/// which the caller sets.
+pub fn refreshed<T: Clone + PartialEq + 'static>(
+    current: &ModelRc<T>,
+    lines: Vec<T>,
+) -> Option<ModelRc<T>> {
+    if current.row_count() != lines.len() {
+        return Some(ModelRc::new(VecModel::from(lines)));
+    }
+    for (index, line) in lines.into_iter().enumerate() {
+        if current.row_data(index).as_ref() != Some(&line) {
+            current.set_row_data(index, line);
+        }
+    }
+    None
+}
+
 /// A list of texts for a window.
 pub fn strings<T: Into<SharedString>>(texts: impl IntoIterator<Item = T>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(

@@ -46,10 +46,7 @@ impl WaitingChat {
                 let tail: String = session.id().chars().rev().take(8).collect();
                 format!("Chat {}", tail.chars().rev().collect::<String>())
             });
-        let agent = match session.source() {
-            AgentSource::Claude => "Claude",
-            AgentSource::Codex => "Codex",
-        };
+        let agent = session.source().short_name();
         // Swift compares the two as `String`s, which holds canonically equal spellings equal: a
         // folder name and a title a model wrote may spell one name composed and decomposed.
         let project = session
@@ -61,11 +58,8 @@ impl WaitingChat {
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
-        let can_reset_beacon = session.source() == AgentSource::Codex
-            && session
-                .pending_codex_questions
-                .as_ref()
-                .is_some_and(|questions| !questions.is_empty());
+        let can_reset_beacon =
+            session.source() == AgentSource::Codex && session.has_open_codex_question();
         Self {
             id: session.id().to_owned(),
             title,
