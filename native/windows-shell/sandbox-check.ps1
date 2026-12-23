@@ -39,6 +39,9 @@ param(
     [switch]$TrayOnly,
     # Only check.ps1, about eight minutes: for a change to the widget or the beacon.
     [switch]$WidgetOnly,
+    # No check but guide-pictures.ps1, about three minutes: draws the pictures of
+    # docs/guide/windows.md again, into the run's `out` folder.
+    [switch]$PicturesOnly,
     # Set on the one repeat of a run whose sandbox lost its input.
     [switch]$Repeated
 )
@@ -69,7 +72,7 @@ $run = Join-Path $Root ([guid]::NewGuid().ToString('N'))
 $in = Join-Path $run 'in'
 $out = Join-Path $run 'out'
 New-Item -ItemType Directory -Force $in, $out | Out-Null
-Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1'), (Join-Path $PSScriptRoot 'projects-check.ps1'), (Join-Path $PSScriptRoot 'tray-check.ps1'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'windows-app\tests\programs\codex-app-server.ps1') $in
+Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1'), (Join-Path $PSScriptRoot 'projects-check.ps1'), (Join-Path $PSScriptRoot 'tray-check.ps1'), (Join-Path $PSScriptRoot 'guide-pictures.ps1'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'windows-app\tests\programs\codex-app-server.ps1') $in
 Copy-Item (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Fixtures\Recorded') $in -Recurse
 Copy-Item $Executor (Join-Path $in 'agent-watch-git.exe')
 # A debug build links the C runtime from DLLs a clean Windows may lack; beside the programs they
@@ -96,7 +99,7 @@ $appName = Split-Path $App -Leaf
 $senderName = Split-Path $Sender -Leaf
 # What the sandbox runs at logon: the checks, from the read-only folder, writing only to `out`,
 # then the marker the host waits for. The host ends the sandbox.
-$settingsRun = if ($ProjectsOnly -or $WidgetOnly -or $TrayOnly) { '$settings = 0' } else { @"
+$settingsRun = if ($ProjectsOnly -or $WidgetOnly -or $TrayOnly -or $PicturesOnly) { '$settings = 0' } else { @"
 `$person = -join [char[]](0x0418, 0x0432, 0x0430, 0x043D, 0x20, 0x041F, 0x0435, 0x0442, 0x0440, 0x043E, 0x0432)
 `$installed = "C:\Users\`$person\AppData\Local\AgentWatch\current"
 New-Item -ItemType Directory -Force `$installed | Out-Null
@@ -104,15 +107,18 @@ Copy-Item "`$in\*.exe", "`$in\*.dll" `$installed
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$installed\$appName" -Sender "`$installed\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" -BeaconPagePicture "`$out\settings-beacon.png" *> "`$out\settings-check.log"
 `$settings = `$LASTEXITCODE
 "@ }
-$projectsRun = if ($SettingsOnly -or $WidgetOnly -or $TrayOnly) { '$projects = 0' } else { @"
+$projectsRun = if ($SettingsOnly -or $WidgetOnly -or $TrayOnly -or $PicturesOnly) { '$projects = 0' } else { @"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\projects-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Pictures "`$out" *> "`$out\projects-check.log"
 `$projects = `$LASTEXITCODE
 "@ }
-$trayRun = if ($SettingsOnly -or $ProjectsOnly -or $WidgetOnly) { '$tray = 0' } else { @"
+$trayRun = if ($SettingsOnly -or $ProjectsOnly -or $WidgetOnly -or $PicturesOnly) { '$tray = 0' } else { @"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\tray-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Pictures "`$out" *> "`$out\tray-check.log"
 `$tray = `$LASTEXITCODE
 "@ }
-$checkRun = if ($SettingsOnly -or $ProjectsOnly -or $TrayOnly) { '$check = 0' } else { @"
+$checkRun = if ($SettingsOnly -or $ProjectsOnly -or $TrayOnly) { '$check = 0' } elseif ($PicturesOnly) { @"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\guide-pictures.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Pictures "`$out" *> "`$out\guide-pictures.log"
+`$check = `$LASTEXITCODE
+"@ } else { @"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\widget-names.png" -EmptyPicture "`$out\widget-empty.png" -ThemePicture "`$out\widget-light.png" -PartsPicture "`$out\widget-parts.png" -CardPicture "`$out\widget-card.png" -EdgePicture "`$out\widget-edge.png" -BeaconPicture "`$out\beacon.png" -QuestionPicture "`$out\question.png" -FullQuestionPicture "`$out\question-full.png" -LimitsPicture "`$out\limits.png" *> "`$out\check.log"
 `$check = `$LASTEXITCODE
 "@ }
@@ -225,7 +231,7 @@ if ($result[1] -eq '99') {
     }
     exit 4
 }
-$logs = if ($SettingsOnly) { 'settings-check.log' } elseif ($ProjectsOnly) { 'projects-check.log' } elseif ($WidgetOnly) { 'check.log' } elseif ($TrayOnly) { 'tray-check.log' } else { 'settings-check.log', 'projects-check.log', 'tray-check.log', 'check.log' }
+$logs = if ($SettingsOnly) { 'settings-check.log' } elseif ($ProjectsOnly) { 'projects-check.log' } elseif ($WidgetOnly) { 'check.log' } elseif ($TrayOnly) { 'tray-check.log' } elseif ($PicturesOnly) { 'guide-pictures.log' } else { 'settings-check.log', 'projects-check.log', 'tray-check.log', 'check.log' }
 foreach ($log in $logs) {
     $file = Join-Path $out $log
     if (Test-Path $file) {

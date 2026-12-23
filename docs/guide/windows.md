@@ -17,9 +17,14 @@ Agent Watch needs Windows 11 on an x64 processor and no administrator rights.
 The widget, its themes, the card, the waiting beacon, **Projects & Recent**, account limits, Git
 protection, updates and all pages of **Settings…** work as on a Mac. What differs:
 
+<img src="../images/windows-widget.png" alt="The bottom right corner of a Windows desktop: the widget with seven sessions and the account limits, the round Agent Watch icon on the taskbar, and its open menu" width="788">
+
 - **The icon** is in the notification area, at the right end of the taskbar. It is always the
   sphere, and it does not move. A left click opens **Projects & Recent**, a right click the menu. Its
   settings are on the **Tray Icon** page.
+
+  <img src="../images/windows-projects.png" alt="Projects & Recent on Windows: five desktop chats of Claude and Codex, each with its state, branch and folder, and three projects in the sidebar" width="700">
+
 - **`Ctrl+Alt+W`** shows or hides the widget. Opening Agent Watch again also shows it, not
   **Projects & Recent**.
 - **Start at Login** is in the tray menu, off until you turn it on.
@@ -40,6 +45,9 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
 - **Accept confirmations typed by other programs**, on the **Git Protection** page, lets voice control
   and remote-input tools answer the confirmation window, and with them any program of your account:
   it could then confirm any Git command for an agent. It is off until you turn it on.
+
+  <img src="../images/windows-git-protection.png" alt="The Git Protection page on Windows: both switches, the Claude Code and Codex profiles with their hooks installed, and the rules for deleting a remote branch" width="570">
+
 - **An agent inside WSL** is not connected: it keeps its own folders there, and Agent Watch writes only
   into those of your Windows account.
 

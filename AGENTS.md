@@ -117,7 +117,8 @@ or a message in one. `docs/paid-checks.md` says which checks are paid and which 
   `ReadmeShowcase`. `task readme-menu` opens a real menu for a second and takes only its window,
   with Screen Recording permission. Both refuse to run unless a Retina display is the main one.
   The clips (`docs/images/clip-*.avif`) are screen recordings: the `readme-media` skill records and
-  cuts them again.
+  cuts them again. The Windows pictures (`docs/images/windows-*.png`) are taken in Windows Sandbox:
+  `sandbox-check.ps1 -PicturesOnly` leaves new ones in the run's `out` folder.
 
 ## Rust packages
 
