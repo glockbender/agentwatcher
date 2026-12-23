@@ -22,5 +22,12 @@ command, and some ways of writing one escape it, such as a Git alias or a shell 
 the chance of an unwanted push; to make sure no agent pushes to `main`, also protect the branch on
 GitHub or GitLab. Under **Branch rules**, select **Push**,
 **Force Push**, or **Delete Remote Branch**. In **All repositories**, edit **Default** or
-**Protected branches**, then confirm the change. A repository can require a stricter check.
+**Protected branches**, then confirm the change. The **Add …** button makes a rule for branch names of
+your own. A repository can require a stricter check.
+
+Each rule is one of four checks: **Allow**, **Confirm**, **Confirm + type repository name** or
+**Block**. Until you change them, an ordinary push is allowed, a force push asks for the repository's
+name, and deleting a remote branch asks for a confirmation. For protected branches all three ask for
+the name.
+
 Use **Preview a Branch** to see which check applies.

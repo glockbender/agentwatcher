@@ -14,7 +14,7 @@ you make copies it into a theme of your own, so Default stays as it was.
 
 <img src="../images/clip-theme.avif" alt="In the theme editor, the waiting lamp's second colour is set to red and the working lamp's cycle to the shortest; the widget's two lamps change at once" width="800">
 
-The theme editor changes:
+Open **Settings… → Appearance → Edit Theme**. The theme editor changes:
 
 - **The widget's panel:** background colour, material — glass or clear glass on macOS 26, frosted
   or solid — and opacity.
@@ -50,7 +50,7 @@ leaves out the words beside the name first and symbols last.
 
 ## Order
 
-Three orders are ready to use: arrival (rows never move by themselves), by state, and by recent
+Choose the order in **Settings… → Widget**. Three orders are ready to use: arrival (rows never move by themselves), by state, and by recent
 activity. **By blocks** is the one you arrange: drag the Active, Inactive, Broken and Closed blocks
 into the order you want.
 

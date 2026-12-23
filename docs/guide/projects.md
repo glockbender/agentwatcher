@@ -2,7 +2,7 @@
 
 # Projects, working copies and resources
 
-Find a chat again, see which working copies fill the disk, and what the agents cost your Mac.
+Find an open chat, see which working copies fill the disk, and what the agents cost your Mac.
 
 ## Projects & Recent
 
@@ -13,7 +13,7 @@ Opening Agent Watch again from Finder or Spotlight opens the same window, even w
 icon hidden.
 Linked Git working folders appear under the same project. Filter by activity, search by branch or
 chat name, and open the matching conversation. **Waiting for you** lists all chats waiting for a
-reply. The other **Recent** filters show up to 20 chats. **Usage profiles** shows the last observed
+reply. The other **Recent** filters show up to 20 chats. Closed chats are not listed. **Usage profiles** shows the last observed
 limits and their time for the default Claude profile and configured Codex folders.
 
 ## Working copies
@@ -29,5 +29,5 @@ Trash. Each proposed action names the folder and explains why it qualifies.
 <img src="../images/resources.png" alt="The Resources page: memory and CPU of the Mac, the agents, the desktop apps and Agent Watch" width="570">
 
 Turn on **Watch what agents use** in **Settings… → Resources** to read the memory and processor time of
-each agent and of everything it started. The figures can also stand in the menu, in a row's card and, with
+each agent and of everything it started. Nothing is read while no session is open. The figures can also stand in the menu, in a row's card and, with
 **Memory & CPU** in **Settings… → Widget → Rows**, in the row itself.

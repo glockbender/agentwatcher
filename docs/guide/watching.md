@@ -2,7 +2,7 @@
 
 # Watch your sessions
 
-The widget, the menu, the menu bar icon and the waiting beacon show the same sessions. Use the ones that suit you; each can be turned off or hidden. The
+The widget, the menu, the menu bar icon and the waiting beacon show the same sessions. Use the ones that suit you: the widget can be hidden, and the beacon is off until you turn it on. The
 pictures in the guides show macOS; [Agent Watch on Windows](windows.md) says what differs.
 
 ## The widget
@@ -11,7 +11,7 @@ pictures in the guides show macOS; [Agent Watch on Windows](windows.md) says wha
 
 Every session is one row in a small floating window that stays above your other windows. Click a
 row to go back to that session's terminal tab; hover it for details. `⌥⌘W` shows or hides the
-widget.
+widget; change the shortcut in **Settings… → General**.
 
 ### What the lamps mean
 
@@ -39,7 +39,8 @@ sessions in the widget's order — by default only those that need you and the f
 choosing one is the same as clicking its row. **Show Widget** or **Hide Widget** stays at the same
 place in the menu. In **Settings… → Menu Bar**, choose which sessions to list and which optional
 details to show. Available account limits for the default Claude and Codex profiles share one
-line below the status counts. Agent and Mac memory and CPU use the readings from **Resources**.
+line below the status counts. Agent and Mac memory and CPU use the readings from **Settings… →
+Resources** and stay unavailable until you turn on **Watch what agents use** there.
 
 <img src="../images/clip-menu.avif" alt="The menu shows who needs you; choosing that session opens its terminal tab, and after the answer the menu shows it done" width="800">
 
@@ -60,10 +61,12 @@ It comes in two styles, chosen in **Settings… → Menu Bar**:
 
 ## The waiting beacon
 
-An optional orange beacon appears when a chat is waiting for your reply. Choose **Full screen only** or **All modes** to show it on windowed desktops too.
+An orange beacon appears when a chat is waiting for your reply. It is off until you turn it on in
+**Settings… → Waiting Beacon**, where you also resize it and choose its position. **Full screen only**
+shows it over full-screen apps; **All modes** shows it on windowed desktops too.
+
 Click the ring to open **Recent** with the **Waiting for you** filter selected, then choose a chat.
 Right-click the ring to open **Waiting Beacon Settings…**.
-You can also open **Settings → Waiting Beacon** to turn it on, resize it, or choose its position.
 
 <img src="../images/waiting-beacon.png" alt="A full-screen terminal with the waiting beacon in its top right corner: an orange ring with the number 2" width="640">
 
@@ -85,6 +88,9 @@ it runs; what differs is where a click on its row takes you.
 | **Codex in the ChatGPT desktop app** | Opens that thread in the app |
 | **Claude Code sent to the background** (`/bg`) | Opens `claude attach` for it in a new Ghostty tab |
 | **Claude Code or Codex in any other terminal or IDE**: Terminal, iTerm2, VS Code, a JetBrains IDE | Brings that app forward with all its windows, not the exact tab |
+
+A click on a Codex row can also do nothing, when Agent Watch cannot tell which terminal shows the
+session: see [Troubleshooting](../../TROUBLESHOOTING.md#a-codex-session-stays-after-you-quit-it-or-a-click-on-it-does-nothing).
 
 If a terminal was closed and its agent kept running, the click asks whether to end that agent.
 

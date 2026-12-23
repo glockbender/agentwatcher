@@ -5,7 +5,7 @@
 
 **See which Claude Code or Codex session needs you, without switching between terminals.**
 
-A menu bar app for Apple Silicon Macs and a tray app for Windows 11. Alpha: used every day on macOS,
+A menu bar app for Apple Silicon Macs with macOS 14 or newer and a tray app for Windows 11. Alpha: used every day on macOS,
 new on Windows, still changing.
 
 [Download](https://github.com/glockbender/agentwatcher/releases) · [Install](#install) ·
@@ -60,9 +60,9 @@ Turn it on, and a small ring shows how many chats wait for your reply. Click it 
 <tr>
 <td>
 
-**Find a desktop chat again**
+**Desktop chats by project**
 
-Claude and Codex desktop chats by project, with search by name or branch.
+Find an open Claude or Codex desktop chat by project, name or branch.
 
 [Projects & Recent →](docs/guide/projects.md#projects--recent)
 
@@ -86,7 +86,8 @@ Choose which pushes, forced pushes and branch deletions an agent may make only a
 
 **Disk space back from old working copies**
 
-See what each Git working copy takes and move build caches that are safe to remove to the Trash.
+See what each Git working copy takes and, on a Mac, move build caches that are safe to remove to the
+Trash.
 
 [Working copies →](docs/guide/projects.md#working-copies)
 
@@ -124,7 +125,7 @@ See what each Git working copy takes and move build caches that are safe to remo
 3. Open Agent Watch and click **Connect Agent →** in the empty widget. Choose Claude Code or Codex and
    press **Install Connection**.
 4. **Claude Code:** run `/reload-plugins` in a running session, or start a new one.
-   **Codex:** press **Trust in Codex…** in the guide, or accept the trust prompt in Codex itself. Then
+   **Codex:** press **Continue →**, then **Trust in Codex…**, or accept the trust prompt in Codex itself. Then
    send a short request; the session appears in the widget.
 
 <!-- clip-setup takes this place once it is recorded again: the first start, from the empty widget to

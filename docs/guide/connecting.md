@@ -11,7 +11,7 @@ How Agent Watch gets its signals from Claude Code and Codex, and what to do when
 1. Open Agent Watch. The empty widget offers **Connect Agent →**, which opens a short guide in
    **Settings… → Tooling**. Choose Claude Code or Codex and press **Install Connection**.
 2. **Claude Code:** run `/reload-plugins` in a running session, or start a new one.
-   **Codex:** press **Trust in Codex…** in the guide or in **Tooling**, which shows the hooks and
+   **Codex:** press **Continue →**, then **Trust in Codex…**, also in **Tooling** itself, which shows the hooks and
    asks you first, or accept the trust prompt in Codex itself. Then send a short request; the
    session appears in the widget.
 
@@ -36,4 +36,4 @@ from `~/.claude` or `~/.codex`. Its sessions do not appear until Agent Watch has
 
 Agent Watch reads the sessions of every listed folder. **Forget Folder** takes the hooks out of
 a folder and removes it from the list.
-Details: [installing into the agents](../agent-install.md).
+Details, in Russian: [installing into the agents](../agent-install.md).

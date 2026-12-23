@@ -22,6 +22,7 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
   settings are on the **Tray Icon** page.
 - **`Ctrl+Alt+W`** shows or hides the widget. Opening Agent Watch again also shows it, not
   **Projects & Recent**.
+- **Start at Login** is in the tray menu.
 - **The theme editor** has no panel material, highlight or menu marks and no motion for the icon:
   Windows does not draw them.
 - **A click on a row** brings forward the Windows Terminal window or the console the agent runs
@@ -36,6 +37,9 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
   outside its sandbox, where the tool can ask you to confirm.
 - **Git protection with Claude Code** needs Claude Code 2.1.334 or newer: an older one may run the
   command when the check itself fails.
+- **Accept confirmations typed by other programs**, on the **Git Protection** page, lets voice control
+  and remote-input tools confirm a push, and with them any program of your account. It is off until you
+  turn it on.
 - **An agent inside WSL** is not connected: it keeps its own folders there, and Agent Watch writes only
   into those of your Windows account.
 
