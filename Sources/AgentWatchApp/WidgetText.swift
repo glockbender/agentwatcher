@@ -298,7 +298,7 @@ func compactElapsed(_ interval: TimeInterval) -> String {
 /// Times are written out, never counted down: the list is rebuilt whenever this text changes,
 /// and "12m ago" would change it on every sweep. So the reset is "till 22:30", a reset more
 /// than a day after the figure was taken is its weekday, and the figure's own age is the time
-/// it was taken, "as of 14:05" — old figures are the honest cost of not asking the server
+/// it was taken, "upd 14:05" — old figures are the honest cost of not asking the server
 /// often (ADR-0026), and the reader needs to see that they are old.
 func widgetUsageText(
     for limits: AgentUsageLimits,

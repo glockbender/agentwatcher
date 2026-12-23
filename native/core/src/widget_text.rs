@@ -314,7 +314,7 @@ pub enum ClockText {
 }
 
 /// The line under the divider: an account's windows, when they start again, and when the
-/// figures were taken — `Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  as of 14:05`.
+/// figures were taken — `Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  upd 14:05`.
 ///
 /// Times are written out, never counted down: a countdown would change the line, and rebuild
 /// the list, on every sweep. A reset that is not after the figure says nothing about the window
@@ -366,7 +366,7 @@ pub fn usage_text(
         }
         return format!("{source} {}", windows.join(" · "));
     }
-    let taken = format!("as of {}", clock(limits.observed_at, ClockText::TimeOfDay));
+    let taken = format!("upd {}", clock(limits.observed_at, ClockText::TimeOfDay));
     std::iter::once(source.to_owned())
         .chain(windows)
         .chain(std::iter::once(taken))

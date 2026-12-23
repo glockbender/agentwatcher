@@ -370,8 +370,8 @@ mod tests {
         assert_eq!(
             widget_lines(&both, at(0), &clock),
             [
-                ("Claude  ·  5h 21%  ·  as of 14:05", "Claude 5h 21%"),
-                ("Codex  ·  5h 21%  ·  as of 14:05", "Codex 5h 21%")
+                ("Claude  ·  5h 21%  ·  upd 14:05", "Claude 5h 21%"),
+                ("Codex  ·  5h 21%  ·  upd 14:05", "Codex 5h 21%")
             ]
             .map(|(full, short)| (full.to_owned(), short.to_owned()))
         );

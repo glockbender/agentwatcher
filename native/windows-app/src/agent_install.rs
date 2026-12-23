@@ -170,6 +170,14 @@ impl Installer {
                 }
                 std::fs::remove_dir_all(&plugin).map_err(|error| disk(&plugin, &error))
             }
+            // A folder that is gone holds no hooks, and taking them out does not make it.
+            AgentSource::Codex if !folder.exists() => {
+                if link_is_lost(&folder) {
+                    Err(InstallError::Unreadable(codex_hooks_path(&folder)))
+                } else {
+                    Ok(())
+                }
+            }
             AgentSource::Codex => change_codex(&folder, |document| {
                 removing_our_hooks(document, AgentSource::Codex)
             }),
@@ -244,7 +252,7 @@ fn change_codex(
     std::fs::create_dir_all(folder).map_err(|error| disk(folder, &error))?;
     let _lock = ProfileLock::take(folder).map_err(|refused| match refused {
         LockRefused::Busy => InstallError::Busy(folder.to_path_buf()),
-        LockRefused::System(_) => InstallError::Disk(folder.to_path_buf(), ErrorKind::Other),
+        LockRefused::System => InstallError::Disk(folder.to_path_buf(), ErrorKind::Other),
     })?;
     // A file that is a link is edited where it points, so the link stays; the copy goes beside
     // the link, not into somebody's folder of configuration files.
@@ -375,6 +383,7 @@ pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             let _ = std::fs::remove_file(&temporary);
         })
 }
+
 fn disk(path: &Path, error: &std::io::Error) -> InstallError {
     InstallError::Disk(path.to_path_buf(), error.kind())
 }
@@ -414,5 +423,37 @@ mod tests {
             .install_hooks(AgentSource::Codex, None, r"C:\x.exe", &hooks)
             .unwrap();
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// Codex, or the person, wrote the file between the reading and the write: it is theirs.
+    #[test]
+    fn a_file_changed_during_the_edit_is_not_written_over() {
+        let folder =
+            std::env::temp_dir().join(format!("AgentWatchChangedTests.{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = codex_hooks_path(&folder);
+        std::fs::write(&path, "{}").unwrap();
+        let hooks = hooks(AgentSource::Codex);
+        let result = change_codex(&folder, |document| {
+            std::fs::write(&path, r#"{"theirs":1}"#).unwrap();
+            let form = command_form(AgentSource::Codex);
+            adding_our_hooks_written_as(document, AgentSource::Codex, r"C:\x.exe", &hooks, form)
+        });
+        assert!(
+            matches!(result, Err(InstallError::Changed(_))),
+            "{result:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"theirs":1}"#);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn taking_hooks_out_of_a_folder_that_is_gone_does_not_make_it() {
+        let home = std::env::temp_dir().join(format!("AgentWatchGoneTests.{}", std::process::id()));
+        for source in [AgentSource::Claude, AgentSource::Codex] {
+            let result = Installer::new(home.clone()).remove_hooks(source, None);
+            assert_eq!(result, Ok(()), "{source:?}");
+        }
+        assert!(!home.exists());
     }
 }

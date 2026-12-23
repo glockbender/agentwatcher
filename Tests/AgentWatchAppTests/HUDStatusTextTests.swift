@@ -253,7 +253,7 @@ final class HUDStatusTextTests: XCTestCase {
             locale: Locale(identifier: "en_GB")
         )
 
-        XCTAssertEqual(text, "Claude  ·  5h 17%  ·  as of 14:05")
+        XCTAssertEqual(text, "Claude  ·  5h 17%  ·  upd 14:05")
     }
 
     /// A reset within a day is its time; the weekly one, days away, is its weekday.
@@ -269,7 +269,7 @@ final class HUDStatusTextTests: XCTestCase {
             locale: Locale(identifier: "en_GB")
         )
 
-        XCTAssertEqual(text, "Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  as of 14:05")
+        XCTAssertEqual(text, "Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  upd 14:05")
     }
 
     /// A reset already behind the figure says nothing about the window now.
@@ -284,7 +284,7 @@ final class HUDStatusTextTests: XCTestCase {
             locale: Locale(identifier: "en_GB")
         )
 
-        XCTAssertEqual(text, "Claude  ·  5h 21%  ·  as of 14:05")
+        XCTAssertEqual(text, "Claude  ·  5h 21%  ·  upd 14:05")
     }
 
     private func utc(_ text: String) -> Date {

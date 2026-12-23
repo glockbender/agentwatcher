@@ -650,26 +650,24 @@ pub(crate) struct ProfileLock(OwnedHandle, std::marker::PhantomData<*const ()>);
 pub(crate) enum LockRefused {
     /// Another writer holds it.
     Busy,
-    /// The system refused, with this error.
-    System(u32),
+    /// The system refused.
+    System,
 }
 
 impl ProfileLock {
     /// Takes the lock of `folder`, which exists.
     pub(crate) fn take(folder: &std::path::Path) -> Result<Self, LockRefused> {
-        let folder = std::fs::canonicalize(folder).map_err(|error| {
-            LockRefused::System(error.raw_os_error().map_or(0, i32::cast_unsigned))
-        })?;
+        let folder = std::fs::canonicalize(folder).map_err(|_| LockRefused::System)?;
         let name = folder
             .to_str()
             .and_then(agent_watch_sender::channel::pipe_name)
             .map(|pipe| pipe.replace(r"\\.\pipe\AgentWatch-", r"Local\AgentWatchProfile-"))
-            .ok_or(LockRefused::System(0))?;
+            .ok_or(LockRefused::System)?;
         let name = wide(&name);
         // SAFETY: no attributes; the name is NUL-terminated; the result is checked before use.
         let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
         if handle.is_null() {
-            return Err(LockRefused::System(last_error()));
+            return Err(LockRefused::System);
         }
         // SAFETY: a valid handle nobody else owns; `OwnedHandle` closes it.
         let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
@@ -677,7 +675,7 @@ impl ProfileLock {
         match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
             WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self(handle, std::marker::PhantomData)),
             WAIT_TIMEOUT => Err(LockRefused::Busy),
-            _ => Err(LockRefused::System(last_error())),
+            _ => Err(LockRefused::System),
         }
     }
 }

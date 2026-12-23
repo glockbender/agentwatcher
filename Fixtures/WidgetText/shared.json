@@ -570,7 +570,7 @@
     {
       "compactAtOffset" : null,
       "limits" : 0,
-      "text" : "Claude  ·  5h 21% till 09:13  ·  7d 4% till Wed  ·  as of 06:13"
+      "text" : "Claude  ·  5h 21% till 09:13  ·  7d 4% till Wed  ·  upd 06:13"
     },
     {
       "compactAtOffset" : 60,
@@ -595,7 +595,7 @@
     {
       "compactAtOffset" : null,
       "limits" : 1,
-      "text" : "Codex  ·  5h 100%  ·  as of 06:13"
+      "text" : "Codex  ·  5h 100%  ·  upd 06:13"
     },
     {
       "compactAtOffset" : 60,
@@ -620,7 +620,7 @@
     {
       "compactAtOffset" : null,
       "limits" : 2,
-      "text" : "Claude  ·  5h 50%  ·  7d 3% till Sun  ·  as of 06:13"
+      "text" : "Claude  ·  5h 50%  ·  7d 3% till Sun  ·  upd 06:13"
     },
     {
       "compactAtOffset" : 60,
@@ -645,7 +645,7 @@
     {
       "compactAtOffset" : null,
       "limits" : 3,
-      "text" : "Codex  ·  as of 06:13"
+      "text" : "Codex  ·  upd 06:13"
     },
     {
       "compactAtOffset" : 60,

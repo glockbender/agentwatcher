@@ -206,7 +206,7 @@ line "Agents" counts every session together with ChatGPT's `app-server` and its 
 asks only when you type `/usage`, about once a day on its own, or when Agent Watch starts it to ask.
 Agent Watch does that at most once every 30 minutes, and only while a Claude session is working:
 each such run counts as a Claude Code session in your organisation's usage metrics. With no session
-working, the figures stay as they were, and "as of" says when they were taken. Limits are missing
+working, the figures stay as they were, and "upd" (updated) says when they were taken. Limits are missing
 when Claude Code is signed in with an API key, Bedrock or Vertex, which have no plan limits, and
 when Agent Watch found no Claude Code it could start.
 

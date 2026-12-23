@@ -12,12 +12,14 @@ use agent_watch_core::git_hook_profile::{
     GitHookAction, GitHookCommand, GitHookRefusal, GitHookState, codex_windows_executor,
 };
 use agent_watch_windows::agent_install::Installer;
-use agent_watch_windows::git_hook::{
-    GitHookError, apply_git_hook, apply_git_hook_written_as, take_out_git_hook,
-};
+use agent_watch_windows::git_hook::{GitHookError, apply_git_hook, take_out_git_hook};
 use serde_json::Value;
 
-const COMMAND: &str = r"& 'C:\Program Files\Agent Watch\agent-watch-git.exe' hook";
+const EXECUTOR: &str = r"C:\Tools\AgentWatch\agent-watch-git.exe";
+
+fn is_ours(command: &str) -> bool {
+    command == EXECUTOR || codex_windows_executor(command).is_some()
+}
 
 /// A folder of the test's own, removed with it unless the test failed.
 struct Scratch(PathBuf);
@@ -54,9 +56,8 @@ fn apply(
     source: AgentSource,
     profile: &Path,
 ) -> Result<GitHookState, GitHookError> {
-    apply_git_hook(action, source, profile, COMMAND, |command| {
-        command == COMMAND
-    })
+    let command = GitHookCommand::WindowsExecutor(EXECUTOR);
+    apply_git_hook(action, source, profile, command, is_ours)
 }
 
 fn file(source: AgentSource) -> &'static str {
@@ -175,10 +176,9 @@ fn custom_group_is_not_overwritten_or_duplicated() {
         Ok(GitHookState::Registered)
     );
     let path = root.join("settings.json");
-    let text = std::fs::read_to_string(&path).unwrap().replace(
-        r#""matcher" : "Bash""#,
-        r#""matcher" : "Bash", "if": "custom condition""#,
-    );
+    let text = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace(r#""matcher" :"#, r#""if": "custom condition", "matcher" :"#);
     std::fs::write(&path, &text).unwrap();
     assert_eq!(
         apply(GitHookAction::Status, AgentSource::Claude, &root),
@@ -233,17 +233,8 @@ fn a_profile_whose_number_would_come_back_changed_is_left_as_it_is() {
 /// removal takes both away. Claude Code gets no rule.
 #[test]
 fn the_codex_rule_comes_and_goes_with_the_windows_hook() {
-    const EXECUTOR: &str = r"C:\Tools\AgentWatch\agent-watch-git.exe";
     let root = make_root();
-    let apply = |action, source| {
-        apply_git_hook_written_as(
-            action,
-            source,
-            &root,
-            GitHookCommand::WindowsExecutor(EXECUTOR),
-            |command| command == EXECUTOR || codex_windows_executor(command).is_some(),
-        )
-    };
+    let apply = |action, source| apply(action, source, &root);
     let rule = root.join("rules").join("agent-watch-git.rules");
 
     assert_eq!(
@@ -292,18 +283,8 @@ fn the_codex_rule_comes_and_goes_with_the_windows_hook() {
 /// goes with it, and what was added stays.
 #[test]
 fn the_uninstaller_takes_the_hook_out_of_a_customized_group() {
-    const EXECUTOR: &str = r"C:\Tools\AgentWatch\agent-watch-git.exe";
-    let is_ours = |command: &str| command == EXECUTOR || codex_windows_executor(command).is_some();
     let root = make_root();
-    let apply = |action| {
-        apply_git_hook_written_as(
-            action,
-            AgentSource::Codex,
-            &root,
-            GitHookCommand::WindowsExecutor(EXECUTOR),
-            is_ours,
-        )
-    };
+    let apply = |action| apply(action, AgentSource::Codex, &root);
     apply(GitHookAction::Install).unwrap();
     let path = root.join("hooks.json");
     let mut document: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();

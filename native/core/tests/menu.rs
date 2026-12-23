@@ -428,9 +428,8 @@ fn the_usage_line_joins_the_agents_in_order_and_the_tooltip_gives_each_in_full()
         line,
         MenuDetailLine {
             title: "Claude 5h 23%  |  Codex 5h 31%".to_owned(),
-            tooltip:
-                "Claude  ·  5h 23% till 15:05  ·  as of 14:04\nCodex  ·  5h 31%  ·  as of 14:04"
-                    .to_owned(),
+            tooltip: "Claude  ·  5h 23% till 15:05  ·  upd 14:04\nCodex  ·  5h 31%  ·  upd 14:04"
+                .to_owned(),
         }
     );
     let three = [

@@ -979,7 +979,7 @@ fn limits(five_hour: Option<UsageWindow>, seven_day: Option<UsageWindow>) -> Age
 fn shows_only_the_usage_windows_the_provider_actually_reported() {
     let text = usage_text(&limits(Some(window(17.0, None)), None), None, &utc_clock);
 
-    assert_eq!(text, "Claude  ·  5h 17%  ·  as of 14:05");
+    assert_eq!(text, "Claude  ·  5h 17%  ·  upd 14:05");
 }
 
 #[test]
@@ -996,7 +996,7 @@ fn says_when_each_window_starts_again() {
 
     assert_eq!(
         text,
-        "Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  as of 14:05"
+        "Claude  ·  5h 21% till 22:30  ·  7d 3% till Fri  ·  upd 14:05"
     );
 }
 
@@ -1009,7 +1009,7 @@ fn a_reset_before_the_figure_is_left_out() {
         &utc_clock,
     );
 
-    assert_eq!(text, "Claude  ·  5h 21%  ·  as of 14:05");
+    assert_eq!(text, "Claude  ·  5h 21%  ·  upd 14:05");
 }
 
 // MARK: - Only here: the usage line
@@ -1022,15 +1022,15 @@ fn a_reset_a_whole_day_away_is_its_weekday_and_one_at_the_figure_is_left_out() {
 
     assert_eq!(
         usage_text(&a_day, None, &utc_clock),
-        "Claude  ·  5h 50% till Sat  ·  as of 14:05"
+        "Claude  ·  5h 50% till Sat  ·  upd 14:05"
     );
     assert_eq!(
         usage_text(&a_second_less, None, &utc_clock),
-        "Claude  ·  5h 50% till 14:04  ·  as of 14:05"
+        "Claude  ·  5h 50% till 14:04  ·  upd 14:05"
     );
     assert_eq!(
         usage_text(&at_the_figure, None, &utc_clock),
-        "Claude  ·  5h 50%  ·  as of 14:05"
+        "Claude  ·  5h 50%  ·  upd 14:05"
     );
 }
 
@@ -1041,11 +1041,11 @@ fn the_share_is_rounded_and_the_account_is_named_not_the_agent() {
 
     assert_eq!(
         usage_text(&codex, None, &utc_clock),
-        "Codex  ·  5h 21%  ·  7d 0%  ·  as of 14:05"
+        "Codex  ·  5h 21%  ·  7d 0%  ·  upd 14:05"
     );
     assert_eq!(
         usage_text(&limits(None, None), None, &utc_clock),
-        "Claude  ·  as of 14:05",
+        "Claude  ·  upd 14:05",
         "no window, and still the time the figure was taken"
     );
 }

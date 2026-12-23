@@ -26,7 +26,7 @@ use agent_watch_core::git_rules::{
 use agent_watch_windows::agent_install::also_used_by;
 use agent_watch_windows::bare_path::bare_path;
 use agent_watch_windows::git_hook::{
-    GitHookError, apply_git_hook_written_as, remove_git_hook_and_leave_the_rule, take_out_git_hook,
+    GitHookError, apply_git_hook, remove_git_hook_and_leave_the_rule, take_out_git_hook,
 };
 use agent_watch_windows::{git_preview, git_rules_file};
 use slint::{ComponentHandle, SharedString, VecModel};
@@ -801,7 +801,7 @@ fn apply_hook_of(
     folder: &Path,
     executor: &str,
 ) -> Result<GitHookState, String> {
-    apply_git_hook_written_as(
+    apply_git_hook(
         action,
         source,
         folder,
@@ -834,7 +834,7 @@ pub fn forget_hook(
     let removed = if also_used_by(folder, others, rule).is_some() {
         remove_git_hook_and_leave_the_rule(source, folder, command, is_ours)
     } else {
-        apply_git_hook_written_as(GitHookAction::Remove, source, folder, command, is_ours)
+        apply_git_hook(GitHookAction::Remove, source, folder, command, is_ours)
     };
     match removed {
         Ok(_) => Ok(None),

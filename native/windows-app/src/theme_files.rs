@@ -103,13 +103,10 @@ fn edit_into(
         .map(|old| in_folder(folder, old))
         .transpose()?;
     write(folder, &target.file, &theme)?;
+    // As in Swift, the renamed theme is in use whether or not its old file goes: a program that
+    // holds that file open leaves it in the list as a theme of its own.
     if let Some(old) = old {
-        match std::fs::remove_file(old) {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
-                return Err(EditError::Disk(error));
-            }
-            _ => {}
-        }
+        let _ = std::fs::remove_file(old);
     }
     writes.extend(shelf.saved(theme, &edit.previous, &target.file, &settings));
     Ok(())
@@ -456,6 +453,35 @@ mod tests {
         );
         assert!(scratch.0.join("Night.json").exists());
         assert!(!scratch.0.join("Default copy.json").exists());
+    }
+
+    /// An editor that holds the old file open keeps it there; the renamed theme is in use anyway.
+    #[test]
+    #[cfg(windows)]
+    fn a_renamed_theme_is_in_use_though_its_old_file_is_held() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const READ_ONLY_SHARE: u32 = 1;
+        let scratch = Scratch::new("held");
+        std::fs::create_dir_all(&scratch.0).unwrap();
+        let old = scratch.0.join("Mine.json");
+        std::fs::write(&old, br#"{"name": "Mine"}"#).unwrap();
+        let shelf = scratch.shelf();
+        let settings = applied(&[select_named("Mine")]);
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(READ_ONLY_SHARE)
+            .open(&old)
+            .unwrap();
+        let writes = edit_theme(&scratch.0, &shelf, &settings, |theme| {
+            theme.name = "Night".to_owned();
+        })
+        .done();
+        assert_eq!(
+            applied(&writes).get(key::THEME),
+            Some(&JsonValue::string("Night"))
+        );
+        assert!(old.exists() && scratch.0.join("Night.json").exists());
+        drop(held);
     }
 
     /// A new theme and a duplicate go into files of their own under free names and are put in

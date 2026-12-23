@@ -22,7 +22,8 @@ use crate::agent_install::{link_is_lost, read_bytes, replace_file};
 use crate::disk_usage::plain;
 use crate::system::{LockRefused, ProfileLock};
 
-/// Why a profile was not changed. Nothing was written when one is returned.
+/// Why a profile was not changed. The agent's file stands as it did when one is returned, except
+/// when the disk kept Codex's rules file after the hook was taken out: trying again removes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GitHookError {
     /// The core would not edit the file; `text` says why as the Swift app does.
@@ -59,36 +60,15 @@ impl GitHookError {
 ///
 /// A profile folder that is not there is made for an install and is `Absent` otherwise. A file
 /// that is a link is edited where it points, so the link stays. Status reads without the lock: a
-/// file is only ever replaced whole, so any reading is a whole one.
+/// file is only ever replaced whole, so any reading is a whole one. Codex with the Windows command
+/// also gets the app's rules file, under the same lock: an install writes it, a removal deletes
+/// it, and the hook counts as registered only with the rule as it would be written now.
 ///
 /// # Errors
 ///
 /// When the core refuses the file, another writer holds the profile, the file changed during the
 /// edit, or the disk refuses.
 pub fn apply_git_hook(
-    action: GitHookAction,
-    source: AgentSource,
-    profile: &Path,
-    command: &str,
-    is_ours: impl Fn(&str) -> bool,
-) -> Result<GitHookState, GitHookError> {
-    apply_git_hook_written_as(
-        action,
-        source,
-        profile,
-        GitHookCommand::Shell(command),
-        is_ours,
-    )
-}
-
-/// `apply_git_hook` with the command in the form `command` gives. Codex with the Windows command
-/// also gets the app's rules file, under the same lock: an install writes it, a removal deletes
-/// it, and the hook counts as registered only with the rule as it would be written now.
-///
-/// # Errors
-///
-/// As `apply_git_hook`, and when the disk refuses the rules file.
-pub fn apply_git_hook_written_as(
     action: GitHookAction,
     source: AgentSource,
     profile: &Path,
@@ -104,12 +84,12 @@ pub fn apply_git_hook_written_as(
     })
 }
 
-/// Takes the hook out as `apply_git_hook_written_as` does, and leaves Codex's rules file: for a
+/// Takes the hook out as `apply_git_hook` does, and leaves Codex's rules file: for a
 /// folder that shares it with another one, where the hook stays and needs it.
 ///
 /// # Errors
 ///
-/// As `apply_git_hook_written_as`.
+/// As `apply_git_hook`.
 pub fn remove_git_hook_and_leave_the_rule(
     source: AgentSource,
     profile: &Path,
@@ -133,7 +113,7 @@ const TAKE_OUT_PAUSE: std::time::Duration = std::time::Duration::from_millis(200
 ///
 /// # Errors
 ///
-/// As `apply_git_hook_written_as`, but never `Customized`.
+/// As `apply_git_hook`, but never `Customized`.
 pub fn take_out_git_hook(
     source: AgentSource,
     profile: &Path,
@@ -182,69 +162,72 @@ fn change_profile(
     } else {
         Some(ProfileLock::take(profile).map_err(|refused| match refused {
             LockRefused::Busy => GitHookError::Busy(profile.to_path_buf()),
-            LockRefused::System(_) => GitHookError::Disk(profile.to_path_buf(), ErrorKind::Other),
+            LockRefused::System => GitHookError::Disk(profile.to_path_buf(), ErrorKind::Other),
         })?)
     };
     let original = read(&path)?;
     let edit = edit(original.as_deref())
         .map_err(|refusal| GitHookError::Refused(refusal, path.clone()))?;
-    let (document, state) = match edit {
-        GitHookEdit::Leave(state) => return apply_rule(action, profile, rule, state),
-        GitHookEdit::Write { document, state } => (document, state),
-    };
-    let bytes = profile_bytes(&document)
-        .ok_or_else(|| GitHookError::Disk(path.clone(), ErrorKind::InvalidData))?;
-    // The agent, or the person, may have written the file since it was read: writing now
-    // would put back what they replaced.
-    if read(&path)? != original {
-        return Err(GitHookError::Changed(path));
+    // The rule before the hook: a rule alone gives the executor no way in, while a hook alone
+    // guards Codex with no way for it to reach the window.
+    if action == GitHookAction::Install
+        && let Some(executor) = rule
+    {
+        write_rule(profile, executor)?;
     }
-    replace_file(&path, &bytes).map_err(|error| GitHookError::Disk(path.clone(), error.kind()))?;
-    apply_rule(action, profile, rule, state)
+    let state = match edit {
+        GitHookEdit::Leave(state) => state,
+        GitHookEdit::Write { document, state } => {
+            let bytes = profile_bytes(&document)
+                .ok_or_else(|| GitHookError::Disk(path.clone(), ErrorKind::InvalidData))?;
+            // The agent, or the person, may have written the file since it was read: writing now
+            // would put back what they replaced.
+            if read(&path)? != original {
+                return Err(GitHookError::Changed(path));
+            }
+            replace_file(&path, &bytes)
+                .map_err(|error| GitHookError::Disk(path.clone(), error.kind()))?;
+            state
+        }
+    };
+    match (action, rule) {
+        (GitHookAction::Status, Some(executor))
+            if state == GitHookState::Registered && !rule_stands(profile, executor)? =>
+        {
+            Ok(GitHookState::NeedsRepair)
+        }
+        (GitHookAction::Remove, Some(_)) => remove_rule(profile).map(|()| state),
+        _ => Ok(state),
+    }
 }
 
-/// Does `action` to the app's rules file for the executor `rule`, once the hook stands as
-/// `state`, and says where both stand. The file is the app's alone, so it is written and removed
-/// whole.
-fn apply_rule(
-    action: GitHookAction,
-    profile: &Path,
-    rule: Option<&str>,
-    state: GitHookState,
-) -> Result<GitHookState, GitHookError> {
-    let Some(executor) = rule else {
-        return Ok(state);
-    };
-    let folder = profile.join(CODEX_RULES_FOLDER);
-    let path = folder.join(CODEX_RULES_FILE);
-    let found = codex_rules_state(read(&path)?.as_deref(), executor);
-    match action {
-        // Without the rule Codex cannot reach the window, so the hook alone needs repair; a rule
-        // left behind without the hook gives the executor no way in.
-        GitHookAction::Status => Ok(
-            if state == GitHookState::Registered && found != GitHookState::Registered {
-                GitHookState::NeedsRepair
-            } else {
-                state
-            },
-        ),
-        GitHookAction::Install => {
-            if found != GitHookState::Registered {
-                let bytes = codex_rules_bytes(executor)
-                    .ok_or_else(|| GitHookError::Disk(path.clone(), ErrorKind::InvalidInput))?;
-                std::fs::create_dir_all(&folder)
-                    .map_err(|error| GitHookError::Disk(folder.clone(), error.kind()))?;
-                replace_file(&path, &bytes)
-                    .map_err(|error| GitHookError::Disk(path.clone(), error.kind()))?;
-            }
-            Ok(state)
+/// The app's rules file in Codex's profile: the app's alone, so it is written and removed whole.
+fn rules_path(profile: &Path) -> PathBuf {
+    profile.join(CODEX_RULES_FOLDER).join(CODEX_RULES_FILE)
+}
+
+fn rule_stands(profile: &Path, executor: &str) -> Result<bool, GitHookError> {
+    let found = read(&rules_path(profile))?;
+    Ok(codex_rules_state(found.as_deref(), executor) == GitHookState::Registered)
+}
+
+fn write_rule(profile: &Path, executor: &str) -> Result<(), GitHookError> {
+    if rule_stands(profile, executor)? {
+        return Ok(());
+    }
+    let path = rules_path(profile);
+    let bytes = codex_rules_bytes(executor)
+        .ok_or_else(|| GitHookError::Disk(path.clone(), ErrorKind::InvalidInput))?;
+    replace_file(&path, &bytes).map_err(|error| GitHookError::Disk(path, error.kind()))
+}
+
+fn remove_rule(profile: &Path) -> Result<(), GitHookError> {
+    let path = rules_path(profile);
+    match std::fs::remove_file(&path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            Err(GitHookError::Disk(path, error.kind()))
         }
-        GitHookAction::Remove => match std::fs::remove_file(&path) {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
-                Err(GitHookError::Disk(path, error.kind()))
-            }
-            _ => Ok(state),
-        },
+        _ => Ok(()),
     }
 }
 
@@ -259,16 +242,26 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, GitHookError> {
 mod tests {
     use super::*;
 
-    const COMMAND: &str = r"& 'C:\x\agent-watch-git.exe' hook";
+    const EXECUTOR: &str = r"C:\x\agent-watch-git.exe";
+
+    fn is_ours(command: &str) -> bool {
+        command == EXECUTOR || git_hook_profile::codex_windows_executor(command).is_some()
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("AgentWatch{name}.{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
 
     fn apply(
         action: GitHookAction,
         source: AgentSource,
         profile: &Path,
     ) -> Result<GitHookState, GitHookError> {
-        apply_git_hook(action, source, profile, COMMAND, |command| {
-            command == COMMAND
-        })
+        let command = GitHookCommand::WindowsExecutor(EXECUTOR);
+        apply_git_hook(action, source, profile, command, is_ours)
     }
 
     #[test]
@@ -296,10 +289,7 @@ mod tests {
     /// as another of the app's writers would hold it: a mutex is its own thread's to take again.
     #[test]
     fn status_reads_both_profiles_in_the_same_folder_during_a_write_lock() {
-        let root =
-            std::env::temp_dir().join(format!("AgentWatchGitHookLock.{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = scratch("GitHookLock");
         let sources = [AgentSource::Claude, AgentSource::Codex];
         for source in sources {
             assert_eq!(
@@ -335,6 +325,84 @@ mod tests {
                 Ok(GitHookState::Absent)
             );
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Whoever wrote the file between the reading and the write keeps what they wrote.
+    #[test]
+    fn a_file_changed_during_the_edit_is_not_written_over() {
+        let root = scratch("GitHookChanged");
+        let path = root.join("hooks.json");
+        std::fs::write(&path, "{}").unwrap();
+        let (action, source) = (GitHookAction::Install, AgentSource::Codex);
+        let command = GitHookCommand::WindowsExecutor(EXECUTOR);
+        let result = change_profile(action, source, &root, Some(EXECUTOR), |original| {
+            std::fs::write(&path, r#"{"theirs":1}"#).unwrap();
+            edit_git_hook_written_as(original, action, source, command, is_ours)
+        });
+        assert!(
+            matches!(result, Err(GitHookError::Changed(_))),
+            "{result:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"theirs":1}"#);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The uninstaller waits for another of the app's writers: nobody comes back to a hook it
+    /// leaves.
+    #[test]
+    fn the_uninstaller_waits_for_a_profile_that_is_being_written() {
+        let root = scratch("GitHookWait");
+        apply(GitHookAction::Install, AgentSource::Codex, &root).unwrap();
+        let (held, taken) = std::sync::mpsc::channel();
+        let holder = {
+            let root = root.clone();
+            std::thread::spawn(move || {
+                let _lock = ProfileLock::take(&root).unwrap();
+                held.send(()).unwrap();
+                std::thread::sleep(TAKE_OUT_PAUSE);
+            })
+        };
+        taken.recv().unwrap();
+        assert_eq!(
+            take_out_git_hook(AgentSource::Codex, &root, EXECUTOR, is_ours),
+            Ok(GitHookState::Absent)
+        );
+        holder.join().unwrap();
+        assert!(!rules_path(&root).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Codex guarded by a hook with no rule could not reach the window, so a rule that cannot be
+    /// written keeps the hook out; and a rules file that cannot be read keeps no hook in.
+    #[test]
+    fn a_rule_the_disk_refuses_leaves_no_hook_behind() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_DELETE: u32 = 4;
+        let root = scratch("GitHookRule");
+        std::fs::write(root.join(CODEX_RULES_FOLDER), "a file").unwrap();
+        let refused = apply(GitHookAction::Install, AgentSource::Codex, &root);
+        assert!(
+            matches!(refused, Err(GitHookError::Disk(..))),
+            "{refused:?}"
+        );
+        assert!(!root.join("hooks.json").exists());
+
+        std::fs::remove_file(root.join(CODEX_RULES_FOLDER)).unwrap();
+        apply(GitHookAction::Install, AgentSource::Codex, &root).unwrap();
+        // Held so that it can be deleted and not read.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_DELETE)
+            .open(rules_path(&root))
+            .unwrap();
+        assert!(read_bytes(&rules_path(&root)).is_err());
+        assert_eq!(
+            apply(GitHookAction::Remove, AgentSource::Codex, &root),
+            Ok(GitHookState::Absent)
+        );
+        drop(held);
+        assert!(!rules_path(&root).exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

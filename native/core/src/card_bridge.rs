@@ -467,7 +467,7 @@ mod tests {
                 { "clock": 800_003_600.0, "style": "timeOfDay" },
                 { "text": "  ·  7d 3% till " },
                 { "clock": 800_300_000.0, "style": "weekday" },
-                { "text": "  ·  as of " },
+                { "text": "  ·  upd " },
                 { "clock": 800_000_000.0, "style": "timeOfDay" },
             ], null])
         );
