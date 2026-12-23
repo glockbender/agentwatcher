@@ -3,6 +3,7 @@ mod cut;
 pub(crate) use cut::check_readme_assets;
 mod first_start;
 mod frames;
+mod paid;
 mod recording;
 mod scene;
 mod stage;
@@ -145,13 +146,16 @@ pub(super) fn run(args: &[String]) -> Result {
             let error = Command::new(driver(&root, &work)?).args(rest).exec();
             Err(error.to_string())
         }
-        "stage" if matches!(rest,[cmd] if matches!(cmd.as_str(),"up"|"down"|"status"|"reset-settings")) => {
+        "stage" if matches!(rest,[cmd] if matches!(cmd.as_str(),"up"|"down"|"status"|"reset-settings")) =>
+        {
+            paid::ask(paid::prompts(&["stage", &rest[0]]))?;
             stage::run(&mut scene::Scene::load(root, home)?, &rest[0])
         }
         "take"
             if matches!(rest, [name] if takes::NAMES.contains(&name.as_str()))
                 || matches!(rest,[name, style] if name=="icon" && matches!(style.as_str(),"counts"|"sphere")) =>
         {
+            paid::ask(paid::prompts(&["take", &rest[0]]))?;
             let mut scene = scene::Scene::load(root, home)?;
             takes::run(
                 &mut scene,

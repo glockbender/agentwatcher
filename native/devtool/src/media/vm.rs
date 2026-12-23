@@ -1,5 +1,6 @@
 //! Operate the README recording machine. The guest runs the same prebuilt devtool as the host.
 mod stand;
+use super::paid;
 use std::{
     env, fs,
     path::PathBuf,
@@ -74,6 +75,8 @@ fn media(vm: &str, args: &[&str]) -> Command {
     c.arg(format!("AW_MEDIA_REPO={REPO}"))
         .arg(format!("AW_DEVTOOL={TOOL}"))
         .arg(format!("AW_CLAUDE_HOOKS={WORK}/claude-hooks.json"))
+        // The host has asked about the whole run; the guest gets this command's share of it.
+        .arg(format!("{}={}", paid::AGREED, paid::prompts(args)))
         .args([TOOL, "media"])
         .args(args);
     c
@@ -391,6 +394,18 @@ fn take_args<'a>(name: &'a str, extra: &'a [&'a str]) -> R<Vec<&'a str>> {
     Ok(args)
 }
 
+/// What a step of `shoot` runs in the machine, in order.
+fn commands(step: &'static str) -> Vec<Vec<&'static str>> {
+    match step {
+        "stage" => vec![vec!["stage", "down"], vec!["stage", "up"]],
+        "counts" => vec![vec!["take", "icon", "counts"]],
+        "order" | "rows" | "look" | "folders" => {
+            vec![vec!["stage", "reset-settings"], vec!["take", step]]
+        }
+        _ => vec![vec!["take", step]],
+    }
+}
+
 pub(super) fn run(args: &[String]) -> R {
     let a: Vec<_> = args.iter().map(String::as_str).collect();
     if matches!(a.as_slice(), ["--help"] | ["-h"]) {
@@ -403,8 +418,14 @@ pub(super) fn run(args: &[String]) -> R {
     let m = Machine::new()?;
     match a.as_slice() {
         ["stand"] => stand::prepare(&m),
-        ["grant"] => stand::grant(&m),
-        ["up"] => m.up(false),
+        ["grant"] => {
+            paid::ask(paid::prompts(&["stage", "up"]))?;
+            stand::grant(&m)
+        }
+        ["up"] => {
+            paid::ask(paid::prompts(&["stage", "up"]))?;
+            m.up(false)
+        }
         ["up", "bare"] => m.up(true),
         ["sync"] => m.sync(),
         ["down"] => m.down(),
@@ -412,29 +433,30 @@ pub(super) fn run(args: &[String]) -> R {
         ["sh", rest @ ..] if !rest.is_empty() => {
             check(&mut guest(&m.vm, &["zsh", "-lc", &rest.join(" ")]))
         }
-        ["run", name, rest @ ..] => check(&mut media(&m.vm, &take_args(name, rest)?)),
+        ["run", name, rest @ ..] => {
+            let args = take_args(name, rest)?;
+            paid::ask(paid::prompts(&args))?;
+            check(&mut media(&m.vm, &args))
+        }
         ["shoot", rest @ ..] if rest.len() <= 1 => {
             let from = rest.first().copied().unwrap_or("setup");
             let start = STEPS
                 .iter()
                 .position(|s| *s == from)
                 .ok_or_else(|| format!("Unknown step: {from}"))?;
-            for &step in &STEPS[start..] {
+            let steps = &STEPS[start..];
+            paid::ask(
+                steps
+                    .iter()
+                    .flat_map(|step| commands(step))
+                    .map(|args| paid::prompts(&args))
+                    .sum(),
+            )?;
+            for step in steps {
                 println!("Recording {step}");
-                if step == "stage" {
-                    check(&mut media(&m.vm, &["stage", "down"]))?;
-                    check(&mut media(&m.vm, &["stage", "up"]))?;
-                    continue;
+                for args in commands(step) {
+                    check(&mut media(&m.vm, &args))?;
                 }
-                if ["order", "rows", "look", "folders"].contains(&step) {
-                    check(&mut media(&m.vm, &["stage", "reset-settings"]))?
-                }
-                let args = if step == "counts" {
-                    vec!["take", "icon", "counts"]
-                } else {
-                    take_args(step, &[])?
-                };
-                check(&mut media(&m.vm, &args))?;
             }
             Ok(())
         }
@@ -444,7 +466,24 @@ pub(super) fn run(args: &[String]) -> R {
 
 #[cfg(test)]
 mod tests {
-    use super::take_args;
+    use super::{STEPS, commands, paid, take_args};
+
+    #[test]
+    fn every_step_records_a_known_take_and_the_whole_run_has_a_price() {
+        for step in STEPS {
+            for args in commands(step) {
+                if args[0] == "take" {
+                    assert!(super::super::takes::NAMES.contains(&args[1]), "{step}");
+                }
+            }
+        }
+        let all: u32 = STEPS
+            .iter()
+            .flat_map(|step| commands(step))
+            .map(|args| paid::prompts(&args))
+            .sum();
+        assert_eq!(all, 45);
+    }
 
     #[test]
     fn guest_commands_accept_the_existing_skill_paths() {

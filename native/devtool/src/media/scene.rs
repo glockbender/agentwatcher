@@ -217,6 +217,9 @@ impl Scene {
         output("osascript", args).map(|_| ())
     }
     pub fn say(&self, name: &str, text: &str) -> Result {
+        if !text.starts_with('/') {
+            super::paid::spend()?;
+        }
         self.tab(
             name,
             "input text (item 3 of argv) to t\ndelay 0.5\nsend key \"enter\" to t",
