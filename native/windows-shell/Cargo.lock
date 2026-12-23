@@ -180,6 +180,7 @@ dependencies = [
  "agent-watch-lookup",
  "agent-watch-sender",
  "agent-watch-windows",
+ "png",
  "raw-window-handle",
  "serde_json",
  "slint",

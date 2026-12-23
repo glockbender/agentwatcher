@@ -14,6 +14,8 @@
 compile_error!("agent-watch-windows-shell builds on Windows only");
 
 mod agent_icons;
+#[cfg(test)]
+mod app_icon;
 mod background;
 mod beacon;
 mod card;
@@ -1007,14 +1009,24 @@ fn make_tray() -> Result<Tray, slint::PlatformError> {
     Ok(tray)
 }
 
+/// The number `build.rs` gives the app's icon in the executable.
+const APP_ICON: u16 = 1;
+
 /// How a window of this app is made: the widget's, the card's and a beacon's never activated and
-/// off the taskbar. Slint asks it when a component is built, not when its window is first shown.
+/// off the taskbar, any other with the app's icon on its title bar and taskbar button. winit makes
+/// a window without one, and Windows then draws a stand-in, whatever the executable holds. Slint
+/// asks it when a component is built, not when its window is first shown.
 fn window_attributes(
     attributes: winit::window::WindowAttributes,
 ) -> winit::window::WindowAttributes {
-    use winit::platform::windows::WindowAttributesExtWindows;
+    use winit::dpi::LogicalSize;
+    use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+    use winit::window::Icon;
     if !CREATING_WIDGET.with(Cell::get) {
-        return attributes;
+        let small = LogicalSize::new(16.0, 16.0).to_physical(system::system_scale().into());
+        return attributes
+            .with_window_icon(Icon::from_resource(APP_ICON, Some(small)).ok())
+            .with_taskbar_icon(Icon::from_resource(APP_ICON, None).ok());
     }
     // `with_active(false)` covers only the first show; `system::never_activate` covers every
     // later one and every click.

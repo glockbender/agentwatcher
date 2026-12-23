@@ -292,6 +292,6 @@ try {
     "FAIL the pictures were not finished: $_ at $($_.InvocationInfo.ScriptLineNumber)"; $failed++
 } finally {
     if (-not $process.HasExited) { $process.Kill() }
-    $agents | Where-Object { -not $_.HasExited } | ForEach-Object { taskkill /t /f /pid $_.Id 2>&1 | Out-Null }
+    $agents | Where-Object { -not $_.HasExited } | ForEach-Object { cmd /c "taskkill /t /f /pid $($_.Id) >nul 2>&1" }
 }
 exit $failed

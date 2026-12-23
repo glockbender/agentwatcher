@@ -104,6 +104,7 @@ try {
     # The whole CHANGELOG.md travels in the feed; the app shows the part the person has not seen.
     & $vpk pack --packId AgentWatch --packVersion $Version --packDir $stage --mainExe AgentWatch.exe `
         --packTitle 'Agent Watch' --channel win --delta None --shortcuts StartMenuRoot `
+        --icon (Join-Path $PSScriptRoot 'app.ico') `
         --releaseNotes $Notes --outputDir $Output
     if ($LASTEXITCODE -ne 0) { throw 'vpk pack failed' }
 } finally {

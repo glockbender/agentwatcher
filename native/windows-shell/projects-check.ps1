@@ -31,6 +31,7 @@ public static class ProjectsCheck {
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
     // A left click there, put in by a program: Windows takes it for a person's.
@@ -271,6 +272,9 @@ try {
         Wait-Until 10 { [ProjectsCheck]::Titled($process.Id, $title) -ne [IntPtr]::Zero })
     $window = [ProjectsCheck]::Titled($process.Id, $title)
     if ($window -eq [IntPtr]::Zero) { exit 1 }
+    # WM_GETICON, the small one and the large one: Windows answers with nothing for its stand-in.
+    Test-That 'its title bar and its taskbar button have an icon of the app''s own' (
+        @(0, 1 | Where-Object { [ProjectsCheck]::SendMessageW($window, 0x7F, [IntPtr]$_, [IntPtr]::Zero) -ne [IntPtr]::Zero }).Count -eq 2)
     Test-That 'with no chats it says so, in Recent, with no project beside it' (
         (Wait-Until 5 { Test-Text 'No matching chats' }) -and ((Get-Names $item) -join ',') -eq 'Recent,Usage profiles,All,Working,Waiting for you,No recent activity')
 
