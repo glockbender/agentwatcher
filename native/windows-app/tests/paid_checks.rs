@@ -311,6 +311,7 @@ mod runner {
             let output = trial.run(words);
             assert_eq!(output.status.code(), Some(3), "{}", said(&output));
             assert!(said(&output).contains("PAID"), "{}", said(&output));
+            assert!(said(&output).contains("missing: "), "{}", said(&output));
             assert!(!trial.0.join("runs").exists());
         }
         // The right number, and no agent in the folder: it looks for no other.
@@ -320,21 +321,44 @@ mod runner {
         assert_eq!(trial.run(&[]).status.code(), Some(0));
     }
 
+    /// Codex reads its hooks from its folder, so the person's file has to come back.
     #[test]
+    fn headless_runs_are_recorded_and_the_hooks_file_of_codex_comes_back() {
+        let trial = Trial::new("headless");
+        trial.build_the_stand_in();
+        let hooks = trial.0.join("codex/hooks.json");
+        fs::write(&hooks, "{\"of\":\"the person\"}").unwrap();
+        let output = trial.run(&[
+            "-Scenario",
+            "failed-command,codex-failed-command",
+            "-OwnerAgreedToPrompts",
+            "2",
+        ]);
+        assert_eq!(output.status.code(), Some(0), "{}", said(&output));
+        assert_eq!(
+            fs::read_to_string(&hooks).unwrap(),
+            "{\"of\":\"the person\"}"
+        );
+        for name in ["failed-command", "codex-failed-command"] {
+            let (entries, about) = trial.recording(name);
+            assert!(story(&entries).contains(&"Stop".to_owned()), "{name}");
+            assert_eq!(about["version"], "9.9.9", "{name}");
+            assert_eq!(about["headless"], true, "{name}");
+        }
+    }
+
+    #[test]
+    #[ignore = "opens a console for some seconds: run by hand after a change to the paid folder"]
     fn a_claude_session_is_recorded_up_to_escape() {
         let trial = Trial::new("claude");
         trial.build_the_stand_in();
         let output = trial.run(&[
             "-Scenario",
-            "failed-command,turn-interrupted",
+            "turn-interrupted",
             "-OwnerAgreedToPrompts",
-            "2",
+            "1",
         ]);
         assert_eq!(output.status.code(), Some(0), "{}", said(&output));
-        let (headless, about) = trial.recording("failed-command");
-        assert!(story(&headless).contains(&"Stop".to_owned()));
-        assert_eq!(about["version"], "9.9.9");
-        assert_eq!(about["headless"], true);
         let (entries, about) = trial.recording("turn-interrupted");
         let story = story(&entries);
         assert_eq!(story.first().unwrap(), "SessionStart", "{story:?}");
@@ -343,13 +367,11 @@ mod runner {
         assert_eq!(about["headless"], false);
     }
 
-    /// Codex reads its hooks from its folder, so the person's file has to come back.
     #[test]
-    fn a_codex_session_is_asked_to_leave_and_its_hooks_file_comes_back() {
+    #[ignore = "opens a console for half a minute: run by hand after a change to the paid folder"]
+    fn a_codex_session_is_asked_to_leave() {
         let trial = Trial::new("codex");
         trial.build_the_stand_in();
-        let hooks = trial.0.join("codex/hooks.json");
-        fs::write(&hooks, "{\"of\":\"the person\"}").unwrap();
         let output = trial.run(&[
             "-Scenario",
             "codex-turn-interrupted",
@@ -357,10 +379,6 @@ mod runner {
             "1",
         ]);
         assert_eq!(output.status.code(), Some(0), "{}", said(&output));
-        assert_eq!(
-            fs::read_to_string(&hooks).unwrap(),
-            "{\"of\":\"the person\"}"
-        );
         let (entries, about) = trial.recording("codex-turn-interrupted");
         let story = story(&entries);
         assert!(story.contains(&"interrupted".to_owned()), "{story:?}");

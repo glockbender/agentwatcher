@@ -60,17 +60,18 @@ foreach ($one in $chosen) {
     "    $($one.what)"
 }
 "  prompts in all: $prompts"
-if ($OwnerAgreedToPrompts -ne $prompts) {
-    "Nothing was started. Ask the owner about this very run, then add: -OwnerAgreedToPrompts $prompts"
-    exit 3
-}
-$script:Agreed = $true
-
+# Loading these starts nothing, and what is missing is said before the owner is asked.
 . (Join-Path $PSScriptRoot 'agents.ps1')
 . (Join-Path $PSScriptRoot 'recorder.ps1')
 . (Join-Path $PSScriptRoot 'checks.ps1')
 $missing = @(Get-Missing $chosen)
-if ($missing) { $missing; 'Nothing was started.'; exit 2 }
+$missing | ForEach-Object { "  missing: $_" }
+if ($OwnerAgreedToPrompts -ne $prompts) {
+    "Nothing was started. Ask the owner about this very run, then add: -OwnerAgreedToPrompts $prompts"
+    exit 3
+}
+if ($missing) { 'Nothing was started.'; exit 2 }
+$script:Agreed = $true
 
 $script:Failed = 0
 "  this run's files: $(New-Run)"
