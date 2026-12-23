@@ -254,6 +254,9 @@ fn standard_output() -> HANDLE {
 const UNKNOWN: u8 = 0;
 const CONNECTED: u8 = 1;
 const DISCONNECTED: u8 = 2;
+/// The system would not say. A state apart from UNKNOWN, no answer yet: the time of an answer is
+/// stored before the answer, so it cannot tell the two apart.
+const NO_ANSWER: u8 = 3;
 
 /// How long an answer about the reader stays true. The question can block for as long as
 /// another writer of the same output waits on a full pipe (measured on Windows 10.0.22621),
@@ -287,7 +290,7 @@ impl Reader {
                     let state = match connected(output as HANDLE) {
                         Some(true) => CONNECTED,
                         Some(false) => DISCONNECTED,
-                        None => UNKNOWN,
+                        None => NO_ANSWER,
                     };
                     asking.answered.store(asking.elapsed(), Ordering::Release);
                     asking.state.store(state, Ordering::Release);
@@ -299,12 +302,13 @@ impl Reader {
             })
             .map_err(|_| "The caller output cannot be watched.")?;
         while reader.state.load(Ordering::Acquire) == UNKNOWN {
-            if reader.started.elapsed() > READER_ANSWER
-                || reader.answered.load(Ordering::Acquire) > 0
-            {
+            if reader.started.elapsed() > READER_ANSWER {
                 return Err("The caller output cannot be watched.".into());
             }
             thread::sleep(Duration::from_millis(5));
+        }
+        if reader.state.load(Ordering::Acquire) == NO_ANSWER {
+            return Err("The caller output cannot be watched.".into());
         }
         Ok(reader)
     }
