@@ -112,7 +112,7 @@ or a message in one. `docs/paid-checks.md` says which checks are paid and which 
   clone of the Tart machine `aw-golden` (`.claude/skills/readme-media/vm.md` sets it up) and puts
   nothing on this screen. It takes a few minutes, so the push gate leaves it out and the release
   skill runs it before every tag.
-- **The README's pictures are drawn from code; redraw them in the change that alters what they
+- **The pictures of the README and `docs/guide` are drawn from code; redraw them in the change that alters what they
   show.** `task readme-images` draws them offscreen from the invented sessions in
   `ReadmeShowcase`. `task readme-menu` opens a real menu for a second and takes only its window,
   with Screen Recording permission. Both refuse to run unless a Retina display is the main one.
@@ -237,7 +237,10 @@ and the status line of every ADR.
   last tag. Only a change the person has to act on after updating goes into `[Unreleased]` at once,
   in the commit that makes it.
 - **`README.md`** is for somebody installing the app: short, describing the latest commit — no
-  version numbers, no "coming in the next release". Developer notes belong in this file.
+  version numbers, no "coming in the next release". One clip and one picture per feature, each with
+  a link to its guide. Developer notes belong in this file.
+- **`docs/guide/`** is for the same reader, in English: how to use each feature, with its clips.
+  A new setting or window goes there; the README names it only when it is a reason to install.
 - **`TROUBLESHOOTING.md`** is for the same reader: something that looks wrong while the app works as
   designed. Add an entry whenever an investigation ends in "this is how the agent or macOS
   behaves". An entry is `## <what the person sees>` and three paragraphs: **Why:**, **What to do:**

@@ -49,7 +49,7 @@ final class PreferenceFileTests: XCTestCase {
         XCTAssertNil(preferences.strings(forKey: "notAList"), "a single word is not a list of one")
     }
 
-    /// `README.md` invites a person to edit this file. A file the app cannot read was read as
+    /// `docs/guide/customizing.md` invites a person to edit this file. A file the app cannot read was read as
     /// empty, and the next write — the defaults, at launch — went straight over it: the whole
     /// lamp scheme gone for a typo, or for a write that was cut short. Kept aside instead, the
     /// way the tooling installer keeps a file it is about to change.

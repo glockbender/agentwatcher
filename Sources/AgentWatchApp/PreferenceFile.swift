@@ -179,7 +179,7 @@ final class PreferenceFile {
 
     /// Moves a file this app could not read out of the way of the one it is about to write.
     ///
-    /// `README.md` says this file is a person's to edit, and an edit can be wrong: one
+    /// `docs/guide/customizing.md` says this file is a person's to edit, and an edit can be wrong: one
     /// trailing comma read as nothing at all, and the next write — the defaults, at launch —
     /// put its own contents where a lamp scheme used to be. Kept under a name that says what
     /// happened and when, the way `ToolingInstaller` keeps a file it is about to change.

@@ -1,8 +1,11 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchGit
 import AgentWatchTestSupport
 import Foundation
 import XCTest
+
+@testable import AgentWatchLookup
 
 /// The sessions every README picture is drawn with.
 ///
@@ -104,6 +107,110 @@ enum ReadmeShowcase {
                 snapshot.userInputRequestKind = .approval
             }
             return snapshot
+        }
+    }
+
+    static let terminalText = """
+        ⏺ Update(src/cart/checkout.ts)
+          ⎿  Added 14 lines, removed 9 lines
+
+        ⏺ Bash(npm test -- checkout)
+          ⎿  Running…
+
+        ✻ Working… (2m 41s)
+        """
+
+    /// Two readings five seconds apart, so that the page has a processor load to show.
+    static var resourcePageReport: ResourceReport {
+        func table(_ seconds: TimeInterval, _ agent: TimeInterval, _ busy: UInt64) -> ProcessTable {
+            ProcessTable(
+                sampledAt: now.addingTimeInterval(seconds),
+                processes: [
+                    SampledProcess(
+                        processID: 100, parentProcessID: 1, name: "claude", footprint: 3_482 << 20,
+                        cpuTime: agent),
+                    SampledProcess(
+                        processID: 50, parentProcessID: 1, name: "Claude", footprint: 1_178 << 20, cpuTime: agent / 4),
+                ],
+                applications: [DesktopApplication(processID: 50, name: "Claude.app")],
+                agentWatch: ResourceUsage(footprint: 83 << 20, processCount: 1),
+                machine: MachineMemory(
+                    physical: 48 << 30, used: 21_298 << 20, swapUsed: 0, swapTotal: 0, pressure: .normal),
+                processor: ProcessorTicks(busy: busy, total: 4 * busy, cores: 12))
+        }
+        let sessions = [
+            SessionSnapshot(
+                id: "claude:a", source: .claude, arrivalIndex: 0, phase: .executing, lastObservedAt: now,
+                agentProcessID: 100)
+        ]
+        let first = ResourceAttribution.report(table: table(0, 10, 1000), sessions: sessions, previous: nil)
+        return ResourceAttribution.report(table: table(5, 12, 2000), sessions: sessions, previous: first)
+    }
+
+    /// Three working copies of an invented project: one cache may go, one copy holds work.
+    static func workingCopies(under folder: URL) throws -> WorktreeDiskReport {
+        let scratch = folder.appendingPathComponent("AgentWatchCopies.\(UUID())")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let main = scratch.appendingPathComponent("web-app")
+        let cache = main.appendingPathComponent("target")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try Data("Signature: 8a477f597d28d172789f06886806bc55\n".utf8)
+            .write(to: cache.appendingPathComponent("CACHEDIR.TAG"))
+        try Data("target/\n".utf8).write(to: main.appendingPathComponent(".gitignore"))
+        for arguments in [
+            ["init", "-q", "-b", "main"], ["add", ".gitignore"],
+            ["-c", "user.name=a", "-c", "user.email=a@b", "-c", "commit.gpgsign=false", "commit", "-qm", "a"],
+        ] {
+            let result = try GitCommand.run(arguments, in: main)
+            XCTAssertEqual(result.status, 0, "git \(arguments)")
+        }
+        let real = try WorktreeDiskScanner.scan(in: main, activeFolders: [])
+        let assessment = real.worktrees.first?.folders.first?.cleanup
+        XCTAssertNotNil(assessment?.candidate, assessment?.reason ?? "no cache found")
+
+        let project = URL(fileURLWithPath: "/Users/someone/Projects/web-app")
+        let linked = URL(fileURLWithPath: "/Users/someone/Projects/.worktrees/web-app")
+        func entry(
+            _ folder: URL, _ branch: String, gigabytes: Double, cache: WorktreeCacheAssessment?,
+            concerns: [String] = []
+        ) -> WorktreeDiskEntry {
+            let size = Int64(gigabytes * 1_000_000_000)
+            let build = WorktreeBuildFolder(
+                folder: folder.appendingPathComponent("target"), allocatedBytes: size * 3 / 4,
+                evidence: "Ignored by Git", concern: nil, cleanup: cache)
+            return WorktreeDiskEntry(
+                folder: folder, branch: branch, owner: nil, ownerEvidence: nil, remoteHistory: nil,
+                allocatedBytes: size, changes: nil, concerns: concerns, folders: [build])
+        }
+        return WorktreeDiskReport(
+            repository: project, scannedAt: now,
+            worktrees: [
+                entry(linked.appendingPathComponent("october"), "deps/october", gigabytes: 8.4, cache: assessment),
+                entry(project, "main", gigabytes: 5.1, cache: assessment),
+                entry(
+                    linked.appendingPathComponent("cart"), "new-cart", gigabytes: 2.7, cache: nil,
+                    concerns: ["The working copy has local changes."]),
+            ])
+    }
+
+    /// The chats of `Projects & Recent`: three projects, one of them with a linked working copy.
+    static func desktopChats() -> [(session: SessionSnapshot, copy: GitWorkingCopy)] {
+        let rows: [(String, SessionPhase, AgentSource, String, String, String?, TimeInterval)] = [
+            ("Fix the flaky login test", .executing, .claude, "checkout-api", "fix/login-test", "login-test", 12),
+            ("Review the release notes", .waitingForUser, .codex, "web-app", "main", nil, 95),
+            ("Plan the search index", .planning, .claude, "search", "search-index", nil, 30),
+            ("Move the cart to the new API", .completed, .claude, "checkout-api", "main", nil, 1_500),
+            ("Update dependencies", .completed, .codex, "web-app", "deps/october", nil, 5_400),
+        ]
+        return rows.enumerated().map { index, row in
+            var chat = session(index, row.0, row.1, source: row.2, project: row.3, secondsAgo: 0)
+            chat.lastObservedAt = Date().addingTimeInterval(-row.6)
+            chat.clientKind = .desktop
+            chat.gitBranch = row.4
+            let project = URL(fileURLWithPath: "/Users/someone/Projects/\(row.3)")
+            let root =
+                row.5.map { URL(fileURLWithPath: "/Users/someone/Projects/.worktrees/\(row.3)/\($0)") } ?? project
+            return (chat, GitWorkingCopy(commonDirectory: project.appendingPathComponent(".git"), root: root))
         }
     }
 
