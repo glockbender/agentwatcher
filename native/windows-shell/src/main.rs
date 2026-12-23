@@ -741,6 +741,11 @@ fn main() -> Result<(), slint::PlatformError> {
     started(listening.is_some());
     let result = slint::run_event_loop_until_quit();
     drop(listening);
+    // The windows go while this thread is whole. Left to the end of its thread-local values, a
+    // window a screen reader had read sent messages into values already gone, and the app ended
+    // in a crash.
+    update::close();
+    drop(APP.take());
     result
 }
 
@@ -1188,9 +1193,10 @@ fn toggle_event_log() {
 
 impl App {
     /// Watches the agent's process for its end, as Swift's `SessionHostRegistry.associate`: a
-    /// Claude row, or a Codex one whose process is its own — a headless run or the program in a
-    /// terminal. The desktop application, whose one process holds every thread, is watched
-    /// itself (`desktop_app`). The watch changes only when the process does.
+    /// Claude row, or a Codex one in a terminal or without a window: its own process, or the server
+    /// the terminals share, with whose end every thread in it ends (ADR-0069). The desktop
+    /// application, whose one process holds every chat, is watched itself (`desktop_app`). The
+    /// watch changes only when the process does.
     fn watch_agent(&mut self, row: &SessionSnapshot) {
         if desktop_app::holds(row) {
             // A thread taken up from a terminal does not end with the terminal's `codex`.

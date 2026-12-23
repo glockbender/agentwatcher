@@ -247,6 +247,11 @@ thread_local! {
     static UPDATER: std::cell::RefCell<Option<Updater>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Lets the updater and its window go, at the app's end.
+pub fn close() {
+    drop(UPDATER.take());
+}
+
 /// Before anything else in `main`: started by Velopack's installer or updater with one of its
 /// own arguments, the copy does what it asks and exits. A downloaded update is applied only from
 /// the update window, never by surprise at a start.

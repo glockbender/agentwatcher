@@ -1355,7 +1355,11 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 1200
     [WidgetCheck]::MenuKey($process.Id, 0x26)
     [WidgetCheck]::MenuKey($process.Id, 0x0D)
-    Test-That 'Quit quits, with a session come since the menu was opened' ($process.WaitForExit(5000))
+    # The settings window is still open and was read as a screen reader reads it: the app once
+    # quit from here with a crash, which only the exit code told.
+    $quit = $process.WaitForExit(5000)
+    $code = if ($quit) { $process.ExitCode } else { 'none' }
+    Test-That "Quit quits cleanly, with a session come since the menu was opened: exit code $code" ($quit -and $code -eq 0)
     if ($process.HasExited) { $process = [System.Diagnostics.Process]::Start($start) }
     # Rows hold their places while the pointer is over the widget, as Swift's do: in the order by
     # recent activity a session heard from goes on top, but not under a hand about to click it.
@@ -2172,6 +2176,56 @@ $form.Add_Shown({
     Stop-Process -Id $parked.ProcessId
     foreach ($attempt in 1..20) { Start-Sleep -Milliseconds 250; if (@(Get-LogLines 'its terminal is gone').Count) { break } }
     Test-That 'once it closes the row forgets it' (@(Get-LogLines 'its terminal is gone').Count -eq 1)
+
+    # A thread in the server all terminals of Codex share (ADR-0069): the client that started the
+    # server stands above it in a console of its own, and is one client of many. A click must not
+    # raise it, its end must not close the row, and the server's end must. The transcript says a
+    # run began the thread, which a person took up in a terminal since: the click asks nothing.
+    $sharedId = '5c5c5c5c-5c5c-4c5c-8c5c-5c5c5c5c5c5c'
+    $sharedTranscript = Join-Path $runSessions 'shared.jsonl'
+    [IO.File]::WriteAllText($sharedTranscript, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$sharedId`",`"thread_source`":`"user`",`"source`":`"exec`"}}`n", $utf8)
+    $sharedHook = Join-Path $support 'shared-hook.json'
+    [IO.File]::WriteAllText($sharedHook, (@{ session_id = $sharedId; cwd = 'C:\work\shared'; hook_event_name = 'UserPromptSubmit'; prompt = 'Share'; transcript_path = $sharedTranscript } | ConvertTo-Json -Compress), $utf8)
+    $serverScript = Join-Path $support 'server.cmd'
+    [IO.File]::WriteAllText($serverScript, "@`"$Sender`" --source codex --event UserPromptSubmit < `"$sharedHook`"`r`n@ping -n 121 127.0.0.1 >nul`r`n", $utf8)
+    $clientScript = Join-Path $support 'client.cmd'
+    [IO.File]::WriteAllText($clientScript, "@start `"`" /b `"$codexProgram`" app-server --managed-daemon /d /c `"$serverScript`"`r`n@ping -n 121 127.0.0.1 >nul`r`n", $utf8)
+    $sharedStart = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $env:SystemRoot 'System32\conhost.exe')
+    $sharedStart.Arguments = "`"$codexProgram`" /d /c `"$clientScript`""
+    $sharedStart.UseShellExecute = $false
+    $sharedStart.EnvironmentVariables['AGENT_WATCH_SUPPORT_DIR'] = $support
+    $sharedStart.EnvironmentVariables['AGENT_WATCH_HOME_DIR'] = $support
+    $sharedStart.EnvironmentVariables['CODEX_HOME'] = Join-Path $support '.codex'
+    $sharedConsole = [System.Diagnostics.Process]::Start($sharedStart)
+    $sharedRows = Wait-RowsNamed 'in shared' 1
+    # conhost.exe writes its first bytes into this log with no end of line: they take this line,
+    # not the next PASS, which is counted by the start of its own.
+    "stand-ins of the shared Codex server and its client: started"
+    Test-That 'a thread in the shared Codex server has a row' ($sharedRows -eq 1)
+    $client = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($sharedConsole.Id) AND Name='codex.exe'"
+    $server = Get-CimInstance Win32_Process -Filter "Name='codex.exe'" | Where-Object { $_.CommandLine -like '*app-server --managed-daemon*' -and $_.ExecutablePath -eq $codexProgram }
+    Test-That "the server stands under the client that started it: $($server.ParentProcessId) and $($client.ProcessId)" (
+        $server -and $client -and $server.ParentProcessId -eq $client.ProcessId)
+    if ($server -and $client) {
+        $clientWindow = [WidgetCheck]::ConsoleOf([uint32]$client.ProcessId)
+        [WidgetCheck]::ShowWindow($clientWindow, 6) | Out-Null
+        Start-Sleep -Milliseconds 500
+        $tried = @(Get-LogLines 'nothing to bring forward').Count
+        $pressed = Invoke-Spoken (Get-Spoken $process.Id ([System.Windows.Automation.ControlType]::ListItem) '*in shared*')
+        Start-Sleep -Milliseconds 1200
+        Test-That "a click on it raises no client's console and asks to end nothing" (
+            $pressed -and $clientWindow -ne [IntPtr]::Zero -and [WidgetCheck]::IsIconic($clientWindow) -and
+            @(Get-LogLines 'nothing to bring forward').Count -eq $tried + 1 -and -not (Get-Question $process.Id).End)
+        $closed = @(Get-LogLines 'session closed').Count
+        Stop-Process -Id $client.ProcessId
+        Start-Sleep -Milliseconds 1500
+        Test-That 'the row outlives the client that started the server' (
+            (Get-Process -Id $server.ProcessId -ErrorAction SilentlyContinue) -and
+            @(Get-LogLines 'session closed').Count -eq $closed)
+        Stop-Process -Id $server.ProcessId -ErrorAction SilentlyContinue
+        foreach ($attempt in 1..20) { Start-Sleep -Milliseconds 250; if (@(Get-LogLines 'session closed').Count -gt $closed) { break } }
+        Test-That 'and is closed when the server ends' (@(Get-LogLines 'session closed').Count -eq $closed + 1)
+    }
 }
 finally {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
