@@ -96,12 +96,15 @@ struct ThemeEditorPane: View {
 /// The theme's name, which look an edit goes into, and what went wrong with the last one.
 private struct ThemeNameSection: View {
     @ObservedObject var model: SettingsModel
-    @State private var name = ""
+    @State private var name = ThemeNameField()
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         Section {
-            TextField(SettingsWords.theme.name, text: $name)
+            TextField(SettingsWords.theme.name, text: $name.text)
+                .focused($isTyping)
                 .onSubmit { rename() }
+                .onChange(of: isTyping) { if !isTyping { rename() } }
             Picker(SettingsWords.theme.changesGoInto, selection: $model.themeScope) {
                 ForEach(SettingsModel.ThemeScope.allCases, id: \.self) { scope in
                     Text(scope.name).tag(scope)
@@ -111,8 +114,8 @@ private struct ThemeNameSection: View {
         } footer: {
             Footnote(note)
         }
-        .onAppear { name = model.themes.theme.name }
-        .onChange(of: model.revision) { name = model.themes.theme.name }
+        .onAppear { name.follow(model.themes.theme.name, isTyping: false) }
+        .onChange(of: model.revision) { name.follow(model.themes.theme.name, isTyping: isTyping) }
     }
 
     private var note: String {
@@ -122,9 +125,25 @@ private struct ThemeNameSection: View {
     }
 
     private func rename() {
-        let chosen = name
+        let chosen = name.text
+        guard chosen != model.themes.theme.name else { return }
         model.changeTheme { $0.name = chosen }
-        name = model.themes.theme.name
+        name.follow(model.themes.theme.name, isTyping: false)
+    }
+}
+
+/// What stands in the field with the theme's name, beside the name it last took from the theme.
+struct ThemeNameField {
+    var text = ""
+    private var taken = ""
+
+    /// Takes the theme's present name, unless the person has typed another one: a half-typed name
+    /// stays, and a field they only clicked into goes on naming the theme in use. The first edit of
+    /// a built-in theme puts a copy with a name of its own in use, and the old name left here would
+    /// be read as a wish to rename the copy.
+    mutating func follow(_ name: String, isTyping: Bool) {
+        if !isTyping || text == taken { text = name }
+        taken = name
     }
 }
 
@@ -170,26 +189,33 @@ private struct LampRow: View {
                 .lineLimit(2)
                 .frame(width: 110, alignment: .leading)
                 .help(phase.explanation)
-            ColorPicker("", selection: change(Color(nsColor: style.color)) { $0.color = NSColor($1) })
+            ColorPicker(name(1), selection: change(Color(nsColor: style.color)) { $0.color = NSColor($1) })
                 .labelsHidden()
-            Picker("", selection: change(style.motion) { $0.motion = $1 }) {
+            Picker(name(2), selection: change(style.motion) { $0.motion = $1 }) {
                 ForEach(SessionLampAppearance.Motion.allCases, id: \.self) { motion in
                     Text(motion.title).tag(motion)
                 }
             }
             .labelsHidden()
             .fixedSize()
-            ColorPicker("", selection: change(Color(nsColor: style.gradientColor)) { $0.gradientColor = NSColor($1) })
-                .labelsHidden()
-                .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
-                .help(SettingsWords.theme.fadeToHelp)
+            ColorPicker(
+                name(3), selection: change(Color(nsColor: style.gradientColor)) { $0.gradientColor = NSColor($1) }
+            )
+            .labelsHidden()
+            .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
+            .help(SettingsWords.theme.fadeToHelp)
             CycleSlider(
-                value: change(style.animationCycle) { $0.animationCycle = $1 }, range: LampStyle.animationCycleRange
+                value: change(style.animationCycle) { $0.animationCycle = $1 }, range: LampStyle.animationCycleRange,
+                name: name(4)
             )
             .disabled(!ThemeEditorRules.motion(style.motion).cycleApplies)
             LampSwatch(phase: phase, look: look)
                 .frame(width: LampSwatch.size.width, height: LampSwatch.size.height)
         }
+    }
+
+    private func name(_ column: Int) -> String {
+        controlName(row: phase.settingsName, columns: SettingsWords.theme.lampColumns, column)
     }
 
     private func change<Value>(_ current: Value, _ write: @escaping (inout LampStyle, Value) -> Void)
@@ -204,16 +230,23 @@ private struct LampRow: View {
     }
 }
 
+/// What VoiceOver calls a control in a table: its row and its column. On screen both are drawn
+/// once, at the edge of the table.
+private func controlName(row: String, columns: [String], _ column: Int) -> String {
+    columns.indices.contains(column) ? "\(row), \(columns[column])" : row
+}
+
 /// Seconds for one full animation, out and back, with the number beside it.
 struct CycleSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var unit = "s"
     var format = "%.1f"
+    var name = ""
 
     var body: some View {
         HStack(spacing: 4) {
-            Slider(value: $value, in: range).frame(width: 64)
+            Slider(value: $value, in: range) { Text(name) }.labelsHidden().frame(width: 64)
             Text(String(format: "\(format) \(unit)", value))
                 .font(.caption.monospacedDigit())
                 .frame(width: 38, alignment: .leading)
@@ -277,7 +310,7 @@ private struct StateColourRow: View {
         let lamp = look.lamp(for: attention, phases: ThemeInUse.phases)
         GridRow {
             Text(attention.name).frame(width: StateColourRow.nameWidth, alignment: .leading)
-            Picker("", selection: source) {
+            Picker(name(1), selection: source) {
                 Text(SettingsWords.theme.ownColour).tag(WidgetTheme.ColourSource.own)
                 Text(SettingsWords.theme.mostSessions).tag(WidgetTheme.ColourSource.mostSessions)
                 Section(SettingsWords.theme.oneLamp) {
@@ -290,7 +323,7 @@ private struct StateColourRow: View {
             .fixedSize()
             .help(SettingsWords.theme.sourceHelp)
             ColorPicker(
-                "",
+                name(2),
                 selection: Binding(
                     get: { Color(nsColor: look.accent(for: attention, phases: ThemeInUse.phases)) },
                     set: { chosen in model.editTheme { $0.setOwnAccent(NSColor(chosen), for: attention) } }
@@ -303,6 +336,10 @@ private struct StateColourRow: View {
     }
 
     static let nameWidth: CGFloat = 80
+
+    private func name(_ column: Int) -> String {
+        controlName(row: attention.name, columns: SettingsWords.theme.stateColumns, column)
+    }
 
     private var source: Binding<WidgetTheme.ColourSource> {
         Binding(
@@ -321,7 +358,7 @@ private struct StateMotionRow: View {
         let style = look.markStyle(for: attention, phases: ThemeInUse.phases)
         GridRow {
             Text(attention.name).frame(width: StateColourRow.nameWidth, alignment: .leading)
-            Picker("", selection: binding(style, \.motion)) {
+            Picker(name(1), selection: binding(style, \.motion)) {
                 ForEach(SessionLampAppearance.Motion.allCases, id: \.self) { motion in
                     Text(motion.title).tag(motion)
                 }
@@ -329,7 +366,7 @@ private struct StateMotionRow: View {
             .labelsHidden()
             .fixedSize()
             ColorPicker(
-                "",
+                name(2),
                 selection: Binding(
                     get: { Color(nsColor: style.gradientColor) },
                     set: { chosen in write { $0.gradientColor = NSColor(chosen) } }
@@ -337,9 +374,15 @@ private struct StateMotionRow: View {
             )
             .labelsHidden()
             .disabled(!ThemeEditorRules.motion(style.motion).fadeToApplies)
-            CycleSlider(value: binding(style, \.animationCycle), range: LampStyle.animationCycleRange)
-                .disabled(!ThemeEditorRules.motion(style.motion).cycleApplies)
+            CycleSlider(
+                value: binding(style, \.animationCycle), range: LampStyle.animationCycleRange, name: name(3)
+            )
+            .disabled(!ThemeEditorRules.motion(style.motion).cycleApplies)
         }
+    }
+
+    private func name(_ column: Int) -> String {
+        controlName(row: attention.name, columns: SettingsWords.theme.motionColumns, column)
     }
 
     private func binding<Value>(_ style: LampStyle, _ path: WritableKeyPath<LampStyle, Value>) -> Binding<Value> {
@@ -522,6 +565,7 @@ struct ThemesPane: View {
                 if let deleting { model.delete(deleting) }
                 deleting = nil
             }
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text(
                 "Its file goes to the Trash, where it can be put back. If it is in use, the built-in theme takes over.")

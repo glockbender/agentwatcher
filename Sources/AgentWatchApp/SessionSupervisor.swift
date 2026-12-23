@@ -19,7 +19,7 @@ final class SessionSupervisor {
     static let maintenanceInterval: TimeInterval = 15
 
     private var engine = SessionStateEngine()
-    private var maintenanceTimer: Timer?
+    private(set) var maintenanceTimer: Timer?
     /// Claude's plan limits from Claude Code's own snapshot and a rare run of it. `nil` in
     /// tests, which must never read the real `.claude.json` or start the real Claude Code.
     private let claudeUsage: ClaudeUsageFeed?
@@ -124,7 +124,7 @@ final class SessionSupervisor {
             sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
     }
 
-    private lazy var transcripts = TranscriptWatcher(
+    private(set) lazy var transcripts = TranscriptWatcher(
         settings: settings,
         home: home,
         extraAgentFolders: extraAgentFolders,
@@ -137,7 +137,7 @@ final class SessionSupervisor {
     /// Claude Code's own record of a process, watched only while that session is being asked
     /// something. It reports the one moment no hook and no transcript does — the dialog is
     /// gone — and nothing else.
-    private lazy var sessionRecords = SessionRecordWatcher(
+    private(set) lazy var sessionRecords = SessionRecordWatcher(
         claudeHome: claudeHome,
         extraClaudeFolders: { [weak self] in self?.agentFolders.extraFolders(for: .claude) ?? [] },
         startTime: agentProcessStartedAt,
@@ -1040,9 +1040,8 @@ final class SessionSupervisor {
         let liveProcessLabels = Set(live.map(\.processLabel))
         sessionsByAgentProcess = sessionsByAgentProcess.filter { liveProcessLabels.contains($0.value.processLabel) }
 
-        let change = engine.reconcileDiscoveredProcesses(
-            live.filter { !engine.wasDismissed($0.snapshotID) }
-        )
+        // The core passes over a dismissed row itself.
+        let change = engine.reconcileDiscoveredProcesses(live)
         // Every row, not only the ones this scan built: a session that spoke is the commoner
         // case, and until a restart the reported one was exactly that. After the reconcile,
         // so a row built a moment ago is asked too. Here because nothing announces a closed
@@ -1130,8 +1129,11 @@ final class SessionSupervisor {
     ///
     /// Only for a session that has spoken for itself. A row built from a process would pair
     /// a process with its own name, which says nothing that the process did not already say.
+    /// Only Claude Code, too: the scan never finds a Codex process, so it would drop the pairing
+    /// and the next hook would write it to the file again.
     private func rememberAgentProcess(of snapshot: SessionSnapshot) {
-        guard snapshot.discoveredProcess == nil, let processID = snapshot.agentProcessID else {
+        guard snapshot.source == .claude, snapshot.discoveredProcess == nil, let processID = snapshot.agentProcessID
+        else {
             return
         }
         // Asking the system when the process started is a `sysctl`, and this runs on every

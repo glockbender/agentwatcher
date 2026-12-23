@@ -568,6 +568,17 @@ final class WidgetRenderProbe: XCTestCase {
         try draw(
             hoverCard(for: measured[0], resources: .measured(claude, source: .claude)), named: "resources-card",
             in: directory)
+        // A chat of the Codex app has no process of its own: its commands, then the whole app.
+        let commands = ResourceUsage(footprint: 84 << 20)
+        let thread = SessionResources(
+            sessionID: measured[1].id, parts: [.commands: commands], total: commands, cpuLoad: 0.02)
+        try draw(
+            hoverCard(
+                for: testSession(source: .codex, clientKind: .desktop, lastObservedAt: now),
+                resources: .measured(
+                    thread, source: .codex, application: ResourceFigure(footprint: 1_126 << 20, cpuLoad: 0.05))),
+            named: "resources-card-thread",
+            in: directory)
     }
 
     /// Built the way `SessionHoverCard` builds it, which is what makes the image worth

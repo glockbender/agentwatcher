@@ -6,8 +6,8 @@ import Foundation
 /// second half is always somebody else's work, so the most that can be honestly reported is
 /// whether the request went out.
 public enum TabFocusAttempt: Equatable, Sendable {
-    /// Somebody was asked. Whether they found the tab is not knowable from here: neither the
-    /// JetBrains daemon nor an Apple event reports back what the far side did.
+    /// Somebody was asked. Whether they found the tab is not knowable from here: neither a
+    /// desktop client's link nor an Apple event reports back what the far side did.
     case asked
 
     /// This host has no way to address a tab at all — a terminal with no dictionary, a

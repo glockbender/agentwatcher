@@ -567,19 +567,9 @@ final class TranscriptReaderTests: XCTestCase {
     }
 
     /// Claude's branch reaches the app through the hook sender, which reads the same records.
-    /// Reading it here as well would put two writers on one field.
+    /// Reading it here as well would put two writers on one field. The record is whole: one cut
+    /// short says nothing in a transcript of either agent.
     func testAClaudeOpeningIsLeftToTheHookSender() throws {
-        let head = TranscriptReader.readOpening(
-            try XCTUnwrap(#"{"type":"session_meta","payload":{"git":{"branch":"main"}}}"#.data(using: .utf8)),
-            source: .claude
-        )
-
-        XCTAssertTrue(head.isEmpty)
-    }
-
-    /// The case above hands over a record with no newline after it, and a record cut short says
-    /// nothing in a transcript of either agent. Here the record is whole.
-    func testAClaudeOpeningWithAWholeRecordIsStillLeftToTheHookSender() throws {
         let head = Data((#"{"type":"session_meta","payload":{"git":{"branch":"main"}}}"# + "\n").utf8)
 
         XCTAssertTrue(TranscriptReader.readOpening(head, source: .claude).isEmpty)

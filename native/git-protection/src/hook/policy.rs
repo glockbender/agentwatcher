@@ -2,9 +2,11 @@
 //! The Git commands in this module only read local references and configuration.
 
 use super::commands::{
-    basename, command_index, git_subcommand, moves_folder, names_git_folder, runs_git_exactly,
+    basename, command_index, git_subcommand, moves_folder, names_git_folder, pushes,
+    runs_git_exactly,
 };
 use super::shell::Parsed;
+use crate::domain::main_branch;
 use crate::levels::{self, BranchRules, BranchTypes, Level, Operation};
 use crate::process::{self, Cancellation, Output};
 use std::collections::HashSet;
@@ -36,12 +38,17 @@ impl Repository<'_> {
         if !context.switched.is_empty() {
             return Ok(context.switched.clone());
         }
-        let output = self.query(&["rev-parse", "--abbrev-ref", "HEAD"])?;
-        let branch = output.stdout.trim();
-        if !output.status.success() || branch.is_empty() {
-            return Err("The current branch could not be determined.".into());
+        // The full name: Git shortens `main` to `heads/main` beside a tag `main`.
+        let output = self.query(&["symbolic-ref", "--quiet", "HEAD"])?;
+        let name = output.stdout.trim();
+        match output.status.code() {
+            Some(0) if !name.is_empty() => {
+                Ok(name.strip_prefix("refs/heads/").unwrap_or(name).to_owned())
+            }
+            // Detached: no branch is checked out.
+            Some(1) => Ok("HEAD".into()),
+            _ => Err("The current branch could not be determined.".into()),
         }
-        Ok(branch.to_owned())
     }
 
     fn push_config_risks(
@@ -237,14 +244,14 @@ impl Repository<'_> {
     }
 }
 
-/// Letter case is ignored: a disk that ignores it keeps `Main` and `main` in one file.
+/// Whether a destination, short or full, may name a protected main branch.
 fn protected(name: &str) -> bool {
-    let name = name.to_lowercase();
-    matches!(
-        name.as_str(),
-        "main" | "master" | "heads/main" | "heads/master"
-    ) || name.ends_with("/heads/main")
-        || name.ends_with("/heads/master")
+    match name.rsplit_once('/') {
+        Some((namespace, branch)) => {
+            basename(namespace).eq_ignore_ascii_case("heads") && main_branch(branch)
+        }
+        None => main_branch(name),
+    }
 }
 
 /// Whether the command is plain text the shell runs as written. The parser does not look into
@@ -308,7 +315,7 @@ fn outcome(
     let Some((branch, remote)) = resolve()? else {
         return Ok(Outcome::Checked);
     };
-    let exact_main = matches!(branch.to_lowercase().as_str(), "main" | "master");
+    let exact_main = main_branch(&branch);
     let depends_on_remote =
         operation != Operation::Push && !exact_main && rules.depends_on_protection(&branch);
     let destination = format!("refs/heads/{branch}");
@@ -867,6 +874,10 @@ impl<'a> Push<'a> {
         if implicit && let Some(decided) = self.implicit_outcome(&destinations, &mut verdict)? {
             forced.push(decided);
         }
+        // It pushes every tag, and the changed rules hold for each one.
+        if self.tags_only && destinations.push_rules.customized() {
+            verdict.push(Outcome::Checked);
+        }
         if self.force || (self.tags_only && !self.leases.is_empty()) || !forced.is_empty() {
             verdict.force(forced, usize::from(self.prune));
         }
@@ -1025,7 +1036,7 @@ impl<'a> Push<'a> {
                 verdict.risks.push(UNSURE.into());
             }
             let branch = to.repo.branch(to.context)?;
-            if matches!(branch.as_str(), "main" | "master") {
+            if main_branch(&branch) {
                 verdict
                     .risks
                     .push(format!("pushes the current branch '{branch}' (protected)"));
@@ -1168,7 +1179,8 @@ impl Push<'_> {
             _ => {
                 if self.after_unread || context.lost || context.unsure {
                     return Ok(Some(
-                        "an earlier part of the command may switch the branch the push goes from"
+                        "an earlier part of the command may switch the branch the push goes from \
+                         or run it in another checkout"
                             .into(),
                     ));
                 }
@@ -1178,10 +1190,7 @@ impl Push<'_> {
                 branches.extend(context.targets.iter().cloned());
                 // The branch the switches leave is reported on its own.
                 let current = repo.branch(context)?;
-                if let Some(branch) = branches
-                    .iter()
-                    .find(|b| *b != &current && matches!(b.as_str(), "main" | "master"))
-                {
+                if let Some(branch) = branches.iter().find(|b| *b != &current && main_branch(b)) {
                     return Ok(Some(format!(
                         "the push goes from '{branch}' if a branch switch before it fails"
                     )));
@@ -1234,7 +1243,7 @@ impl Push<'_> {
         verdict: &mut Verdict,
     ) -> Result<Option<Outcome>, String> {
         if !force && !rules.customized() {
-            if matches!(branch, "main" | "master") {
+            if main_branch(branch) {
                 verdict
                     .risks
                     .push(format!("current branch is '{branch}' (protected)"));
@@ -1662,6 +1671,12 @@ pub(super) fn check(
                     alone && i == 0 && pos == 0 && command.words[0] == "git",
                 )?;
                 verdict.absorb(found, &mut seen);
+            }
+            "subtree" | "send-pack" if pushes(args) => {
+                let risk = format!("git {sub} updates a remote ref the hook does not check");
+                if seen.insert(risk.clone()) {
+                    verdict.risks.push(risk);
+                }
             }
             _ => context.follow(sub, rest, exact),
         }

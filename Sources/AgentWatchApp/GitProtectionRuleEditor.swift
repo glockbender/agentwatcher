@@ -2,25 +2,19 @@ import AgentWatchGit
 import SwiftUI
 
 struct GitProtectionRuleEditor: View {
-    enum Change {
-        case save(GitBranchType)
-        case move(Int)
-        case remove
-    }
-
     let operation: GitBranchOperation
     let repository: GitProtectionRepository?
     let rule: GitBranchType?
     let canMoveEarlier: Bool
     let canMoveLater: Bool
-    let change: (Change) throws -> Void
+    let change: (GitProtectionRules.Change) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var patterns = ""
     @State private var level = GitCheckLevel.click
     @State private var errorMessage: String?
     @State private var confirmsRemoval = false
 
-    private var patternList: [String] { patterns.split(whereSeparator: \.isWhitespace).map(String.init) }
+    private var patternList: [String] { GitBranchType.patterns(typed: patterns) }
     private var choices: [GitCheckLevel] { repository == nil ? GitCheckLevel.allCases : [.click, .name, .forbid] }
 
     var body: some View {
@@ -49,8 +43,8 @@ struct GitProtectionRuleEditor: View {
             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
             if rule != nil {
                 HStack {
-                    Button("Move Earlier") { submit(.move(-1)) }.disabled(!canMoveEarlier)
-                    Button("Move Later") { submit(.move(1)) }.disabled(!canMoveLater)
+                    Button("Move Earlier") { submit(.moveEarlier) }.disabled(!canMoveEarlier)
+                    Button("Move Later") { submit(.moveLater) }.disabled(!canMoveLater)
                     Spacer()
                     Button("Remove Rule…", role: .destructive) { confirmsRemoval = true }
                 }
@@ -70,21 +64,16 @@ struct GitProtectionRuleEditor: View {
             level = rule?.level ?? (repository == nil ? operation.defaultLevel : .name)
         }
         .alert("Remove this branch rule?", isPresented: $confirmsRemoval) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Remove Rule", role: .destructive) { submit(.remove) }
         }
     }
 
     private func saveRule() {
-        let name = patternList.joined(separator: " ")
-        var updated = rule ?? GitBranchType(name: name, patterns: [], level: level)
-        if let rule, rule.name == rule.patterns.joined(separator: " ") { updated.name = name }
-        updated.patterns = patternList
-        updated.level = level
-        submit(.save(updated))
+        submit(.save(GitBranchType.saved(rule, patterns: patternList, level: level)))
     }
 
-    private func submit(_ action: Change) {
+    private func submit(_ action: GitProtectionRules.Change) {
         do {
             try change(action)
             dismiss()
@@ -168,30 +157,11 @@ extension GitProtectionRules.DefaultRule {
 }
 
 extension GitBranchOperation {
-    var title: String {
-        switch self {
-        case .push: "Push"
-        case .forcePush: "Force Push"
-        case .delete: "Delete Remote Branch"
-        }
-    }
-
     var ruleTitle: String {
         switch self {
         case .push: "Push Rule"
         case .forcePush: "Force-Push Rule"
         case .delete: "Deletion Rule"
-        }
-    }
-}
-
-extension GitCheckLevel {
-    var title: String {
-        switch self {
-        case .none: "Allow"
-        case .click: "Confirm"
-        case .name: "Confirm + type repository name"
-        case .forbid: "Block"
         }
     }
 }

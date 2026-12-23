@@ -165,7 +165,7 @@ fn is_number(text: &str) -> bool {
     mantissa_ok && exponent.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)))
 }
 
-const BLOCK_KEYWORDS: [&str; 29] = [
+pub(super) const BLOCK_KEYWORDS: [&str; 29] = [
     "if",
     "elseif",
     "else",
@@ -1398,7 +1398,7 @@ fn switches_branch(words: &[String]) -> bool {
 
 /// Cmdlets that read, print or wait, beside the programs `commands::harmless` names: none runs
 /// a program or a script block, or writes a file.
-const READS: [&str; 18] = [
+pub(super) const READS: [&str; 18] = [
     "write-host",
     "write-output",
     "write-verbose",

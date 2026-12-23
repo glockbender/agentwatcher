@@ -129,7 +129,7 @@ final class RowResourcesTests: XCTestCase {
 
         XCTAssertTrue(HUDRowModel(snapshot: thread, now: now, layout: template, watchesResources: true).showsResources)
         XCTAssertEqual(resources.figure(for: thread), ResourceFigure(footprint: 0, cpuLoad: nil))
-        guard case let .measured(session, _) = resources.card(for: thread) else {
+        guard case let .measured(session, _, _) = resources.card(for: thread) else {
             return XCTFail("a reading that does not hold the thread says it runs nothing")
         }
         XCTAssertEqual(
@@ -178,6 +178,33 @@ final class RowResourcesTests: XCTestCase {
             cardResourceLines(.measured(thread, source: .codex)),
             ["Commands only: memory 43 MB · CPU 3%", "The agent itself runs inside the app"])
         XCTAssertEqual(cardResourceLines(.notRead), ["Memory and CPU: not read yet"])
+    }
+
+    /// A thread's card ends with what the whole app uses; a session with a process of its own
+    /// never speaks of the app.
+    func testAThreadsCardEndsWithTheWholeApplicationsFigure() {
+        var thread = testSession(source: .codex, phase: .executing, clientKind: .desktop, lastObservedAt: now)
+        thread.agentProcessID = nil
+        let claude = measuredSession(processID: 100)
+        let report = ResourceAttribution.report(
+            table: ProcessTable(
+                sampledAt: now,
+                processes: [
+                    SampledProcess(processID: 100, parentProcessID: 1, name: "claude", footprint: 300 * megabyte),
+                    SampledProcess(processID: 400, parentProcessID: 1, name: "ChatGPT", footprint: 200 * megabyte),
+                    SampledProcess(processID: 500, parentProcessID: 400, name: "codex", footprint: 926 * megabyte),
+                ],
+                hosts: [SharedAgentHost(processID: 500, source: .codex)],
+                applications: [DesktopApplication(processID: 400, name: "ChatGPT.app")]),
+            sessions: [thread, claude], previous: nil)
+        let resources = WidgetResources(isWatching: true, showsInCard: true, report: report)
+
+        XCTAssertEqual(
+            resources.card(for: thread).map(cardResourceLines)?.last,
+            "The app with all its chats: memory 1.1 GB")
+        guard case .measured(_, source: .claude, application: nil)? = resources.card(for: claude) else {
+            return XCTFail("a session with a process of its own is measured without the app")
+        }
     }
 
     func testTheCardSaysNothingUnlessWatchingAndItsSwitchAreOn() {

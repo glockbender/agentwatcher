@@ -66,7 +66,7 @@ fn source_files() -> Result<Files, String> {
         let path = Path::new(name);
         if !matches!(
             path.extension().and_then(|s| s.to_str()),
-            Some("md" | "swift" | "rs" | "kt" | "kts" | "py" | "sh" | "yml" | "plist" | "xml")
+            Some("md" | "swift" | "rs" | "py" | "sh" | "yml" | "plist")
         ) {
             continue;
         }
@@ -74,11 +74,9 @@ fn source_files() -> Result<Files, String> {
             Ok(text) => {
                 files.insert(name.into(), text.replace("\r\n", "\n").replace('\r', "\n"));
             }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData
-                ) => {}
+            // Listed by git and deleted in the working tree. A file that is there and is not text
+            // is an error: a check that skipped it would call it clean.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{name}: {e}")),
         }
     }

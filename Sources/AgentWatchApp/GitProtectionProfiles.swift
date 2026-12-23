@@ -103,7 +103,7 @@ private struct GitProtectionProfile: View {
         }
         .task { await apply(.status) }
         .alert("Remove Git hook?", isPresented: $confirmsRemoval) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Remove Hook", role: .destructive) { start(.remove) }
         } message: {
             Text("Commands from this \(client) profile will stop going through Agent Watch’s Git checks.")

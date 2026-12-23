@@ -86,7 +86,7 @@ struct WorktreeDiskView: View {
                 set: { if !$0 { pending = nil } }
             ), presenting: pending
         ) { build in
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Move to Trash", role: .destructive) { moveToTrash(build) }
         } message: { build in
             Text(

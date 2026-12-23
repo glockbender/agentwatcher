@@ -18,7 +18,9 @@ on the row»): его дифф — рабочий пример каждого ш
    порядке, с какими полями, есть ли `agent_id` и идентификатор. Как замерять без человека:
    - сервер-проба или сценарий, который вызывает событие;
    - `claude -p --model haiku --settings <файл>` с хуками, которые дописывают stdin в файл в
-     scratchpad;
+     scratchpad. **Это платно**: сначала сказать владельцу, сколько запросов уйдёт и какому агенту, и
+     дождаться «да» ([платные проверки](../../../docs/paid-checks.md)). Бесплатно то же часто видно с
+     местным сервером вместо модели ([как снять запись](../../../docs/recorded-sessions.md));
    - код агента читать в бинарнике (`LC_ALL=C grep -a`). Не запускать бинарник ради версии:
      `claude --version` внутри ClaudeCode.app вывел на экран владельца диалог Gatekeeper.
 2. **Решить, что это за факт**, — от этого зависит всё остальное:
@@ -31,55 +33,72 @@ on the row»): его дифф — рабочий пример каждого ш
    и ставит фазу «работает».
 3. **Источник без хука тоже бывает**: советчика видно только в транскрипте (`TranscriptReader`).
 
+## Где что живёт
+
+Правила — в ядре на Rust (`native/core/src`), его спрашивают обе системы. Swift держит те же
+перечисления и рисует на Mac, `native/windows-shell` рисует на Windows. Новый вид нужен в каждой из
+трёх частей: значение, которого Swift не знает, он пропускает молча.
+
+После правки ядра — `task core-ffi` и `task build-sender`, иначе тесты Swift спросят старую
+библиотеку.
+
 ## Шаг 1. Событие — если нужно новое
 
-- `HookEventName` (`Sources/AgentWatchCore/HookEventName.swift`) — новый case.
-- `ToolingHooks.events(for:)` (`ToolingIntegration.swift`) — добавить в список агента.
-  **Компилятор этого не потребует.** Установленные копии после обновления покажут «Hooks missing»
-  с кнопкой Repair, а Claude Code ещё нужен `/reload-plugins`.
-- `HookEventNormalizer.normalize` (`EventProtocol.swift`): switch исчерпывающий. Событие одного
-  агента — `guard source == .claude`, как у `elicitation`. Не требовать полей: тест
+- `HookEventName` — новый case и в `native/core/src/hook_event.rs`, и в
+  `Sources/AgentWatchCore/HookEventName.swift`.
+- Список событий агента — в `native/core/src/agent_install.rs` и в `ToolingHooks.events(for:)`
+  (`ToolingIntegration.swift`). **Компилятор этого не потребует.** Установленные копии после
+  обновления покажут «Hooks missing» с кнопкой Repair, а Claude Code ещё нужен `/reload-plugins`.
+- `normalize` (`native/core/src/event.rs`): `match` исчерпывающий. Событие одного агента — отказ
+  остальным, как у `Elicitation`. Не требовать полей: тест
   `testEveryHookAskedForIsOneTheProtocolUnderstands` шлёт обобщённую нагрузку.
 - Нет `tool_use_id` и своего идентификатора — один фиксированный на сессию
-  (`compactionActivityID`, `elicitationActivityID`).
-- Редактор `HookCaptureRedactor` (`HookCapture.swift`) принимает имя события сам. Ключи вне
-  `knownPayloadKeys` отбрасываются, тексты из `sensitiveKeys` вычёркиваются. Новый ключ на провод —
+  (`COMPACTION_ACTIVITY_ID`, `ELICITATION_ACTIVITY_ID` там же).
+- Что уходит из отправителя, решает `native/core/src/capture.rs`: имя события он принимает сам, ключи
+  вне списка известных отбрасывает, тексты из `SENSITIVE_KEYS` вычёркивает. Новый ключ на провод —
   только отдельным решением по ADR-0001. Добавить тест, что содержимое события через сокет не идёт.
 
 ## Шаг 2. Состояние в ядре
 
-- `ActivityKind` (`SessionModels.swift`) — новый case. Порядок объявления — это порядок в меню
-  настроек и в сохранённом `rowLayout.counterKinds`.
-- Вид ожидания — новый case `UserInputRequestKind`. **Он сохраняется** в
+- `ActivityKind` — новый case в `native/core/src/session.rs` и в `SessionModels.swift`. Порядок
+  объявления — это порядок в меню настроек и в сохранённом `rowLayout.counterKinds`.
+- Вид ожидания — новый case `UserInputRequestKind` там же. **Он сохраняется** в
   `sessions-remembered.json`, а старая сборка, встретив незнакомое значение, теряет весь файл
   (`SessionHistoryStore.read`). Сказать владельцу.
-- Тест на каждый переход (этого требует `AGENTS.md`): через `HookIngressProcessor.normalize` и
-  `engine.ingest`, как в `ElicitationTests` и `SubagentDialogTests`. Идентификаторы на входе
-  хешируются, поэтому сравнивать видом и числом, а не исходной строкой.
+- Тест на каждый переход (этого требует `AGENTS.md`): через запрос хука и движок, как в
+  `ElicitationTests` и `SubagentDialogTests`. Идентификаторы на входе хешируются, поэтому сравнивать
+  видом и числом, а не исходной строкой.
 
-## Шаг 3. Рисунок
+## Шаг 3. Слова и порядок — в ядре
 
-- `ActivityIcon.symbolName` (`AgentIcons.swift`) — символ SF Symbols, который есть на macOS 14.
+- `counter_text` (`native/core/src/widget_text.rs`) — с числом или без; без, если число всегда 1.
+- `activity_name` там же — слова для карточки; там они идут после «waiting on». Пара для Mac —
+  `ActivityIcon.name` (`AgentIcons.swift`).
+- **`COUNTER_ORDER` там же — порядок написан руками. Вид, которого там нет, не рисуется нигде.**
+  Значок, выведенный из другого состояния, получает свою ветку в `activity_counts`.
+- **Список в `native/core/src/widget_fit.rs`** — в каком порядке части строки уступают место. Он тоже
+  написан руками.
+- Значок вида ожидания меняет и слова: лампа — `lamp_word` (`widget_card.rs`) и
+  `SessionLamp.builtInAppearance`; `SessionPhase.explanation` (`WidgetText.swift`) совпадает с
+  колонкой «Значение» таблицы фаз в `docs/widget.md`, «Лампочка фазы».
+
+## Шаг 4. Рисунок — у каждой системы свой
+
+- Mac: `ActivityIcon.symbolName` (`AgentIcons.swift`) — символ SF Symbols, который есть на macOS 14.
   Проверяет `testEveryActivityKindHasASymbolThisSystemActuallyHas`.
+- Windows: `glyph::activity` (`native/windows-shell/src/rows.rs`) — знак шрифта значков Windows.
+  Посмотреть его можно только на Windows.
 - **Символ выбирать рисунком, а не по названию:**
   - полоска кандидатов рядом с уже нарисованными значками, 11 pt в рамке 12 pt, в 1x и 2x — у
     владельца экран 1x;
   - весь виджет: добавить строку в `sessions()` пробы `WidgetRenderProbe` и выполнить
     `WIDGET_RENDER_DIR=<каталог> swift test --filter WidgetRenderProbe`;
   - PNG показать владельцу до коммита: значки уже отклоняли на глаз.
-- `ActivityIcon.name` — слова для карточки; там они идут после «waiting on».
-- `counterText` (`WidgetText.swift`) — с числом или без; без, если число всегда 1.
-- **`activityCounts` (`WidgetText.swift`) — порядок написан руками. Вид, которого там нет, не
-  рисуется нигде.** Значок, выведенный из другого состояния, получает там свою ветку.
-- Значок вида ожидания меняет и слова:
-  - лампа — `SessionLamp.builtInAppearance`, switch по `userInputRequestKind`;
-  - `SessionPhase.explanation` (`WidgetText.swift`) совпадает с колонкой «Значение» таблицы фаз в
-    `docs/widget.md`, «Лампочка фазы».
 
-## Шаг 4. Настройки
+### Настройки
 
-- `ActivityKind.settingsName` (`WidgetText.swift`) — строка в меню Counters
-  (Settings → Widget → Rows). Меню само перебирает `ActivityKind.allCases`.
+- Строка в меню Counters (Settings → Widget → Rows) — `native/core/src/settings_window.rs` и
+  `unansweredSettingsName` (`WidgetText.swift`). Меню само перебирает `ActivityKind.allCases`.
 - **Сохранённый список.** `rowLayout.counterKinds` хранит включённые виды. У того, кто уже
   настроил приложение, новый вид выключен — миграций нет; у новой установки включён
   (`RowLayout.standard`). Это закрепляет `testAKindAddedAfterTheFileWasWrittenIsNotCountedUntilTicked`,
@@ -107,7 +126,8 @@ on the row»): его дифф — рабочий пример каждого ш
 
 ## Шаг 6. Проверить и сказать
 
-- `swift test --filter` по затронутым тестам, потом `task verify`.
+- Тесты ядра и `swift test --filter` по затронутым тестам, потом `task verify`. Общие для двух
+  систем примеры (`Fixtures/WidgetText`, `Fixtures/RowLayout`) получают новый вид.
 - Владельцу назвать:
   - что нажать: Repair в Tooling, `/reload-plugins`, галочку в Counters;
   - что не замерено;

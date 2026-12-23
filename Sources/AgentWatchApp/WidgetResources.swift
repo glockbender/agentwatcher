@@ -39,7 +39,7 @@ struct WidgetResources {
         }
         let reading = CardCore.Reading(
             isWatching: isWatching, showsInCard: showsInCard, hasReport: report != nil,
-            held: report?.sessions[snapshot.id])
+            held: report?.sessions[snapshot.id], application: report?.codexApplication)
         return CardCore.resources(of: snapshot, reading: reading) ?? nil
     }
 

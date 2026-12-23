@@ -1,6 +1,6 @@
-//! Comparing two version strings, the twin of Swift's `ReleaseVersion`: the app and the IDE
-//! plugin are released apart and compared the same way, so the rule lives in one place — a
-//! second copy is how `0.1.10` ends up older than `0.1.9` in one place and newer in the other.
+//! Comparing two version strings, the twin of Swift's `ReleaseVersion`: the rule
+//! lives in one place, because a second copy is how `0.1.10` ends up older than `0.1.9` in one
+//! place and newer in the other.
 
 use std::cmp::Ordering;
 

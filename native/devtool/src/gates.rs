@@ -133,8 +133,7 @@ fn cargo(command: &str, package: &str, rest: &[&str]) -> Vec<String> {
 /// Windows has no `task` and no Swift, so both gates run what of `task verify` builds there:
 /// the formatting of every package, Clippy where `task lint-rust` runs it on a package that
 /// builds on Windows, the tests of the packages the Windows CI job tests, and the document
-/// checks. The push gate adds nothing: the plugin check needs a JetBrains IDE 2026.1 and the
-/// release probe is Unix only.
+/// checks. The push gate adds nothing: the release probe is Unix only.
 /// The packages Clippy checks on Windows, as the Windows job of `.github/workflows/verify.yml`
 /// lists them.
 #[cfg(any(windows, test))]

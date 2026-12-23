@@ -37,14 +37,6 @@ fn an_addressed_ghostty_tab_brings_only_its_own_window() {
     assert!(!raises_every_window(&ghostty()));
 }
 
-/// The IDE plugin picks the window itself.
-#[test]
-fn an_addressed_ide_tab_brings_only_its_own_window() {
-    let route = TabRoute::JetBrains("jetbrains://goland/agent-watch/focus?pid=4242".to_owned());
-
-    assert!(!raises_every_window(&route));
-}
-
 /// A desktop client's own link shows its main window with the session in it.
 #[test]
 fn a_desktop_clients_session_brings_only_the_window_it_shows_it_in() {
@@ -363,14 +355,11 @@ fn only_the_beacon_in_a_desktop_client_skips_the_raise() {
     }
 }
 
-/// The beacon's route that is not a chat link opens nothing: a terminal or an IDE is not asked
+/// The beacon's route that is not a chat link opens nothing: a terminal is not asked
 /// for a chat, and the reason a route has none is kept.
 #[test]
 fn the_beacon_opens_only_a_chat_link() {
-    for route in [
-        ghostty(),
-        TabRoute::JetBrains("jetbrains://goland/agent-watch/focus?pid=4242".to_owned()),
-    ] {
+    for route in [ghostty(), TabRoute::Window { window_id: 7 }] {
         let (outcome, asked) = focus(
             &session(SessionClientKind::Desktop),
             Some(route.clone()),

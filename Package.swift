@@ -30,7 +30,7 @@ let package = Package(
                 "AgentWatchLookup", "AgentWatchGit",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
-            // Where Sparkle.framework is found: in the bundle (`build-app.sh` copies it there),
+            // Where Sparkle.framework is found: in the bundle (`task build-app` copies it there),
             // and beside the executable in a build folder. SwiftPM adds the second by itself and
             // Xcode does not — its Run passes the folder in DYLD_FRAMEWORK_PATH instead, so the
             // executable it builds failed to start from a terminal (measured on Xcode 16.4).
@@ -85,7 +85,7 @@ let package = Package(
         // real send to a decoded request, rather than against a message this test wrote itself.
         .testTarget(
             name: "AgentWatchIngressTests",
-            dependencies: ["AgentWatchIngress"]
+            dependencies: ["AgentWatchIngress", "AgentWatchTestSupport"]
         ),
         .testTarget(
             name: "AgentWatchLookupTests",

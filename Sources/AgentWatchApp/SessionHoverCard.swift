@@ -121,6 +121,7 @@ final class SessionHoverCard {
     /// re-placing broke the two things the placement exists for: a card that grew could run
     /// off the bottom of the screen, or cover the row it describes.
     private var anchorRowFrame: NSRect?
+    private(set) var material: WidgetMaterial?
 
     init() {
         label = NSTextField(labelWithString: "")
@@ -129,24 +130,12 @@ final class SessionHoverCard {
         label.maximumNumberOfLines = 0
         label.translatesAutoresizingMaskIntoConstraints = false
 
-        let padding = WidgetStyle.standard.hoverCardPadding
-        let effect = makeBackdrop(cornerRadius: WidgetStyle.panelCornerRadius)
-        effect.content.addSubview(label)
-        paddingConstraints = [
-            label.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: padding),
-            label.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -padding),
-            label.topAnchor.constraint(equalTo: effect.topAnchor, constant: padding),
-            label.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -padding),
-        ]
-        NSLayoutConstraint.activate(paddingConstraints)
-
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: WidgetStyle.standard.hoverCardMaximumWidth, height: 60),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        panel.contentView = effect
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -163,6 +152,24 @@ final class SessionHoverCard {
         // leave, hide the card, see the pointer return, and show it again — a flicker with
         // no way out.
         panel.ignoresMouseEvents = true
+        makeSurface()
+    }
+
+    /// The panel's surface, made of the theme's material. The card outlives a change of theme,
+    /// so it is made again when the material is another one.
+    private func makeSurface() {
+        material = ThemeInUse.look.widgetMaterial.drawn
+        let padding = style.hoverCardPadding
+        let surface = makeBackdrop(cornerRadius: WidgetStyle.panelCornerRadius)
+        surface.content.addSubview(label)
+        paddingConstraints = [
+            label.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: padding),
+            label.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -padding),
+            label.topAnchor.constraint(equalTo: surface.topAnchor, constant: padding),
+            label.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -padding),
+        ]
+        NSLayoutConstraint.activate(paddingConstraints)
+        panel.contentView = surface
     }
 
     /// Restates the font and the padding, and lays the card out again at the new size.
@@ -192,11 +199,17 @@ final class SessionHoverCard {
     /// What the card currently reads, for a test that cannot look at the screen.
     var text: String { label.stringValue }
 
+    /// Where the card stands, for the same kind of test.
+    var frame: NSRect { panel.frame }
+
     /// Positioned under the hovered row and nudged back inside the screen it is on. A card
     /// that hangs off the edge is unreadable exactly when a row is at the edge, which for a
     /// widget parked in a corner is most of the time.
     func show(text: String, below rowFrameOnScreen: NSRect) {
         anchorRowFrame = rowFrameOnScreen
+        if material != ThemeInUse.look.widgetMaterial.drawn {
+            makeSurface()
+        }
         // Cleared so a card shown again for the same session is placed rather than skipped
         // as unchanged: the row it belongs beside may have moved since.
         label.stringValue = ""
@@ -231,11 +244,14 @@ final class SessionHoverCard {
         label.preferredMaxLayoutWidth = style.hoverCardMaximumWidth - 2 * style.hoverCardPadding
 
         let size = fittingSize()
-        guard size != panel.frame.size else {
-            return
+        if size != panel.frame.size {
+            panel.setContentSize(size)
         }
-        panel.setContentSize(size)
-        panel.setFrameOrigin(origin(below: anchorRowFrame, size: panel.frame.size))
+        // Not only after a resize: a card of the same size can be shown beside another row.
+        let origin = origin(below: anchorRowFrame, size: panel.frame.size)
+        if origin != panel.frame.origin {
+            panel.setFrameOrigin(origin)
+        }
     }
 
     /// As wide as its longest line, up to the cap. A card fixed at the cap would stand as a

@@ -397,7 +397,7 @@ final class ThemeFixtureTests: XCTestCase {
         let material: String
         let opacity: Double
         let sphere: WidgetTheme.Sphere
-        /// On this Mac, which has glass.
+        /// On this Mac, which has glass, with Reduce Transparency off.
         let textBackground: String
         let text: TextColours
         /// For each count of sessions by phase the look is asked about: one, empty, unless a
@@ -446,7 +446,7 @@ final class ThemeFixtureTests: XCTestCase {
 
         let attentions = SessionAttention.allCases
         let background = look.widgetBackground
-        let textBackground = look.widgetMaterial.drawn.textBackground(for: look, dark: dark)
+        let textBackground = look.widgetMaterial.drawn(reducesTransparency: false).textBackground(for: look, dark: dark)
         let phaseSamples: [[SessionPhase: Int]] =
             look.dependsOnSessionPhases ? Self.phaseSamples : [[:]]
         return RecordedLook(

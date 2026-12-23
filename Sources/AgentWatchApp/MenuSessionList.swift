@@ -141,6 +141,8 @@ final class MenuSessionRowView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(line.title)
+        // The mark says this by its colour alone.
+        setAccessibilityValue(line.phase.settingsName)
         setAccessibilityEnabled(line.isEnabled)
     }
 

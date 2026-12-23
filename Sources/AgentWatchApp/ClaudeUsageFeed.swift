@@ -20,17 +20,16 @@ final class ClaudeUsageFeed {
     private let configFile: URL
     private let modificationDate: @Sendable (URL) -> Date?
     private let readFile: @Sendable (URL) -> Data?
-    private let ask: Ask?
+    private let ask: Ask
     private let now: () -> Date
     private var policy = ClaudeUsageProbePolicy()
     private var readModificationDate: Date?
     private(set) var reading = false
     private(set) var probing = false
 
-    /// - Parameter ask: `nil` when there is no Claude Code to start; the snapshot is still read.
     init(
         configFile: URL,
-        ask: Ask?,
+        ask: @escaping Ask,
         now: @escaping () -> Date = Date.init,
         modificationDate: @escaping @Sendable (URL) -> Date? = { url in
             (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
@@ -47,16 +46,18 @@ final class ClaudeUsageFeed {
     /// The feed for this Mac: `home/.claude.json`, and the Claude Code `AgentInstallationLookup`
     /// finds, started with `home` as its own.
     static func live(home: URL) -> ClaudeUsageFeed {
-        let executable = AgentInstallationLookup.executable(for: .claude, home: home)
+        ClaudeUsageFeed(configFile: home.appendingPathComponent(".claude.json")) {
+            // Looked for before each run, so Claude Code installed after the app is found.
             // Never one inside an application bundle: launching that is what raises
             // Gatekeeper's "damaged" warning on the person's screen. Links are not followed:
             // Claude Code's own installer keeps the ordinary command in a bundle, behind one.
-            .flatMap { $0.contains(".app/") ? nil : $0 }
-        var ask: Ask?
-        if let executable {
-            ask = { @Sendable in ClaudeUsageProbe.ask(executable: executable, home: home) }
+            guard let executable = AgentInstallationLookup.executable(for: .claude, home: home),
+                !executable.contains(".app/")
+            else {
+                return nil
+            }
+            return ClaudeUsageProbe.ask(executable: executable, home: home)
         }
-        return ClaudeUsageFeed(configFile: home.appendingPathComponent(".claude.json"), ask: ask)
     }
 
     /// One sweep: reads the snapshot if the file changed, then starts a run if the policy says so.
@@ -125,12 +126,9 @@ final class ClaudeUsageFeed {
         else {
             return
         }
-        guard let ask else {
-            policy.stop()
-            return
-        }
         policy.recordAttempt(at: moment)
         probing = true
+        let ask = ask
         // A dispatch queue, not a task: the run blocks for up to fourteen seconds, and a task
         // would hold one of the few threads Swift's concurrency shares out for that long.
         DispatchQueue.global(qos: .utility).async {

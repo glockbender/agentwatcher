@@ -145,11 +145,7 @@ pub(super) fn adrs(files: &Files) -> Vec<String> {
 pub(super) fn sections(files: &Files) -> Vec<String> {
     let mut problems = Vec::new();
     for (name, text) in files {
-        if frozen(name)
-            || ![".md", ".swift", ".rs", ".kt"]
-                .iter()
-                .any(|s| name.ends_with(s))
-        {
+        if frozen(name) || ![".md", ".swift", ".rs"].iter().any(|s| name.ends_with(s)) {
             continue;
         }
         for m in re!(r"§\s*\d").find_iter(text) {

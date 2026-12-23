@@ -39,22 +39,30 @@ public enum CardCore {
     public enum Resources: Equatable, Sendable {
         /// Watching is on and the session can be measured, but no reading has named it yet.
         case notRead
-        case measured(SessionResources, source: AgentSource)
+        /// `application` is the whole app a Codex thread runs in, with all its chats; `nil` for any
+        /// other session.
+        case measured(SessionResources, source: AgentSource, application: ResourceFigure? = nil)
     }
 
     /// What the app holds of memory and processor: whether watching and the card's switch are
-    /// on, whether a reading has been taken since watching began, and the session's part of it.
+    /// on, whether a reading has been taken since watching began, the session's part of it, and
+    /// what Codex's desktop application uses whole, of which only the card of a thread in that
+    /// application speaks.
     public struct Reading: Equatable, Sendable {
         public let isWatching: Bool
         public let showsInCard: Bool
         public let hasReport: Bool
         public let held: SessionResources?
+        public let application: ResourceFigure?
 
-        public init(isWatching: Bool, showsInCard: Bool, hasReport: Bool, held: SessionResources?) {
+        public init(
+            isWatching: Bool, showsInCard: Bool, hasReport: Bool, held: SessionResources?, application: ResourceFigure?
+        ) {
             self.isWatching = isWatching
             self.showsInCard = showsInCard
             self.hasReport = hasReport
             self.held = held
+            self.application = application
         }
     }
 
@@ -64,7 +72,8 @@ public enum CardCore {
         RustCore.ask(
             Decide(
                 session: snapshot, isWatching: reading.isWatching, showsInCard: reading.showsInCard,
-                hasReport: reading.hasReport, held: reading.held.map(SessionCostForm.init)),
+                hasReport: reading.hasReport, held: reading.held.map(SessionCostForm.init),
+                application: reading.application.map(FigureForm.init)),
             answering: ResourcesForm?.self
         ).map { $0?.resources }
     }
@@ -135,6 +144,19 @@ public enum CardCore {
         let showsInCard: Bool
         let hasReport: Bool
         let held: SessionCostForm?
+        let application: FigureForm?
+    }
+
+    private struct FigureForm: Codable {
+        let footprint: UInt64
+        let cpuLoad: Double?
+
+        init(_ figure: ResourceFigure) {
+            footprint = figure.footprint
+            cpuLoad = figure.cpuLoad
+        }
+
+        var figure: ResourceFigure { ResourceFigure(footprint: footprint, cpuLoad: cpuLoad) }
     }
 
     private struct ReachForm: Encodable {
@@ -176,7 +198,7 @@ public enum CardCore {
         }
 
         private enum Keys: String, CodingKey {
-            case kind, session, source
+            case kind, session, source, application
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -184,10 +206,11 @@ public enum CardCore {
             switch resources {
             case .notRead:
                 try container.encode("notRead", forKey: .kind)
-            case let .measured(session, source):
+            case let .measured(session, source, application):
                 try container.encode("measured", forKey: .kind)
                 try container.encode(SessionCostForm(session), forKey: .session)
                 try container.encode(source, forKey: .source)
+                try container.encodeIfPresent(application.map(FigureForm.init), forKey: .application)
             }
         }
 
@@ -200,7 +223,8 @@ public enum CardCore {
             case "measured":
                 resources = .measured(
                     try container.decode(SessionForm.self, forKey: .session).resources,
-                    source: try container.decode(AgentSource.self, forKey: .source))
+                    source: try container.decode(AgentSource.self, forKey: .source),
+                    application: try container.decodeIfPresent(FigureForm.self, forKey: .application)?.figure)
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .kind, in: container, debugDescription: "A card this version does not know: \(kind)")

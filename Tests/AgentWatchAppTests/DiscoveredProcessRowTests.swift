@@ -200,6 +200,24 @@ final class DiscoveredProcessRowTests: XCTestCase {
         )
     }
 
+    func testACodexProcessIsNotPairedBecauseNoScanFindsIt() throws {
+        let directory = try makeDirectory()
+        let supervisor = try makeSupervisor(
+            processes: [],
+            history: SessionHistoryStore(directoryURL: directory),
+            agentProcessStartedAt: { [started] _ in started }
+        )
+        supervisor.start()
+        supervisor.ingest(
+            HookIngressRequest(
+                source: .codex, declaredEvent: "SessionStart", payload: .object(["session_id": .string("alpha")]),
+                agentProcessID: getpid(), clientKind: .cli))
+        XCTAssertEqual(supervisor.sessions.map(\.agentProcessID), [getpid()])
+        supervisor.stop()
+
+        XCTAssertEqual(SessionHistoryStore(directoryURL: directory).rememberedAgentProcesses, [])
+    }
+
     /// A row with nothing but a lamp says less than nothing, so any row without a name shows
     /// the directory instead — whether the app heard about it from a hook or found it by its
     /// process.

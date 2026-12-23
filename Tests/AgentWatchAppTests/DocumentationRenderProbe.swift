@@ -50,9 +50,6 @@ final class DocumentationRenderProbe: XCTestCase {
                     },
                     senderPath: "",
                     senderIsTiedToThisBuild: false,
-                    idePlugins: [],
-                    stagedPlugin: nil,
-                    idePluginDirectoryPath: "",
                     agentPaths: [.claude: "/Users/someone/.local/bin/claude"],
                     folders: [
                         .claude: [

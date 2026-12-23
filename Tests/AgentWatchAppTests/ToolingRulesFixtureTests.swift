@@ -65,12 +65,6 @@ final class ToolingRulesFixtureTests: XCTestCase {
     private static func rowForm(_ row: ToolingReportRow) -> Value {
         .object([
             "title": .string(row.title),
-            "status": row.status.map {
-                switch $0 {
-                case .running: .string("running")
-                case .notRunning: .string("notRunning")
-                }
-            } ?? .null,
             "state": .string(row.state),
             "details": .array(row.details.map(Value.string)),
             "nextStep": .text(row.nextStep),
@@ -88,10 +82,6 @@ final class ToolingRulesFixtureTests: XCTestCase {
         switch press {
         case let .defaultHooks(source): .object(["kind": .string("defaultHooks"), "agent": .string(source.rawValue)])
         case let .installHooks(source): .object(["kind": .string("installHooks"), "agent": .string(source.rawValue)])
-        case let .idePluginsPage(name):
-            .object(["kind": .string("idePluginsPage"), "dataDirectoryName": .string(name)])
-        case let .idePluginCheck(name):
-            .object(["kind": .string("idePluginCheck"), "dataDirectoryName": .string(name)])
         case let .folderHooks(source, folder):
             .object(["kind": .string("folderHooks"), "agent": .string(source.rawValue), "folder": .string(folder)])
         case let .addFolder(source): .object(["kind": .string("addFolder"), "agent": .string(source.rawValue)])
@@ -364,7 +354,7 @@ final class ToolingRulesFixtureTests: XCTestCase {
             for (readingSaid, states, received) in readings {
                 let reading = ToolingFacts(
                     hookState: { states[$0]! }, hooksPath: hooksPath, senderPath: "", senderIsTiedToThisBuild: false,
-                    idePlugins: [], stagedPlugin: nil, idePluginDirectoryPath: "", receivedSources: received)
+                    receivedSources: received)
                 for (actionSaid, action) in actions {
                     let answer = ToolingRules.guide(journey, reading: reading, action: action)
                     var form: [String: Value] = ["journey": journeyForm(answer.journey)]
@@ -457,14 +447,13 @@ final class ToolingRulesFixtureTests: XCTestCase {
         XCTAssertEqual(title("\(home)//work", false), "Hooks in ~//work")
     }
 
-    /// The page the app shows: the core's sections for the agents, then the app's own IDE section.
-    func testThePageIsTheCoresAgentSectionsThenTheIDESection() {
+    /// The page the app shows: the core's sections for the agents.
+    func testThePageIsTheCoresAgentSections() {
         let model = ToolingModel(
             facts: {
                 var facts = ToolingFacts(
                     hookState: { _ in .unheard }, hooksPath: Self.hooksPath, senderPath: "",
-                    senderIsTiedToThisBuild: false,
-                    idePlugins: [], stagedPlugin: nil, idePluginDirectoryPath: "/var/empty/plugins")
+                    senderIsTiedToThisBuild: false)
                 facts.folders = [.codex: [Self.listed("/srv/codex", .absent)]]
                 return facts
             }, act: { _ in })
@@ -472,9 +461,8 @@ final class ToolingRulesFixtureTests: XCTestCase {
         let agents = ToolingRules.agentSections(
             hookState: { _ in .unheard }, hooksPath: Self.hooksPath,
             folders: { $0 == .codex ? [Self.listed("/srv/codex", .absent)] : [] })
-        XCTAssertEqual(Array(model.sections.dropLast()), agents)
+        XCTAssertEqual(model.sections, agents)
         XCTAssertEqual(agents[1].rows.map(\.title), ["Hooks", "Hooks in /srv/codex", "Other folders"])
-        XCTAssertEqual(model.sections.last?.title, "IDE integrations")
     }
 
     /// The core answers itself, not through the fallback.

@@ -7,7 +7,6 @@
 //   onscreen                      owners of the normal windows on the current desktop, one a line
 //   bar                           status items: x width pid owner, in points
 //   quit <pid>                    ask an app to quit, as the Dock's Quit does
-//   backdrop x y w h              a plain black window in points from the top left, until killed
 //   clear-notifications           close every notification on screen, by its own Close action
 //   ax find|findc <pid> <text>    first element whose text ends with / contains <text>:
 //                                 centre x y, then x y w h, in points from the top left
@@ -150,7 +149,10 @@ func ax(_ args: [String]) {
         func rowText(_ button: AXUIElement) -> String {
             guard let row = attribute(button, kAXParentAttribute) else { return "" }
             var parts: [String] = []
-            _ = walk(row as! AXUIElement) { parts.append(text($0)); return false }
+            _ = walk(row as! AXUIElement) {
+                parts.append(text($0))
+                return false
+            }
             return parts.joined(separator: " ")
         }
         var pressed = 0
@@ -173,11 +175,16 @@ func ax(_ args: [String]) {
     case "windows":
         for window in attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
             let f = frame(window) ?? .zero
-            print(Int(f.minX), Int(f.minY), Int(f.width), Int(f.height), (attribute(window, kAXTitleAttribute) as? String) ?? "")
+            print(
+                Int(f.minX), Int(f.minY), Int(f.width), Int(f.height),
+                (attribute(window, kAXTitleAttribute) as? String) ?? "")
         }
     case "close":
         let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
-        guard let window = windows.first(where: { ((attribute($0, kAXTitleAttribute) as? String) ?? "").hasSuffix(args[2]) }),
+        guard
+            let window = windows.first(where: {
+                ((attribute($0, kAXTitleAttribute) as? String) ?? "").hasSuffix(args[2])
+            }),
             let button = attribute(window, kAXCloseButtonAttribute)
         else { fail("no window: \(args[2])") }
         AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
@@ -208,7 +215,8 @@ func ax(_ args: [String]) {
 // MARK: - Input
 
 func post(_ type: CGEventType, _ at: CGPoint) {
-    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!.post(tap: .cghidEventTap)
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!.post(
+        tap: .cghidEventTap)
 }
 
 /// An eased path: a jump straight to the target can miss a hover state the click depends on.
@@ -277,7 +285,8 @@ func scroll(points: Double, seconds: Double) {
         t = min(1, Date().timeIntervalSince(began) / seconds)
         let step = (points * t - done).rounded()
         if step != 0 {
-            CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(-step), wheel2: 0, wheel3: 0)!
+            CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(-step), wheel2: 0, wheel3: 0)!
                 .post(tap: .cghidEventTap)
             done += step
         }
@@ -416,7 +425,8 @@ func zoom(_ args: [String]) throws {
         let code: Substring = line.split(separator: "#", omittingEmptySubsequences: false)[0]
         return code.split(separator: " ").compactMap { Double($0) }
     }
-    let keys: [Key] = numbers
+    let keys: [Key] =
+        numbers
         .filter { $0.count == 4 }
         .map { Key(t: $0[0], x: $0[1], y: $0[2], w: $0[3]) }
     guard !keys.isEmpty else { fail("no keyframes in \(args[1])") }
@@ -444,8 +454,10 @@ func zoom(_ args: [String]) throws {
         for tap in taps where t >= tap.t && t < tap.t + ringSeconds {
             let mark = ring((t - tap.t) / ringSeconds)
             let half = mark.extent.width / 2
-            source = mark.transformed(by: CGAffineTransform(translationX: tap.x - half, y: extent.height - tap.y - half))
-                .composited(over: source).cropped(to: extent)
+            source = mark.transformed(
+                by: CGAffineTransform(translationX: tap.x - half, y: extent.height - tap.y - half)
+            )
+            .composited(over: source).cropped(to: extent)
         }
         let r = rect(at: t)
         let h = r.w * outH / outW
@@ -493,7 +505,9 @@ final class Recorder: NSObject, SCStreamOutput {
         writer = try AVAssetWriter(outputURL: out, fileType: .mov)
         input = AVAssetWriterInput(
             mediaType: .video,
-            outputSettings: [AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: width, AVVideoHeightKey: height])
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: width, AVVideoHeightKey: height,
+            ])
         input.expectsMediaDataInRealTime = true
         writer.add(input)
         self.t0File = t0File
@@ -501,7 +515,10 @@ final class Recorder: NSObject, SCStreamOutput {
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
         // A still screen sends idle frames with no picture; the movie simply holds the last one.
-        guard let info = (CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
+        guard
+            let info =
+                (CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false)
+                as? [[SCStreamFrameInfo: Any]])?.first,
             let status = info[.status] as? Int, SCFrameStatus(rawValue: status) == .complete
         else { return }
         let time = buffer.presentationTimeStamp
@@ -510,7 +527,8 @@ final class Recorder: NSObject, SCStreamOutput {
             writer.startSession(atSourceTime: time)
             // The frame was taken before it arrived: its wall time is now less its age.
             let age = CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), time))
-            try? String(format: "%.6f", Date().timeIntervalSince1970 - age).write(to: t0File, atomically: true, encoding: .utf8)
+            try? String(format: "%.6f", Date().timeIntervalSince1970 - age).write(
+                to: t0File, atomically: true, encoding: .utf8)
             started = true
         }
         if input.isReadyForMoreMediaData && input.append(buffer) { last = buffer } else { dropped += 1 }
@@ -522,11 +540,14 @@ final class Recorder: NSObject, SCStreamOutput {
     func holdLastFrame() {
         guard let last else { return }
         var timing = CMSampleTimingInfo(
-            duration: .invalid, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()), decodeTimeStamp: .invalid)
+            duration: .invalid, presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+            decodeTimeStamp: .invalid)
         var copy: CMSampleBuffer?
-        guard CMSampleBufferCreateCopyWithNewTiming(
-            allocator: nil, sampleBuffer: last, sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleBufferOut: &copy)
-            == noErr, let copy
+        guard
+            CMSampleBufferCreateCopyWithNewTiming(
+                allocator: nil, sampleBuffer: last, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                sampleBufferOut: &copy)
+                == noErr, let copy
         else { return }
         for _ in 0..<100 where !input.isReadyForMoreMediaData { usleep(10_000) }
         if !input.append(copy) { dropped += 1 }
@@ -557,7 +578,8 @@ func record(_ args: [String]) -> Never {
             let recorder = try Recorder(
                 out: URL(fileURLWithPath: args[0]), t0File: URL(fileURLWithPath: args[1]), width: config.width,
                 height: config.height)
-            let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: config, delegate: nil)
+            let stream = SCStream(
+                filter: SCContentFilter(display: display, excludingWindows: []), configuration: config, delegate: nil)
             let frames = DispatchQueue(label: "frames")
             try stream.addStreamOutput(recorder, type: .screen, sampleHandlerQueue: frames)
             let stop = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
@@ -566,7 +588,9 @@ func record(_ args: [String]) -> Never {
                     frames.sync { recorder.holdLastFrame() }
                     recorder.input.markAsFinished()
                     recorder.writer.finishWriting {
-                        if recorder.dropped > 0 { FileHandle.standardError.write("dropped \(recorder.dropped) frames\n".data(using: .utf8)!) }
+                        if recorder.dropped > 0 {
+                            FileHandle.standardError.write("dropped \(recorder.dropped) frames\n".data(using: .utf8)!)
+                        }
                         exit(recorder.writer.status == .completed ? 0 : 1)
                     }
                 }
@@ -603,7 +627,9 @@ case "onscreen":
 case "clear-notifications":
     // A banner lands in the top right corner, inside a stage, and stays in an alert's case. Close
     // is the action its × performs (measured on macOS 15.3); Press would open the app instead.
-    guard let center = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first
+    guard
+        let center = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui")
+            .first
     else { fail("no Notification Center") }
     var closed = 0
     for _ in 0..<20 {
@@ -627,23 +653,12 @@ case "quit":
     }
     // Not `osascript quit`: under a debugger that did nothing, and terminate() did.
     app.terminate()
-case "backdrop":
-    guard args.count == 5, let x = Double(args[1]), let y = Double(args[2]), let w = Double(args[3]),
-        let h = Double(args[4]), let screen = NSScreen.screens.first
-    else { fail("backdrop x y w h") }
-    // A plain window instead of a terminal: nothing on it to black out in the edit.
-    let app = NSApplication.shared
-    app.setActivationPolicy(.accessory)
-    let frame = NSRect(x: x, y: screen.frame.maxY - y - h, width: w, height: h)
-    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.backgroundColor = .black
-    window.isReleasedWhenClosed = false
-    window.orderFrontRegardless()
-    app.run()
 case "bar":
     for window in windowList() where (window[kCGWindowLayer as String] as? Int) == 25 {
         let r = bounds(window)
-        print(Int(r.minX), Int(r.width), window[kCGWindowOwnerPID as String] ?? 0, window[kCGWindowOwnerName as String] ?? "")
+        print(
+            Int(r.minX), Int(r.width), window[kCGWindowOwnerPID as String] ?? 0,
+            window[kCGWindowOwnerName as String] ?? "")
     }
 case "ax":
     ax(Array(args.dropFirst()))
@@ -684,13 +699,16 @@ case "display":
     let display = CGMainDisplayID()
     let all = CGDisplayCopyAllDisplayModes(display, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary)
     let modes = all as? [CGDisplayMode] ?? []
-    guard let mode = modes.first(where: { $0.width == width && $0.height == height && $0.pixelWidth == 2 * width }) else {
+    guard let mode = modes.first(where: { $0.width == width && $0.height == height && $0.pixelWidth == 2 * width })
+    else {
         fail("no \(width)×\(height) at 2x; the virtual screen must be at least \(2 * width)×\(2 * height) pixels")
     }
     var config: CGDisplayConfigRef?
     CGBeginDisplayConfiguration(&config)
     CGConfigureDisplayWithDisplayMode(config, display, mode, nil)
-    guard CGCompleteDisplayConfiguration(config, .permanently) == .success else { fail("the screen refused \(width)×\(height)") }
+    guard CGCompleteDisplayConfiguration(config, .permanently) == .success else {
+        fail("the screen refused \(width)×\(height)")
+    }
     print(width, height)
 case "wallpaper":
     // Through NSWorkspace: an AppleScript to System Events would first ask a person for permission.
@@ -703,5 +721,7 @@ case "wallpaper":
         }
     }
 default:
-    fail("aw-media check|screen|onscreen|bar|quit|backdrop|clear-notifications|ax|activate|glide|drag|scroll|key|space|zoom|record|display|type|wallpaper — see the top of aw-media.swift")
+    fail(
+        "aw-media check|screen|onscreen|bar|quit|clear-notifications|ax|activate|glide|drag|scroll|key|space|zoom|record|display|type|wallpaper — see the top of aw-media.swift"
+    )
 }

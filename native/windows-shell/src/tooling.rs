@@ -311,12 +311,8 @@ impl Tooling {
             Press::ForgetFolder { source, folder } => {
                 return self.forget(*source, folder, settings, &folders);
             }
-            // The plugin is not on Windows yet, a folder is listed through its dialog, and Codex
-            // is asked on a thread of its own.
-            Press::AddFolder(_)
-            | Press::IdePluginsPage { .. }
-            | Press::IdePluginCheck { .. }
-            | Press::TrustCodexHooks { .. } => Ok(Vec::new()),
+            // A folder is listed through its dialog, and Codex is asked on a thread of its own.
+            Press::AddFolder(_) | Press::TrustCodexHooks { .. } => Ok(Vec::new()),
         };
         (self.logged(outcome), None)
     }
@@ -374,7 +370,6 @@ impl Tooling {
             title: IDE_TITLE.to_owned(),
             rows: vec![Row {
                 title: IDE_ROW.to_owned(),
-                status: None,
                 state: IDE_STATE.to_owned(),
                 details: Vec::new(),
                 next_step: None,

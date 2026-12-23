@@ -119,6 +119,41 @@ final class HoverCardFreshnessTests: XCTestCase {
         controller.shutdown()
     }
 
+    /// Two rows whose cards are as tall as each other: the second card still belongs beside its
+    /// own row, and a card that was only moved when its size changed stayed beside the first.
+    func testACardOfTheSameSizeMovesToAnotherRow() throws {
+        let screen = try XCTUnwrap(NSScreen.main).visibleFrame
+        let card = SessionHoverCard()
+        defer { card.hide() }
+        let first = NSRect(x: screen.midX - 100, y: screen.midY + 100, width: 200, height: 20)
+        let second = first.offsetBy(dx: 0, dy: -60)
+
+        card.show(text: "Same words", below: first)
+        let before = card.frame
+        card.show(text: "Same words", below: second)
+
+        XCTAssertEqual(card.frame.size, before.size)
+        XCTAssertEqual(card.frame.origin.y, before.origin.y - 60)
+    }
+
+    /// The card outlives a change of theme, and its surface is made once.
+    func testACardTakesTheMaterialOfTheThemeInUse() throws {
+        try XCTSkipIf(
+            WidgetMaterial.frosted.drawn == .solid, "Reduce Transparency is on: every material is drawn solid")
+        let saved = ThemeInUse.look
+        defer { ThemeInUse.look = saved }
+        ThemeInUse.look.widgetMaterial = .solid
+        let card = SessionHoverCard()
+        defer { card.hide() }
+        XCTAssertEqual(card.material, .solid)
+
+        ThemeInUse.look.widgetMaterial = .frosted
+        card.show(text: "Words", below: NSRect(x: 100, y: 300, width: 200, height: 20))
+
+        XCTAssertEqual(card.material, WidgetMaterial.frosted.drawn)
+        XCTAssertEqual(card.text, "Words")
+    }
+
     private func makeController() throws -> HUDPanelController {
         let preferences = try isolatedPreferences()
         return HUDPanelController(

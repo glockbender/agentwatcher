@@ -173,7 +173,12 @@ public final class UnixSocketIngress: @unchecked Sendable {
     private func acceptConnection(from descriptor: Int32, generation: Int) {
         guard isListening(generation: generation) else { return }
         let connectionDescriptor = accept(descriptor, nil, nil)
-        guard connectionDescriptor >= 0 else { return }
+        guard connectionDescriptor >= 0 else {
+            // The waiting connection stays, and the source fires again at once. Out of file
+            // descriptors that would be a full core spent on nothing, on this queue only.
+            if ![EAGAIN, EINTR, ECONNABORTED].contains(errno) { usleep(100_000) }
+            return
+        }
 
         connectionQueue.async { [weak self] in
             defer { close(connectionDescriptor) }

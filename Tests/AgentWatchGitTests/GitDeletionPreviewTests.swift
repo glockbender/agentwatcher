@@ -51,13 +51,13 @@ final class GitDeletionPreviewTests: XCTestCase {
         XCTAssertEqual(try GitDeletionPreview.read(in: child, branch: "release"), .projectRule)
         XCTAssertEqual(
             try GitDeletionPreview.setProjectRule(in: child, branch: "release", protected: false), .includedRule)
-        XCTAssertEqual(try GitDeletionPreview.read(in: child, branch: "Release"), .dependsOnRemote)
+        XCTAssertEqual(try GitDeletionPreview.read(in: child, branch: "Release"), .includedRule)
         XCTAssertEqual(try GitDeletionPreview.read(in: child, branch: "release/next"), .dependsOnRemote)
     }
 
     func testEditingOneRulePreservesOtherBranchesAndIsSafeToRepeat() throws {
         let repo = try repository()
-        for name in ["release", "release.next", "release", "Release", "-experimental"] {
+        for name in ["release", "release.next", "release", "-experimental"] {
             XCTAssertEqual(try GitDeletionPreview.setProjectRule(in: repo, branch: name, protected: true), .projectRule)
         }
         for _ in 0..<2 {
@@ -65,10 +65,24 @@ final class GitDeletionPreviewTests: XCTestCase {
                 try GitDeletionPreview.setProjectRule(in: repo, branch: "release", protected: false),
                 .dependsOnRemote)
         }
-        for name in ["release.next", "Release", "-experimental"] {
+        for name in ["release.next", "-experimental"] {
             XCTAssertEqual(try GitDeletionPreview.read(in: repo, branch: name), .projectRule)
         }
         XCTAssertEqual(try GitDeletionPreview.setProjectRule(in: repo, branch: "main", protected: false), .builtIn)
+    }
+
+    /// The check before a push compares names letter case aside, so a preview that did not
+    /// would promise less than the check asks for.
+    func testLetterCaseChangesNothingInThePreview() throws {
+        let repo = try repository()
+        XCTAssertEqual(try GitDeletionPreview.read(in: repo, branch: "Main"), .builtIn)
+        XCTAssertEqual(try GitDeletionPreview.read(in: repo, branch: "MASTER"), .builtIn)
+        XCTAssertEqual(
+            try GitDeletionPreview.setProjectRule(in: repo, branch: "Release", protected: true), .projectRule)
+        XCTAssertEqual(try GitDeletionPreview.read(in: repo, branch: "release"), .projectRule)
+        XCTAssertEqual(
+            try GitDeletionPreview.setProjectRule(in: repo, branch: "release", protected: false), .dependsOnRemote,
+            "turned off under another spelling, the rule must not stay")
     }
 
     func testInvalidInputAndUnreadableRulesDoNotProduceAPreview() throws {

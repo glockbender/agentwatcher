@@ -159,6 +159,7 @@ final class RowDecisionsTests: XCTestCase {
                         row.drawnParts.map(\.rawValue), texts.drawn?.filter { $0 != empty }, session.id)
                     XCTAssertEqual(row.dismissColumn, texts.dismissColumn, session.id)
                     XCTAssertEqual(row.accessibilityLabel(), texts.accessibleName, session.id)
+                    XCTAssertEqual(row.accessibilityValue() as? String, session.phase.settingsName, session.id)
                 }
             }
         }

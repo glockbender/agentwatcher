@@ -73,10 +73,9 @@ public enum HookCaptureRedactor {
 
     /// The redaction, for a payload that has already been parsed.
     ///
-    /// The app receives `JSONValue` off the socket and redacts it again — the sender is not
-    /// trusted to have done it, because anything can connect to that socket. Re-encoding it
-    /// to bytes just so `JSONSerialization` could parse it back cost a full round trip per
-    /// event on the main thread and bought nothing.
+    /// Only tests call it: the core redacts what arrives on the socket. It stays until the
+    /// Swift copies of the core's rules go, after the release with the Rust sender
+    /// (`docs/rust-core-plan.md`).
     public static func redact(
         declaredEvent: String,
         payload: JSONValue

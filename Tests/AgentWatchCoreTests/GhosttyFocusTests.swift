@@ -198,10 +198,8 @@ final class GhosttyFocusTests: XCTestCase {
         XCTAssertFalse(GhosttyFocus.isAddressableTerminalID(""))
     }
 
-    /// Only what a person can act on reaches the log; the ordinary case stays quiet.
-    func testOnlyActionableRefusalsAreWorthALine() {
-        XCTAssertEqual(JetBrainsFocusRefusal.notAJetBrainsIDE.attempt, .unaddressable)
-        XCTAssertNotEqual(JetBrainsFocusRefusal.daemonMissing.attempt, .unaddressable)
+    /// What a person can act on reaches the log.
+    func testARefusalSaysWhy() {
         XCTAssertNotEqual(GhosttyFocusRefusal.noTabMatches.attempt, .unaddressable)
         XCTAssertEqual(
             GhosttyFocusRefusal.tabClosedTerminalKept(held: 5, shown: 4).attempt,

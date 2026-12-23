@@ -19,7 +19,7 @@ final class ClaudeUsageFeedTests: XCTestCase {
         let modified = Box(start)
         let contents = Self.snapshotFile(fetchedAt: start)
         let feed = ClaudeUsageFeed(
-            configFile: file, ask: nil, now: { self.start.addingTimeInterval(60) },
+            configFile: file, ask: { nil }, now: { self.start.addingTimeInterval(60) },
             modificationDate: { _ in modified.value },
             readFile: { _ in
                 reads.increment()

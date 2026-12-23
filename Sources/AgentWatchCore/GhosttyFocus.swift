@@ -153,19 +153,3 @@ extension GhosttyFocusRefusal {
         }
     }
 }
-
-extension JetBrainsFocusRefusal {
-    /// How this reads in the log, and whether it is worth a line at all.
-    ///
-    /// A host that is not a JetBrains IDE is the ordinary case — a terminal, a desktop
-    /// client — and saying it on every press would bury the three that mean something is
-    /// missing.
-    public var attempt: TabFocusAttempt {
-        switch self {
-        case .notAJetBrainsIDE: .unaddressable
-        case .bundleNamesNoScheme: .missing("IDE registers no scheme to address it by")
-        case .daemonMissing: .missing("no JetBrains daemon to carry the address")
-        case .pluginNeverAnswered: .missing("IDE plugin has never answered")
-        }
-    }
-}

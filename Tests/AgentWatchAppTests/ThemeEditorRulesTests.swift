@@ -116,4 +116,23 @@ final class ThemeEditorRulesTests: XCTestCase {
             }
         }
     }
+
+    /// The first edit of a built-in theme puts a copy under a new name in use. The field a person
+    /// only clicked into has to name the copy: the old name would be sent as a rename when they
+    /// leave the field, and refused.
+    func testTheNameFieldFollowsTheThemeUntilAnotherNameIsTyped() {
+        var field = ThemeNameField()
+        field.follow("Default", isTyping: false)
+        XCTAssertEqual(field.text, "Default")
+
+        field.follow("Default 2", isTyping: true)
+        XCTAssertEqual(field.text, "Default 2", "clicked into, nothing typed")
+
+        field.text = "Mi"
+        field.follow("Default 3", isTyping: true)
+        XCTAssertEqual(field.text, "Mi", "a half-typed name")
+
+        field.follow("Default 3", isTyping: false)
+        XCTAssertEqual(field.text, "Default 3", "a refused name leaves the field with the focus")
+    }
 }

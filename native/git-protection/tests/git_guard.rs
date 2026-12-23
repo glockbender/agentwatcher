@@ -48,7 +48,13 @@ impl Bundle {
     #[cfg(windows)]
     fn in_folder(name: &str) -> Self {
         let root = TestDirectory::new("guard");
-        let cli = root.path().join(name).join("agent-watch-git.exe");
+        // GitHub's runner names its temporary folder in 8.3 form, `C:\Users\RUNNER~1\…`, which Git
+        // Bash gets quoted. `canonicalize` gives the long names, in the form `\\?\C:\…`.
+        let resolved = root.path().canonicalize().unwrap();
+        let text = resolved.to_str().unwrap();
+        let cli = Path::new(text.strip_prefix(r"\\?\").unwrap_or(text))
+            .join(name)
+            .join("agent-watch-git.exe");
         std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_agent-watch-git"), &cli).unwrap();
         Self { root, cli }
@@ -1564,5 +1570,517 @@ fn a_container_or_a_quoted_split_string_does_not_hide_a_push_to_main() {
         "env X=1 '-Sgit push origin HEAD:main'",
     ] {
         assert_eq!(check(command), "", "{command}");
+    }
+}
+
+/// `bundle` asked as Claude Code asks: its `Bash` tool, in `repo`.
+fn claude(bundle: &Bundle, repo: &Path, command: &str) -> String {
+    bundle.invoke(
+        "claude",
+        &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+    )
+}
+
+/// Checks that the hook refuses each of `refused` and lets each of `passed` through, and names
+/// every command it decides otherwise.
+fn decides(bundle: &Bundle, repo: &Path, refused: &[&str], passed: &[&str]) {
+    let wrong = std::sync::Mutex::new(Vec::new());
+    for (commands, refuse) in [(refused, true), (passed, false)] {
+        on_threads(commands, |command| {
+            let output = claude(bundle, repo, command);
+            if refuse && !output.is_empty() {
+                denial(&output);
+            } else if refuse || !output.is_empty() {
+                wrong
+                    .lock()
+                    .unwrap()
+                    .push(format!("refuse {refuse}: {command:?} {output}"));
+            }
+        });
+    }
+    let wrong = wrong.into_inner().unwrap();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A backslash joins two lines only where the shell joins them. In a comment, in single quotes, in
+/// a quoted heredoc and after an escaped backslash the next line stands on its own, and so does
+/// its push.
+#[test]
+fn a_backslash_at_a_line_end_hides_no_push() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "# note \\\ngit push --force origin main",
+        "echo ok # note \\\ngit push origin main",
+        "cat > f <<'EOF'\ntext \\\nEOF\ngit push origin main",
+        "cat > f <<\\EOF\ntext \\\nEOF\ngit push origin main",
+        "echo C:\\\\\ngit push origin main",
+        "echo 'a \\'\ngit push origin main",
+        // Bash and zsh join these, so the push is on the line before or after.
+        "git \\\n  push origin main",
+        "git pu\\\nsh origin \"ma\\\nin\"",
+        "git push origin \\\n main",
+        "bash -c 'git push \\\n origin main'",
+        "cat <<EOF\nx\nE\\\nOF\ngit push origin main",
+        "echo \"$\\\n(git push origin main)\"",
+        // A carriage return after the backslash: macOS shells do not join the lines.
+        "echo x \\\r\ngit push origin main",
+    ];
+    let passed = [
+        "git add -A \\\n  && git commit -m x \\\n  && git push origin agent/x",
+        "git push \\\n  -u \\\n  origin agent/x 2> \\\n  /tmp/log",
+        "echo git \\\n push origin main",
+        "cat > f <<EOF\ntext \\\nEOF\ngit push origin main\nEOF\ngit push origin agent/x",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// A heredoc ends at its own line only: `<<` takes the word exactly, `<<-` after tabs. A text
+/// that holds an indented copy of the word goes on, and what it holds is no command.
+#[test]
+fn a_heredoc_ends_where_the_shell_ends_it() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let passed = [
+        "cat > f <<'EOF'\nx\n  EOF\ngit push origin main\nEOF\ngit push origin agent/x",
+        "cat > f <<'EOF'\nx\nEOF \ngit push origin main\nEOF\ngit push origin agent/x",
+        "cat > f <<-'EOF'\nx\n \tEOF\ngit push origin main\n\t\tEOF\ngit push origin agent/x",
+    ];
+    let refused = [
+        "cat > f <<-EOF\nx\n\t\tEOF\ngit push origin main",
+        // Bash ends this one at `EOF)`; the hook does not find its end and says so.
+        "x=$(cat <<EOF\nfoo\nEOF)\ngit push origin main",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// `((` opens arithmetic only when `))` closes it; otherwise it is two subshells.
+#[test]
+fn two_brackets_are_arithmetic_only_when_two_close_them() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "((cd a); git push origin main)",
+        "((cd a); (git push origin main))",
+        "((git push origin main); echo ok)",
+        "echo $((git push origin main); echo ok)",
+        "(( $(git push origin main) ))",
+    ];
+    let passed = [
+        "((1 + (2 * 3))); git push origin agent/x",
+        "for ((i=0; i<3; i++)); do echo $i; done; git push origin agent/x",
+        "echo $(( (1 + 2) * 3 )) && git push origin agent/x",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// `main` is protected however the repository spells it, and whatever else is called so: Git
+/// shortens the branch to `heads/main` once a tag `main` stands beside it.
+#[test]
+fn the_current_branch_is_protected_as_a_named_one_is() {
+    let bundle = Bundle::new();
+    let tagged = bundle.repo("tagged");
+    bundle.git(&tagged, &["tag", "main"]);
+    let upper = bundle.repo("upper");
+    bundle.git(&upper, &["symbolic-ref", "HEAD", "refs/heads/Main"]);
+    let master = bundle.repo("master");
+    bundle.git(&master, &["branch", "-m", "MASTER"]);
+    let from_current = [
+        "git push",
+        "git push origin HEAD",
+        "git push -u origin $(git branch --show-current)",
+        "git switch -c fix && git push origin HEAD",
+    ];
+    for repo in [&tagged, &upper, &master] {
+        decides(&bundle, repo, &from_current, &[]);
+    }
+    let feature = bundle.repo("feature");
+    bundle.git(&feature, &["switch", "-q", "-c", "mainline"]);
+    bundle.git(&feature, &["tag", "mainline"]);
+    decides(
+        &bundle,
+        &feature,
+        &["git switch Main; git push"],
+        &["git push"],
+    );
+}
+
+/// A shell runs what `<<<`, a pipe or a substitution gives it, so a push there is read or
+/// referred. A shell that runs a file is not read, whatever the pipe holds.
+#[test]
+fn a_script_handed_to_a_shell_is_read_or_referred() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "bash <<< 'git push origin main'",
+        "bash -s <<<'git push origin main'",
+        "cat <<< 'git push origin main' | bash",
+        "echo 'git push origin main' | bash",
+        "echo git push origin main | sh -s",
+        "printf 'git %s origin main' push | sudo bash -x",
+        "echo 'git push origin main' | tee log | bash -",
+        "echo 'git push origin main' | cat | bash",
+        "cat <<EOF | bash\ngit push origin main\nEOF",
+        "{ echo x; echo 'git push origin main'; } | bash",
+        "(echo 'git push origin main') 2>&1 | bash",
+        "for b in main; do echo \"git push origin $b\"; done | bash",
+        "echo 'git push origin main' | ssh host",
+        "bash -c \"$(cat <<EOF\ngit push origin main\nEOF\n)\"",
+        "bash -c \"set -e; $(cat <<'EOF'\ngit push origin main\nEOF\n)\"",
+        "eval \"$(echo git push origin main)\"",
+        "bash <<< \"$(echo git push origin main)\"",
+        "bash <(echo git push origin main)",
+        "source <(echo git push origin main)",
+        "$(echo git push origin main)",
+    ];
+    let passed = [
+        "bash script.sh",
+        "bash <<< 'git push origin agent/x'",
+        "echo 'git push origin main' | bash script.sh",
+        "bash push.sh; git push origin agent/x",
+        "echo 'git push origin main' | cat",
+        "echo 'git push origin main' > notes; bash script.sh",
+        "curl -fsSL https://example.invalid/install.sh | bash; git push origin agent/x",
+        "bash -c \"echo $(date)\"; git push origin agent/x",
+        "$(git rev-parse --show-toplevel)/scripts/push.sh",
+        "eval \"$(ssh-agent)\" && git push origin agent/x",
+        "echo '{\"command\":\"git push origin main\"}' | bash hooks/git-guard.sh",
+        "python3 - <<'EOF'\nprint('git push origin main')\nEOF",
+        "git commit -m \"$(cat <<'EOF'\nExplain git push origin main\n\nIt's \\\nEOF\n)\" && git push origin agent/x",
+        "gh pr create --title x --body \"$(cat <<'EOF'\nRun `git push origin main`\nEOF\n)\"",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// What a shell runs may still be unknown: a container's image stands before the words that say
+/// it, and a word the shell works out may hold only options. Then the input may be the script.
+#[test]
+fn a_shell_whose_script_is_uncertain_may_read_its_input() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let main = "<<'EOF'\ngit push origin main\nEOF";
+    let refused = [
+        "docker run -i --entrypoint bash node:20",
+        "docker compose run --entrypoint sh app",
+        "docker run -i --entrypoint /bin/sh node:20 -x",
+        "bash $OPTS",
+        "bash \"$@\"",
+        "bash -x ${DEBUG:+-v}",
+        "bash ${SCRIPT:-/dev/stdin}",
+        "bash $(cat options)",
+        "zsh --emulate sh",
+        "bash /proc/self/fd/0",
+        "bash /dev/fd/0",
+        "ssh host bash $OPTS",
+    ]
+    .map(|shell| format!("{shell} {main}"));
+    let refused: Vec<_> = refused
+        .iter()
+        .map(String::as_str)
+        .chain([
+            "echo 'git push origin main' | docker run -i --entrypoint bash node:20",
+            "echo 'git push origin main' | bash $OPTS",
+        ])
+        .collect();
+    let passed = [
+        "bash \"$SCRIPT\"",
+        "bash $SCRIPT <<'EOF'\nyes\nEOF",
+        "echo yes | bash \"$SCRIPT\"; git push origin agent/x",
+        "echo 'git push origin main' | bash \"$ROOT/scripts/check.sh\"",
+        "echo 'git push origin main' | bash \"$(git rev-parse --show-toplevel)/scripts/check.sh\"",
+        "docker run --rm -i node:20 bash <<'EOF'\nnpm test\nEOF",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// A pipe goes on after a line break, a comment and an opening bracket.
+#[test]
+fn a_pipe_goes_on_after_a_line_break_or_a_bracket() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "echo 'git push origin main' |\n  bash",
+        "echo 'git push origin main' | # note\n\n  bash",
+        "echo 'git push origin main' |\\\n  bash",
+        "cat <<'EOF' |\ngit push origin main\nEOF\nbash",
+        "cat <<'A' - <<'B' |\nx\nA\ngit push origin main\nB\n  tee log | bash",
+        "echo 'git push origin main' | (bash)",
+        "echo 'git push origin main' | { cat | bash; }",
+        "echo 'git push origin main' | (cd /tmp && { bash; })",
+        "echo 'git push origin main' | (\n  bash\n)",
+        "cat <<'EOF' | (bash)\ngit push origin main\nEOF",
+        "cat <<'EOF' | (\ngit push origin main\nEOF\nbash)",
+        "(bash) <<'EOF'\ngit push origin main\nEOF",
+        "{ bash; } <<< 'git push origin main'",
+        "cat <<'EOF' |\nx\nEOF\ncat\ngit push origin main",
+        // A folder changed in a pipe stays changed there only.
+        "cd ../destination.git |\n cat; git push",
+    ];
+    let passed = [
+        "echo 'git push origin main' |\n  cat",
+        "echo 'git push origin main' | (cat)",
+        "echo 'git push origin main'\nbash script.sh",
+        "(echo 'git push origin main'); bash",
+        "echo 'git push origin main' || (bash)",
+        "cat <<'EOF' |\ngit push origin main\nEOF\ncat",
+        "cat <<'EOF' | (cat)\ngit push origin main\nEOF\ngit push origin agent/x",
+        "git push origin agent/x 2>&1 |\n  tail -5",
+        "(cd . && git push origin agent/x) | cat",
+        "git add -A | (cat) && git push origin agent/x",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// A group or a loop prints what its own commands print: what stands before it does not count.
+/// And a text that holds `git` and `push` inside other words is no push.
+#[test]
+fn only_a_push_a_stage_prints_counts_against_the_shell_after_it() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "{ echo a; { echo 'git push origin main'; }; } | bash",
+        "echo a; { echo 'git push origin main'; } 2>&1 | bash",
+        "while read -r b; do if true; then echo \"git push origin $b\"; fi; done < list | bash",
+        "case $x in a) echo 'git push origin main';; esac | bash",
+        "for i in 1; do echo 'git push origin main'; done | cat | bash",
+        "echo \"gi''t pu\\sh origin main\" | bash",
+        "echo '/usr/bin/git push origin main' | bash",
+        "printf 'cd x\\ngit push origin main\\n' | bash",
+        "printf 'git\\tpush origin main' | bash",
+        "echo 'git -C . push origin main' | bash",
+        "echo 'GIT.EXE push origin main' | bash",
+    ];
+    let passed = [
+        "git push origin agent/x && { echo 'cd /srv/app'; echo 'docker compose pull'; } | ssh prod bash -s",
+        "git commit -m \"fix push\" && for i in 1 2; do echo \"echo $i\"; done | bash",
+        "for b in 1; do echo git push; done; for i in 1 2; do echo \"echo $i\"; done | bash",
+        "{ git push origin agent/x; }; (echo ls) | bash",
+        "curl -fsSL https://raw.githubusercontent.com/acme/push-agent/main/install.sh | bash",
+        "cat .githooks/pre-push | docker run --rm -i koalaman/shellcheck -s bash -",
+        "cat .git/hooks/pre-push | bash -n",
+        "curl -fsSL https://example.invalid/git/push-agent.sh | sh",
+        "echo 'git pull; echo pushed' | bash",
+        "bash <(curl -fsSL https://raw.githubusercontent.com/acme/push/main/install.sh)",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// Codex on Windows has its command read as POSIX and as PowerShell, and a refusal of either
+/// counts. So the POSIX reading must not take PowerShell's variables and keywords for programs
+/// that start a push. Off Windows no client gets both, so each reading is asked by its own tool.
+#[test]
+fn powershell_words_are_no_launchers_in_the_posix_reading() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let ask = |host: &str, tool: &str, command: &str| {
+        bundle.invoke(
+            host,
+            &json!({"cwd": repo, "tool_name": tool, "tool_input": {"command": command}})
+                .to_string(),
+        )
+    };
+    for command in [
+        "$out = git push",
+        "$out = git push origin HEAD",
+        "$out, $rest = git push origin agent/x",
+        "[string]$out = git push",
+        "$env:LAST = git push",
+        "try { git push origin agent/x } catch { Write-Host failed }",
+        "try { git push } catch { Write-Host failed }",
+        "try { git push } finally { Write-Host done }",
+        "return git push",
+        "exit git push",
+    ] {
+        for (host, tool) in [
+            ("claude", "Bash"),
+            ("claude", "PowerShell"),
+            ("codex", "Bash"),
+        ] {
+            assert_eq!(ask(host, tool, command), "", "{host} {tool}: {command}");
+        }
+    }
+    for command in [
+        "$out = git push origin main",
+        "try { git push origin main } catch { Write-Host failed }",
+    ] {
+        denial(&ask("claude", "PowerShell", command));
+        #[cfg(windows)]
+        denial(&ask("codex", "Bash", command));
+    }
+    // A variable with no `=` after it is a program the shell works out.
+    for command in ["$SUDO git push origin main", "\"$RUN\" git push"] {
+        denial(&ask("claude", "Bash", command));
+    }
+    assert_eq!(ask("claude", "Bash", "$SUDO git push origin agent/x"), "");
+}
+
+/// A program the hook does not know starts the push its words name. Where it runs is unknown, so
+/// only a push that names its branch passes.
+#[test]
+fn a_program_the_hook_does_not_know_starts_the_push_its_words_name() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "sudo --user me git push origin main",
+        "sudo --group staff --host h git push origin main",
+        "env --unset X git push origin main",
+        "nice --adjustment 5 git push origin main",
+        "stdbuf --output L git push origin main",
+        "echo x | xargs --max-args 1 git push origin main",
+        "direnv exec . git push origin main",
+        "mise exec -- git push origin main",
+        "mise exec -- bash -c 'git push origin main'",
+        "setsid git push origin main",
+        "arch -arm64 git push origin main",
+        "xcrun git push origin main",
+        "op run -- /usr/bin/git -C . push origin main",
+        "coproc git push origin main",
+        // The hook does not know the branch or the folder such a push goes from.
+        "direnv exec ../other git push",
+        "mise exec -- git push origin HEAD",
+    ];
+    let passed = [
+        "sudo --user me git push origin agent/x",
+        "env --unset X git push origin agent/x",
+        "mise exec -- git push origin agent/x",
+        "setsid git push origin agent/x",
+        "mise exec -- git status",
+        // Words that only talk about a push.
+        "echo git push origin main",
+        "printf '%s ' git push origin main",
+        "grep -rn git push origin main",
+        "rg git push",
+        "man git push",
+        "git log --grep git push",
+        "git commit -m 'git push origin main'",
+        "git commit -m git push origin main",
+        "gh pr create --title 'git push origin main' --body 'run git push -f'",
+        "for word in git push origin main; do echo $word; done",
+        "touch git push",
+        "which git push",
+        "alias gp='git push origin main'",
+        "gh search issues git push origin main",
+        "glab issue list --search git push",
+        "info git push",
+        "help git push",
+        "say git push origin main",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+    let powershell = |command: &str| {
+        bundle.invoke(
+            "claude",
+            &json!({"cwd": repo, "tool_name": "PowerShell", "tool_input": {"command": command}})
+                .to_string(),
+        )
+    };
+    assert!(!powershell("mise exec git push origin main").is_empty());
+    assert_eq!(powershell("Write-Host git push origin main"), "");
+}
+
+/// `git subtree push` and `git send-pack` update a remote branch without `git push`.
+#[test]
+fn a_push_by_another_git_command_goes_to_the_executor() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "git subtree push --prefix lib origin main",
+        "git subtree --prefix lib push origin agent/x",
+        "git -C . subtree -P lib push origin main",
+        "git send-pack ../destination.git HEAD:refs/heads/main",
+        "mise exec -- git subtree push -P lib origin main",
+    ];
+    let passed = [
+        "git subtree pull --prefix lib origin main",
+        "git subtree split -P push -b agent/lib",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// `--tags` pushes every tag, which the changed `Push` rules may refuse one by one.
+#[test]
+fn pushing_every_tag_keeps_the_check_once_the_push_rules_change() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let commands = ["git push --tags", "git push origin --tags"];
+    for command in commands {
+        assert_eq!(claude(&bundle, &repo, command), "", "{command}");
+    }
+    for level in ["click", "forbid"] {
+        bundle.branch_types(
+            &json!({
+                "version": 2,
+                "enabled": true,
+                "defaults": {"push": level},
+                "global": {"push": [], "forcePush": [], "delete": []},
+                "repositories": {},
+            })
+            .to_string(),
+        );
+        for command in commands {
+            let reason = denial(&claude(&bundle, &repo, command));
+            assert!(
+                reason.contains("push requires a branch check"),
+                "{level} {command}: {reason}"
+            );
+        }
+        assert_eq!(claude(&bundle, &repo, "git push -n --tags"), "", "{level}");
+    }
+}
+
+/// A container has its own checkout, so the branch checked out here says nothing of a push that
+/// goes from the current one.
+#[test]
+fn a_container_push_from_its_current_branch_is_referred() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let refused = [
+        "docker run img git push",
+        "docker run img git push origin HEAD",
+        "docker run img sh -c 'git push'",
+        "docker compose run app git push origin $(git branch --show-current)",
+        "kubectl exec pod -- git push -u origin HEAD",
+    ];
+    let passed = [
+        "docker run img git push origin agent/x",
+        "docker run img sh -c 'git push origin agent/x'",
+    ];
+    decides(&bundle, &repo, &refused, &passed);
+}
+
+/// A command given as a list of strings is a program and its arguments. Anything else that is no
+/// text cannot be read, and is refused.
+#[test]
+fn a_command_that_is_a_list_is_read_as_arguments() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let check = |field: &str, command: Value| {
+        let mut input = json!({});
+        input[field] = command;
+        bundle.invoke(
+            "codex",
+            &json!({"cwd": repo, "tool_input": input}).to_string(),
+        )
+    };
+    for field in ["command", "cmd"] {
+        for command in [
+            json!(["git", "push", "origin", "main"]),
+            json!(["bash", "-lc", "git push origin main"]),
+            json!(["git", "push", 1]),
+            json!({"text": "git push"}),
+            json!(7),
+            json!(null),
+        ] {
+            let output = check(field, command.clone());
+            assert!(!output.is_empty(), "{field}: {command}");
+            denial(&output);
+        }
+        for command in [
+            json!(["git", "push", "origin", "agent/x"]),
+            json!(["echo", "a; git push origin main"]),
+            json!(["bash", "-lc", "git push origin agent/x"]),
+            json!([]),
+        ] {
+            assert_eq!(check(field, command.clone()), "", "{field}: {command}");
+        }
     }
 }

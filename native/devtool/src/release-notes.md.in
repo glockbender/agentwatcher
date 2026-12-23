@@ -43,12 +43,3 @@ update comes from its maker.
 
 Open Settings → Tooling and install the hooks for whichever agents you use.
 Nothing is written to any agent's configuration until you press install there.
-
-## JetBrains IDE plugin (macOS)
-
-It works with the Mac app only.
-The `agent-watch-ide-*.zip` attached here, when one is, is optional: it makes a
-click on a row land on the terminal tab a session runs in rather than on the IDE window.
-Install it inside the IDE — Settings → Plugins → the gear → Install Plugin from Disk.
-The Tooling page in Settings lists every JetBrains IDE it finds and opens that page for
-the one you pick, with the file's path already copied.

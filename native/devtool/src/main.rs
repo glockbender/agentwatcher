@@ -27,7 +27,7 @@ Writing              measure-sentences FILE.md
 Client tests         git-e2e --help, test-cli-close, test-git-upgrade
 Update tests         e2e-update [--from TAG [--as OLDER_VERSION]]
 README recordings    media --help
-CI checks            ci app-version|plugin-version TAG, ci local-plugin, ci app-signing|plugin-signing, ci draft TAG";
+CI checks            ci app-version TAG, ci app-signing, ci draft TAG";
 
 /// The commands that drive macOS, a virtual machine or a Unix process. Their modules are built
 /// on Unix alone, so that the rest — the document checks and the sentence counter — builds

@@ -197,4 +197,20 @@ final class EventDebugLogTests: XCTestCase {
         XCTAssertLessThanOrEqual(lines.count, EventDebugLog.maximumEntryCount + 1)
     }
 
+    /// The red button closes the window past the switch in Settings, which has to hear of it.
+    @MainActor
+    func testTheEventLogSaysWhenItHasClosed() async throws {
+        let closed = expectation(description: "told")
+        var visibleWhenTold: Bool?
+        var log: EventDebugWindowController?
+        let made = EventDebugWindowController {
+            visibleWhenTold = log?.isVisible
+            closed.fulfill()
+        }
+        log = made
+        try XCTUnwrap(made.window).close()
+
+        await fulfillment(of: [closed], timeout: 30)
+        XCTAssertEqual(visibleWhenTold, false)
+    }
 }

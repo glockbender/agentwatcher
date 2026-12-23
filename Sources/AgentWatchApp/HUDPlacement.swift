@@ -19,12 +19,27 @@ enum HUDPlacement {
         }
         guard
             let savedOrigin,
-            let savedScreen = visibleFrames.first(where: { $0.contains(savedOrigin) })
+            let savedScreen = screen(holding: savedOrigin, size: size, among: visibleFrames)
         else {
             return upperRightOrigin(for: size, in: primaryVisibleFrame, margin: margin)
         }
 
         return clamped(savedOrigin, for: size, in: savedScreen, margin: margin)
+    }
+
+    /// The saved place is the lower-left corner, and a widget grows downward: with more rows than
+    /// it was left with, that corner can lie under the screen the widget still stands on. No
+    /// screen holds the corner then, and the one the widget would cover most of is its screen.
+    private static func screen(holding origin: NSPoint, size: NSSize, among frames: [NSRect]) -> NSRect? {
+        if let frame = frames.first(where: { $0.contains(origin) }) {
+            return frame
+        }
+        let widget = NSRect(origin: origin, size: size)
+        let shared = { (frame: NSRect) in
+            let part = frame.intersection(widget)
+            return part.width * part.height
+        }
+        return frames.filter { shared($0) > 0 }.max { shared($0) < shared($1) }
     }
 
     /// The middle of a screen, where a widget that has been lost is easiest to find again.

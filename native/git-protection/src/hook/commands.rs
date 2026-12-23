@@ -26,11 +26,35 @@ pub(super) fn program(word: &str) -> String {
 fn wrapper(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "sudo" => &[
-            "-u", "-g", "-h", "-p", "-C", "-D", "--chdir", "-r", "-t", "-U",
+            "-u",
+            "--user",
+            "-g",
+            "--group",
+            "-h",
+            "--host",
+            "-p",
+            "--prompt",
+            "-C",
+            "--close-from",
+            "-D",
+            "--chdir",
+            "-R",
+            "--chroot",
+            "-r",
+            "--role",
+            "-t",
+            "--type",
+            "-T",
+            "--command-timeout",
+            "-U",
+            "--other-user",
         ],
         "doas" => &["-u", "-C"],
         "env" => &[
+            "-a",
+            "--argv0",
             "-u",
+            "--unset",
             "-C",
             "--chdir",
             "-S",
@@ -40,14 +64,30 @@ fn wrapper(name: &str) -> Option<&'static [&'static str]> {
             "-U",
         ],
         "exec" => &["-a"],
-        "nice" => &["-n"],
+        "nice" => &["-n", "--adjustment"],
         "timeout" | "gtimeout" => &["-k", "-s", "--kill-after", "--signal"],
         "xargs" => &[
-            "-I", "-L", "-n", "-P", "-s", "-E", "-d", "-a", "-J", "-R", "-S",
+            "-I",
+            "-L",
+            "-n",
+            "--max-args",
+            "-P",
+            "--max-procs",
+            "-s",
+            "--max-chars",
+            "-E",
+            "-d",
+            "--delimiter",
+            "-a",
+            "--arg-file",
+            "--process-slot-var",
+            "-J",
+            "-R",
+            "-S",
         ],
-        "stdbuf" => &["-i", "-o", "-e"],
+        "stdbuf" => &["-i", "--input", "-o", "--output", "-e", "--error"],
         "caffeinate" => &["-t", "-w"],
-        "ionice" => &["-c", "-n", "-p"],
+        "ionice" => &["-c", "--class", "-n", "--classdata", "-p", "--pid"],
         "command" | "builtin" | "nohup" | "time" | "chronic" => &[],
         _ => return None,
     })
@@ -138,18 +178,141 @@ pub(super) fn harmless(words: &[String]) -> bool {
     {
         return false;
     }
-    match name.as_str() {
-        // They read, print, wait or signal, write no file and start no program. `rg --pre` and
-        // `sort --compress-program` start one, so they are not here.
-        "true" | "false" | ":" | "echo" | "printf" | "pwd" | "sleep" | "date" | "ls" | "test"
-        | "[" | "which" | "cat" | "head" | "tail" | "wc" | "grep" | "diff" | "jq" | "kill"
-        | "pkill" | "killall" => true,
-        // They write the files their words name, or files inside the folders they name.
-        "tee" | "rm" | "mkdir" | "touch" | "cp" | "mv" | "ln" | "chmod" | "uniq" => {
-            !words.iter().any(|word| may_name_git_files(word))
+    ONLY_READ.contains(&name.as_str())
+        || (WRITE_NAMED.contains(&name.as_str())
+            && !words.iter().any(|word| may_name_git_files(word)))
+}
+
+/// Programs that read, print, wait or signal, write no file and start no program. `rg --pre` and
+/// `sort --compress-program` start one, so they are not here.
+const ONLY_READ: [&str; 22] = [
+    "true", "false", ":", "echo", "printf", "pwd", "sleep", "date", "ls", "test", "[", "which",
+    "cat", "head", "tail", "wc", "grep", "diff", "jq", "kill", "pkill", "killall",
+];
+
+/// Programs that write the files their words name, or files inside the folders they name.
+const WRITE_NAMED: [&str; 9] = [
+    "tee", "rm", "mkdir", "touch", "cp", "mv", "ln", "chmod", "uniq",
+];
+
+/// Programs and keywords that may start a program, but never the one their words name: those are
+/// patterns, files, topics or values.
+const TAKE_TEXT: [&str; 38] = [
+    "gh", "glab", "info", "help", "say", "apropos", "whatis", "type", "whereis", "logger",
+    "basename", "dirname", "return", "throw", "exit", "rg", "ag", "ack", "egrep", "fgrep", "sed",
+    "awk", "sort", "cut", "tr", "less", "more", "man", "tldr", "for", "select", "case", "[[",
+    "export", "local", "alias", "set", "read",
+];
+
+/// Whether a program may start the command its words name: any program that `embedded` does not
+/// read by its own rules and the hook does not know to take its words for something else. So a
+/// launcher needs no entry of its own.
+///
+/// On Windows Codex's PowerShell text is read as POSIX too, so what PowerShell starts a statement
+/// with is no launcher: `$out = git push`, `[string]$out = …`, `try { … }`. Without the `=` a
+/// variable is a program a POSIX shell still works out: `$SUDO git push`.
+fn may_start_its_words(name: &str, rest: &[String]) -> bool {
+    let assigns = rest
+        .iter()
+        .take_while(|word| program(word) != "git")
+        .any(|word| matches!(word.as_str(), "=" | "+="));
+    !(name.starts_with('[')
+        || (name.starts_with('$') && assigns)
+        || super::powershell::BLOCK_KEYWORDS.contains(&name)
+        || ONLY_READ.contains(&name)
+        || WRITE_NAMED.contains(&name)
+        || TAKE_TEXT.contains(&name)
+        || SHELLS.contains(&name)
+        || super::powershell::READS.contains(&name)
+        || super::cmd::PRINTS.contains(&name)
+        || matches!(
+            name,
+            "git" | "pwsh" | "powershell" | "cmd" | "forfiles" | "runas" | "eval" | "ssh"
+        )
+        || matches!(name, "watch" | "parallel" | "find"))
+}
+
+/// Whether what the command starts runs in a checkout or a folder the hook does not know: in a
+/// container, or through a program it knows nothing of.
+pub(super) fn starts_elsewhere(words: &[String]) -> bool {
+    let i = command_index(words);
+    words.get(i).is_some_and(|word| {
+        let name = program(word);
+        is_container(&name) || may_start_its_words(&name, &words[i + 1..])
+    })
+}
+
+/// The push a program the hook does not know starts: the first word that names Git with a push
+/// after it, or the `-c` script of the first shell.
+fn started_push(rest: &[String], name_of: Names) -> Option<Embedded<'_>> {
+    let mut n = 0;
+    while let Some(word) = rest.get(n) {
+        let args = &rest[n + 1..];
+        // Options already read are passed over, so a long command is read once.
+        n += 1;
+        if name_of(word) == "git" {
+            if pushes(args) {
+                return Some(Embedded::Command(&rest[n - 1..]));
+            }
+            n += git_subcommand(args);
+        } else if is_shell(word, name_of) {
+            let options = shell_options(args);
+            n += options.end;
+            if let Some(script) = rest.get(n).filter(|_| options.script) {
+                return Some(Embedded::Script(script.clone()));
+            }
         }
-        _ => false,
     }
+    None
+}
+
+/// Whether the arguments of `git` update a remote: `push`, `send-pack` or `subtree push`.
+pub(super) fn pushes(args: &[String]) -> bool {
+    let Some((subcommand, mut rest)) = args[git_subcommand(args)..].split_first() else {
+        return false;
+    };
+    if subcommand == "subtree" {
+        while let Some(option) = rest.first().filter(|w| w.starts_with('-')) {
+            let value = matches!(
+                option.as_str(),
+                "-P" | "--prefix"
+                    | "-b"
+                    | "--branch"
+                    | "-m"
+                    | "--message"
+                    | "--annotate"
+                    | "--onto"
+            );
+            rest = rest.get(1 + usize::from(value)..).unwrap_or_default();
+        }
+        return rest.first().is_some_and(|operation| operation == "push");
+    }
+    matches!(subcommand.as_str(), "push" | "send-pack")
+}
+
+/// The words the shell replaces by what a command prints and then runs: a program named by
+/// `$(…)` or backticks, and `<(…)` handed to a shell, `source` or `.` as its script.
+pub(super) fn printed_code(words: &[String]) -> impl Iterator<Item = &str> {
+    let i = command_index(words);
+    let runs_file = words
+        .get(i)
+        .is_some_and(|w| is_shell(w, program) || matches!(w.as_str(), "source" | "."));
+    words
+        .iter()
+        .enumerate()
+        .skip(i)
+        .filter_map(move |(n, word)| {
+            if n == i {
+                // What follows the substitution is a path: `$(git rev-parse --show-toplevel)/push.sh`.
+                let (open, close) = [("$(", ')'), ("`", '`')]
+                    .into_iter()
+                    .find(|(open, _)| word.starts_with(open))?;
+                let end = word.rfind(close).unwrap_or(word.len());
+                word.get(open.len()..end)
+            } else {
+                (runs_file && word.starts_with("<(")).then_some(word.as_str())
+            }
+        })
 }
 
 /// Whether a word may name a file in Git's own folder: it names `.git` or `HEAD` in any case,
@@ -343,25 +506,74 @@ fn shell_positions(words: &[String], i: usize, name_of: Names) -> Vec<usize> {
     Vec::new()
 }
 
-fn shell_script<T: AsRef<str>>(args: &[T]) -> Option<&str> {
+/// Where a shell takes its commands from.
+enum Source<'a> {
+    Script(&'a str),
+    Input,
+    /// A file, or nothing at all.
+    Elsewhere,
+}
+
+/// The options in front of what a shell runs.
+struct ShellOptions {
+    /// `-c`: the word after the options is a script.
+    script: bool,
+    /// `-s`: the script comes from the input, whatever words follow.
+    input: bool,
+    end: usize,
+}
+
+fn shell_options<T: AsRef<str>>(args: &[T]) -> ShellOptions {
     let mut i = 0;
     let mut script = false;
+    let mut input = false;
     while let Some(option) = args.get(i).map(AsRef::as_ref) {
         match option {
-            "-o" | "+o" | "-O" | "+O" | "--rcfile" | "--init-file" => i += 2,
-            "--" => {
+            "-o" | "+o" | "-O" | "+O" | "--rcfile" | "--init-file" | "--emulate" => i += 2,
+            "--" | "-" => {
                 i += 1;
                 break;
             }
             _ if option.starts_with("--") => i += 1,
-            _ if option.starts_with('-') && option.len() > 1 => {
-                script |= option.contains('c');
+            _ if option.starts_with(['-', '+']) && option.len() > 1 => {
+                script |= option.starts_with('-') && option.contains('c');
+                input |= option.starts_with('-') && option.contains('s');
                 i += 1 + usize::from(option.ends_with(['o', 'O']));
             }
             _ => break,
         }
     }
-    args.get(i).filter(|_| script).map(AsRef::as_ref)
+    ShellOptions {
+        script,
+        input,
+        end: i.min(args.len()),
+    }
+}
+
+fn shell_source<T: AsRef<str>>(args: &[T]) -> Source<'_> {
+    let options = shell_options(args);
+    match args.get(options.end).map(AsRef::as_ref) {
+        Some(text) if options.script => Source::Script(text),
+        None if !options.script => Source::Input,
+        Some("/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0") => Source::Input,
+        Some(word) if may_hold_options(word) => Source::Input,
+        _ if options.input => Source::Input,
+        _ => Source::Elsewhere,
+    }
+}
+
+/// Whether the shell works out the word and may get options or nothing: `$OPTS`, `"$@"`. A path
+/// after the unknown part names a file, `$ROOT/check.sh`.
+fn may_hold_options(word: &str) -> bool {
+    let known = word.rfind([')', '}', '`']).map_or(0, |end| end + 1);
+    word.starts_with(['$', '`']) && !word[known..].contains('/')
+}
+
+fn shell_script<T: AsRef<str>>(args: &[T]) -> Option<&str> {
+    match shell_source(args) {
+        Source::Script(text) => Some(text),
+        _ => None,
+    }
 }
 
 fn remote_script(args: &[String]) -> String {
@@ -374,20 +586,27 @@ fn remote_script(args: &[String]) -> String {
     args.get(i + 1..).unwrap_or_default().join(" ")
 }
 
-/// Whether the command runs what reaches its standard input as code, such as `bash <<X`.
+/// Whether the command runs what reaches its standard input as code, such as `bash <<X`. A shell
+/// that runs a file, `bash script.sh`, only hands it on.
 pub(super) fn reads_stdin(words: &[String], name_of: Names) -> bool {
     let i = index(words, name_of);
     let shells = shell_positions(words, i, name_of);
-    if !shells.is_empty() {
+    if words.get(i).is_some_and(|w| is_container(&name_of(w))) {
+        // The image or the pod may stand between the shell and its words, and looks like a file.
         return shells
             .iter()
             .any(|&shell| shell_script(&words[shell + 1..]).is_none());
+    }
+    if !shells.is_empty() {
+        return shells
+            .iter()
+            .any(|&shell| matches!(shell_source(&words[shell + 1..]), Source::Input));
     }
     if words.get(i).is_some_and(|w| name_of(w) == "ssh") {
         let remote = remote_script(&words[i + 1..]);
         let args: Vec<_> = remote.split_whitespace().collect();
         return args.is_empty()
-            || (is_shell(args[0], name_of) && shell_script(&args[1..]).is_none());
+            || (is_shell(args[0], name_of) && matches!(shell_source(&args[1..]), Source::Input));
     }
     i == words.len()
         && words.iter().any(|w| name_of(w) == "sudo")
@@ -588,6 +807,7 @@ pub(super) fn embedded(words: &[String], name_of: Names) -> Vec<Embedded<'_>> {
                 }
             }
         }
+        name if may_start_its_words(name, rest) => result.extend(started_push(rest, name_of)),
         _ => {}
     }
     result

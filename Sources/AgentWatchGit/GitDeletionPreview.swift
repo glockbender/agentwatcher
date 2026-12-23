@@ -7,7 +7,8 @@ public enum GitDeletionPreview: Equatable, Sendable {
     private static let key = "mothership.protectedBranch"
 
     /// Git locks the repository config for each write. Matching the exact previous value avoids
-    /// replacing other branches, including concurrent edits from a second working copy.
+    /// replacing other branches, including concurrent edits from a second working copy. Every
+    /// spelling of the name goes, since every one of them protects the branch.
     public static func setProjectRule(in folder: URL, branch: String, protected: Bool) throws -> Self {
         let current = try read(in: folder, branch: branch)
         switch (protected, current) {
@@ -16,9 +17,12 @@ public enum GitDeletionPreview: Equatable, Sendable {
                 ["config", "--local", "--fixed-value", "--replace-all", "--", key, branch, branch], in: folder)
             guard result.status == 0 else { throw PreviewError.writeFailed }
         case (false, .projectRule):
-            let result = try git(["config", "--local", "--fixed-value", "--unset-all", "--", key, branch], in: folder)
-            // Another writer may already have removed the rule. Read the effective setting below.
-            guard result.status == 0 || result.status == 5 else { throw PreviewError.writeFailed }
+            for spelling in Set(try rules(in: folder, includeFiles: false).filter { same($0, branch) }) {
+                let result = try git(
+                    ["config", "--local", "--fixed-value", "--unset-all", "--", key, spelling], in: folder)
+                // Another writer may already have removed the rule. Read the effective setting below.
+                guard result.status == 0 || result.status == 5 else { throw PreviewError.writeFailed }
+            }
         default:
             return current
         }
@@ -34,19 +38,24 @@ public enum GitDeletionPreview: Equatable, Sendable {
         if format.status == 1 { throw PreviewError.invalidBranch }
         guard format.status == 0 else { throw PreviewError.unreadableRepository }
 
-        if branch == "main" || branch == "master" { return .builtIn }
-        if try contains(branch, in: folder, includeFiles: false) { return .projectRule }
-        if try contains(branch, in: folder, includeFiles: true) { return .includedRule }
+        if same(branch, "main") || same(branch, "master") { return .builtIn }
+        if try rules(in: folder, includeFiles: false).contains(where: { same($0, branch) }) { return .projectRule }
+        if try rules(in: folder, includeFiles: true).contains(where: { same($0, branch) }) { return .includedRule }
         return .dependsOnRemote
     }
 
-    private static func contains(_ branch: String, in folder: URL, includeFiles: Bool) throws -> Bool {
+    /// Letter case aside, as the check before a push compares names: on this disk `Release` and
+    /// `release` can be one ref. Unicode normalization is not touched, as in Git.
+    private static func same(_ one: String, _ other: String) -> Bool {
+        one.lowercased().utf8.elementsEqual(other.lowercased().utf8)
+    }
+
+    private static func rules(in folder: URL, includeFiles: Bool) throws -> [String] {
         let config = try git(
             ["config", "--local", includeFiles ? "--includes" : "--no-includes", "--null", "--get-all", key],
             in: folder)
         guard config.status == 0 || config.status == 1 else { throw PreviewError.unreadableRepository }
-        // Git compares ref names byte for byte, including their Unicode normalization.
-        return config.output.split(separator: 0).contains { $0.elementsEqual(branch.utf8) }
+        return config.output.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
     }
 
     private enum PreviewError: LocalizedError {

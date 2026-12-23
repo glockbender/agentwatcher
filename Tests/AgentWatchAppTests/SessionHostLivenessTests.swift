@@ -131,6 +131,22 @@ final class SessionHostLivenessTests: XCTestCase {
         )
     }
 
+    /// The core takes the terminal's process off such a row; the watch on it has to go as well,
+    /// or closing the terminal closes a thread that goes on in ChatGPT.app.
+    func testAThreadTakenUpInTheDesktopApplicationIsNoLongerWatchedInItsTerminal() {
+        let registry = SessionHostRegistry { _ in }
+        var thread = testSession(source: .codex, clientKind: .cli, lastObservedAt: Date())
+        thread.agentProcessID = getpid()
+        registry.associate(thread)
+        XCTAssertEqual(registry.watchedSessionIDs, [thread.id])
+
+        thread.clientKind = .desktop
+        thread.agentProcessID = nil
+        registry.associate(thread)
+
+        XCTAssertTrue(registry.watchedSessionIDs.isEmpty)
+    }
+
     /// The same rule, now asked by name, because two paths need it and only one used to ask.
     ///
     /// Vouching for a remembered row asked it. Deciding which application to raise did not,

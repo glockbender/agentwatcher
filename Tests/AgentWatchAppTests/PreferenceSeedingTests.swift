@@ -124,6 +124,7 @@ final class PreferenceSeedingTests: XCTestCase {
                 ThemeStore(preferences: preferences, folder: nil),
                 RowLayoutStore(preferences: preferences),
                 AppUpdater(preferences: preferences),
+                ResourceSettings(preferences: preferences),
             ]
         )
     }

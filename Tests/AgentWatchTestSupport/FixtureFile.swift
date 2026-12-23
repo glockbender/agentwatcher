@@ -17,6 +17,16 @@ public enum FixtureFile {
         repository.appendingPathComponent("Fixtures/\(path)")
     }
 
+    /// The hook sender, which is the Rust one in `native/sender`: `task build-sender` builds it
+    /// into Cargo's target folder, `.build/devtool` unless `CARGO_TARGET_DIR` says otherwise.
+    public static var sender: URL {
+        let target = ProcessInfo.processInfo.environment["CARGO_TARGET_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        let folder =
+            target.map { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : repository.appendingPathComponent($0) }
+            ?? repository.appendingPathComponent(".build/devtool")
+        return folder.appendingPathComponent("debug/agent-watch-send")
+    }
+
     /// The JSON a fixture is written in: indented, keys sorted, `/` left as it is. A new encoder
     /// each time, because one shared between tests running at once would be shared state.
     public static func encoder() -> JSONEncoder {

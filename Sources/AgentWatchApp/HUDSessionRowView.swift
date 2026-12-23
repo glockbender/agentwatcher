@@ -663,6 +663,11 @@ final class HUDSessionRowView: NSStackView {
         accessibleName ?? "Session"
     }
 
+    /// The lamp says this by its colour alone.
+    override func accessibilityValue() -> Any? {
+        snapshot.phase.settingsName
+    }
+
     override func accessibilityPerformPress() -> Bool {
         onFocus()
         return true

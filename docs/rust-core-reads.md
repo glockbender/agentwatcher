@@ -410,7 +410,7 @@ Codex в покое, порог крестика ровно, сроки и ра�
 чтения Codex. Случай о тике во время чтения здесь требует, чтобы конец чтения завёл таймер: иначе
 таймер, оставшийся от тика, совпадает со следующим сроком, и наблюдатель замирает.
 
-На Mac все 48 случаев `TranscriptWatcherTests` идут через ядро без изменений, и с ними
+На Mac `TranscriptWatcherTests` идут через ядро без изменений, и с ними
 `SessionSupervisorTests`. Поломки ядра они ловят: окно, в которое хуки сливаются в одно чтение, —
 2 проверки; отсрочку жалобы на ненайденный файл — 1; последнее чтение Codex после Stop — 16;
 отменённое чтение, итог которого всё же взят, — 3; отменённый догон, не спрошенный снова, — 1;
@@ -418,60 +418,6 @@ Codex в покое, порог крестика ровно, сроки и ра�
 ловит `testACallBackFromAnUpdateKeepsTheTimerItArmed` и ещё две проверки. Тест моста в Rust
 проверяет, что итог доходит обновлением, а файл остаётся у строки, и что итог, который ядро не
 принимает, всё равно кончает чтение.
-
-Где проверен каждый случай `TranscriptWatcherTests`:
-
-| Случай Swift | Где проверен |
-| --- | --- |
-| `testItReadsOnlyWhatArrivesAfterItStartsWatching` | здесь, `transcript_watcher` |
-| `testARowContinuedByACopyIsReadFromTheCopysTranscript` | здесь, `transcript_watcher` |
-| `testAReadInFlightWhenTheRowIsContinuedDoesNotStampTheOldFileOnTheNewWatch` | здесь, `transcript_watcher` |
-| `testItPicksUpAnEndingNoHookReports` | прерывание из байтов — `transcript_reader`; дочитывание с места — `ordinary` в `transcript_watch` и `it_reads_only_what_arrives_after_it_starts_watching` |
-| `testInterruptionBetweenHookAndFirstReadIsRecoveredWithoutReplayingHistory` | половина об одном чтении — `transcript_watch`; граница первого чтения — `it_reads_only_what_arrives_after_it_starts_watching` |
-| `testInitialReadKeepsAnIncompleteCurrentRecordForTheNextRead` | половина об одном чтении — `transcript_watch`; место для следующего чтения — `it_reads_only_what_arrives_after_it_starts_watching` |
-| `testCodexStopBeforeFirstReadStillShowsTheQuestionAndReadsItsReply` | здесь, `transcript_watcher` |
-| `testCodexStopBetweenReadsStillShowsTheQuestionAndReadsItsReply` | здесь, `transcript_watcher` |
-| `testCodexStopDuringAReadStillSchedulesOneLastAttemptForAMissingFile` | здесь, `transcript_watcher` |
-| `testTheOpeningOfACodexFileIsReadWhenTheFileIsFound` | начало файла читает оболочка, шаг 5.2; разбор начала — `transcript_reader` |
-| `testClaudeContextIsReadOnDiscoveryAndAfterTheNextReply` | здесь, `transcript_watcher` |
-| `testDefaultCodexQuotaComesFromLiveReadsAndClearsWhenReadingStops` | здесь, `transcript_watcher` |
-| `testRestoringAnObservedCodexChatReadsQuotaBeforeTheMenuIsEnabled` | здесь, `transcript_watcher` |
-| `testACodexTurnBringsItsModelAndTheSizeOfItsContext` | сигналы из байтов — `transcript_reader`; что они копятся между чтениями — `claude_context_is_read_on_discovery_and_after_the_next_reply` |
-| `testASessionWithNoTranscriptIsReportedOnlyOnceItsGraceHasPassed` | здесь, `transcript_watcher` |
-| `testAnIncrementTooLargeToBeRealResynchronisesAndSaysSo` | `transcript_watch` |
-| `testATranscriptShorterThanTheOffsetAlreadyHeldResynchronisesToItsNewEnd` | `transcript_watch` |
-| `testAFileThatCannotBeOpenedIsReportedRatherThanReadFromTheStart` | открытие файла — оболочка, шаг 5.2; жалоба доходит до строки — `a_session_nobody_is_reading_is_not_also_reported_as_silent` |
-| `testAFailedReadSaysWhichStepFailedAndWhatTheSystemCalledIt` | слова ошибки даёт система — оболочка, шаг 5.2; они доходят до строки — `which_step_of_a_read_failed_reaches_the_row` |
-| `testAFileThatCannotBeReadIsNotSearchedForAgainOnTheNextTick` | здесь, `transcript_watcher` |
-| `testASessionNobodyIsReadingIsNotAlsoReportedAsSilent` | здесь, `transcript_watcher` |
-| `testSilenceNothingAccountsForIsReported` | здесь, `transcript_watcher` |
-| `testAGrowingFileIsNotASilentSession` | здесь, `transcript_watcher` |
-| `testASessionThatClaimsWorkOrWaitsForAPersonIsWorthReading` | `transcript_watch` |
-| `testAWaitSilentPastTheDismissThresholdIsNoLongerRead` | `transcript_watch` |
-| `testAWaitTheCoreCannotAnswerForIsStillRead` | только на Mac: копия Swift отвечает за строку, которой ядро не прочтёт |
-| `testACallBackFromAnUpdateKeepsTheTimerItArmed` | только на Mac: порядок шагов в оболочке |
-| `testADialogDismissedWithEscIsNoticedWhileTheRowWaitsForAnAnswer` | прерывание из байтов — `transcript_reader`; ожидание читают — `a_session_that_claims_work_or_waits_for_a_person_is_worth_reading` |
-| `testTheTimerRunsOnlyWhileSomeSessionClaimsToBeWorking` | здесь, `transcript_watcher` |
-| `testATickDuringAReadStillLeavesTheNextReadScheduled` | здесь, `transcript_watcher` |
-| `testAHookBringsTheNextReadForwardOfTheIdleDeadline` | здесь, `transcript_watcher` |
-| `testTurningReadingOffStopsTheTimerAndClearsWhatItHadReported` | здесь, `transcript_watcher` |
-| `testAQueuedTimerCannotReadAfterSwitchingOff` | здесь, `transcript_watcher` |
-| `testAReadFromBeforeSwitchingOffCannotUpdateTheSameRowWhenReenabled` | здесь, `transcript_watcher` |
-| `testChangingProfilesRetriesACancelledCatchUpForAnIdleRow` | здесь, `transcript_watcher` |
-| `testChangingProfilesRearmsACancelledFinalCodexRead` | здесь, `transcript_watcher` |
-| `testRemovingFolderInvalidatesItsLocatedFile` | здесь, `transcript_watcher` |
-| `testCatchingUpTakesTheAgeFromTheFileAndNoFactFromIt` | здесь, `transcript_watcher` |
-| `testRestartRecoversQuestionsBeyondTheTailAndResumesAtTheLastCompleteLine` | восстановление — `codex_recovery`; живое чтение с найденного места — `catching_up_leaves_the_reader_at_the_end_of_the_file` |
-| `testRestartKeepsOnlyQuestionsAskedAfterAnOrdinaryTextMessage` | `codex_recovery` |
-| `testUndatedHistoricalInterruptionDoesNotRetractARememberedWait` | `transcript_watch` |
-| `testCatchingUpIsDeclinedWhileReadingIsTurnedOff` | здесь, `transcript_watcher` |
-| `testACatchUpDeclinedWhileAnotherReadRunsIsAskedAgainWhenItEnds` | здесь, `transcript_watcher` |
-| `testCatchingUpLeavesTheReaderAtTheEndOfTheFile` | здесь, `transcript_watcher` |
-| `testCatchingUpTakesTheSessionsCurrentNameFromTheEndOfTheFile` | шаг 4: правило — в ядре, `session_description`; его вызова при догоне нет |
-| `testCatchingUpTakesTheBranchTheSessionIsOnNow` | шаг 4: правило — в ядре, `session_description`; его вызова при догоне нет |
-| `testAnOrdinaryPollDoesNotReadTheTailForADescription` | здесь, `transcript_watcher` |
-| `testCatchingUpTakesACodexThreadsNameFromTheIndexBesideIt` | правило — в ядре, `codex_thread_name`; случай — в `windows-app`, `transcript_files` |
-| `testCatchingUpTakesTheNameFromTheIndexOfTheFolderTheThreadLivesIn` | правило — в ядре, `codex_thread_name`; случай — в `windows-app`, `transcript_files` |
 
 Страницы ресурсов и квот: под именами Swift перенесены 2 случая `ResourcesPaneTests` — отчёт в
 них строит `resource_attribution::report` над той же выдуманной таблицей — и случай

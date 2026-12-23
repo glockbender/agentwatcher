@@ -1245,6 +1245,42 @@ fn a_git_that_cannot_start_says_so() {
     fixture.rejected("`git check-ref-format` stopped (Git could not be started: ");
 }
 
+/// A hook that prints two megabytes, bytes that are no UTF-8 among them, then `end`.
+fn talkative(end: &str) -> String {
+    format!(
+        "#!/bin/sh\nhead -c 2000000 /dev/zero | tr '\\0' x >&2\nprintf '\\377\\376\\n'\nprintf '\\377\\376\\n' >&2\n{end}\n"
+    )
+}
+
+/// The person has said yes already, so what Git and its hooks print cannot stop the push.
+#[test]
+fn a_confirmed_push_survives_its_own_output() {
+    let mut fixture = Fixture::new(true);
+    fixture.hook(&talkative("exit 0"));
+    let result = fixture.push_accept();
+    assert_eq!(result["status"], "completed", "{result}");
+    assert!(fixture.remote_refs().contains(&fixture.first));
+}
+
+/// A push Git refuses says why, in the last lines Git printed and without anybody's password.
+#[test]
+fn a_failed_push_gives_the_end_of_gits_output_without_credentials() {
+    let mut fixture = Fixture::new(true);
+    fixture.hook(&talkative(
+        "echo 'tests failed: https://me:s3cret@example.invalid/r.git' >&2\nexit 1",
+    ));
+    let result = fixture.push_accept();
+    assert_eq!(result["status"], "failed", "{result}");
+    let output = result["output"].as_str().unwrap();
+    assert!(
+        output.contains("tests failed: https://example.invalid/r.git"),
+        "{result}"
+    );
+    assert!(!output.contains("s3cret"), "{result}");
+    assert!(output.chars().count() <= 16_000, "{}", output.len());
+    assert!(fixture.remote_refs().is_empty());
+}
+
 #[test]
 fn environment_cannot_redirect_git() {
     let mut fixture = Fixture::new(true);

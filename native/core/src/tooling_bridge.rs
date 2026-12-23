@@ -4,8 +4,7 @@
 //!
 //! The shell reads the disk and sends what it read with the question: every rule here answers from
 //! what it is given and asks nothing back, so nothing replays (ADR-0050 is for the rules that do).
-//! The guide is held by the shell between questions and travels with each one. The IDE section
-//! stays the shell's until step 5.6.
+//! The guide is held by the shell between questions and travels with each one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,8 +16,8 @@ use crate::codex_trust::TrustOffer;
 use crate::codex_trust_bridge::offer_named;
 use crate::settings_pages::IconHome;
 use crate::tooling_page::{
-    Action, FolderReading, Press, Row, RowStatus, Section, ToolingModel, ToolingReading,
-    agent_sections, offering_codex_trust, sender_note,
+    Action, FolderReading, Press, Row, Section, ToolingModel, ToolingReading, agent_sections,
+    offering_codex_trust, sender_note,
 };
 use crate::tooling_text::{
     agent_installation_text, complaint, hook_action_title, hook_next_step, hook_state_text,
@@ -382,10 +381,6 @@ fn section_form(section: &Section) -> Value {
 fn row_form(row: &Row) -> Value {
     json!({
         "title": row.title,
-        "status": row.status.map(|status| match status {
-            RowStatus::Running => "running",
-            RowStatus::NotRunning => "notRunning",
-        }),
         "state": row.state,
         "details": row.details,
         "nextStep": row.next_step,
@@ -406,12 +401,6 @@ fn press_form(press: &Press) -> Value {
     match press {
         Press::DefaultHooks(source) => json!({ "kind": "defaultHooks", "agent": source.name() }),
         Press::InstallHooks(source) => json!({ "kind": "installHooks", "agent": source.name() }),
-        Press::IdePluginsPage {
-            data_directory_name,
-        } => json!({ "kind": "idePluginsPage", "dataDirectoryName": data_directory_name }),
-        Press::IdePluginCheck {
-            data_directory_name,
-        } => json!({ "kind": "idePluginCheck", "dataDirectoryName": data_directory_name }),
         Press::FolderHooks { source, folder } => {
             json!({ "kind": "folderHooks", "agent": source.name(), "folder": folder })
         }

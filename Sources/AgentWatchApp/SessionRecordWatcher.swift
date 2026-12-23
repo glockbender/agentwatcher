@@ -43,7 +43,7 @@ final class SessionRecordWatcher {
     /// reading is kept so that a record which has not changed is not announced twice a
     /// second. The core decides over it (`RecordWatchCore`), the Swift copy when it is silent.
     private var watched: [RecordWatchCore.Watched] = []
-    private var timer: Timer?
+    private(set) var timer: Timer?
 
     init(
         claudeHome: URL,

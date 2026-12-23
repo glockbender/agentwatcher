@@ -5,7 +5,7 @@ import Foundation
 /// The Tooling page's rules, asked of the core first (`docs/rust-core-tooling.md`, «Через мост
 /// на Mac»): the agents' sections, the sender note, the empty widget's complaint and the words
 /// about hooks. When the core refuses, a release build answers with the Swift rules; a debug
-/// build stops, as on any refusal of the bridge. The IDE section stays the app's (step 5.6).
+/// build stops, as on any refusal of the bridge.
 enum ToolingRules {
     /// The rules the fixture is recorded with (`ToolingRulesFixtureTests`).
     @TaskLocal static var usesSwiftRules = false
@@ -183,12 +183,6 @@ extension ToolingReportRow {
     init(_ row: ToolingCore.Row) {
         self.init(
             title: row.title,
-            status: row.status.map {
-                switch $0 {
-                case .running: .running
-                case .notRunning: .notRunning
-                }
-            },
             state: row.state,
             details: row.details,
             nextStep: row.nextStep,
@@ -205,8 +199,6 @@ extension ToolingPress {
             switch press {
             case let .defaultHooks(source): .defaultHooks(source)
             case let .installHooks(source): .installHooks(source)
-            case let .idePluginsPage(name): .idePluginsPage(dataDirectoryName: name)
-            case let .idePluginCheck(name): .idePluginCheck(dataDirectoryName: name)
             case let .folderHooks(source, folder): .folderHooks(source: source, folder: folder)
             case let .addFolder(source): .addFolder(source)
             case let .forgetFolder(source, folder): .forgetFolder(source: source, folder: folder)
