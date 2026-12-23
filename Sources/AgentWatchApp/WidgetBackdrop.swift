@@ -8,10 +8,10 @@ import AppKit
 /// keeps it legible; on the others a view above the surface, at full strength.
 ///
 /// In a settings page the content stands above the glass too (`contentAboveGlass`). SwiftPM marks
-/// the app as built with the macOS 14 SDK, and for such an app a titled window draws nothing of
-/// what the glass holds, neither colour nor rows. Measured on macOS 26.6.2: a small program
-/// marked with the macOS 27 SDK draws them, the same one marked with 14.0 does not; the widget's
-/// own borderless panel draws them although the app is marked 14.0.
+/// the app as built with the macOS 14 SDK, and in the settings window of such an app nothing is
+/// drawn of what the glass holds, neither colour nor rows. Measured on macOS 26.6.2: a small
+/// SwiftUI form marked with the macOS 27 SDK draws them, the same one marked with 14.0 does not;
+/// the widget's own panel draws them although the app is marked 14.0.
 ///
 /// The chosen colour goes into the glass as a layer of its own rather than as the glass's
 /// `tintColor`: measured on macOS 26.5, a tint left Midnight and Graphite the same grey.

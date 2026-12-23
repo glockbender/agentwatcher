@@ -71,6 +71,7 @@ final class WidgetBackdropTests: XCTestCase {
 
     /// In a dark window the glass of a light sample is light as well, like the widget's own.
     func testTheGlassOfASampleFollowsItsModeAndNotTheWindow() throws {
+        try XCTSkipIf(WidgetMaterial.glass.drawn != .glass, "No Liquid Glass here, or transparency is reduced")
         var look = WidgetTheme.standard.dark
         look.widgetMaterial = .glass
         for dark in [true, false] {

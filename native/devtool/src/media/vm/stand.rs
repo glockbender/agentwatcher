@@ -3,6 +3,7 @@ use super::*;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 const ITEM: &str = "agent-watch-vm-claude-token";
 const AUTH_DB: &str = "/Users/admin/Library/Application Support/com.apple.TCC/TCC.db";
@@ -30,7 +31,10 @@ fn input(vm: &str, path: &str, data: &[u8]) -> R {
 pub(super) fn token(vm: &str) -> R {
     // The two security tools communicate through pipes. No token in arguments, output or the shared folder.
     // Another keychain item, `service` or `service/account`, when its token is already on this Mac.
-    let item = std::env::var("AW_CLAUDE_TOKEN_ITEM").unwrap_or_else(|_| ITEM.into());
+    let item = std::env::var("AW_CLAUDE_TOKEN_ITEM")
+        .ok()
+        .filter(|item| !item.is_empty())
+        .unwrap_or_else(|| ITEM.into());
     let (service, name) = item.split_once('/').unwrap_or((&item, ""));
     let mut query = vec!["find-generic-password", "-s", service, "-w"];
     if !name.is_empty() {
@@ -470,8 +474,8 @@ fn trust_organization() -> R {
             ),
         ],
     ))?;
-    // Each try takes a few seconds itself: some twenty minutes for the answer.
-    let trusted = wait(300, || silent(&mut first_start())).or_else(|_| check(&mut first_start()));
+    let trusted =
+        wait_for_the_owner(|| silent(&mut first_start())).or_else(|_| check(&mut first_start()));
     // Ghostty would ask before it closes a window whose program still runs.
     let _ = check(&mut guest(STAND, &["pkill", "-TERM", "-x", "claude"]));
     trusted
@@ -479,16 +483,31 @@ fn trust_organization() -> R {
 /// Has the owner answer the question about recording the screen past the system's picker. macOS 26
 /// asks it at the first recording and again after a month (measured on macOS 26.6.2).
 fn allow_recording() -> R {
+    // TERM for a recorder that the question holds before it listens to INT.
     let trial = format!(
         "cd {REPO}; export AW_MEDIA_REPO={REPO}; {TOOL} media aw record /tmp/trial.mov /tmp/trial.t0 & \
-         sleep 6; pkill -INT -x aw-media; wait"
+         p=$!; sleep 6; pkill -INT -x aw-media; sleep 3; pkill -TERM -x aw-media; wait $p"
     );
-    let _ = check(&mut guest(STAND, &["zsh", "-lc", &trial]));
+    let record = || check(&mut guest(STAND, &["zsh", "-lc", &trial]));
     let answered = || capture(&mut media(STAND, &["aw", "questions"])).is_ok_and(|q| q.is_empty());
-    if !answered() {
-        println!("Allow tart-guest-agent to record the screen in the VM");
+    let first = record();
+    if first.is_ok() && answered() {
+        return Ok(());
     }
-    wait(600, answered)
+    println!("Allow tart-guest-agent to record the screen in the VM");
+    wait_for_the_owner(answered)?;
+    record().map_err(|e| format!("The VM still cannot record its screen: {e}"))
+}
+/// Up to twenty minutes by the clock, however long one try takes.
+fn wait_for_the_owner(mut done: impl FnMut() -> bool) -> R {
+    let deadline = Instant::now() + Duration::from_secs(20 * 60);
+    while !done() {
+        if Instant::now() > deadline {
+            return Err("No answer in the VM for twenty minutes".into());
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+    Ok(())
 }
 pub(super) fn grant(m: &Machine) -> R {
     then_stopped(|| granted(m))
@@ -518,7 +537,8 @@ fn granted(m: &Machine) -> R {
         allow_recording()?;
         check(&mut media(STAND, &["stage", "up"]))?;
         println!("Allow Agent Watch to control Ghostty in the VM");
-        let result = wait(600, || {
+        let mut refused = false;
+        let result = wait_for_the_owner(|| {
             let answer = capture(&mut guest(
                 STAND,
                 &[
@@ -527,7 +547,8 @@ fn granted(m: &Machine) -> R {
                     "select auth_value from access where client = 'com.glockbender.agentwatch' and indirect_object_identifier = 'com.mitchellh.ghostty'",
                 ],
             ));
-            if answer.as_deref() == Ok("2") {
+            refused = answer.as_deref() == Ok("0");
+            if refused || answer.as_deref() == Ok("2") {
                 return true;
             }
             // macOS takes the question back after two minutes without an answer: ask again.
@@ -537,6 +558,9 @@ fn granted(m: &Machine) -> R {
             false
         });
         check(&mut media(STAND, &["stage", "down"]))?;
+        if refused {
+            return Err("Agent Watch was refused control of Ghostty in the VM".into());
+        }
         result
     })?;
     quit_terminals(STAND)

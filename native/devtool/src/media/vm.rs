@@ -273,10 +273,6 @@ impl Machine {
     }
     fn app(&self, vm: &str) -> R {
         let bundle = self.work.join("build/AgentWatch.app");
-        // A name of its own each time: under an old name the machine reads the old bytes from its
-        // cache and quietly unpacks the previous build (Tart 2.40.1).
-        let name = format!("app-{}.zip", stamp());
-        let zip = self.share.join(&name);
         let log = io(fs::File::create(self.work.join("vm-build.log")))?;
         check(
             Command::new(io(env::current_exe())?)
@@ -286,15 +282,24 @@ impl Machine {
                 .stdout(io(log.try_clone())?)
                 .stderr(log),
         )?;
+        // A name of its own each time: under an old name the machine reads the old bytes from its
+        // cache and quietly unpacks the previous build (Tart 2.40.1).
+        let name = format!("app-{}", stamp());
+        let sent = self.share.join(&name);
+        io(fs::create_dir(&sent))?;
+        let result = self.send_app(vm, &bundle, &sent, &format!("{SHARE}/{name}"));
+        result.and(io(fs::remove_dir_all(sent)))
+    }
+    fn send_app(&self, vm: &str, bundle: &Path, sent: &Path, seen: &str) -> R {
         check(
             command("ditto", &["-c", "-k", "--keepParent"])
                 .arg(bundle)
-                .arg(&zip),
+                .arg(sent.join("AgentWatch.zip")),
         )?;
         io(fs::copy(
             self.home
                 .join(".claude/skills/agent-watch/hooks/hooks.json"),
-            self.share.join("claude-hooks.json"),
+            sent.join("claude-hooks.json"),
         ))?;
         check(&mut guest(vm, &["mkdir", "-p", WORK]))?;
         let old = format!("{WORK}/AgentWatch.app");
@@ -303,12 +308,11 @@ impl Machine {
         }
         check(&mut guest(
             vm,
-            &["ditto", "-x", "-k", &format!("{SHARE}/{name}"), WORK],
+            &["ditto", "-x", "-k", &format!("{seen}/AgentWatch.zip"), WORK],
         ))?;
-        io(fs::remove_file(zip))?;
         check(&mut guest(
             vm,
-            &["cp", &format!("{SHARE}/claude-hooks.json"), WORK],
+            &["cp", &format!("{seen}/claude-hooks.json"), WORK],
         ))
     }
     fn up(&self, bare: bool) -> R {
