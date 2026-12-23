@@ -270,6 +270,9 @@ struct Group {
     reads: bool,
     /// A command in it leaves a shell open that takes the group's input.
     waits: bool,
+    /// No commands but the values of an array, a pattern or the brackets of a function:
+    /// `NAMES=(bash zsh)`, `ls !(bash|zsh)`, `bash() { … }`.
+    list: bool,
 }
 
 // Each flag records a separate fact about the text being read.
@@ -293,8 +296,10 @@ struct Parser<'a, 'p> {
     closed_waits: bool,
     /// A redirection gives the command being read its input.
     fed: bool,
-    /// The words read last are a pattern of a `case`, not a command.
+    /// The words read last are a pattern of a `case` or the name of a function, not a command.
     no_command: bool,
+    /// Inside `[[ … ]]`, where a bracket, `|` and `&&` are parts of one test.
+    in_test: bool,
     /// How many `case`s are open.
     cases: usize,
     /// Whether a command of this text leaves a shell open that takes the text's own input.
@@ -343,6 +348,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             closed_waits: false,
             fed: false,
             no_command: false,
+            in_test: false,
             cases: 0,
             waits: false,
             start: pos,
@@ -508,6 +514,8 @@ impl<'a, 'p> Parser<'a, 'p> {
             return Ok(());
         }
         let words = mem::take(&mut self.words);
+        // `ls !(a) bash`: words after a bracket go on with the command before it.
+        let goes_on = self.closed.is_some();
         let mut reads = self.closed.take() == Some(true);
         let mut waits = mem::take(&mut self.closed_waits);
         let fed = mem::take(&mut self.fed);
@@ -530,7 +538,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         }
         let harmless = commands::harmless(&words);
         let found = self.nested_command(words, self.depth, self.exact)?;
-        waits |= mem::take(&mut self.parsed.waits);
+        waits |= mem::take(&mut self.parsed.waits) && !goes_on;
         if let Some(stage) = self.pipe.stages.last_mut() {
             stage.waits = waits && !fed;
         }
@@ -599,6 +607,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         self.hand_on(&mut pipe, apart);
         // The stages after the first one read what the one before them prints.
         let waits = !mem::take(&mut self.no_command)
+            && !self.in_test
             && pipe.stages.first().is_some_and(|stage| stage.waits);
         if let Some(group) = self.groups.last_mut() {
             group.waits |= waits;
@@ -697,6 +706,12 @@ impl<'a, 'p> Parser<'a, 'p> {
 
     /// Opens a group whose bracket was just read.
     fn open(&mut self, kind: u8) -> Check<()> {
+        // Only keywords, `time` and the like stand before a subshell.
+        let list = kind == b'('
+            && !self.words.is_empty()
+            && (commands::command_index(&self.words) < self.words.len()
+                || self.text[..self.pos - 1].ends_with('='));
+        self.no_command |= list;
         if self.pending() || self.pipe.stages.is_empty() {
             self.end_pipeline()?;
         }
@@ -710,6 +725,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             pipe,
             reads: false,
             waits: false,
+            list,
         });
         if kind == b'(' {
             self.scope = self.child_scope();
@@ -723,9 +739,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         }
         self.end_pipeline()?;
         if let Some(group) = self.groups.pop() {
-            // `NAMES=(bash zsh)` is a list of words.
-            let list = self.text[..group.start].ends_with('=');
-            self.closed_waits = group.waits && !list;
+            self.closed_waits = group.waits && !group.list;
             self.scope = group.scope;
             self.pipe = group.pipe;
             self.start = group.start;
@@ -813,6 +827,12 @@ impl<'a, 'p> Parser<'a, 'p> {
                             || !self.words.is_empty()
                             || !self.close(b'{')?
                         {
+                            if !quoted && word == "]]" {
+                                self.in_test = false;
+                            } else if !quoted && word == "[[" {
+                                self.in_test |=
+                                    commands::command_index(&self.words) == self.words.len();
+                            }
                             self.words.push(word);
                         }
                     }
@@ -1163,6 +1183,9 @@ mod tests {
             "sudo -u me bash",
             "sudo -s",
             "sudo -i",
+            "su -",
+            "sudo su - me",
+            "exec \"${SHELL:-/bin/bash}\"",
             "$SHELL",
             "\"${SHELL}\" -l",
             "cd x && bash",
@@ -1171,6 +1194,12 @@ mod tests {
             "(bash)",
             "ls | cat; { cd x; bash; } | cat",
             "if true; then bash; fi",
+            "if (bash); then ls; fi",
+            "[[ -n $x ]] && bash",
+            "[[ $x =~ (a|b) ]]; bash",
+            "echo [[; bash",
+            "ls !(a|b); bash",
+            "f() { ls; }; bash",
             "echo $(bash)",
             "bash -c bash",
             "bash -c 'cd x; exec zsh'",
@@ -1250,6 +1279,14 @@ mod tests {
             "docker run --name bash img",
             "case $SHELL in\n  bash) echo b;;\n  zsh|sh) echo z;;\nesac",
             "f() { case $1 in bash) echo b;; (zsh) echo z;; esac; }",
+            "[[ $SHELL =~ (bash|zsh)$ ]] && echo y",
+            "if [[ $x == @(bash) || $x =~ (zsh)|(sh) ]]; then ls; fi",
+            "ls !(bash|zsh)",
+            "ls !(bash) sh",
+            "bash() { ls; }",
+            "sh () {\n  ls\n}",
+            "su -c ls me",
+            "su - me x.sh",
             "NAMES=(bash)",
             "NAMES+=(\n  bash\n  zsh\n)",
             "for s in bash zsh; do echo $s; done",

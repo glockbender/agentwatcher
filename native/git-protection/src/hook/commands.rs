@@ -587,11 +587,12 @@ pub(super) fn waits(words: &[String]) -> bool {
     let Some((word, args)) = rest.split_first() else {
         return is_sudo_shell(words, program);
     };
-    if matches!(word.as_str(), "$SHELL" | "${SHELL}") {
+    if matches!(word.as_str(), "$SHELL" | "${SHELL}") || word.starts_with("${SHELL:-") {
         return waits_for_text(args);
     }
     match program(word).as_str() {
         "wsl" => wsl_waits(args),
+        "su" => su_waits(args),
         "cmd" => super::cmd::stays_open(args),
         "pwsh" | "powershell" => super::powershell::stays_open(args),
         // For the other shells `-v` prints what they run.
@@ -629,6 +630,19 @@ fn wsl_waits(args: &[String]) -> bool {
         }
     }
     true
+}
+
+/// `su` opens a shell of the account it names, `root` when none, unless it is given a command, or
+/// a script after the account.
+fn su_waits(args: &[String]) -> bool {
+    let named = args.iter().filter(|arg| !arg.starts_with('-')).count();
+    named <= 1
+        && !args.iter().any(|arg| {
+            arg == "-c"
+                || ["--command", "--session-command", "--version", "--help"]
+                    .iter()
+                    .any(|option| arg.starts_with(option))
+        })
 }
 
 /// `sudo -s` and `sudo -i` with no command after them.
