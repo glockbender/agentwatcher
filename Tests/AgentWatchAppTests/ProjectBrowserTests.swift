@@ -193,9 +193,12 @@ final class ProjectBrowserTests: XCTestCase {
         }
         model.update([chat], folders: folders, claudeUsage: nil, readsTranscripts: false)
 
+        model.message = "This chat is no longer available in its desktop app."
         model.open(ProjectBrowserEntry(session: chat, copy: nil))
         await fulfillment(of: [oldIsLookedFor], timeout: 30)
         model.update([moved], folders: folders, claudeUsage: nil, readsTranscripts: false)
+        // What an earlier click said is not about this one.
+        XCTAssertNil(model.message)
         chatHasMoved.signal()
 
         await fulfillment(of: [opened], timeout: 30)

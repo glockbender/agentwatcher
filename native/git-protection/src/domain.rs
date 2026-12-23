@@ -31,7 +31,26 @@ fn default_remote() -> String {
 }
 
 pub fn valid_text(text: &str) -> bool {
-    !text.is_empty() && !text.chars().any(char::is_control)
+    !text.is_empty() && !text.chars().any(|c| c.is_control() || rearranges(c))
+}
+
+/// Whether a character breaks a line or turns the writing direction, so that a window would show
+/// a name or a reason otherwise than it is: U+2028, U+2029 and the bidirectional controls.
+fn rearranges(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Whether a branch, named without `refs/heads/`, is one every rule protects. Letter case is
+/// ignored: a disk that ignores it keeps `Main` and `main` in one file.
+pub fn main_branch(branch: &str) -> bool {
+    branch.eq_ignore_ascii_case("main") || branch.eq_ignore_ascii_case("master")
 }
 
 pub fn valid_oid(oid: &str) -> bool {
@@ -330,6 +349,23 @@ mod tests {
             assert!(repository_name(url).is_err(), "{url}");
         }
         assert_eq!(quote("a'b $()"), "'a'\"'\"'b $()'");
+    }
+
+    /// A window shows these texts, so nothing in one may break its line or turn its direction.
+    #[test]
+    fn a_text_that_would_look_otherwise_in_a_window_is_refused() {
+        for c in "\u{61C}\u{200E}\u{200F}\u{2028}\u{2029}\u{202A}\u{202E}\u{2066}\u{2069}\n\u{7F}"
+            .chars()
+        {
+            assert!(!valid_text(&format!("a{c}b")), "{c:?}");
+            assert!(
+                repository_name(&format!("https://host/a{c}b")).is_err(),
+                "{c:?}"
+            );
+        }
+        for text in ["ветка/обычная", "עברית", "👩\u{200D}💻", "a b"] {
+            assert!(valid_text(text), "{text}");
+        }
     }
 
     #[test]

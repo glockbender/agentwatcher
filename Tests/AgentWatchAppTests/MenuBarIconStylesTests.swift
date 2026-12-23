@@ -219,6 +219,20 @@ final class MenuBarIconStylesTests: XCTestCase {
         XCTAssertEqual(view.breathingCells, [])
     }
 
+    /// The strength of an empty mark is the theme's, and on no other argument of `show`.
+    func testAnotherStrengthOfTheEmptyMarkIsDrawn() throws {
+        let saved = ThemeInUse.timing
+        defer { ThemeInUse.timing = saved }
+        let view = MenuBarIconView()
+        view.show(cells(needsPerson: 0, working: 0, done: 0, quiet: 0), as: .counts)
+        let before = try XCTUnwrap(view.layer?.sublayers?.first)
+
+        ThemeInUse.timing.menuBar.emptyMark = 1
+        view.show(cells(needsPerson: 0, working: 0, done: 0, quiet: 0), as: .counts)
+
+        XCTAssertFalse(view.layer?.sublayers?.first === before, "the old drawing stayed")
+    }
+
     /// Nothing to count is an empty circle — not a violet sphere, which is what idle looks like.
     func testAnEmptySphereIsARingNotADisc() throws {
         let sphere = try self.sphere(needsPerson: 0, working: 0, done: 0, quiet: 0)

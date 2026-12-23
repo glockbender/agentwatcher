@@ -112,12 +112,6 @@ tasks:
       - task: build
       - task: build-app
 
-  build-release:
-    desc: Build release targets with warnings treated as errors
-    cmds:
-      - task: core-ffi
-      - swift build -c release -Xswiftc -warnings-as-errors
-
   build-app:
     desc: Assemble the local app bundle, signed with the local development certificate
     cmds:
@@ -134,7 +128,7 @@ tasks:
       - ./scripts/devtool release
 
   verify-all:
-    desc: Every check this machine can run, including the ones that need the network and a screen
+    desc: Every check this machine can run, including the one that needs the network
     cmds:
       - task: verify
       - task: probe-update
@@ -184,19 +178,7 @@ tasks:
     cmds:
       - ./scripts/devtool dev --git
 
-  run:
-    desc: Run the isolated developer app
-    cmds:
-      - task: dev
-
   setup:
     desc: Install the Git gates so that every worktree runs the hooks of its own branch
     cmds:
       - ./scripts/devtool setup
-
-  doctor:
-    desc: Show the local Swift and Apple developer toolchain
-    cmds:
-      - swift --version
-      - xcode-select -p
-      - swift format --version

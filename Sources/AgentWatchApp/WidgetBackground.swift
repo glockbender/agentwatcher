@@ -131,9 +131,16 @@ enum WidgetMaterial: String, CaseIterable {
         #endif
     }
 
-    /// What is drawn: glass asked for on a system without it is frosted.
-    var drawn: WidgetMaterial {
-        needsLiquidGlass && !Self.systemHasLiquidGlass ? .frosted : self
+    /// What is drawn: glass asked for on a system without it is frosted, and everything is solid
+    /// when the person has asked the system to reduce transparency. The text is drawn for this,
+    /// not for the material that was chosen: on a solid colour, text for glass may not be readable.
+    @MainActor var drawn: WidgetMaterial {
+        drawn(reducesTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+    }
+
+    func drawn(reducesTransparency: Bool) -> WidgetMaterial {
+        if reducesTransparency { return .solid }
+        return needsLiquidGlass && !Self.systemHasLiquidGlass ? .frosted : self
     }
 
     /// What the widget's text is drawn for on this material. On glass the desktop, not the

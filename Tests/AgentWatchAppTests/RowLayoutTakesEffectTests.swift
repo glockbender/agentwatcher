@@ -7,9 +7,8 @@ import XCTest
 
 /// A template chosen in the settings window has to reach the widget, and reach it at once.
 ///
-/// The seam between the two is a store, a callback in `AppDelegate` and `refreshSettings` —
-/// and everything either side of it had tests while the path through it had none. What makes
-/// it worth a test of its own is that the widget deliberately refuses to rebuild a row when
+/// This holds the store and `refreshSettings` together; the callback in `AppDelegate` that calls
+/// it is one line and is not run here. It has a test of its own because the widget refuses to rebuild a row when
 /// nothing about the session changed: that is what keeps the row under the pointer alive, and
 /// it is also exactly what would swallow a change of template.
 @MainActor

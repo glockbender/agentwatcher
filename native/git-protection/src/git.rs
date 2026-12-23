@@ -1,4 +1,4 @@
-use crate::domain::{Arguments, Plan, Risk, repository_name, valid_oid, valid_text};
+use crate::domain::{self, Arguments, Plan, Risk, repository_name, valid_oid, valid_text};
 use crate::levels::{self, BranchTypes, Level, Operation};
 use crate::process::{self, Cancellation, Output};
 use std::ffi::OsString;
@@ -538,13 +538,10 @@ fn canonical(path: &str) -> Result<String, String> {
         .ok_or_else(|| "The repository path could not be resolved.".into())
 }
 
-/// Letter case is ignored, as in the hook: a disk that ignores it keeps `Main` in `main`'s file.
 fn main_branch(destination: &str) -> bool {
     destination
         .strip_prefix("refs/heads/")
-        .is_some_and(|branch| {
-            branch.eq_ignore_ascii_case("main") || branch.eq_ignore_ascii_case("master")
-        })
+        .is_some_and(domain::main_branch)
 }
 
 #[cfg(test)]

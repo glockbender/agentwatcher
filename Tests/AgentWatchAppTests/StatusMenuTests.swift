@@ -460,6 +460,9 @@ final class StatusMenuTests: XCTestCase {
         let ordinary = try textContrast(of: MenuSessionRowView(line: line(true), image: nil, frame: frame))
         let greyed = try textContrast(of: MenuSessionRowView(line: line(false), image: nil, frame: frame))
 
+        XCTAssertEqual(
+            MenuSessionRowView(line: line(true), image: nil, frame: frame).accessibilityValue() as? String,
+            SessionPhase.terminalClosed.settingsName, "the mark says the state by its colour alone")
         XCTAssertLessThan(greyed, ordinary, "a greyed line has to look greyed")
         XCTAssertGreaterThanOrEqual(greyed / ordinary, 0.5, "greyed \(greyed) against ordinary \(ordinary)")
     }

@@ -67,10 +67,11 @@ struct GitHookInstaller {
         guard FileManager.default.isExecutableFile(atPath: cli.path) else {
             throw Failure("This build is missing the executable Git protection tool: \(cli.path)")
         }
-        let report = try BoundedCommand.run(
+        // Its own words are about Git, which does not run here.
+        let report = try? BoundedCommand.run(
             executable: URL(fileURLWithPath: "/bin/bash"), arguments: [hook, "--check"], in: location,
             environment: ["PATH": "/usr/bin:/bin"], timeout: 10, outputLimit: 8192)
-        guard report.status == 0,
+        guard let report, report.status == 0,
             String(decoding: report.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 == "agent-watch-git-hook-ok"
         else {

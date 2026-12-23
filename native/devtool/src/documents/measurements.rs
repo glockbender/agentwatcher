@@ -295,7 +295,7 @@ pub(super) fn collect(files: &Files) -> (Vec<Row>, Vec<String>) {
         } else if name == "TROUBLESHOOTING.md" {
             troubleshooting_rows(text, &mut rows, &mut errors);
         } else if let Some(prefix) = match Path::new(name).extension().and_then(|s| s.to_str()) {
-            Some("swift" | "rs" | "kt" | "kts") => Some("//"),
+            Some("swift" | "rs") => Some("//"),
             Some("sh") => Some("#"),
             _ => None,
         } {

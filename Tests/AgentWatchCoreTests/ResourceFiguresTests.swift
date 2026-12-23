@@ -299,10 +299,57 @@ final class ResourceFiguresTests: XCTestCase {
         return try XCTUnwrap(second.machineFigure, "the memory in use is known")
     }
 
-    private func row(_ label: String, processID: Int32) -> SessionSnapshot {
+    /// The case of the core's `codex_application`: the window, the server with its MCP server and
+    /// the thread's command are one application to a person; Claude's application, a Codex in a
+    /// terminal and its commands are not that one.
+    func testCodexApplicationIsItsWindowsItsServerAndItsChatsCommands() throws {
+        let sessions = [
+            row("t1", source: .codex, processID: nil), row("cli", source: .codex, processID: 700),
+            row("a", processID: 100),
+        ]
+        func table(at seconds: TimeInterval, busy: TimeInterval) -> ProcessTable {
+            ProcessTable(
+                sampledAt: start.addingTimeInterval(seconds),
+                processes: [
+                    process(50, parent: 1, "Claude", megabytes: 900),
+                    process(100, parent: 50, "claude", megabytes: 300),
+                    process(400, parent: 1, "ChatGPT", megabytes: 200, cpu: busy),
+                    process(500, parent: 400, "codex", megabytes: 1000, cpu: busy),
+                    process(501, parent: 500, "plata-mcp", megabytes: 400),
+                    process(502, parent: 500, "zsh", megabytes: 2),
+                    process(
+                        503, parent: 502, "go", megabytes: 40, cpu: busy,
+                        markers: [SessionMarker(source: .codex, label: "t1")]),
+                    process(700, parent: 1, "codex", megabytes: 150),
+                    process(701, parent: 700, "zsh", megabytes: 7),
+                ],
+                hosts: [SharedAgentHost(processID: 500, source: .codex)],
+                applications: [
+                    DesktopApplication(processID: 50, name: "Claude.app"),
+                    DesktopApplication(processID: 400, name: "ChatGPT.app"),
+                ])
+        }
+        let first = ResourceAttribution.report(table: table(at: 0, busy: 0), sessions: sessions, previous: nil)
+        XCTAssertEqual(first.codexApplication, ResourceFigure(footprint: 1642 * megabyte, cpuLoad: nil))
+
+        let second = ResourceAttribution.report(table: table(at: 5, busy: 1), sessions: sessions, previous: first)
+        let whole = try XCTUnwrap(second.codexApplication)
+        XCTAssertEqual(whole.footprint, 1642 * megabyte)
+        XCTAssertEqual(try XCTUnwrap(whole.cpuLoad), 0.6, accuracy: 0.0001)
+    }
+
+    func testCodexApplicationIsUnknownWhileItDoesNotRun() {
+        let table = ProcessTable(
+            sampledAt: start, processes: [process(700, parent: 1, "codex", megabytes: 150)])
+        let sessions = [row("cli", source: .codex, processID: 700)]
+
+        XCTAssertNil(ResourceAttribution.report(table: table, sessions: sessions, previous: nil).codexApplication)
+    }
+
+    private func row(_ label: String, source: AgentSource = .claude, processID: Int32?) -> SessionSnapshot {
         SessionSnapshot(
-            id: SessionSnapshot.id(source: .claude, sessionLabel: label),
-            source: .claude,
+            id: SessionSnapshot.id(source: source, sessionLabel: label),
+            source: source,
             arrivalIndex: 0,
             phase: .idle,
             lastObservedAt: start,

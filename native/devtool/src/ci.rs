@@ -2,8 +2,8 @@
 use std::{env, fs, process::Command};
 
 type R<T = ()> = Result<T, String>;
-fn tag_version<'a>(tag: &'a str, prefix: &str) -> R<&'a str> {
-    tag.strip_prefix(prefix)
+fn tag_version(tag: &str) -> R<&str> {
+    tag.strip_prefix('v')
         .filter(|v| {
             v.starts_with(|c: char| c.is_ascii_digit())
                 && v.bytes()
@@ -42,7 +42,7 @@ fn status(c: &mut Command) -> R {
     }
 }
 fn draft(tag: &str) -> R {
-    let version = tag_version(tag, "v")?;
+    let version = tag_version(tag)?;
     let notes = fs::File::create("dist/notes.md").map_err(|e| e.to_string())?;
     let exe = env::current_exe().map_err(|e| e.to_string())?;
     status(
@@ -71,7 +71,7 @@ pub(super) fn run(args: &[String]) -> R {
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["app-version", tag] => {
-            let version = tag_version(tag, "v")?;
+            let version = tag_version(tag)?;
             let bundle = bundle_value("CFBundleShortVersionString")?;
             if bundle != version {
                 return Err(format!("Tag {tag} differs from bundle version {bundle}"));
@@ -91,8 +91,8 @@ mod tests {
     use super::*;
     #[test]
     fn versions_stay_inside_the_artifact_folder() {
-        assert_eq!(tag_version("v1.2.0-beta.1", "v"), Ok("1.2.0-beta.1"));
-        assert!(tag_version("v0/../../x", "v").is_err());
-        assert!(tag_version("1", "v").is_err());
+        assert_eq!(tag_version("v1.2.0-beta.1"), Ok("1.2.0-beta.1"));
+        assert!(tag_version("v0/../../x").is_err());
+        assert!(tag_version("1").is_err());
     }
 }

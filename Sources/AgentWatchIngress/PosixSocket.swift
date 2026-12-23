@@ -20,18 +20,22 @@ enum PosixSocket {
     /// The caller checks the flags: which of them count is the caller's question. A reader
     /// treats a hang-up as the end of the input; a writer does not.
     static func waitForEvents(_ events: Int16, on descriptor: Int32, until deadline: UInt64) -> Int16? {
-        let now = DispatchTime.now().uptimeNanoseconds
-        guard now < deadline else {
-            return nil
-        }
-
         var descriptorToPoll = pollfd(fd: descriptor, events: events, revents: 0)
-        // Rounded up, so a sub-millisecond remainder waits a moment rather than not at all.
-        let remainingMilliseconds = Int32((deadline - now + 999_999) / 1_000_000)
-        guard poll(&descriptorToPoll, 1, remainingMilliseconds) > 0 else {
-            return nil
+        while true {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now < deadline else {
+                return nil
+            }
+            // Rounded up, so a sub-millisecond remainder waits a moment rather than not at all.
+            let ready = poll(&descriptorToPoll, 1, Int32((deadline - now + 999_999) / 1_000_000))
+            if ready > 0 {
+                return descriptorToPoll.revents
+            }
+            // A signal ends the wait early and says nothing about the descriptor.
+            guard ready < 0, errno == EINTR else {
+                return nil
+            }
         }
-        return descriptorToPoll.revents
     }
 
     /// A Unix domain address for this path, or `nil` when the path cannot hold one.

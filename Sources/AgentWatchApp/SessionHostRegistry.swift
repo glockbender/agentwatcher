@@ -73,6 +73,12 @@ final class SessionHostRegistry {
         guard snapshot.source == .claude || snapshot.clientKind == .headless || snapshot.clientKind == .cli,
             let agentProcessID = snapshot.agentProcessID
         else {
+            // A thread begun in a terminal can go on in the desktop application. The terminal's
+            // process is then no longer its own: closing that terminal would close a live row,
+            // and a click would bring the terminal forward.
+            if snapshot.source == .codex, snapshot.clientKind == .desktop {
+                forgetSession(id: snapshot.id)
+            }
             return
         }
         if hosts[snapshot.id]?.agentProcessID != agentProcessID {

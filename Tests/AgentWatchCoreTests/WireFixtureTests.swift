@@ -7,9 +7,8 @@ import XCTest
 /// The Swift side of the files in `Fixtures/Wire`, which the Rust core in `native/core` reads
 /// too.
 ///
-/// While the core lives in two languages (ADR-0030) these files are what keeps the two from
-/// drifting apart. This side runs on people's machines, so it is the reference: when this test
-/// and the files disagree over a request, Rust is what gets fixed.
+/// While a rule lives in two languages (ADR-0030) these files are what keeps the two from
+/// drifting apart. The core's is the one that runs, on both systems.
 final class WireFixtureTests: XCTestCase {
     /// `labels.jsonl` was computed outside both implementations. A label the redactor spells
     /// differently is a transcript reader that silently correlates nothing.

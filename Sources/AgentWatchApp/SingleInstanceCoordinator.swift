@@ -19,9 +19,17 @@ final class SingleInstanceCoordinator {
         releaseLock()
     }
 
-    /// Whether this process is the one that may run. A second one is expected to hand its
-    /// launch to the first and exit.
-    func mayLaunch() -> Bool {
+    enum Launch: Equatable {
+        /// This process is the one that may run.
+        case allowed
+        /// Another copy runs. This one is expected to hand its launch over and exit.
+        case anotherCopyRuns
+        /// The folder or the lock in it cannot be opened, so nobody can tell. Without the folder
+        /// there is no socket either, and the app would run without hearing one hook.
+        case folderUnavailable
+    }
+
+    func launch() -> Launch {
         acquireLock()
     }
 
@@ -29,24 +37,25 @@ final class SingleInstanceCoordinator {
         preparedDirectoryURL().map { AgentWatchPaths.socketURL(inDirectory: $0) }
     }
 
-    private func acquireLock() -> Bool {
+    private func acquireLock() -> Launch {
         if lockDescriptor != nil {
-            return true
+            return .allowed
         }
 
         guard let lockURL = preparedDirectoryURL()?.appendingPathComponent("instance.lock") else {
-            return false
+            return .folderUnavailable
         }
         let descriptor = open(lockURL.path, O_RDWR | O_CREAT, S_IRUSR | S_IWUSR)
         guard descriptor >= 0 else {
-            return false
+            return .folderUnavailable
         }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            let taken = errno == EWOULDBLOCK
             close(descriptor)
-            return false
+            return taken ? .anotherCopyRuns : .folderUnavailable
         }
         lockDescriptor = descriptor
-        return true
+        return .allowed
     }
 
     private func releaseLock() {

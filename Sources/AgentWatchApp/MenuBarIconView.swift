@@ -24,6 +24,7 @@ final class MenuBarIconView: NSView {
     private var style = MenuBarIconStyle.counts
     /// The sphere's movements as last drawn, so a theme that changes only them still redraws.
     private var sphereMotion = ThemeInUse.look.sphereMotion
+    private var emptyMark = ThemeInUse.timing.menuBar.emptyMark
     private var drawing: MenuBarIconDrawing?
     /// Kept rather than worked out from the last drawing: by the time a drawing is replaced,
     /// the style it was drawn in may already be the new one.
@@ -50,13 +51,16 @@ final class MenuBarIconView: NSView {
         _ cells: [MenuBarIconCell], as style: MenuBarIconStyle = .counts,
         motion: WidgetTheme.Sphere = ThemeInUse.look.sphereMotion
     ) -> Bool {
-        guard cells != self.cells || style != self.style || motion != sphereMotion else {
+        let emptyMark = ThemeInUse.timing.menuBar.emptyMark
+        guard cells != self.cells || style != self.style || motion != sphereMotion || emptyMark != self.emptyMark
+        else {
             return drawing != nil
         }
         let counted = !self.cells.isEmpty && cells.map(\.count) != self.cells.map(\.count)
         self.cells = cells
         self.style = style
         sphereMotion = motion
+        self.emptyMark = emptyMark
         guard render() else {
             return false
         }

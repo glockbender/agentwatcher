@@ -5,8 +5,11 @@ final class EventDebugWindowController: NSWindowController {
     private let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 300))
 
     private var entryLengths: [Int] = []
+    private let onClose: () -> Void
 
-    init(initialEntries: [String] = []) {
+    /// - Parameter onClose: told once the window has gone, whichever button closed it.
+    init(initialEntries: [String] = [], onClose: @escaping () -> Void = {}) {
+        self.onClose = onClose
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 300),
             styleMask: [.titled, .closable, .resizable],
@@ -45,6 +48,13 @@ final class EventDebugWindowController: NSWindowController {
         textView.string = entries.map { $0 + "\n" }.joined()
 
         super.init(window: window)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: window)
+    }
+
+    @objc private func windowWillClose() {
+        // The window is still on screen while it says this.
+        DispatchQueue.main.async { [onClose] in onClose() }
     }
 
     @available(*, unavailable)

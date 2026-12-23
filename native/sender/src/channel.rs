@@ -369,6 +369,32 @@ mod tests {
             "a release build ignores the override"
         );
     }
+
+    /// An app that took the connection and stopped reading does not keep the hook alive: a
+    /// message larger than the socket holds is given up on when the time is over.
+    #[cfg(unix)]
+    #[test]
+    fn a_message_nobody_reads_is_given_up_on_in_time() {
+        let folder = std::env::temp_dir().join(format!("aw-unread-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("app.sock");
+        let _ = std::fs::remove_file(&path);
+        let _listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let started = Instant::now();
+        let sent = send(
+            vec![b' '; 4 << 20],
+            path.to_string_lossy().into_owned(),
+            DEFAULT_TIMEOUT,
+        );
+        let took = started.elapsed();
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(sent, Err(DeliveryError::TimedOut));
+        assert!(
+            took >= DEFAULT_TIMEOUT && took < Duration::from_secs(10),
+            "{took:?}"
+        );
+    }
+
     /// Windows and macOS have a default endpoint; another system has none.
     #[test]
     fn windows_and_macos_have_a_default_endpoint() {

@@ -65,6 +65,28 @@ fn read(
     Ok(parsed)
 }
 
+/// A command given as a list: a program and its arguments, which no shell reads.
+fn read_arguments(words: Vec<String>, deadline: Instant) -> Result<shell::Parsed, String> {
+    let mut parsed = shell::Parsed::new(&words.join(" "));
+    parsed.total = 1;
+    let found = shell::launched(words, &mut parsed, 0, 0, true, false, deadline)?;
+    parsed.commands.extend(found);
+    Ok(parsed)
+}
+
+/// The command in the tool's input: its text, and its words when it came as a list.
+fn command_in(input: &Value) -> Option<(String, Option<Vec<String>>)> {
+    if let Some(text) = input.as_str() {
+        return Some((text.to_owned(), None));
+    }
+    let words = input
+        .as_array()?
+        .iter()
+        .map(|word| word.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    Some((words.join(" "), Some(words)))
+}
+
 fn inspect(
     payload: &Value,
     host: Option<&str>,
@@ -77,13 +99,12 @@ fn inspect(
     let Some(tool) = payload.get("tool_input").and_then(Value::as_object) else {
         return Ok(None);
     };
-    let Some(command) = tool
-        .get("command")
-        .or_else(|| tool.get("cmd"))
-        .and_then(Value::as_str)
-    else {
+    let Some(input) = tool.get("command").or_else(|| tool.get("cmd")) else {
         return Ok(None);
     };
+    let (command, arguments) =
+        command_in(input).ok_or("The command is neither text nor a list of arguments.")?;
+    let command = command.as_str();
     if command.trim().is_empty() {
         return Ok(None);
     }
@@ -107,7 +128,10 @@ fn inspect(
     let readings = readings(shells(payload, host, cfg!(windows)));
     let mut verdict = policy::Verdict::default();
     for shell in &readings {
-        let parsed = read(command, shell, cfg!(windows), deadline)?;
+        let parsed = match &arguments {
+            Some(words) => read_arguments(words.clone(), deadline)?,
+            None => read(command, shell, cfg!(windows), deadline)?,
+        };
         verdict.merge(policy::check(
             parsed,
             policy::literal(command),

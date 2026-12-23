@@ -107,7 +107,7 @@ struct GitProtectionPane: View {
             )
         }
         .alert("Remove this repository’s existing protection for this branch?", isPresented: $confirmsLegacyRemoval) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Remove Rule", role: .destructive) { removeLegacyRule() }
         } message: {
             Text("Other rules and the remote’s default branch can still require a check.")
@@ -249,7 +249,8 @@ struct GitProtectionPane: View {
             } else if readingPreview {
                 ProgressView().controlSize(.small)
             } else if let preview {
-                let result = previewResult(preview)
+                let result = (rules ?? GitProtectionRules()).preview(
+                    operation, branch: branch, repository: previewRepository?.key, evidence: preview)
                 Heading(title: result.level.title, hint: result.reason)
                 if operation != .push && preview == .projectRule {
                     Button("Remove Repository’s Existing Rule…", role: .destructive) { confirmsLegacyRemoval = true }
@@ -258,23 +259,6 @@ struct GitProtectionPane: View {
                 Footnote("Choose a repository and enter a branch name to preview \(operation.title).")
             }
         }
-    }
-
-    private func previewResult(_ evidence: GitDeletionPreview) -> (level: GitCheckLevel, reason: String) {
-        let settings = rules ?? GitProtectionRules()
-        let protected = evidence == .builtIn || (operation != .push && evidence != .dependsOnRemote)
-        let key = previewRepository?.key
-        let choice = settings.level(for: operation, branch: branch, repository: key, protected: protected)
-        var reason =
-            choice.source.map { "Matches rule “\($0)”." }
-            ?? (protected ? "Uses the Protected branches rule." : "Uses the default for \(operation.title).")
-        if operation != .push && evidence == .dependsOnRemote {
-            let remoteLevel = settings.level(for: operation, branch: branch, repository: key, protected: true).level
-            if remoteLevel != choice.level {
-                reason += " If this is the remote’s default branch: \(remoteLevel.title)."
-            }
-        }
-        return (choice.level, reason)
     }
 
     private func repositoryButton(_ repository: GitProtectionRepository?, use: FolderUse) -> some View {
@@ -390,25 +374,10 @@ struct GitProtectionPane: View {
             index: rule.flatMap { rule in currentRules.firstIndex { $0.id == rule.id } }, count: currentRules.count)
     }
 
-    private func edit(_ selection: EditorSelection, change: GitProtectionRuleEditor.Change) throws {
+    private func edit(_ selection: EditorSelection, change: GitProtectionRules.Change) throws {
         guard var updated = rules else { throw SettingsError.missingDirectory }
-        let key = selection.repository?.key
-        var scoped = key.map { updated.repositories[$0] ?? GitProtectionRules.Rules() } ?? updated.global
-        var list = scoped[selection.operation]
-        switch change {
-        case .save(let rule):
-            if let index = selection.index { list[index] = rule } else { list.insert(rule, at: 0) }
-        case .move(let offset):
-            if let index = selection.index { list.swapAt(index, index + offset) }
-        case .remove:
-            if let index = selection.index { list.remove(at: index) }
-        }
-        scoped[selection.operation] = list
-        if let key {
-            updated.repositories[key] = scoped.isEmpty ? nil : scoped
-        } else {
-            updated.global = scoped
-        }
+        updated.edit(
+            selection.operation, repository: selection.repository?.key, index: selection.index, change: change)
         try save(updated)
     }
 

@@ -8,10 +8,8 @@ final class HookCaptureRedactorTests: XCTestCase {
     ///
     /// One way is the socket: the hook process redacts, the app redacts again because it does
     /// not trust whatever connected to it. The other is `label(forRawIdentifier:)`, used by
-    /// anything reading a raw identifier off disk. If the app-side pass is ever removed as a
-    /// redundant second hash, every correlation made from a transcript stops matching — and
-    /// it fails as "found nothing", which reads like a broken transcript rather than a code
-    /// change. This test is what turns that into a red build.
+    /// anything reading a raw identifier off disk. When the two differ, a correlation made from
+    /// a transcript finds nothing, which reads like a broken transcript.
     func testAnIdentifierOffDiskLandsOnTheSameLabelAsOneOffTheSocket() throws {
         let raw = "toolu_01CePmLevgH5XrWyBCgawVe9"
 

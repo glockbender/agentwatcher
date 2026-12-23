@@ -2,6 +2,7 @@
 use super::*;
 use serde_json::{Value, json};
 use std::io::Write;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 const ITEM: &str = "agent-watch-vm-claude-token";
 const AUTH_DB: &str = "/Users/admin/Library/Application Support/com.apple.TCC/TCC.db";
@@ -9,13 +10,7 @@ const SHELL_ENV: &str = r#"path=(~/.local/bin /opt/homebrew/bin $path)
 export DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1
 CLAUDE_CODE_OAUTH_TOKEN=$(security find-generic-password -s agent-watch-vm-claude-token -w 2>/dev/null) && export CLAUDE_CODE_OAUTH_TOKEN
 "#;
-const SHELL_RC: &str = r#"PROMPT='%~ %# '
-[[ -n $AW_DEMO_SETTINGS ]] && claude() {
-  local demo=(--setting-sources project,local --strict-mcp-config --settings "$AW_DEMO_SETTINGS" --permission-mode default)
-  [[ -z $AW_SESSION_NAME ]] || demo+=(--name "$AW_SESSION_NAME")
-  command claude "${demo[@]}" "$@"
-}
-"#;
+const SHELL_RC: &str = "PROMPT='%~ %# '\n";
 fn input(vm: &str, path: &str, data: &[u8]) -> R {
     let mut child = io(command("tart", &["exec", "-i", vm, "tee", path])
         .stdin(Stdio::piped())
@@ -153,33 +148,27 @@ fn scrub(vm: &str) -> R {
     }
     configure(vm, &["scrub"])
 }
+/// Whether the stand may hold the recording account. Locked while the account goes in or out, so
+/// that a signal does not remove it before the import has finished writing it.
+static ACCOUNT: Mutex<bool> = Mutex::new(false);
+
+fn account() -> MutexGuard<'static, bool> {
+    ACCOUNT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Runs `action` with the recording account in the stand. Only inside `then_stopped`, which takes
+/// the account out when a signal ends the command.
 fn with_account(action: impl FnOnce() -> R) -> R {
-    use signal_hook::{
-        consts::{SIGHUP, SIGINT, SIGTERM},
-        iterator::Signals,
+    let imported = {
+        let mut held = account();
+        *held = true;
+        token(STAND)
     };
-    let mut signals = Signals::new([SIGINT, SIGTERM, SIGHUP]).map_err(|e| e.to_string())?;
-    let handle = signals.handle();
-    let import = std::sync::Arc::new(std::sync::Mutex::new(()));
-    let import_finished = import.clone();
-    let importing = import.lock().map_err(|_| "Cannot start account transfer")?;
-    let cleaner = thread::spawn(move || {
-        if let Some(signal) = signals.forever().next() {
-            // Do not remove the guest item until the import process has finished writing it.
-            let _import = import_finished.lock();
-            if let Err(error) = scrub(STAND) {
-                eprintln!("Guest cleanup: {error}");
-            }
-            std::process::exit(128 + signal);
-        }
-    });
-    let imported = token(STAND);
-    drop(importing);
     let result = imported.and_then(|()| action());
-    let cleanup = scrub(STAND);
-    handle.close();
-    cleaner.join().map_err(|_| "Guest cleanup thread stopped")?;
-    cleanup.and(result)
+    let mut held = account();
+    let removed = scrub(STAND);
+    *held = removed.is_err();
+    both(removed, result)
 }
 pub(super) fn quit_ghostty(vm: &str) -> R {
     if let Ok(pids) = capture(&mut guest(vm, &["pgrep", "-x", "ghostty"])) {
@@ -227,10 +216,10 @@ fn copy_app(m: &Machine, name: &str) -> R {
     super::super::discard(&m.share.join(zip), &m.home)
 }
 pub(super) fn prepare(m: &Machine) -> R {
-    if !exists(STAND) {
+    if !exists(STAND)? {
         check(&mut command("tart", &["clone", "aw-golden", STAND]))?
     }
-    if !running(STAND) {
+    if !running(STAND)? {
         check(&mut command(
             "tart",
             &[
@@ -245,6 +234,9 @@ pub(super) fn prepare(m: &Machine) -> R {
             ],
         ))?
     }
+    then_stopped(|| prepared(m))
+}
+fn prepared(m: &Machine) -> R {
     m.boot(STAND, false)?;
     m.checkout(STAND)?;
     m.screen(STAND)?;
@@ -376,10 +368,52 @@ pub(super) fn prepare(m: &Machine) -> R {
     check(&mut guest(STAND, &["open", "-a", "Ghostty"]))?;
     thread::sleep(Duration::from_secs(6));
     quit_ghostty(STAND)?;
-    check(&mut media(STAND, &["aw", "clear-notifications"]))?;
+    check(&mut media(STAND, &["aw", "clear-notifications"]))
+}
+fn stop() -> R {
     check(&mut command("tart", &["stop", STAND]))
+        .map_err(|e| format!("{STAND} may still run, stop it with `tart stop {STAND}`: {e}"))
+}
+/// Runs `action` over the stand and stops it, also when the action failed or a signal ended the
+/// command: a stand left running holds its memory, and `up` refuses to clone it. `tart run` is in a
+/// process group of its own, so Ctrl-C alone does not reach it.
+fn then_stopped(action: impl FnOnce() -> R) -> R {
+    use signal_hook::{
+        consts::{SIGHUP, SIGINT, SIGTERM},
+        iterator::Signals,
+    };
+    let mut signals = Signals::new([SIGINT, SIGTERM, SIGHUP]).map_err(|e| e.to_string())?;
+    let handle = signals.handle();
+    let cleaner = thread::spawn(move || {
+        if let Some(signal) = signals.forever().next() {
+            // Kept until the exit, so that the command itself does not go on to stop the machine
+            // before the account is out of it.
+            let held = account();
+            if *held && let Err(error) = scrub(STAND) {
+                eprintln!("Guest cleanup: {error}");
+            }
+            if let Err(error) = stop() {
+                eprintln!("{error}");
+            }
+            std::process::exit(128 + signal);
+        }
+    });
+    let result = action();
+    let stopped = stop();
+    handle.close();
+    cleaner.join().map_err(|_| "Guest cleanup thread stopped")?;
+    both(result, stopped)
+}
+fn both(first: R, second: R) -> R {
+    match (first, second) {
+        (Err(first), Err(second)) => Err(format!("{first}\n{second}")),
+        (first, second) => first.and(second),
+    }
 }
 pub(super) fn grant(m: &Machine) -> R {
+    then_stopped(|| granted(m))
+}
+fn granted(m: &Machine) -> R {
     m.boot(STAND, true)?;
     m.checkout(STAND)?;
     m.screen(STAND)?;
@@ -407,6 +441,5 @@ pub(super) fn grant(m: &Machine) -> R {
         check(&mut media(STAND, &["stage", "down"]))?;
         result
     })?;
-    quit_ghostty(STAND)?;
-    check(&mut command("tart", &["stop", STAND]))
+    quit_ghostty(STAND)
 }

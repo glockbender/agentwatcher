@@ -68,7 +68,7 @@ or a message in one. `docs/paid-checks.md` says which checks are paid and which 
 ## Local development
 
 - **A local bundle loses macOS permissions on every rebuild unless it is signed with a
-  certificate.** `scripts/build-app.sh` uses one called `Agent Watch Developer` when the keychain
+  certificate.** `task build-app` uses one called `Agent Watch Developer` when the keychain
   holds it. To create it: Keychain Access → Certificate Assistant → Create a Certificate…, Self
   Signed Root, Code Signing. It need not be trusted, so `security find-identity -v` will not list
   it.

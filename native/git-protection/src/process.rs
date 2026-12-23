@@ -7,6 +7,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const MAX_OUTPUT: usize = 1024 * 1024;
+/// How much of each stream a confirmed push keeps once it has printed `MAX_OUTPUT`.
+const TAIL: usize = 128 * 1024;
 
 #[derive(Clone)]
 pub struct Cancellation {
@@ -60,6 +62,7 @@ impl Cancellation {
 pub struct Output {
     pub status: ExitStatus,
     pub stdout: String,
+    pub stderr: String,
 }
 
 pub enum RunError {
@@ -110,12 +113,33 @@ fn pump(
         .map_err(|_| "Git output could not be read.".into())
 }
 
-fn keep(output: &mut Vec<u8>, bytes: &[u8]) -> Result<(), String> {
-    output.extend_from_slice(bytes);
-    if output.len() > MAX_OUTPUT {
-        return Err("Git produced too much output.".into());
+/// What becomes of output that is too long or no text.
+#[derive(Clone, Copy, PartialEq)]
+enum Keep {
+    /// The command stops: its answer is read, and a part of it would mislead.
+    All,
+    /// The command goes on, and the end of its output is kept for people to read.
+    Tail,
+}
+
+impl Keep {
+    fn add(self, output: &mut Vec<u8>, bytes: &[u8]) -> Result<(), String> {
+        output.extend_from_slice(bytes);
+        if output.len() > MAX_OUTPUT {
+            if self == Self::All {
+                return Err("Git produced too much output.".into());
+            }
+            output.drain(..output.len() - TAIL);
+        }
+        Ok(())
     }
-    Ok(())
+
+    fn text(self, output: Vec<u8>) -> Result<String, String> {
+        match self {
+            Self::All => String::from_utf8(output).map_err(|_| "Git returned invalid text.".into()),
+            Self::Tail => Ok(String::from_utf8_lossy(&output).into_owned()),
+        }
+    }
 }
 
 pub fn run(
@@ -123,6 +147,26 @@ pub fn run(
     cancel: &Cancellation,
     deadline: Instant,
     start_deadline: Instant,
+) -> Result<Output, RunError> {
+    start(command, cancel, deadline, start_deadline, Keep::All)
+}
+
+/// Runs a push the person has confirmed: nothing it prints may stop it halfway.
+pub fn run_confirmed(
+    command: &mut Command,
+    cancel: &Cancellation,
+    deadline: Instant,
+    start_deadline: Instant,
+) -> Result<Output, RunError> {
+    start(command, cancel, deadline, start_deadline, Keep::Tail)
+}
+
+fn start(
+    command: &mut Command,
+    cancel: &Cancellation,
+    deadline: Instant,
+    start_deadline: Instant,
+    keep: Keep,
 ) -> Result<Output, RunError> {
     let child = {
         // Starting Git and accepting cancellation are serialized; consent cannot
@@ -143,10 +187,15 @@ pub fn run(
         Group::spawn(command)
             .map_err(|error| RunError::SpawnFailed(format!("Git could not be started: {error}")))?
     };
-    collect(child, cancel, deadline).map_err(RunError::Interrupted)
+    collect(child, cancel, deadline, keep).map_err(RunError::Interrupted)
 }
 
-fn collect(mut child: Group, cancel: &Cancellation, deadline: Instant) -> Result<Output, String> {
+fn collect(
+    mut child: Group,
+    cancel: &Cancellation,
+    deadline: Instant,
+    keep: Keep,
+) -> Result<Output, String> {
     let stdout = child
         .child()
         .stdout
@@ -175,7 +224,8 @@ fn collect(mut child: Group, cancel: &Cancellation, deadline: Instant) -> Result
         if let Some(status) = status.filter(|_| out_closed && err_closed) {
             return Ok(Output {
                 status,
-                stdout: String::from_utf8(out).map_err(|_| "Git returned invalid text.")?,
+                stdout: keep.text(out)?,
+                stderr: String::from_utf8_lossy(&err).into_owned(),
             });
         }
         if out_closed && err_closed {
@@ -187,8 +237,8 @@ fn collect(mut child: Group, cancel: &Cancellation, deadline: Instant) -> Result
         // A short bound also lets us notice parent loss and disconnected clients.
         let remaining = deadline.saturating_duration_since(Instant::now());
         match pieces.recv_timeout(remaining.min(Duration::from_millis(100))) {
-            Ok(Piece::Bytes(Stream::Out, bytes)) => keep(&mut out, &bytes)?,
-            Ok(Piece::Bytes(Stream::Err, bytes)) => keep(&mut err, &bytes)?,
+            Ok(Piece::Bytes(Stream::Out, bytes)) => keep.add(&mut out, &bytes)?,
+            Ok(Piece::Bytes(Stream::Err, bytes)) => keep.add(&mut err, &bytes)?,
             Ok(Piece::Closed(Stream::Out)) => out_closed = true,
             Ok(Piece::Closed(Stream::Err)) => err_closed = true,
             Ok(Piece::Failed) | Err(RecvTimeoutError::Disconnected) => {
@@ -242,6 +292,11 @@ pub(crate) mod tests {
                     let _ = out.write_all(&chunk);
                 }
                 std::thread::sleep(Duration::from_secs(30));
+            }
+            // As `flood` and `invalid`, but leaves, as a push that ends well does.
+            "chatter" => {
+                out.write_all(&vec![b'x'; 2 * MAX_OUTPUT]).unwrap();
+                out.write_all(b"\xff\xfelast").unwrap();
             }
             "invalid" => out.write_all(&[0xff, 0xfe, 0xfd]).unwrap(),
             "sleep" => {
@@ -521,6 +576,28 @@ pub(crate) mod tests {
         assert!(before.elapsed() < Duration::from_secs(15));
         assert_gone(&child);
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// A confirmed push goes on whatever it prints, and the end of that is kept.
+    #[test]
+    fn a_confirmed_command_keeps_the_end_of_output_that_is_too_long_or_no_text() {
+        let run =
+            |run: fn(&mut Command, &Cancellation, Instant, Instant) -> Result<Output, RunError>| {
+                let deadline = Instant::now() + Duration::from_secs(30);
+                run(
+                    &mut helper_command("chatter"),
+                    &Cancellation::new(),
+                    deadline,
+                    deadline,
+                )
+            };
+        assert!(matches!(run(super::run), Err(RunError::Interrupted(_))));
+        let Ok(output) = run(run_confirmed) else {
+            panic!("the confirmed command was stopped");
+        };
+        assert!(output.status.success());
+        assert!(output.stdout.contains("x\u{FFFD}\u{FFFD}last"));
+        assert!(output.stdout.len() <= MAX_OUTPUT + 1024);
     }
 
     #[test]

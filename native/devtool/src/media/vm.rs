@@ -3,7 +3,7 @@ mod stand;
 use super::paid;
 use std::{
     env, fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -91,14 +91,39 @@ fn stamp() -> String {
         std::process::id()
     )
 }
-fn running(vm: &str) -> bool {
-    capture(&mut command("tart", &["get", vm, "--format", "json"]))
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .is_some_and(|v| v["Running"] == true || v["running"] == true)
+/// What Tart knows of a machine: `None` when it has none by that name. Any other failure is an
+/// error, so that `down` cannot take a machine it failed to read for one already deleted.
+fn state(vm: &str) -> R<Option<bool>> {
+    let output = io(command("tart", &["get", vm, "--format", "json"]).output())?;
+    machine_state(
+        vm,
+        output.status.success(),
+        &String::from_utf8_lossy(&output.stdout),
+        &String::from_utf8_lossy(&output.stderr),
+    )
 }
-fn exists(vm: &str) -> bool {
-    silent(&mut command("tart", &["get", vm]))
+fn machine_state(vm: &str, success: bool, out: &str, err: &str) -> R<Option<bool>> {
+    if !success {
+        // Measured on Tart 2.40.1: `the specified VM "aw-take" does not exist`, exit code 2.
+        return if err.contains("does not exist") {
+            Ok(None)
+        } else {
+            Err(format!("tart get {vm}: {}", err.trim()))
+        };
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(out).map_err(|e| format!("tart get {vm}: {e}"))?;
+    value["Running"]
+        .as_bool()
+        .or_else(|| value["running"].as_bool())
+        .map(Some)
+        .ok_or_else(|| format!("tart get {vm} does not say whether it runs"))
+}
+fn running(vm: &str) -> R<bool> {
+    Ok(state(vm)? == Some(true))
+}
+fn exists(vm: &str) -> R<bool> {
+    Ok(state(vm)?.is_some())
 }
 fn wait(count: usize, mut f: impl FnMut() -> bool) -> R {
     for _ in 0..count {
@@ -108,6 +133,15 @@ fn wait(count: usize, mut f: impl FnMut() -> bool) -> R {
         thread::sleep(Duration::from_secs(2))
     }
     Err("Timed out waiting for the recording machine".into())
+}
+
+fn install_tool(vm: &str, file: &str) -> R {
+    check(&mut guest(vm, &["mkdir", "-p", "/Users/admin/.local/bin"]))?;
+    check(&mut guest(
+        vm,
+        &["cp", &format!("{SHARE}/{file}"), &format!("{TOOL}.new")],
+    ))?;
+    check(&mut guest(vm, &["mv", &format!("{TOOL}.new"), TOOL]))
 }
 
 struct Machine {
@@ -130,7 +164,7 @@ impl Machine {
         })
     }
     fn boot(&self, vm: &str, window: bool) -> R {
-        if !running(vm) {
+        if !running(vm)? {
             let log = io(fs::File::create(self.work.join(format!("{vm}.log"))))?;
             let mut c = command("tart", &["run"]);
             c.arg(format!("--dir=aw:{}", self.share.display()));
@@ -153,13 +187,8 @@ impl Machine {
         let file = format!("devtool-{}", stamp());
         let copy = self.share.join(&file);
         io(fs::copy(io(env::current_exe())?, &copy))?;
-        check(&mut guest(vm, &["mkdir", "-p", "/Users/admin/.local/bin"]))?;
-        check(&mut guest(
-            vm,
-            &["cp", &format!("{SHARE}/{file}"), &format!("{TOOL}.new")],
-        ))?;
-        check(&mut guest(vm, &["mv", &format!("{TOOL}.new"), TOOL]))?;
-        io(fs::remove_file(copy))
+        let result = install_tool(vm, &file);
+        result.and(io(fs::remove_file(copy)))
     }
     fn checkout(&self, vm: &str) -> R {
         self.tool(vm)?;
@@ -285,13 +314,19 @@ impl Machine {
         ))
     }
     fn up(&self, bare: bool) -> R {
-        if exists(TAKE) {
+        if exists(TAKE)? {
             return Err(format!("{TAKE} already exists; use vm down first"));
         }
-        if running(STAND) {
+        if running(STAND)? {
             return Err(format!("Stop {STAND} before cloning it"));
         }
         check(&mut command("tart", &["clone", STAND, TAKE]))?;
+        // Left as it stands: what went wrong is often to be seen only inside it.
+        self.raise(bare).map_err(|e| {
+            format!("{e}\n{TAKE} is left for a look and may hold the recording account: `vm down` removes it")
+        })
+    }
+    fn raise(&self, bare: bool) -> R {
         self.boot(TAKE, false)?;
         self.checkout(TAKE)?;
         self.screen(TAKE)?;
@@ -304,11 +339,11 @@ impl Machine {
         Ok(())
     }
     fn down(&self) -> R {
-        if running(TAKE) {
+        if running(TAKE)? {
             let _ = check(&mut media(TAKE, &["stage", "down"]));
             check(&mut command("tart", &["stop", TAKE]))?;
         }
-        if exists(TAKE) {
+        if exists(TAKE)? {
             check(&mut command("tart", &["delete", TAKE]))?
         }
         Ok(())
@@ -316,9 +351,13 @@ impl Machine {
     fn fetch(&self, requested: &[&str]) -> R {
         let id = format!("fetch-{}", stamp());
         let local = self.share.join(&id);
-        let remote = format!("{SHARE}/{id}");
         io(fs::create_dir(&local))?;
-        check(&mut guest(
+        let result = self.fetch_through(&local, &format!("{SHARE}/{id}"), requested);
+        result.and(super::discard(&local, &self.home))
+    }
+    fn fetch_through(&self, local: &Path, remote: &str, requested: &[&str]) -> R {
+        // `find` succeeds whatever `cp` answers, so it names the files that were not copied.
+        let missed = capture(&mut guest(
             &self.vm,
             &[
                 "find",
@@ -332,12 +371,19 @@ impl Machine {
                 "-exec",
                 "cp",
                 "{}",
-                &remote,
+                remote,
                 ";",
+                "-o",
+                "-name",
+                "*.marks",
+                "-print",
             ],
         ))?;
+        if !missed.is_empty() {
+            return Err(format!("Not copied out of the machine: {missed}"));
+        }
         let mut takes = Vec::new();
-        for f in io(fs::read_dir(&local))? {
+        for f in io(fs::read_dir(local))? {
             let path = io(f)?.path();
             let name = path
                 .file_stem()
@@ -361,7 +407,7 @@ impl Machine {
         for n in &takes {
             check(&mut guest(
                 &self.vm,
-                &["cp", &format!("{WORK}/{n}.mov"), &remote],
+                &["cp", &format!("{WORK}/{n}.mov"), remote],
             ))?;
             io(fs::rename(
                 local.join(format!("{n}.mov")),
@@ -372,8 +418,11 @@ impl Machine {
                 self.work.join(format!("{n}.marks")),
             ))?;
         }
-        super::discard(&local, &self.home)?;
-        println!("Fetched: {}", takes.join(", "));
+        if takes.is_empty() {
+            println!("Nothing new to fetch");
+        } else {
+            println!("Fetched: {}", takes.join(", "));
+        }
         Ok(())
     }
 }
@@ -406,6 +455,31 @@ fn commands(step: &'static str) -> Vec<Vec<&'static str>> {
     }
 }
 
+/// The steps of `shoot` from the one it is told to start with.
+fn steps(rest: &[&str]) -> R<&'static [&'static str]> {
+    let from = rest.first().copied().unwrap_or("setup");
+    STEPS
+        .iter()
+        .position(|s| *s == from)
+        .map(|start| &STEPS[start..])
+        .ok_or_else(|| format!("Unknown step: {from}"))
+}
+
+/// The most prompts the whole command sends. `run` asks for the owner's yes to this number before
+/// it does anything, so a new command that raises the scene needs its price here.
+fn price(args: &[&str]) -> R<u32> {
+    Ok(match args {
+        ["grant"] | ["up"] => paid::prompts(&["stage", "up"]),
+        ["run", name, rest @ ..] => paid::prompts(&take_args(name, rest)?),
+        ["shoot", rest @ ..] if rest.len() <= 1 => steps(rest)?
+            .iter()
+            .flat_map(|step| commands(step))
+            .map(|args| paid::prompts(&args))
+            .sum(),
+        _ => 0,
+    })
+}
+
 pub(super) fn run(args: &[String]) -> R {
     let a: Vec<_> = args.iter().map(String::as_str).collect();
     if matches!(a.as_slice(), ["--help"] | ["-h"]) {
@@ -415,17 +489,12 @@ pub(super) fn run(args: &[String]) -> R {
     if let ["configure-guest", rest @ ..] = a.as_slice() {
         return stand::configure_guest(rest);
     }
+    paid::ask(price(&a)?)?;
     let m = Machine::new()?;
     match a.as_slice() {
         ["stand"] => stand::prepare(&m),
-        ["grant"] => {
-            paid::ask(paid::prompts(&["stage", "up"]))?;
-            stand::grant(&m)
-        }
-        ["up"] => {
-            paid::ask(paid::prompts(&["stage", "up"]))?;
-            m.up(false)
-        }
+        ["grant"] => stand::grant(&m),
+        ["up"] => m.up(false),
         ["up", "bare"] => m.up(true),
         ["sync"] => m.sync(),
         ["down"] => m.down(),
@@ -433,26 +502,9 @@ pub(super) fn run(args: &[String]) -> R {
         ["sh", rest @ ..] if !rest.is_empty() => {
             check(&mut guest(&m.vm, &["zsh", "-lc", &rest.join(" ")]))
         }
-        ["run", name, rest @ ..] => {
-            let args = take_args(name, rest)?;
-            paid::ask(paid::prompts(&args))?;
-            check(&mut media(&m.vm, &args))
-        }
+        ["run", name, rest @ ..] => check(&mut media(&m.vm, &take_args(name, rest)?)),
         ["shoot", rest @ ..] if rest.len() <= 1 => {
-            let from = rest.first().copied().unwrap_or("setup");
-            let start = STEPS
-                .iter()
-                .position(|s| *s == from)
-                .ok_or_else(|| format!("Unknown step: {from}"))?;
-            let steps = &STEPS[start..];
-            paid::ask(
-                steps
-                    .iter()
-                    .flat_map(|step| commands(step))
-                    .map(|args| paid::prompts(&args))
-                    .sum(),
-            )?;
-            for step in steps {
+            for step in steps(rest)? {
                 println!("Recording {step}");
                 for args in commands(step) {
                     check(&mut media(&m.vm, &args))?;
@@ -466,7 +518,22 @@ pub(super) fn run(args: &[String]) -> R {
 
 #[cfg(test)]
 mod tests {
-    use super::{STEPS, commands, paid, take_args};
+    use super::{STEPS, commands, machine_state, price, take_args};
+
+    /// `down` deletes a copy that holds the recording account, so it may call one gone only when
+    /// Tart says that it is.
+    #[test]
+    fn a_machine_is_gone_only_when_tart_says_so() {
+        let missing = "the specified VM \"aw-take\" does not exist";
+        assert_eq!(machine_state("aw-take", false, "", missing), Ok(None));
+        for running in [true, false] {
+            let out = format!("{{\"State\":\"x\",\"Running\":{running}}}");
+            assert_eq!(machine_state("aw-take", true, &out, ""), Ok(Some(running)));
+        }
+        assert!(machine_state("aw-take", false, "", "Permission denied").is_err());
+        assert!(machine_state("aw-take", true, "no json", "").is_err());
+        assert!(machine_state("aw-take", true, "{}", "").is_err());
+    }
 
     #[test]
     fn every_step_records_a_known_take_and_the_whole_run_has_a_price() {
@@ -477,12 +544,19 @@ mod tests {
                 }
             }
         }
-        let all: u32 = STEPS
-            .iter()
-            .flat_map(|step| commands(step))
-            .map(|args| paid::prompts(&args))
-            .sum();
-        assert_eq!(all, 45);
+        for (args, most) in [
+            (&["shoot"][..], 45),
+            (&["shoot", "counts"], 1),
+            (&["grant"], 7),
+            (&["up"], 7),
+            (&["up", "bare"], 0),
+            (&["run", "takes/order.sh"], 3),
+            (&["run", "stage.sh", "up"], 7),
+            (&["down"], 0),
+        ] {
+            assert_eq!(price(args), Ok(most), "{args:?}");
+        }
+        assert!(price(&["shoot", "nothing"]).is_err());
     }
 
     #[test]

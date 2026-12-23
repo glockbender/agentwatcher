@@ -88,8 +88,10 @@ description: Use when releasing the Agent Watch app — «выпусти рел�
 6. `release.yml`: id из `gh run list --workflow release.yml --limit 1`, затем
    `gh run watch <id> --exit-status`.
 7. Файлы Windows: попросить сессию на машине Windows собрать выпуск из коммита версии
-   (`release.ps1`, `docs/distribution-windows.md`) и загрузить в черновик четыре файла. Сессия
-   Windows отвечает, что загрузила; это не ответ владельца и не вопрос ему.
+   (`release.ps1`, `docs/distribution-windows.md`), проверить его в Windows Sandbox
+   (`sandbox-check.ps1` — окна, `update-sandbox.ps1` — установка и обновление) и загрузить в
+   черновик четыре файла. Сессия Windows отвечает, что проверила и загрузила; это не ответ
+   владельца и не вопрос ему.
 8. Черновик: `./scripts/probe-release.sh vX.Y.Z` — архив, его сумма, `--strict`, фид с версией,
    адресом архива и подписью под `SUPublicEDKey`, единственная запись фида; файлы Windows, подпись
    их ленты и пакет, который она называет. Текст —

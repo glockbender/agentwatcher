@@ -326,6 +326,7 @@ final class ProjectBrowserModel: ObservableObject {
 
     func open(_ entry: ProjectBrowserEntry) {
         guard let folders, let snapshot = snapshots.first(where: { $0.id == entry.id }) else { return }
+        message = nil
         let expected = openGeneration
         let clicked = generation
         let locate = locate

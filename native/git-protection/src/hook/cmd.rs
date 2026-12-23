@@ -179,7 +179,7 @@ fn unechoed(mut words: Vec<String>) -> Vec<String> {
 
 /// Commands of `cmd` itself that only print, beside the programs `commands::harmless` names:
 /// none of them runs a program or writes a file. `rem` is a comment.
-const PRINTS: [&str; 6] = ["rem", "type", "dir", "cls", "ver", "vol"];
+pub(super) const PRINTS: [&str; 6] = ["rem", "type", "dir", "cls", "ver", "vol"];
 
 /// Reads a `cmd` command line into `parsed`, its commands in `scope`. `filled`: a program fills
 /// in what it runs (`shell::Command::filled`).

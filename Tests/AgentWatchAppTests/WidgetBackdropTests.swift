@@ -68,4 +68,39 @@ final class WidgetBackdropTests: XCTestCase {
             backdrop.subviews.filter { $0 !== surface && $0 !== backdrop.content }.count, 0,
             "nothing but the surface and the content lies on the backdrop itself")
     }
+
+    /// A person who asked the system to reduce transparency gets a solid panel, and the text is
+    /// drawn for its colour: text for glass follows the mode and may not be readable on it.
+    func testReducedTransparencyDrawsEveryMaterialSolid() {
+        for material in WidgetMaterial.allCases {
+            XCTAssertEqual(material.drawn(reducesTransparency: true), .solid, material.rawValue)
+        }
+        XCTAssertEqual(WidgetMaterial.solid.drawn(reducesTransparency: false), .solid)
+        XCTAssertEqual(WidgetMaterial.frosted.drawn(reducesTransparency: false), .frosted)
+    }
+
+    /// A list is drawn once for its theme, so another theme needs another list, whatever part of
+    /// it changed: a role's colour and a border's strength are on no parameter of the list.
+    func testAListIsNotReusedForAnotherTheme() {
+        let saved = (ThemeInUse.look, ThemeInUse.timing)
+        defer { (ThemeInUse.look, ThemeInUse.timing) = saved }
+        let session = SampleSession.make(id: "codex:reuse", phase: .executing)
+        let models = [HUDRowModel(snapshot: session, now: .now, layout: .standard)]
+        let list = HUDSessionListView(
+            models: models, usageLimits: [], now: .now, availableWidth: 400, focus: { _ in }, remove: { _ in },
+            background: .defaultBackground, lampScheme: LampScheme(), backgroundOpacity: 1,
+            restoredScrollOffset: nil, onScroll: { _ in })
+        func canShow() -> Bool {
+            list.canShow(
+                usageLimits: [], atWidth: 400, background: .defaultBackground, lampScheme: LampScheme(),
+                backgroundOpacity: 1, style: .standard)
+        }
+        XCTAssertTrue(canShow())
+        ThemeInUse.look.setColor(.magenta, for: WidgetTheme.Role.allCases[0])
+        XCTAssertFalse(canShow(), "a role's colour changed")
+        ThemeInUse.look = saved.0
+        XCTAssertTrue(canShow())
+        ThemeInUse.timing.widget.counterBorder /= 2
+        XCTAssertFalse(canShow(), "a border's strength changed")
+    }
 }

@@ -74,34 +74,82 @@ impl Parsed {
 /// `pu^sh`, `pu$()sh` and `'pu' + 'sh'` all run `push`. A push spelled from character codes is
 /// not found (ADR-0033).
 pub(super) fn push_words(text: &str) -> bool {
+    plain_words(text).contains("push")
+}
+
+/// Whether the text says `git` and later `push`, each as a word: a program that prints it may
+/// print a push. `.githooks/pre-push` and `acme/push-agent` are no words of their own.
+fn git_push_words(text: &str) -> bool {
+    // Each character kept, and whether a word may begin at it: something was taken out before
+    // it, or it follows an escape such as `\n`.
+    let mut plain: Vec<(char, bool)> = Vec::new();
+    let mut begins = true;
+    let mut escaped = false;
+    for c in text.chars() {
+        if joins(c) {
+            begins = true;
+            escaped = c == '\\';
+            continue;
+        }
+        for lower in c.to_lowercase() {
+            plain.push((lower, mem::take(&mut begins)));
+        }
+        begins = mem::take(&mut escaped) && matches!(c, 'n' | 't' | 'r');
+    }
+    let says = |at: usize, word: &str| {
+        plain.len() >= at + word.len()
+            && plain[at..].iter().zip(word.chars()).all(|(p, c)| p.0 == c)
+    };
+    let part = |at: usize, others: &str| {
+        plain
+            .get(at)
+            .is_some_and(|(c, _)| c.is_alphanumeric() || others.contains(*c))
+    };
+    let begins = |at: usize, others: &str| at == 0 || plain[at].1 || !part(at - 1, others);
+    let ends = |at: usize, others: &str| {
+        plain.get(at).is_none_or(|(_, begins)| *begins) || !part(at, others)
+    };
+    let mut git = false;
+    (0..plain.len()).any(|at| {
+        if !git && says(at, "git") && begins(at, "-_.") {
+            let exe = if says(at + 3, ".exe") { 4 } else { 0 };
+            git = ends(at + 3 + exe, "-_./@:");
+        }
+        git && says(at, "push") && begins(at, "-_./") && ends(at + 4, "-_./")
+    })
+}
+
+fn plain_words(text: &str) -> String {
     text.chars()
-        .filter(|c| {
-            !c.is_whitespace()
-                && !matches!(
-                    c,
-                    '`' | '\''
-                        | '"'
-                        | '^'
-                        | '\\'
-                        | '$'
-                        | '('
-                        | ')'
-                        | '{'
-                        | '}'
-                        | '+'
-                        | ','
-                        | '\u{2018}'
-                        | '\u{2019}'
-                        | '\u{201A}'
-                        | '\u{201B}'
-                        | '\u{201C}'
-                        | '\u{201D}'
-                        | '\u{201E}'
-                )
-        })
+        .filter(|c| !joins(*c))
         .flat_map(char::to_lowercase)
-        .collect::<String>()
-        .contains("push")
+        .collect()
+}
+
+/// Whether the character only parts or joins pieces of words (`push_words`).
+fn joins(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(
+            c,
+            '`' | '\''
+                | '"'
+                | '^'
+                | '\\'
+                | '$'
+                | '('
+                | ')'
+                | '{'
+                | '}'
+                | '+'
+                | ','
+                | '\u{2018}'
+                | '\u{2019}'
+                | '\u{201A}'
+                | '\u{201B}'
+                | '\u{201C}'
+                | '\u{201D}'
+                | '\u{201E}'
+        )
 }
 
 pub(super) const DEPTH_LIMIT: usize = 6;
@@ -126,7 +174,7 @@ pub(super) fn read_into(
     drive_paths: bool,
     deadline: Instant,
 ) -> Check<()> {
-    let normalized = normalize(text);
+    let normalized = normalize(text, parsed);
     Parser::new(&normalized, 0, depth, scope, exact, parsed, deadline)?
         .drive_paths(drive_paths)
         .scan(false)?;
@@ -151,18 +199,68 @@ pub(super) fn launched(
     parser.nested_command(words, depth, exact)
 }
 
-fn normalize(text: &str) -> String {
-    text.replace('\r', "").replace("\\\n", "")
+/// Drops carriage returns. One after a backslash keeps bash and zsh from joining the lines, which
+/// the text without it no longer shows.
+fn normalize(text: &str, parsed: &mut Parsed) -> String {
+    if text.contains("\\\r\n") {
+        parsed.unclear("a line that ends in a backslash and a carriage return");
+    }
+    text.replace('\r', "")
+}
+
+/// Where a heredoc ends, as the shell reads it.
+struct HeredocEnd {
+    word: String,
+    /// `<<-`: tabs before the word, and nothing else, are dropped.
+    tabs: bool,
+    /// A delimiter with a quote or a backslash in it keeps the body's lines as written.
+    quoted: bool,
+}
+
+/// A heredoc: where it ends, and what becomes of its body.
+struct Heredoc {
+    end: HeredocEnd,
+    /// Its pipeline ended before the body was read and runs it as code; whether that was found
+    /// with exact names.
+    code: Option<bool>,
+    /// Read before its pipeline ended: a `|` at the end of a line leaves the next stage for
+    /// after the body.
+    body: Option<String>,
+}
+
+/// What a stage of a pipeline is given to read: a heredoc by its number, or a `<<<` text.
+enum Input {
+    Heredoc(usize),
+    Text(String),
+}
+
+struct Stage {
+    /// It runs its input as code.
+    reads: bool,
+    // Where its text starts and ends.
+    from: usize,
+    to: usize,
 }
 
 #[derive(Default)]
 struct Pipeline {
     commands: Vec<Command>,
-    // Once a heredoc has been seen, remember whether a later stage interprets it as code.
-    interpreters: Vec<bool>,
+    stages: Vec<Stage>,
     // Whether a stage feeds a shell only when names are read the way the system finds them.
     loose: bool,
-    delimiters: Vec<(usize, String)>,
+    // By the number of their stage.
+    inputs: Vec<(usize, Input)>,
+}
+
+/// An open `(` or `{`.
+struct Group {
+    kind: u8,
+    scope: usize,
+    start: usize,
+    /// The pipeline the group is a stage of, up to the group.
+    pipe: Pipeline,
+    /// A command in it runs the group's input as code.
+    reads: bool,
 }
 
 // Each flag records a separate fact about the text being read.
@@ -180,13 +278,22 @@ struct Parser<'a, 'p> {
     words: Vec<String>,
     pipe: Pipeline,
     redirected: bool,
+    // The group just closed, which is a command so far: whether it runs its input as code.
+    closed: Option<bool>,
+    // Where the command being read starts.
+    start: usize,
     /// A redirection writes to a file the hook cannot rule out as Git's own: one in `.git`, or
     /// one named through the shell.
     writes_unknown: bool,
-    // Whether the body is code, whether that was found with exact names, and its delimiter.
-    heredocs: Vec<(bool, bool, String)>,
-    groups: Vec<(u8, usize)>,
+    heredocs: Vec<Heredoc>,
+    // How many of them have their bodies read.
+    heredocs_read: usize,
+    groups: Vec<Group>,
+    // Where the pipelines of the open loops, `if`s and `case`s start.
+    loops: Vec<usize>,
     drive_paths: bool,
+    // A `((` was found with no end, so a long text is not searched for one again.
+    open_brackets: bool,
 }
 
 impl<'a, 'p> Parser<'a, 'p> {
@@ -213,11 +320,16 @@ impl<'a, 'p> Parser<'a, 'p> {
             deadline,
             words: vec![],
             redirected: false,
+            closed: None,
+            start: pos,
             writes_unknown: false,
             pipe: Pipeline::default(),
             heredocs: vec![],
+            heredocs_read: 0,
             groups: vec![],
+            loops: vec![],
             drive_paths: false,
+            open_brackets: false,
         })
     }
 
@@ -239,7 +351,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             return Ok(());
         }
         let scope = self.child_scope();
-        let text = normalize(text);
+        let text = normalize(text, self.parsed);
         let mut parser = Parser::new(
             &text,
             0,
@@ -269,6 +381,15 @@ impl<'a, 'p> Parser<'a, 'p> {
         let filled = self.filled || commands::fills_arguments(&words);
         // The command itself gets added words only from a program in front of it.
         let own = self.filled || commands::adds_arguments(&words);
+        if commands::printed_code(&words).any(git_push_words) {
+            self.parsed
+                .unclear("a command that another one prints when it runs");
+        }
+        // Its checkout and its folder may be others than the ones here, as after a command that
+        // may have switched the branch.
+        if commands::starts_elsewhere(&words) && !found.is_empty() {
+            self.parsed.unread += 1;
+        }
         for script in found {
             match script {
                 Embedded::Script(text) => self.nested(&text, inner, filled)?,
@@ -343,39 +464,75 @@ impl<'a, 'p> Parser<'a, 'p> {
         Ok(None)
     }
 
+    /// Whether a command is being read: its words, a redirection, or a group just closed.
+    fn pending(&self) -> bool {
+        !self.words.is_empty() || self.redirected || self.closed.is_some()
+    }
+
     fn end_command(&mut self) -> Check<()> {
-        if !self.words.is_empty() || self.redirected {
+        if !self.pending() {
+            return Ok(());
+        }
+        let words = mem::take(&mut self.words);
+        let mut reads = self.closed.take() == Some(true);
+        let from = self.compound_start(&words);
+        let group_alone = words.is_empty() && !self.redirected;
+        if !group_alone {
             self.parsed.total += 1;
-            let words = mem::take(&mut self.words);
             let feeds = commands::reads_stdin(&words, commands::program);
             self.pipe.loose |= feeds != commands::reads_stdin(&words, commands::exact);
-            self.pipe.interpreters.push(feeds);
-            let harmless = commands::harmless(&words);
-            if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
-                self.pipe.commands.push(command);
-            } else if !harmless {
-                self.parsed.unread += 1;
-            }
-            if mem::take(&mut self.writes_unknown) {
-                self.parsed.unread += 1;
-            }
-            self.redirected = false;
+            reads |= feeds;
         }
+        self.pipe.stages.push(Stage {
+            reads,
+            from,
+            to: self.pos,
+        });
+        if group_alone {
+            return Ok(());
+        }
+        let harmless = commands::harmless(&words);
+        if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
+            self.pipe.commands.push(command);
+        } else if !harmless {
+            self.parsed.unread += 1;
+        }
+        if mem::take(&mut self.writes_unknown) {
+            self.parsed.unread += 1;
+        }
+        self.redirected = false;
         Ok(())
+    }
+
+    /// Where the text of the command `words` starts. A loop, an `if` or a `case` prints what its
+    /// commands and the stages in front of it do, so its last word answers for all of that.
+    fn compound_start(&mut self, words: &[String]) -> usize {
+        let mut from = self.start;
+        for word in words {
+            match word.as_str() {
+                "for" | "select" | "case" | "while" | "until" | "if" => {
+                    let first = self.pipe.stages.first();
+                    self.loops
+                        .push(first.map_or(self.start, |stage| stage.from));
+                }
+                "done" | "fi" | "esac" => from = self.loops.pop().unwrap_or(0),
+                "do" | "then" | "else" | "elif" | "!" | "}" => {}
+                _ => break,
+            }
+        }
+        from
     }
 
     fn end_pipeline(&mut self) -> Check<()> {
         self.finish_pipeline(false)
     }
 
-    /// `background`: the pipeline ends with `&`, so it runs in a subshell of its own.
-    fn finish_pipeline(&mut self, background: bool) -> Check<()> {
-        self.end_command()?;
-        let mut pipe = mem::take(&mut self.pipe);
-        // A `cd` in a background job or in a pipe of several stages runs in a subshell in bash,
-        // and the folder stays where it was; zsh runs a pipe's last stage in the shell itself.
-        // Either way the hook cannot say where the next push runs.
-        if background || pipe.interpreters.len() > 1 {
+    /// Hands on the commands of the pipeline. `apart`: it has several stages or runs in the
+    /// background. A `cd` there runs in a subshell in bash, and the folder stays where it was;
+    /// zsh runs a pipe's last stage in the shell itself. Either way the hook cannot say where
+    /// the next push runs.
+    fn hand_on(&mut self, pipe: &mut Pipeline, apart: bool) {
+        if apart {
             let before = pipe.commands.len();
             pipe.commands
                 .retain(|command| !commands::moves_folder(&command.words));
@@ -385,51 +542,111 @@ impl<'a, 'p> Parser<'a, 'p> {
             }
         }
         self.parsed.commands.append(&mut pipe.commands);
-        // A heredoc on one command also supplies a shell downstream of that command.
+    }
+
+    /// `background`: the pipeline ends with `&`, so it runs in a subshell of its own.
+    fn finish_pipeline(&mut self, background: bool) -> Check<()> {
+        self.end_command()?;
+        let mut pipe = mem::take(&mut self.pipe);
+        let apart = background || pipe.stages.len() > 1;
+        self.hand_on(&mut pipe, apart);
+        // What one command is given also reaches a shell downstream of that command.
         let mut feeds_shell = false;
-        for flag in pipe.interpreters.iter_mut().rev() {
-            feeds_shell |= *flag;
-            *flag = feeds_shell;
+        for stage in pipe.stages.iter_mut().rev() {
+            feeds_shell |= stage.reads;
+            stage.reads = feeds_shell;
+        }
+        if let Some(group) = self.groups.last_mut() {
+            group.reads |= pipe.stages.first().is_some_and(|stage| stage.reads);
+            group.pipe.loose |= pipe.loose;
+        }
+        if self.parsed.push_words
+            && pipe.stages.windows(2).any(|stages| {
+                stages[1].reads && git_push_words(&self.text[stages[0].from..stages[0].to])
+            })
+        {
+            self.parsed
+                .unclear("a shell that runs what another command prints");
         }
         let exact = self.exact && !pipe.loose;
-        self.heredocs
-            .extend(pipe.delimiters.into_iter().map(|(index, delimiter)| {
-                (
-                    pipe.interpreters.get(index) == Some(&true),
-                    exact,
-                    delimiter,
-                )
-            }));
+        for (stage, input) in pipe.inputs {
+            if !pipe.stages.get(stage).is_some_and(|stage| stage.reads) {
+                continue;
+            }
+            match input {
+                Input::Text(text) => self.nested(&text, exact, self.filled)?,
+                Input::Heredoc(n) => {
+                    if let Some(body) = self.heredocs[n].body.take() {
+                        self.nested(&body, exact, self.filled)?;
+                    } else {
+                        self.heredocs[n].code = Some(exact);
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
     fn read_heredocs(&mut self) -> Check<()> {
-        for (code, exact, delimiter) in mem::take(&mut self.heredocs) {
-            let start = self.pos;
-            let mut end = start;
-            while self.pos < self.text.len() {
-                let line_start = self.pos;
-                let line = self
+        while let Some(Heredoc { end, code, .. }) = self.heredocs.get(self.heredocs_read) {
+            let code = *code;
+            let mut body = String::new();
+            let mut line = String::new();
+            let mut ended = false;
+            while self.pos < self.text.len() && !ended {
+                let written = self
                     .remaining()
                     .split_once('\n')
                     .map_or(self.remaining(), |(line, _)| line);
-                self.pos = (self.pos + line.len() + 1).min(self.text.len());
-                if line.trim_matches([' ', '\t']) == delimiter {
-                    end = line_start;
-                    break;
+                self.pos = (self.pos + written.len() + 1).min(self.text.len());
+                // The shell joins the lines of an unquoted body before it looks for the end.
+                let escapes = written.bytes().rev().take_while(|b| *b == b'\\').count();
+                if !end.quoted && escapes % 2 == 1 {
+                    line.push_str(&written[..written.len() - 1]);
+                    continue;
                 }
-                end = self.pos;
+                line.push_str(written);
+                let word = if end.tabs {
+                    line.trim_start_matches('\t')
+                } else {
+                    &line
+                };
+                ended = word == end.word;
+                if !ended {
+                    body.push_str(&line);
+                    body.push('\n');
+                }
+                line.clear();
             }
-            if code {
-                self.nested(&self.text[start..end], exact, self.filled)?;
+            if !ended {
+                // Bash also ends one at `EOF)` inside `$(…)`, so more may follow than was read.
+                self.parsed.unclear("a heredoc without its last line");
             }
+            if let Some(exact) = code {
+                self.nested(&body, exact, self.filled)?;
+            } else {
+                self.heredocs[self.heredocs_read].body = Some(body);
+            }
+            self.heredocs_read += 1;
         }
         Ok(())
     }
 
+    /// Opens a group whose bracket was just read.
     fn open(&mut self, kind: u8) -> Check<()> {
-        self.end_pipeline()?;
-        self.groups.push((kind, self.scope));
+        if self.pending() || self.pipe.stages.is_empty() {
+            self.end_pipeline()?;
+        }
+        // After a `|` the group is the next stage of the pipeline, which goes on behind it.
+        let mut pipe = mem::take(&mut self.pipe);
+        self.hand_on(&mut pipe, true);
+        self.groups.push(Group {
+            kind,
+            scope: self.scope,
+            start: self.pos - 1,
+            pipe,
+            reads: false,
+        });
         if kind == b'(' {
             self.scope = self.child_scope();
         }
@@ -437,12 +654,15 @@ impl<'a, 'p> Parser<'a, 'p> {
     }
 
     fn close(&mut self, kind: u8) -> Check<bool> {
-        if self.groups.last().is_none_or(|(open, _)| *open != kind) {
+        if self.groups.last().is_none_or(|group| group.kind != kind) {
             return Ok(false);
         }
         self.end_pipeline()?;
-        if let Some((_, scope)) = self.groups.pop() {
-            self.scope = scope;
+        if let Some(group) = self.groups.pop() {
+            self.scope = group.scope;
+            self.pipe = group.pipe;
+            self.start = group.start;
+            self.closed = Some(group.reads);
         }
         Ok(true)
     }
@@ -453,13 +673,20 @@ impl<'a, 'p> Parser<'a, 'p> {
                 return Err(super::TIMEOUT.into());
             }
             let rest = self.remaining();
+            if !self.pending() {
+                self.start = self.pos;
+            }
             match rest.as_bytes()[0] {
                 b' ' | b'\t' => self.pos += 1,
                 b'\n' => {
                     self.pos += 1;
-                    self.end_pipeline()?;
+                    // After a `|` the pipeline goes on in the next line.
+                    if self.pending() {
+                        self.end_pipeline()?;
+                    }
                     self.read_heredocs()?;
                 }
+                b'\\' if rest.starts_with("\\\n") => self.pos += 2,
                 b'#' => self.pos += rest.find('\n').unwrap_or(rest.len()),
                 b';' | b'&' | b'|'
                     if rest.starts_with(";;")
@@ -481,16 +708,19 @@ impl<'a, 'p> Parser<'a, 'p> {
                     self.pos += 1;
                     self.finish_pipeline(true)?;
                 }
-                b'(' if rest.starts_with("((")
-                    && (self.words.is_empty() || self.words == ["for"]) =>
-                {
-                    let end = rest[2..].find("))").map_or(rest.len(), |n| n + 4);
-                    self.words.push(rest[..end].to_owned());
-                    self.pos += end;
-                }
                 b'(' => {
-                    self.pos += 1;
-                    self.open(b'(')?;
+                    let inner = rest
+                        .strip_prefix("((")
+                        .filter(|_| self.words.is_empty() || self.words == ["for"])
+                        .and_then(|inner| self.arithmetic_in(inner));
+                    if let Some(inner) = inner {
+                        self.arithmetic(inner)?;
+                        self.words.push(rest[..inner.len() + 4].to_owned());
+                        self.pos += inner.len() + 4;
+                    } else {
+                        self.pos += 1;
+                        self.open(b'(')?;
+                    }
                 }
                 b')' => {
                     self.pos += 1;
@@ -527,11 +757,12 @@ impl<'a, 'p> Parser<'a, 'p> {
 
     fn read_redirect(&mut self, op: &str) -> Check<()> {
         self.redirected = true;
-        self.pos += self
-            .remaining()
-            .bytes()
-            .take_while(|b| matches!(b, b' ' | b'\t'))
-            .count();
+        while let Some(blank) = [" ", "\t", "\\\n"]
+            .iter()
+            .find(|blank| self.remaining().starts_with(**blank))
+        {
+            self.pos += blank.len();
+        }
         if matches!(op, ">&" | "<&") {
             let digits = self
                 .remaining()
@@ -544,14 +775,27 @@ impl<'a, 'p> Parser<'a, 'p> {
                 return Ok(());
             }
         }
+        let start = self.pos;
         let (target, _) = self.word()?;
         if op.contains('>') && commands::may_name_git_files(&target) {
             self.writes_unknown = true;
         }
+        let stage = self.pipe.stages.len();
         if matches!(op, "<<" | "<<-") {
-            self.pipe
-                .delimiters
-                .push((self.pipe.interpreters.len(), target));
+            let end = HeredocEnd {
+                word: target,
+                tabs: op == "<<-",
+                quoted: self.text[start..self.pos].contains(['\'', '"', '\\']),
+            };
+            let number = self.heredocs.len();
+            self.pipe.inputs.push((stage, Input::Heredoc(number)));
+            self.heredocs.push(Heredoc {
+                end,
+                code: None,
+                body: None,
+            });
+        } else if op == "<<<" {
+            self.pipe.inputs.push((stage, Input::Text(target)));
         }
         Ok(())
     }
@@ -590,17 +834,25 @@ impl<'a, 'p> Parser<'a, 'p> {
         Ok(())
     }
 
+    /// The arithmetic after `((`, when `))` closes it: otherwise the shell reads two subshells.
+    fn arithmetic_in(&mut self, inner: &'a str) -> Option<&'a str> {
+        if self.open_brackets {
+            return None;
+        }
+        let end = closing(inner, b'(', b')');
+        self.open_brackets = end == inner.len();
+        inner[end..].starts_with("))").then(|| &inner[..end])
+    }
+
     fn expansion(&mut self, out: &mut Vec<u8>) -> Check<bool> {
         let rest = self.remaining();
         let start = self.pos;
-        if let Some(inner) = rest.strip_prefix("$((") {
-            let end = closing(inner, b'(', b')');
-            self.arithmetic(&inner[..end])?;
-            self.pos += (3
-                + end
-                + 1
-                + usize::from(inner.get(end + 1..).is_some_and(|s| s.starts_with(')'))))
-            .min(rest.len());
+        if let Some(inner) = rest
+            .strip_prefix("$((")
+            .and_then(|inner| self.arithmetic_in(inner))
+        {
+            self.arithmetic(inner)?;
+            self.pos += inner.len() + 5;
         } else if rest.starts_with("$(") || rest.starts_with("<(") || rest.starts_with(">(") {
             self.substitution()?;
         } else if let Some(inner) = rest.strip_prefix('`') {
@@ -629,6 +881,14 @@ impl<'a, 'p> Parser<'a, 'p> {
             }
             if !double && (matches!(b, b' ' | b'\t' | b'\n') || b";&|()<>".contains(&b)) {
                 break;
+            }
+            if rest.starts_with("\\\n") {
+                self.pos += 2;
+                continue;
+            }
+            if rest.starts_with("$\\\n") {
+                // Inside double quotes bash joins these into `$(` or `${`, and zsh does not.
+                self.parsed.unclear("a `$` at the end of a joined line");
             }
             if b == b'"' {
                 double = !double;
@@ -770,6 +1030,55 @@ mod tests {
                 "Git"
             ]
         );
+    }
+
+    /// Quotes, escapes and joins do not hide the words, and parts of other words are none.
+    #[test]
+    fn git_and_push_are_words_of_their_own() {
+        for text in [
+            "gi''t pu\\sh",
+            "/usr/bin/git -C x push;",
+            r#"["GIT","push"]"#,
+            r"printf 'x\ngit\tpush\n'",
+            "echo git.exe push",
+            "я=$(git push)",
+            "git status; git push",
+        ] {
+            assert!(git_push_words(text), "{text}");
+        }
+        for text in [
+            "push git",
+            ".githooks/pre-push",
+            "github.com/acme/push/x",
+            "https://git.example.invalid/push",
+            "git/push-agent",
+            "git pushed",
+            "git fetch --no-push",
+            "digit push",
+            "git",
+            "",
+        ] {
+            assert!(!git_push_words(text), "{text}");
+        }
+    }
+
+    /// The reader works by byte positions, so no text, cut off anywhere, may stop it.
+    #[test]
+    fn a_text_cut_off_anywhere_is_read() {
+        for text in [
+            "cat <<-'EOF' \\\n | bash\n\tж \\\n\tEOF\ngit pu\\\nsh",
+            "cat <<E\\\\\"Ж\"\nя\\\n\\\\\\\nE\n$\\\n(git push)",
+            "((1+(2))); ((ж); (я)) | bash <<< \"$(cat <<Ж\nж\nЖ)\"",
+            "echo $((1+$(я))) $((ж); я) `ж` <(я) 2> \\\n ж || bash -c \"${ж}\\\nя\"",
+        ] {
+            for end in (0..=text.len()).filter(|end| text.is_char_boundary(*end)) {
+                for start in (0..end).filter(|start| text.is_char_boundary(*start)) {
+                    let part = &text[start..end];
+                    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+                    assert!(parse(part, deadline).is_ok(), "{part:?}");
+                }
+            }
+        }
     }
 
     #[test]

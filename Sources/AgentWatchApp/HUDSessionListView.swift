@@ -25,7 +25,9 @@ class HUDSessionListView: NSView {
     private let background: WidgetBackground
     private let lampScheme: LampScheme
     private let backgroundOpacity: CGFloat
-    private let material = ThemeInUse.look.widgetMaterial
+    private let look = ThemeInUse.look
+    private let timing = ThemeInUse.timing.widget
+    private let material = ThemeInUse.look.widgetMaterial.drawn
     private let style: WidgetStyle
     private let restoredScrollOffset: NSPoint?
     private let onScroll: (NSPoint) -> Void
@@ -210,7 +212,9 @@ class HUDSessionListView: NSView {
             && background == self.background
             && lampScheme == self.lampScheme
             && backgroundOpacity == self.backgroundOpacity
-            && material == ThemeInUse.look.widgetMaterial
+            && look == ThemeInUse.look
+            && timing == ThemeInUse.timing.widget
+            && material == ThemeInUse.look.widgetMaterial.drawn
             && style.scale == self.style.scale
     }
 

@@ -189,7 +189,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         private var themeDragProbe: ThemeDragProbe?
     #endif
     private let debugLog = EventDebugLog()
-    private lazy var debugController = EventDebugWindowController(initialEntries: debugLog.recentEntries())
+    private lazy var debugController = EventDebugWindowController(
+        initialEntries: debugLog.recentEntries(), onClose: { [weak self] in self?.settingsWindow.refresh() })
     private lazy var ingress = HookIngressController(
         socketURL: { [singleInstanceCoordinator] in singleInstanceCoordinator.socketURL() },
         ingest: { [weak self] request in
@@ -239,6 +240,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // Reduce Transparency decides what the panels are made of, and so what the text on them
+        // is drawn for.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(displayOptionsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         rowLayouts.onChange = { [weak self] setting in
             self?.settingChanged(setting)
         }
@@ -516,6 +522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // would draw the widget at a size the saved setting does not hold, and the next
             // launch would show a different widget.
             hudController.setScale(settings.scale)
+            widgetWasShown()
         case .toggleShortcut:
             applyShortcut()
         case .menuBarIcon:
@@ -558,6 +565,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             + "\(AgentFolders.variableName(for: source))."
         NSApp.activate(ignoringOtherApps: true)
         return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    @objc private func displayOptionsChanged() {
+        settingChanged(.theme)
     }
 
     /// The theme in use, drawn everywhere it shows.
@@ -762,6 +773,8 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     func menuWillOpen() {
+        // A listener that could not start is asked again here: until it runs, no hook arrives.
+        ingress.start()
         // Opening the menu is a person asking what is going on, which is the moment an agent
         // the app has never heard from is most worth finding. It costs about a millisecond
         // and saves a timer: see `SessionSupervisor.discoverAgentProcesses`.
@@ -781,11 +794,10 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     /// shortcut both come here, and the settings window's switch follows either.
     func toggleWidget() {
         hudController.toggle()
-        settings.setShowsWidget(isWidgetVisible)
         if isWidgetVisible {
             hudController.highlight()
         }
-        settingsWindow.refresh()
+        widgetWasShown()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -873,10 +885,19 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
 
     func resetWidgetPosition() {
         hudController.resetPosition()
+        widgetWasShown()
     }
 
     func resetWidgetSize() {
         hudController.resetSize()
+        widgetWasShown()
+    }
+
+    /// The mark that says where the widget is also shows a hidden one, and the switch and the
+    /// next launch have to know.
+    private func widgetWasShown() {
+        settings.setShowsWidget(isWidgetVisible)
+        settingsWindow.refresh()
     }
 
     func quit() {

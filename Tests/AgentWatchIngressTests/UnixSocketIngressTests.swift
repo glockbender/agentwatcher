@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import Darwin
 import Foundation
 import XCTest
@@ -748,11 +749,13 @@ final class UnixSocketIngressTests: XCTestCase {
         environment: [String: String]? = nil
     ) throws -> SenderRun {
         let process = Process()
-        process.executableURL = senderURL
-        guard FileManager.default.isExecutableFile(atPath: senderURL.path) else {
+        process.executableURL = FixtureFile.sender
+        guard FileManager.default.isExecutableFile(atPath: FixtureFile.sender.path) else {
             throw NSError(
                 domain: "UnixSocketIngressTests", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "no sender at \(senderURL.path): run `task build-sender`"])
+                userInfo: [
+                    NSLocalizedDescriptionKey: "no sender at \(FixtureFile.sender.path): run `task build-sender`"
+                ])
         }
         // The sender drops an event it could not hand over in 100 ms, so that an agent never waits
         // for it. A loaded machine takes longer than that, and these tests are about what arrives.
@@ -796,23 +799,6 @@ final class UnixSocketIngressTests: XCTestCase {
             .appendingPathComponent("agent-watch-ingress-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         return directoryURL
-    }
-
-    /// The hook sender, which is the Rust one in `native/sender`: `task build-sender` builds it
-    /// into Cargo's target folder, `.build/devtool` unless `CARGO_TARGET_DIR` says otherwise.
-    private var senderURL: URL {
-        let target = ProcessInfo.processInfo.environment["CARGO_TARGET_DIR"].flatMap { $0.isEmpty ? nil : $0 }
-        let folder =
-            target.map { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : packageRootURL.appendingPathComponent($0) }
-            ?? packageRootURL.appendingPathComponent(".build/devtool")
-        return folder.appendingPathComponent("debug/agent-watch-send")
-    }
-
-    private var packageRootURL: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
     }
 }
 

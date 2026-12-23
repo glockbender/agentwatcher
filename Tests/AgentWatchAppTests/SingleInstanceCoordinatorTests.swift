@@ -13,8 +13,8 @@ final class SingleInstanceCoordinatorTests: XCTestCase {
         let first = SingleInstanceCoordinator(directoryURL: directoryURL)
         let second = SingleInstanceCoordinator(directoryURL: directoryURL)
 
-        XCTAssertTrue(first.mayLaunch())
-        XCTAssertFalse(second.mayLaunch())
+        XCTAssertEqual(first.launch(), .allowed)
+        XCTAssertEqual(second.launch(), .anotherCopyRuns)
         XCTAssertEqual(first.socketURL()?.lastPathComponent, "agent-watch.sock")
     }
 
@@ -25,11 +25,20 @@ final class SingleInstanceCoordinatorTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         var first: SingleInstanceCoordinator? = SingleInstanceCoordinator(directoryURL: directoryURL)
 
-        XCTAssertTrue(first?.mayLaunch() == true)
+        XCTAssertEqual(first?.launch(), .allowed)
         first = nil
 
         let second = SingleInstanceCoordinator(directoryURL: directoryURL)
-        XCTAssertTrue(second.mayLaunch())
+        XCTAssertEqual(second.launch(), .allowed)
+    }
+
+    /// The two refusals need different words: one says to look at the copy that runs, the other
+    /// that the folder cannot be opened.
+    func testAFolderThatCannotBeOpenedIsNotTakenForAnotherCopy() throws {
+        let missing = try makeTemporaryDirectory().appendingPathComponent("not-there")
+        defer { try? FileManager.default.removeItem(at: missing.deletingLastPathComponent()) }
+
+        XCTAssertEqual(SingleInstanceCoordinator(directoryURL: missing).launch(), .folderUnavailable)
     }
 
     private func makeTemporaryDirectory() throws -> URL {

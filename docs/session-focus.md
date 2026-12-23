@@ -52,8 +52,8 @@
 Ссылка Claude.app переключает его окно на сессию — в `~/Library/Logs/Claude/main.log` это
 `setFocusedSession` (замер: Claude.app 2.26454.0). Ссылка ChatGPT.app поднимает приложение и
 открывает тред — `thread_stream_view_activity_changed active=true` в журнале приложения (замер:
-ChatGPT.app 26.1002.52244). Обе ссылки не документированы. Правило, что и когда идёт в ссылку, —
-`DesktopSessionLink` в `AgentWatchCore`; маршрут — `TabRoute.desktopClient` в
+ChatGPT.app 26.1002.52244). Обе ссылки не документированы. Правило, что и когда идёт в ссылку, — в
+ядре, его спрашивает `DesktopLinkRules`; маршрут — `TabRoute.desktopClient` в
 `SessionHostRegistry`.
 
 - **Claude.app.** Ключ — `hostSessionId` из записи реестра `~/.claude/sessions/<pid>.json`,
@@ -232,7 +232,7 @@ opens it in a new Ghostty tab with `claude attach` — a background session has 
 
 ## Ghostty
 
-Второй хост, который умеет вкладку, — Ghostty, и там путь совсем другой: у него есть словарь
+Из терминалов вкладку умеет только Ghostty: у него есть словарь
 AppleScript, а ключ связи — имя вкладки, которое агент пишет в неё сам. Claude ставит перед именем
 сессии значок своего состояния, поэтому правило — «заголовок вкладки **заканчивается** именем
 сессии», а не «равен» ему; набор значков принадлежит агенту и перечислять его у себя нельзя.

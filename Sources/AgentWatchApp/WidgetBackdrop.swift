@@ -15,7 +15,7 @@ final class Backdrop: NSView {
 
     init(cornerRadius: CGFloat, tint: NSColor?, opacity: CGFloat, material: WidgetMaterial) {
         super.init(frame: .zero)
-        let drawn = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? .solid : material.drawn
+        let drawn = material.drawn
         let surface: NSView
         switch drawn {
         case .solid:
