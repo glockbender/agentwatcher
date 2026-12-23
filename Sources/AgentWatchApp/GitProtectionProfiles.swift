@@ -1,15 +1,17 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import SwiftUI
 
 struct GitProtectionProfiles: View {
     let folders: AgentFolders
+    let codexTrust: CodexTrust
 
     var body: some View {
         Section("Agent profiles") {
             ForEach(AgentSource.allCases, id: \.self) { source in
                 ForEach(folders.folders(for: source), id: \.self) { profile in
                     GitProtectionProfile(
-                        source: source, profile: profile,
+                        codexTrust: codexTrust, source: source, profile: profile,
                         displayPath: folders.isDefault(profile, for: source)
                             ? "~/" + profile.lastPathComponent : profile.path
                     )
@@ -20,6 +22,7 @@ struct GitProtectionProfiles: View {
 }
 
 private struct GitProtectionProfile: View {
+    @ObservedObject var codexTrust: CodexTrust
     let source: AgentSource
     let profile: URL
     let displayPath: String
@@ -37,6 +40,11 @@ private struct GitProtectionProfile: View {
         case .absent: ("Not installed", .secondary)
         case nil: (errorMessage == nil ? "Checking…" : "Status unavailable", .secondary)
         }
+    }
+
+    /// What the row offers about Codex's trust in the hook: only a hook that is there.
+    private var trust: CodexTrust.Offer {
+        source == .codex && state == .registered ? codexTrust.offer(for: profile, .gitProtection) : .unavailable
     }
 
     var body: some View {
@@ -58,6 +66,11 @@ private struct GitProtectionProfile: View {
                 .accessibilityLabel(status.title)
                 switch state {
                 case .registered:
+                    if trust == .ask || trust == .asking {
+                        Button(CodexTrustCore.words?.title ?? "") { codexTrust.press(profile, .gitProtection) }
+                            .disabled(trust == .asking)
+                            .help(CodexTrustCore.words?.hint ?? "")
+                    }
                     Button("Remove…") { confirmsRemoval = true }
                 case .needsRepair:
                     Button("Repair…") { start(.install) }
@@ -72,13 +85,15 @@ private struct GitProtectionProfile: View {
                 }
             }
             .disabled(busy)
-            if let errorMessage {
+            if let errorMessage = errorMessage ?? (source == .codex ? codexTrust.problem(in: profile) : nil) {
                 Text(errorMessage).font(.caption).foregroundStyle(.red)
             } else if state == .registered {
                 Text(
-                    source == .codex
-                        ? "In Codex, review hook trust in Settings → Hooks or /hooks, then open a new chat."
-                        : "Open a new Claude Code chat to load the installed hook."
+                    trust == .trusted
+                        ? CodexTrustCore.words?.trusted ?? ""
+                        : source == .codex
+                            ? "In Codex, review hook trust in Settings → Hooks or /hooks, then open a new chat."
+                            : "Open a new Claude Code chat to load the installed hook."
                 )
                 .font(.caption).foregroundStyle(.secondary)
             } else if state == .needsRepair {
@@ -107,6 +122,7 @@ private struct GitProtectionProfile: View {
         }.value
         guard !Task.isCancelled else { return }
         busy = false
+        if source == .codex, action != .status { codexTrust.hooksChanged(in: profile) }
         switch result {
         case .success(let state):
             self.state = state

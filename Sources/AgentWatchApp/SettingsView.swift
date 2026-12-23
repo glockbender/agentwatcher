@@ -96,7 +96,8 @@ struct SettingsView: View {
                 case .gitProtection:
                     GitProtectionPane(
                         profiles: AgentFolders(
-                            home: AgentWatchPaths.homeDirectory(), extra: model.settings.extraAgentFolders))
+                            home: AgentWatchPaths.homeDirectory(), extra: model.settings.extraAgentFolders),
+                        codexTrust: model.codexTrust)
                 case .worktreeDisk: WorktreeDiskView(activeFolders: model.worktreeSessionFolders)
                 case .diagnostics: DiagnosticsPane(model: model)
                 }
@@ -122,6 +123,26 @@ struct SettingsView: View {
                     .help("Forward")
                 }
             }
+        }
+        .modifier(CodexTrustQuestionAlert(trust: model.codexTrust))
+    }
+}
+
+/// What Codex is about to be asked to trust, over the page that is open when it has listed the
+/// hooks. That takes a moment, so Return means Cancel: the person may be typing by then.
+private struct CodexTrustQuestionAlert: ViewModifier {
+    @ObservedObject var trust: CodexTrust
+
+    func body(content: Content) -> some View {
+        content.alert(
+            CodexTrustCore.words?.question ?? "",
+            isPresented: Binding(get: { trust.shown != nil }, set: { if !$0 { trust.cancel() } }),
+            presenting: trust.shown
+        ) { shown in
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button(CodexTrustCore.words?.confirm ?? "") { trust.confirm(shown) }
+        } message: { shown in
+            Text(shown.text)
         }
     }
 }

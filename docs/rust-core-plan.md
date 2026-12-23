@@ -404,11 +404,6 @@ Claude (`process`). Время приходит от вызывающего ка
 - [Записи настоящих сессий](recorded-sessions.md) на Mac проверяют общий код на Rust; через код
   Swift их не проигрывают. Хук для этого надо провести через отправителя: `HookCaptureRedactor` его
   не заменит, он не знает ни `PowerShell`, ни фоновой работы.
-- `Trust in Codex…` ([ADR-0067](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md)):
-  вопросы Codex, отбор наших хуков, слова и строки (`codex_trust`, `offering_codex_trust`) готовы и
-  проверены в ядре; моста к ним, запуска `codex app-server` и вопроса в окне у Swift нет.
-- `askingSubagents` в задании чтения: Swift ещё не читает файл сабагента Codex, который ждёт
-  разрешения ([чтение](transcript-reader.md#концы-работы-которых-нет-в-хуках)), и моста к `subagent_end` нет.
 - Правила, которые пока есть у обеих сторон:
   - `TranscriptLocator` у `AgentWatchLookup` и `DesktopSessionLink`, запрос расхода Claude Code и
     разбор его ответа — в `AgentWatchLookup`, у которого нет моста к ядру;

@@ -165,7 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rowLayouts: rowLayouts,
         shortcuts: shortcuts,
         host: self,
-        version: updater.ownVersion
+        version: updater.ownVersion,
+        codexTrust: tooling.codexTrust
     )
     private lazy var waitingChats = WaitingChatsModel(
         focus: { [weak self] id in

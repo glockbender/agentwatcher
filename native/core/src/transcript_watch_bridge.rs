@@ -155,6 +155,23 @@ mod tests {
     }
 
     #[test]
+    fn an_asking_subagents_end_is_answered_as_a_fact() {
+        let line = |kind: &str| {
+            format!(
+                r#"{{"timestamp":"2001-01-01T00:00:05Z","type":"event_msg","payload":{{"type":"{kind}"}}}}"#
+            ) + "\n"
+        };
+        let question = json!({ "op": "subagentEnd", "label": "thread" });
+        let running = line("task_started");
+        assert_eq!(ask(&question, running.as_bytes()), Value::Null);
+        let stopped = running + &line("turn_aborted");
+        assert_eq!(
+            ask(&question, stopped.as_bytes()),
+            json!({ "workEnded": { "activityID": "thread", "at": 5.0 } })
+        );
+    }
+
+    #[test]
     fn a_first_read_skips_the_cut_record_and_says_what_it_parsed() {
         let bytes = b"cut\"}\n{\"timestamp\":\"2026-09-05T02:10:30Z\"}\n{\"half";
         let read = ask(

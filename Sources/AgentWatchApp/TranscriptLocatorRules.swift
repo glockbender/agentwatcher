@@ -51,6 +51,52 @@ enum TranscriptLocatorRules {
         return nil
     }
 
+    /// The files of these Codex threads, by label, without a walk through the history: this is
+    /// asked at every read while a subagent's dialog is open. Codex puts a thread into the folder
+    /// of the day it began, and a subagent that asks now began with its session, or on one of the
+    /// newest days of its folder.
+    static func locateRecentCodexThreads(
+        _ labels: [String], beside session: URL?, roots: [URL], fileManager: FileManager = .default
+    ) -> [String: URL] {
+        var folders = session.map { [$0.deletingLastPathComponent()] } ?? []
+        for folder in roots.flatMap({ newestDays(in: $0, fileManager: fileManager) })
+        where !folders.contains(where: { $0.path == folder.path }) {
+            folders.append(folder)
+        }
+        var found: [String: URL] = [:]
+        for folder in folders where found.count < labels.count {
+            guard !Task.isCancelled else { return [:] }
+            let names = ((try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []).filter {
+                $0.hasSuffix(".jsonl")
+            }
+            guard !names.isEmpty else { continue }
+            for label in labels where found[label] == nil {
+                let matching = TranscriptLocatorCore.matching(label, among: names, source: .codex) ?? []
+                found[label] = matching.filter(names.indices.contains).map { folder.appendingPathComponent(names[$0]) }
+                    .first { self.root(containing: $0, source: .codex, among: roots) != nil }
+            }
+        }
+        return found
+    }
+
+    /// The two newest `year/month/day` folders under a Codex root. Two, because a turn can run
+    /// over midnight.
+    private static func newestDays(in root: URL, fileManager: FileManager) -> [URL] {
+        func newest(in folder: URL) -> [URL] {
+            ((try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? [])
+                .filter { !$0.isEmpty && $0.allSatisfy(\.isWholeNumber) }.sorted(by: >)
+                .map { folder.appendingPathComponent($0, isDirectory: true) }
+        }
+        var days: [URL] = []
+        for year in newest(in: root) {
+            for month in newest(in: year) {
+                days += newest(in: month).prefix(2 - days.count)
+                if days.count == 2 { return days }
+            }
+        }
+        return days
+    }
+
     /// The files under `root` that could be transcripts, in the order the system lists them,
     /// skipping what is hidden and what is inside a package, as `TranscriptLocator` walks.
     private static func transcriptFiles(in root: URL, fileManager: FileManager) -> [URL] {

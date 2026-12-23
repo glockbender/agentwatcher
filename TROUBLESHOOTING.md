@@ -37,11 +37,11 @@ not known.
 when a session starts. Codex runs new hooks only after you trust them.
 
 **What to do:** Claude Code: run `/reload-plugins`, or start a new session. Codex: accept its
-prompt to trust the hooks, or on Windows press **Trust in Codex…** in **Settings… → Tooling**. Then
-start a new session and send a request.
+prompt to trust the hooks, or press **Trust in Codex…** in **Settings… → Tooling**, when
+it is there. Then start a new session and send a request.
 
 **Checked on:** Codex 0.180.0-alpha.5 and 0.174.0-alpha.17 on Windows 10.0.22621, for
-**Trust in Codex…**. The rest: not recorded.
+**Trust in Codex…**; Codex 0.179.0 on macOS 27.2 for its list of hooks only. The rest: not recorded.
 
 ## No session appears for an agent started with `CODEX_HOME` or `CLAUDE_CONFIG_DIR`
 

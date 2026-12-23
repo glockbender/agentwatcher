@@ -91,6 +91,12 @@ public enum TranscriptWatchCore {
             answering: SessionHistory.RememberedWaitEvidence?.self)
     }
 
+    /// What the tail of an asking Codex subagent's own file says: that its work is over, or
+    /// `.some(nil)` while its turn goes on; `nil` when the core did not answer.
+    public static func subagentEnd(_ tail: Data, label: String) -> TranscriptFact?? {
+        RustCore.ask(SubagentTail(label: label), about: tail, answering: TranscriptFact?.self)
+    }
+
     private struct Envelope: Encodable {
         let op = "transcriptWatchRule"
         let rule: Rule
@@ -122,5 +128,10 @@ public enum TranscriptWatchCore {
         let op = "tailWaitEvidence"
         let source: String
         let dialogs: [AwaitedDialog]
+    }
+
+    private struct SubagentTail: Encodable {
+        let op = "subagentEnd"
+        let label: String
     }
 }

@@ -8,8 +8,8 @@
 1. Поместите Agent Watch в постоянное место, например `/Applications/AgentWatch.app`.
 2. В `Settings… → Git Protection → Agent profiles` нажмите `Install…` у нужного профиля. `Installed`:
    команда актуальна. `Needs repair`: она устарела или настроена вручную. `Remove…` удаляет её.
-3. В Codex нажмите `Trust` у `PreToolUse` от Agent Watch (`Settings → Hooks` или `/hooks`), на Windows —
-   [`Trust in Codex…`](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md) под строкой
+3. В Codex нажмите `Trust` у `PreToolUse` от Agent Watch (`Settings → Hooks` или `/hooks`) или
+   [`Trust in Codex…`](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md) в строке
    профиля. Затем откройте новый чат, в Claude Code тоже.
 
 Claude хранит команду в `settings.json` своего профиля, Codex — в `hooks.json`. Команда указывает

@@ -21,7 +21,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         rowLayouts: RowLayoutStore,
         shortcuts: WidgetShortcutController,
         host: SettingsHost,
-        version: String?
+        version: String?,
+        codexTrust: CodexTrust = .unavailable()
     ) {
         model = SettingsModel(
             themes: themes,
@@ -29,7 +30,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             rowLayouts: rowLayouts,
             shortcuts: shortcuts,
             host: host,
-            version: version
+            version: version,
+            codexTrust: codexTrust
         )
         // Keep the form below the title bar so scrolling cannot draw behind the toolbar.
         let window = NSWindow(
@@ -92,6 +94,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         model.isShown = false
         model.stopRecordingShortcut()
+        model.codexTrust.windowClosed()
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard self?.window?.isVisible == false else { return }

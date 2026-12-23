@@ -99,6 +99,7 @@ final class TranscriptWatcher {
         /// The wait this session was remembered in, when the file is being asked about one.
         var rememberedWait: SessionHistory.RememberedWait?
         var isFinalRead = false
+        var askingSubagents: [String] = []
         var isCatchUp = false
 
         func isDefaultCodexTranscript(_ url: URL) -> Bool {
@@ -119,7 +120,7 @@ final class TranscriptWatcher {
         let sessionID: String
         let url: URL?
         var offset: UInt64
-        let facts: [TranscriptFact]
+        var facts: [TranscriptFact]
         let fault: MonitoringFault?
         var faultDetail: String?
         var newestRecordAt: Date?
@@ -415,6 +416,7 @@ final class TranscriptWatcher {
                 liveSince: job.liveSince,
                 rememberedWait: job.rememberedWait,
                 isFinalRead: job.isFinalRead,
+                askingSubagents: job.askingSubagents,
                 isCatchUp: read.isCatchUp
             )
         }
@@ -446,10 +448,25 @@ final class TranscriptWatcher {
     private nonisolated static func perform(_ jobs: [ReadJob], observedAt: Date) -> [ReadResult] {
         jobs.compactMap { job in
             guard !Task.isCancelled else { return nil }
-            guard let url = job.url else {
-                return locateLive(job)
-            }
-            return read(job, at: url, observedAt: observedAt)
+            var result = job.url.map { read(job, at: $0, observedAt: observedAt) } ?? locateLive(job)
+            result.facts += endedSubagents(of: job, beside: result.url)
+            return result
+        }
+    }
+
+    /// The subagents the row asks a person for whose own files say they stopped: a permission
+    /// refused with Escape stops a Codex subagent and is written nowhere else. `session` is the
+    /// row's file.
+    private nonisolated static func endedSubagents(of job: ReadJob, beside session: URL?) -> [TranscriptFact] {
+        guard job.source == .codex, !job.askingSubagents.isEmpty else { return [] }
+        let files = TranscriptLocatorRules.locateRecentCodexThreads(
+            job.askingSubagents, beside: session, roots: job.roots)
+        return job.askingSubagents.compactMap { label in
+            guard let file = files[label],
+                let tail = TitleFileSystem.live.readTail(
+                    file.path, SessionDescriptionResolver.transcriptTailByteCount)
+            else { return nil }
+            return TranscriptWatchCore.subagentEnd(tail, label: label) ?? nil
         }
     }
 
