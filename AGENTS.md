@@ -54,6 +54,22 @@ ZIP, in `~/Library/Application Support/AgentWatch/ide-plugin/` — the one direc
 Add or update tests for every domain-state transition. Keep UI thin enough that important behaviour
 can be tested in `AgentWatchCoreTests` without launching an application.
 
+## Checks that cost money
+
+A check is paid when a real model answers in it: `claude -p`, `claude --bg`, `codex exec`, a new chat
+or a message in one. `docs/paid-checks.md` says which checks are paid and which are free.
+
+- **Before every paid run, tell the owner that it is paid, how many prompts it sends and to which
+  agent, and wait for a yes to that run.** A yes covers one run. This holds for every agent, and for a
+  run started by a script, a terminal panel or another program too.
+- **Start a paid check only through `native/windows-shell/paid/paid-check.ps1`.** It starts nothing
+  until the command names the agreed number of prompts. Never fill that number in without the yes.
+- `.claude/settings.json` makes Claude Code ask about such commands by itself. It sees the text of a
+  command, not what a script does: do not put a paid start into another script, where
+  `native/windows-app/tests/paid_checks.rs` fails on it.
+- Prefer a free check. Opening an existing chat, pressing a widget's row, listing hooks and asking for
+  the plan's limits send no prompt.
+
 ## Local development
 
 - **A local bundle loses macOS permissions on every rebuild unless it is signed with a
