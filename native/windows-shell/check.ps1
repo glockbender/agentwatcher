@@ -9,7 +9,7 @@
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
 # Then, from the repository: powershell -ExecutionPolicy Bypass -File native/windows-shell/check.ps1
 # The pointer moves to the widget for a click, a drag and the card; leave the mouse alone for the
-# five minutes the check takes. Exit code 0 when every check passed.
+# eight minutes the check takes. Exit code 0 when every check passed.
 param(
     [string]$Picture = (Join-Path $env:TEMP 'agent-watch-widget.png'),
     [string]$EmptyPicture = (Join-Path $env:TEMP 'agent-watch-widget-empty.png'),

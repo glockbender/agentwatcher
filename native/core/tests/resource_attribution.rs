@@ -995,14 +995,14 @@ fn a_shell_that_changes_owner_keeps_what_it_reaped_out_of_the_new_bucket() {
     assert_close(load_of_the_host(&second), 0.1, 0.001);
 }
 
-/// The shell reaps the thread's command and, with it, the command of another thread nested in
-/// it, and moves to the host. The other thread's time is no work of the first one's.
+/// The shell reaps the thread's command and, with it, a session started from that command, and
+/// moves to the host. The session's time is no work of the thread's.
 #[test]
-fn a_shell_that_changes_owner_does_not_leave_a_nested_threads_time_behind() {
+fn a_shell_that_changes_owner_does_not_leave_a_nested_sessions_time_behind() {
     let hosts = [codex_host(500)];
-    let threads = [
+    let sessions = [
         thread("t1", AgentSource::Codex),
-        at_index(thread("t2", AgentSource::Codex), 1),
+        at_index(row("nested", 503), 1),
     ];
     let first = report(
         &table_with_hosts(
@@ -1011,14 +1011,20 @@ fn a_shell_that_changes_owner_does_not_leave_a_nested_threads_time_behind() {
                 process(500, 1, "codex").cpu(100.0),
                 process(501, 500, "zsh").cpu(1.0),
                 process(502, 501, "go").cpu(1.0).marked(codex_marker("t1")),
-                process(503, 502, "go").cpu(20.0).marked(codex_marker("t2")),
+                process(503, 502, "claude").cpu(20.0),
                 process(510, 500, "go").cpu(10.0).marked(codex_marker("t1")),
             ],
             &hosts,
         ),
-        &threads,
+        &sessions,
         None,
     );
+    assert_close(
+        Some(first.sessions["claude:nested"].total.cpu_time),
+        20.0,
+        0.001,
+    );
+
     let second = report(
         &table_with_hosts(
             after(5),
@@ -1029,7 +1035,7 @@ fn a_shell_that_changes_owner_does_not_leave_a_nested_threads_time_behind() {
             ],
             &hosts,
         ),
-        &threads,
+        &sessions,
         Some(&first),
     );
 
