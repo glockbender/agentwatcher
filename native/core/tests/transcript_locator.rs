@@ -12,8 +12,7 @@ use std::collections::BTreeSet;
 
 use agent_watch_core::agent_folders::{self, AgentFolders, Folder};
 use agent_watch_core::transcript_locator::{
-    self, CODEX_ARCHIVE_NAME, locate, locate_in_roots, root_containing, session_identifier,
-    unique_matches,
+    self, CODEX_ARCHIVE_NAME, locate, root_containing, session_identifier, unique_matches,
 };
 use agent_watch_core::{AgentSource, label_for_raw_identifier};
 
@@ -172,39 +171,6 @@ fn the_default_roots_are_the_ones_the_agents_use() {
     assert_eq!(root(AgentSource::Codex), "/Users/someone/.codex/sessions");
 }
 
-/// A Codex started with `CODEX_HOME` writes into its own folder's `sessions`, and the default
-/// folder has nothing for it. The search goes on to the next root.
-#[test]
-fn a_transcript_in_a_listed_folder_is_found_after_the_default_one() {
-    let default = Tree::new(
-        "default",
-        &["2026/10/09/rollout-2026-10-09T01-00-00-8e341560-0990-4ff5-89d9-02ad3ae9e315.jsonl"],
-    );
-    let listed = Tree::new(
-        "listed",
-        &[&format!(
-            "2026/10/09/rollout-2026-10-09T01-10-29-{CODEX_SESSION}.jsonl"
-        )],
-    );
-    let roots = [default.root.clone(), listed.root.clone()];
-
-    let found = locate_in_roots(
-        &label_for_raw_identifier(CODEX_SESSION),
-        AgentSource::Codex,
-        [&default, &listed].map(|tree| (tree.root.clone(), tree.files_under(&tree.root))),
-    );
-
-    assert_eq!(
-        name(found.as_ref()),
-        Some(format!("rollout-2026-10-09T01-10-29-{CODEX_SESSION}.jsonl").as_str())
-    );
-    assert_eq!(
-        found.and_then(|file| root_containing(&file, AgentSource::Codex, &roots)),
-        Some(1),
-        "the thread index is read beside the root the transcript came from"
-    );
-}
-
 #[test]
 fn a_nested_profile_is_visible_only_when_its_own_root_is_allowed() {
     let home = Tree::new(
@@ -230,7 +196,9 @@ fn a_nested_profile_is_visible_only_when_its_own_root_is_allowed() {
         None
     );
     assert!(unique_matches(&labels, AgentSource::Codex, walk(&[&outer])).is_empty());
-    let found = locate_in_roots(&label, AgentSource::Codex, walk(&[&outer, &inner]))
+    let found = walk(&[&outer, &inner])
+        .into_iter()
+        .find_map(|(root, files)| locate(&label, AgentSource::Codex, &root, files))
         .expect("the inner profile's transcript");
     assert_eq!(
         root_containing(&found, AgentSource::Codex, &[outer.clone(), inner.clone()]),
@@ -512,21 +480,4 @@ fn a_file_in_its_agents_layout_belongs_only_to_that_layouts_root() {
         root_containing(&file, AgentSource::Claude, &[path("/a/other")]),
         None
     );
-}
-
-/// The first root that has the session answers, and the roots after it are never walked.
-#[test]
-fn the_first_root_with_the_session_answers() {
-    let default = Tree::new("one", &[&format!("p/{CLAUDE_SESSION}.jsonl")]);
-    let listed = std::iter::once_with(|| -> (Path, Vec<Path>) {
-        panic!("a root after the answer was walked");
-    });
-
-    let found = locate_in_roots(
-        &label_for_raw_identifier(CLAUDE_SESSION),
-        AgentSource::Claude,
-        std::iter::once((default.root.clone(), default.files_under(&default.root))).chain(listed),
-    );
-
-    assert_eq!(found, default.files.first().cloned());
 }

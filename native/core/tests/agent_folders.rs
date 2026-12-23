@@ -7,7 +7,7 @@
 //! caller's system would split them, the root first.
 
 use agent_watch_core::agent_folders::{
-    self, AgentFolders, Folder, folder_label, folder_of_transcript, reporting_folder,
+    self, AgentFolders, Folder, folder_of_transcript, reporting_folder,
 };
 use agent_watch_core::{AgentSource, HookIngressRequest};
 
@@ -79,7 +79,8 @@ fn a_folder_is_listed_once_and_only_when_it_is_an_absolute_path() {
 
     assert_eq!(
         folders
-            .extra_folders(AgentSource::Codex)
+            .folders(AgentSource::Codex)
+            .skip(1)
             .collect::<Vec<_>>(),
         ["/Users/someone/.codex-work"]
     );
@@ -171,20 +172,10 @@ fn the_reporting_folder_prefers_the_transcript_then_the_variable_then_the_defaul
 }
 
 #[test]
-fn a_listed_folder_is_found_by_its_label() {
+fn only_the_first_folder_is_the_default() {
     let work = "/Users/someone/.codex-work";
     let folders = folders(&[(AgentSource::Codex, work)]);
 
-    assert_eq!(
-        folders
-            .folder_labelled(&folder_label(work), AgentSource::Codex)
-            .map(String::as_str),
-        Some(work)
-    );
-    assert_eq!(
-        folders.folder_labelled(&folder_label(work), AgentSource::Claude),
-        None
-    );
     assert!(folders.is_default("/Users/someone/.codex", AgentSource::Codex));
     assert!(!folders.is_default(work, AgentSource::Codex));
 }
@@ -231,13 +222,15 @@ fn a_folder_is_listed_once_for_each_agent_on_its_own() {
 
     assert_eq!(
         folders
-            .extra_folders(AgentSource::Claude)
+            .folders(AgentSource::Claude)
+            .skip(1)
             .collect::<Vec<_>>(),
         ["/Users/someone/shared", "/Users/someone/.codex"]
     );
     assert_eq!(
         folders
-            .extra_folders(AgentSource::Codex)
+            .folders(AgentSource::Codex)
+            .skip(1)
             .collect::<Vec<_>>(),
         ["/Users/someone/shared"]
     );

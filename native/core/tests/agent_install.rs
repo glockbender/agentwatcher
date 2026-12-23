@@ -820,6 +820,19 @@ fn a_change_writes_only_what_differs_and_copies_what_was_there() {
     );
 }
 
+/// Some editors on Windows write a byte order mark before a file's text. The document after it is
+/// read as it stands.
+#[test]
+fn a_file_an_editor_marked_as_utf_8_is_read() {
+    let marked = |text: &str| [b"\xEF\xBB\xBF", text.as_bytes()].concat();
+    let document = r#"{"hooks":{"Stop":[]}}"#;
+    let plain = read_hooks_file(Some(document.as_bytes()));
+    assert!(matches!(plain, Ok(Some(_))));
+    assert_eq!(read_hooks_file(Some(&marked(document))), plain);
+    let manifest = format!(r#"{{"name":"{CLAUDE_PLUGIN_NAME}"}}"#);
+    assert!(is_our_plugin_manifest(&marked(&manifest)));
+}
+
 #[test]
 fn only_the_installers_manifest_proves_the_folder_is_ours() {
     let ours = configuration_file(&claude_plugin_manifest()).unwrap();

@@ -420,6 +420,8 @@ pub fn reduce(snapshot: SessionSnapshot, event: SessionEvent) -> SessionSnapshot
             next.rate_limit_reached_at = None;
             next.phase = SessionPhase::Failed;
             next.clear_awaited();
+            // As at the turn's end: its calls went with it, and nothing reads their ends later.
+            next.activities.retain(|activity| activity.outlives_turn);
             next.last_observed_at = at;
         }
 

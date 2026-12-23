@@ -135,45 +135,28 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   its tests on a Mac at `a5a23aa`. On Windows it also watches agent processes for their end (`exit_watcher`), and
   everywhere it holds the resource sampler's pass over a kernel of functions (`resource_sampler`),
   with a live kernel for Windows.
-- `windows-app` — the Windows app's own code under its shell (ADR-0034): so far the channel hooks
-  send to (ADR-0036), the writer of the agents' hooks, the writer of Git protection's hook and of
-  its rules file (`git_rules_file`), what Git says of a branch for the rules' preview
-  (`git_preview`), the
-  search for the window that shows a process's console, Git run in a job with a time limit
-  (`git_command`, the twin of Swift's `GitCommand`), the disk walk of a working copy
-  (`disk_usage`), the report of a repository's working copies (`worktree_report`), the working
-  copy a folder belongs to (`git_working_copy`), where a desktop chat can be opened
-  (`project_sessions`), the global shortcut's registration (`global_shortcut`), the file half
-  of the transcript watcher (`transcript_files`), the agents' logos read from their packages
-  (`agent_icon`), the writer of the settings file (`settings_file`), the event log's file (`event_log_file`), the session memory's file (`session_memory`), Claude Code asked for the plan's usage (`claude_usage_probe`), Codex asked to trust the app's hooks (`codex_trust`, ADR-0067), the Codex quota of a folder's chats (`codex_profiles`), the writer of the theme
-  files, which adds, imports, exports, edits and deletes them to the Recycle Bin (`theme_files`),
-  Windows' Open, Save, folder and Color dialogs (`choose_file_to_open`, `choose_file_to_save`,
-  `choose_folder`, `choose_colour`), where an agent's program is installed (`agent_programs`), the path of a program written without quotes (`bare_path`), the live agents no hook has spoken for and the process Codex Desktop was started as (`agent_processes`), the Ed25519 signature
-  of the update feed (`update_feed`, ADR-0057) with its key tool `agent-watch-feed-key`, and the
-  ending of a headless run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
-  request, of that search, of which logo file a package names and the plain `std::fs` halves, the transcript files and Claude Code's record of a process; `src/system.rs` with its submodules is the only place of
-  the package allowed `unsafe`, and its listening thread may not panic. The `#[ignore]`d case in
-  `tests/console_window.rs` opens a console for a few seconds: run it by hand.
-- `windows-shell` — the Windows app itself on Slint 1.19.1 (ADR-0034), with the probe's features:
-  the software renderer, no femtovg. A package of its own because Cargo resolves a whole lock,
-  Windows-only entries included, before it builds anything: in `windows-app` Slint's 549 crates
-  would have to be in every Mac's cargo cache. macOS only checks its formatting, which resolves no
-  lock; on Windows the gates build, lint and test it, and its `target/` grows to about 4 GB.
-  Updating Slint is a download of hundreds of crates and needs the owner's yes. So far it is the
-  widget fed by the hook channel, whose rows close when their agent's process ends, whose working
-  sessions' transcripts it reads on the core's schedule, whose hovered row opens the session's
-  card, whose rows end in the core's `×`, whose silent unwatched sessions say "no signal", which stays over an ordinary full-screen window, whose edges light up and resize it, whose waiting beacon stands over a full-screen window, whose list stops at eight rows and scrolls with counters of the rows out of sight, whose place and size is kept between starts (ADR-0048), which is drawn at the size the settings name (`src/style.rs`), whose headless runs hide until asked for and ask before they are ended, whose click raises the agent's console window (`docs/widget-windows.md`) and opens a background session with `claude attach` (`src/background.rs`), and whose shortcut shows and hides it (`src/shortcut.rs`, ADR-0055), and whose rows and cards show what each agent uses while watching is on (`src/resources.rs`), and whose sessions come back after a restart while their agents run (`src/memory.rs`), which gives a row to a live Claude Code no hook has spoken for (`src/discovery.rs`), which ends a wait when Claude Code's own record says the dialog is gone (`src/records.rs`), which closes Codex Desktop's threads when that app quits (`src/desktop_app.rs`), and which shows the accounts' limits under its rows (`src/usage.rs`); the Projects & Recent window (`src/projects.rs`, `docs/projects-windows.md`), which a left click on the icon, the beacon and `agentwatch://` links (`src/links.rs`) open too; and the settings window with its General, Tooling, Git Protection, Working Copies, Appearance, Edit Theme, Timing, Your Themes, Tray Icon, Waiting Beacon, Widget, Rows, Order, Resources and Diagnostics pages and the event log's window, opened from the icon's menu (`docs/settings-windows.md`, checked as
-  `docs/settings-windows-check.md` says);
-  its updates through Velopack from a signed feed (`src/update.rs`, ADR-0046, ADR-0057), packed by
-  `release.ps1` and checked in Windows Sandbox by `update-sandbox.ps1`
-  (`docs/distribution-windows.md`); `src/system.rs` is the only place
-  of the package allowed `unsafe`. Whether the widget keeps off focus is checked by hand with
-  `check.ps1` (`docs/widget-windows-check.md`), a real click included, which also takes the widget's picture. It starts copies of
-  `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The
-  settings window is checked by `settings-check.ps1`, which starts the debug build with `--settings`.
-  `projects-check.ps1` checks the Projects & Recent window and runs in Windows Sandbox only: it registers a program for `claude://` links. `sandbox-check.ps1` runs all three in Windows Sandbox, the settings check from an account folder with a space and Cyrillic in its name, where neither a hand on the mouse nor another
-  program's window reaches them: run them there. Three cases run only on a desktop with the
-  agents' apps and Windows' animation effects on: the two logos and the beacon's turning light.
+- `windows-app` — the Windows app's own code under its shell (ADR-0034): the channel hooks send to,
+  the agents' files, Git, the disk, the update feed's signature. `src/lib.rs` lists its modules, and
+  each says in its first lines what it does.
+  - `src/system.rs` with its submodules is the only place allowed `unsafe`; the thread that listens
+    for hooks may not panic.
+  - It has to build off Windows too: a rule that needs no Windows is tested on every system.
+  - The `#[ignore]`d cases open a console or start a signed-in agent: read one before you run it by hand.
+- `windows-shell` — the Windows app itself, on Slint with the software renderer (ADR-0034).
+  - What it does is written in `docs/widget-windows.md`, `docs/settings-windows.md`,
+    `docs/projects-windows.md`, `docs/session-focus-windows.md` and `docs/distribution-windows.md`.
+  - It is a package of its own because Cargo resolves a whole lock before it builds anything: in
+    `windows-app` Slint's 549 crates would have to be in every Mac's cargo cache. macOS only checks
+    its formatting; on Windows the gates build, lint and test it, and its `target/` grows to 4 GB.
+  - Updating Slint downloads hundreds of crates and needs the owner's yes.
+  - `src/system.rs` is the only place allowed `unsafe`.
+  - After a change to a window, build the app, the sender and `git-protection` and run
+    `sandbox-check.ps1`: it runs the checks of the widget, the settings and Projects & Recent in
+    Windows Sandbox, where neither a hand on the mouse nor another program's window reaches them.
+    `projects-check.ps1` runs nowhere else, because it registers a program for `claude://` links.
+  - The agents' two logos and the beacon's turning light are checked only by `check.ps1` on a desktop
+    with the agents' apps and Windows' animation effects on (`docs/widget-windows-check.md`).
+  - `release.ps1` packs a release and `update-sandbox.ps1` installs and updates it in the sandbox.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).
 - `git-protection` and `git-protection-e2e` — the executable that checks Git commands, and its
   checks against the real clients.
@@ -189,7 +172,9 @@ it by hand when you change it.
 
 `core`, `sender`, `lookup` and `windows-app` build and test on Windows, and so does the half of `devtool` that checks the
 documents, measures sentences, installs the hooks and runs the gates. The rest of `devtool` is Unix only: on Windows such a command
-answers that it needs a Unix system. `git-protection` builds and runs on Windows. What it asks the
+answers that it needs a Unix system. To see from Windows that a change did not break the macOS half
+of `devtool`, `git-protection` or `git-protection-e2e`, type-check the package with
+`cargo check --target aarch64-apple-darwin`; its Unix tests run on a Mac only. `git-protection` builds and runs on Windows. What it asks the
 system goes through its `src/system/`, except two parts that exist only on macOS: the window's watch
 on its parent in `window.rs` and the account's folder in `levels.rs`. `src/system/windows.rs` and its
 submodules in `src/system/windows/` are the one place of the package allowed `unsafe` (ADR-0031).
@@ -203,18 +188,18 @@ start `tests/programs/helper.rs` in place of Git, a hook or a parent, not shell 
 program is built only with the `mcp-fixture` feature, so the cases that need it run in the fixture
 invocation. `tests/git_guard.rs` runs the hook through `git-guard.sh` on Unix and as the
 executable itself on Windows, where its decision tables name the rows Codex refuses there
-(ADR-0033); its `--check` case and the cases that send a Unix signal run on Unix only. The case
-that opens real windows on Windows is `#[ignore]`d: run it by hand with
-`cargo test --test cli -- --ignored`.
+(ADR-0033); its `--check` case and the cases that send a Unix signal run on Unix only. Four
+cases that open real windows on Windows are `#[ignore]`d. Run them by hand with
+`cargo test --test cli -- --ignored`: in one of them a person has to press the windows.
 
 - **The library of `core` may not panic or reach the system.** `native/core/src/lib.rs` denies the
   Clippy lints for it, and `native/core/clippy.toml` names the types and functions that are out of
   bounds. An exception is `#[expect(…, reason = "…")]` on the one expression, never `#[allow]`. The
   crate's tests are exempt: they read `Fixtures/`.
-- **A ported part exists twice until the app is bound to the core.** Change the Swift side, the
-  Rust side and `docs/rust-core-plan.md` in one commit. A case that pins a rule is written for
-  `AgentWatchCoreTests` and for the crate under the same name; one that exists on one side only is
-  listed in the plan with the reason.
+- **Most rules live in the core alone, and Swift asks it; some still exist twice.** The plan lists
+  those (`docs/rust-core-plan.md`, «Что осталось сделать на Mac»). Change both sides of such a rule
+  and the plan in one commit, and write the case that pins it for `AgentWatchCoreTests` and for the
+  crate under the same name. A rule only the core has needs no Swift twin.
 - **A rule about what a row says is checked on recordings of real sessions too.**
   `Fixtures/Recorded` holds them and `native/windows-app/tests/recorded_sessions.rs` plays them on
   every system; `docs/recorded-sessions.md` says how to take a new one.

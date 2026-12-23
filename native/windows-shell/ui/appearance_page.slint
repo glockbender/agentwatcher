@@ -22,11 +22,9 @@ export component AppearancePage inherits VerticalLayout {
     in property <string> edit-title;
     in property <string> edit-detail;
     in property <string> edit-label;
-    in property <bool> edit-enabled;
     in property <string> kept-title;
     in property <string> kept-detail;
     in property <string> kept-label;
-    in property <bool> kept-enabled;
     // The buttons under the themes, as Swift's: bring a theme in, send the theme in use out,
     // start a new one. Import and New Theme write the folder, so they wait for a settings file
     // that can be written, as the Your Themes page's do.
@@ -95,14 +93,12 @@ export component AppearancePage inherits VerticalLayout {
                 title: edit-title;
                 detail: edit-detail;
                 label: edit-label;
-                enabled: edit-enabled;
                 chosen => { root.link-chosen(3); }
             }
             PageLink {
                 title: kept-title;
                 detail: kept-detail;
                 label: kept-label;
-                enabled: kept-enabled;
                 chosen => { root.link-chosen(4); }
             }
         }

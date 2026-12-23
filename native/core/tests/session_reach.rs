@@ -14,7 +14,7 @@ use agent_watch_core::agents_heard::HeardFolder;
 use agent_watch_core::session_reach::{
     AgentEnding, AgentProcessFacts, AgentProcessPairs, EndAgentReason, MAINTENANCE_INTERVAL,
     SessionReach, TerminalState, claude_is_working, closed_terminal_ending, end_agent_name,
-    end_agent_question_holds, has_lost_its_terminal, has_maintenance_work, headless_run_ending,
+    end_agent_question_holds, has_lost_its_terminal, has_maintenance_work_in, headless_run_ending,
     heard_folder, is_host_alive, is_still_the_agent, reach, verified_agent, watched_process,
 };
 use agent_watch_core::widget_settings::ClosedSessionRetention;
@@ -128,11 +128,7 @@ fn reach_of(session: &SessionSnapshot, kernel: &mut Kernel) -> SessionReach {
 }
 
 fn has_work(phases: &[SessionPhase], retention: ClosedSessionRetention) -> bool {
-    let sessions: Vec<SessionSnapshot> = phases
-        .iter()
-        .map(|&phase| session(AgentSource::Claude, phase, None))
-        .collect();
-    has_maintenance_work(&sessions, retention)
+    has_maintenance_work_in(phases.iter().copied(), retention)
 }
 
 // MARK: - SessionSupervisorTests

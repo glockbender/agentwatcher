@@ -108,6 +108,15 @@ fn a_theme_file_missing_fields_is_read_with_the_defaults() {
     );
 }
 
+#[test]
+fn a_theme_file_an_editor_marked_as_utf_8_is_read() {
+    let marked = [b"\xEF\xBB\xBF", br#"{"name":"Mine"}"#.as_slice()].concat();
+    assert_eq!(
+        read_theme(&marked).map(|theme| theme.name),
+        Ok("Mine".to_owned())
+    );
+}
+
 /// A file with none of the panel's, the states' motion, the menu's or the sphere's fields draws
 /// them as the built-in theme does.
 #[test]
@@ -150,21 +159,6 @@ fn a_file_without_the_later_fields_draws_them_as_the_built_in_theme_does() {
     let line = look.menu_mark_style(SessionPhase::Executing, &none());
     assert_eq!(line.motion, LampMotion::Steady);
     assert_eq!(line.color, "#0A85FF");
-}
-
-/// Sessions moving between phases redraw the icon only when a state takes the lamp of most of
-/// its sessions; otherwise its colours cannot have changed.
-#[test]
-fn the_icon_is_redrawn_for_new_phases_only_when_a_state_follows_them() {
-    let mut look = standard_dark();
-    let before = phases([(SessionPhase::Idle, 2)]);
-    let after = phases([(SessionPhase::Disconnected, 2)]);
-    assert!(!look.is_redrawn(&after, &before));
-
-    look.set_colour_source(SessionAttention::Quiet, ColourSource::MostSessions);
-
-    assert!(look.is_redrawn(&after, &before));
-    assert!(!look.is_redrawn(&before, &before));
 }
 
 /// Eleven lamps and four states: a state can take the colour of one of its own phases' lamps,
@@ -1074,36 +1068,6 @@ fn a_movement_without_a_cycle_and_a_misspelt_colour_take_the_built_in_ones() {
     assert_eq!(look.color(ThemeRole::Ink), "#010203");
     assert_eq!(look.own_accent(SessionAttention::Done), "#30D159");
     assert_eq!(look.own_accent(SessionAttention::Working), "#0A0B0C");
-}
-
-/// A change to a mark keeps what the look had of the rest, and writes the movement only.
-#[test]
-fn a_change_to_a_mark_keeps_the_rest_of_it() {
-    let mut look = standard_dark();
-    look.set_mark_motion(
-        SessionAttention::Working,
-        LampMotion::Gradient,
-        "#123456",
-        3.0,
-    );
-    look.set_follows_lamps(true);
-
-    look.change_mark_style(SessionAttention::Working, |style| style.cycle = 4.0);
-
-    let working = look.attention_motion.get("working").expect("the motion");
-    assert_eq!(
-        (
-            working.motion.as_str(),
-            working.fade_to.as_str(),
-            working.cycle
-        ),
-        ("gradient", "#123456", 4.0)
-    );
-    assert_eq!(
-        look.own_accent(SessionAttention::Working),
-        "#0A85FF",
-        "the colour is not written"
-    );
 }
 
 /// Told to move as the lamp, a menu line takes the lamp's second colour too.

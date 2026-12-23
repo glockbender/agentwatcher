@@ -312,7 +312,9 @@ pub fn start(reads: Reads) {
                     finish(|app| app.projects.finish_profiles(found));
                 });
             });
-        drop(started);
+        if started.is_err() {
+            finish(|app| app.projects.profiles_not_run());
+        }
     }
 }
 

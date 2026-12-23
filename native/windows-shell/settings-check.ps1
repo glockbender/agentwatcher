@@ -21,17 +21,15 @@ param(
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
 $ErrorActionPreference = 'Stop'
-$built = (Get-Item $App).LastWriteTimeUtc
-$sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
-    (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
-# Copied without its sources, as sandbox-check.ps1 copies it, it has none to compare: the copier
+# Inside the sandbox the program comes without its sources and without this file: sandbox-check.ps1
 # compared them.
-$sources = @($sources | Where-Object { Test-Path $_ })
-$newer = $sources | Where-Object { $_ } | ForEach-Object { Get-ChildItem $_ -Recurse -File } |
-    Where-Object { $_.LastWriteTimeUtc -gt $built }
-if ($newer) {
-    "the app is older than its sources ($($newer[0].Name)): build it first"
-    exit 2
+$freshness = Join-Path $PSScriptRoot 'freshness.ps1'
+if (Test-Path $freshness) {
+    . $freshness
+    if ($newer = Get-NewerSource $App) {
+        "the app is older than its sources ($newer): build it first"
+        exit 2
+    }
 }
 $support = Join-Path $env:TEMP ("agent-watch-settings-" + [guid]::NewGuid().ToString('N'))
 $appFolder = Join-Path $support 'AgentWatch'

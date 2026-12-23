@@ -29,7 +29,7 @@ pub fn label(session: &SessionSnapshot) -> String {
 /// carries its agent in front of the colon.
 pub fn label_of_id(id: &str) -> String {
     let agent = id.split(':').next().unwrap_or(id);
-    let agent: &str = AgentSource::named(agent).map_or(agent, |source| source.log_name());
+    let agent: &str = AgentSource::named(agent).map_or(agent, |source| source.short_name());
     format!("{agent} · {id}")
 }
 
@@ -161,7 +161,7 @@ fn unspoken_version(version: i64) -> String {
 
 /// The line about a refused event.
 pub fn refused_note(source: AgentSource, refusal: &str) -> String {
-    format!("{} · refused {refusal}", source.log_name())
+    format!("{} · refused {refusal}", source.short_name())
 }
 
 /// What a fact read from a transcript is called in the log.
@@ -238,7 +238,7 @@ pub fn agent_end_note(end: &AgentEnd) -> String {
 pub fn desktop_app_closed_note(source: AgentSource, sessions: usize) -> String {
     format!(
         "{} · desktop app closed {sessions} session(s)",
-        source.log_name()
+        source.short_name()
     )
 }
 

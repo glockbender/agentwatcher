@@ -15,7 +15,6 @@ export struct GitProfile {
     // 0 quiet, 1 installed, 2 needs repair: the dot's colour.
     tone: int,
     button: string,
-    busy: bool,
     error: string,
     note: string,
     // Has Codex trust the hook (ADR-0067); empty where there is nothing to ask.
@@ -72,7 +71,6 @@ export global GitProtection {
     in property <string> rules-footnote;
     in property <string> preview-heading;
     in property <string> preview-repository;
-    in property <string> preview-folder-error;
     in property <string> branch-label;
     in property <string> branch-prompt;
     in-out property <string> branch;
@@ -212,7 +210,6 @@ component ProfileRow inherits VerticalLayout {
             alignment: center;
             Button {
                 text: root.item.button;
-                enabled: !root.item.busy;
                 clicked => { GitProtection.profile-pressed(root.index); }
             }
         }

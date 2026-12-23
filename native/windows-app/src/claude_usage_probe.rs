@@ -46,7 +46,8 @@ pub const ARGUMENTS: [&str; 16] = [
 /// Ten times what one run takes, as in Swift, and well short of the next attempt.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How long a run that has replied is given to end by itself once its input is closed.
+/// The least a run is given to end by itself once its input is closed; one that replied early has
+/// the rest of `TIMEOUT`.
 const GRACE: Duration = Duration::from_secs(2);
 
 /// The variables a run takes from the app's own environment: what Windows needs to start a
@@ -137,13 +138,7 @@ pub fn run(
     let answer = receiver.recv_timeout(left).ok().flatten();
     // Closing the input is what makes Claude Code end; the job stops one that does not.
     drop(input);
-    let until = deadline.max(Instant::now() + GRACE);
-    while Instant::now() < until {
-        match group.child().try_wait() {
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Ok(Some(_)) | Err(_) => break,
-        }
-    }
+    let _ = group.wait_until(deadline.max(Instant::now() + GRACE));
     answer
 }
 

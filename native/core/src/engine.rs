@@ -322,6 +322,10 @@ impl SessionStateEngine {
         if event.kind == EventKind::SessionEnded
             && !self.snapshots.contains_key(&own)
             && self.dismissed_row_ids.contains(&own)
+            // The session it was copied from came back as a new row, and this copy goes on in it.
+            && self
+                .row_continued(&event.session_id, event.source)
+                .is_none()
         {
             return Some(Withholding::EndedAfterItsRowWasDismissed);
         }
@@ -1114,11 +1118,7 @@ impl SessionStateEngine {
     /// transcript says they are gone.
     pub fn reset_codex_question_beacon(&mut self, id: &str, at: Moment) -> Option<SessionSnapshot> {
         let mut snapshot = self.live_row(id)?.clone();
-        if snapshot.source() != AgentSource::Codex
-            || snapshot
-                .pending_codex_questions()
-                .is_none_or(BTreeMap::is_empty)
-        {
+        if snapshot.source() != AgentSource::Codex || !snapshot.has_open_codex_question() {
             return None;
         }
         snapshot.clear_codex_questions(at);
@@ -1318,10 +1318,15 @@ impl SessionStateEngine {
     }
 
     /// Takes a row off the widget because a person did, and remembers it: the session's end,
-    /// when it comes later, makes no row again.
+    /// when it comes later, makes no row again. Neither does the end of a copy that went on in
+    /// the row.
     pub fn dismiss_session(&mut self, id: &str) -> Option<SessionSnapshot> {
         let removed = self.remove_session(id)?;
         self.dismissed_row_ids.insert(id.to_owned());
+        for copy in removed.continued_by.iter().flatten() {
+            self.dismissed_row_ids
+                .insert(SessionSnapshot::id_for(removed.source(), copy));
+        }
         Some(removed)
     }
 
@@ -1427,7 +1432,7 @@ impl SessionStateEngine {
     /// agent's own account of itself, and a process scan is a much poorer one.
     ///
     /// A process a session already claims gets no row of its own. That is what keeps the
-    /// widget from showing the same agent twice.
+    /// widget from showing the same agent twice. Nor does one whose row a person dismissed.
     ///
     /// `processes` is every live agent process, as the caller found them. The caller supplies
     /// the list rather than the engine looking for it, so every rule here can be exercised
@@ -1453,8 +1458,11 @@ impl SessionStateEngine {
             .collect();
         let mut wanted: BTreeMap<String, &DiscoveredAgentProcess> = BTreeMap::new();
         for process in processes {
-            if !claimed_process_ids.contains(&process.process_id) {
-                wanted.entry(process.snapshot_id()).or_insert(process);
+            let id = process.snapshot_id();
+            if !claimed_process_ids.contains(&process.process_id)
+                && !self.dismissed_row_ids.contains(&id)
+            {
+                wanted.entry(id).or_insert(process);
             }
         }
 

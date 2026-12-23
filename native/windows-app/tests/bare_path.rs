@@ -24,6 +24,20 @@ impl Drop for Folder {
     }
 }
 
+/// The folder's short name where it stands bare, asked of `cmd` rather than of the code tested.
+fn short_name(folder: &Path) -> Option<String> {
+    let said = Command::new("cmd.exe")
+        .args(["/d", "/c", "for %I in (.) do @echo %~snxI"])
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    let name = String::from_utf8_lossy(&said.stdout).trim().to_owned();
+    assert!(!name.is_empty());
+    name.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '~'))
+        .then_some(name)
+}
+
 fn plain_call(program: &Path) -> std::process::Output {
     Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command"])
@@ -44,6 +58,11 @@ fn a_program_under_a_name_that_needs_quotes_starts_by_a_plain_call() {
 
         if bare == program {
             // The disk of this machine keeps no short names, and the hook advises its pipe.
+            assert_eq!(
+                short_name(&folder.0),
+                None,
+                "{name} has one that stands bare"
+            );
             println!("no short name for {name}: the call itself is not checked");
             continue;
         }

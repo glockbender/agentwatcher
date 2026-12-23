@@ -25,20 +25,15 @@ param(
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe')
 )
 $ErrorActionPreference = 'Stop'
-# `cargo clippy` and `cargo test` do not rebuild the app's executable: a check of an older build
-# would pass for code it never ran.
-$built = (Get-Item $App).LastWriteTimeUtc
-# The app is built from the core and `windows-app` too: an edit there is as stale as one here.
-$sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
-    (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
-# Copied without its sources, as sandbox-check.ps1 copies it, it has none to compare: the copier
+# Inside the sandbox the program comes without its sources and without this file: sandbox-check.ps1
 # compared them.
-$sources = @($sources | Where-Object { Test-Path $_ })
-$newer = $sources | Where-Object { $_ } | ForEach-Object { Get-ChildItem $_ -Recurse -File } |
-    Where-Object { $_.LastWriteTimeUtc -gt $built }
-if ($newer) {
-    "the app is older than its sources ($($newer[0].Name)): build it first"
-    exit 2
+$freshness = Join-Path $PSScriptRoot 'freshness.ps1'
+if (Test-Path $freshness) {
+    . $freshness
+    if ($newer = Get-NewerSource $App) {
+        "the app is older than its sources ($newer): build it first"
+        exit 2
+    }
 }
 $support = Join-Path $env:TEMP ("agent-watch-widget-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $support | Out-Null
@@ -119,6 +114,34 @@ public static class WidgetCheck {
   }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+  // The window of `pid` with this class, seen or not.
+  static IntPtr OfClass(uint pid, string name) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p != pid) return true;
+      var s = new System.Text.StringBuilder(64); GetClassName(h, s, 64);
+      if (s.ToString() == name) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // A right click on the app's icon, as the taskbar tells its hidden window of one (Slint 1.19.1:
+  // `WM_APP + 1`, icon 1, WM_RBUTTONUP).
+  public static void PressIcon(uint pid) {
+    PostMessage(OfClass(pid, "SlintSystemTrayWindow"), 0x8001, (IntPtr)1, (IntPtr)0x205);
+  }
+  // How many lines the open menu of `pid` has, asked of its window (MN_GETHMENU); -1 when none is.
+  public static int MenuLines(uint pid) {
+    IntPtr menu = OfClass(pid, "#32768");
+    if (menu == IntPtr.Zero || !IsWindowVisible(menu)) return -1;
+    return GetMenuItemCount(SendMessage(menu, 0x1E1, IntPtr.Zero, IntPtr.Zero));
+  }
+  // A key for the open menu, which takes what is posted to its thread.
+  public static void MenuKey(uint pid, int key) { PostMessage(OfClass(pid, "SlintSystemTrayWindow"), 0x100, (IntPtr)key, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   // The classic console window the system names for process `pid`. Its title is never read.
   public static IntPtr ConsoleOf(uint pid) {
@@ -1311,6 +1334,29 @@ $form.Add_Shown({
     Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Go on`"}"
     Start-Sleep -Milliseconds 1500
     Test-That 'once nobody waits the beacon goes' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -eq [IntPtr]::Zero)
+    # The icon's menu stays as it opened while it is on the screen: a session that comes meanwhile
+    # would move its lines, and the click on Quit would fall on another one. The new session,
+    # one that is done, as the menu lists only those and the waiting ones by default, is there when
+    # the menu is opened again. Up with nothing chosen goes to the last line, Quit.
+    [WidgetCheck]::PressIcon($process.Id)
+    Start-Sleep -Milliseconds 900
+    $opened = [WidgetCheck]::MenuLines($process.Id)
+    Send-Hook 'Stop' "{`"session_id`":`"13131313-1313-4313-8313-131313131313`",`"cwd`":`"C:\\work\\menu-one`",`"hook_event_name`":`"Stop`"}"
+    Start-Sleep -Milliseconds 1200
+    $held = [WidgetCheck]::MenuLines($process.Id)
+    Test-That "the icon's menu keeps its lines while it is open: $opened, then $held" ($opened -gt 5 -and $held -eq $opened)
+    [WidgetCheck]::MenuKey($process.Id, 0x1B)
+    Start-Sleep -Milliseconds 1200
+    [WidgetCheck]::PressIcon($process.Id)
+    Start-Sleep -Milliseconds 900
+    $later = [WidgetCheck]::MenuLines($process.Id)
+    Test-That "opened again it has the session that came: $later" ($later -eq $opened + 1)
+    Send-Hook 'Stop' "{`"session_id`":`"14141414-1414-4414-8414-141414141414`",`"cwd`":`"C:\\work\\menu-two`",`"hook_event_name`":`"Stop`"}"
+    Start-Sleep -Milliseconds 1200
+    [WidgetCheck]::MenuKey($process.Id, 0x26)
+    [WidgetCheck]::MenuKey($process.Id, 0x0D)
+    Test-That 'Quit quits, with a session come since the menu was opened' ($process.WaitForExit(5000))
+    if ($process.HasExited) { $process = [System.Diagnostics.Process]::Start($start) }
     # Rows hold their places while the pointer is over the widget, as Swift's do: in the order by
     # recent activity a session heard from goes on top, but not under a hand about to click it.
     # Once the pointer leaves, the list takes the order's places.
@@ -1802,7 +1848,7 @@ $form.Add_Shown({
                 (New-Object System.Windows.Automation.PropertyCondition(
                     [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
                     [System.Windows.Automation.ControlType]::Text)))
-            foreach ($text in $texts) { if ($text.Current.Name -match '^(Claude|Codex) .*as of ') { $lines += $text.Current.Name } }
+            foreach ($text in $texts) { if ($text.Current.Name -match '^(Claude|Codex) .*upd ') { $lines += $text.Current.Name } }
         }
         , $lines
     }
@@ -1830,7 +1876,7 @@ $form.Add_Shown({
     $widget = [WidgetCheck]::Titled($process.Id, 'Agent Watch widget')
     $height = Get-Height $widget
     Test-That "Claude's limits stand under its row, and the widget grew by their line: $($lines -join ' | '), height $height" (
-        $lines.Count -eq 1 -and $lines[0] -match '^Claude  .  5h 21% till .+  .  7d 3% till .+  .  as of .+' -and $height -eq 90)
+        $lines.Count -eq 1 -and $lines[0] -match '^Claude  .  5h 21% till .+  .  7d 3% till .+  .  upd .+' -and $height -eq 90)
     $codexId = '019a2b3c-7c7c-7c7c-8c7c-7c7c7c7c7c7c'
     $rollout = Join-Path $runSessions "rollout-$codexId.jsonl"
     [IO.File]::WriteAllText($rollout, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$codexId`",`"thread_source`":`"user`",`"source`":`"cli`"}}`n", $utf8)
@@ -1843,7 +1889,7 @@ $form.Add_Shown({
     Start-Sleep -Milliseconds 300
     $height = Get-Height $widget
     Test-That "Codex's limits from its transcript stand under Claude's: $($lines -join ' | '), height $height" (
-        $lines.Count -eq 2 -and $lines[0] -match '^Claude ' -and $lines[1] -match '^Codex  .  5h 42% till .+  .  as of .+' -and $height -eq 133)
+        $lines.Count -eq 2 -and $lines[0] -match '^Claude ' -and $lines[1] -match '^Codex  .  5h 42% till .+  .  upd .+' -and $height -eq 133)
     [WidgetCheck]::Shot($widget, $LimitsPicture)
     "picture of the limits: $LimitsPicture"
 

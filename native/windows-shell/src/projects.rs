@@ -339,6 +339,11 @@ impl Projects {
         self.profiles.finish(found)
     }
 
+    /// The read could not be started: the page does not say it is reading for good.
+    pub fn profiles_not_run(&mut self) -> bool {
+        std::mem::take(&mut self.profiles.is_loading)
+    }
+
     /// `Refresh` on the usage page: the transcripts are looked for from the start.
     pub fn reload_profiles(&mut self) {
         self.profiles.asked = None;
@@ -864,6 +869,7 @@ mod tests {
         let read = projects.due_profiles(&[]).unwrap();
         assert!(projects.due_profiles(&[]).is_none());
         assert!(projects.profiles.is_loading);
+        assert!(projects.profiles_not_run() && !projects.profiles.is_loading);
         assert!(projects.finish_profiles(read.run()));
         assert!(!projects.profiles.is_loading);
         projects.reload_profiles();

@@ -32,9 +32,8 @@ impl AgentSource {
         }
     }
 
-    /// The agent's name as a log line starts with it: the Swift app writes its source
-    /// capitalised.
-    pub const fn log_name(self) -> &'static str {
+    /// The agent's name in one word, as a log line, a list of chats and the limits say it.
+    pub const fn short_name(self) -> &'static str {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "Codex",

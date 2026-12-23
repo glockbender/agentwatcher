@@ -19,12 +19,6 @@ import { WorkingCopiesPage } from "working_copies_page.slint";
 import { ResourcesPage } from "resources_page.slint";
 import { Tip } from "tip.slint";
 
-export struct SidebarEntry {
-    title: string,
-    // A page Windows does not have yet: greyed, but in its place.
-    enabled: bool,
-}
-
 export component SettingsWindow inherits Window {
     title: "Agent Watch Settings";
     preferred-width: 680px;
@@ -40,7 +34,7 @@ export component SettingsWindow inherits Window {
         root.samples-resized();
     }
 
-    in property <[SidebarEntry]> pages;
+    in property <[string]> pages;
     in property <int> selected;
     in property <string> page-title;
     in property <bool> can-go-back;
@@ -48,8 +42,7 @@ export component SettingsWindow inherits Window {
     callback page-chosen(int);
     callback go-back();
     callback go-forward();
-    // Which page the right side shows: 0 General, 1 Widget, 2 Rows, 3 Order, 4 Waiting Beacon,
-    // 5 Menu Bar, 6 Appearance.
+    // Which page the right side shows, as `page_shown` of `src/settings_window.rs` numbers them.
     in property <int> page-shown;
 
     // The General page. The words are the core's.
@@ -142,7 +135,6 @@ export component SettingsWindow inherits Window {
     in property <string> beacon-title;
     in property <string> beacon-detail;
     in property <string> beacon-label;
-    in property <bool> beacon-enabled;
     callback icon-state-switched(int, bool);
     callback menu-state-switched(int, bool);
 
@@ -159,11 +151,9 @@ export component SettingsWindow inherits Window {
     in property <string> edit-title;
     in property <string> edit-detail;
     in property <string> edit-label;
-    in property <bool> edit-enabled;
     in property <string> kept-title;
     in property <string> kept-detail;
     in property <string> kept-label;
-    in property <bool> kept-enabled;
     // The Your Themes page and the question before a delete.
     in property <string> themes-heading;
     in property <string> none-yet;
@@ -210,11 +200,9 @@ export component SettingsWindow inherits Window {
     in property <string> rows-title;
     in property <string> rows-detail;
     in property <string> rows-label;
-    in property <bool> rows-enabled;
     in property <string> order-title;
     in property <string> order-detail;
     in property <string> order-label;
-    in property <bool> order-enabled;
     pure callback lamp-trip(duration, float) -> float;
     callback link-chosen(int);
 
@@ -286,29 +274,26 @@ export component SettingsWindow inherits Window {
                     height: 28px;
                     border-radius: 5px;
                     background: i == selected ? Palette.accent-background.with-alpha(0.25)
-                        : touch.has-hover && entry.enabled ? Palette.foreground.with-alpha(0.06) : transparent;
+                        : touch.has-hover ? Palette.foreground.with-alpha(0.06) : transparent;
                     accessible-role: list-item;
-                    accessible-label: entry.title;
-                    accessible-enabled: entry.enabled;
+                    accessible-label: entry;
+                    accessible-enabled: true;
                     // Selectable, so a screen reader hears which page is shown: without it Slint
                     // gives the entry no SelectionItem (Measured on Windows 10.0.22621).
                     accessible-item-selectable: true;
                     accessible-item-selected: i == selected;
                     accessible-action-default => {
-                        if (entry.enabled) {
-                            root.page-chosen(i);
-                        }
+                        root.page-chosen(i);
                     }
                     touch := TouchArea {
-                        enabled: entry.enabled;
                         clicked => { root.page-chosen(i); }
                     }
                     Text {
                         x: 10px;
-                        text: entry.title;
+                        text: entry;
                         vertical-alignment: center;
                         font-size: 13px;
-                        color: entry.enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+                        color: Palette.foreground;
                     }
                 }
             }
@@ -488,14 +473,12 @@ export component SettingsWindow inherits Window {
                             title: rows-title;
                             detail: rows-detail;
                             label: rows-label;
-                            enabled: rows-enabled;
                             chosen => { root.link-chosen(0); }
                         }
                         PageLink {
                             title: order-title;
                             detail: order-detail;
                             label: order-label;
-                            enabled: order-enabled;
                             chosen => { root.link-chosen(1); }
                         }
                     }
@@ -552,11 +535,9 @@ export component SettingsWindow inherits Window {
                         edit-title: root.edit-title;
                         edit-detail: root.edit-detail;
                         edit-label: root.edit-label;
-                        edit-enabled: root.edit-enabled;
                         kept-title: root.kept-title;
                         kept-detail: root.kept-detail;
                         kept-label: root.kept-label;
-                        kept-enabled: root.kept-enabled;
                         scale-heading: root.scale-heading;
                         scale-text: root.scale-text;
                         scale-titles: root.scale-titles;
@@ -585,7 +566,6 @@ export component SettingsWindow inherits Window {
                         none-yet: root.none-yet;
                         in-use-text: root.in-use-text;
                         edit-text: root.theme-edit-text;
-                        edit-enabled: root.edit-enabled;
                         duplicate-text: root.duplicate-text;
                         export-text: root.export-text;
                         export-enabled: root.theme-editable;
@@ -621,7 +601,6 @@ export component SettingsWindow inherits Window {
                         beacon-title: root.beacon-title;
                         beacon-detail: root.beacon-detail;
                         beacon-label: root.beacon-label;
-                        beacon-enabled: root.beacon-enabled;
                         icon-state-switched(index, on) => { root.icon-state-switched(index, on); }
                         lists-switched(on) => { root.switched(5, on); }
                         menu-state-switched(index, on) => { root.menu-state-switched(index, on); }

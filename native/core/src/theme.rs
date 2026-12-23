@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
-use crate::json::JsonValue;
+use crate::json::{JsonValue, without_byte_order_mark};
 use crate::session::{SessionAttention, SessionPhase};
 use crate::spelling::spelled;
 
@@ -984,7 +984,8 @@ fn text(value: &JsonValue, at: String) -> Read<String> {
 /// Why the file is not a theme: not JSON, a value missing that a theme cannot do without, or
 /// one of the wrong kind.
 pub fn read_theme(bytes: &[u8]) -> Read<Theme> {
-    let value: JsonValue = serde_json::from_slice(bytes).map_err(|_| ThemeRefusal::NotJson)?;
+    let value: JsonValue = serde_json::from_slice(without_byte_order_mark(bytes))
+        .map_err(|_| ThemeRefusal::NotJson)?;
     let file = Fields::of(&value, String::new())?;
     let standard = Theme::standard();
     Ok(Theme {

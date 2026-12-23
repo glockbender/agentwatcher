@@ -50,19 +50,17 @@ if (Test-AnySandbox) {
     'a sandbox is already running: Windows runs one at a time'
     exit 2
 }
-# The same staleness rule as the checks', here, where the sources are.
-$built = (Get-Item $App).LastWriteTimeUtc
-$sources = (Join-Path $PSScriptRoot 'src'), (Join-Path $PSScriptRoot 'ui'),
-    (Join-Path $PSScriptRoot '..\windows-app\src'), (Join-Path $PSScriptRoot '..\core\src')
-$newer = Get-ChildItem $sources -Recurse -File | Where-Object { $_.LastWriteTimeUtc -gt $built }
-if ($newer) {
-    "the app is older than its sources ($($newer[0].Name)): build it first"
-    exit 2
-}
-
-if (-not (Test-Path $Executor)) {
-    "no Git protection executable at ${Executor}: build it first"
-    exit 2
+# Every program that goes in is a build of the sources as they are now.
+. (Join-Path $PSScriptRoot 'freshness.ps1')
+foreach ($program in $App, $Sender, $Executor) {
+    if (-not (Test-Path $program)) {
+        "no ${program}: build it first"
+        exit 2
+    }
+    if ($newer = Get-NewerSource $program) {
+        "$(Split-Path $program -Leaf) is older than its sources ($newer): build it first"
+        exit 2
+    }
 }
 
 $run = Join-Path $Root ([guid]::NewGuid().ToString('N'))

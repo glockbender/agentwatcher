@@ -100,7 +100,6 @@ struct Profile {
     folder: PathBuf,
     hook: ProfileHook,
     error: Option<String>,
-    busy: bool,
 }
 
 /// Which chooser a folder dialog answers.
@@ -168,7 +167,6 @@ impl GitPage {
                 folder,
                 hook: ProfileHook::Checking,
                 error: None,
-                busy: false,
             })
             .collect();
         for index in 0..self.profiles.len() {
@@ -239,7 +237,6 @@ impl GitPage {
         let Some(profile) = self.profiles.get_mut(index) else {
             return;
         };
-        profile.busy = false;
         match result {
             Ok(state) => {
                 profile.hook = match state {
@@ -499,7 +496,6 @@ impl GitPage {
                 _ => 0,
             },
             button: profile.hook.button().unwrap_or_default().into(),
-            busy: profile.busy,
             error: error.unwrap_or_default().into(),
             note: if trust == TrustOffer::Trusted {
                 TRUSTED
@@ -603,7 +599,6 @@ impl GitPage {
     fn draw_preview(&self, page: &GitProtection<'_>, enabled: bool) {
         page.set_preview_heading(git_rules::PREVIEW_HEADING.into());
         page.set_preview_repository(folder_button(self.preview_repository.as_ref()).into());
-        page.set_preview_folder_error(self.folder_error_for(FolderUse::Preview).into());
         page.set_branch_label(git_rules::BRANCH.into());
         page.set_branch_prompt(git_rules::BRANCH_PROMPT.into());
         page.set_branch(self.branch.as_str().into());

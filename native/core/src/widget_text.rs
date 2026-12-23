@@ -14,7 +14,7 @@ use crate::session::{ActivityKind, SessionSnapshot, SessionThreadKind, UserInput
 use crate::time::Moment;
 use crate::usage::{AgentUsageLimits, UsageWindow};
 use crate::widget_row::{ContextStyle, ModelStyle, NameStyle, RowLayout, RowPart};
-use crate::wire::{AgentSource, BackgroundWorkKind, SessionClientKind};
+use crate::wire::{BackgroundWorkKind, SessionClientKind};
 
 /// Stands where a name would be, and is not one. In brackets because nothing an agent writes
 /// arrives in brackets, so the row needs no second reading.
@@ -328,10 +328,7 @@ pub fn usage_text(
 ) -> String {
     // The account, not the product: these are the limits of a Claude subscription, not of
     // Claude Code, so this deliberately differs from the agent's name on the card.
-    let source = match limits.source {
-        AgentSource::Claude => "Claude",
-        AgentSource::Codex => "Codex",
-    };
+    let source = limits.source.short_name();
     let window = |name: &str, window: Option<UsageWindow>, length: Duration| {
         let window = window?;
         let used = format!("{name} {}%", whole(window.used_percentage));

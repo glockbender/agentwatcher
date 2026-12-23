@@ -73,6 +73,8 @@ fn a_command_that_costs_money_asks_the_owner() {
         "claude --bg 'say hi'".to_owned(),
         "claude 'say hi'".to_owned(),
         "claude \"say hi\"".to_owned(),
+        "claude --model haiku 'say hi'".to_owned(),
+        "codex -m gpt-5 \"say hi\"".to_owned(),
         "claude -p".to_owned(),
         "codex exec 'say hi'".to_owned(),
         "codex review --base main".to_owned(),
@@ -113,7 +115,7 @@ fn scripts(folder: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         if path.is_dir() {
-            if !["target", "paid", "build", "node_modules"].contains(&name.as_str()) {
+            if !["target", "paid", "build", "node_modules", "worktrees"].contains(&name.as_str()) {
                 scripts(&path, found);
             }
         } else if [".ps1", ".sh", ".py"].iter().any(|end| name.ends_with(end))

@@ -53,14 +53,10 @@ thread_local! {
 /// event, which carries the typed text and no virtual key: a `Ц` would say nothing of the `W` key
 /// it is. False while the window does not exist yet.
 pub fn hear_key_presses(window: &slint::Window, hear: fn(Shortcut)) -> bool {
-    let handle = window.window_handle();
-    let Ok(handle) = handle.window_handle() else {
+    let Some(number) = window_number(window) else {
         return false;
     };
-    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
-        return false;
-    };
-    let hwnd = win32.hwnd.get() as HWND;
+    let hwnd = number as HWND;
     KEY_HEARER.with(|hearer| hearer.set(Some(hear)));
     // SAFETY: `hwnd` is the live window Slint handed out, on the thread that owns it; the
     // subclass procedure lives for the whole program.
@@ -176,14 +172,10 @@ fn follow_key(key: &str, changed: fn()) {
 
 /// Keeps the window from ever taking focus. False while the window does not exist yet.
 pub fn never_activate(window: &slint::Window) -> bool {
-    let handle = window.window_handle();
-    let Ok(handle) = handle.window_handle() else {
+    let Some(number) = window_number(window) else {
         return false;
     };
-    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
-        return false;
-    };
-    let hwnd = win32.hwnd.get() as HWND;
+    let hwnd = number as HWND;
     // SAFETY: `hwnd` is the live window Slint just handed out, on the thread that owns it; the
     // subclass procedure lives for the whole program.
     unsafe {
@@ -620,14 +612,21 @@ pub fn screens() -> Vec<Screen> {
     found
 }
 
-/// Lets the pointer through the window to whatever lies under it: winit marks it
-/// `WS_EX_TRANSPARENT | WS_EX_LAYERED` and keeps the marks whenever it restyles the window. False
-/// while the window does not exist yet.
-///
-/// winit sets the layered mark and nothing else, and Windows does not put a layered window on
-/// the screen until it is given its attributes: the card reported none, flags 0, while a
-/// `PrintWindow` picture of it still showed its text (Measured on Windows 10.0.22621). Fully
-/// opaque here, so the window paints as any other.
+/// Whether a menu Windows draws for this thread is on the screen: the icon's, or the beacon's,
+/// during which the icon's may wait too.
+pub fn menu_is_open() -> bool {
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GUI_INMENUMODE, GUI_POPUPMENUMODE, GUITHREADINFO, GetGUIThreadInfo,
+    };
+    // SAFETY: a structure of numbers and handles, for which zeroes are valid.
+    let mut info: GUITHREADINFO = unsafe { std::mem::zeroed() };
+    info.cbSize = u32::try_from(size_of::<GUITHREADINFO>()).unwrap_or(0);
+    // SAFETY: `info` is a live structure with its size set; the thread is this one.
+    let answered = unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &raw mut info) } != 0;
+    answered && info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE) != 0
+}
+
 /// The window's number, for a dialog it is to own; nothing while it does not exist.
 pub fn window_number(window: &slint::Window) -> Option<isize> {
     let handle = window.window_handle();
@@ -638,20 +637,24 @@ pub fn window_number(window: &slint::Window) -> Option<isize> {
     Some(win32.hwnd.get())
 }
 
+/// Lets the pointer through the window to whatever lies under it: winit marks it
+/// `WS_EX_TRANSPARENT | WS_EX_LAYERED` and keeps the marks whenever it restyles the window. False
+/// while the window does not exist yet.
+///
+/// winit sets the layered mark and nothing else, and Windows does not put a layered window on
+/// the screen until it is given its attributes: the card reported none, flags 0, while a
+/// `PrintWindow` picture of it still showed its text (Measured on Windows 10.0.22621). Fully
+/// opaque here, so the window paints as any other.
 pub fn ignore_pointer(window: &slint::Window) -> bool {
     use slint::winit_030::WinitWindowAccessor;
     use windows_sys::Win32::UI::WindowsAndMessaging::{LWA_ALPHA, SetLayeredWindowAttributes};
     let through = window
         .with_winit_window(|window| window.set_cursor_hittest(false).is_ok())
         .unwrap_or(false);
-    let handle = window.window_handle();
-    let Ok(handle) = handle.window_handle() else {
+    let Some(number) = window_number(window) else {
         return false;
     };
-    let RawWindowHandle::Win32(win32) = handle.as_raw() else {
-        return false;
-    };
-    let hwnd = win32.hwnd.get() as HWND;
+    let hwnd = number as HWND;
     // SAFETY: `hwnd` is the live window Slint handed out, on the thread that owns it.
     through && unsafe { SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA) } != 0
 }

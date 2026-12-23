@@ -248,6 +248,9 @@ fn machine_load_between(
 /// reaped is the top with every descendant it reaped first. A bucket whose time still went
 /// down — a process left without being reaped inside it — reads as idle rather than negative.
 ///
+/// No more is taken off than the bucket's counters of finished children grew by: Windows keeps
+/// no such counter, and an ended child whose parent went before it is reaped by the system.
+///
 /// A process still running can change bucket too: a thread's row closes and its command goes
 /// to the host, a row's agent goes to its application. The time it had brought the old bucket
 /// is taken off the new one and given back to the old, so each shows only what was done in
@@ -269,6 +272,7 @@ fn cpu_loads(
             *reaped.entry(&boundary.enclosing_bucket).or_default() += boundary.cpu_time;
         }
     }
+    let grown = finished_children_growth(now, previous);
     let mut moved: BTreeMap<&str, f64> = BTreeMap::new();
     for (process_id, member) in &now.members {
         let Some(before) = previous.rate_basis.members.get(process_id) else {
@@ -291,12 +295,39 @@ fn cpu_loads(
         let Some(before) = previous.rate_basis.cpu_time.get(bucket) else {
             continue;
         };
-        let reaped = reaped.get(bucket.as_str()).copied().unwrap_or(0.0);
-        let moved = moved.get(bucket.as_str()).copied().unwrap_or(0.0);
+        let of_bucket = |times: &BTreeMap<&str, f64>| {
+            let time = times.get(bucket.as_str()).copied();
+            time.unwrap_or(0.0)
+        };
+        let reaped = of_bucket(&reaped).min(of_bucket(&grown));
+        let moved = of_bucket(&moved);
         let added = time - before - reaped - moved;
         loads.insert(bucket.clone(), not_below_zero(added) / interval);
     }
     loads
+}
+
+/// How much the counters of finished children grew in each bucket since the previous report,
+/// counted by process: a process that left the bucket takes nothing off what the others reaped.
+/// What one that changed bucket reaped counts in the bucket it left, which is given it back as
+/// moved time.
+fn finished_children_growth<'a>(
+    now: &'a RateBasis,
+    previous: &'a ResourceReport,
+) -> BTreeMap<&'a str, f64> {
+    let mut grown: BTreeMap<&str, f64> = BTreeMap::new();
+    for (process_id, member) in &now.members {
+        let before = previous
+            .rate_basis
+            .members
+            .get(process_id)
+            .filter(|before| before.started_at == member.started_at);
+        let counted = before.map_or(0.0, |before| before.finished_children_cpu_time);
+        let bucket = before.map_or(&member.bucket, |before| &before.bucket);
+        *grown.entry(bucket).or_default() +=
+            not_below_zero(member.finished_children_cpu_time - counted);
+    }
+    grown
 }
 
 /// `value`, or nothing where it is less than nothing — or is not a number at all.

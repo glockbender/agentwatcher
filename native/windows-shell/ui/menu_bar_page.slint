@@ -25,7 +25,6 @@ export component MenuBarPage inherits VerticalLayout {
     in property <string> beacon-title;
     in property <string> beacon-detail;
     in property <string> beacon-label;
-    in property <bool> beacon-enabled;
     callback icon-state-switched(int, bool);
     callback lists-switched(bool);
     callback menu-state-switched(int, bool);
@@ -94,7 +93,6 @@ export component MenuBarPage inherits VerticalLayout {
             title: beacon-title;
             detail: beacon-detail;
             label: beacon-label;
-            enabled: beacon-enabled;
             chosen => { root.beacon-chosen(); }
         }
     }

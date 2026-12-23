@@ -154,17 +154,12 @@ pub fn run(
         Err(mpsc::RecvTimeoutError::Disconnected) => return Err(CommandFailure::CannotRead),
     };
     // A program may close its output before it ends.
-    loop {
-        match group.child().try_wait() {
-            Ok(Some(status)) => {
-                let status = status.code().ok_or(CommandFailure::CannotRead)?;
-                return Ok(CommandOutput { status, output });
-            }
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            Ok(None) => return Err(CommandFailure::TimedOut),
-            Err(_) => return Err(CommandFailure::CannotRead),
-        }
-    }
+    let status = group
+        .wait_until(deadline)
+        .map_err(|_| CommandFailure::CannotRead)?
+        .ok_or(CommandFailure::TimedOut)?;
+    let status = status.code().ok_or(CommandFailure::CannotRead)?;
+    Ok(CommandOutput { status, output })
 }
 
 /// Everything a pipe holds until it closes, unless that is more than `limit` bytes.

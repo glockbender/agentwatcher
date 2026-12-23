@@ -71,9 +71,6 @@ pub struct WorktreeBuildFolder {
     pub allocated_bytes: Option<i64>,
     pub evidence: &'static str,
     pub concern: String,
-    /// Whether the core would have the folder assessed for cleanup. Nothing assesses it on
-    /// Windows yet, so nothing is offered.
-    pub assess_cleanup: bool,
 }
 
 /// Reports the working copies of the repository `folder` is in, within `time_limit`.
@@ -287,7 +284,6 @@ fn build_folder(
         allocated_bytes,
         evidence: report.evidence,
         concern: report.concern,
-        assess_cleanup: report.assess_cleanup,
     })
 }
 

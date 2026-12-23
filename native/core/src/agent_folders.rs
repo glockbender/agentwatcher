@@ -131,11 +131,6 @@ impl<T> AgentFolders<T> {
         self.list(source).iter().map(|listed| &listed.folder)
     }
 
-    /// The folders a person added for this agent, in the order they were added.
-    pub fn extra_folders(&self, source: AgentSource) -> impl Iterator<Item = &T> {
-        self.folders(source).skip(1)
-    }
-
     pub fn default_folder(&self, source: AgentSource) -> Option<&T> {
         self.folders(source).next()
     }
@@ -144,14 +139,6 @@ impl<T> AgentFolders<T> {
         self.list(source)
             .first()
             .is_some_and(|default| default.canonical_path == canonical_path)
-    }
-
-    /// The folder of this agent's that a label names, or `None` for a folder nobody listed.
-    pub fn folder_labelled(&self, label: &str, source: AgentSource) -> Option<&T> {
-        self.list(source)
-            .iter()
-            .find(|listed| folder_label(&listed.canonical_path) == label)
-            .map(|listed| &listed.folder)
     }
 
     fn list(&self, source: AgentSource) -> &[Folder<T>] {

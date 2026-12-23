@@ -171,8 +171,8 @@ pub struct Updater {
     window: Option<UpdateWindow>,
     /// The update the window offers, until it is installed or put off.
     offered: Option<UpdateInfo>,
-    /// A check or a download is under way; a second press waits for it.
-    busy: bool,
+    /// A check is under way; a second press waits for it.
+    checking: bool,
     /// The check under way answers a person's press: Check Now pressed during one of the app's own
     /// makes that one answer.
     asked: bool,
@@ -222,11 +222,16 @@ impl Download {
         Begin::Start
     }
 
-    /// Answers whether anything was waiting for the download.
-    fn cancel(running: &mut Option<Self>) -> bool {
-        running.as_mut().is_some_and(|download| {
-            std::mem::take(&mut download.wanted) | std::mem::take(&mut download.then_next)
-        })
+    /// Whether a person waits for it, or for the one that follows it.
+    const fn is_awaited(&self) -> bool {
+        self.wanted || self.then_next
+    }
+
+    fn cancel(running: &mut Option<Self>) {
+        if let Some(download) = running {
+            download.wanted = false;
+            download.then_next = false;
+        }
     }
 
     fn end(running: &mut Option<Self>) -> Ended {
@@ -273,7 +278,7 @@ pub fn start() -> Option<String> {
             manager,
             window: None,
             offered: None,
-            busy: false,
+            checking: false,
             asked: false,
             download: None,
             timer: Timer::default(),
@@ -311,14 +316,27 @@ pub fn schedule(checks: bool) {
 /// The General page's Check Now, or a check of the app's own when `asked` is false: then only a
 /// newer version is shown, and nothing is said when there is none or the feed is out of reach.
 pub fn check(asked: bool) {
+    // Not beside a download a person waits for: the window shows it, and comes forward if asked.
+    let downloading = UPDATER.with(|updater| {
+        let updater = updater.borrow();
+        let updater = updater.as_ref()?;
+        let awaited = updater.download.as_ref().is_some_and(Download::is_awaited);
+        awaited.then(|| updater.window.as_ref().map(ComponentHandle::clone_strong))
+    });
+    if let Some(window) = downloading {
+        if let Some(window) = window.filter(|_| asked) {
+            crate::bring_forward(&window);
+        }
+        return;
+    }
     let manager = UPDATER.with(|updater| {
         let mut updater = updater.borrow_mut();
         let updater = updater.as_mut()?;
-        if updater.busy {
+        if updater.checking {
             updater.asked |= asked;
             return None;
         }
-        updater.busy = true;
+        updater.checking = true;
         updater.asked = asked;
         updater.manager.clone()
     });
@@ -329,17 +347,25 @@ pub fn check(asked: bool) {
         let answer = manager.check_for_updates();
         let running = manager.get_current_version_as_string();
         let _ = slint::invoke_from_event_loop(move || {
-            set_busy(false);
-            let asked = UPDATER.with(|updater| {
-                updater
-                    .borrow_mut()
-                    .as_mut()
-                    .is_some_and(|updater| std::mem::take(&mut updater.asked))
+            let (asked, downloading) = UPDATER.with(|updater| {
+                let mut updater = updater.borrow_mut();
+                updater.as_mut().map_or((false, false), |updater| {
+                    updater.checking = false;
+                    let downloading = updater.download.as_ref();
+                    (
+                        std::mem::take(&mut updater.asked),
+                        downloading.is_some_and(Download::is_awaited),
+                    )
+                })
             });
+            // Install was pressed while this check ran: the window shows the download.
+            if downloading {
+                return;
+            }
             match answer {
                 Ok(UpdateCheck::UpdateAvailable(info)) => {
                     if asked || skipped() != Some(info.TargetFullRelease.Version.clone()) {
-                        offer(*info, &running);
+                        offer(*info, &running, asked);
                     }
                 }
                 Ok(UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty) => {
@@ -362,14 +388,6 @@ pub fn check(asked: bool) {
     });
 }
 
-fn set_busy(busy: bool) {
-    UPDATER.with(|updater| {
-        if let Some(updater) = updater.borrow_mut().as_mut() {
-            updater.busy = busy;
-        }
-    });
-}
-
 /// What went wrong, in the words a person can act on: the feed's refusal as it is, anything else
 /// as Sparkle's general sentence.
 fn failure_text(error: &Error, general: &str) -> String {
@@ -379,7 +397,7 @@ fn failure_text(error: &Error, general: &str) -> String {
     }
 }
 
-/// The window, made on first use and brought forward.
+/// The window, made on first use.
 fn window() -> Option<UpdateWindow> {
     UPDATER.with(|updater| {
         let mut updater = updater.borrow_mut();
@@ -408,8 +426,9 @@ fn window() -> Option<UpdateWindow> {
     })
 }
 
-/// The window offering `info`, with what changed since `running`.
-fn offer(info: UpdateInfo, running: &str) {
+/// The window offering `info`, with what changed since `running`; brought forward only for a person
+/// who asked, not over what they are doing.
+fn offer(info: UpdateInfo, running: &str, asked: bool) {
     let offered = info.TargetFullRelease.Version.clone();
     let notes = unseen(&info.TargetFullRelease.NotesMarkdown, running, &offered)
         .map(|text| note_lines(&text))
@@ -432,7 +451,11 @@ fn offer(info: UpdateInfo, running: &str) {
         .into(),
     );
     window.set_notes(ModelRc::new(VecModel::from(notes)));
-    let _ = window.show();
+    if asked {
+        crate::bring_forward(&window);
+    } else {
+        let _ = window.show();
+    }
 }
 
 /// The changelog's lines as the window sets them: headings bold and without their marks,
@@ -468,7 +491,7 @@ fn tell(heading: &str, detail: &str) {
     window.set_stage(2);
     window.set_heading(heading.into());
     window.set_detail(detail.into());
-    let _ = window.show();
+    crate::bring_forward(&window);
 }
 
 /// The version a person chose to skip, as the settings file names it.
@@ -520,11 +543,7 @@ fn put_away() {
 fn cancel() {
     UPDATER.with(|updater| {
         if let Some(updater) = updater.borrow_mut().as_mut() {
-            // Closing the window is also how an offer or a message is put away, with a check
-            // perhaps under way: only a download is let go here.
-            if Download::cancel(&mut updater.download) {
-                updater.busy = false;
-            }
+            Download::cancel(&mut updater.download);
         }
     });
     put_away();
@@ -537,12 +556,11 @@ fn install() {
     let started = UPDATER.with(|updater| {
         let mut updater = updater.borrow_mut();
         let updater = updater.as_mut()?;
-        if updater.busy {
+        if updater.download.as_ref().is_some_and(Download::is_awaited) {
             return None;
         }
         let info = updater.offered.clone()?;
         let manager = updater.manager.clone()?;
-        updater.busy = true;
         let begin = Download::begin(&mut updater.download, &info.TargetFullRelease.Version);
         Some((manager, info, begin))
     });
@@ -587,11 +605,9 @@ fn install() {
                         Download::end(&mut updater.download)
                     })
             });
-            // A cancelled one leaves `busy` alone: a check may be under way by now.
             if ended == Ended::Nothing {
                 return;
             }
-            set_busy(false);
             if ended == Ended::Next {
                 install();
                 return;
@@ -644,18 +660,20 @@ mod tests {
     fn an_install_pressed_again_waits_for_the_download_that_runs() {
         let mut running = None;
         assert_eq!(Download::begin(&mut running, "0.8.1"), Begin::Start);
-        assert!(Download::cancel(&mut running));
+        assert!(running.as_ref().is_some_and(Download::is_awaited));
+        Download::cancel(&mut running);
+        assert!(!running.as_ref().is_some_and(Download::is_awaited));
         assert_eq!(Download::begin(&mut running, "0.8.1"), Begin::Wait);
         assert_eq!(Download::end(&mut running), Ended::Install);
 
         assert_eq!(Download::begin(&mut running, "0.8.1"), Begin::Start);
-        assert!(Download::cancel(&mut running));
+        Download::cancel(&mut running);
         assert_eq!(Download::begin(&mut running, "0.8.2"), Begin::Wait);
+        assert!(running.as_ref().is_some_and(Download::is_awaited));
         assert_eq!(Download::end(&mut running), Ended::Next);
 
         assert_eq!(Download::begin(&mut running, "0.8.2"), Begin::Start);
-        assert!(Download::cancel(&mut running));
-        assert!(!Download::cancel(&mut running), "nothing waits any more");
+        Download::cancel(&mut running);
         assert_eq!(Download::end(&mut running), Ended::Nothing);
         assert_eq!(running, None);
     }

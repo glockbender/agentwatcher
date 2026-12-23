@@ -55,6 +55,14 @@ pub fn close_question(app: &mut App) -> Option<String> {
     Some(question.session_id)
 }
 
+/// A person hid or showed the widget with the question open: it stays as they left it when the
+/// question closes.
+pub fn keep_widget(app: &mut App) {
+    if let Some(question) = &mut app.question {
+        question.was_hidden = app.hidden;
+    }
+}
+
 /// The answer to the question: only the first counts. A yes asks everything again (`end_agent`)
 /// and ends the run's process if that still holds (ADR-0051); the row then goes when its session
 /// closes, and not before.

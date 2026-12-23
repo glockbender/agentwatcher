@@ -136,27 +136,6 @@ where
     })
 }
 
-/// The transcript of one session in the first of these roots that has it.
-///
-/// One search per root, in order, so the default folder — where nearly every session is —
-/// costs what it always did, and a listed folder's files are asked for only when the default
-/// had nothing.
-pub fn locate_in_roots<S, R, F, Files>(
-    session_label: &str,
-    source: AgentSource,
-    roots: impl IntoIterator<Item = (R, Files)>,
-) -> Option<F>
-where
-    S: AsRef<str>,
-    R: AsRef<[S]>,
-    F: AsRef<[S]>,
-    Files: IntoIterator<Item = F>,
-{
-    roots
-        .into_iter()
-        .find_map(|(root, files)| locate(session_label, source, &root, files))
-}
-
 /// The transcript of each of these sessions, from one pass over every root, when one window
 /// asks about many sessions. A label found twice cannot name a single profile or worktree, so
 /// neither copy is returned.

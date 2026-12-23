@@ -6,13 +6,12 @@ use std::collections::BTreeMap;
 
 use agent_watch_core::json::JsonValue;
 use agent_watch_core::theme::{
-    LampMotion, Look, MenuMotion, OPACITY_RANGE, Sphere, Theme, TimingUnit, WidgetMaterial,
-    default_lamp_style,
+    LampMotion, Look, OPACITY_RANGE, Sphere, Theme, TimingUnit, WidgetMaterial, default_lamp_style,
 };
 use agent_watch_core::theme_editor::{
     Edit, FOLDER_NOTE, PREVIEW_COUNTS, PREVIEW_COUNTS_SECONDS, PREVIEW_LINES, SAMPLE_PHASES,
     ThemeScope, corner_written, cycle_applies, edited, fade_to_applies, material_note, name_note,
-    opacity_applies, opacity_text, preview_lines_move, slider_text, state_colour_help, themes_note,
+    opacity_applies, opacity_text, slider_text, state_colour_help, themes_note,
 };
 use agent_watch_core::theme_store::{
     NEW_NAME, ThemeProblem, ThemeShelf, available_file, select, write_target,
@@ -243,7 +242,8 @@ fn a_change_to_both_looks_keeps_what_each_look_has_of_its_own() {
     window.scope = ThemeScope::Both;
 
     window.edit_theme(|look| {
-        look.change_mark_style(SessionAttention::Working, |style| style.cycle = 6.0);
+        let mark = look.mark_style(SessionAttention::Working, &BTreeMap::new());
+        look.set_mark_motion(SessionAttention::Working, mark.motion, &mark.fade_to, 6.0);
         look.change_lamp_style(SessionPhase::Executing, |style| style.cycle = 7.0);
     });
 
@@ -415,18 +415,6 @@ fn a_field_applies_only_where_it_does_something() {
         state_colour_help(Some(SessionPhase::WaitingForUser)),
         "Taken from the Waiting for you lamp."
     );
-
-    let mut sphere = Sphere {
-        halo: true,
-        halo_breathes: true,
-        ..Sphere::default()
-    };
-    assert!(sphere.breath_applies());
-    sphere.halo = false;
-    assert!(!sphere.breath_applies());
-    sphere.halo = true;
-    sphere.halo_breathes = false;
-    assert!(!sphere.breath_applies());
 }
 
 /// Under the name: what went wrong, else what a change to the built-in theme does, else what a
@@ -532,32 +520,4 @@ fn the_examples_play_the_same_made_up_sessions() {
             ("Background script", SessionPhase::Idle),
         ]
     );
-}
-
-/// The menu example draws frames only while one of its marks moves: a still mark drawn again a
-/// dozen times a second would be work with nothing to show for it.
-#[test]
-fn the_menu_example_draws_frames_only_while_a_mark_moves() {
-    let none = BTreeMap::new();
-    let mut look = Theme::standard().dark;
-    assert!(
-        !preview_lines_move(&look, &none),
-        "the built-in menu holds still"
-    );
-
-    look.set_menu_motion(MenuMotion::State);
-    assert!(preview_lines_move(&look, &none));
-
-    for attention in [
-        SessionAttention::NeedsPerson,
-        SessionAttention::Working,
-        SessionAttention::Done,
-        SessionAttention::Quiet,
-    ] {
-        look.set_mark_motion(attention, LampMotion::Steady, "#FFFFFF", 1.4);
-    }
-    assert!(!preview_lines_move(&look, &none));
-
-    look.set_mark_motion(SessionAttention::Quiet, LampMotion::Dim, "#FFFFFF", 1.4);
-    assert!(preview_lines_move(&look, &none), "the idle line moves too");
 }

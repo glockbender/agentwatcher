@@ -14,7 +14,6 @@
 //! `SessionLamp.swift`, `SessionAttentionAppearance.swift` and `HUDSessionListView.swift`, and is
 //! checked against what they printed (`Fixtures/WidgetText`).
 
-use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::presence::{self, RowDismissal};
 use crate::resource_figures::{ResourceFigure, format};
 use crate::session::{
@@ -30,54 +29,12 @@ use crate::widget_text::{
 };
 use crate::wire::AgentSource;
 
-/// Everything the widget shows, as one value.
-///
-/// One value because the widget redraws when what it shows changes, and that rule can only be
-/// stated over the whole of it. The lamp's colours stay out: a change of scheme rebuilds every
-/// row whatever the sessions did.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct WidgetState {
-    pub sessions: Vec<SessionSnapshot>,
-    pub usage_limits: Vec<AgentUsageLimits>,
-    /// What the widget says instead of "No active sessions" when nothing can report to it.
-    /// Decided outside: the answer lives in other programs' configuration files. `None` is the
-    /// ordinary case.
-    pub complaint: Option<String>,
-}
-
-/// The most usage lines the widget shows: one per agent.
-pub const MAX_USAGE_LINES: usize = 2;
-
 /// Every agent's limits in the order the widget and the menu write them: by the agents' spelled
 /// names. Two of one agent keep no promised order between them.
 pub fn ordered_usage_limits(limits: &[AgentUsageLimits]) -> Vec<&AgentUsageLimits> {
     let mut ordered: Vec<&AgentUsageLimits> = limits.iter().collect();
     ordered.sort_by_key(|limits| limits.source.name());
     ordered
-}
-
-/// The usage lines the widget shows: the first `MAX_USAGE_LINES` in `ordered_usage_limits`.
-pub fn shown_usage_limits(limits: &[AgentUsageLimits]) -> Vec<&AgentUsageLimits> {
-    let mut shown = ordered_usage_limits(limits);
-    shown.truncate(MAX_USAGE_LINES);
-    shown
-}
-
-/// The order rows appear in when nobody has chosen another: the order sessions arrived in,
-/// closed ones last.
-///
-/// Live sessions never move. Sorting by the most recent event kept lifting whichever session
-/// spoke last to the top, so a row moved out from under the pointer every few seconds — that is
-/// `SessionOrder::RecentActivity`, for a person who asks for it. A disconnected session stays
-/// put: `no signal` is reversible, and sinking it would move the row twice for nothing.
-pub fn ordered_for_display(sessions: &[SessionSnapshot]) -> Vec<&SessionSnapshot> {
-    // The arrival order reads no clock and remembers nothing, so the moment is never looked at.
-    SessionOrdering::new().order(
-        sessions,
-        SessionOrder::Arrival,
-        &SessionBlock::DEFAULT_ORDER,
-        Moment::from_unix_nanoseconds(i64::MIN),
-    )
 }
 
 /// How many sessions are in a state, as the menu's summary line and the widget's counters say
@@ -173,16 +130,6 @@ impl HoverCardState {
         HoverCardAction::Arm {
             session_id: session_id.to_owned(),
         }
-    }
-
-    /// Reported by a row. Only the row the pointer is actually on may close the card: a row
-    /// rebuilt behind the pointer reports its own exit on the way out, and acting on that would
-    /// close the card under a pointer that never moved.
-    pub fn pointer_left(&mut self, session_id: &str) -> HoverCardAction {
-        if self.hovered_session_id() != Some(session_id) {
-            return HoverCardAction::None;
-        }
-        self.pointer_left_widget()
     }
 
     /// Reported by the widget itself, the one view that cannot miss the pointer leaving: a row
