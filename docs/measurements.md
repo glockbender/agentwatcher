@@ -19,6 +19,7 @@
 
 | Версия | Что замерено | Где |
 | --- | --- | --- |
+| Claude Code 2.1.355 | - С настоящими агентами после переноса в репозиторий прошли три сценария: `permission-escaped`, `failed-command` и `codex-turn-interrupted`. | [paid-checks.md, «Что проверено и что нет»](paid-checks.md#что-проверено-и-что-нет) |
 | Claude Code 2.1.354 | На записи настоящей сессии `PreToolUse` второго вызова пришёл через 15 мс после `PermissionRequest` первого, и строка девять секунд говорила «работает» при открытом диалоге. | [0066-an-open-dialog-is-kept-while-the-record-says-so.md, «Почему прежнего правила не хватило»](adr/0066-an-open-dialog-is-kept-while-the-record-says-so.md#почему-прежнего-правила-не-хватило) |
 | Claude Code 2.1.354 | Если же вопрос фонового сабагента уже на экране, Esc закрывает его и не прерывает главный ход, а ожидание гасит запись сессии. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Claude Code 2.1.354 | Кроме диалогов прерывание убирает и вызовы хода, а команду, запущенную с `run_in_background`, — нет: она продолжает идти и после Esc. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
@@ -363,6 +364,7 @@
 | Codex 0.180.0-alpha.5 | No session appears, and Tooling says "nothing has arrived yet" | [TROUBLESHOOTING.md, «No session appears, and Tooling says "nothing has arrived yet"»](../TROUBLESHOOTING.md#no-session-appears-and-tooling-says-nothing-has-arrived-yet) |
 | Codex 0.180.0-alpha.5 | Оба замерены на Codex. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
 | Codex 0.180.0-alpha.5 | Сабагент Codex — отдельный тред со своим файлом, но его хуки приходят с `session_id` основного разговора и с `agent_id`, который и есть номер этого треда. | [agent-events.md, «Диалогов может быть несколько сразу»](agent-events.md#диалогов-может-быть-несколько-сразу) |
+| Codex 0.180.0-alpha.5 | - С настоящими агентами после переноса в репозиторий прошли три сценария: `permission-escaped`, `failed-command` и `codex-turn-interrupted`. | [paid-checks.md, «Что проверено и что нет»](paid-checks.md#что-проверено-и-что-нет) |
 | Codex 0.180.0-alpha.5 | Пока сабагент Codex ждёт разрешения, вместе с файлом сессии читается хвост его собственного файла (`asking_subagents`, `subagent_end`): отказ клавишей Esc записан только там, записью `turn_aborted`. | [transcript-reader.md, «Концы работы, которых нет в хуках»](transcript-reader.md#концы-работы-которых-нет-в-хуках) |
 | Codex 0.180.0-alpha.5 | Measured on Codex 0.180.0-alpha.5 and ! | `native/core/src/codex_trust.rs` |
 | Codex 0.180.0-alpha.5 | Measured on Codex 0.180.0-alpha.5. | `native/core/src/reducer.rs` |
@@ -931,6 +933,8 @@
 | 10.0.22621 | Escape, крестик и Alt+F4 отказывают, Enter нажимает кнопку с фокусом, а при открытии фокус стоит в поле имени или на отказе. | [git-protection.md, «Правила веток»](git-protection.md#правила-веток) |
 | 10.0.22621 | Для таких случаев есть настройка `windowAcceptsProgramInput` в файле правил: с ней окно не спрашивает, откуда пришёл ввод, и любое нажатие кнопки разрешения, даже присланное сообщением, разрешает, а имя, записанное в поле программой,… | [git-protection.md, «Правила веток»](git-protection.md#правила-веток) |
 | 10.0.22621 | Отправка в `Main` в репозиторий на таком диске, где `main` упакована в `packed-refs`, проходит, и после неё `git rev-parse main` там отвечает отправленным коммитом; так ведёт себя Git 2.45.1.windows.1. | [git-protection.md, «Правила веток»](git-protection.md#правила-веток) |
+| 10.0.22621 | - С настоящими агентами после переноса в репозиторий прошли три сценария: `permission-escaped`, `failed-command` и `codex-turn-interrupted`. | [paid-checks.md, «Что проверено и что нет»](paid-checks.md#что-проверено-и-что-нет) |
+| 10.0.22621 | - С настоящими агентами после переноса в репозиторий прошли три сценария: `permission-escaped`, `failed-command` и `codex-turn-interrupted`. | [paid-checks.md, «Что проверено и что нет»](paid-checks.md#что-проверено-и-что-нет) |
 | 10.0.22621 | Windows дописывает к ссылке косую черту, `agentwatch://projects/`, и `links.rs` снимает её; в остальном принимается только точная ссылка на одну из трёх страниц, а любая другая открывает то же, что обычный запуск. | [projects-windows.md, «Как открывается»](projects-windows.md#как-открывается) |
 | 10.0.22621 | Само окно система получает не в первом `show`, а на следующем витке цикла событий, и до него ставить поверх нечего; | [projects-windows.md, «Как открывается»](projects-windows.md#как-открывается) |
 | 10.0.22621 | Из хука `codex exec` он назвал процесс `codex` над собой: процесс агента открывается правами хука. | [rust-core-sender.md](rust-core-sender.md) |
