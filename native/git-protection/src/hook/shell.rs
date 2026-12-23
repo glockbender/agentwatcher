@@ -1187,6 +1187,23 @@ mod tests {
         }
     }
 
+    /// On macOS this reading alone decides what Codex is refused, so no command the table lets
+    /// through may look like a shell left open.
+    #[test]
+    fn no_command_the_table_allows_leaves_a_shell_open() {
+        let rows: Vec<(String, String, String)> =
+            serde_json::from_str(include_str!("../../tests/fixtures/guard-decisions.json"))
+                .unwrap();
+        let mut allowed = 0;
+        for (decision, command, _) in rows {
+            if decision == "allow" {
+                allowed += 1;
+                assert!(!waits(&command), "{command}");
+            }
+        }
+        assert!(allowed > 0);
+    }
+
     /// ADR-0070. A pipe, a redirection or a script gives a shell its commands, and a word that
     /// only names a shell starts none.
     #[test]
