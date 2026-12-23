@@ -854,6 +854,49 @@ fn a_client_above_the_shared_server_is_not_the_threads() {
     );
 }
 
+/// The client that started the server may have been typed in the desktop application's own
+/// terminal: the threads of every other terminal are not the application's for that.
+#[test]
+fn the_desktop_application_above_the_shared_server_is_not_the_threads() {
+    let mac_app = "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT";
+    for application in [mac_app, WINDOWS_CODEX_APP] {
+        let ancestors = [
+            process(800, "zsh", Some("/bin/zsh")),
+            process(897, "codex", Some(CODEX_DAEMON)),
+            process(700, "codex", Some("/opt/homebrew/bin/codex")),
+            process(600, "zsh", Some("/bin/zsh")),
+            process(500, "ChatGPT", Some(application)),
+        ];
+        let arguments = |process_id: i32| match process_id {
+            897 => Some(daemon_words()),
+            700 => Some(words(&["codex", "Tidy the notes"])),
+            _ => None,
+        };
+        let rules = CodexProcessRules;
+        assert_eq!(rules.agent_process_id(&ancestors, &arguments), None);
+        assert_eq!(
+            rules.shared_host_process_id(&ancestors, &arguments),
+            Some(897),
+            "{application}"
+        );
+        assert_eq!(
+            rules.client_kind(&ancestors, &arguments),
+            Some(SessionClientKind::Cli),
+            "{application}"
+        );
+        assert_eq!(
+            rules.shared_host(
+                "codex",
+                &|| Some(CODEX_DAEMON.to_owned()),
+                &|| vec![application.to_owned()],
+                &|| Some(daemon_words()),
+            ),
+            Some(SharedHostKind::Server),
+            "{application}"
+        );
+    }
+}
+
 /// A server without the mark of the background one is its starter's, as an IDE's extension's
 /// would be: its threads name it, so that a click climbs to the starter's window. Not measured on
 /// an extension. A run, whose process a click ends, names no server at all.

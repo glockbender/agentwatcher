@@ -632,6 +632,25 @@ impl CodexProcessRules {
     fn is_managed_daemon(arguments: &[String]) -> bool {
         Self::is_app_server(arguments) && arguments.iter().any(|word| word == "--managed-daemon")
     }
+
+    /// The ancestors that say whose thread it is: up to the background server, when there is one.
+    ///
+    /// Above it stands only the client that happened to start it, measured on Codex 0.180.0. Were
+    /// that one typed in the desktop application's own terminal, the threads of every terminal
+    /// would read as the application's.
+    fn up_to_the_server<'a>(
+        ancestors: &'a [ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> &'a [ProcessSnapshot] {
+        let server = ancestors.iter().position(|snapshot| {
+            Self::is_cli_process(snapshot)
+                && arguments_of(snapshot.process_id)
+                    .is_some_and(|arguments| Self::is_managed_daemon(&arguments))
+        });
+        server
+            .and_then(|server| ancestors.get(..=server))
+            .unwrap_or(ancestors)
+    }
 }
 
 impl AgentProcessRules for CodexProcessRules {
@@ -647,18 +666,21 @@ impl AgentProcessRules for CodexProcessRules {
         ancestors: &[ProcessSnapshot],
         arguments_of: ArgumentsOf<'_>,
     ) -> Option<i32> {
+        let ancestors = Self::up_to_the_server(ancestors, arguments_of);
         Self::nearest_cli_process(ancestors).filter(|process_id| {
             !arguments_of(*process_id).is_some_and(|arguments| Self::is_managed_daemon(&arguments))
         })
     }
 
-    /// The background server the thread runs in. Measured on Codex 0.179.0: plain `codex` in a terminal is a
-    /// client, and its thread's hooks are children of one `codex app-server` all terminals share.
+    /// The background server the thread runs in. Measured on Codex 0.179.0: plain `codex` in a
+    /// terminal is a client, and its thread's hooks are children of one `codex app-server` all
+    /// terminals share.
     fn shared_host_process_id(
         &self,
         ancestors: &[ProcessSnapshot],
         arguments_of: ArgumentsOf<'_>,
     ) -> Option<i32> {
+        let ancestors = Self::up_to_the_server(ancestors, arguments_of);
         Self::nearest_cli_process(ancestors).filter(|process_id| {
             arguments_of(*process_id).is_some_and(|arguments| Self::is_managed_daemon(&arguments))
         })
@@ -687,8 +709,9 @@ impl AgentProcessRules for CodexProcessRules {
     fn client_kind(
         &self,
         ancestors: &[ProcessSnapshot],
-        _arguments_of: ArgumentsOf<'_>,
+        arguments_of: ArgumentsOf<'_>,
     ) -> Option<SessionClientKind> {
+        let ancestors = Self::up_to_the_server(ancestors, arguments_of);
         if ancestors.iter().any(Self::is_desktop_process) {
             return Some(SessionClientKind::Desktop);
         }
@@ -736,15 +759,17 @@ impl AgentProcessRules for CodexProcessRules {
         if !Self::is_app_server(&arguments) {
             return None;
         }
-        let belongs = self.desktop_application(&path).is_some()
-            || ancestor_paths()
-                .iter()
-                .any(|path| CODEX_PACKAGE.holds(path));
-        if belongs {
-            Some(SharedHostKind::Application)
-        } else {
-            Self::is_managed_daemon(&arguments).then_some(SharedHostKind::Server)
+        if self.desktop_application(&path).is_some() {
+            return Some(SharedHostKind::Application);
         }
+        // Before what stands above it is asked: see `up_to_the_server`.
+        if Self::is_managed_daemon(&arguments) {
+            return Some(SharedHostKind::Server);
+        }
+        ancestor_paths()
+            .iter()
+            .any(|path| CODEX_PACKAGE.holds(path))
+            .then_some(SharedHostKind::Application)
     }
 }
 
