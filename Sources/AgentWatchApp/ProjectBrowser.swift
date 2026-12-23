@@ -224,6 +224,9 @@ final class ProjectBrowserModel: ObservableObject {
             .locations(of: snapshots)
     }
     var openLink: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    /// The working copy a chat's folder belongs to. Every row waits for the last folder, so one
+    /// that does not answer gets less than Git's usual limit.
+    var readCopy: @Sendable (URL) -> GitWorkingCopy? = { GitWorkingCopy.read(in: $0, timeout: 5) }
 
     /// The sessions the usage profiles page counts: every Codex session still open. A rule of its
     /// own so that `CatalogFixtureTests` records the one the window uses.
@@ -272,6 +275,7 @@ final class ProjectBrowserModel: ObservableObject {
         reading = true
         let readsTranscripts = readsTranscripts
         let locateAll = locateAll
+        let readCopy = readCopy
         let worker = Task.detached(priority: .utility) {
             let locations = locateAll(candidates, folders, readsTranscripts)
             var copies: [URL: GitWorkingCopy?] = [:]
@@ -284,9 +288,7 @@ final class ProjectBrowserModel: ObservableObject {
                     if let cached = copies[directory] {
                         copy = cached
                     } else {
-                        // Every row waits for the last folder, so one that does not answer gets less
-                        // than Git's usual limit.
-                        copy = GitWorkingCopy.read(in: directory, timeout: 5)
+                        copy = readCopy(directory)
                         copies.updateValue(copy, forKey: directory)
                     }
                 }

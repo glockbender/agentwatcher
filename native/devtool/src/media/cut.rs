@@ -272,8 +272,11 @@ pub(crate) fn check_readme_assets(root: &Path) -> Result {
 
 fn check_manifest(root: &Path, listed: &BTreeSet<&str>) -> Result {
     let images = root.join("docs/images");
-    let doc = read(&root.join("README.md"))?;
-    let links = Regex::new(r"docs/images/(clip-[\w-]+)\.avif").unwrap();
+    let mut doc = read(&root.join("README.md"))?;
+    for guide in files(&root.join("docs/guide"), "", ".md")? {
+        doc.push_str(&read(&guide)?);
+    }
+    let links = Regex::new(r"/images/(clip-[\w-]+)\.avif").unwrap();
     let readme: BTreeSet<&str> = links
         .captures_iter(&doc)
         .map(|c| c.get(1).unwrap().as_str())
@@ -295,11 +298,11 @@ fn check_manifest(root: &Path, listed: &BTreeSet<&str>) -> Result {
         ),
         (
             listed.difference(&readme),
-            "in clips.txt but not in the README",
+            "in clips.txt but in neither the README nor a guide",
         ),
         (
             readme.difference(listed),
-            "in the README but not in clips.txt",
+            "in the README or a guide but not in clips.txt",
         ),
     ] {
         for clip in clips {
@@ -415,5 +418,29 @@ mod tests {
             assert!(clip.width > 0 && clip.height > 0 && clip.fade >= 0.);
         }
         assert!(Clip::parse("bad take @a @b 32 32 clips/../note").is_err());
+    }
+
+    #[test]
+    fn a_clip_may_stand_in_the_readme_or_in_a_guide_but_must_stand_in_one() {
+        let root = std::env::temp_dir().join(format!("aw-clips-{}", std::process::id()));
+        for folder in ["docs/images", "docs/guide"] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        for clip in ["clip-a", "clip-b"] {
+            fs::write(root.join(format!("docs/images/{clip}.avif")), "").unwrap();
+        }
+        fs::write(root.join("README.md"), "docs/images/clip-a.avif").unwrap();
+        let guide = root.join("docs/guide/watching.md");
+        let listed = BTreeSet::from(["clip-a", "clip-b"]);
+        fs::write(&guide, "../images/clip-b.avif").unwrap();
+        let both = check_manifest(&root, &listed);
+        fs::write(&guide, "no clip").unwrap();
+        let missing = check_manifest(&root, &listed);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(both, Ok(()));
+        assert_eq!(
+            missing.unwrap_err(),
+            "clip-b: in clips.txt but in neither the README nor a guide"
+        );
     }
 }

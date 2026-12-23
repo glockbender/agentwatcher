@@ -27,9 +27,16 @@ final class DocumentationRenderProbe: XCTestCase {
 
         // The looks: one theme in its two modes, and a theme of somebody's own.
         let four = Array(byState.prefix(4))
-        try write(widget(four, width: 330, look: WidgetTheme.standard.dark), "look-dark", in: root)
-        try write(widget(four, width: 330, look: WidgetTheme.standard.light), "look-light", in: root)
-        try write(widget(four, width: 330, look: Self.ownTheme), "look-own", in: root)
+        for (look, name) in [
+            (WidgetTheme.standard.dark, "look-dark"), (WidgetTheme.standard.light, "look-light"),
+            (Self.ownTheme, "look-own"),
+        ] {
+            // The panel takes its colour from the theme in use, not from what the list is given.
+            let before = ThemeInUse.look
+            ThemeInUse.look = look
+            defer { ThemeInUse.look = before }
+            try write(widget(four, width: 330, look: look), name, in: root)
+        }
 
         for style in MenuBarIconStyle.allCases {
             try write(menuBarIcon(afternoon, style: style), "menubar-\(style.rawValue)", in: root)
@@ -73,13 +80,6 @@ final class DocumentationRenderProbe: XCTestCase {
         // SwiftUI populates the form after the hosting view has a window.
         RunLoop.main.run(until: Date().addingTimeInterval(1))
         try write(view, "tooling-folders", in: root)
-    }
-
-    func testDrawTheWaitingBeacon() throws {
-        let root = try outputDirectory()
-        let beacon = WaitingBeaconButton { _ in }
-        beacon.showCount(2)
-        try write(framed(beacon, padding: 6, color: .clear), "full-screen-beacon", in: root)
     }
 
     /// Every lamp at its own rhythm, one row each, named by what it means.
@@ -168,7 +168,7 @@ final class DocumentationRenderProbe: XCTestCase {
         return strip
     }
 
-    private func framed(_ view: NSView, padding: CGFloat, color: NSColor) -> NSView {
+    func framed(_ view: NSView, padding: CGFloat, color: NSColor) -> NSView {
         let canvas = NSView(
             frame: NSRect(
                 x: 0, y: 0, width: view.frame.width + 2 * padding, height: view.frame.height + 2 * padding))
@@ -185,7 +185,7 @@ final class DocumentationRenderProbe: XCTestCase {
 
     // MARK: - Drawing
 
-    private func outputDirectory() throws -> URL {
+    func outputDirectory() throws -> URL {
         guard let directory = ProcessInfo.processInfo.environment["DOC_RENDER_DIR"] else {
             throw XCTSkip("Set DOC_RENDER_DIR to draw the README's pictures")
         }
@@ -193,8 +193,13 @@ final class DocumentationRenderProbe: XCTestCase {
         return URL(fileURLWithPath: directory)
     }
 
-    private func write(_ view: NSView, _ name: String, in root: URL) throws {
-        let image = try XCTUnwrap(bitmap(view).cgImage)
+    /// `height` keeps only the top of the view, in points.
+    func write(_ view: NSView, _ name: String, in root: URL, height: CGFloat? = nil) throws {
+        var image = try XCTUnwrap(bitmap(view).cgImage)
+        if let height {
+            image = try XCTUnwrap(
+                image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: Int(2 * height))))
+        }
         let url = root.appendingPathComponent("\(name).png")
         let png = NSBitmapImageRep(cgImage: image)
         try XCTUnwrap(png.representation(using: .png, properties: [:])).write(to: url)
@@ -203,7 +208,7 @@ final class DocumentationRenderProbe: XCTestCase {
 
     /// Two pixels per point, or the probe fails: on a one-pixel display an offscreen window
     /// draws at one, and such pictures look soft on every Retina screen that opens the README.
-    private func bitmap(_ view: NSView) throws -> NSBitmapImageRep {
+    func bitmap(_ view: NSView) throws -> NSBitmapImageRep {
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         XCTAssertEqual(
             CGFloat(bitmap.pixelsWide), 2 * view.bounds.width,
@@ -213,7 +218,7 @@ final class DocumentationRenderProbe: XCTestCase {
     }
 
     /// A window, because a view outside one lays out against nothing.
-    private func place(_ view: NSView, size: NSSize) {
+    func place(_ view: NSView, size: NSSize) {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view

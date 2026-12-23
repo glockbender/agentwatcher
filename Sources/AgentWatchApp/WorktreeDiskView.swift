@@ -14,6 +14,13 @@ struct WorktreeDiskView: View {
     @State private var notice: String?
     @State private var pending: WorktreeBuildFolder?
 
+    /// `report` is a scan already made, for a picture of the page.
+    init(activeFolders: @escaping @MainActor () async -> WorktreeSessionReading?, report: WorktreeDiskReport? = nil) {
+        self.activeFolders = activeFolders
+        _report = State(initialValue: report)
+        _selectedFolder = State(initialValue: report?.repository)
+    }
+
     var body: some View {
         Form {
             Section {

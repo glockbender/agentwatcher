@@ -6,105 +6,105 @@
 **See which Claude Code or Codex session needs you, without switching between terminals.**
 
 A menu bar app for Apple Silicon Macs and a tray app for Windows 11. Alpha: used every day on macOS,
-new on Windows, still changing. Runtime checks use the macOS and Windows versions installed on the
-development machines. The pictures here show macOS; [On Windows](#on-windows) says what differs.
+new on Windows, still changing.
+
 [Download](https://github.com/glockbender/agentwatcher/releases) · [Install](#install) ·
-[What it works with](#what-it-works-with) · [Troubleshooting](TROUBLESHOOTING.md)
+[Guides](#guides) · [Troubleshooting](TROUBLESHOOTING.md)
 
-<img src="docs/images/clip-start.avif" alt="A terminal fills the screen with the widget in its top right corner, seven sessions in room for four. The list scrolls down and back; one session starts a long task while another waits to run a command; hovering its row opens a card that says what it waits for, a click on the row opens its terminal tab at the question, and once answered the row turns done" width="800">
+<img src="docs/images/clip-start.avif" alt="A terminal fills the screen with the widget in its top right corner. One session starts a long task while another waits to run a command; hovering its row opens a card that says what it waits for, a click on the row opens its terminal tab at the question, and once answered the row turns done" width="800">
 
-Every agent session gets a lamp that says what it is doing: working, waiting for you, done. A small
-floating widget lists the sessions with their lamps, the menu bar icon sums them up, and its menu
-lists the sessions too, so one look tells you where you are needed, and one click takes you there.
+Every agent session gets a lamp that says what it is doing: working, waiting for you, done. One look
+tells you where you are needed, and one click takes you there.
 
-## Two ways to watch your sessions
+## What it does
 
-### The widget
+<table>
+<tr>
+<td width="38%">
 
-<img src="docs/images/widget.png" alt="The widget with seven sessions: two need you, three are working, one is done and one is quiet" width="380">
+**All sessions in one small window**
 
-Every session is one row in a small floating window that stays above your other windows. Click a
-row to go back to that session's terminal tab; hover it for details. `⌥⌘W` shows or hides the
-widget.
+A row for each session, above your other windows. Click a row to return to its terminal tab; hover it
+for details.
 
-#### What the lamps mean
+[The widget →](docs/guide/watching.md#the-widget)
 
-<img src="docs/images/lamps.gif" alt="One row per lamp, each blinking at its real speed: working, planning, waiting for a subagent, needs your answer, done, started, failed, usage limit reached, no signal, terminal closed, closed" width="324">
+</td>
+<td><img src="docs/images/widget.png" alt="The widget with seven sessions: two need you, three are working, one is done and one is quiet" width="380"></td>
+</tr>
+<tr>
+<td>
 
-The lamps fall into the four groups the menu bar counts:
+**Or only the menu bar**
 
-| Group | Lamps |
-|---|---|
-| **Needs you** | Orange and yellow, alternating fast: a permission, a choice or a question. Red: failed, or the terminal was closed and the agent stayed behind |
-| **Working** | Green pulse: working. Cyan: planning. Light blue: the turn is over, a subagent still works |
-| **Done** | Steady light grey: the last turn finished |
-| **Idle** | Grey: started, nothing asked yet. Ring: no signal for a while. Pause sign: usage limit reached |
+The icon changes colour as soon as a session waits for you. Its menu lists the sessions, and can show
+your account limits and the load on your Mac.
 
-A black ring means the session closed; it leaves the list after the time set in **Settings… →
-General**. Colour is never the only sign: the ring, the pause sign and the menu's marks differ by
-shape.
+[The menu →](docs/guide/watching.md#the-menu) · [The icon →](docs/guide/watching.md#the-menu-bar-icon)
 
-### The menu
+</td>
+<td><img src="docs/images/menu.png" alt="The menu with sessions, Claude and Codex account limits, and Mac memory and CPU" width="380"></td>
+</tr>
+<tr>
+<td>
 
-<img src="docs/images/menu.png" alt="Agent Watch menu with sessions, Claude and Codex account limits and Mac memory and CPU" width="505">
+**A beacon over a full-screen terminal**
 
-If you would rather not have a window on screen, hide the widget: the menu bar icon's menu lists the
-sessions in the widget's order — by default only those that need you and the finished ones — and
-choosing one is the same as clicking its row. **Show Widget** or **Hide Widget** stays at the same
-place in the menu. In **Settings… → Menu Bar**, choose which sessions to list and which optional
-details to show. Available account limits for the default Claude and Codex profiles share one
-line below the status counts. Agent and Mac memory and CPU use the readings from **Resources**.
+Turn it on, and a small ring shows how many chats wait for your reply. Click it to choose one.
 
-<img src="docs/images/clip-menu.avif" alt="The menu shows who needs you; choosing that session opens its terminal tab, and after the answer the menu shows it done" width="800">
+[The waiting beacon →](docs/guide/watching.md#the-waiting-beacon)
 
-## The menu bar icon
+</td>
+<td><img src="docs/images/waiting-beacon.png" alt="A full-screen terminal with an orange ring and the number 2 in its top right corner" width="440"></td>
+</tr>
+<tr>
+<td>
 
-The icon changes colour as soon as a session starts waiting for you, so you notice it even with
-the widget hidden.
+**Find a desktop chat again**
 
-<img src="docs/images/clip-icon.avif" alt="A terminal right below the menu bar: the sphere turns blue while the session works, orange while it asks for approval, and green once it is done" width="640">
+Claude and Codex desktop chats by project, with search by name or branch.
 
-It comes in two styles, chosen in **Settings… → Menu Bar**:
+[Projects & Recent →](docs/guide/projects.md#projects--recent)
 
-| Sphere (default) | Counts |
-|---|---|
-| <img src="docs/images/menubar-sphere.png" alt="Sphere icon with a patch of colour for each state" width="38"> | <img src="docs/images/menubar-counts.png" alt="Counts icon: 2 need you, 3 working, 1 done, 1 idle" width="67"> |
+</td>
+<td><img src="docs/images/projects.png" alt="Projects & Recent: three projects on the left, five chats with their state, branch and folder on the right" width="440"></td>
+</tr>
+<tr>
+<td>
 
-<img src="docs/images/clip-counts.avif" alt="The same scene with the Counts icon: the one session moves from done to working, to needs you, and back to done" width="640">
+**A question before a risky push**
 
-Click the date and time to open Notification Center, choose **Edit Widgets**, and add **Agent Watch**.
-The small widget opens **Projects & Recent**. The medium widget also has shortcuts to
-the **Waiting for you** filter in **Recent** and to **Settings**. Both widgets work when the menu bar icon is hidden.
+Choose which pushes, forced pushes and branch deletions an agent may make only after you confirm.
 
-An optional orange beacon appears when a chat is waiting for your reply. Choose **Full screen only** or **All modes** to show it on windowed desktops too.
-Click the ring to open **Recent** with the **Waiting for you** filter selected, then choose a chat.
-Right-click the ring to open **Waiting Beacon Settings…**.
-You can also open **Settings → Waiting Beacon** to turn it on, resize it, or choose its position.
+[Git protection →](docs/guide/git-protection.md)
 
-<img src="docs/images/full-screen-beacon.png" alt="An orange light on the rim of the waiting-chat beacon" width="56">
+</td>
+<td><img src="docs/images/git-protection.png" alt="Git Protection settings: connected agent profiles and the rules for branches" width="380"></td>
+</tr>
+<tr>
+<td>
 
-## What it works with
+**Disk space back from old working copies**
 
-Claude Code and Codex, in a terminal or in their desktop apps. Every session gets its lamp wherever
-it runs; what differs is where a click on its row takes you.
+See what each Git working copy takes and move build caches that are safe to remove to the Trash.
 
-| Where the session runs | A click on its row |
-|---|---|
-| **Claude Code or Codex in Ghostty** | Brings forward the exact tab. macOS asks once for Automation permission. A Codex tab is found once Codex has named the thread, after its first answer |
-| **Claude desktop app** | Opens that session in the app |
-| **Codex in the ChatGPT desktop app** | Opens that thread in the app |
-| **Claude Code sent to the background** (`/bg`) | Opens `claude attach` for it in a new Ghostty tab |
-| **Claude Code or Codex in any other terminal or IDE**: Terminal, iTerm2, VS Code, a JetBrains IDE | Brings that app forward with all its windows, not the exact tab |
+[Working copies →](docs/guide/projects.md#working-copies)
 
-If a terminal was closed and its agent kept running, the click asks whether to end that agent.
+</td>
+<td><img src="docs/images/working-copies.png" alt="Three working copies by size: two have caches that can go to the Trash, the third has local changes" width="380"></td>
+</tr>
+</table>
 
-Runs without a window — `claude -p`, Agent SDK runs and `codex exec` — are hidden by default,
-because the program that started one usually shows it already. **Settings… → General → Show
-headless runs** lists them; a click on one offers to end it.
+**Make it yours.** Every colour and animation, what a row shows, the order and the size can be changed.
+[See how it looks →](docs/guide/customizing.md)
+
+| Default, dark mode | Default, light mode | A theme of your own |
+|---|---|---|
+| <img src="docs/images/look-dark.png" alt="Default theme in dark mode: blue panel" width="250"> | <img src="docs/images/look-light.png" alt="Default theme in light mode: light grey panel" width="250"> | <img src="docs/images/look-own.png" alt="A custom theme: dark navy panel and pastel lamps" width="250"> |
 
 ## Install
 
-On Windows, see [On Windows](#on-windows). On a Mac:
+### On a Mac
 
 > [!NOTE]
 > Alpha builds are signed ad hoc, not with an Apple Developer ID, so macOS blocks them until
@@ -121,207 +121,63 @@ On Windows, see [On Windows](#on-windows). On a Mac:
    **System Settings → Privacy & Security → Open Anyway** also exists, but does not work on every
    Mac for such apps; the command above always does.
 
-3. Open Agent Watch. The empty widget offers **Connect Agent →**, which opens a short guide in
-   **Settings… → Tooling**. Choose Claude Code or Codex and press **Install Connection**.
+3. Open Agent Watch and click **Connect Agent →** in the empty widget. Choose Claude Code or Codex and
+   press **Install Connection**.
 4. **Claude Code:** run `/reload-plugins` in a running session, or start a new one.
-   **Codex:** press **Trust in Codex…** in the guide or in **Tooling**, which shows the hooks and
-   asks you first, or accept the trust prompt in Codex itself. Then send a short request; the
-   session appears in the widget.
+   **Codex:** press **Trust in Codex…** in the guide, or accept the trust prompt in Codex itself. Then
+   send a short request; the session appears in the widget.
 
-Nothing is written into an agent's configuration until you press an install button. Connect the
-other agent later in **Settings… → Tooling**. The widget shows input tokens for Claude and can show
-the percentage of the context window used for Codex.
+<!-- clip-setup takes this place once it is recorded again: the first start, from the empty widget to
+     the first session. -->
+<img src="docs/images/connect-choose.png" alt="The connection guide: Claude Code and Codex are found on this Mac, and each has a Set Up button" width="480">
 
-### More than one agent folder
+Nothing is written into an agent's configuration until you press an install button. Do you start an
+agent with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`? [Connect that folder too](docs/guide/connecting.md#more-than-one-agent-folder).
 
-If you start an agent with `CLAUDE_CONFIG_DIR` or `CODEX_HOME` — for example, one folder for a work
-account and one for a personal account — that agent reads hooks only from the folder it names, not
-from `~/.claude` or `~/.codex`. Its sessions do not appear until Agent Watch has hooks there too.
+### On Windows
 
-1. In **Settings… → Tooling**, press **Add Folder…** in the agent's **Other folders** row and
-   choose the folder. It gets its own row, such as **Hooks in ~/.claude-work**.
-2. Press **Install** in that row. Add as many folders as you use, each with its own row.
-3. **Claude Code:** start a new session with that folder. **Codex:** start it with that folder and
-   accept its prompt to trust the hooks; trust given in one folder does not count for another.
-
-<img src="docs/images/tooling-folders.png" alt="Tooling shows the Claude Code hooks, an Install button for ~/.claude-work, and an Add Folder button" width="640">
-
-Agent Watch reads the sessions of every listed folder. **Forget Folder** takes the hooks out of
-a folder and removes it from the list.
-Details: [installing into the agents](docs/agent-install.md).
-
-## On Windows
-
-Agent Watch needs Windows 11 on an x64 processor and no administrator rights.
-
-1. Download `AgentWatch-<version>-windows-x64-Setup.exe` from
-   [Releases](https://github.com/glockbender/agentwatcher/releases) and run it. The file has no
-   publisher's signature, so SmartScreen warns about it: choose **More info → Run anyway**.
-2. The app starts by itself, and later from the Start menu. Click the empty widget to connect an
-   agent, then continue as in steps 3 and 4 [above](#install).
-
-The widget, its themes, the card, the waiting beacon, **Projects & Recent**, account limits, Git
-protection, updates and all pages of **Settings…** work as on a Mac. What differs:
-
-- **The icon** is in the notification area, at the right end of the taskbar. It is always the
-  sphere, and it does not move. A left click opens **Projects & Recent**, a right click the menu. Its
-  settings are on the **Tray Icon** page.
-- **`Ctrl+Alt+W`** shows or hides the widget. Opening Agent Watch again also shows it, not
-  **Projects & Recent**.
-- **The theme editor** has no panel material, highlight or menu marks and no motion for the icon:
-  Windows does not draw them.
-- **A click on a row** brings forward the Windows Terminal window or the console the agent runs
-  in, but does not choose the tab. A Claude Code session sent to the background (`/bg`) opens in a
-  new console with `claude attach`. A desktop chat opens in its app, Claude or Codex. The terminals
-  inside VS Code and JetBrains IDEs have not been tried.
-- **A closed terminal** takes its agent with it, so the row closes and no question follows.
-- **Agent Watch has no** Notification Center widgets on Windows and no cleanup in **Working Copies**: that page shows what takes the space and leaves the removal to you.
-- **App state** lives in `%APPDATA%\AgentWatch\`, and the agents' files are the ones named in
-  [Privacy](#privacy), in your user folder. Git protection also writes
-  `rules\agent-watch-git.rules` into a Codex folder: it lets Codex start Agent Watch's push tool
-  outside its sandbox, where the tool can ask you to confirm.
-- **Git protection with Claude Code** needs Claude Code 2.1.334 or newer: an older one may run the
-  command when the check itself fails.
-- **An agent inside WSL** is not connected: it keeps its own folders there, and Agent Watch writes only
-  into those of your Windows account.
-
-To uninstall, remove **Agent Watch** in **Windows Settings → Apps → Installed apps**. It takes its
-hooks out of Claude Code and Codex, also in the folders you added. Your settings stay; to forget
-them too, move `%APPDATA%\AgentWatch\` to the Recycle Bin.
+Agent Watch needs Windows 11 on an x64 processor and no administrator rights. Download
+`AgentWatch-<version>-windows-x64-Setup.exe` from
+[Releases](https://github.com/glockbender/agentwatcher/releases) and run it. The file has no
+publisher's signature, so SmartScreen warns about it: choose **More info → Run anyway**. Then connect an
+agent as in steps 3 and 4 above. [What differs from the Mac →](docs/guide/windows.md)
 
 The Windows app is made with Slint:
 
 <a href="https://slint.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/MadeWithSlint-logo-dark.svg"><img src="docs/images/MadeWithSlint-logo-light.svg" alt="Made with Slint" height="60"></picture></a>
 
-## Make it yours
+## What it works with
 
-Everything Agent Watch draws can be changed: every colour and every animation of the widget, the
-menu bar icon and the menu, separately for light and dark mode — and what a row shows, the order
-of the rows and the size. It is all in one window: **Settings…** in the menu, or `⌘,` while the
-menu is open. Every change shows at once, on the widget itself.
+Claude Code and Codex, in a terminal or in their desktop apps. Every session gets its lamp wherever it
+runs; what differs on a Mac is where a click on its row takes you:
 
-### Themes
+| Where the session runs | A click opens |
+|---|---|
+| Ghostty | The exact tab |
+| The Claude or ChatGPT desktop app | That chat in the app |
+| Any other terminal or IDE | The app, with all its windows, not the exact tab |
 
-A theme holds every colour and animation. The built-in one is called Default; the first change
-you make copies it into a theme of your own, so Default stays as it was.
+[Background sessions, headless runs and closed terminals →](docs/guide/watching.md#where-a-click-takes-you)
 
-<img src="docs/images/clip-theme.avif" alt="In the theme editor, the waiting lamp's second colour is set to red and the working lamp's cycle to the shortest; the widget's two lamps change at once" width="800">
+## Guides
 
-The theme editor changes:
-
-- **The widget's panel:** background colour, material — glass or clear glass on macOS 26, frosted
-  or solid — and opacity.
-- **Each of the eleven lamps:** its colour, its motion (none, dim, or a fade into a second colour)
-  and how long one cycle takes.
-- **The menu bar icon and the menu's marks:** their own colours and motion, or matched to the
-  lamps; for the sphere, its halo, sway and swell.
-- **Other colours:** the timers, the highlight outline, secondary text and warnings.
-- **Timing:** how long the highlight lasts, how soon a row's card opens, how far lamps dim, and
-  the waiting beacon’s size and position.
-
-A change goes into light mode, dark mode, or both. A theme is a JSON file: **Export…** one to
-share it, **Import…** one somebody shared, or edit the file by hand. Glass chosen on an older macOS
-is drawn frosted.
-
-| Default, dark mode | Default, light mode | A theme of your own |
-|---|---|---|
-| <img src="docs/images/look-dark.png" alt="Default theme in dark mode: blue panel" width="250"> | <img src="docs/images/look-light.png" alt="Default theme in light mode: light grey panel" width="250"> | <img src="docs/images/look-own.png" alt="A custom theme: dark navy panel and pastel lamps" width="250"> |
-
-<img src="docs/images/clip-light.avif" alt="Choosing Light in Appearance recolours the widget at once, and choosing a theme of one's own turns it pink" width="800">
-
-### Rows
-
-Choose and reorder what a row shows: elapsed time, lamp, agent, a problem mark, name, project,
-branch, model, where it runs, which Codex subagent it is, running work, context size, memory and CPU. In **Settings… → Widget →
-Rows**, tick a part and drag it into place. Drag an edge of the widget to make it wider or
-narrower; a name too long for its row is shortened in the middle. When that is not enough, the row
-leaves out the words beside the name first and symbols last.
-
-<img src="docs/images/clip-resize.avif" alt="Dragging the widget's left edge widens it until every name fits; dragging it back shortens the long names again" width="800">
-
-<img src="docs/images/clip-rows.avif" alt="Unticking row parts one by one leaves every row with a lamp and a name; ticking Branch and Model then adds the branch and the model" width="800">
-
-### Order
-
-Three orders are ready to use: arrival (rows never move by themselves), by state, and by recent
-activity. **By blocks** is the one you arrange: drag the Active, Inactive, Broken and Closed blocks
-into the order you want.
-
-<img src="docs/images/clip-order.avif" alt="Choosing By state puts the session that needs you first; choosing By blocks and dragging the Closed block above Active puts the closed session at the top" width="800">
-
-### Size
-
-From 50% to 200%, in **Settings… → Appearance**.
-
-<img src="docs/images/clip-size.avif" alt="Choosing 125% makes the widget bigger at once, 75% smaller, and 100% brings it back" width="800">
-
-## Manage projects and Git rules
-
-Open **Projects & Recent…** from the menu bar to find an observed Claude or Codex desktop chat.
-Opening Agent Watch again from Finder or Spotlight opens the same window, even with the menu bar
-icon hidden.
-Linked Git working folders appear under the same project. Filter by activity, search by branch or
-chat name, and open the matching conversation. **Waiting for you** lists all chats waiting for a
-reply. The other **Recent** filters show up to 20 chats. **Usage profiles** shows the last observed
-limits and their time for the default Claude profile and configured Codex folders.
-
-In **Settings… → Git Protection**, check the hook status beside each Claude Code or Codex
-profile. Click **Install…** to connect a profile or **Repair…** to fix an outdated hook.
-For Codex, press **Trust in Codex…** beside the profile, or approve the hook in Codex in
-**Settings → Hooks** or `/hooks`. Then open a new chat. Keep
-Agent Watch at the same path when updating.
-
-**Protect Git commands** turns checks on or off for all connected profiles. Turning them off
-requires confirmation and keeps the hooks and rules. Agent Watch reads the text of each Git
-command, and some ways of writing one escape it, such as a Git alias or a shell function. It lowers
-the chance of an unwanted push; to make sure no agent pushes to `main`, also protect the branch on
-GitHub or GitLab. Under **Branch rules**, select **Push**,
-**Force Push**, or **Delete Remote Branch**. In **All repositories**, edit **Default** or
-**Protected branches**, then confirm the change. A repository can require a stricter check.
-Use **Preview a Branch** to see which check applies.
-
-In **Settings… → Working Copies**, scan a repository to see its working copies, largest first.
-Expand a copy to see local changes, build folders and what Agent Watch can safely move to the
-Trash. Each proposed action names the folder and explains why it qualifies.
+| Guide | What is in it |
+|---|---|
+| [Watch your sessions](docs/guide/watching.md) | The widget, every lamp, the menu, the icon, the beacon, and clips of them at work |
+| [Make it yours](docs/guide/customizing.md) | Themes, rows, order and size, each with a clip |
+| [Connect your agents](docs/guide/connecting.md) | The first connection and more than one agent folder |
+| [Projects, working copies and resources](docs/guide/projects.md) | Find a chat, free disk space, see memory and CPU |
+| [Git protection](docs/guide/git-protection.md) | Set it up and choose the rules |
+| [Agent Watch on Windows](docs/guide/windows.md) | What differs from the Mac |
+| [Privacy, files and uninstalling](docs/guide/privacy.md) | What the app reads, writes and sends, and how to remove it |
+| [Troubleshooting](TROUBLESHOOTING.md) | A session does not appear, has no name, or a lamp looks stuck |
 
 ## Privacy
 
-- Session monitoring sends events over a local socket (a named pipe on Windows) only your user can
-  open. When the app is
-  closed, monitoring lets the agent continue. Git protection runs on demand and can still ask
-  for confirmation while the app is closed.
-- For names, branch and context size the app reads the agent's own files on disk, such as the
-  Claude transcript and the Codex thread index. **Settings… → General** sets how often.
-- It writes `~/.claude/skills/agent-watch/` for Claude, its own entries in `~/.codex/hooks.json`
-  for Codex, and the same in every other folder you add. Where you enable Git protection, it writes
-  a `PreToolUse` entry in that profile. **Trust in Codex…** starts Codex for a moment, and after
-  your yes Codex notes the trust in its own `config.toml`. App state lives in `~/Library/Application Support/AgentWatch/`.
-- The updater contacts GitHub to check for and download releases. When handling a push, the Git
-  tool contacts the project’s configured remote to check its refs and perform an approved change.
-- While a Claude session is working, Agent Watch can ask Claude Code for updated plan limits
-  using the sign-in for its default profile. It does this at most once every 30 minutes when
-  the last reading is stale. The request sends no prompt and counts as a Claude Code session
-  in the organisation’s usage metrics.
-
-Details: [installing into the agents](docs/agent-install.md), [architecture](docs/architecture.md).
-
-## Uninstall
-
-On Windows, see [On Windows](#on-windows). On a Mac:
-
-1. In **Settings… → Git Protection**, use **Remove…** beside each installed profile.
-   In **Settings… → Tooling**, press **Remove** for each agent, **Forget Folder** for every folder
-   you added. If you connected the old Claude status-line relay, restore your command before
-   moving the support folder to the Trash. [Restore the status-line command](TROUBLESHOOTING.md#claude-still-runs-the-agent-watch-status-line-relay).
-2. Quit Agent Watch and move it to the Trash. To forget settings and sessions too, move
-   `~/Library/Application Support/AgentWatch/` to the Trash.
-3. If you ever installed the Agent Watch plugin, uninstall it in every JetBrains IDE that has it:
-   **Settings → Plugins**. If you keep Agent Watch itself, move `ide-plugin` and `ide-plugins` in
-   `~/Library/Application Support/AgentWatch/` to the Trash.
-
-## If something looks wrong
-
-A session does not appear, has no name, or a lamp looks stuck: see [Troubleshooting](TROUBLESHOOTING.md).
+Agent Watch reads the agents' own files on your computer and hears from them over a local connection only
+your user can open. It contacts GitHub for updates, and Git protection contacts your project's own remote.
+To refresh plan limits it can start Claude Code with your sign-in, without sending a prompt.
+[The full list →](docs/guide/privacy.md)
 
 ## Build from source
 
@@ -333,6 +189,8 @@ task verify   # formatting, tests, debug and release builds, app bundle
 task dev      # build and open Agent Watch Dev beside the installed app
 task dev:git  # run Dev with Git protection in fresh local agent profiles
 ```
+
+Runtime checks use the macOS and Windows versions installed on the development machines.
 
 How to build and check the Windows app, and other development notes, are in [AGENTS.md](AGENTS.md); project documents, in Russian, are in
 [docs](docs/).
