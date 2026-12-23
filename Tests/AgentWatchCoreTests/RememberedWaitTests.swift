@@ -218,6 +218,18 @@ final class RememberedWaitTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(written.first).unansweredDialogs.isEmpty)
     }
 
+    /// A turn that failed takes its open Codex questions with it, a usage limit leaves them.
+    func testARememberedCodexQuestionEndsWithAFailedTurnAndNotWithALimit() {
+        let asked = TranscriptFact.codexQuestionAsked(activityID: "question", at: waitedAt)
+        let failed = SessionHistory.RememberedWaitEvidence(
+            facts: [asked, .turnFailed(at: waitedAt + 1)], dialogs: [])
+        let limited = SessionHistory.RememberedWaitEvidence(
+            facts: [asked, .turnRateLimited(at: waitedAt + 1)], dialogs: [])
+
+        XCTAssertEqual(failed.openCodexQuestions, [])
+        XCTAssertEqual(limited.openCodexQuestions, ["question"])
+    }
+
     func testLiveAndRestoredWaitsAgreeOnWhichTranscriptFactsAnswerThem() throws {
         let facts: [TranscriptFact] = [
             TranscriptFact.callReturned(activityID: "call-2", at: waitedAt + 1),
@@ -230,6 +242,10 @@ final class RememberedWaitTests: XCTestCase {
             .turnInterrupted(at: waitedAt + 1),
             .turnInterrupted(at: waitedAt),
             .turnInterrupted(at: waitedAt - 1),
+            .turnRateLimited(at: waitedAt + 1),
+            .turnRateLimited(at: waitedAt - 1),
+            .turnFailed(at: waitedAt + 1),
+            .turnFailed(at: waitedAt - 1),
         ]
         let awaitedIDs: [String?] = ["call-1", nil]
         for awaitedID in awaitedIDs {

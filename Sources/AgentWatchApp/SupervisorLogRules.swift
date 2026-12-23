@@ -192,6 +192,8 @@ enum SupervisorLogRules {
             case .callFailed: "call failed"
             case .workEnded: "background work ended"
             case .turnInterrupted: "turn interrupted"
+            case .turnRateLimited: "usage limit reached"
+            case .turnFailed: "turn failed"
             }
         }
 

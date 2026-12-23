@@ -103,7 +103,7 @@ struct CodexQuestionRecovery {
                     if unresolved.remove(id) != nil { open.insert(id) }
                 case let .codexQuestionAnswered(id, _):
                     unresolved.remove(id)
-                case .turnInterrupted, .codexTextSubmitted:
+                case .turnInterrupted, .turnFailed, .codexTextSubmitted:
                     unresolved.removeAll()
                 default: break
                 }
