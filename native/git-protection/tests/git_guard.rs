@@ -39,18 +39,16 @@ impl Bundle {
     }
 
     /// The executable in a folder of its own whose path has no space, as the Codex advice
-    /// needs (ADR-0038). The temporary folder may be named in 8.3 form, `C:\Users\RUNNER~1\…` on
-    /// GitHub's runners, and the advice keeps the pipe for a path with `~` in it; so the folder
-    /// is named in its long form, as an installed copy is.
+    /// needs (ADR-0038).
     #[cfg(windows)]
     fn new() -> Self {
+        Self::in_folder("bin")
+    }
+
+    #[cfg(windows)]
+    fn in_folder(name: &str) -> Self {
         let root = TestDirectory::new("guard");
-        // `canonicalize` gives the long names, in the form `\\?\C:\…`.
-        let resolved = root.path().canonicalize().unwrap();
-        let text = resolved.to_str().unwrap();
-        let cli = Path::new(text.strip_prefix(r"\\?\").unwrap_or(text))
-            .join("bin")
-            .join("agent-watch-git.exe");
+        let cli = root.path().join(name).join("agent-watch-git.exe");
         std::fs::create_dir_all(cli.parent().unwrap()).unwrap();
         std::fs::copy(env!("CARGO_BIN_EXE_agent-watch-git"), &cli).unwrap();
         Self { root, cli }
@@ -424,6 +422,26 @@ fn both_hosts_direct_deletion_to_the_installed_cli() {
         );
         denial(&bundle.invoke(host, "invalid"));
     }
+}
+
+/// The path in the advice has to be the one in Codex's rule, letter for letter. The app writes a
+/// short name into both where the long one needs quotes, and the hook has to print it as started.
+#[cfg(windows)]
+#[test]
+fn codex_is_told_the_short_name_the_hook_was_started_by() {
+    let command = r#"{"tool_input":{"command":"git push --force origin topic"}}"#;
+    let short = Bundle::in_folder("12A0~1");
+    let reason = denial(&short.invoke("codex", command));
+    assert!(
+        reason.contains(&format!("run {} push '", short.cli.display())),
+        "{reason}"
+    );
+    let quoted = Bundle::in_folder("Иван Петров");
+    let reason = denial(&quoted.invoke("codex", command));
+    assert!(
+        reason.contains(&format!("| & '{}' push - ", quoted.cli.display())),
+        "{reason}"
+    );
 }
 
 #[test]

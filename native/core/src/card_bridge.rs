@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::engine_bridge::{Limits, moment};
 use crate::memory_files::{SessionRecord, file_seconds};
 use crate::resource_bridge::SessionCost;
-use crate::row_bridge::Template;
+use crate::row_bridge::{Figure, Template};
 use crate::session_reach::{AgentEnding, SessionReach};
 use crate::time::Moment;
 use crate::widget_card::{focus_hint, hover_card_text};
@@ -47,16 +47,29 @@ enum Card {
     Measured {
         session: SessionCost,
         source: AgentSource,
+        /// Only for a thread in Codex's app, and left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        application: Option<Figure>,
     },
+    #[serde(rename = "application")]
+    Application { figure: Figure },
 }
 
 impl Card {
     fn of(resources: &CardResources) -> Self {
         match resources {
             CardResources::NotRead => Self::NotRead,
-            CardResources::Measured { session, source } => Self::Measured {
+            CardResources::Measured {
+                session,
+                source,
+                application,
+            } => Self::Measured {
                 session: SessionCost::of(session),
                 source: *source,
+                application: application.map(Figure::of),
+            },
+            CardResources::Application(figure) => Self::Application {
+                figure: Figure::of(*figure),
             },
         }
     }
@@ -64,10 +77,16 @@ impl Card {
     fn resources(self) -> CardResources {
         match self {
             Self::NotRead => CardResources::NotRead,
-            Self::Measured { session, source } => CardResources::Measured {
+            Self::Measured {
+                session,
+                source,
+                application,
+            } => CardResources::Measured {
                 session: session.resources(),
                 source,
+                application: application.map(Figure::figure),
             },
+            Self::Application { figure } => CardResources::Application(figure.figure()),
         }
     }
 }
@@ -169,6 +188,10 @@ pub(crate) struct Reading {
     /// The session's part of the latest reading, when it holds the session.
     #[serde(default)]
     held: Option<SessionCost>,
+    /// What Codex's desktop application uses whole (`ResourceReport::codex_application`), when
+    /// the latest reading holds any of it.
+    #[serde(default)]
+    application: Option<Figure>,
 }
 
 /// What the card over the session says of memory and processor (`WidgetResources::card`):
@@ -181,6 +204,7 @@ pub(crate) fn card_resources_of(reading: Reading) -> Option<Value> {
         reading.is_watching,
         reading.shows_in_card,
         reading.has_report.then_some(held.as_ref()),
+        reading.application.map(Figure::figure),
     );
     serde_json::to_value(card.as_ref().map(Card::of)).ok()
 }
@@ -382,6 +406,44 @@ mod tests {
         let off = json!({ "isWatching": true, "showsInCard": false, "hasReport": true,
             "held": held() });
         assert_eq!(decide(off), Some(Value::Null));
+    }
+
+    /// The app hands over the whole application's figure, gets it back in the decision and hands
+    /// it over again for the text; a session with a process of its own never speaks of it.
+    #[test]
+    fn a_thread_in_the_app_keeps_the_applications_figure_through_the_bridge() {
+        let whole = json!({ "footprint": 2_147_483_648_u64, "cpuLoad": 0.5 });
+        let decide = |session: Value| {
+            ask(
+                &json!({ "op": "cardResources", "session": session, "isWatching": true,
+                "showsInCard": true, "hasReport": true, "held": held(), "application": whole }),
+            )
+            .unwrap_or_default()
+        };
+        assert_eq!(decide(session()).get("application"), None);
+
+        let mut thread = session();
+        for (key, value) in [("source", "codex"), ("clientKind", "desktop")] {
+            if let Some(thread) = thread.as_object_mut() {
+                thread.insert(key.to_owned(), json!(value));
+            }
+        }
+        if let Some(thread) = thread.as_object_mut() {
+            thread.remove("agentProcessID");
+        }
+        let decided = decide(thread);
+        assert_eq!(decided.get("application"), Some(&whole), "{decided}");
+        let commands = json!({ "kind": "measured", "source": "codex", "application": whole,
+            "session": { "sessionID": "codex:t", "total": usage(), "parts": [] } });
+        let text = card(json!({ "resources": commands })).unwrap_or_default();
+        assert!(
+            text.contains("The app with all its chats: memory 2.0 GB · CPU 50%"),
+            "{text}"
+        );
+        let alone = json!({ "resources": { "kind": "application", "figure": whole } });
+        let text = card(alone).unwrap_or_default();
+        assert!(text.contains("The app with all its chats"), "{text}");
+        assert!(!text.contains("Commands only"), "{text}");
     }
 
     #[test]

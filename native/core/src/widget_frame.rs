@@ -205,6 +205,10 @@ pub fn resized_frame(initial: Rect, edge: Edge, delta: Point, minimum: Size) -> 
 /// Where the widget opens: its saved place on whichever screen still holds it, pulled inside that
 /// screen by `margin`; without one, the upper-right corner of the primary screen. `y` grows
 /// upward.
+///
+/// The saved place is the lower-left corner, and a widget grows downward: with more rows than it
+/// was left with, that corner can lie under the screen the widget still stands on. No screen
+/// holds the corner then, and the one the widget would cover most of is its screen.
 pub fn origin(
     saved: Option<Point>,
     size: Size,
@@ -213,9 +217,22 @@ pub fn origin(
     margin: f64,
 ) -> Point {
     let Some((saved, screen)) = saved.and_then(|saved| {
+        let widget = Rect {
+            origin: saved,
+            size,
+        };
         visible_frames
             .iter()
             .find(|frame| frame.contains(saved))
+            .or_else(|| {
+                visible_frames
+                    .iter()
+                    .filter(|frame| frame.shared_area(&widget) > 0.0)
+                    .max_by(|one, other| {
+                        one.shared_area(&widget)
+                            .total_cmp(&other.shared_area(&widget))
+                    })
+            })
             .map(|screen| (saved, *screen))
     }) else {
         return Point::new(

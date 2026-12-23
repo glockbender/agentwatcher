@@ -279,11 +279,27 @@ fn row_decisions(
 }
 
 /// A session's latest figure as the app holds it.
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Figure {
     footprint: u64,
     cpu_load: Option<f64>,
+}
+
+impl Figure {
+    pub(crate) const fn of(figure: ResourceFigure) -> Self {
+        Self {
+            footprint: figure.footprint,
+            cpu_load: figure.cpu_load,
+        }
+    }
+
+    pub(crate) const fn figure(self) -> ResourceFigure {
+        ResourceFigure {
+            footprint: self.footprint,
+            cpu_load: self.cpu_load,
+        }
+    }
 }
 
 /// `rowResourceTexts`: what each row's resources part reads under the template's resource
@@ -296,10 +312,7 @@ pub(crate) fn resource_texts(style: &str, figures: &[Option<Figure>]) -> Option<
             .iter()
             .map(|figure| crate::widget_row_parts::resource_texts(
                 style,
-                figure.map(|figure| ResourceFigure {
-                    footprint: figure.footprint,
-                    cpu_load: figure.cpu_load,
-                }),
+                figure.map(Figure::figure),
             ))
             .collect::<Vec<_>>()
     ))

@@ -173,13 +173,15 @@ fn call(binary: &Path, readings: &[Shells], windows: bool, codex: bool) -> Strin
     }
 }
 
-/// Whether `path` stands bare at the head of a PowerShell command, which a Codex rule needs.
+/// Whether `path` stands bare at the head of a PowerShell command, which a Codex rule needs. The
+/// app names a folder that would need quotes by its short name, `C:\Users\ILYAPE~1\…`; a `~` at
+/// the head is refused, since a shell may read it as the home folder.
 fn bare(path: &str) -> bool {
     !path.is_empty()
-        && !path.starts_with('-')
-        && path
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '\\' | '/' | ':' | '.' | '_' | '-'))
+        && !path.starts_with(['-', '~'])
+        && path.chars().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, '\\' | '/' | ':' | '.' | '_' | '-' | '~')
+        })
 }
 
 enum Input {
@@ -445,8 +447,12 @@ mod tests {
             "{codex}"
         );
         assert!(codex.contains(" Run it as a plain call"), "{codex}");
+        let short = r"C:\Users\ILYAPE~1\AppData\Local\AgentWatch\agent-watch-git.exe";
+        let codex = call(Path::new(short), &both, true, true);
+        assert!(codex.starts_with(&format!("run {short} push ")), "{codex}");
         for (path, codex) in [
             (plain, false),
+            (r"~\bin\agent-watch-git.exe", true),
             (r"C:\Agent Watch\agent-watch-git.exe", true),
             (r"C:\Users\O'Neil\agent-watch-git.exe", true),
         ] {

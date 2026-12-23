@@ -134,7 +134,19 @@ fn an_agent_that_reaped_nothing_has_no_finished_commands() {
 /// helper.
 #[test]
 fn a_child_of_an_agent_is_a_command_when_it_is_a_shell_and_a_helper_otherwise() {
-    let shells = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh"];
+    let shells = [
+        "sh",
+        "bash",
+        "zsh",
+        "fish",
+        "dash",
+        "ksh",
+        "tcsh",
+        "csh",
+        "powershell",
+        "pwsh",
+        "PowerShell",
+    ];
     let mut processes = vec![process(100, 1, "claude")];
     for (number, shell) in (101..).zip(shells) {
         processes.push(process(number, 100, shell));
@@ -145,9 +157,52 @@ fn a_child_of_an_agent_is_a_command_when_it_is_a_shell_and_a_helper_otherwise() 
     let report = report(&table(start(), processes), &[row("a", 100)], None);
 
     let session = &report.sessions["claude:a"];
-    assert_eq!(session.parts[&ResourcePart::Commands].process_count, 8);
+    assert_eq!(session.parts[&ResourcePart::Commands].process_count, 11);
     assert_eq!(session.parts[&helper("zsh-helper")].process_count, 1);
     assert_eq!(session.parts[&helper("python3")].process_count, 1);
+}
+
+/// Windows only. Claude Code runs its `PowerShell` tool through `cmd`, and an npm program
+/// installed as a `.cmd` file, as most MCP servers are, runs under `cmd` too.
+#[test]
+fn a_command_prompt_is_a_command_only_with_a_shell_right_under_it() {
+    let under = |parent: i32| {
+        vec![
+            process(parent + 1, parent, "cmd").megabytes(3),
+            process(parent + 2, parent + 1, "conhost").megabytes(1),
+            process(parent + 3, parent + 1, "powershell").megabytes(60),
+            process(parent + 4, parent + 3, "cargo").megabytes(20),
+            process(parent + 11, parent, "Cmd").megabytes(4),
+            process(parent + 12, parent + 11, "node").megabytes(90),
+            process(parent + 13, parent + 12, "bash").megabytes(5),
+        ]
+    };
+    let mut processes = vec![process(100, 1, "claude"), process(500, 1, "codex")];
+    processes.extend(under(100));
+    processes.extend(under(500));
+
+    let report = report(
+        &table_with_hosts(start(), processes, &[codex_host(500)]),
+        &[row("a", 100)],
+        None,
+    );
+
+    let session = &report.sessions["claude:a"];
+    assert_eq!(
+        session.parts[&ResourcePart::Commands].footprint,
+        84 * MEGABYTE
+    );
+    assert_eq!(session.parts[&helper("Cmd")].footprint, 99 * MEGABYTE);
+    let host = &report.hosts[0];
+    assert_eq!(
+        host.parts[&HostPart::UnclaimedCommands].footprint,
+        84 * MEGABYTE
+    );
+    let server = HostPart::Helper {
+        name: "Cmd".to_owned(),
+        working_directory: None,
+    };
+    assert_eq!(host.parts[&server].footprint, 99 * MEGABYTE);
 }
 
 /// Two rows can name one process — one terminal seen twice. The row that arrived first has

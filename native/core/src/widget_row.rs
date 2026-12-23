@@ -551,29 +551,40 @@ impl WidgetResources {
 
     /// What the session's hover card says, or `None` for nothing: watching or the card's switch
     /// is off, or the session has no process to measure.
+    ///
+    /// A thread in an app whose commands the system ties to nobody gets the whole app's figure
+    /// alone.
     pub fn card(&self, snapshot: &SessionSnapshot) -> Option<CardResources> {
-        if self.leaves_out(snapshot) {
-            return None;
-        }
-        card_resources(
+        let application = self
+            .report
+            .as_ref()
+            .and_then(ResourceReport::codex_application);
+        let card = card_resources(
             snapshot,
             self.is_watching,
             self.shows_in_card,
             self.report
                 .as_ref()
                 .map(|report| report.sessions.get(snapshot.id())),
-        )
+            application,
+        )?;
+        if self.leaves_out(snapshot) && card != CardResources::NotRead {
+            return application.map(CardResources::Application);
+        }
+        Some(card)
     }
 }
 
 /// `WidgetResources::card` for a shell that holds the reading itself: `reading` is `None` when
 /// no reading has been taken since watching began, and `Some(None)` when the latest one does not
-/// hold the session.
+/// hold the session. `application` is `ResourceReport::codex_application`: only the card of a
+/// thread in that app speaks of it.
 pub fn card_resources(
     snapshot: &SessionSnapshot,
     is_watching: bool,
     shows_in_card: bool,
     reading: Option<Option<&SessionResources>>,
+    application: Option<ResourceFigure>,
 ) -> Option<CardResources> {
     if !(is_watching && shows_in_card && can_measure_resources(snapshot)) {
         return None;
@@ -589,6 +600,7 @@ pub fn card_resources(
     Some(CardResources::Measured {
         session,
         source: snapshot.source(),
+        application: application.filter(|_| is_app_thread(snapshot)),
     })
 }
 
@@ -600,7 +612,11 @@ pub enum CardResources {
     Measured {
         session: SessionResources,
         source: AgentSource,
+        /// The whole app a thread runs in, with all its chats; `None` for any other session.
+        application: Option<ResourceFigure>,
     },
+    /// A thread in an app, on a system that ties no command to it: only the whole app is known.
+    Application(ResourceFigure),
 }
 
 // MARK: - The list of rows

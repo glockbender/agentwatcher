@@ -4,9 +4,13 @@
 # checks press and drag with real mouse events; on the host any window that comes forward, or a
 # hand on the mouse, fails cases that have nothing to do with the app.
 #
-# Needs the Windows Sandbox component (Containers-DisposableClientVM) and both programs built:
+# The settings check runs the app from under an account folder named in Cyrillic with a space, the
+# hardest path the installer meets.
+#
+# Needs the Windows Sandbox component (Containers-DisposableClientVM) and three programs built:
 #   rustup run 1.98.1 cargo build --manifest-path native/windows-shell/Cargo.toml
 #   rustup run 1.98.1 cargo build --locked --manifest-path native/sender/Cargo.toml
+#   rustup run 1.98.1 cargo build --locked --manifest-path native/git-protection/Cargo.toml
 # Then, from the repository:
 #   powershell -ExecutionPolicy Bypass -File native/windows-shell/sandbox-check.ps1
 # The sandbox's window opens on this screen for some seconds and goes under every other window
@@ -21,6 +25,7 @@
 param(
     [string]$Sender = (Join-Path $PSScriptRoot '..\sender\target\debug\agent-watch-send.exe'),
     [string]$App = (Join-Path $PSScriptRoot 'target\debug\agent-watch-windows-shell.exe'),
+    [string]$Executor = (Join-Path $PSScriptRoot '..\git-protection\target\debug\agent-watch-git.exe'),
     # Outside the account's AppData: the sandbox reads its mapped folders as the system, not
     # through whatever view of AppData the calling program has.
     [string]$Root = 'C:\aw-sandbox',
@@ -55,12 +60,18 @@ if ($newer) {
     exit 2
 }
 
+if (-not (Test-Path $Executor)) {
+    "no Git protection executable at ${Executor}: build it first"
+    exit 2
+}
+
 $run = Join-Path $Root ([guid]::NewGuid().ToString('N'))
 $in = Join-Path $run 'in'
 $out = Join-Path $run 'out'
 New-Item -ItemType Directory -Force $in, $out | Out-Null
 Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1'), (Join-Path $PSScriptRoot 'projects-check.ps1'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'windows-app\tests\programs\codex-app-server.ps1') $in
 Copy-Item (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Fixtures\Recorded') $in -Recurse
+Copy-Item $Executor (Join-Path $in 'agent-watch-git.exe')
 # A debug build links the C runtime from DLLs a clean Windows may lack; beside the programs they
 # are found first.
 foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll') {
@@ -86,7 +97,11 @@ $senderName = Split-Path $Sender -Leaf
 # What the sandbox runs at logon: the checks, from the read-only folder, writing only to `out`,
 # then the marker the host waits for. The host ends the sandbox.
 $settingsRun = if ($ProjectsOnly -or $WidgetOnly) { '$settings = 0' } else { @"
-& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" -BeaconPagePicture "`$out\settings-beacon.png" *> "`$out\settings-check.log"
+`$person = -join [char[]](0x0418, 0x0432, 0x0430, 0x043D, 0x20, 0x041F, 0x0435, 0x0442, 0x0440, 0x043E, 0x0432)
+`$installed = "C:\Users\`$person\AppData\Local\AgentWatch\current"
+New-Item -ItemType Directory -Force `$installed | Out-Null
+Copy-Item "`$in\*.exe", "`$in\*.dll" `$installed
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$installed\$appName" -Sender "`$installed\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" -BeaconPagePicture "`$out\settings-beacon.png" *> "`$out\settings-check.log"
 `$settings = `$LASTEXITCODE
 "@ }
 $projectsRun = if ($SettingsOnly -or $WidgetOnly) { '$projects = 0' } else { @"

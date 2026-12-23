@@ -6,7 +6,8 @@
 //!    it, itself included. The tree wins over the environment: a `claude -p` started from a
 //!    session inherits that session's marker, and its commands are still its own.
 //! 2. Under a row's root, a direct child that is a shell starts `Commands`; any other child
-//!    starts a `Helper` named after it. Everything under a child shares its part.
+//!    starts a `Helper` named after it. Everything under a child shares its part. `cmd` of
+//!    Windows is a shell only with another shell right under it (`starts_commands`).
 //! 3. Under a shared host, a direct child's subtree belongs to the thread the first marker in
 //!    it names. The marker is looked for below the child too: the child is usually a system
 //!    shell, whose environment the system may not show. With a marker no live row answers
@@ -30,7 +31,21 @@ use crate::wire::AgentSource;
 
 /// Names of the shells an agent runs its commands in: a shell child of an agent is a tool
 /// command, any other child a helper.
-const SHELL_NAMES: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh"];
+const SHELL_NAMES: [&str; 10] = [
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "tcsh",
+    "csh",
+    "powershell",
+    "pwsh",
+];
+
+/// The command prompt of Windows, without the `.exe` the sampler cuts off.
+const COMMAND_PROMPT: &str = "cmd";
 
 /// Where a process no bucket claims counts while it moves: an orphan that a row later claims
 /// brings no time from here either.
@@ -507,7 +522,7 @@ impl<'a> ProcessTree<'a> {
             }));
         }
         if let Some(row) = self.rows.roots.get(&parent) {
-            let part = if is_shell(&process.name) {
+            let part = if self.starts_commands(process) {
                 ResourcePart::Commands
             } else {
                 ResourcePart::Helper(process.name.clone())
@@ -525,7 +540,7 @@ impl<'a> ProcessTree<'a> {
         if let Some(row) = marker.and_then(|marker| self.rows.row(marker)) {
             return Owner::Session(row.to_owned(), ResourcePart::Commands);
         }
-        if marker.is_some() || is_shell(&child.name) {
+        if marker.is_some() || self.starts_commands(child) {
             return Owner::Host(host, HostPart::UnclaimedCommands);
         }
         Owner::Host(
@@ -535,6 +550,22 @@ impl<'a> ProcessTree<'a> {
                 working_directory: child.working_directory.clone(),
             },
         )
+    }
+
+    /// Whether an agent's direct child is there to run a command. Claude Code runs its
+    /// `PowerShell` tool as `cmd /c "chcp 65001 & powershell …"` (measured on Claude Code
+    /// 2.1.354, Windows 10.0.22621), while an MCP server installed through npm is a `.cmd` file,
+    /// which `cmd` runs too: only what `cmd` has started tells the two apart.
+    fn starts_commands(&self, child: &SampledProcess) -> bool {
+        is_shell(&child.name)
+            || (child.name.eq_ignore_ascii_case(COMMAND_PROMPT)
+                && self
+                    .children
+                    .get(&child.process_id)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|process_id| self.processes.get(process_id))
+                    .any(|below| is_shell(&below.name)))
     }
 
     /// The marker of the first process in a subtree that has one, breadth first, the subtree's
@@ -618,6 +649,9 @@ impl<'a> ProcessTree<'a> {
     }
 }
 
+/// Windows keeps a program's name in the case its file has, so the case says nothing.
 fn is_shell(name: &str) -> bool {
-    SHELL_NAMES.contains(&name)
+    SHELL_NAMES
+        .iter()
+        .any(|shell| name.eq_ignore_ascii_case(shell))
 }

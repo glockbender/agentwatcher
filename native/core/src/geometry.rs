@@ -98,6 +98,13 @@ impl Rect {
             && other.max_y() <= self.max_y()
     }
 
+    /// How much of `other` lies inside: the area the two share, 0 when they only touch.
+    pub fn shared_area(&self, other: &Self) -> f64 {
+        let width = self.max_x().min(other.max_x()) - self.min_x().max(other.min_x());
+        let height = self.max_y().min(other.max_y()) - self.min_y().max(other.min_y());
+        width.max(0.0) * height.max(0.0)
+    }
+
     /// Smaller by `dx` on the left and the right and by `dy` at the bottom and the top. Only for
     /// a rectangle larger than twice the inset: Swift answers a null rectangle for any other,
     /// which nothing here asks for.

@@ -24,6 +24,7 @@ use agent_watch_core::git_rules::{
     RuleChange, editor_level, editor_levels, saved_rule, typed_patterns,
 };
 use agent_watch_windows::agent_install::also_used_by;
+use agent_watch_windows::bare_path::bare_path;
 use agent_watch_windows::git_hook::{
     GitHookError, apply_git_hook_written_as, remove_git_hook_and_leave_the_rule, take_out_git_hook,
 };
@@ -781,14 +782,15 @@ impl GitPage {
     }
 }
 
-/// Whether a command found in a profile is Git protection's own: this copy's executor, one from
-/// a copy that moved, or Codex's call of either.
-/// The executor beside the app's own file.
+/// The executor beside the app's own file, named so that Codex can call it plainly (`bare_path`).
+/// The hook, Codex's rule and the question of trust all take the path from here, because Codex
+/// matches them letter for letter.
 pub fn executor() -> String {
-    std::env::current_exe()
+    let beside = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|folder| folder.join(EXECUTOR_FILE)))
-        .unwrap_or_else(|| PathBuf::from(EXECUTOR_FILE))
+        .and_then(|exe| exe.parent().map(|folder| folder.join(EXECUTOR_FILE)));
+    beside
+        .map_or_else(|| PathBuf::from(EXECUTOR_FILE), |path| bare_path(&path))
         .to_string_lossy()
         .into_owned()
 }
@@ -865,6 +867,8 @@ pub fn take_out_every_hook(profiles: Vec<(AgentSource, PathBuf)>) {
     }
 }
 
+/// Whether a command found in a profile is Git protection's own: this copy's executor, one from
+/// a copy that moved, or Codex's call of either.
 fn is_our_command(command: &str, executor: &str) -> bool {
     let named = |path: &str| {
         Path::new(path).is_absolute()

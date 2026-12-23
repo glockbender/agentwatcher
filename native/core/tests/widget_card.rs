@@ -477,6 +477,7 @@ fn the_card_reads_line_by_line_in_swifts_order() {
     session.background_work = Some(vec![BackgroundWorkKind::Monitor]);
     session.context_telemetry = Some(telemetry(85_000, Some(42.5)));
     let resources = CardResources::Measured {
+        application: None,
         session: SessionResources {
             parts: BTreeMap::from([
                 (ResourcePart::Agent, footprint(237)),

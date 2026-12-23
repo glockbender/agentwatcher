@@ -88,6 +88,29 @@ fn built_in_project_included_and_remote_rules_are_told_apart() {
     assert_eq!(read(&folder, "staging"), Ok(DeletionPreview::IncludedRule));
 }
 
+/// The hook and the executor ignore letter case, so the preview does, and a rule written in
+/// another case can be taken away.
+#[test]
+fn letter_case_changes_nothing_in_the_preview() {
+    let scratch = scratch();
+    let folder = repository(&scratch);
+    for name in ["Main", "MASTER"] {
+        assert_eq!(read(&folder, name), Ok(DeletionPreview::BuiltIn), "{name}");
+    }
+    for value in ["Релиз", "релиз", "other"] {
+        git(
+            &["config", "--add", "mothership.protectedBranch", value],
+            &folder,
+        );
+    }
+    assert_eq!(read(&folder, "РЕЛИЗ"), Ok(DeletionPreview::ProjectRule));
+    assert_eq!(
+        set_project_rule(&folder, "РЕЛИЗ", false),
+        Ok(DeletionPreview::DependsOnRemote)
+    );
+    assert_eq!(read(&folder, "Other"), Ok(DeletionPreview::ProjectRule));
+}
+
 #[test]
 fn a_name_git_would_not_take_is_refused_before_anything_is_asked() {
     let scratch = scratch();

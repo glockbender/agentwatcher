@@ -64,21 +64,22 @@ pub fn read(folder: &Path, branch: &str) -> Result<DeletionPreview, String> {
         1 => return Err(INVALID_BRANCH.to_owned()),
         _ => return Err(UNREADABLE_REPOSITORY.to_owned()),
     }
-    if branch == "main" || branch == "master" {
+    if is_same(branch, "main") || is_same(branch, "master") {
         return Ok(DeletionPreview::BuiltIn);
     }
-    if names(branch, folder, false)? {
+    if !spellings(branch, folder, false)?.is_empty() {
         return Ok(DeletionPreview::ProjectRule);
     }
-    if names(branch, folder, true)? {
+    if !spellings(branch, folder, true)?.is_empty() {
         return Ok(DeletionPreview::IncludedRule);
     }
     Ok(DeletionPreview::DependsOnRemote)
 }
 
 /// Adds the repository's own protection for `branch`, or takes it away, and reads again. Git
-/// locks the configuration for each write, and only the exact value is touched, so other
-/// branches stay, and so does what a second working copy writes meanwhile.
+/// locks the configuration for each write, and only the branch's own values are touched, in
+/// whatever case they are written, so other branches stay, and so does what a second working copy
+/// writes meanwhile.
 ///
 /// # Errors
 ///
@@ -109,21 +110,23 @@ pub fn set_project_rule(
             }
         }
         (false, DeletionPreview::ProjectRule) => {
-            let answer = asked(
-                &[
-                    "config",
-                    "--local",
-                    "--fixed-value",
-                    "--unset-all",
-                    "--",
-                    PROTECTED_BRANCH,
-                    branch,
-                ],
-                folder,
-            )?;
-            // Another writer may have taken it away already: what counts is the reading below.
-            if answer.status != 0 && answer.status != 5 {
-                return Err(PROJECT_RULE_NOT_SAVED.to_owned());
+            for spelling in spellings(branch, folder, false)? {
+                let answer = asked(
+                    &[
+                        "config",
+                        "--local",
+                        "--fixed-value",
+                        "--unset-all",
+                        "--",
+                        PROTECTED_BRANCH,
+                        &spelling,
+                    ],
+                    folder,
+                )?;
+                // Another writer may have taken it away already: what counts is the reading below.
+                if answer.status != 0 && answer.status != 5 {
+                    return Err(PROJECT_RULE_NOT_SAVED.to_owned());
+                }
             }
         }
         _ => return Ok(current),
@@ -131,9 +134,9 @@ pub fn set_project_rule(
     read(folder, branch)
 }
 
-/// Whether the repository's configuration names `branch` as protected: its own file alone, or
-/// with the files it includes.
-fn names(branch: &str, folder: &Path, includes: bool) -> Result<bool, String> {
+/// How the repository's configuration spells `branch` where it names it as protected, each
+/// spelling once: its own file alone, or with the files it includes.
+fn spellings(branch: &str, folder: &Path, includes: bool) -> Result<Vec<String>, String> {
     let answer = asked(
         &[
             "config",
@@ -152,11 +155,22 @@ fn names(branch: &str, folder: &Path, includes: bool) -> Result<bool, String> {
     if answer.status != 0 && answer.status != 1 {
         return Err(UNREADABLE_REPOSITORY.to_owned());
     }
-    // Git compares reference names byte for byte, their Unicode normalization included.
-    Ok(answer
+    let mut found: Vec<String> = answer
         .output
         .split(|&byte| byte == 0)
-        .any(|value| value == branch.as_bytes()))
+        .filter_map(|value| std::str::from_utf8(value).ok())
+        .filter(|value| is_same(value, branch))
+        .map(str::to_owned)
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    Ok(found)
+}
+
+/// The executor's comparison (`protected_branch` in `native/git-protection/src/git.rs`): letter case
+/// aside, since a server on a file system that ignores case takes `Main` for `main`.
+fn is_same(one: &str, other: &str) -> bool {
+    one.to_lowercase() == other.to_lowercase()
 }
 
 fn asked(arguments: &[&str], folder: &Path) -> Result<CommandOutput, String> {

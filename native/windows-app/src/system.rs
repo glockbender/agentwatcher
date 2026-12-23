@@ -58,6 +58,7 @@ mod new_console;
 mod packages;
 mod process_group;
 mod recycle_bin;
+mod short_name;
 mod terminate;
 mod top_windows;
 pub use clock_text::{clock_text, date_and_time_text};
@@ -68,6 +69,7 @@ pub(crate) use new_console::open_console;
 pub use packages::package_folder;
 pub use process_group::ProcessGroup;
 pub use recycle_bin::move_to_recycle_bin;
+pub(crate) use short_name::short_name;
 pub(crate) use terminate::terminate;
 pub(crate) use top_windows::top_windows;
 

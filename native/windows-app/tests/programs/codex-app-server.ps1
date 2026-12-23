@@ -6,20 +6,26 @@
 # and a machine of GitHub's holds enough of them to outlast the time limit.
 $env:PSModulePath = "$PSHOME\Modules"
 $here = $env:CODEX_HOME
+# Codex speaks UTF-8 whatever the console's code page is, and a hook's command holds the account's
+# folder, which may be named in any letters.
+$utf8 = New-Object Text.UTF8Encoding $false
+$in = New-Object IO.StreamReader([Console]::OpenStandardInput(), $utf8)
+$out = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), $utf8)
+$out.AutoFlush = $true
 $mode = if (Test-Path "$here\mode") { (Get-Content -Raw "$here\mode").Trim() } else { '' }
 function Reply($id, $result) {
-    [Console]::Out.WriteLine((@{ id = $id; result = $result } | ConvertTo-Json -Depth 12 -Compress))
+    $out.WriteLine((@{ id = $id; result = $result } | ConvertTo-Json -Depth 12 -Compress))
 }
-while ($null -ne ($line = [Console]::In.ReadLine())) {
+while ($null -ne ($line = $in.ReadLine())) {
     $message = $line | ConvertFrom-Json
     [IO.File]::AppendAllText("$here\asked", "$($message.method)`n")
     if ($mode -eq 'silent') { continue }
-    [Console]::Out.WriteLine('{"method":"notice","params":{}}')
+    $out.WriteLine('{"method":"notice","params":{}}')
     if ($message.method -eq 'initialize') { Reply $message.id @{} }
     if ($message.method -eq 'hooks/list') {
         $trusted = if (Test-Path "$here\trusted") { @(Get-Content "$here\trusted") } else { @() }
         $hooks = @()
-        $file = Get-Content -Raw "$here\hooks.json" | ConvertFrom-Json
+        $file = Get-Content -Raw -Encoding UTF8 "$here\hooks.json" | ConvertFrom-Json
         foreach ($event in $file.hooks.PSObject.Properties) {
             $group = 0
             foreach ($entry in $event.Value) {
@@ -36,7 +42,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
     if ($message.method -eq 'config/batchWrite') {
         if ($mode -eq 'refusing') {
-            [Console]::Out.WriteLine("{`"id`":$($message.id),`"error`":{`"code`":-1,`"message`":`"read-only configuration`"}}")
+            $out.WriteLine("{`"id`":$($message.id),`"error`":{`"code`":-1,`"message`":`"read-only configuration`"}}")
             continue
         }
         if ($mode -ne 'forgetful') {

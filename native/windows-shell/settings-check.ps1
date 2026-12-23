@@ -1888,6 +1888,37 @@ try {
         $offered -and $asked -and $asked.Contains($executorLeaf) -and
         -not $asked.Contains('Report the session') -and $said -and
         @(Get-Content $trustedFile).Count -eq 12)
+    # Codex leaves its sandbox only for the plain call its rule names (ADR-0038). In the sandbox the
+    # app stands under an account folder whose name needs quotes, so the rule names it in short.
+    $beside = Join-Path (Split-Path $App -Parent) $executorLeaf
+    if (Test-Path $beside) {
+        $rule = Get-Content -Raw -Encoding UTF8 (Join-Path $support '.codex\rules\agent-watch-git.rules')
+        $named = if ($rule -match 'pattern = \["([^"]+)"') { $matches[1].Replace('\\', '\') } else { '' }
+        $hook = @((Get-Content -Raw -Encoding UTF8 $codexHooks | ConvertFrom-Json).hooks.PreToolUse.hooks.command) |
+            Where-Object { $_ -and $_.Contains($executorLeaf) } | Select-Object -First 1
+        Test-That "Codex's rule and hook name one path that needs no quotes: $named" (
+            $named -match '^[A-Za-z]:[A-Za-z0-9\\._~-]+$' -and $hook -eq "& '$named' hook --host codex" -and
+            (Get-FileHash $named).Hash -eq (Get-FileHash $beside).Hash)
+        # Files, not a pipe: PowerShell puts a byte-order mark before what it pipes to a program
+        # when the console's code page is UTF-8, and Codex sends none.
+        function Invoke-AsCodex([string]$command, [string]$text) {
+            $files = 'in', 'out', 'err' | ForEach-Object { Join-Path $support "as-codex.$_" }
+            [IO.File]::WriteAllText($files[0], $text, (New-Object Text.UTF8Encoding $false))
+            Start-Process powershell -ArgumentList "-NoProfile -NonInteractive -Command $command" -Wait -WindowStyle Hidden `
+                -RedirectStandardInput $files[0] -RedirectStandardOutput $files[1] -RedirectStandardError $files[2]
+            (Get-Content -Raw -Encoding UTF8 $files[1]) + (Get-Content -Raw -Encoding UTF8 $files[2])
+        }
+        $answer = Invoke-AsCodex $hook (@{ cwd = $support; tool_name = 'Bash'
+                tool_input = @{ command = 'git push --force origin main' } } | ConvertTo-Json -Compress)
+        $reason = try { ($answer | ConvertFrom-Json).hookSpecificOutput.permissionDecisionReason } catch { "$answer" }
+        Test-That "the hook Codex runs advises a plain call of that very path: $reason" (
+            "$reason".Contains("run $named push '"))
+        $called = Invoke-AsCodex "$named push '{}'" ''
+        Test-That "the plain call reaches the executor, which refuses an empty request: $called" (
+            $called.Contains('Expected one JSON object'))
+    } else {
+        "SKIP the executor is not beside the app: Codex's plain call is not checked"
+    }
     Press "Remove$ellipsis"
     Test-That "Remove$ellipsis asks before the hook goes" (Get-Text 'Remove Git hook?')
     Press 'Remove Hook'

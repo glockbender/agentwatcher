@@ -17,9 +17,9 @@ use agent_watch_core::widget_row::{
     CardResources, ResourceStyle, RowLayout, RowLayoutChange, RowModel, RowPart, WidgetResources,
 };
 use agent_watch_core::{
-    AgentSource, Moment, ProcessTable, ResourceFigure, ResourcePart, ResourceReport, ResourceUsage,
-    SampledProcess, SessionClientKind, SessionMode, SessionPhase, SessionResources,
-    SessionSnapshot,
+    AgentSource, DesktopApplication, Moment, ProcessTable, ResourceFigure, ResourcePart,
+    ResourceReport, ResourceUsage, SampledProcess, SessionClientKind, SessionMode, SessionPhase,
+    SessionResources, SessionSnapshot, SharedAgentHost,
 };
 use support::{moment, session, session_at_index};
 
@@ -98,7 +98,11 @@ fn resources(
 }
 
 fn measured(session: SessionResources, source: AgentSource) -> CardResources {
-    CardResources::Measured { session, source }
+    CardResources::Measured {
+        session,
+        source,
+        application: None,
+    }
 }
 
 fn watching(shows_in_card: bool, report: Option<ResourceReport>) -> WidgetResources {
@@ -295,6 +299,66 @@ fn the_card_says_nothing_unless_watching_and_its_switch_are_on() {
 
 // MARK: - Only here
 
+/// A reading in which Codex's app holds `footprint` bytes in its window and as much in the
+/// server its chats run in.
+fn report_of_the_app(footprint: u64, sessions: &[SessionSnapshot]) -> ResourceReport {
+    let sized = |process_id, parent, name: &str| SampledProcess {
+        footprint,
+        ..SampledProcess::new(process_id, parent, name)
+    };
+    let table = ProcessTable {
+        hosts: vec![SharedAgentHost {
+            process_id: 501,
+            source: AgentSource::Codex,
+        }],
+        applications: vec![DesktopApplication::new(500, "ChatGPT")],
+        ..ProcessTable::new(
+            now(),
+            vec![sized(500, 1, "ChatGPT"), sized(501, 500, "codex")],
+        )
+    };
+    resource_attribution::report(&table, sessions, None)
+}
+
+/// A thread's own share cannot be known there, but the whole app's can.
+#[test]
+fn the_card_of_a_thread_in_the_app_ends_with_what_the_whole_app_uses() {
+    let thread = app_thread();
+    let own = measured_session(100);
+    let sessions = [thread.clone(), own.clone()];
+    let macos = watching(true, Some(report_of_the_app(300 * MEGABYTE, &sessions)));
+    let windows = WidgetResources {
+        leaves_app_threads_out: true,
+        ..macos.clone()
+    };
+    let whole = "The app with all its chats: memory 600 MB";
+
+    let lines = |resources: &WidgetResources| {
+        resource_card_lines(&resources.card(&thread).expect("the app runs"))
+    };
+    assert_eq!(
+        lines(&macos),
+        [
+            "Commands only: memory 0 MB",
+            "The agent itself runs inside the app",
+            whole
+        ]
+    );
+    assert_eq!(lines(&windows), [whole]);
+    assert_eq!(windows.figure(&thread), None, "the row keeps silent");
+
+    let unread = WidgetResources {
+        report: None,
+        ..windows.clone()
+    };
+    assert_eq!(unread.card(&thread), Some(CardResources::NotRead));
+    let switched_off = WidgetResources {
+        shows_in_card: false,
+        ..windows
+    };
+    assert_eq!(switched_off.card(&thread), None);
+}
+
 /// Windows names no session for a command (ADR-0040), so nothing would be a false zero there.
 #[test]
 fn a_system_that_leaves_app_threads_out_says_nothing_of_them() {
@@ -365,7 +429,9 @@ fn a_session_the_reading_does_not_hold_is_not_read_unless_it_is_an_app_thread() 
         ))
     );
 
-    let Some(CardResources::Measured { session, source }) = resources.card(&measured_session(100))
+    let Some(CardResources::Measured {
+        session, source, ..
+    }) = resources.card(&measured_session(100))
     else {
         panic!("a reading that holds the session is its card's");
     };

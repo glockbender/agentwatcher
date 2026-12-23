@@ -7,18 +7,26 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use agent_watch_core::process::{AgentProcessRules, CodexProcessRules};
 use agent_watch_core::resource_attribution::report;
 use agent_watch_core::resource_figures::format;
 use agent_watch_core::{
-    DesktopApplication, MachineFigure, MachineMemory, MemoryPressure, ProcessTable, ProcessorTicks,
-    ResourceFigure, ResourcePart, ResourceUsage, SessionResources,
+    AgentSource, DesktopApplication, MachineFigure, MachineMemory, MemoryPressure, ProcessTable,
+    ProcessorTicks, ResourceFigure, ResourcePart, ResourceUsage, SessionResources, SessionSnapshot,
 };
 use support::resources::{
-    MEGABYTE, Sampled, after, assert_close, codex_host, footprint, helper, marker, process, row,
-    start, table, table_with_hosts,
+    MEGABYTE, Sampled, after, assert_close, at_index, codex_host, codex_marker, footprint, helper,
+    marker, process, row, start, table, table_with_hosts, thread,
 };
 
 const GIGABYTE: u64 = 1 << 30;
+
+/// An idle row of Codex in a terminal, whose agent is the process `process_id`.
+fn codex_row(label: &str, process_id: i32) -> SessionSnapshot {
+    let mut row = thread(label, AgentSource::Codex);
+    row.agent_process_id = Some(process_id);
+    row
+}
 
 fn figure(megabytes: u64, cpu_load: Option<f64>) -> ResourceFigure {
     ResourceFigure {
@@ -113,6 +121,81 @@ fn agent_watch_counts_its_own_load_apart_from_the_agents() {
         0,
         "Agent Watch is not one of the agents"
     );
+}
+
+/// The window, the server with its MCP server and the thread's command are one application to a
+/// person; Claude's application, a Codex in a terminal and its commands are not that one.
+#[test]
+fn codex_application_is_its_windows_its_server_and_its_chats_commands() {
+    let sessions = [
+        thread("t1", AgentSource::Codex),
+        at_index(codex_row("cli", 700), 1),
+        at_index(row("a", 100), 2),
+    ];
+    let table_at = |seconds: u64, busy: f64| ProcessTable {
+        applications: vec![
+            DesktopApplication::new(50, "Claude.app"),
+            DesktopApplication::new(400, "ChatGPT.app"),
+        ],
+        ..table_with_hosts(
+            after(seconds),
+            vec![
+                process(50, 1, "Claude").megabytes(900),
+                process(100, 50, "claude").megabytes(300),
+                process(400, 1, "ChatGPT").megabytes(200).cpu(busy),
+                process(500, 400, "codex").megabytes(1000).cpu(busy),
+                process(501, 500, "plata-mcp").megabytes(400),
+                process(502, 500, "zsh").megabytes(2),
+                process(503, 502, "go")
+                    .megabytes(40)
+                    .cpu(busy)
+                    .marked(codex_marker("t1")),
+                process(700, 1, "codex").megabytes(150),
+                process(701, 700, "zsh").megabytes(7),
+            ],
+            &[codex_host(500)],
+        )
+    };
+
+    let first = report(&table_at(0, 0.0), &sessions, None);
+    assert_eq!(first.codex_application(), Some(figure(1642, None)));
+
+    let second = report(&table_at(5, 1.0), &sessions, Some(&first));
+    let whole = second.codex_application().expect("it runs");
+    assert_eq!(whole.footprint, 1642 * MEGABYTE);
+    assert_close(whole.cpu_load, 0.6, 0.0001);
+}
+
+#[test]
+fn codex_application_is_unknown_while_it_does_not_run() {
+    let table = table(start(), vec![process(700, 1, "codex").megabytes(150)]);
+
+    let report = report(&table, &[codex_row("cli", 700)], None);
+
+    assert_eq!(report.codex_application(), None);
+}
+
+/// Each name the rules give Codex's application is one the whole figure counts.
+#[test]
+fn every_place_of_codex_application_is_counted_under_its_name() {
+    for path in [
+        "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT",
+        "/Applications/Codex.app/Contents/MacOS/Codex",
+        r"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.5643.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe",
+    ] {
+        let name = CodexProcessRules
+            .desktop_application(path)
+            .expect("Codex's application");
+        let table = ProcessTable {
+            applications: vec![DesktopApplication::new(400, name)],
+            ..table(start(), vec![process(400, 1, "ChatGPT").megabytes(200)])
+        };
+        assert_eq!(
+            report(&table, &[], None).codex_application(),
+            Some(figure(200, None)),
+            "{path}"
+        );
+    }
 }
 
 /// The desktop application runs its agents' sessions and its own chat under one tree. A

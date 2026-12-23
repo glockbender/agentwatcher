@@ -438,6 +438,30 @@ fn moves_an_off_screen_saved_position_inside_the_primary_screen() {
     );
 }
 
+/// The widget keeps its top while rows come, so its saved lower corner goes under the screen.
+#[test]
+fn a_widget_that_grew_past_the_bottom_stays_on_its_screen() {
+    let screens = [PRIMARY_SCREEN, SECONDARY_SCREEN];
+    assert_eq!(
+        placed(Some(Point::new(300.0, -40.0)), &screens),
+        Point::new(300.0, MARGIN)
+    );
+    assert_eq!(
+        placed(Some(Point::new(2_000.0, -40.0)), &screens),
+        Point::new(2_000.0, MARGIN)
+    );
+    // Across two screens: the one that shows more of it.
+    assert_eq!(
+        placed(Some(Point::new(1_400.0, -40.0)), &screens),
+        Point::new(1_440.0 + MARGIN, MARGIN)
+    );
+    // Touching a screen is not standing on it.
+    assert_eq!(
+        placed(Some(Point::new(300.0, -160.0)), &screens),
+        Point::new(1_064.0, 724.0)
+    );
+}
+
 #[test]
 fn clamps_a_restored_position_when_the_widget_grew() {
     assert_eq!(

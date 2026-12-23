@@ -611,13 +611,14 @@ impl AgentProcessRules for CodexProcessRules {
     }
 
     fn desktop_application(&self, executable_path: &str) -> Option<&'static str> {
+        let [renamed, bundle, package] = CODEX_APPLICATIONS;
         if starts_with_ignoring_case(executable_path, "/Applications/ChatGPT.app/") {
-            return Some("ChatGPT.app");
+            return Some(renamed);
         }
         if starts_with_ignoring_case(executable_path, "/Applications/Codex.app/") {
-            return Some("Codex.app");
+            return Some(bundle);
         }
-        CODEX_PACKAGE.holds(executable_path).then_some("ChatGPT")
+        CODEX_PACKAGE.holds(executable_path).then_some(package)
     }
 
     /// The desktop application's `codex app-server`, which holds every thread's commands: inside
@@ -645,6 +646,10 @@ impl AgentProcessRules for CodexProcessRules {
         arguments().is_some_and(|arguments| arguments.iter().any(|word| word == "app-server"))
     }
 }
+
+/// The names Codex's desktop application has in a report: its two bundles on macOS and its
+/// package on Windows.
+pub(crate) const CODEX_APPLICATIONS: [&str; 3] = ["ChatGPT.app", "Codex.app", "ChatGPT"];
 
 /// A Windows package, by the two parts of its name that outlive an update: its folder is
 /// `WindowsApps\<name>_<version>_<architecture>__<publisher>`, on whichever drive Windows keeps

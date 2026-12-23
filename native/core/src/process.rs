@@ -11,6 +11,7 @@ use crate::time::Moment;
 use crate::wire::{AgentSource, SessionClientKind};
 
 mod agent_rules;
+pub(crate) use agent_rules::CODEX_APPLICATIONS;
 mod command_line;
 
 pub use command_line::command_line_arguments;

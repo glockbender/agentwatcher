@@ -114,6 +114,34 @@ fn letter_case_can_strengthen_the_level_but_never_weaken_it() {
     );
 }
 
+/// On a protected branch neither a laxer global rule nor a repository's rule below the protected
+/// level lowers it; a repository's stricter rule still raises it.
+#[test]
+fn a_repository_rule_on_a_protected_branch_counts_only_above_the_protected_level() {
+    let repository = "/work/agent-watch/.git";
+    let read = |local| {
+        let mut rules = GitRules::default();
+        rules.set_default_level(CheckLevel::Name, DefaultRule::Protected, Operation::Delete);
+        rules.global.set(
+            Operation::Delete,
+            vec![rule("Open", &["main"], CheckLevel::None)],
+        );
+        assert!(rules.edit(
+            Operation::Delete,
+            Some(repository),
+            None,
+            RuleChange::Save(rule("Ours", &["main"], local)),
+        ));
+        let (level, name) = rules.level(Operation::Delete, "main", Some(repository), true);
+        (level, name.map(str::to_owned))
+    };
+    assert_eq!(read(CheckLevel::Click), (CheckLevel::Name, None));
+    assert_eq!(
+        read(CheckLevel::Forbid),
+        (CheckLevel::Forbid, Some("Ours".to_owned()))
+    );
+}
+
 #[test]
 fn levels_are_ordered_weakest_first() {
     let mut levels = CheckLevel::ALL;

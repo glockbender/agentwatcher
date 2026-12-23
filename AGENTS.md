@@ -153,7 +153,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   (`agent_icon`), the writer of the settings file (`settings_file`), the event log's file (`event_log_file`), the session memory's file (`session_memory`), Claude Code asked for the plan's usage (`claude_usage_probe`), Codex asked to trust the app's hooks (`codex_trust`, ADR-0067), the Codex quota of a folder's chats (`codex_profiles`), the writer of the theme
   files, which adds, imports, exports, edits and deletes them to the Recycle Bin (`theme_files`),
   Windows' Open, Save, folder and Color dialogs (`choose_file_to_open`, `choose_file_to_save`,
-  `choose_folder`, `choose_colour`), where an agent's program is installed (`agent_programs`), the live agents no hook has spoken for and the process Codex Desktop was started as (`agent_processes`), the Ed25519 signature
+  `choose_folder`, `choose_colour`), where an agent's program is installed (`agent_programs`), the path of a program written without quotes (`bare_path`), the live agents no hook has spoken for and the process Codex Desktop was started as (`agent_processes`), the Ed25519 signature
   of the update feed (`update_feed`, ADR-0057) with its key tool `agent-watch-feed-key`, and the
   ending of a headless run's process (`run_ending`, ADR-0051). Off Windows it builds to the rules of reading a
   request, of that search, of which logo file a package names and the plain `std::fs` halves, the transcript files and Claude Code's record of a process; `src/system.rs` with its submodules is the only place of
@@ -176,7 +176,7 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   `check.ps1` (`docs/widget-windows-check.md`), a real click included, which also takes the widget's picture. It starts copies of
   `cmd.exe` as stand-in agents, one in a classic console of its own, and touches no terminal. The
   settings window is checked by `settings-check.ps1`, which starts the debug build with `--settings`.
-  `projects-check.ps1` checks the Projects & Recent window and runs in Windows Sandbox only: it registers a program for `claude://` links. `sandbox-check.ps1` runs all three in Windows Sandbox, where neither a hand on the mouse nor another
+  `projects-check.ps1` checks the Projects & Recent window and runs in Windows Sandbox only: it registers a program for `claude://` links. `sandbox-check.ps1` runs all three in Windows Sandbox, the settings check from an account folder with a space and Cyrillic in its name, where neither a hand on the mouse nor another
   program's window reaches them: run them there. Three cases run only on a desktop with the
   agents' apps and Windows' animation effects on: the two logos and the beacon's turning light.
 - `core-ffi` — the C interface through which Swift calls `core` (ADR-0032).

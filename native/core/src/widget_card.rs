@@ -16,7 +16,7 @@
 
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::presence::{self, RowDismissal};
-use crate::resource_figures::format;
+use crate::resource_figures::{ResourceFigure, format};
 use crate::session::{
     MonitoringFault, SessionAttention, SessionPhase, SessionSnapshot, UserInputRequestKind,
 };
@@ -546,8 +546,9 @@ fn headless_run_hint(
 /// resident figure, beside the footprint the row shows (ADR-0024).
 ///
 /// A Codex thread in `ChatGPT.app` owns only its commands — the agent is the app's shared
-/// process — and its lines say so rather than read like a light session. Each qualifier stands
-/// on a line of its own, so no line is wider than the card at its widest figures.
+/// process — and its lines say so rather than read like a light session, with the whole app's
+/// figure last. Each qualifier stands on a line of its own, so no line is wider than the card at
+/// its widest figures.
 pub fn resource_card_lines(resources: &CardResources) -> Vec<String> {
     resource_card_lines_counting(resources, CardMemory::FootprintInRam)
 }
@@ -565,20 +566,25 @@ pub enum CardMemory {
 
 /// `resource_card_lines` on a system whose memory figure is counted as `memory` says.
 pub fn resource_card_lines_counting(resources: &CardResources, memory: CardMemory) -> Vec<String> {
-    let CardResources::Measured { session, source } = resources else {
-        return vec!["Memory and CPU: not read yet".to_owned()];
+    let (session, source, application) = match resources {
+        CardResources::NotRead => return vec!["Memory and CPU: not read yet".to_owned()],
+        CardResources::Application(figure) => return vec![application_line(*figure)],
+        CardResources::Measured {
+            session,
+            source,
+            application,
+        } => (session, source, application),
     };
-    let processor = session
-        .cpu_load
-        .map(|load| format!("CPU {}", format::percent(load)));
     if !session.has_agent_process() {
-        let memory = format!("memory {}", format::memory(session.total.footprint));
-        let figures = joined(std::iter::once(memory).chain(processor));
-        return vec![
-            format!("Commands only: {figures}"),
+        return [
+            format!("Commands only: {}", figures(session.figure())),
             "The agent itself runs inside the app".to_owned(),
-        ];
+        ]
+        .into_iter()
+        .chain(application.map(application_line))
+        .collect();
     }
+    let processor = session.cpu_load.map(processor_text);
     let memory = match memory {
         CardMemory::FootprintInRam => format!(
             "Memory {} ({} in RAM)",
@@ -604,6 +610,21 @@ pub fn resource_card_lines_counting(resources: &CardResources, memory: CardMemor
         .chain(parts)
         .chain(subagents)
         .collect()
+}
+
+/// The whole app a Codex thread runs in: every chat of it reads the same figure.
+fn application_line(figure: ResourceFigure) -> String {
+    format!("The app with all its chats: {}", figures(figure))
+}
+
+/// `memory 43 MB · CPU 3%`, the load left out until there is one.
+fn figures(figure: ResourceFigure) -> String {
+    let memory = format!("memory {}", format::memory(figure.footprint));
+    joined(std::iter::once(memory).chain(figure.cpu_load.map(processor_text)))
+}
+
+fn processor_text(load: f64) -> String {
+    format!("CPU {}", format::percent(load))
 }
 
 fn joined(parts: impl Iterator<Item = String>) -> String {

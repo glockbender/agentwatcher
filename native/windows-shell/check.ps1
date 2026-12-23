@@ -192,6 +192,20 @@ public static class WidgetCheck {
       return seen;
     }
   }
+  // Where the scroll bar stands beside eight rows, in logical pixels, as `top-bottom`, or nothing:
+  // the pixels of its column, 3.5 from the right end, that are not the widget's own colour.
+  public static string ScrollBar(IntPtr h) {
+    RECT r; GetWindowRect(h, out r);
+    using (var b = new Bitmap(r.R - r.L, r.B - r.T, PixelFormat.Format32bppArgb))
+    using (var g = Graphics.FromImage(b)) {
+      IntPtr dc = g.GetHdc(); PrintWindow(h, dc, 2); g.ReleaseHdc(dc);
+      double s = GetDpiForWindow(h) / 96.0; int x = b.Width - (int)Math.Round(3.5 * s), first = -1, last = -1;
+      int plain = b.GetPixel(b.Width / 2, (int)Math.Round(3 * s)).ToArgb();
+      for (int y = (int)Math.Round(6 * s); y < (int)Math.Round(214 * s); y++)
+        if (b.GetPixel(x, y).ToArgb() != plain) { if (first < 0) first = y; last = y; }
+      return first < 0 ? "" : (int)Math.Round(first / s) + "-" + (int)Math.Round((last + 1) / s);
+    }
+  }
   // How many colours row `row`'s agent logo shows on a grid of its box: the box is 15 logical
   // pixels at x 56, after the lamp and a gap of 6. A square of one colour shows a few, at its
   // edges; a drawn logo shows many.
@@ -1408,14 +1422,22 @@ $form.Add_Shown({
         $thirdY = $r.T + [int]((6 + 26 * 3 + 13) * $scale)
         [WidgetCheck]::SetCursorPos($r.L - [int](60 * $scale), $r.B + [int](60 * $scale)) | Out-Null
         Start-Sleep -Milliseconds 300
+        $away = [WidgetCheck]::ScrollBar($widget)
         [WidgetCheck]::SetCursorPos($r.L + [int](150 * $scale), $thirdY) | Out-Null
         Start-Sleep -Milliseconds 400
+        $atTop = [WidgetCheck]::ScrollBar($widget)
         # One notch down, as a wheel sends it: 120 below zero.
         [WidgetCheck]::mouse_event(0x800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]-120), 0), [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 1500
         $counters = Get-Counters $widget
         Test-That "a wheel notch down scrolls the list to its end: above '$($counters.above)', below '$($counters.below)'" (
             $counters.above -eq '+2' -and $counters.below -eq '')
+        # Eight rows of ten: the bar is four fifths of the 208 beside them, give or take the pixel
+        # its round ends fade in.
+        $atEnd = [WidgetCheck]::ScrollBar($widget)
+        [WidgetCheck]::Shot($widget, ($Picture -replace '\.png$', '-scrolled.png'))
+        Test-That "a scroll bar stands at the top while the pointer is over the list, then at its end, and is gone without the pointer: '$away', '$atTop', '$atEnd'" (
+            $away -eq '' -and $atTop -match '^[67]-17[123]$' -and $atEnd -match '^4[789]-21[34]$')
         Test-That 'the wheel left the foreground where it was' ([WidgetCheck]::GetForegroundWindow() -eq $foregroundLong)
         $card = [WidgetCheck]::CardOf($process.Id)
         Test-That 'on the scrolled list a resting pointer opens a card' ($card -ne [IntPtr]::Zero)

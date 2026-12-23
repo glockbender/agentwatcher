@@ -186,11 +186,13 @@ seen: the app stopping an unused session on its own.
 its MCP servers run under that process too. Nothing in that process says which part belongs to
 which thread, so a thread's row counts only the commands that thread started. A Claude session has
 an agent process of its own, so its row counts the agent and its MCP servers as well. The thread's
-hover card says "Commands only". A command is found by the thread id in its environment, and some
+hover card says "Commands only", and its last line, "The app with all its chats", gives the memory
+and CPU of the whole desktop app: its windows, the shared process and every thread's commands. A
+command is found by the thread id in its environment, and some
 programs that come with macOS, `/bin/zsh` and `/bin/sleep` among them, do not show their
 environment to other programs. So a command made only of such programs counts in the shared process, and the
 thread can show 0 MB while it runs. On Windows the environment of other programs is not read at all,
-so there such a thread shows no figure.
+so there such a thread's row shows no figure and its card has only the line about the whole app.
 
 **What to do:** Nothing is wrong. To see the shared process, open **Settings › Resources**: the
 line "Agents" counts every session together with ChatGPT's `app-server` and its MCP servers, and

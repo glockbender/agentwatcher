@@ -2,10 +2,13 @@
 //!
 //! One place for the wording, so the menu, the settings and the debug log agree.
 
+use crate::process::CODEX_APPLICATIONS;
 use crate::resource_attribution::not_below_zero;
 use crate::resources::{
     MemoryPressure, ResourcePart, ResourceReport, ResourceUsage, SessionResources,
 };
+use crate::session::SessionSnapshot;
+use crate::wire::AgentSource;
 
 /// Memory and processor load of a group of processes, as a figure is shown: the agents beside
 /// the menu's summary, one line of the machine's total.
@@ -59,6 +62,42 @@ impl ResourceReport {
             footprint: usage.footprint,
             cpu_load: together(sessions.chain(hosts)),
         }
+    }
+
+    /// Codex's desktop application whole: its own processes, the server every chat runs in with
+    /// the server's helpers, and the commands of the chats. `None` when none of it runs.
+    ///
+    /// A chat has no process of its own, so this is the one honest figure of what it costs.
+    /// Commands a system ties to a chat stand in that chat's row, and the rest in the server's
+    /// part.
+    pub fn codex_application(&self) -> Option<ResourceFigure> {
+        let applications = self
+            .applications
+            .iter()
+            .filter(|one| CODEX_APPLICATIONS.contains(&one.name.as_str()))
+            .map(|one| (one.total.footprint, one.cpu_load));
+        let servers = self
+            .hosts
+            .iter()
+            .filter(|one| one.host.source == AgentSource::Codex)
+            .map(|one| (one.total.footprint, one.cpu_load));
+        let application: Vec<(u64, Option<f64>)> = applications.chain(servers).collect();
+        if application.is_empty() {
+            return None;
+        }
+        let ours = SessionSnapshot::id_for(AgentSource::Codex, "");
+        let chats = self
+            .sessions
+            .iter()
+            .filter(|(id, chat)| id.starts_with(&ours) && !chat.has_agent_process())
+            .map(|(_, chat)| (chat.total.footprint, chat.cpu_load));
+        let all: Vec<(u64, Option<f64>)> = application.into_iter().chain(chats).collect();
+        Some(ResourceFigure {
+            footprint: all
+                .iter()
+                .fold(0, |sum, (footprint, _)| sum.saturating_add(*footprint)),
+            cpu_load: together(all.iter().filter_map(|(_, load)| *load)),
+        })
     }
 
     /// The machine's memory in use and its load, split into the agents, their desktop

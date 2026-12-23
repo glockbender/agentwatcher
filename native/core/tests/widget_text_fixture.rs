@@ -266,6 +266,7 @@ fn the_texts_of_each_session_are_the_ones_swift_wrote() {
             )),
         );
         let measured = CardResources::Measured {
+            application: None,
             session: resources(field(
                 &items(field(&recorded_json("shared.json"), "resourceLines"))[0],
                 "input",
@@ -481,6 +482,7 @@ fn the_shared_texts_are_the_ones_swift_wrote() {
             let card = match input {
                 JsonValue::Null => CardResources::NotRead,
                 input => CardResources::Measured {
+                    application: None,
                     session: resources(input),
                     source,
                 },

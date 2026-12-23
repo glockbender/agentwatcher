@@ -212,6 +212,8 @@ export component Widget inherits Window {
     callback projects-clicked();
     callback settings-clicked();
     property <length> view-height: max(0px, root.height - 2 * list-padding - usage-height - navigation-height);
+    property <bool> scrolls: row-height * rows.length > view-height;
+    property <bool> pointer-inside: false;
     out property <length> offset: max(0px, min(scroll, row-height * rows.length - view-height));
     // What the rows could not reach is given up, as a clip view gives it up: a list that shrank
     // to fit and grows again opens at its top, not scrolled down where it once was.
@@ -418,6 +420,19 @@ export component Widget inherits Window {
     }
     }
 
+    // The scroll bar, Swift's `WidgetScroller`: over the rows' right margin while the pointer is on
+    // the widget, since only then does the wheel reach the list. It shows the place and is not
+    // dragged: the edge that resizes the widget lies right there.
+    if scrolls && pointer-inside && !asking: Rectangle {
+        property <length> content: row-height * rows.length;
+        x: root.width - 5px;
+        y: list-padding + (view-height - self.height) * (offset / (content - view-height));
+        width: 3px;
+        height: max(min(view-height, pt(16px)), view-height * (view-height / content));
+        border-radius: 1.5px;
+        background: root.text.with-alpha(0.55);
+    }
+
     // The rows out of sight, for a screen reader: a stand-in a pixel high at the end of the list
     // the row lies past, in the list's order there. AppKit gives a screen reader every row of a
     // scrolled list; here the stand-in does, and pressing it scrolls its row into view.
@@ -603,7 +618,7 @@ export component Widget inherits Window {
         // under the pointer, focus or not, unless "scroll inactive windows" is off. The row under
         // a still pointer changes with the list, so the hover is asked again.
         scroll-event(event) => {
-            if (asking || row-height * rows.length <= view-height || resizing || dragging) {
+            if (asking || !scrolls || resizing || dragging) {
                 return reject;
             }
             scroll = max(0px, min(offset - event.delta-y, row-height * rows.length - view-height));
@@ -616,6 +631,7 @@ export component Widget inherits Window {
             accept
         }
         changed has-hover => {
+            pointer-inside = self.has-hover;
             root.pointer-over(self.has-hover);
             if (!self.has-hover) {
                 hover = -1;
