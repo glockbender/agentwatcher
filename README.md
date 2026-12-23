@@ -311,8 +311,9 @@ On Windows, see [On Windows](#on-windows). On a Mac:
    moving the support folder to the Trash. [Restore the status-line command](TROUBLESHOOTING.md#claude-still-runs-the-agent-watch-status-line-relay).
 2. Quit Agent Watch and move it to the Trash. To forget settings and sessions too, move
    `~/Library/Application Support/AgentWatch/` to the Trash.
-3. If you ever installed the Agent Watch plugin in a JetBrains IDE, uninstall it there:
-   **Settings → Plugins**.
+3. If you ever installed the Agent Watch plugin, uninstall it in every JetBrains IDE that has it:
+   **Settings → Plugins**. If you keep Agent Watch itself, move `ide-plugin` and `ide-plugins` in
+   `~/Library/Application Support/AgentWatch/` to the Trash.
 
 ## If something looks wrong
 

@@ -46,7 +46,7 @@ Codex богаче. У Claude прерванный ход не порождае�
 ## Где это живёт в коде
 
 `ToolingHooks.hooks(for:)` задаёт, какие события запрашивать у каждого агента.
-`ToolingReport.sections` строит страницу `Tooling` по списку `AgentSource.allCases`.
+`ToolingRules.agentSections` строит страницу `Tooling` по списку `AgentSource.allCases`.
 Тест `testThePageOffersDefaultHooksForEachAgent` проверяет, что у каждого агента есть раздел с хуками.
 
 У установщика по одной точке входа на операцию — `hookState(for:)`, `installHooks(for:…)`,

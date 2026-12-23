@@ -4,6 +4,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// What the script answers when the tab it was to act on is not there.
+const NO_TAB: &str = "no tab";
+
 #[derive(Default, Debug, PartialEq)]
 pub(super) struct State {
     pub demo: String,
@@ -204,17 +207,18 @@ impl Scene {
     }
     pub fn tab(&self, name: &str, action: &str, text: &str) -> Result {
         let script = format!(
-            "on run argv\ntell application \"Ghostty\"\nset w to first window whose id is (item 1 of argv)\nset theTab to first tab of w whose name ends with (item 2 of argv)\nset t to terminal 1 of theTab\n{action}\nend tell\nend run"
+            "on run argv\ntell application \"Ghostty\"\ntry\nset w to first window whose id is (item 1 of argv)\nset theTab to first tab of w whose name ends with (item 2 of argv)\nset t to terminal 1 of theTab\non error\nreturn \"{NO_TAB}\"\nend try\n{action}\nend tell\nreturn \"done\"\nend run"
         );
         let args = args!["-e", script, self.state.window, name, text];
         // Measured on Claude Code 2.1.294: a starting session can temporarily lose its tab title even after all three titles appeared.
+        // Only the search is repeated: a second try after the keys went out could send a paid prompt twice.
         for _ in 0..20 {
-            if output("osascript", args).is_ok() {
+            if output("osascript", args)?.trim() != NO_TAB {
                 return Ok(());
             }
             sleep(0.5);
         }
-        output("osascript", args).map(|_| ())
+        Err(format!("No Ghostty tab ends with {name}"))
     }
     pub fn say(&self, name: &str, text: &str) -> Result {
         if !text.starts_with('/') {

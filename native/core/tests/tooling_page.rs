@@ -1,8 +1,6 @@
 //! The Tooling page as data and its guide — the agent cases of `ToolingReportTests`, the
 //! `ToolingSetupTests` cases that are not about drawing, and the two `HUDRowLayoutTests` cases
 //! about the page's words — with the disk played by a reading the test hands in.
-//!
-//! The IDE cases of `ToolingReportTests` are step 5.6's, with the IDE section.
 
 use std::collections::BTreeSet;
 

@@ -5,7 +5,7 @@ import Foundation
 /// The Tooling page's rules, asked of the core first (`docs/rust-core-tooling.md`, «Через мост
 /// на Mac»): the agents' sections, the sender note, the empty widget's complaint and the words
 /// about hooks. When the core refuses, a release build answers with the Swift rules; a debug
-/// build stops, as on any refusal of the bridge. The IDE section stays the app's (step 5.6).
+/// build stops, as on any refusal of the bridge.
 enum ToolingRules {
     /// The rules the fixture is recorded with (`ToolingRulesFixtureTests`).
     @TaskLocal static var usesSwiftRules = false
