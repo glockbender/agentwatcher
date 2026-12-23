@@ -43,45 +43,6 @@ final class DocumentationRenderProbe: XCTestCase {
         }
     }
 
-    func testDrawToolingFolders() throws {
-        let root = try outputDirectory()
-        let profile = "/Users/someone/.claude-work"
-        let tooling = ToolingModel(
-            facts: {
-                ToolingFacts(
-                    hookState: { $0 == .claude ? .installed : .absent },
-                    hooksPath: { source in
-                        source == .claude
-                            ? "/Users/someone/.claude/skills/agent-watch/hooks/hooks.json"
-                            : "/Users/someone/.codex/hooks.json"
-                    },
-                    senderPath: "",
-                    senderIsTiedToThisBuild: false,
-                    agentPaths: [.claude: "/Users/someone/.local/bin/claude"],
-                    folders: [
-                        .claude: [
-                            ToolingFolderReading(
-                                folder: profile,
-                                isDefault: false,
-                                exists: true,
-                                state: .absent,
-                                hooksPath: "\(profile)/skills/agent-watch/hooks/hooks.json"
-                            )
-                        ]
-                    ]
-                )
-            },
-            act: { _ in }
-        )
-        let size = NSSize(width: 640, height: 392)
-        let view = NSHostingView(rootView: ToolingPane(tooling: tooling).formStyle(.grouped))
-        place(view, size: size)
-        view.window?.appearance = NSAppearance(named: .darkAqua)
-        // SwiftUI populates the form after the hosting view has a window.
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
-        try write(view, "tooling-folders", in: root)
-    }
-
     /// Every lamp at its own rhythm, one row each, named by what it means.
     ///
     /// Thirty seconds, so the loop closes on a whole cycle of every lamp but the 2.8-second

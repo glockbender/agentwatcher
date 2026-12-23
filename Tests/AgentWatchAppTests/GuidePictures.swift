@@ -45,6 +45,27 @@ extension DocumentationRenderProbe {
         try write(try XCTUnwrap(content.contentView?.superview), "projects", in: root)
     }
 
+    /// **Usage profiles** of Projects & Recent, without the window around it.
+    func testDrawUsageProfiles() throws {
+        let root = try outputDirectory()
+        let folders = AgentFolders(
+            home: URL(fileURLWithPath: "/Users/someone"), extra: [.codex: ["/Users/someone/.codex-work"]])
+        let readings = zip(folders.folders(for: .codex), ReadmeShowcase.codexProfileLines)
+        let usage = try Dictionary(
+            uniqueKeysWithValues: readings.map { folder, line in
+                (folder, try XCTUnwrap(CodexProfileUsage.latest(inTail: Data(line.utf8), sessionLabel: "chat")))
+            })
+        let view = NSHostingView(
+            rootView: UsageProfilesView(
+                folders: folders, defaultClaudeUsage: ReadmeShowcase.claudeProfileLimits, sessions: [],
+                readsTranscripts: true, readCodex: { _, _, known in (usage, known) }
+            ).background(Color(nsColor: .windowBackgroundColor)))
+        place(view, size: NSSize(width: 640, height: 436))
+        view.window?.appearance = NSAppearance(named: .darkAqua)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        try write(view, "usage-profiles", in: root)
+    }
+
     func testDrawGitProtectionRules() throws {
         let root = try outputDirectory()
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("AgentWatchGit.\(UUID())")

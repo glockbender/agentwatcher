@@ -5,7 +5,9 @@
 //   screen                        main screen: scale (recording pixels per point), menu bar height,
 //                                 width and height in points
 //   onscreen                      owners of the normal windows on the current desktop, one a line
+//   questions                     a line for every question of the system that waits for a person
 //   bar                           status items: x width pid owner, in points
+//   icon <pid>                    the place of an app's status item in the menu bar: x width, in points
 //   quit <pid>                    ask an app to quit, as the Dock's Quit does
 //   clear-notifications           close every notification on screen, by its own Close action
 //   ax find|findc <pid> <text>    first element whose text ends with / contains <text>:
@@ -624,6 +626,11 @@ case "onscreen":
     for window in windowList() where (window[kCGWindowLayer as String] as? Int) == 0 && bounds(window).width > 100 {
         print(window[kCGWindowOwnerName as String] ?? "?")
     }
+case "questions":
+    // The process that draws permission dialogs (measured on macOS 26.6.2).
+    for window in windowList() where window[kCGWindowOwnerName as String] as? String == "UserNotificationCenter" {
+        print("\(bounds(window))")
+    }
 case "clear-notifications":
     // A banner lands in the top right corner, inside a stage, and stays in an alert's case. Close
     // is the action its × performs (measured on macOS 15.3); Press would open the app instead.
@@ -637,7 +644,12 @@ case "clear-notifications":
         _ = walk(AXUIElementCreateApplication(center.processIdentifier)) { element in
             var names: CFArray?
             AXUIElementCopyActionNames(element, &names)
-            guard let close = (names as? [String])?.first(where: { $0.hasPrefix("Name:Close") }) else { return false }
+            // A stack of banners has "Clear All" in place of "Close" (macOS 26).
+            guard
+                let close = (names as? [String])?.first(where: {
+                    $0.hasPrefix("Name:Close") || $0.hasPrefix("Name:Clear All")
+                })
+            else { return false }
             target = (element, close)
             return true
         }
@@ -660,6 +672,17 @@ case "bar":
             Int(r.minX), Int(r.width), window[kCGWindowOwnerPID as String] ?? 0,
             window[kCGWindowOwnerName as String] ?? "")
     }
+case "icon":
+    // The app says where its item is; the window with that place is Control Center's on macOS 26,
+    // so its owner does not tell whose item it is (measured on macOS 26.6.2).
+    guard args.count == 2, let pid = pid_t(args[1]) else { fail("icon <pid>") }
+    guard let extras = attribute(AXUIElementCreateApplication(pid), "AXExtrasMenuBar"),
+        let item = (attribute(extras as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement])?.first.flatMap(frame),
+        let slot = windowList().first(where: {
+            ($0[kCGWindowLayer as String] as? Int) == 25 && bounds($0).contains(CGPoint(x: item.midX, y: item.midY))
+        }).map(bounds)
+    else { fail("no status item on screen") }
+    print(Int(slot.minX), Int(slot.width))
 case "ax":
     ax(Array(args.dropFirst()))
 case "activate":

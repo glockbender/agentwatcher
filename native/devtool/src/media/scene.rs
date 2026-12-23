@@ -294,12 +294,11 @@ impl Scene {
         self.ax("dismiss", &args).map(|_| ())
     }
     pub fn icon(&self) -> Result<(i32, i32)> {
-        self.driver(args!["bar"])?
-            .lines()
-            .find(|line| line.split_whitespace().nth(2) == Some(self.state.demo.as_str()))
-            .and_then(|line| numbers::<2>(line).ok())
-            .map(|[x, w]| (x, w))
-            .ok_or("The demo menu bar icon is not visible".into())
+        let place = self
+            .driver(args!["icon", self.state.demo])
+            .map_err(|_| "The demo menu bar icon is not visible")?;
+        let [x, w] = numbers::<2>(&place)?;
+        Ok((x, w))
     }
     fn events(&self, mut visit: impl FnMut(&str, &str)) {
         use std::io::{BufRead, BufReader};

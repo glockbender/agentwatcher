@@ -27,7 +27,7 @@ const NAMES: [&str; 7] = [
     "Count the tests",
     "Sum up the plan",
 ];
-const USAGE: &str = "media aw <driver arguments> | stage up|down|reset-settings|status | take setup|start|menu|order|rows|look|folders|fullscreen|icon [counts] | cut [--sheet] [--publish] [clip ...] | activity <take> [from] [to] | first-start [--approve-managed-settings] | vm <command>";
+const USAGE: &str = "media aw <driver arguments> | stage up|down|reset-settings|status | take setup|start|menu|order|rows|look|folders|fullscreen|icon [counts] | cut [--sheet] [--publish] [clip ...] | activity <take> [from] [to] | first-start | vm <command>";
 
 macro_rules! args { ($($value:expr),* $(,)?) => { &[$($value.to_string()),*] }; }
 use args;

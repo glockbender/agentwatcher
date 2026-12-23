@@ -57,8 +57,7 @@ mod mac {
             let mut byte = [0; 1];
             while !stopped.load(Ordering::Acquire) {
                 if input.lock().read(&mut byte).ok() == Some(1) {
-                    assert_eq!(byte, b"\r"[..]);
-                    fs::write(home.join("approved"), "yes").unwrap();
+                    fs::write(home.join("answered"), "yes").unwrap();
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(20));
@@ -74,8 +73,8 @@ mod mac {
         fs::write(home.join("terminated"), "yes").unwrap();
     }
 
-    fn case(root: &Path, scenario: &str, approve: bool, ready: bool) {
-        let home = root.join(format!("{scenario}-{approve}"));
+    fn case(root: &Path, scenario: &str, ready: bool) {
+        let home = root.join(scenario);
         fs::create_dir(&home).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_agent-watch-devtool"));
         cmd.env_clear()
@@ -84,9 +83,6 @@ mod mac {
             .env("AW_TEST_PROMPT", scenario)
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .args(["media", "first-start"]);
-        if approve {
-            cmd.arg("--approve-managed-settings");
-        }
         let mut child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -115,7 +111,10 @@ mod mac {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        assert_eq!(home.join("approved").is_file(), approve);
+        assert!(
+            !home.join("answered").exists(),
+            "the prompt is a person's to answer"
+        );
         assert!(home.join("terminated").is_file());
     }
 
@@ -138,9 +137,8 @@ mod mac {
         ));
         fs::create_dir(&root).unwrap();
         symlink(std::env::current_exe().unwrap(), root.join("claude")).unwrap();
-        case(&root, "ready", false, true);
-        case(&root, "managed", false, false);
-        case(&root, "managed", true, true);
+        case(&root, "ready", true);
+        case(&root, "managed", false);
         assert!(
             Command::new("/usr/bin/trash")
                 .arg(root)
@@ -148,7 +146,7 @@ mod mac {
                 .unwrap()
                 .success()
         );
-        println!("3 synthetic first-start terminal scenarios passed");
+        println!("2 synthetic first-start terminal scenarios passed");
     }
 }
 fn main() {

@@ -16,7 +16,7 @@ const REPO: &str = "/Users/admin/CommonProjects/agent-watch";
 const WORK: &str = "/Users/admin/Library/Caches/agent-watch-media";
 const SHARE: &str = "/Volumes/My Shared Files/aw";
 const TOOL: &str = "/Users/admin/.local/bin/agent-watch-devtool";
-const USAGE: &str = "media vm stand | grant | up [bare] | sync | shoot [step] | run <take> | fetch [take ...] | down | sh <command>";
+const USAGE: &str = "media vm stand | grant | up [bare] | sync [app] | shoot [step] | run <take> | fetch [take ...] | down | sh <command>";
 const STEPS: &[&str] = &[
     "setup", "stage", "start", "menu", "order", "rows", "look", "folders", "icon", "counts",
 ];
@@ -273,7 +273,10 @@ impl Machine {
     }
     fn app(&self, vm: &str) -> R {
         let bundle = self.work.join("build/AgentWatch.app");
-        let zip = self.share.join("AgentWatch.zip");
+        // A name of its own each time: under an old name the machine reads the old bytes from its
+        // cache and quietly unpacks the previous build (Tart 2.40.1).
+        let name = format!("app-{}.zip", stamp());
+        let zip = self.share.join(&name);
         let log = io(fs::File::create(self.work.join("vm-build.log")))?;
         check(
             Command::new(io(env::current_exe())?)
@@ -286,7 +289,7 @@ impl Machine {
         check(
             command("ditto", &["-c", "-k", "--keepParent"])
                 .arg(bundle)
-                .arg(zip),
+                .arg(&zip),
         )?;
         io(fs::copy(
             self.home
@@ -300,14 +303,9 @@ impl Machine {
         }
         check(&mut guest(
             vm,
-            &[
-                "ditto",
-                "-x",
-                "-k",
-                &format!("{SHARE}/AgentWatch.zip"),
-                WORK,
-            ],
+            &["ditto", "-x", "-k", &format!("{SHARE}/{name}"), WORK],
         ))?;
+        io(fs::remove_file(zip))?;
         check(&mut guest(
             vm,
             &["cp", &format!("{SHARE}/claude-hooks.json"), WORK],
@@ -332,7 +330,10 @@ impl Machine {
         self.screen(TAKE)?;
         self.app(TAKE)?;
         stand::token(TAKE)?;
-        stand::quit_ghostty(TAKE)?;
+        stand::quit_terminals(TAKE)?;
+        // With no program in front there is no menu bar either (measured on macOS 26.6.2).
+        let finder = capture(&mut guest(TAKE, &["pgrep", "-x", "Finder"]))?;
+        check(&mut media(TAKE, &["aw", "activate", finder.trim()]))?;
         if !bare {
             check(&mut media(TAKE, &["stage", "up"]))?
         }
@@ -497,6 +498,7 @@ pub(super) fn run(args: &[String]) -> R {
         ["up"] => m.up(false),
         ["up", "bare"] => m.up(true),
         ["sync"] => m.sync(),
+        ["sync", "app"] => m.sync().and_then(|()| m.app(&m.vm)),
         ["down"] => m.down(),
         ["fetch", rest @ ..] => m.fetch(rest),
         ["sh", rest @ ..] if !rest.is_empty() => {

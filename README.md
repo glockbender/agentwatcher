@@ -128,9 +128,7 @@ Trash.
    **Codex:** press **Continue →**, then **Trust in Codex…**, or accept the trust prompt in Codex itself. Then
    send a short request; the session appears in the widget.
 
-<!-- clip-setup takes this place once it is recorded again: the first start, from the empty widget to
-     the first session. -->
-<img src="docs/images/connect-choose.png" alt="The connection guide: Claude Code and Codex are found on this Mac, and each has a Set Up button" width="480">
+<img src="docs/images/clip-setup.avif" alt="The empty widget offers to connect an agent; the Tooling page finds Claude Code and installs its hooks, and a session started in a terminal appears in the widget" width="800">
 
 Nothing is written into an agent's configuration until you press an install button. Do you start an
 agent with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`? [Connect that folder too](docs/guide/connecting.md#more-than-one-agent-folder).
@@ -142,6 +140,8 @@ Agent Watch needs Windows 11 on an x64 processor and no administrator rights. Do
 [Releases](https://github.com/glockbender/agentwatcher/releases) and run it. The file has no
 publisher's signature, so SmartScreen warns about it: choose **More info → Run anyway**. Then connect an
 agent as in steps 3 and 4 above. [What differs from the Mac →](docs/guide/windows.md)
+
+<img src="docs/images/windows-widget.png" alt="The bottom right corner of a Windows desktop: the widget with seven sessions and the account limits, the round Agent Watch icon on the taskbar, and its open menu" width="788">
 
 The Windows app is made with Slint:
 

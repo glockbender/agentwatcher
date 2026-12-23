@@ -29,12 +29,16 @@ fn input(vm: &str, path: &str, data: &[u8]) -> R {
 }
 pub(super) fn token(vm: &str) -> R {
     // The two security tools communicate through pipes. No token in arguments, output or the shared folder.
-    let mut source = io(command(
-        "/usr/bin/security",
-        &["find-generic-password", "-s", ITEM, "-w"],
-    )
-    .stdout(Stdio::piped())
-    .spawn())?;
+    // Another keychain item, `service` or `service/account`, when its token is already on this Mac.
+    let item = std::env::var("AW_CLAUDE_TOKEN_ITEM").unwrap_or_else(|_| ITEM.into());
+    let (service, name) = item.split_once('/').unwrap_or((&item, ""));
+    let mut query = vec!["find-generic-password", "-s", service, "-w"];
+    if !name.is_empty() {
+        query.splice(1..1, ["-a", name]);
+    }
+    let mut source = io(command("/usr/bin/security", &query)
+        .stdout(Stdio::piped())
+        .spawn())?;
     let script = r#"IFS= read -r t && [[ -n $t && $t != *[^A-Za-z0-9_.~+/=-]* ]] && print -r -- "add-generic-password -U -a admin -s agent-watch-vm-claude-token -w $t" | /usr/bin/security -i >/dev/null 2>&1"#;
     let result = check(
         command("tart", &["exec", "-i", vm, "/bin/zsh", "-c", script])
@@ -170,12 +174,20 @@ fn with_account(action: impl FnOnce() -> R) -> R {
     *held = removed.is_err();
     both(removed, result)
 }
-pub(super) fn quit_ghostty(vm: &str) -> R {
-    if let Ok(pids) = capture(&mut guest(vm, &["pgrep", "-x", "ghostty"])) {
-        for pid in pids.lines() {
-            check(&mut media(vm, &["aw", "quit", pid]))?
+/// Closes both terminals: Ghostty, and the Terminal that the image opens at every login.
+pub(super) fn quit_terminals(vm: &str) -> R {
+    for name in ["ghostty", "Terminal"] {
+        let gone = || !silent(&mut guest(vm, &["pgrep", "-x", name]));
+        if let Ok(pids) = capture(&mut guest(vm, &["pgrep", "-x", name])) {
+            for pid in pids.lines() {
+                check(&mut media(vm, &["aw", "quit", pid]))?
+            }
+            // With a program still running in a window, a terminal asks before it closes.
+            if wait(3, gone).is_err() {
+                let _ = check(&mut guest(vm, &["pkill", "-TERM", "-x", name]));
+                wait(5, gone)?;
+            }
         }
-        thread::sleep(Duration::from_secs(2));
     }
     Ok(())
 }
@@ -214,6 +226,54 @@ fn copy_app(m: &Machine, name: &str) -> R {
         ))?;
     }
     super::super::discard(&m.share.join(zip), &m.home)
+}
+/// The app that holds the program. Its signature covers the app's other files: the program copied
+/// alone is killed at its start (measured on Claude Code 2.1.354).
+fn app_around(program: &Path) -> R<&Path> {
+    program
+        .ancestors()
+        .find(|path| path.extension().is_some_and(|e| e == "app"))
+        .ok_or_else(|| format!("{} is not inside an app", program.display()))
+}
+/// Copies this Mac's Claude Code and returns its version.
+fn copy_claude(m: &Machine, bin: &str) -> R<String> {
+    let link = m.home.join(".local/bin/claude");
+    // The link names the version; the program it leads to is inside an app with no version in its name.
+    let version = io(fs::read_link(&link))?
+        .file_name()
+        .and_then(|x| x.to_str())
+        .ok_or("Cannot identify Claude version")?
+        .to_owned();
+    let program = io(fs::canonicalize(&link))?;
+    let app = app_around(&program)?;
+    let parent = app.parent().ok_or("Claude is not in a folder")?;
+    let inside = io(program.strip_prefix(parent).map_err(std::io::Error::other))?;
+    let archive = format!("claude-{}.tar", stamp());
+    check(
+        command("tar", &["-cf"])
+            .arg(m.share.join(&archive))
+            .arg("-C")
+            .arg(parent)
+            .arg(app.file_name().ok_or("Claude has no app name")?),
+    )?;
+    let folder = format!("/Users/admin/.local/share/claude/versions/bundles/{version}");
+    let copied = check(&mut guest(STAND, &["mkdir", "-p", &folder])).and_then(|()| {
+        check(&mut guest(
+            STAND,
+            &["tar", "-C", &folder, "-xf", &format!("{SHARE}/{archive}")],
+        ))
+    });
+    copied.and(io(fs::remove_file(m.share.join(archive))))?;
+    check(&mut guest(
+        STAND,
+        &[
+            "ln",
+            "-sf",
+            &format!("{folder}/{}", inside.display()),
+            &format!("{bin}/claude"),
+        ],
+    ))?;
+    Ok(version)
 }
 pub(super) fn prepare(m: &Machine) -> R {
     if !exists(STAND)? {
@@ -270,6 +330,18 @@ fn prepared(m: &Machine) -> R {
             "true",
         ],
     ))?;
+    // The image's desktop has widgets, and the weather names the town it is run in.
+    check(&mut guest(
+        STAND,
+        &[
+            "defaults",
+            "write",
+            "com.apple.WindowManager",
+            "StandardHideWidgets",
+            "-bool",
+            "true",
+        ],
+    ))?;
     check(&mut guest(STAND, &["killall", "Dock"]))?;
     if !silent(&mut guest(
         STAND,
@@ -298,48 +370,22 @@ fn prepared(m: &Machine) -> R {
         &["mkdir", "-p", &format!("/Users/admin/{config}")],
     ))?;
     input(STAND, &format!("/Users/admin/{config}/config"), &bytes)?;
-    let cli = io(fs::canonicalize(m.home.join(".local/bin/claude")))?;
-    let version = cli
-        .file_name()
-        .and_then(|x| x.to_str())
-        .ok_or("Cannot identify Claude version")?
-        .to_owned();
+    let bin = "/Users/admin/.local/bin";
+    check(&mut guest(
+        STAND,
+        &["mkdir", "-p", bin, "/Users/admin/.claude"],
+    ))?;
+    let version = copy_claude(m, bin)?;
     let task = env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .map(|p| p.join("task"))
         .find(|p| p.is_file())
         .ok_or("Cannot find task")?;
-    for (source, name) in [(&cli, "claude"), (&task, "task")] {
-        // Homebrew can install the source read-only. A second run replaces that copy.
-        check(
-            command("/bin/cp", &["-f"])
-                .arg(source)
-                .arg(m.share.join(name)),
-        )?;
-    }
-    let versions = "/Users/admin/.local/share/claude/versions";
-    let bin = "/Users/admin/.local/bin";
-    check(&mut guest(
-        STAND,
-        &["mkdir", "-p", versions, bin, "/Users/admin/.claude"],
-    ))?;
-    check(&mut guest(
-        STAND,
-        &[
-            "cp",
-            "-f",
-            &format!("{SHARE}/claude"),
-            &format!("{versions}/{version}"),
-        ],
-    ))?;
-    check(&mut guest(
-        STAND,
-        &[
-            "ln",
-            "-sf",
-            &format!("{versions}/{version}"),
-            &format!("{bin}/claude"),
-        ],
-    ))?;
+    // Homebrew can install the source read-only. A second run replaces that copy.
+    check(
+        command("/bin/cp", &["-f"])
+            .arg(task)
+            .arg(m.share.join("task")),
+    )?;
     check(&mut guest(
         STAND,
         &["cp", "-f", &format!("{SHARE}/task"), &format!("{bin}/task")],
@@ -348,26 +394,9 @@ fn prepared(m: &Machine) -> R {
     input(STAND, "/Users/admin/.zshrc", SHELL_RC.as_bytes())?;
     check(&mut guest(STAND, &["touch", "/Users/admin/.hushlogin"]))?;
     configure(STAND, &["setup", &version])?;
-    with_account(|| {
-        // Login shell supplies the recording account and runs the PTY driver in the filmed checkout.
-        let suffix = if env::var("AW_APPROVE_MANAGED_SETTINGS").as_deref() == Ok("1") {
-            " --approve-managed-settings"
-        } else {
-            ""
-        };
-        check(&mut guest(
-            STAND,
-            &[
-                "zsh",
-                "-lc",
-                &format!("cd {REPO} && exec {TOOL} media first-start{suffix}"),
-            ],
-        ))
-    })?;
-    configure(STAND, &["clear-starts"])?;
     check(&mut guest(STAND, &["open", "-a", "Ghostty"]))?;
     thread::sleep(Duration::from_secs(6));
-    quit_ghostty(STAND)?;
+    quit_terminals(STAND)?;
     check(&mut media(STAND, &["aw", "clear-notifications"]))
 }
 fn stop() -> R {
@@ -410,6 +439,57 @@ fn both(first: R, second: R) -> R {
         (first, second) => first.and(second),
     }
 }
+/// Claude's first start in the filmed checkout, as far as its input prompt. The login shell
+/// supplies the recording account.
+fn first_start() -> Command {
+    guest(
+        STAND,
+        &[
+            "zsh",
+            "-lc",
+            &format!("cd {REPO} && exec {TOOL} media first-start"),
+        ],
+    )
+}
+/// Has the owner answer, in the machine's window, what Claude asks about the settings of the
+/// owner's organization.
+fn trust_organization() -> R {
+    if silent(&mut first_start()) {
+        return Ok(());
+    }
+    println!(
+        "If Claude asks about managed settings, choose “Yes, I trust these settings” in the VM"
+    );
+    check(&mut guest(
+        STAND,
+        &[
+            "osascript",
+            "-e",
+            &format!(
+                "tell application \"Ghostty\" to new window with configuration {{initial working directory:\"{REPO}\", initial input:\"claude\" & return}}"
+            ),
+        ],
+    ))?;
+    // Each try takes a few seconds itself: some twenty minutes for the answer.
+    let trusted = wait(300, || silent(&mut first_start())).or_else(|_| check(&mut first_start()));
+    // Ghostty would ask before it closes a window whose program still runs.
+    let _ = check(&mut guest(STAND, &["pkill", "-TERM", "-x", "claude"]));
+    trusted
+}
+/// Has the owner answer the question about recording the screen past the system's picker. macOS 26
+/// asks it at the first recording and again after a month (measured on macOS 26.6.2).
+fn allow_recording() -> R {
+    let trial = format!(
+        "cd {REPO}; export AW_MEDIA_REPO={REPO}; {TOOL} media aw record /tmp/trial.mov /tmp/trial.t0 & \
+         sleep 6; pkill -INT -x aw-media; wait"
+    );
+    let _ = check(&mut guest(STAND, &["zsh", "-lc", &trial]));
+    let answered = || capture(&mut media(STAND, &["aw", "questions"])).is_ok_and(|q| q.is_empty());
+    if !answered() {
+        println!("Allow tart-guest-agent to record the screen in the VM");
+    }
+    wait(600, answered)
+}
 pub(super) fn grant(m: &Machine) -> R {
     then_stopped(|| granted(m))
 }
@@ -432,14 +512,44 @@ fn granted(m: &Machine) -> R {
                 ],
             ))
         })?;
-        quit_ghostty(STAND)?;
+        trust_organization()?;
+        configure(STAND, &["clear-starts"])?;
+        quit_terminals(STAND)?;
+        allow_recording()?;
         check(&mut media(STAND, &["stage", "up"]))?;
         println!("Allow Agent Watch to control Ghostty in the VM");
-        let result=check(&mut media(STAND,&["focus-asking-row"])).and_then(|()|wait(300,||{
-            capture(&mut guest(STAND,&["sqlite3",AUTH_DB,"select auth_value from access where client = 'com.glockbender.agentwatch' and indirect_object_identifier = 'com.mitchellh.ghostty'"])).as_deref()==Ok("2")
-        }));
+        let result = wait(600, || {
+            let answer = capture(&mut guest(
+                STAND,
+                &[
+                    "sqlite3",
+                    AUTH_DB,
+                    "select auth_value from access where client = 'com.glockbender.agentwatch' and indirect_object_identifier = 'com.mitchellh.ghostty'",
+                ],
+            ));
+            if answer.as_deref() == Ok("2") {
+                return true;
+            }
+            // macOS takes the question back after two minutes without an answer: ask again.
+            if capture(&mut media(STAND, &["aw", "questions"])).is_ok_and(|q| q.is_empty()) {
+                let _ = check(&mut media(STAND, &["focus-asking-row"]));
+            }
+            false
+        });
         check(&mut media(STAND, &["stage", "down"]))?;
         result
     })?;
-    quit_ghostty(STAND)
+    quit_terminals(STAND)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claude_is_copied_with_the_app_around_it() {
+        let app = Path::new("/h/versions/bundles/2.1.354@b8/claude.app");
+        assert_eq!(app_around(&app.join("Contents/MacOS/claude")), Ok(app));
+        assert!(app_around(Path::new("/h/versions/2.1.294")).is_err());
+    }
 }

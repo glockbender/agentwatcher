@@ -12,7 +12,7 @@ menu is open. Every change shows at once, on the widget itself.
 A theme holds every colour and animation. The built-in one is called Default; the first change
 you make copies it into a theme of your own, so Default stays as it was.
 
-<img src="../images/clip-theme.avif" alt="In the theme editor, the waiting lamp's second colour is set to red and the working lamp's cycle to the shortest; the widget's two lamps change at once" width="800">
+<img src="../images/clip-theme.avif" alt="In the theme editor, the waiting lamp's second colour is set to red and the working lamp's cycle to the shortest; the lamp in the widget and the samples beside the settings change at once" width="800">
 
 Open **Settings… → Appearance → Edit Theme**. The theme editor changes:
 

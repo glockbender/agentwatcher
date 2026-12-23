@@ -16,6 +16,8 @@ chat name, and open the matching conversation. **Waiting for you** lists all cha
 reply. The other **Recent** filters show up to 20 chats. Closed chats are not listed. **Usage profiles** shows the last observed
 limits and their time for the default Claude profile and configured Codex folders.
 
+<img src="../images/usage-profiles.png" alt="Usage by profile: what is left of the 5-hour and 7-day limits in the Claude folder and in two Codex folders, with the time of each reading" width="640">
+
 ## Working copies
 
 <img src="../images/working-copies.png" alt="Working copies of a project by size: two have caches that can go to the Trash, the third has local changes" width="570">

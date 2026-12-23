@@ -86,6 +86,26 @@ enum ReadmeShowcase {
         observedAt: now
     )
 
+    /// **Usage profiles** writes dates out, so its readings need a believable one: 2026-10-07.
+    private static let profilesReadAt = Date(timeIntervalSince1970: 1_791_370_000)
+
+    static let claudeProfileLimits = AgentUsageLimits(
+        source: .claude,
+        fiveHour: .init(usedPercentage: 23, resetsAt: profilesReadAt.addingTimeInterval(2 * 60 * 60)),
+        sevenDay: .init(usedPercentage: 41, resetsAt: profilesReadAt.addingTimeInterval(4 * 24 * 60 * 60)),
+        observedAt: profilesReadAt.addingTimeInterval(-8 * 60))
+
+    /// What two Codex folders last wrote about their limits, as a transcript holds it.
+    static let codexProfileLines: [String] = [(31, 12, -240.0), (64, 48, -3_900.0)].map { short, week, ago in
+        let seen = profilesReadAt.addingTimeInterval(ago)
+        let renews = [2.0 * 3600, 4 * 86_400].map { Int(profilesReadAt.addingTimeInterval($0).timeIntervalSince1970) }
+        return """
+            {"timestamp":"\(seen.ISO8601Format())","type":"event_msg","payload":{"type":"token_count",\
+            "rate_limits":{"primary":{"used_percent":\(short),"window_minutes":300,"resets_at":\(renews[0])},\
+            "secondary":{"used_percent":\(week),"window_minutes":10080,"resets_at":\(renews[1])}}}}
+            """
+    }
+
     /// One row per lamp, named by what the lamp means.
     static func legend() -> [SessionSnapshot] {
         let rows: [(String, SessionPhase)] = [

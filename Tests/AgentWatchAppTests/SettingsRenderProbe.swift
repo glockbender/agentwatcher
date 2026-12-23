@@ -45,6 +45,7 @@ final class SettingsRenderProbe: XCTestCase {
         try themes.create(named: "Shared with me")
         try draw(AnyView(ThemesPane(model: model)), height: 400, named: "settings-themes", in: directory)
         try draw(AnyView(RowPane(model: model)), height: 900, named: "settings-rows", in: directory)
+        try draw(AnyView(WidgetPane(model: model)), height: 400, named: "settings-widget", in: directory)
         try draw(AnyView(MenuBarPane(model: model)), height: 820, named: "settings-menu-bar", in: directory)
         try draw(AnyView(GeneralPane(model: model)), height: 900, named: "settings-general", in: directory)
         try draw(AnyView(ResourcesPane(model: model)), height: 660, named: "settings-resources-off", in: directory)

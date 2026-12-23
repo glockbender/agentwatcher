@@ -209,7 +209,8 @@ final class SessionOrderPreviewView: NSView {
     /// what they are drawn for.
     func setBackground(_ background: WidgetBackground, opacity: CGFloat) {
         backdrop?.removeFromSuperview()
-        let panel = makeBackgroundView(for: background, opacity: opacity)
+        appearance = background.controlAppearance
+        let panel = makeBackgroundView(for: background, opacity: opacity, contentAboveGlass: true)
         panel.frame = bounds
         panel.autoresizingMask = [.width, .height]
         addSubview(panel, positioned: .below, relativeTo: nil)

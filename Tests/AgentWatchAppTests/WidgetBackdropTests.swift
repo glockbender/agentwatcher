@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AppKit
+import SwiftUI
 import XCTest
 
 @testable import AgentWatchApp
@@ -42,6 +43,58 @@ final class WidgetBackdropTests: XCTestCase {
             XCTAssertTrue(backdrop.subviews.last === backdrop.content, material.rawValue)
             XCTAssertEqual(backdrop.content.alphaValue, 1, material.rawValue)
         }
+    }
+
+    /// The samples in the settings pages lie above the glass, and so does their colour: inside it
+    /// neither is drawn (`Backdrop` says why).
+    func testTheSettingsSamplesLieAboveTheGlass() {
+        for material in [WidgetMaterial.glass, .clearGlass] {
+            let backdrop = makeBackdrop(cornerRadius: 8, tint: .red, material: material, contentAboveGlass: true)
+            XCTAssertTrue(backdrop.content.superview === backdrop, material.rawValue)
+            XCTAssertTrue(backdrop.subviews.last === backdrop.content, material.rawValue)
+        }
+        let holder = NSHostingView(
+            rootView: SampleRowsPreview(
+                look: WidgetTheme.standard.dark, dark: true, layout: .standard, samples: SampleRowsPreview.pair))
+        holder.frame = NSRect(x: 0, y: 0, width: 500, height: SampleRowsPreview.pairHeight)
+        holder.layoutSubtreeIfNeeded()
+        let backdrops = descendants(of: holder).compactMap { $0 as? Backdrop }
+        XCTAssertFalse(backdrops.isEmpty)
+        for backdrop in backdrops {
+            XCTAssertTrue(backdrop.content.superview === backdrop)
+        }
+        let order = SessionOrderPreviewView()
+        order.setBackground(.defaultBackground, opacity: 1)
+        XCTAssertTrue(
+            order.subviews.compactMap { $0 as? Backdrop }.allSatisfy { $0.content.superview === $0 })
+    }
+
+    /// In a dark window the glass of a light sample is light as well, like the widget's own.
+    func testTheGlassOfASampleFollowsItsModeAndNotTheWindow() throws {
+        var look = WidgetTheme.standard.dark
+        look.widgetMaterial = .glass
+        for dark in [true, false] {
+            let expected: NSAppearance.Name = dark ? .darkAqua : .aqua
+            let holder = NSHostingView(
+                rootView: SampleRowsPreview(
+                    look: look, dark: dark, layout: .standard, samples: SampleRowsPreview.pair))
+            holder.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
+            holder.frame = NSRect(x: 0, y: 0, width: 500, height: SampleRowsPreview.pairHeight)
+            holder.layoutSubtreeIfNeeded()
+            let backdrop = try XCTUnwrap(descendants(of: holder).compactMap { $0 as? Backdrop }.first)
+            let surface = try XCTUnwrap(backdrop.subviews.first)
+            XCTAssertEqual(surface.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]), expected)
+
+            let order = SessionOrderPreviewView()
+            order.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
+            order.setBackground(dark ? .graphite : .pearl, opacity: 1)
+            let panel = try XCTUnwrap(order.subviews.compactMap { $0 as? Backdrop }.first)
+            XCTAssertEqual(panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]), expected)
+        }
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// Everything the widget shows goes into the backdrop's content, which on glass is inside

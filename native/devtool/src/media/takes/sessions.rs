@@ -123,6 +123,10 @@ pub(super) fn menu(s: &Scene) -> Result {
 pub(super) fn icon(s: &Scene, counts: bool) -> Result {
     s.show_widget(false)?;
     s.end_others()?;
+    // The settings left open by an earlier take would show under the terminal.
+    if let Ok((_, title)) = s.settings_window() {
+        s.ax("close", &[title])?;
+    }
     if counts {
         s.ax("press", args!["showWidgetSettings"])?;
         sleep(1.5);
