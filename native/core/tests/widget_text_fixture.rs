@@ -337,6 +337,7 @@ fn resources(input: &JsonValue) -> SessionResources {
         parts,
         total: usage(input),
         cpu_load: number(field(input, "cpuLoad")),
+        in_shared_server: false,
     }
 }
 

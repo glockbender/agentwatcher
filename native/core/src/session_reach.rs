@@ -563,14 +563,15 @@ pub fn claude_is_working(sessions: &[SessionSnapshot]) -> bool {
 
 /// The process a row is watched by, for when it exits: the agent's, for every Claude session
 /// and for a Codex thread in a terminal or a headless run. A Codex thread in the desktop app is
-/// watched through the app instead, which hosts many threads in one process.
+/// watched through the app instead, which hosts many threads in one process. A thread that runs
+/// in a server apart from the app ends with the server.
 pub fn watched_process(session: &SessionSnapshot) -> Option<i32> {
     let watched = session.source() == AgentSource::Claude
         || matches!(
             session.client_kind,
             Some(SessionClientKind::Headless | SessionClientKind::Cli)
         );
-    watched.then_some(session.agent_process_id).flatten()
+    watched.then(|| session.living_process_id()).flatten()
 }
 
 /// Whether the process holding `process_id` is still the agent a session heard from: it started
@@ -585,7 +586,8 @@ pub fn is_still_the_agent(
 
 /// Whether something still vouches for a session a previous launch remembered: for a desktop
 /// thread, its agent's desktop app — `desktop_app_running` answers whether it runs, or `None`
-/// when that agent's desktop app vouches for nothing — and otherwise its agent's process.
+/// when that agent's desktop app vouches for nothing — and otherwise its agent's process or the
+/// server that holds it.
 pub fn is_host_alive(
     session: &SessionSnapshot,
     started_at: impl FnOnce(i32) -> Option<Moment>,
@@ -596,7 +598,7 @@ pub fn is_host_alive(
     {
         return running;
     }
-    session.agent_process_id.is_some_and(|process_id| {
+    session.living_process_id().is_some_and(|process_id| {
         is_still_the_agent(process_id, session.last_observed_at, started_at)
     })
 }

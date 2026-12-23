@@ -1,10 +1,11 @@
 //! The supervisor's small rules, for a shell that asks through the bridge (`session_reach`):
 //! whether the sweep has work, whether a person's Claude is working, what the question to end an
-//! agent says and which process an ending may reach, which folder an event came from, and
-//! whether a remembered session still has its agent.
+//! agent says and which process an ending may reach, which folder an event came from, which
+//! `codex` may be showing a thread of the background server, and whether a remembered session
+//! still has its agent.
 //!
 //! The two asked often carry only what their rule reads — the rows' phases, a folder label — and
-//! the three asked rarely carry whole sessions; which process an ending may reach carries its
+//! the four asked rarely carry whole sessions; which process an ending may reach carries its
 //! two process numbers. The facts about processes are sent with the
 //! question: none of these rules asks twice or in an order, so nothing here replays (ADR-0050 is
 //! for the rules that do).
@@ -13,6 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::agents_heard::HeardFolder;
+use crate::codex_clients::{CodexProgram, clients_of};
 use crate::end_agent_question::may_terminate;
 use crate::engine_bridge::{moment, optional};
 use crate::memory_files::SessionRecord;
@@ -46,6 +48,14 @@ pub(crate) enum Rule {
         #[serde(rename = "ownProcessID")]
         own_process_id: i32,
     },
+    /// The `codex` programs with a terminal that may be showing the session's thread
+    /// (`codex_clients::clients_of`): their process numbers.
+    #[serde(rename = "codexClients")]
+    CodexClients {
+        session: Value,
+        folder: Option<String>,
+        programs: Vec<Program>,
+    },
     /// The label the request carries, and the default folder's canonical path.
     #[serde(rename = "reportingFolder")]
     ReportingFolder {
@@ -63,6 +73,16 @@ pub(crate) enum Rule {
         #[serde(rename = "desktopAppRunning")]
         desktop_app_running: Option<bool>,
     },
+}
+
+/// `CodexTerminalProgram`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Program {
+    #[serde(rename = "processID")]
+    process_id: i32,
+    arguments: Vec<String>,
+    working_directory: Option<String>,
 }
 
 pub(crate) fn answer(rule: Rule) -> Option<Value> {
@@ -93,6 +113,25 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
             process_id,
             own_process_id,
         } => json!(may_terminate(process_id, own_process_id)),
+        Rule::CodexClients {
+            session,
+            folder,
+            programs,
+        } => {
+            let programs: Vec<CodexProgram> = programs
+                .into_iter()
+                .map(|program| CodexProgram {
+                    process_id: program.process_id,
+                    arguments: program.arguments,
+                    working_directory: program.working_directory,
+                })
+                .collect();
+            json!(clients_of(
+                &session_of(&session)?,
+                folder.as_deref(),
+                &programs
+            ))
+        }
         Rule::ReportingFolder {
             label,
             default_folder,

@@ -76,13 +76,16 @@ impl SampledProcess {
     }
 }
 
-/// A process that holds many sessions and names none of them: Codex's `app-server` inside
-/// its desktop application runs every thread. Its rows have no process of their own, so the
-/// sampler finds it rather than a row naming it.
+/// A process that holds many sessions and names none of them: Codex's `app-server` runs every
+/// thread of its desktop application, and another one those of every terminal. Its rows have no
+/// process of their own, so the sampler finds it rather than a row naming it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SharedAgentHost {
     pub process_id: i32,
     pub source: AgentSource,
+    /// Whether it is part of the agent's desktop application, or a server of its own that serves
+    /// terminals.
+    pub in_application: bool,
 }
 
 /// The process an agent's desktop application starts from, with everything under it that no
@@ -216,6 +219,10 @@ pub struct SessionResources {
     /// or `None` on the first report that saw the session, and on one sampled no later than
     /// the report before it.
     pub cpu_load: Option<f64>,
+    /// Whether the agent runs in a server apart from its desktop application
+    /// (`SessionSnapshot::runs_in_a_shared_server`): only its commands are counted here, and
+    /// they are no part of what the application costs.
+    pub in_shared_server: bool,
 }
 
 impl SessionResources {
@@ -225,6 +232,7 @@ impl SessionResources {
             parts: BTreeMap::new(),
             total: ResourceUsage::ZERO,
             cpu_load: None,
+            in_shared_server: false,
         }
     }
 }

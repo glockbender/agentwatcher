@@ -241,7 +241,7 @@ final class ProjectBrowserModel: ObservableObject {
         if self.claudeUsage != claudeUsage { self.claudeUsage = claudeUsage }
         let candidates = sessions.filter(ProjectSessionLookup.isCandidate).sorted { $0.id < $1.id }
         let sameIdentities = snapshots.elementsEqual(candidates) {
-            $0.id == $1.id && $0.transcriptLabel == $1.transcriptLabel && $0.agentProcessID == $1.agentProcessID
+            $0.id == $1.id && $0.transcriptLabel == $1.transcriptLabel && $0.livingProcessID == $1.livingProcessID
                 && $0.projectName == $1.projectName && $0.gitBranch == $1.gitBranch
         }
         let sourceChanged = self.readsTranscripts != readsTranscripts || self.folders != folders
@@ -337,7 +337,7 @@ final class ProjectBrowserModel: ObservableObject {
             guard let location else {
                 // The chat came back under a new process while the old one was looked for.
                 if let current = snapshots.first(where: { $0.id == entry.id }),
-                    current.agentProcessID != snapshot.agentProcessID
+                    current.livingProcessID != snapshot.livingProcessID
                 {
                     open(entry)
                     return

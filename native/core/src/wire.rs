@@ -108,6 +108,14 @@ pub struct HookIngressRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub agent_process_id: Option<i32>,
+    /// The process that holds the session among others, when it has none of its own.
+    #[serde(
+        default,
+        rename = "sharedHostProcessID",
+        deserialize_with = "whole_number::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub shared_host_process_id: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_kind: Option<SessionClientKind>,
     /// What the sender read out of the session's own files: free text, written by a model or
@@ -153,6 +161,7 @@ impl HookIngressRequest {
             declared_event: declared_event.to_owned(),
             payload,
             agent_process_id: None,
+            shared_host_process_id: None,
             client_kind: None,
             description: None,
             tool_runs_in_background: None,

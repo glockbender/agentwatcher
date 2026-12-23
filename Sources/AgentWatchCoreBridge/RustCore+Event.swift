@@ -77,6 +77,7 @@ extension RustCore {
         let userInputRequestKind: UserInputRequestKind?
         let agentID: String?
         let agentProcessID: Int32?
+        let sharedHostProcessID: Int32?
         let clientKind: SessionClientKind?
         let forkedFromSessionID: String?
         let startedAsCopy: Bool
@@ -88,7 +89,8 @@ extension RustCore {
                 activityID: activityID, observedAt: observedAt, kind: kind, mode: mode, activityKind: activityKind,
                 activityOutlivesTurn: activityOutlivesTurn, activityOutlivesItsCall: activityOutlivesItsCall,
                 userInputRequestKind: userInputRequestKind, agentID: agentID, agentProcessID: agentProcessID,
-                clientKind: clientKind, forkedFromSessionID: forkedFromSessionID, startedAsCopy: startedAsCopy,
+                sharedHostProcessID: sharedHostProcessID, clientKind: clientKind,
+                forkedFromSessionID: forkedFromSessionID, startedAsCopy: startedAsCopy,
                 backgroundWork: backgroundWork)
         }
     }

@@ -95,12 +95,12 @@ public struct ClaudeProcessRules: AgentProcessRules {
     }
 
     /// Never: one `claude` process is one session.
-    public func isSharedHost(
+    public func sharedHost(
         executableName: String,
         executablePath: () -> String?,
         arguments: () -> [String]?
-    ) -> Bool {
-        false
+    ) -> SharedHostKind? {
+        nil
     }
 
     /// Every live Claude session, as much as a row can honestly say about one.

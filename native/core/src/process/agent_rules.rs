@@ -122,10 +122,28 @@ pub struct LiveProcesses<'a> {
 pub trait AgentProcessRules {
     /// The process a hook names as its session's, found among the hook's ancestors — nearest
     /// first — or `None` where the process would not tell this session from others.
-    fn agent_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32>;
+    fn agent_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32>;
 
-    /// The process of a headless run, which holds that one session and nothing else.
-    fn headless_run_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32>;
+    /// The process that holds this session among others, for a session that has none of its own
+    /// and does not run in the agent's desktop application: it lives while the session does, and
+    /// nothing else may be asked of it as of the session's own.
+    fn shared_host_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32>;
+
+    /// The process of a headless run, which holds that one session and nothing else: a person
+    /// may end the run by ending it.
+    fn headless_run_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32>;
 
     /// Where the session runs, or `None` when the ancestry does not make it trustworthy.
     fn client_kind(
@@ -146,16 +164,26 @@ pub trait AgentProcessRules {
     /// and named as the system names it, or `None` for a program of no such application.
     fn desktop_application(&self, executable_path: &str) -> Option<&'static str>;
 
-    /// Whether a process holds many sessions at once and names none of them. The paths and the
-    /// arguments are asked for only when the name makes it worth it; `ancestor_paths` are the
-    /// programs above the process, for a host that lies outside its application's folder.
-    fn is_shared_host(
+    /// Which kind of host a process is, when it holds many sessions at once and names none of
+    /// them. The paths and the arguments are asked for only when the name makes it worth it;
+    /// `ancestor_paths` are the programs above the process, for a host that lies outside its
+    /// application's folder.
+    fn shared_host(
         &self,
         executable_name: &str,
         executable_path: &dyn Fn() -> Option<String>,
         ancestor_paths: &dyn Fn() -> Vec<String>,
         arguments: &dyn Fn() -> Option<Vec<String>>,
-    ) -> bool;
+    ) -> Option<SharedHostKind>;
+}
+
+/// Whose a process that holds many sessions is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SharedHostKind {
+    /// The agent's desktop application's: its sessions are the application's chats.
+    Application,
+    /// A background server of its own, which runs the sessions of every terminal.
+    Server,
 }
 
 /// The rules for this agent's processes. Claude's read the records through `live_record` and
@@ -445,15 +473,32 @@ fn has_ancestor_in(
 }
 
 impl AgentProcessRules for ClaudeProcessRules<'_> {
-    fn agent_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32> {
+    fn agent_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        _arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32> {
         ancestors
             .iter()
             .find(|snapshot| self.is_agent_process(snapshot))
             .map(|snapshot| snapshot.process_id)
     }
 
-    fn headless_run_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32> {
-        self.agent_process_id(ancestors)
+    /// Never: one `claude` process is one session.
+    fn shared_host_process_id(
+        &self,
+        _ancestors: &[ProcessSnapshot],
+        _arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32> {
+        None
+    }
+
+    fn headless_run_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32> {
+        self.agent_process_id(ancestors, arguments_of)
     }
 
     fn client_kind(
@@ -523,14 +568,14 @@ impl AgentProcessRules for ClaudeProcessRules<'_> {
     }
 
     /// Never: one `claude` process is one session.
-    fn is_shared_host(
+    fn shared_host(
         &self,
         _executable_name: &str,
         _executable_path: &dyn Fn() -> Option<String>,
         _ancestor_paths: &dyn Fn() -> Vec<String>,
         _arguments: &dyn Fn() -> Option<Vec<String>>,
-    ) -> bool {
-        false
+    ) -> Option<SharedHostKind> {
+        None
     }
 }
 
@@ -561,13 +606,9 @@ impl CodexProcessRules {
             && !components.contains(&"chatgpt.app")
             && !components.contains(&"codex.app")
     }
-}
 
-impl AgentProcessRules for CodexProcessRules {
-    /// The nearest `codex` above the hook, and nothing under the desktop application: it holds
-    /// every thread in one process. Measured on Codex 0.161.0: a hook of the interactive program
-    /// is that process's child, as a hook of `codex exec` is.
-    fn agent_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32> {
+    /// The nearest `codex` above a hook, when nothing above the hook is the desktop application.
+    fn nearest_cli_process(ancestors: &[ProcessSnapshot]) -> Option<i32> {
         if ancestors.iter().any(Self::is_desktop_process) {
             return None;
         }
@@ -577,14 +618,70 @@ impl AgentProcessRules for CodexProcessRules {
             .map(|snapshot| snapshot.process_id)
     }
 
+    /// Whether a `codex` started with these arguments is a server that holds many threads.
+    fn is_app_server(arguments: &[String]) -> bool {
+        arguments.iter().any(|word| word == "app-server")
+    }
+
+    /// Whether it is the background server that every terminal's `codex` shares. Measured on
+    /// Codex 0.179.0: `codex app-server --listen unix:// … --managed-daemon`.
+    ///
+    /// An `app-server` without that mark belongs to the program that started it, as an IDE's
+    /// extension does. Such a program was never measured, so its threads are read as those of any
+    /// `codex` in a terminal: a click climbs from the server to the program's window.
+    fn is_managed_daemon(arguments: &[String]) -> bool {
+        Self::is_app_server(arguments) && arguments.iter().any(|word| word == "--managed-daemon")
+    }
+}
+
+impl AgentProcessRules for CodexProcessRules {
+    /// The nearest `codex` above the hook, when it holds this one thread, as `codex --no-daemon`
+    /// does. Measured on Codex 0.161.0 and 0.179.0: a hook of such a program is its child.
+    ///
+    /// None under the desktop application and none under the background server, each of which
+    /// holds many threads in one process — and then never the next `codex` above it: a server
+    /// started by a client may stand under that client, which shows only one of the server's
+    /// threads. A program whose arguments the system will not give is taken for a thread's own.
+    fn agent_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32> {
+        Self::nearest_cli_process(ancestors).filter(|process_id| {
+            !arguments_of(*process_id).is_some_and(|arguments| Self::is_managed_daemon(&arguments))
+        })
+    }
+
+    /// The background server the thread runs in. Measured on Codex 0.179.0: plain `codex` in a terminal is a
+    /// client, and its thread's hooks are children of one `codex app-server` all terminals share.
+    fn shared_host_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32> {
+        Self::nearest_cli_process(ancestors).filter(|process_id| {
+            arguments_of(*process_id).is_some_and(|arguments| Self::is_managed_daemon(&arguments))
+        })
+    }
+
     /// The nearest `codex` above the hook, wherever the program is installed: the copy inside
     /// ChatGPT.app runs `codex exec` too. Measured on Codex 0.153.4: a hook of `codex exec` is
-    /// that process's child, or its shell's.
-    fn headless_run_process_id(&self, ancestors: &[ProcessSnapshot]) -> Option<i32> {
+    /// that process's child, or its shell's; on 0.179.0 it uses no shared server.
+    ///
+    /// None for any server, and none when the system will not give the arguments: ending the run
+    /// ends this process, and a server's end would take every thread with it.
+    fn headless_run_process_id(
+        &self,
+        ancestors: &[ProcessSnapshot],
+        arguments_of: ArgumentsOf<'_>,
+    ) -> Option<i32> {
         ancestors
             .iter()
             .find(|snapshot| snapshot.executable_name.to_lowercase() == "codex")
             .map(|snapshot| snapshot.process_id)
+            .filter(|process_id| {
+                arguments_of(*process_id).is_some_and(|arguments| !Self::is_app_server(&arguments))
+            })
     }
 
     fn client_kind(
@@ -621,29 +718,33 @@ impl AgentProcessRules for CodexProcessRules {
         CODEX_PACKAGE.holds(executable_path).then_some(package)
     }
 
-    /// The desktop application's `codex app-server`, which holds every thread's commands: inside
-    /// the application's bundle on macOS, and under its package's program on Windows.
-    fn is_shared_host(
+    /// The `codex app-server` of the desktop application, which lies inside its bundle on macOS
+    /// and runs under its package's program on Windows, and the background server of the
+    /// terminals: each holds its threads' commands.
+    fn shared_host(
         &self,
         executable_name: &str,
         executable_path: &dyn Fn() -> Option<String>,
         ancestor_paths: &dyn Fn() -> Vec<String>,
         arguments: &dyn Fn() -> Option<Vec<String>>,
-    ) -> bool {
+    ) -> Option<SharedHostKind> {
         if executable_name.to_lowercase() != "codex" {
-            return false;
+            return None;
         }
-        let Some(path) = executable_path() else {
-            return false;
-        };
+        let path = executable_path()?;
+        let arguments = arguments()?;
+        if !Self::is_app_server(&arguments) {
+            return None;
+        }
         let belongs = self.desktop_application(&path).is_some()
             || ancestor_paths()
                 .iter()
                 .any(|path| CODEX_PACKAGE.holds(path));
-        if !belongs {
-            return false;
+        if belongs {
+            Some(SharedHostKind::Application)
+        } else {
+            Self::is_managed_daemon(&arguments).then_some(SharedHostKind::Server)
         }
-        arguments().is_some_and(|arguments| arguments.iter().any(|word| word == "app-server"))
     }
 }
 

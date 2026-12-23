@@ -67,15 +67,18 @@ public struct SampledProcess: Equatable, Sendable {
 }
 
 /// A process that holds many sessions and names none of them: Codex's `app-server` inside
-/// ChatGPT.app runs every thread. Its rows have no process of their own, so the sampler finds
-/// it rather than a row naming it.
+/// ChatGPT.app runs every thread of it, and another one those of every terminal. Its rows have no
+/// process of their own, so the sampler finds it rather than a row naming it.
 public struct SharedAgentHost: Hashable, Sendable {
     public let processID: Int32
     public let source: AgentSource
+    /// Whether it is part of the agent's desktop application, or the server terminals share.
+    public let inApplication: Bool
 
-    public init(processID: Int32, source: AgentSource) {
+    public init(processID: Int32, source: AgentSource, inApplication: Bool = true) {
         self.processID = processID
         self.source = source
+        self.inApplication = inApplication
     }
 }
 
@@ -219,17 +222,22 @@ public struct SessionResources: Equatable, Sendable {
     /// Cores used over the interval since the previous report — 1 is one core fully busy —
     /// or `nil` on the first report that saw the session.
     public var cpuLoad: Double?
+    /// Whether the agent runs in the server terminals share (`SessionSnapshot.sharedHostProcessID`):
+    /// only its commands are counted here, and they are no part of what ChatGPT.app costs.
+    public var inSharedServer: Bool
 
     public init(
         sessionID: String,
         parts: [ResourcePart: ResourceUsage] = [:],
         total: ResourceUsage = .zero,
-        cpuLoad: Double? = nil
+        cpuLoad: Double? = nil,
+        inSharedServer: Bool = false
     ) {
         self.sessionID = sessionID
         self.parts = parts
         self.total = total
         self.cpuLoad = cpuLoad
+        self.inSharedServer = inSharedServer
     }
 }
 

@@ -1069,6 +1069,8 @@ pub(crate) struct Event {
     agent_id: Option<String>,
     #[serde(rename = "agentProcessID", default)]
     agent_process_id: Option<i32>,
+    #[serde(rename = "sharedHostProcessID", default)]
+    shared_host_process_id: Option<i32>,
     #[serde(rename = "clientKind", default)]
     client_kind: Option<SessionClientKind>,
     #[serde(rename = "forkedFromSessionID", default)]
@@ -1099,6 +1101,7 @@ impl Event {
             user_input_request_kind: self.user_input_request_kind.map(|kind| kind.0),
             agent_id: self.agent_id,
             agent_process_id: self.agent_process_id,
+            shared_host_process_id: self.shared_host_process_id,
             client_kind: self.client_kind,
             forked_from_session_id: self.forked_from_session_id,
             started_as_copy: self.started_as_copy,

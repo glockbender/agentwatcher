@@ -124,6 +124,17 @@ final class HeadlessRunRowTests: XCTestCase {
         XCTAssertFalse(HeadlessRun.mayTerminate(100, ownProcessID: 100))
     }
 
+    /// With only a hidden run going on the widget is empty, and what it says there is read anew:
+    /// the run's own hooks may have just ended the complaint.
+    @MainActor func testAHiddenRunLeavesTheWidgetWithNoRow() {
+        let run = testSession(clientKind: .headless, lastObservedAt: Date())
+        XCTAssertTrue(AppDelegate.drawsNoRow([run], headlessRunsShown: false))
+        XCTAssertFalse(AppDelegate.drawsNoRow([run], headlessRunsShown: true))
+        XCTAssertTrue(AppDelegate.drawsNoRow([], headlessRunsShown: true))
+        XCTAssertFalse(
+            AppDelegate.drawsNoRow([run, testSession(lastObservedAt: Date())], headlessRunsShown: false))
+    }
+
     /// When a test's agent process began: long ago, but inside the span the core holds a moment
     /// in (1678–2261), since the process pairing goes into the memory file the core writes.
     private static let longAgo = Date(timeIntervalSince1970: 1_000_000_000)

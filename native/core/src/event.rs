@@ -65,6 +65,8 @@ pub struct EventEnvelope {
     /// every event, because every hook carries it.
     pub agent_id: Option<String>,
     pub agent_process_id: Option<i32>,
+    /// The process that holds the session among others, when it has none of its own.
+    pub shared_host_process_id: Option<i32>,
     pub client_kind: Option<SessionClientKind>,
     /// The session this one was copied from, when it is a copy. Labelled like `session_id`,
     /// so it can be matched against the row the original already has. On every event, not
@@ -106,6 +108,7 @@ impl EventEnvelope {
             user_input_request_kind: None,
             agent_id: None,
             agent_process_id: None,
+            shared_host_process_id: None,
             client_kind: None,
             forked_from_session_id: None,
             started_as_copy: false,
@@ -175,6 +178,7 @@ impl From<EventNormalizationError> for HookIngressError {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RequestFacts {
     pub agent_process_id: Option<i32>,
+    pub shared_host_process_id: Option<i32>,
     pub client_kind: Option<SessionClientKind>,
     pub description: Option<SessionDescription>,
     pub tool_runs_in_background: Option<bool>,
@@ -206,6 +210,7 @@ pub fn normalize_request(
         observed_at,
         RequestFacts {
             agent_process_id: request.agent_process_id,
+            shared_host_process_id: request.shared_host_process_id,
             client_kind: request.client_kind,
             // Sanitised here and not where the request is read: the reader is a plain
             // decoder, and a cap applied anywhere before it would guard only what the app
@@ -278,6 +283,7 @@ pub fn normalize(
         }
     });
     event.agent_process_id = facts.agent_process_id;
+    event.shared_host_process_id = facts.shared_host_process_id;
     event.client_kind = facts.client_kind;
     event.forked_from_session_id = string("forked_from_session_id", fields).map(str::to_owned);
 

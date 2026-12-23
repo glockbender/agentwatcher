@@ -48,6 +48,16 @@ final class ProjectSessionLookupTests: XCTestCase {
         XCTAssertFalse(ProjectSessionLookup.isCandidate(child))
         XCTAssertEqual(lookup.openWorkingFolders(of: [child]), lookup.openWorkingFolders(of: [row]))
 
+        // In a terminal the thread runs in the server terminals share, whose own folder is
+        // nobody's: the transcript names the thread's.
+        var served = row
+        served.clientKind = .cli
+        served.agentProcessID = nil
+        served.sharedHostProcessID = getpid()
+        XCTAssertEqual(lookup.openWorkingFolders(of: [served]), lookup.openWorkingFolders(of: [row]))
+        XCTAssertNil(namesOnly.openWorkingFolders(of: [served]))
+        XCTAssertFalse(ProjectSessionLookup.isCandidate(served), "it has no window of the application's")
+
         XCTAssertEqual(lookup.openWorkingFolders(of: [session(.codex, phase: .sessionClosed)]), [])
         XCTAssertEqual(named.link, DesktopSessionLink.codex(transcript: file, sessionLabel: row.transcriptLabel))
         XCTAssertEqual(lookup.location(of: row)?.directory?.path, home.path)

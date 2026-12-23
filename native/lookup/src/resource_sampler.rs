@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use agent_watch_core::process::{
-    AgentProcessRules, ClaudeSessionRecord, PathSpelling, process_rules,
+    AgentProcessRules, ClaudeSessionRecord, PathSpelling, SharedHostKind, process_rules,
 };
 use agent_watch_core::resources::{
     DesktopApplication, MachineMemory, ProcessTable, ProcessorTicks, ResourceUsage, SampledProcess,
@@ -169,7 +169,7 @@ struct ProcessFacts {
     path_checked: bool,
     executable_path: Option<String>,
     host_checked: bool,
-    host: Option<AgentSource>,
+    host: Option<(AgentSource, SharedHostKind)>,
     markers: Option<Vec<SessionMarker>>,
     working_directory_checked: bool,
     working_directory: Option<String>,
@@ -299,8 +299,12 @@ impl Pass<'_> {
     ) -> (Vec<SharedAgentHost>, Vec<DesktopApplication>) {
         let mut hosts = Vec::new();
         for &process_id in own {
-            if let Some(source) = self.host(process_id) {
-                hosts.push(SharedAgentHost { process_id, source });
+            if let Some((source, kind)) = self.host(process_id) {
+                hosts.push(SharedAgentHost {
+                    process_id,
+                    source,
+                    in_application: kind == SharedHostKind::Application,
+                });
             }
         }
         for host in &hosts {
@@ -436,7 +440,7 @@ impl Pass<'_> {
         }
     }
 
-    fn host(&mut self, process_id: i32) -> Option<AgentSource> {
+    fn host(&mut self, process_id: i32) -> Option<(AgentSource, SharedHostKind)> {
         let mut current = self.facts(process_id);
         if current.host_checked {
             return current.host;
@@ -450,13 +454,11 @@ impl Pass<'_> {
         let executable_path = || (kernel.executable_path)(process_id);
         let ancestor_paths = || self.ancestor_paths(process_id);
         let arguments = || (kernel.arguments)(process_id);
-        let host = self
-            .agents
-            .iter()
-            .find(|(_, rules)| {
-                rules.is_shared_host(&command_name, &executable_path, &ancestor_paths, &arguments)
-            })
-            .map(|(source, _)| *source);
+        let host = self.agents.iter().find_map(|(source, rules)| {
+            let kind =
+                rules.shared_host(&command_name, &executable_path, &ancestor_paths, &arguments)?;
+            Some((*source, kind))
+        });
         current.host = host;
         current.host_checked = true;
         self.store(current, process_id);

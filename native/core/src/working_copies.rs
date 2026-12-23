@@ -598,20 +598,22 @@ fn is_closed(session: &SessionSnapshot) -> bool {
 }
 
 /// The folders the open sessions work in, or `None` when one of them is not known: a cleanup
-/// decided without it could take a folder a chat is using. A chat in a desktop client has its
-/// folder from the client (`desktop_folder`), because many chats share one process; any other
-/// session has its own process's (`process_folder`).
+/// decided without it could take a folder a chat is using. A chat in a desktop client or in the
+/// server Codex's terminals share has its folder from its own files (`chat_folder`), because many
+/// chats share one process; any other session has its own process's (`process_folder`).
 pub fn open_working_folders<T: Ord>(
     sessions: &[SessionSnapshot],
-    mut desktop_folder: impl FnMut(&SessionSnapshot) -> Option<T>,
+    mut chat_folder: impl FnMut(&SessionSnapshot) -> Option<T>,
     mut process_folder: impl FnMut(&SessionSnapshot) -> Option<T>,
 ) -> Option<BTreeSet<T>> {
     sessions
         .iter()
         .filter(|session| !is_closed(session))
         .map(|session| {
-            if session.host_kind() == Some(SessionClientKind::Desktop) {
-                desktop_folder(session)
+            if session.host_kind() == Some(SessionClientKind::Desktop)
+                || session.runs_in_a_shared_server()
+            {
+                chat_folder(session)
             } else {
                 process_folder(session)
             }

@@ -353,6 +353,34 @@ fn a_codex_thread_in_a_terminal_is_watched_by_its_process() {
     assert_eq!(watched_process(&thread), Some(AGENT));
 }
 
+/// The server a thread runs in keeps its row alive and closes it by its own end. It is nobody's
+/// to end, and a click does not climb from it: above it may stand one client of many.
+#[test]
+fn a_codex_thread_in_the_shared_server_lives_with_the_server_and_offers_no_ending() {
+    let mut thread = session(
+        AgentSource::Codex,
+        SessionPhase::Idle,
+        Some(SessionClientKind::Cli),
+    );
+    thread.shared_host_process_id = Some(AGENT);
+
+    assert_eq!(watched_process(&thread), Some(AGENT));
+    assert!(is_host_alive(&thread, |_| Some(now()), |_| None));
+    assert!(!is_host_alive(&thread, |_| None, |_| Some(true)));
+    assert_eq!(thread.host_process_id(), None);
+    assert!(thread.runs_in_a_shared_server());
+
+    let mut pairs = AgentProcessPairs::default();
+    assert!(
+        !pairs.remember(&thread, |_| Some(now())),
+        "one process of many sessions names none of them"
+    );
+
+    let own = with_agent(thread.clone());
+    assert_eq!(own.living_process_id(), Some(AGENT));
+    assert!(!own.runs_in_a_shared_server());
+}
+
 // MARK: - ClosedTerminalRowTests
 
 /// The scan's half: the row is marked once the kernel says its terminal is gone.

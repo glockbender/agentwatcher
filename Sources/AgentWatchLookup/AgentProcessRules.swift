@@ -29,12 +29,21 @@ public protocol AgentProcessRules: Sendable {
     /// bundles, each ending in a slash. Their own processes are counted apart from the agents.
     var desktopApplicationBundles: [String] { get }
 
-    /// Whether a process holds many sessions at once and names none of them, so that its tree
-    /// has to be split by the markers below it.
+    /// Which kind of host a process is, when it holds many sessions at once and names none of
+    /// them, so that its tree has to be split by the markers below it.
     ///
     /// The path and the arguments are asked for only when the name makes it worth it: the
     /// resource sampler asks this of every process on the machine.
-    func isSharedHost(executableName: String, executablePath: () -> String?, arguments: () -> [String]?) -> Bool
+    func sharedHost(executableName: String, executablePath: () -> String?, arguments: () -> [String]?)
+        -> SharedHostKind?
+}
+
+/// Whose a process that holds many sessions is.
+public enum SharedHostKind: Equatable, Sendable {
+    /// The agent's desktop application's: its sessions are the application's chats.
+    case application
+    /// A background server of its own, which runs the sessions of every terminal.
+    case server
 }
 
 extension AgentSource {

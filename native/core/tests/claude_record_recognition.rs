@@ -66,13 +66,13 @@ fn an_agent_whose_version_was_deleted_is_known_by_its_record() {
     let rules = ClaudeProcessRules::new(&records);
     let claude = |_: i32| Some(words(&["claude"]));
 
-    assert_eq!(rules.agent_process_id(&ancestors), Some(39806));
+    assert_eq!(rules.agent_process_id(&ancestors, &|_| None), Some(39806));
     assert_eq!(
         rules.client_kind(&ancestors, &claude),
         Some(SessionClientKind::Cli)
     );
     assert_eq!(
-        ClaudeProcessRules::by_path_alone().agent_process_id(&ancestors),
+        ClaudeProcessRules::by_path_alone().agent_process_id(&ancestors, &|_| None),
         None
     );
 }
@@ -87,11 +87,11 @@ fn an_agent_reported_under_the_bundles_name_is_known_by_its_record() {
     let records = recording(&[11860], "", STARTED);
 
     assert_eq!(
-        ClaudeProcessRules::new(&records).agent_process_id(&ancestors),
+        ClaudeProcessRules::new(&records).agent_process_id(&ancestors, &|_| None),
         Some(11860)
     );
     assert_eq!(
-        ClaudeProcessRules::by_path_alone().agent_process_id(&ancestors),
+        ClaudeProcessRules::by_path_alone().agent_process_id(&ancestors, &|_| None),
         None
     );
 }
@@ -106,7 +106,7 @@ fn the_path_still_knows_a_session_without_a_record() {
     let records = recording(&[], "", STARTED);
 
     assert_eq!(
-        ClaudeProcessRules::new(&records).agent_process_id(&ancestors),
+        ClaudeProcessRules::new(&records).agent_process_id(&ancestors, &|_| None),
         Some(400)
     );
 }
@@ -209,7 +209,7 @@ fn a_session_claude_app_started_is_a_desktop_one() {
     );
     let rules = ClaudeProcessRules::new(&records);
 
-    assert_eq!(rules.agent_process_id(&ancestors), Some(8864));
+    assert_eq!(rules.agent_process_id(&ancestors, &|_| None), Some(8864));
     assert_eq!(
         rules.client_kind(&ancestors, &no_arguments),
         Some(SessionClientKind::Desktop)

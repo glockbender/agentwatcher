@@ -29,6 +29,7 @@ pub fn event_fields(event: &EventEnvelope) -> Value {
         user_input_request_kind,
         agent_id,
         agent_process_id,
+        shared_host_process_id,
         client_kind,
         forked_from_session_id,
         started_as_copy,
@@ -56,6 +57,7 @@ pub fn event_fields(event: &EventEnvelope) -> Value {
     );
     put("agentID", json!(agent_id));
     put("agentProcessID", json!(agent_process_id));
+    put("sharedHostProcessID", json!(shared_host_process_id));
     put("clientKind", json!(client_kind));
     put("forkedFromSessionID", json!(forked_from_session_id));
     put("startedAsCopy", json!(started_as_copy));
@@ -126,6 +128,7 @@ mod tests {
             user_input_request_kind: None,
             agent_id: None,
             agent_process_id: None,
+            shared_host_process_id: None,
             client_kind: None,
             forked_from_session_id: None,
             started_as_copy: false,
@@ -148,6 +151,7 @@ mod tests {
             user_input_request_kind: Some(UserInputRequestKind::ALL[0]),
             agent_id: Some("g".to_owned()),
             agent_process_id: Some(42),
+            shared_host_process_id: Some(43),
             client_kind: Some(SessionClientKind::Cli),
             forked_from_session_id: Some("f".to_owned()),
             started_as_copy: true,

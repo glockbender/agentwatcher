@@ -27,22 +27,28 @@ public struct CodexProcessRules: AgentProcessRules {
     }
 
     /// The desktop application's `codex app-server` that holds every thread's commands and MCP
-    /// servers. The smaller ones started with `--listen stdio://` and `codex exec-server` are left
-    /// out: nothing says yet what their children would be.
+    /// servers, and the background server that runs the threads of every terminal, marked
+    /// `--managed-daemon` — measured on Codex 0.179.0. The smaller ones started with
+    /// `--listen stdio://` and `codex exec-server` are left out: nothing says yet what their
+    /// children would be.
     /// `docs/agent-processes.md`, «Маркер сессии в окружении».
-    public func isSharedHost(
+    public func sharedHost(
         executableName: String,
         executablePath: () -> String?,
         arguments: () -> [String]?
-    ) -> Bool {
+    ) -> SharedHostKind? {
         guard
             executableName.lowercased() == "codex",
             let path = executablePath(),
-            Self.isDesktopProcess(ProcessSnapshot(processID: 0, executableName: executableName, executablePath: path))
+            let arguments = arguments(), arguments.contains("app-server")
         else {
-            return false
+            return nil
         }
-        return arguments()?.contains("app-server") == true
+        let program = ProcessSnapshot(processID: 0, executableName: executableName, executablePath: path)
+        if Self.isDesktopProcess(program) {
+            return .application
+        }
+        return arguments.contains("--managed-daemon") ? .server : nil
     }
 
     private static func isDesktopProcess(_ snapshot: ProcessSnapshot) -> Bool {

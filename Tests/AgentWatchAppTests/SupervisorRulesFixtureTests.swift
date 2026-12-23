@@ -262,4 +262,24 @@ final class SupervisorRulesFixtureTests: XCTestCase {
         XCTAssertEqual(SupervisorCore.reportingFolder(label: nil, defaultFolder: "/var/empty/.claude"), .default)
         XCTAssertEqual(SupervisorCore.isHostAlive(session, startedAt: nil, desktopAppRunning: nil), false)
     }
+
+    /// The rule is the core's alone (`native/core/tests/codex_clients.rs`); here is that its
+    /// question and answer cross the bridge.
+    func testTheCoreFindsTheClientsOfACodexThread() {
+        let label = HookCaptureRedactor.label(forRawIdentifier: "thread-1")
+        let thread = SessionSnapshot(
+            id: SessionSnapshot.id(source: .codex, sessionLabel: label), source: .codex, arrivalIndex: 0,
+            lastObservedAt: Date(timeIntervalSince1970: 1_000), sharedHostProcessID: 897)
+        let programs = [
+            CodexTerminalProgram(processID: 10, arguments: ["codex", "go"], workingDirectory: "/p/alpha"),
+            CodexTerminalProgram(processID: 11, arguments: ["codex"], workingDirectory: "/p/beta"),
+            CodexTerminalProgram(processID: 12, arguments: ["codex"], workingDirectory: nil),
+        ]
+        XCTAssertEqual(SupervisorCore.codexClients(of: thread, folder: "/p/alpha", among: programs), [10])
+        XCTAssertEqual(SupervisorCore.codexClients(of: thread, folder: nil, among: programs), [])
+        let resumed = CodexTerminalProgram(
+            processID: 13, arguments: ["codex", "resume", "thread-1"], workingDirectory: nil)
+        XCTAssertEqual(
+            SupervisorCore.codexClients(of: thread, folder: "/p/alpha", among: programs + [resumed]), [13])
+    }
 }

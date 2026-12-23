@@ -120,7 +120,7 @@ final class WireFixtureTests: XCTestCase {
                  "cwd": "C:\\Users\\someone\\project", "permission_mode": "plan"}
                 """#
             ),
-            agentProcessID: 4242,
+            agentProcessID: 4242, sharedHostProcessID: 4243,
             clientKind: .cli,
             description: SessionDescription(
                 title: "Port the core",

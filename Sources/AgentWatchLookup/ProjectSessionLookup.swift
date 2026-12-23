@@ -66,17 +66,21 @@ public struct ProjectSessionLookup: Sendable {
             && session.threadKind != .subagent && session.threadKind != .review
     }
 
-    /// A missing location must keep the cleanup decision open. In desktop clients many
-    /// chats share one process, so its current directory cannot stand in for a chat's folder.
+    /// A missing location must keep the cleanup decision open. In desktop clients and in the
+    /// server Codex's terminals share, many chats have one process, so its current directory
+    /// cannot stand in for a chat's folder.
     public func openWorkingFolders(of snapshots: [SessionSnapshot]) -> Set<URL>? {
         let open = snapshots.filter { $0.phase != .sessionClosed && $0.phase != .terminalClosed }
         guard !open.isEmpty else { return [] }
-        let desktop = open.filter { $0.hostKind == .desktop }
-        let directories = desktop.isEmpty ? [:] : desktopLocations(of: desktop)
+        let sharesProcess = { (session: SessionSnapshot) in
+            session.hostKind == .desktop || session.runsInASharedServer
+        }
+        let sharing = open.filter(sharesProcess)
+        let directories = sharing.isEmpty ? [:] : locationsByFile(of: sharing)
         var folders: Set<URL> = []
         for session in open {
             guard !Task.isCancelled else { return nil }
-            if session.hostKind == .desktop {
+            if sharesProcess(session) {
                 guard let directory = directories[session.id]?.directory else { return nil }
                 folders.insert(directory.resolvingSymlinksInPath().standardizedFileURL)
             } else {
@@ -99,10 +103,10 @@ public struct ProjectSessionLookup: Sendable {
     }
 
     public func locations(of snapshots: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
-        desktopLocations(of: snapshots.filter(Self.isCandidate))
+        locationsByFile(of: snapshots.filter(Self.isCandidate))
     }
 
-    private func desktopLocations(of candidates: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
+    private func locationsByFile(of candidates: [SessionSnapshot]) -> [String: ProjectSessionLocation] {
         let labels = Set(candidates.filter { $0.source == .codex }.map(\.transcriptLabel))
         let files = TranscriptLocator.uniqueMatches(
             sessionLabels: labels, source: .codex, roots: TranscriptLocator.roots(for: .codex, in: folders))
@@ -132,10 +136,16 @@ public struct ProjectSessionLookup: Sendable {
             guard let transcriptFiles, !Task.isCancelled else {
                 return ProjectSessionLocation(link: link, directory: nil)
             }
-            let head = transcriptFiles.readHead(file.path, SessionDescriptionResolver.codexSessionMetaByteCount)
-            let directory = head.flatMap { Self.codexDirectory(in: $0, sessionLabel: session.transcriptLabel) }
+            let directory = Self.codexFolder(
+                transcript: file, sessionLabel: session.transcriptLabel, files: transcriptFiles)
             return ProjectSessionLocation(link: link, directory: directory)
         }
+    }
+
+    /// The folder a Codex thread was started for, as its own transcript says.
+    public static func codexFolder(transcript: URL, sessionLabel: String, files: TitleFileSystem) -> URL? {
+        files.readHead(transcript.path, SessionDescriptionResolver.codexSessionMetaByteCount)
+            .flatMap { codexDirectory(in: $0, sessionLabel: sessionLabel) }
     }
 
     static func isRegularTranscript(_ file: URL) -> Bool {

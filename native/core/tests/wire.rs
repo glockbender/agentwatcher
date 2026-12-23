@@ -43,6 +43,7 @@ fn a_full_request() -> HookIngressRequest {
     .unwrap();
     HookIngressRequest {
         agent_process_id: Some(4242),
+        shared_host_process_id: Some(4243),
         client_kind: Some(SessionClientKind::Cli),
         description: Some(SessionDescription {
             title: Some("Port the core".to_owned()),
@@ -74,6 +75,7 @@ fn every_field_is_spelled_as_the_swift_app_reads_it() {
             "declaredEvent",
             "payload",
             "agentProcessID",
+            "sharedHostProcessID",
             "clientKind",
             "description",
             "toolRunsInBackground",
@@ -89,6 +91,7 @@ fn every_field_is_spelled_as_the_swift_app_reads_it() {
     assert_eq!(request["source"], "claude");
     assert_eq!(request["clientKind"], "cli");
     assert_eq!(request["agentProcessID"], 4242);
+    assert_eq!(request["sharedHostProcessID"], 4243);
     assert_eq!(request["backgroundWork"], serde_json::json!(["shell"]));
 }
 

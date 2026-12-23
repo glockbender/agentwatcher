@@ -70,6 +70,8 @@ public struct EventEnvelope: Codable, Equatable, Sendable {
     /// for what it is for and the measurement behind it.
     public let agentID: String?
     public let agentProcessID: Int32?
+    /// The process that holds the session among others, when it has none of its own.
+    public let sharedHostProcessID: Int32?
     public let clientKind: SessionClientKind?
     /// The session this one was copied from, when it is a copy — `/bg` and `/fork` continue a
     /// conversation in a new process under a new identifier. Labelled like `sessionID`, so it
@@ -102,6 +104,7 @@ public struct EventEnvelope: Codable, Equatable, Sendable {
         userInputRequestKind: UserInputRequestKind? = nil,
         agentID: String? = nil,
         agentProcessID: Int32? = nil,
+        sharedHostProcessID: Int32? = nil,
         clientKind: SessionClientKind? = nil,
         forkedFromSessionID: String? = nil,
         startedAsCopy: Bool = false,
@@ -121,6 +124,7 @@ public struct EventEnvelope: Codable, Equatable, Sendable {
         self.userInputRequestKind = userInputRequestKind
         self.agentID = agentID
         self.agentProcessID = agentProcessID
+        self.sharedHostProcessID = sharedHostProcessID
         self.clientKind = clientKind
         self.forkedFromSessionID = forkedFromSessionID
         self.startedAsCopy = startedAsCopy
@@ -169,6 +173,8 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
     public let declaredEvent: String
     public let payload: JSONValue
     public let agentProcessID: Int32?
+    /// The process that holds the session among others, when it has none of its own.
+    public let sharedHostProcessID: Int32?
     public let clientKind: SessionClientKind?
     /// What the sender read out of the session's own files.
     ///
@@ -223,6 +229,7 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
         declaredEvent: String,
         payload: JSONValue,
         agentProcessID: Int32? = nil,
+        sharedHostProcessID: Int32? = nil,
         clientKind: SessionClientKind? = nil,
         description: SessionDescription? = nil,
         toolRunsInBackground: Bool? = nil,
@@ -234,6 +241,7 @@ public struct HookIngressRequest: Codable, Equatable, Sendable {
         self.declaredEvent = declaredEvent
         self.payload = payload
         self.agentProcessID = agentProcessID
+        self.sharedHostProcessID = sharedHostProcessID
         self.clientKind = clientKind
         self.description = description
         self.toolRunsInBackground = toolRunsInBackground

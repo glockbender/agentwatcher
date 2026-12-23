@@ -120,9 +120,15 @@ fn a_codex_exec_hook_on_windows_names_its_codex() {
     })
     .collect();
 
-    assert_eq!(CodexProcessRules.agent_process_id(&ancestors), Some(200));
     assert_eq!(
-        CodexProcessRules.headless_run_process_id(&ancestors),
+        CodexProcessRules.agent_process_id(&ancestors, &|_| None),
+        Some(200)
+    );
+    assert_eq!(
+        CodexProcessRules.headless_run_process_id(&ancestors, &|_| Some(vec![
+            "codex".to_owned(),
+            "exec".to_owned()
+        ])),
         Some(200)
     );
     assert_eq!(

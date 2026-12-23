@@ -490,10 +490,10 @@ impl RowModel {
 
 /// Whether a reading of memory and processor can hold this session at all: it is open, and
 /// either a process of its own is known or it is a thread whose commands a reading finds under
-/// the app's shared host.
+/// a shared host.
 pub fn can_measure_resources(snapshot: &SessionSnapshot) -> bool {
     snapshot.phase != SessionPhase::SessionClosed
-        && (!root_process_ids(snapshot).is_empty() || is_app_thread(snapshot))
+        && (!root_process_ids(snapshot).is_empty() || owns_only_commands(snapshot))
 }
 
 /// A Codex thread in `ChatGPT.app`: no process of its own — the agent is the app's shared
@@ -502,6 +502,12 @@ pub fn is_app_thread(snapshot: &SessionSnapshot) -> bool {
     snapshot.source() == AgentSource::Codex
         && snapshot.client_kind == Some(SessionClientKind::Desktop)
         && root_process_ids(snapshot).is_empty()
+}
+
+/// A thread whose agent is a shared host: an app's, or the server terminals share. A reading
+/// holds only the commands the thread started.
+fn owns_only_commands(snapshot: &SessionSnapshot) -> bool {
+    is_app_thread(snapshot) || snapshot.runs_in_a_shared_server()
 }
 
 /// What the widget has to say about memory and processor: nothing while watching is off, and no
@@ -517,24 +523,25 @@ pub struct WidgetResources {
     /// The latest reading, if one has been taken since watching began.
     pub report: Option<ResourceReport>,
     /// Whether the system names no session for a command, as Windows does not (ADR-0040): the
-    /// commands of a thread in an app then go to nobody, and its figure would be a false zero.
+    /// commands of a thread in a shared host then go to nobody, and its figure would be a false
+    /// zero.
     pub leaves_app_threads_out: bool,
 }
 
 impl WidgetResources {
-    /// Whether a reading can hold this session: `can_measure_resources`, and not a thread in an
-    /// app where the system leaves those out.
+    /// Whether a reading can hold this session: `can_measure_resources`, and not a thread in a
+    /// shared host where the system leaves those out.
     pub fn can_measure(&self, snapshot: &SessionSnapshot) -> bool {
         can_measure_resources(snapshot) && !self.leaves_out(snapshot)
     }
 
     fn leaves_out(&self, snapshot: &SessionSnapshot) -> bool {
-        self.leaves_app_threads_out && is_app_thread(snapshot)
+        self.leaves_app_threads_out && owns_only_commands(snapshot)
     }
 
-    /// The session's total, while watching is on and a reading has it. A thread in
-    /// `ChatGPT.app` that a reading does not hold has no command running, which is nothing
-    /// rather than unknown.
+    /// The session's total, while watching is on and a reading has it. A thread in a shared host
+    /// that a reading does not hold has no command running, which is nothing rather than
+    /// unknown.
     pub fn figure(&self, snapshot: &SessionSnapshot) -> Option<ResourceFigure> {
         if !self.is_watching || self.leaves_out(snapshot) {
             return None;
@@ -543,7 +550,7 @@ impl WidgetResources {
         if let Some(session) = report.sessions.get(snapshot.id()) {
             return Some(session.figure());
         }
-        is_app_thread(snapshot).then_some(ResourceFigure {
+        owns_only_commands(snapshot).then_some(ResourceFigure {
             footprint: 0,
             cpu_load: None,
         })
@@ -553,7 +560,7 @@ impl WidgetResources {
     /// is off, or the session has no process to measure.
     ///
     /// A thread in an app whose commands the system ties to nobody gets the whole app's figure
-    /// alone.
+    /// alone, and one in the server terminals share gets nothing.
     pub fn card(&self, snapshot: &SessionSnapshot) -> Option<CardResources> {
         let application = self
             .report
@@ -569,7 +576,9 @@ impl WidgetResources {
             application,
         )?;
         if self.leaves_out(snapshot) && card != CardResources::NotRead {
-            return application.map(CardResources::Application);
+            return application
+                .filter(|_| is_app_thread(snapshot))
+                .map(CardResources::Application);
         }
         Some(card)
     }
@@ -594,7 +603,10 @@ pub fn card_resources(
     };
     let session = match held {
         Some(session) => session.clone(),
-        None if is_app_thread(snapshot) => SessionResources::new(snapshot.id()),
+        None if owns_only_commands(snapshot) => SessionResources {
+            in_shared_server: snapshot.runs_in_a_shared_server(),
+            ..SessionResources::new(snapshot.id())
+        },
         None => return Some(CardResources::NotRead),
     };
     Some(CardResources::Measured {

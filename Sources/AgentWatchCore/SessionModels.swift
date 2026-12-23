@@ -384,6 +384,11 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
     public var activities: [SessionActivity]
     public var lastObservedAt: Date
     public var agentProcessID: Int32?
+    /// The process that holds this session among others: the background server that runs the
+    /// Codex threads of every terminal. Never beside `agentProcessID`. The session ends with it,
+    /// and nothing else may be read from it: it is not this session's to end, and its folder,
+    /// arguments and terminal are not this session's (ADR-0069).
+    public var sharedHostProcessID: Int32?
     public var clientKind: SessionClientKind?
     public var contextTelemetry: SessionContextTelemetry?
     /// The model the session runs on, as its own agent names it.
@@ -497,9 +502,21 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
     }
 
     /// The process a click walks up from to find the session's window: the terminal showing
-    /// a background session, where there is one, and otherwise the agent's own.
+    /// a background session, where there is one, and otherwise the agent's own. Never the server
+    /// that holds the session: what stands above it may be one client of many, and a click on any
+    /// thread would open that one's window.
     public var hostProcessID: Int32? {
         clientKind == .background ? viewerProcessID ?? agentProcessID : agentProcessID
+    }
+
+    /// The process the session lives and dies with: its own, or the server that holds it.
+    public var livingProcessID: Int32? {
+        agentProcessID ?? sharedHostProcessID
+    }
+
+    /// A Codex thread in the server terminals share: its terminal is only a client of that server.
+    public var runsInASharedServer: Bool {
+        agentProcessID == nil && sharedHostProcessID != nil
     }
 
     /// The questions still unanswered, oldest first, reading the stored `nil` as none.
@@ -535,6 +552,7 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
         activities: [SessionActivity] = [],
         lastObservedAt: Date,
         agentProcessID: Int32? = nil,
+        sharedHostProcessID: Int32? = nil,
         clientKind: SessionClientKind? = nil,
         contextTelemetry: SessionContextTelemetry? = nil,
         modelName: String? = nil,
@@ -557,6 +575,7 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
         self.activities = activities
         self.lastObservedAt = lastObservedAt
         self.agentProcessID = agentProcessID
+        self.sharedHostProcessID = sharedHostProcessID
         self.clientKind = clientKind
         self.contextTelemetry = contextTelemetry
         self.modelName = modelName

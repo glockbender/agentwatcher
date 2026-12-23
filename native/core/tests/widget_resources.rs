@@ -310,6 +310,7 @@ fn report_of_the_app(footprint: u64, sessions: &[SessionSnapshot]) -> ResourceRe
         hosts: vec![SharedAgentHost {
             process_id: 501,
             source: AgentSource::Codex,
+            in_application: true,
         }],
         applications: vec![DesktopApplication::new(500, "ChatGPT")],
         ..ProcessTable::new(
@@ -357,6 +358,43 @@ fn the_card_of_a_thread_in_the_app_ends_with_what_the_whole_app_uses() {
         ..windows
     };
     assert_eq!(switched_off.card(&thread), None);
+}
+
+/// A terminal's thread in the server terminals share: its commands are its own, and the desktop
+/// application's figure is none of its business.
+#[test]
+fn the_card_of_a_thread_in_the_shared_server_speaks_of_the_server_and_no_app() {
+    let mut thread = app_thread();
+    thread.client_kind = Some(SessionClientKind::Cli);
+    thread.shared_host_process_id = Some(897);
+    let macos = watching(
+        true,
+        Some(report_of_the_app(
+            300 * MEGABYTE,
+            std::slice::from_ref(&thread),
+        )),
+    );
+    let windows = WidgetResources {
+        leaves_app_threads_out: true,
+        ..macos.clone()
+    };
+
+    assert_eq!(
+        resource_card_lines(&macos.card(&thread).expect("a reading was taken")),
+        [
+            "Commands only: memory 0 MB",
+            "The agent itself runs in Codex's shared server"
+        ]
+    );
+    assert_eq!(
+        macos.figure(&thread),
+        Some(ResourceFigure {
+            footprint: 0,
+            cpu_load: None
+        })
+    );
+    assert_eq!(windows.card(&thread), None);
+    assert_eq!(windows.figure(&thread), None);
 }
 
 /// Windows names no session for a command (ADR-0040), so nothing would be a false zero there.

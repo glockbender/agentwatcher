@@ -97,7 +97,18 @@ fn only_a_terminal_session_can_lose_its_terminal() {
     );
     desktop_start.client_kind = Some(SessionClientKind::Desktop);
     let desktop = ingest(&mut engine, &desktop_start);
+    // Its client may have quit in the middle of a turn that goes on in the server.
+    let mut served_start = event(
+        AgentSource::Codex,
+        "served",
+        EventKind::SessionStarted,
+        started(),
+    );
+    served_start.client_kind = Some(SessionClientKind::Cli);
+    served_start.shared_host_process_id = Some(897);
+    let served = ingest(&mut engine, &served_start);
 
+    assert_eq!(engine.mark_terminal_closed(served.id()), None);
     assert_eq!(engine.mark_terminal_closed(background.id()), None);
     assert_eq!(engine.mark_terminal_closed(desktop.id()), None);
 }

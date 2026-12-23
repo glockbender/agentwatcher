@@ -167,6 +167,7 @@ fn described() -> SessionSnapshot {
         moment(1_799_999_990),
     )])));
     session.agent_process_id = Some(4_242);
+    session.shared_host_process_id = Some(4_243);
     session.client_kind = Some(SessionClientKind::Desktop);
     session.context_telemetry = Some(SessionContextTelemetry {
         total_input_tokens: 123_456,
@@ -640,6 +641,7 @@ fn files_the_swift_app_wrote_read_as_it_reads_them() {
     assert_eq!(plain.phase, SessionPhase::Idle);
     assert_eq!(plain.title, None);
     assert_eq!(plain.agent_process_id, None);
+    assert_eq!(plain.shared_host_process_id, None);
     assert_eq!(plain.worked_once, None);
     assert_eq!(required.agent_processes, []);
 
