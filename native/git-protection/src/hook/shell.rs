@@ -45,6 +45,10 @@ pub(super) struct Parsed {
     pub(super) push_words: bool,
     /// How many commands so far the policy does not read and cannot call harmless.
     pub(super) unread: usize,
+    /// Whether the text read last leaves a shell open that waits for commands
+    /// (`commands::waits`). The reader of the command that holds the text takes it, since it
+    /// knows whether that command is given its input.
+    pub(super) waits: bool,
 }
 
 impl Parsed {
@@ -56,6 +60,7 @@ impl Parsed {
             unclear: None,
             push_words: push_words(text),
             unread: 0,
+            waits: false,
         }
     }
 
@@ -237,6 +242,8 @@ enum Input {
 struct Stage {
     /// It runs its input as code.
     reads: bool,
+    /// It leaves a shell open (`Parsed::waits`), and no redirection gives it its input.
+    waits: bool,
     // Where its text starts and ends.
     from: usize,
     to: usize,
@@ -261,6 +268,8 @@ struct Group {
     pipe: Pipeline,
     /// A command in it runs the group's input as code.
     reads: bool,
+    /// A command in it leaves a shell open that takes the group's input.
+    waits: bool,
 }
 
 // Each flag records a separate fact about the text being read.
@@ -280,6 +289,16 @@ struct Parser<'a, 'p> {
     redirected: bool,
     // The group just closed, which is a command so far: whether it runs its input as code.
     closed: Option<bool>,
+    /// `Stage::waits` of the group just closed.
+    closed_waits: bool,
+    /// A redirection gives the command being read its input.
+    fed: bool,
+    /// The words read last are a pattern of a `case`, not a command.
+    no_command: bool,
+    /// How many `case`s are open.
+    cases: usize,
+    /// Whether a command of this text leaves a shell open that takes the text's own input.
+    waits: bool,
     // Where the command being read starts.
     start: usize,
     /// A redirection writes to a file the hook cannot rule out as Git's own: one in `.git`, or
@@ -321,6 +340,11 @@ impl<'a, 'p> Parser<'a, 'p> {
             words: vec![],
             redirected: false,
             closed: None,
+            closed_waits: false,
+            fed: false,
+            no_command: false,
+            cases: 0,
+            waits: false,
             start: pos,
             writes_unknown: false,
             pipe: Pipeline::default(),
@@ -376,6 +400,8 @@ impl<'a, 'p> Parser<'a, 'p> {
         if depth > DEPTH_LIMIT {
             return Err(TOO_DEEP.into());
         }
+        // Read already, inside a word of the command: `echo $(bash)`.
+        let mut waits = mem::take(&mut self.parsed.waits) || commands::waits(&words);
         let found = commands::embedded(&words, commands::program);
         let inner = exact && found == commands::embedded(&words, commands::exact);
         let filled = self.filled || commands::fills_arguments(&words);
@@ -440,6 +466,14 @@ impl<'a, 'p> Parser<'a, 'p> {
                 }
             }
         }
+        // What these start is given words or input the hook does not see, or runs in another
+        // system, whose shell the hook does not guard.
+        waits |= mem::take(&mut self.parsed.waits)
+            && !commands::fills_arguments(&words)
+            && !words
+                .get(commands::command_index(&words))
+                .is_some_and(|w| commands::is_container(&commands::program(w)));
+        self.parsed.waits = waits;
         // `env cd x` and `/usr/bin/cd x` leave the folder where it was, and taking them to move it
         // would have the hook judge the next push in another repository.
         if commands::moves_folder(&words) && !commands::moves_this_shells_folder(&words) {
@@ -475,6 +509,8 @@ impl<'a, 'p> Parser<'a, 'p> {
         }
         let words = mem::take(&mut self.words);
         let mut reads = self.closed.take() == Some(true);
+        let mut waits = mem::take(&mut self.closed_waits);
+        let fed = mem::take(&mut self.fed);
         let from = self.compound_start(&words);
         let group_alone = words.is_empty() && !self.redirected;
         if !group_alone {
@@ -485,6 +521,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         }
         self.pipe.stages.push(Stage {
             reads,
+            waits,
             from,
             to: self.pos,
         });
@@ -492,7 +529,12 @@ impl<'a, 'p> Parser<'a, 'p> {
             return Ok(());
         }
         let harmless = commands::harmless(&words);
-        if let Some(command) = self.nested_command(words, self.depth, self.exact)? {
+        let found = self.nested_command(words, self.depth, self.exact)?;
+        waits |= mem::take(&mut self.parsed.waits);
+        if let Some(stage) = self.pipe.stages.last_mut() {
+            stage.waits = waits && !fed;
+        }
+        if let Some(command) = found {
             self.pipe.commands.push(command);
         } else if !harmless {
             self.parsed.unread += 1;
@@ -509,6 +551,11 @@ impl<'a, 'p> Parser<'a, 'p> {
     fn compound_start(&mut self, words: &[String]) -> usize {
         let mut from = self.start;
         for word in words {
+            match word.as_str() {
+                "case" => self.cases += 1,
+                "esac" => self.cases = self.cases.saturating_sub(1),
+                _ => {}
+            }
             match word.as_str() {
                 "for" | "select" | "case" | "while" | "until" | "if" => {
                     let first = self.pipe.stages.first();
@@ -550,6 +597,14 @@ impl<'a, 'p> Parser<'a, 'p> {
         let mut pipe = mem::take(&mut self.pipe);
         let apart = background || pipe.stages.len() > 1;
         self.hand_on(&mut pipe, apart);
+        // The stages after the first one read what the one before them prints.
+        let waits = !mem::take(&mut self.no_command)
+            && pipe.stages.first().is_some_and(|stage| stage.waits);
+        if let Some(group) = self.groups.last_mut() {
+            group.waits |= waits;
+        } else {
+            self.waits |= waits;
+        }
         // What one command is given also reaches a shell downstream of that command.
         let mut feeds_shell = false;
         for stage in pipe.stages.iter_mut().rev() {
@@ -574,16 +629,24 @@ impl<'a, 'p> Parser<'a, 'p> {
                 continue;
             }
             match input {
-                Input::Text(text) => self.nested(&text, exact, self.filled)?,
+                Input::Text(text) => self.input(&text, exact)?,
                 Input::Heredoc(n) => {
                     if let Some(body) = self.heredocs[n].body.take() {
-                        self.nested(&body, exact, self.filled)?;
+                        self.input(&body, exact)?;
                     } else {
                         self.heredocs[n].code = Some(exact);
                     }
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Reads code a shell is given as its input. A shell it starts goes on reading that input.
+    fn input(&mut self, text: &str, exact: bool) -> Check<()> {
+        let waits = self.parsed.waits;
+        self.nested(text, exact, self.filled)?;
+        self.parsed.waits = waits;
         Ok(())
     }
 
@@ -623,7 +686,7 @@ impl<'a, 'p> Parser<'a, 'p> {
                 self.parsed.unclear("a heredoc without its last line");
             }
             if let Some(exact) = code {
-                self.nested(&body, exact, self.filled)?;
+                self.input(&body, exact)?;
             } else {
                 self.heredocs[self.heredocs_read].body = Some(body);
             }
@@ -646,6 +709,7 @@ impl<'a, 'p> Parser<'a, 'p> {
             start: self.pos - 1,
             pipe,
             reads: false,
+            waits: false,
         });
         if kind == b'(' {
             self.scope = self.child_scope();
@@ -659,6 +723,9 @@ impl<'a, 'p> Parser<'a, 'p> {
         }
         self.end_pipeline()?;
         if let Some(group) = self.groups.pop() {
+            // `NAMES=(bash zsh)` is a list of words.
+            let list = self.text[..group.start].ends_with('=');
+            self.closed_waits = group.waits && !list;
             self.scope = group.scope;
             self.pipe = group.pipe;
             self.start = group.start;
@@ -724,9 +791,11 @@ impl<'a, 'p> Parser<'a, 'p> {
                 }
                 b')' => {
                     self.pos += 1;
+                    self.no_command = self.cases > 0;
                     if !self.close(b'(')? {
                         self.end_pipeline()?;
                         if until_paren {
+                            self.parsed.waits |= self.waits;
                             return Ok(self.pos);
                         }
                     }
@@ -752,6 +821,7 @@ impl<'a, 'p> Parser<'a, 'p> {
         }
         self.end_pipeline()?;
         self.read_heredocs()?;
+        self.parsed.waits |= self.waits;
         Ok(self.pos)
     }
 
@@ -771,12 +841,14 @@ impl<'a, 'p> Parser<'a, 'p> {
                 .count();
             let hyphen = self.remaining()[digits..].starts_with('-');
             if digits > 0 || hyphen {
+                self.fed |= op == "<&";
                 self.pos += digits + usize::from(hyphen);
                 return Ok(());
             }
         }
         let start = self.pos;
         let (target, _) = self.word()?;
+        self.fed |= op.starts_with('<') && target != "/dev/tty";
         if op.contains('>') && commands::may_name_git_files(&target) {
             self.writes_unknown = true;
         }
@@ -1059,6 +1131,123 @@ mod tests {
             "",
         ] {
             assert!(!git_push_words(text), "{text}");
+        }
+    }
+
+    fn waits(text: &str) -> bool {
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        parse(text, deadline).unwrap().waits
+    }
+
+    /// ADR-0070.
+    #[test]
+    fn a_shell_with_nothing_to_run_is_left_open() {
+        for text in [
+            "bash",
+            "/bin/sh -i",
+            "fish",
+            "bash --login",
+            "bash --norc --rcfile x",
+            "zsh -o errexit",
+            "bash -",
+            "bash -s -- a b",
+            "bash /dev/stdin",
+            "bash 2>&1 > out.txt",
+            "bash | tee log",
+            "bash < /dev/tty",
+            "bash &",
+            "FOO=1 bash",
+            "env FOO=1 bash -i",
+            "exec bash -l",
+            "command bash",
+            "sudo -u me bash",
+            "sudo -s",
+            "sudo -i",
+            "$SHELL",
+            "\"${SHELL}\" -l",
+            "cd x && bash",
+            "ls\nbash\nls < x",
+            "echo ls | bash; bash",
+            "(bash)",
+            "ls | cat; { cd x; bash; } | cat",
+            "if true; then bash; fi",
+            "echo $(bash)",
+            "bash -c bash",
+            "bash -c 'cd x; exec zsh'",
+            "eval bash",
+            "pwsh -NoLogo -Command bash",
+            "pwsh -noe -c Get-Date",
+            "cmd /c 'cd x & bash'",
+            "cmd /d /k dir",
+            "wsl",
+            "wsl ~ -d Ubuntu",
+            "wsl -d Ubuntu -e bash",
+        ] {
+            assert!(waits(text), "{text}");
+        }
+    }
+
+    /// ADR-0070. A pipe, a redirection or a script gives a shell its commands, and a word that
+    /// only names a shell starts none.
+    #[test]
+    fn a_shell_given_its_commands_is_not_left_open() {
+        for text in [
+            "bash x.sh",
+            "bash -x x.sh",
+            "bash \"$f\"",
+            "sh $script",
+            "bash -c ls",
+            "bash -lc \"$CMD\"",
+            "bash <(curl x)",
+            "bash --version",
+            "zsh --help",
+            "fish -v",
+            "fish --command=ls",
+            "command -v bash",
+            "if command -V zsh > /dev/null; then ls; fi",
+            "which bash; type sh",
+            "echo ls | bash",
+            "curl x | sudo bash -s -- --yes",
+            "echo ls |\n  bash 2>&1",
+            "bash < x.sh",
+            "bash 0<&3",
+            "bash <<< ls",
+            "bash <<'X'\nls\nX",
+            "bash <<'X'\nbash\nX",
+            "cat <<'X' |\nls\nX\nbash",
+            "(cd x; bash) < x.sh",
+            "echo ls | (cd x && bash)",
+            "echo ls | bash -c bash",
+            "echo ls | cmd /c bash",
+            "echo ls | pwsh -c bash",
+            "cmd /c 'type x | bash'",
+            "cmd /c 'bash < x'",
+            "cmd /c 'type x | (bash)'",
+            "ls *.sh | xargs -n1 bash",
+            "xargs bash < list",
+            "find . -exec bash {} \\;",
+            "parallel bash ::: a.sh b.sh",
+            "ssh host",
+            "ssh host bash",
+            "docker run -it img bash",
+            "docker run --name bash img",
+            "case $SHELL in\n  bash) echo b;;\n  zsh|sh) echo z;;\nesac",
+            "f() { case $1 in bash) echo b;; (zsh) echo z;; esac; }",
+            "NAMES=(bash)",
+            "NAMES+=(\n  bash\n  zsh\n)",
+            "for s in bash zsh; do echo $s; done",
+            "cat list | while read f; do bash \"$f\"; done",
+            "SHELL=bash make",
+            "cat > x.md <<'X'\n```bash\nls\n```\nX",
+            "python -i",
+            "pwsh -File x.ps1",
+            "pwsh -Command Get-Date",
+            "wsl --list",
+            "wsl ls",
+            "wsl bash x.sh",
+            "",
+        ] {
+            assert!(!waits(text), "{text}");
         }
     }
 

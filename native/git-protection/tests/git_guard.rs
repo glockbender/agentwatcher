@@ -1831,6 +1831,40 @@ fn a_pipe_goes_on_after_a_line_break_or_a_bracket() {
     decides(&bundle, &repo, &refused, &passed);
 }
 
+/// ADR-0070. Codex types into an open shell through a tool that calls no hook, so it opens none.
+/// Claude Code has no such tool and keeps its answer. A command given as a list is read too.
+#[test]
+fn only_codex_is_refused_a_shell_left_open() {
+    let bundle = Bundle::new();
+    let repo = bundle.repo_with_remote();
+    let codex = |command: Value| {
+        bundle.invoke(
+            "codex",
+            &json!({"cwd": repo, "tool_input": {"command": command}}).to_string(),
+        )
+    };
+    for command in [
+        json!("bash"),
+        json!("cd . ; bash -i"),
+        json!(["bash", "-l"]),
+    ] {
+        let reason = denial(&codex(command.clone()));
+        assert!(reason.contains("leaves a shell open"), "{command} {reason}");
+        assert!(!reason.contains("push"), "{command} {reason}");
+    }
+    for command in [
+        json!("bash --version"),
+        json!("echo ls | bash"),
+        json!("bash <<'EOF'\nls\nEOF"),
+        json!("bash script.sh"),
+        json!(["bash", "-lc", "ls"]),
+    ] {
+        let output = codex(command.clone());
+        assert!(output.is_empty(), "{command} {output}");
+    }
+    decides(&bundle, &repo, &[], &["bash", "cd . ; bash -i"]);
+}
+
 /// A group or a loop prints what its own commands print: what stands before it does not count.
 /// And a text that holds `git` and `push` inside other words is no push.
 #[test]

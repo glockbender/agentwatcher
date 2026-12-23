@@ -40,8 +40,20 @@ pub(super) fn launched_script(args: &[String]) -> Result<String, &'static str> {
     Err("cmd reading its commands from its input")
 }
 
+/// Whether `/k` keeps `cmd` open for more commands after the one it is given (ADR-0070).
+pub(super) fn stays_open(args: &[String]) -> bool {
+    args.iter()
+        .map_while(|arg| arg.strip_prefix("//").or_else(|| arg.strip_prefix('/')))
+        .filter_map(|option| option.chars().next())
+        .map(|letter| letter.to_ascii_lowercase())
+        .find(|letter| matches!(letter, 'c' | 'k' | 'r'))
+        == Some('k')
+}
+
 struct Line {
     words: Vec<String>,
+    /// A pipe or a `<` gives the command its input.
+    fed: bool,
     /// Inside `( … )`, a block whose folder changes the hook does not follow.
     grouped: bool,
     /// A redirection writes to a file the hook cannot rule out as Git's own
@@ -75,6 +87,7 @@ fn lines(text: &str) -> Vec<Line> {
                     split.started = false;
                 }
                 split.end_word();
+                split.fed |= c == '<';
                 chars.next_if_eq(&'>');
                 if chars.next_if_eq(&'&').is_some() {
                     while chars.next_if(char::is_ascii_digit).is_some() {}
@@ -83,7 +96,10 @@ fn lines(text: &str) -> Vec<Line> {
                 }
             }
             '&' | '|' | '(' | ')' | '\n' | '\r' if !quoted => {
+                // `x | (bash)` gives the commands in the brackets their input.
+                let fed = c == '(' && split.fed;
                 split.end_line();
+                split.fed = fed || (c == '|' && chars.next_if_eq(&'|').is_none());
                 match c {
                     '(' => split.depth += 1,
                     ')' => split.depth = split.depth.saturating_sub(1),
@@ -113,6 +129,8 @@ struct Split {
     expands: bool,
     /// Whether the next word names the file of a redirection, which is no word of the command.
     target: bool,
+    /// `Line::fed` of the line being split.
+    fed: bool,
     /// `Line::writes` of the line being split.
     writes: bool,
     depth: usize,
@@ -141,10 +159,12 @@ impl Split {
         self.end_word();
         self.target = false;
         let writes = std::mem::take(&mut self.writes);
+        let fed = std::mem::take(&mut self.fed);
         // `> .git\HEAD` with no command still writes the file.
         if !self.words.is_empty() || writes {
             self.result.push(Line {
                 words: std::mem::take(&mut self.words),
+                fed,
                 grouped: self.depth > 0,
                 writes,
             });
@@ -203,6 +223,7 @@ pub(super) fn read_into(
     // A write through a redirection counts once its line has run, as the POSIX reading counts
     // it (`Parsed::unread`).
     let mut wrote = false;
+    let mut waits = false;
     for line in lines(text) {
         if Instant::now() >= deadline {
             return Err(super::TIMEOUT.into());
@@ -214,7 +235,7 @@ pub(super) fn read_into(
             continue;
         }
         parsed.total += 1;
-        let (words, grouped) = (unechoed(line.words), line.grouped);
+        let (words, grouped, fed) = (unechoed(line.words), line.grouped, line.fed);
         if words.is_empty() {
             continue;
         }
@@ -278,7 +299,9 @@ pub(super) fn read_into(
         }
         let exact = exact && !grouped;
         let harmless = commands::harmless(&words) || PRINTS.contains(&name.as_str());
-        match shell::launched(words, parsed, scope, depth, exact, filled, deadline)? {
+        let launched = shell::launched(words, parsed, scope, depth, exact, filled, deadline)?;
+        waits |= std::mem::take(&mut parsed.waits) && !fed;
+        match launched {
             Some(command) if commands::moves_folder(&command.words) => {
                 parsed.unclear("a folder change through another program");
             }
@@ -288,5 +311,6 @@ pub(super) fn read_into(
             None => {}
         }
     }
+    parsed.waits |= waits;
     Ok(())
 }

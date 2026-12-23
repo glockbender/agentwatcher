@@ -464,11 +464,14 @@ pub(super) fn git_subcommand(args: &[String]) -> usize {
 
 const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "fish"];
 
+/// Files that are the input of the program that opens them.
+const STDIN_FILES: [&str; 3] = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
+
 fn is_shell(word: &str, name_of: Names) -> bool {
     SHELLS.contains(&name_of(word).as_str())
 }
 
-fn is_container(name: &str) -> bool {
+pub(super) fn is_container(name: &str) -> bool {
     matches!(name, "docker" | "podman" | "nerdctl" | "kubectl")
 }
 
@@ -555,11 +558,84 @@ fn shell_source<T: AsRef<str>>(args: &[T]) -> Source<'_> {
     match args.get(options.end).map(AsRef::as_ref) {
         Some(text) if options.script => Source::Script(text),
         None if !options.script => Source::Input,
-        Some("/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0") => Source::Input,
+        Some(word) if STDIN_FILES.contains(&word) => Source::Input,
         Some(word) if may_hold_options(word) => Source::Input,
         _ if options.input => Source::Input,
         _ => Source::Elsewhere,
     }
+}
+
+/// Whether the command leaves a shell of this machine open that runs what is typed into it later:
+/// `bash`, `sudo -s`, `wsl`, `cmd /k dir` (ADR-0070). Unlike `reads_stdin`, where a guess only
+/// makes the hook look closer, this decides a refusal, so it holds only when the words say so:
+/// `bash "$f"` runs a file. A `cmd` or PowerShell with no command is refused before this
+/// (ADR-0033). Whether the command is given its input is the reader's to know.
+pub(super) fn waits(words: &[String]) -> bool {
+    let i = command_index(words);
+    let (before, rest) = words.split_at(i);
+    // `command -v bash` prints where bash is, and `xargs bash` gives it file names.
+    let asks = before.iter().enumerate().any(|(n, word)| {
+        program(word) == "command"
+            && before[n + 1..]
+                .iter()
+                .take_while(|option| option.starts_with('-'))
+                .any(|option| option.contains(['v', 'V']))
+    });
+    if asks || adds_arguments(words) {
+        return false;
+    }
+    let Some((word, args)) = rest.split_first() else {
+        return is_sudo_shell(words, program);
+    };
+    if matches!(word.as_str(), "$SHELL" | "${SHELL}") {
+        return waits_for_text(args);
+    }
+    match program(word).as_str() {
+        "wsl" => wsl_waits(args),
+        "cmd" => super::cmd::stays_open(args),
+        "pwsh" | "powershell" => super::powershell::stays_open(args),
+        // For the other shells `-v` prints what they run.
+        "fish" if args.iter().any(|arg| arg == "-v") => false,
+        name => SHELLS.contains(&name) && waits_for_text(args),
+    }
+}
+
+/// Whether a shell with these arguments has nothing to run but its input.
+fn waits_for_text(args: &[String]) -> bool {
+    let options = shell_options(args);
+    let answers = args[..options.end].iter().any(|option| {
+        matches!(option.as_str(), "--version" | "--help") || option.starts_with("--command=")
+    });
+    !answers
+        && !options.script
+        && (options.input
+            || args
+                .get(options.end)
+                .is_none_or(|word| STDIN_FILES.contains(&word.as_str())))
+}
+
+/// `wsl` opens the shell of its Linux when no command follows its options. Its other options
+/// manage the installed systems.
+fn wsl_waits(args: &[String]) -> bool {
+    let mut i = 0;
+    while let Some(arg) = args.get(i) {
+        match arg.as_str() {
+            "-d" | "--distribution" | "--distribution-id" | "-u" | "--user" | "--cd"
+            | "--shell-type" => i += 2,
+            "--system" | "~" => i += 1,
+            "-e" | "--exec" | "--" => return waits(&args[i + 1..]),
+            option if option.starts_with('-') => return false,
+            _ => return waits(&args[i..]),
+        }
+    }
+    true
+}
+
+/// `sudo -s` and `sudo -i` with no command after them.
+fn is_sudo_shell(words: &[String], name_of: Names) -> bool {
+    index(words, name_of) == words.len()
+        && words.iter().any(|w| name_of(w) == "sudo")
+        && words.iter().any(|w| matches!(w.as_str(), "-s" | "-i"))
 }
 
 /// Whether the shell works out the word and may get options or nothing: `$OPTS`, `"$@"`. A path
@@ -608,9 +684,7 @@ pub(super) fn reads_stdin(words: &[String], name_of: Names) -> bool {
         return args.is_empty()
             || (is_shell(args[0], name_of) && matches!(shell_source(&args[1..]), Source::Input));
     }
-    i == words.len()
-        && words.iter().any(|w| name_of(w) == "sudo")
-        && words.iter().any(|w| matches!(w.as_str(), "-s" | "-i"))
+    is_sudo_shell(words, name_of)
 }
 
 #[derive(PartialEq, Eq)]

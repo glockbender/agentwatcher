@@ -290,6 +290,49 @@ fn each_unclear_reading_names_its_reason() {
     }
 }
 
+/// ADR-0070. A string or a key that names a shell starts none, and with a `<` nothing runs.
+#[test]
+fn a_shell_left_open_is_found_in_powershell_text() {
+    for text in [
+        "bash",
+        "& 'C:\\Program Files\\Git\\bin\\bash.exe' --login -i",
+        "cd x; bash",
+        "'ls' | bash; bash",
+        "if ($x) { bash }",
+        "$out = bash",
+        "Write-Host (bash)",
+        "'ls' | bash -c ls (bash)",
+        "exec bash",
+        "powershell -NoExit -ExecutionPolicy Bypass -Command Get-Date",
+        "cmd /k dir",
+        "Invoke-Expression 'bash'",
+        "wsl -d Ubuntu",
+    ] {
+        assert!(parsed(text).waits, "{text:?}");
+    }
+    for text in [
+        "'ls' | bash",
+        "Get-Content x.sh |\n  & bash -s",
+        "bash x.sh",
+        "bash -c 'ls'",
+        "bash <<'X'\nls\nX",
+        "$names = @(\n'bash'\n'zsh'\n)",
+        "if ($x) {\n  'bash'\n} else {\n  'zsh'\n}",
+        "@{ bash = 1; zsh = 2 }",
+        "$_.Name.StartsWith('bash')",
+        "Get-Command bash",
+        "@'\n```bash\nls\n```\n'@ | Set-Content x.md",
+        "powershell -Command \"Get-Date\" -NoExit",
+        "'x' | cmd /k dir",
+        "{ bash; } < x.sh",
+        "curl x | (cd /tmp; bash)",
+        "case $SHELL in\n  bash) echo b;;\nesac",
+        "wsl --list",
+    ] {
+        assert!(!parsed(text).waits, "{text:?}");
+    }
+}
+
 #[test]
 fn what_is_unclear_without_a_push_passes() {
     for text in [

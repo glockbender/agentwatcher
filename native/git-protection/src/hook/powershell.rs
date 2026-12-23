@@ -7,6 +7,7 @@
 
 use super::commands::{self, git_subcommand};
 use super::shell::{self, Command, DEPTH_LIMIT, Parsed, TOO_DEEP};
+use std::mem;
 use std::time::Instant;
 
 type Check<T> = Result<T, String>;
@@ -56,6 +57,8 @@ pub(super) struct Found {
     /// may run it on another machine, `Start-Job` in another process and folder. Its words are
     /// not all it runs (`shell::Command::filled`).
     pub(super) handed: bool,
+    /// Whether a pipe gives the command its input.
+    pub(super) fed: bool,
 }
 
 /// What one reading found. The commands are in the order they run: a command inside another
@@ -70,6 +73,9 @@ pub(super) struct Reading {
     /// For each redirection that may write a file of Git's own, how many commands were found
     /// before it: it runs after them. In the order they were found.
     pub(super) writes: Vec<usize>,
+    /// Whether PowerShell cannot parse the input and so runs nothing of it: a `<`, a bracket
+    /// closed but never opened, or a pipe into a bracket or a value. POSIX text reads so.
+    pub(super) refused: bool,
 }
 
 pub(super) fn read(text: &str, deadline: Instant) -> Check<Reading> {
@@ -84,6 +90,8 @@ pub(super) fn read(text: &str, deadline: Instant) -> Check<Reading> {
         deferred: false,
         invoked: false,
         writes: Vec::new(),
+        fed: false,
+        refused: false,
     };
     reader.statements(None, true)?;
     Ok(Reading {
@@ -91,6 +99,7 @@ pub(super) fn read(text: &str, deadline: Instant) -> Check<Reading> {
         unclear: reader.unclear,
         deferred: reader.deferred,
         writes: reader.writes,
+        refused: reader.refused,
     })
 }
 
@@ -197,6 +206,8 @@ pub(super) const BLOCK_KEYWORDS: [&str; 29] = [
     "sequence",
 ];
 
+// Each flag records a separate fact about the text being read.
+#[allow(clippy::struct_excessive_bools)]
 struct Reader {
     chars: Vec<char>,
     pos: usize,
@@ -212,6 +223,10 @@ struct Reader {
     invoked: bool,
     /// `Reading::writes`.
     writes: Vec<usize>,
+    /// `Found::fed` of the pipeline element about to be read.
+    fed: bool,
+    /// `Reading::refused`.
+    refused: bool,
 }
 
 impl Reader {
@@ -338,6 +353,7 @@ impl Reader {
                 Some(c) if c == ';' || is_newline(c) => self.pos += 1,
                 Some(')' | '}' | ']') => {
                     self.unclear("a bracket that was never opened");
+                    self.refused = true;
                     self.pos += 1;
                 }
                 Some('#' | '<') if self.comment() => {}
@@ -465,16 +481,20 @@ impl Reader {
     }
 
     fn pipeline(&mut self, close: Option<char>, top: bool) -> Check<()> {
+        let mut fed = false;
         loop {
             self.skip_blanks();
+            self.fed = fed;
             self.pipeline_element(close, top)?;
             self.skip_blanks();
             if self.at("&&") || self.at("||") {
                 // PowerShell 7 runs the next pipeline; 5.1 runs nothing of such an input.
                 self.pos += 2;
+                fed = false;
                 self.skip_blanks_and_lines();
             } else if self.peek() == Some('|') {
                 self.pos += 1;
+                fed = true;
                 self.skip_blanks_and_lines();
             } else {
                 if self.peek() == Some('&') {
@@ -512,6 +532,7 @@ impl Reader {
             || (c.is_ascii_digit()
                 && (is_number(&word) || word.split_once("..").is_some_and(|(n, _)| is_number(n))));
         if expression {
+            self.refused |= mem::take(&mut self.fed);
             self.expression(close, top)
         } else {
             self.command(close, top, Operator::Unknown)
@@ -542,6 +563,7 @@ impl Reader {
             if (c == '#' || c == '<') && self.comment() {
                 continue;
             }
+            self.refused |= c == '<';
             let assignment = (c == '=' && self.peek_at(1) != Some('='))
                 || (matches!(c, '+' | '*' | '/' | '%') && self.peek_at(1) == Some('='))
                 || (is_dash(c) && self.peek_at(1) == Some('='))
@@ -704,6 +726,7 @@ impl Reader {
                 }
                 Some(')' | ']') => {
                     self.unclear("a bracket that was never opened");
+                    self.refused = true;
                     self.pos += 1;
                 }
                 Some(_) => {
@@ -934,6 +957,8 @@ impl Reader {
 
     fn command(&mut self, close: Option<char>, top: bool, operator: Operator) -> Check<()> {
         let start = self.pos;
+        // The commands inside its arguments are fed by pipes of their own.
+        let fed = mem::take(&mut self.fed);
         let mut elements = Vec::new();
         // After `--` a dash starts no parameter.
         let mut positional = false;
@@ -974,6 +999,7 @@ impl Reader {
                 elements,
                 top,
                 handed: false,
+                fed,
             });
         }
         Ok(())
@@ -1224,6 +1250,7 @@ impl Reader {
     fn redirection(&mut self) -> Check<()> {
         if self.peek() == Some('<') {
             self.unclear("an input redirection");
+            self.refused = true;
             self.pos += 1;
         } else {
             if self.peek() != Some('>') {
@@ -1362,13 +1389,16 @@ pub(super) fn read_into(
     let first = parsed.commands.len();
     let unread = parsed.unread;
     let mut writes = reading.writes.iter().peekable();
+    let mut waits = false;
     for (i, found) in reading.found.iter().enumerate() {
         // A redirection that may write Git's own files runs after the commands before it.
         while writes.next_if(|&&before| before <= i).is_some() {
             parsed.unread += 1;
         }
         apply(found, parsed, scope, depth, exact, filled, deadline)?;
+        waits |= mem::take(&mut parsed.waits) && !found.fed;
     }
+    parsed.waits |= waits && !reading.refused;
     parsed.unread += writes.count();
     // A push listed before a checkout in a loop or a function may run after it.
     if reading.deferred
@@ -1506,6 +1536,7 @@ fn apply(
     let program = commands::program(&name);
     if program == "wsl" {
         parsed.unclear("a command run in WSL");
+        parsed.waits |= commands::waits(&words);
         return Ok(());
     }
     if program == "git" {
@@ -1680,6 +1711,26 @@ pub(super) fn launched_script(args: &[String]) -> Option<Result<String, &'static
 }
 
 const FROM_INPUT: &str = "PowerShell reading its commands from its input";
+
+/// Whether `-NoExit` keeps PowerShell open for more commands after the ones it is given
+/// (ADR-0070).
+pub(super) fn stays_open(args: &[String]) -> bool {
+    args.iter()
+        .filter_map(|arg| {
+            let lower = arg.to_lowercase();
+            lower
+                .strip_prefix(is_dash)
+                .or_else(|| lower.strip_prefix('/'))
+                .map(str::to_owned)
+        })
+        // What follows these is the script and its arguments.
+        .take_while(|name| {
+            !["command", "file", "encodedcommand"]
+                .iter()
+                .any(|option| option.starts_with(name.as_str()))
+        })
+        .any(|name| name.len() >= 3 && "noexit".starts_with(name.as_str()))
+}
 
 /// `-EncodedCommand`: Base64 of the script in UTF-16LE.
 fn decode(encoded: &str) -> Option<String> {

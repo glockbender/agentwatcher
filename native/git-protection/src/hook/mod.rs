@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 const TIMEOUT: &str = "The repository could not be inspected before the hook deadline.";
 const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_COMMAND_CHARS: usize = 1_000_000;
+/// ADR-0070.
+const OPEN_SHELL: &str = "This leaves a shell open that waits for commands, and the commands typed into it later reach no check. Run each command in a call of its own, or give the shell what to run: bash -c '…' or a script file.";
 const GUIDANCE: &str = "with repository (absolute working tree path), destination (refs/heads/name or refs/tags/name), remote (configured name, default origin), and reason. For deletion set delete to true and omit source and force. For an update use source (default HEAD) and set force to true only when explicitly requested. The CLI checks the operation at the level the user chose in Agent Watch, shows an approval window when that level asks for one, and executes the operation itself. Never answer the window, retry a refusal or execute a fallback push.";
 
 /// The languages a command is read in.
@@ -127,11 +129,18 @@ fn inspect(
     let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("~"), PathBuf::from);
     let readings = readings(shells(payload, host, cfg!(windows)));
     let mut verdict = policy::Verdict::default();
+    let mut open_shell = false;
     for shell in &readings {
         let parsed = match &arguments {
             Some(words) => read_arguments(words.clone(), deadline)?,
             None => read(command, shell, cfg!(windows), deadline)?,
         };
+        // Codex types into an open shell through a tool it calls no hook for; Claude Code has no
+        // such tool. Text read as two languages counts as the PowerShell it runs in: read as
+        // POSIX, a string of it such as 'bash' on its own line would start a shell.
+        open_shell |= parsed.waits
+            && host == Some("codex")
+            && (readings.len() == 1 || *shell == Shells::PowerShell);
         verdict.merge(policy::check(
             parsed,
             policy::literal(command),
@@ -155,6 +164,9 @@ fn inspect(
             verdict.risks.join("; "),
             call(binary, &readings, cfg!(windows), host == Some("codex"))
         ));
+    }
+    if open_shell {
+        reasons.push(OPEN_SHELL.to_owned());
     }
     Ok((!reasons.is_empty()).then(|| reasons.join(" ")))
 }
