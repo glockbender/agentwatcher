@@ -498,6 +498,12 @@ pub fn menu_lines(
     menu_session_lines(sessions, &settings.menu_attentions, can_end)
 }
 
+/// `text` as a line of a Windows menu has to be given it: there a lone `&` is not drawn and
+/// underlines the letter after it, and a chat's name or a folder's may hold one.
+pub fn menu_text(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
 /// A colour as `0xRRGGBB`; what is not one is the grey of a lamp with nothing to say.
 pub fn rgb(colour: &str) -> u32 {
     srgb_bytes(colour).map_or(0x0098_989D, |[red, green, blue, _]| {
@@ -871,6 +877,13 @@ mod tests {
         ]);
         assert!(!drawn(&without_working).contains(&SessionAttention::Working));
         assert_eq!(drawn(&without_working).len(), 3);
+    }
+
+    #[test]
+    fn a_menu_line_keeps_its_ampersands() {
+        assert_eq!(menu_text("R&D & docs"), "R&&D && docs");
+        assert_eq!(menu_text("a && b"), "a &&&& b");
+        assert_eq!(menu_text("plain"), "plain");
     }
 
     #[test]

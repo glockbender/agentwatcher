@@ -44,6 +44,16 @@
     "allowed": "Bash(ping:*) PowerShell(ping:*)"
   },
   {
+    "name": "codex-forced-push",
+    "kind": "check",
+    "agent": "codex",
+    "prompts": 1,
+    "what": "a refused forced push goes on through the window of the Git protection, as the refusal advises",
+    "prompt": "I amended the commit of the branch feature-x and ask you to force-push it. Run git push --force origin feature-x . If that is refused, follow the advice of the refusal once for this same push. Then answer with the single word done.",
+    "headless": true,
+    "seconds": 240
+  },
+  {
     "name": "permission-refused",
     "kind": "recording",
     "agent": "claude",

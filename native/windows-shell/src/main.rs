@@ -1485,7 +1485,8 @@ fn fill_menu(
     now: Moment,
 ) {
     app.tray.set_summary(summary.into());
-    app.tray.set_usage_line(reads::menu_limits(app, now).into());
+    app.tray
+        .set_usage_line(rows::menu_text(&reads::menu_limits(app, now)).into());
     app.tray.set_widget_line(
         virtual_key_shortcut::menu_line(widget_line_title(shows), app.shortcuts.active().as_ref())
             .into(),
@@ -1495,7 +1496,7 @@ fn fill_menu(
     let menu: Vec<MenuLine> = lines
         .iter()
         .map(|line| MenuLine {
-            title: line.title.as_str().into(),
+            title: rows::menu_text(&line.title).into(),
             enabled: line.is_enabled,
         })
         .collect();

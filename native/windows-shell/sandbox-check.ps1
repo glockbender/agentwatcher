@@ -1,8 +1,8 @@
-# Runs check.ps1, settings-check.ps1 and projects-check.ps1 inside Windows Sandbox, so that neither the person's mouse
-# nor another program's window can reach them, and they reach nothing of the person's: the
-# sandbox has its own desktop, its own foreground and a clean account with no agents. The first two
-# checks press and drag with real mouse events; on the host any window that comes forward, or a
-# hand on the mouse, fails cases that have nothing to do with the app.
+# Runs check.ps1, settings-check.ps1, projects-check.ps1 and tray-check.ps1 inside Windows
+# Sandbox, so that neither the person's mouse nor another program's window can reach them, and
+# they reach nothing of the person's: the sandbox has its own desktop, its own foreground and a
+# clean account with no agents. They press and drag with real mouse events; on the host any window
+# that comes forward, or a hand on the mouse, fails cases that have nothing to do with the app.
 #
 # The settings check runs the app from under an account folder named in Cyrillic with a space, the
 # hardest path the installer meets.
@@ -35,6 +35,8 @@ param(
     [switch]$SettingsOnly,
     # Only projects-check.ps1, about two minutes: for a change to the Projects & Recent window.
     [switch]$ProjectsOnly,
+    # Only tray-check.ps1, about a minute: for a change to the icon's menu.
+    [switch]$TrayOnly,
     # Only check.ps1, about eight minutes: for a change to the widget or the beacon.
     [switch]$WidgetOnly,
     # Set on the one repeat of a run whose sandbox lost its input.
@@ -67,7 +69,7 @@ $run = Join-Path $Root ([guid]::NewGuid().ToString('N'))
 $in = Join-Path $run 'in'
 $out = Join-Path $run 'out'
 New-Item -ItemType Directory -Force $in, $out | Out-Null
-Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1'), (Join-Path $PSScriptRoot 'projects-check.ps1'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'windows-app\tests\programs\codex-app-server.ps1') $in
+Copy-Item $App, $Sender, (Join-Path $PSScriptRoot 'check.ps1'), (Join-Path $PSScriptRoot 'settings-check.ps1'), (Join-Path $PSScriptRoot 'projects-check.ps1'), (Join-Path $PSScriptRoot 'tray-check.ps1'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'windows-app\tests\programs\codex-app-server.ps1') $in
 Copy-Item (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Fixtures\Recorded') $in -Recurse
 Copy-Item $Executor (Join-Path $in 'agent-watch-git.exe')
 # A debug build links the C runtime from DLLs a clean Windows may lack; beside the programs they
@@ -94,7 +96,7 @@ $appName = Split-Path $App -Leaf
 $senderName = Split-Path $Sender -Leaf
 # What the sandbox runs at logon: the checks, from the read-only folder, writing only to `out`,
 # then the marker the host waits for. The host ends the sandbox.
-$settingsRun = if ($ProjectsOnly -or $WidgetOnly) { '$settings = 0' } else { @"
+$settingsRun = if ($ProjectsOnly -or $WidgetOnly -or $TrayOnly) { '$settings = 0' } else { @"
 `$person = -join [char[]](0x0418, 0x0432, 0x0430, 0x043D, 0x20, 0x041F, 0x0435, 0x0442, 0x0440, 0x043E, 0x0432)
 `$installed = "C:\Users\`$person\AppData\Local\AgentWatch\current"
 New-Item -ItemType Directory -Force `$installed | Out-Null
@@ -102,11 +104,15 @@ Copy-Item "`$in\*.exe", "`$in\*.dll" `$installed
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\settings-check.ps1" -App "`$installed\$appName" -Sender "`$installed\$senderName" -Picture "`$out\settings.png" -WidgetPicture "`$out\settings-widget.png" -RowsPicture "`$out\settings-rows.png" -OrderPicture "`$out\settings-order.png" -BeaconPagePicture "`$out\settings-beacon.png" *> "`$out\settings-check.log"
 `$settings = `$LASTEXITCODE
 "@ }
-$projectsRun = if ($SettingsOnly -or $WidgetOnly) { '$projects = 0' } else { @"
+$projectsRun = if ($SettingsOnly -or $WidgetOnly -or $TrayOnly) { '$projects = 0' } else { @"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\projects-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Pictures "`$out" *> "`$out\projects-check.log"
 `$projects = `$LASTEXITCODE
 "@ }
-$checkRun = if ($SettingsOnly -or $ProjectsOnly) { '$check = 0' } else { @"
+$trayRun = if ($SettingsOnly -or $ProjectsOnly -or $WidgetOnly) { '$tray = 0' } else { @"
+& powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\tray-check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Pictures "`$out" *> "`$out\tray-check.log"
+`$tray = `$LASTEXITCODE
+"@ }
+$checkRun = if ($SettingsOnly -or $ProjectsOnly -or $TrayOnly) { '$check = 0' } else { @"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "`$in\check.ps1" -App "`$in\$appName" -Sender "`$in\$senderName" -Picture "`$out\widget-names.png" -EmptyPicture "`$out\widget-empty.png" -ThemePicture "`$out\widget-light.png" -PartsPicture "`$out\widget-parts.png" -CardPicture "`$out\widget-card.png" -EdgePicture "`$out\widget-edge.png" -BeaconPicture "`$out\beacon.png" -QuestionPicture "`$out\question.png" -FullQuestionPicture "`$out\question-full.png" -LimitsPicture "`$out\limits.png" *> "`$out\check.log"
 `$check = `$LASTEXITCODE
 "@ }
@@ -124,14 +130,15 @@ while (-not `$reached -and `$clock.Elapsed.TotalSeconds -lt 20) {
 }
 if (-not `$reached) {
     "input lost before the checks: the pointer stays away for 20 s" | Out-File -Encoding ascii "`$out\input.txt"
-    "settings 99 check 99 projects 99" | Out-File -Encoding ascii "`$out\done.txt"
+    "settings 99 check 99 projects 99 tray 99" | Out-File -Encoding ascii "`$out\done.txt"
     exit
 }
 "the pointer reached its place `$([int]`$clock.Elapsed.TotalSeconds) s after logon" | Out-File -Encoding ascii "`$out\input.txt"
 $settingsRun
 $projectsRun
+$trayRun
 $checkRun
-"settings `$settings check `$check projects `$projects" | Out-File -Encoding ascii "`$out\done.txt"
+"settings `$settings check `$check projects `$projects tray `$tray" | Out-File -Encoding ascii "`$out\done.txt"
 "@ | Out-File -Encoding ascii (Join-Path $in 'run.ps1')
 $wsb = Join-Path $run 'check.wsb'
 @"
@@ -218,7 +225,7 @@ if ($result[1] -eq '99') {
     }
     exit 4
 }
-$logs = if ($SettingsOnly) { 'settings-check.log' } elseif ($ProjectsOnly) { 'projects-check.log' } elseif ($WidgetOnly) { 'check.log' } else { 'settings-check.log', 'projects-check.log', 'check.log' }
+$logs = if ($SettingsOnly) { 'settings-check.log' } elseif ($ProjectsOnly) { 'projects-check.log' } elseif ($WidgetOnly) { 'check.log' } elseif ($TrayOnly) { 'tray-check.log' } else { 'settings-check.log', 'projects-check.log', 'tray-check.log', 'check.log' }
 foreach ($log in $logs) {
     $file = Join-Path $out $log
     if (Test-Path $file) {
@@ -228,4 +235,4 @@ foreach ($log in $logs) {
     } else { "$log`: missing" }
 }
 "logs and pictures: $out"
-if ($result[1] -eq '0' -and $result[3] -eq '0' -and $result[5] -eq '0') { exit 0 } else { exit 1 }
+if ($result[1] -eq '0' -and $result[3] -eq '0' -and $result[5] -eq '0' -and $result[7] -eq '0') { exit 0 } else { exit 1 }

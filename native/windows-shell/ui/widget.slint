@@ -990,7 +990,8 @@ export component Tray inherits SystemTrayIcon {
             activated => { toggle-widget(); }
         }
         MenuItem {
-            title: "Projects & Recent…";
+            // Two, because Windows does not draw a lone one: rows::menu_text.
+            title: "Projects && Recent…";
             activated => { open-projects(); }
         }
         MenuItem {

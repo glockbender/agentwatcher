@@ -151,9 +151,10 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
   - Updating Slint downloads hundreds of crates and needs the owner's yes.
   - `src/system.rs` is the only place allowed `unsafe`.
   - After a change to a window, build the app, the sender and `git-protection` and run
-    `sandbox-check.ps1`: it runs the checks of the widget, the settings and Projects & Recent in
-    Windows Sandbox, where neither a hand on the mouse nor another program's window reaches them.
-    `projects-check.ps1` runs nowhere else, because it registers a program for `claude://` links.
+    `sandbox-check.ps1`: it runs the checks of the widget, the settings, Projects & Recent and the
+    tray icon in Windows Sandbox, where neither a hand on the mouse nor another program's window
+    reaches them. `projects-check.ps1` runs nowhere else, because it registers a program for
+    `claude://` links, nor does `tray-check.ps1`, which presses the taskbar.
   - The agents' two logos and the beacon's turning light are checked only by `check.ps1` on a desktop
     with the agents' apps and Windows' animation effects on (`docs/widget-windows-check.md`).
   - `release.ps1` packs a release and `update-sandbox.ps1` installs and updates it in the sandbox.

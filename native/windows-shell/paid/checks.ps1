@@ -143,3 +143,73 @@ function Test-background-command-after-escape($one) {
         Test-That ([bool](Wait-For 20 { Get-Log 'turnCompleted' })) 'and that turn ends'
     }
 }
+
+# Presses the windows a debug build of the Git protection opens, which the trial's rules file
+# opened to a program (ADR-0037): the button that allows, 100, after the name the window asks for.
+Add-Type -Namespace PaidCheck -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, string l);
+'@
+function Push-Allowed([hashtable]$pressed, [string]$name) {
+    foreach ($process in Get-CimInstance Win32_Process -Filter "Name='agent-watch-git.exe'" | Where-Object { $_.ExecutablePath -eq $Executor -and -not $pressed[$_.ProcessId] }) {
+        $mine = New-Object System.Windows.Automation.PropertyCondition($Element::ProcessIdProperty, [int]$process.ProcessId)
+        $window = $Element::RootElement.FindFirst('Children', $mine)
+        if (-not $window) { continue }
+        # Its controls are there a moment after the window is.
+        Start-Sleep -Milliseconds 700
+        $controls = @{}
+        $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $controls[$_.Current.AutomationId] = [IntPtr]$_.Current.NativeWindowHandle }
+        if (-not $controls['100']) { continue }
+        $pressed[$process.ProcessId] = (Invoke-CimMethod -InputObject $process -MethodName GetOwner).User
+        if ($controls['101']) { [void][PaidCheck.Win]::SendMessageW($controls['101'], 0xC, [IntPtr]::Zero, $name) }
+        [void][PaidCheck.Win]::SendMessageW($controls['100'], 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
+    }
+}
+
+# A repository and its server in this run's folder; the hook and the rule are written as the app
+# writes them. Codex runs with its own sandbox, which the confirmed push leaves by the rule.
+function Test-codex-forced-push($one) {
+    Assert-Agreed
+    $trial = Join-Path $script:Run 'push'
+    $Work = Join-Path $trial 'work'
+    $server = Join-Path $trial 'server.git'
+    $env:HOME = Join-Path $trial 'home'
+    $env:CODEX_HOME = $CodexFolder
+    $rules = Join-Path $env:HOME 'Library\Application Support\AgentWatch'
+    New-Item -ItemType Directory -Force $rules, $Work | Out-Null
+    [IO.File]::WriteAllText("$rules\git-branch-types.json", '{"version":2,"enabled":true,"global":{"forcePush":[],"delete":[]},"repositories":{},"windowAcceptsProgramInput":true}', $Utf8)
+    git init --quiet --bare $server
+    git init --quiet -b feature-x $Work
+    git -C $Work config user.name check
+    git -C $Work config user.email check@example.invalid
+    git -C $Work remote add origin $server
+    git -C $Work commit --quiet --allow-empty -m first
+    git -C $Work push --quiet origin feature-x
+    git -C $Work commit --quiet --allow-empty --amend -m second
+    $wanted = git -C $Work rev-parse feature-x
+    $before = git -C $server rev-parse feature-x
+    if (-not $wanted -or $wanted -eq $before) { throw 'the trial repository was not made' }
+
+    $rule = Join-Path $CodexFolder 'rules\agent-watch-paid-check.rules'
+    $pressed = @{}
+    $agent = $null
+    $hooks = Hide-CodexHooks
+    try {
+        $hook = @{ type = 'command'; command = "& '$Executor' hook --host codex"; onFailure = 'block'; timeout = 10 }
+        [IO.File]::WriteAllText($hooks, (@{ hooks = @{ PreToolUse = @(@{ matcher = 'Bash'; hooks = @($hook) }) } } | ConvertTo-Json -Depth 8), $Utf8)
+        New-Item -ItemType Directory -Force (Split-Path $rule -Parent) | Out-Null
+        [IO.File]::WriteAllText($rule, "prefix_rule(pattern = [`"$($Executor.Replace('\', '\\'))`", `"push`"], decision = `"allow`")`n", $Utf8)
+        $agent = Start-Agent $one "--dangerously-bypass-hook-trust -c windows.sandbox=elevated -s workspace-write --add-dir $server"
+        [void](Wait-For $one.seconds { Push-Allowed $pressed 'server'; $agent.Shown.HasExited })
+        Test-That $agent.Shown.HasExited 'it ends by itself'
+    } finally {
+        Stop-Agent $agent
+        Restore-CodexHooks
+        if (Test-Path $rule) { Remove-Item $rule }
+    }
+    $told = [IO.File]::ReadAllText((Join-Path $script:Run "$($one.name).errors.txt"))
+    Test-That ($told -match 'blocked by PreToolUse hook: Agent Watch Git: force push') 'its own forced push is refused'
+    Test-That ($pressed.Count -eq 2) "the advice led it to both steps of the window, found $($pressed.Count)"
+    Test-That (@($pressed.Values | Where-Object { $_ -ne $env:USERNAME }).Count -eq 0) 'the window is the person''s, outside the sandbox'
+    Test-That ((git -C $server rev-parse feature-x) -eq $wanted) 'the confirmed push reached the server'
+}

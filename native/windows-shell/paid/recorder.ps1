@@ -17,6 +17,17 @@ function New-Hooks([string]$to, [string[]]$events, [string]$form) {
     [IO.File]::WriteAllText($to, (@{ hooks = $hooks } | ConvertTo-Json -Depth 8), $Utf8)
 }
 
+# Codex reads its hooks from its own folder: the file there steps aside for a run and comes back.
+function Hide-CodexHooks {
+    $hooks = Join-Path $CodexFolder 'hooks.json'
+    if (Test-Path $hooks) { Move-Item $hooks "$hooks.before-paid-check" }
+    $hooks
+}
+function Restore-CodexHooks {
+    $hooks = Join-Path $CodexFolder 'hooks.json'
+    if (Test-Path "$hooks.before-paid-check") { Move-Item "$hooks.before-paid-check" $hooks -Force } elseif (Test-Path $hooks) { Remove-Item $hooks }
+}
+
 # The whole lines a file has gained since `$from.Offset`.
 function Read-Lines($from) {
     $file = New-Object IO.FileStream $from.Path, 'Open', 'Read', 'ReadWrite,Delete'
@@ -47,8 +58,7 @@ function Save-Recording($one) {
     try {
         if ($isCodex) {
             $env:CODEX_HOME = $CodexFolder
-            $hooks = Join-Path $CodexFolder 'hooks.json'
-            if (Test-Path $hooks) { Move-Item $hooks "$hooks.before-paid-check" }
+            $hooks = Hide-CodexHooks
             $swapped = $true
             New-Hooks $hooks $CodexEvents '& ''{0}'''
             $flags = '--dangerously-bypass-hook-trust -c windows.sandbox=unelevated -s read-only'
@@ -100,10 +110,7 @@ function Save-Recording($one) {
             Stop-Agent $agent
             $out.Add("{`"at`":$(Get-Now),`"person`":`"closed`"}")
         }
-        if ($swapped) {
-            $hooks = Join-Path $CodexFolder 'hooks.json'
-            if (Test-Path "$hooks.before-paid-check") { Move-Item "$hooks.before-paid-check" $hooks -Force } else { Remove-Item $hooks }
-        }
+        if ($swapped) { Restore-CodexHooks }
     }
     $to = Join-Path $script:Run "$($one.name).jsonl"
     [IO.File]::WriteAllLines($to, $out, $Utf8)

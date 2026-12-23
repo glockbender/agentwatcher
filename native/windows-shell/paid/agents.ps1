@@ -3,6 +3,7 @@
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Native = Split-Path $Shell -Parent
+$Executor = Join-Path $Native 'git-protection\target\debug\agent-watch-git.exe'
 
 function Assert-Agreed { if (-not $script:Agreed) { throw 'no agent starts without the owner''s yes' } }
 
@@ -47,7 +48,12 @@ function Get-Missing($chosen) {
             "an earlier run left $folder\hooks.json.before-paid-check: put it back as hooks.json first"
         }
     }
-    if ($chosen.kind -notcontains 'check') { return }
+    $checks = @($chosen | Where-Object { $_.kind -eq 'check' })
+    if ($checks.agent -contains 'codex') {
+        if (-not (Test-Path $Executor)) { "the Git protection is not built: $Executor" }
+        elseif (Get-NewerSource $Executor) { 'the Git protection is older than its sources: build it first' }
+    }
+    if ($checks.agent -notcontains 'claude') { return }
     if (-not (Test-Path $App)) { "the app is not built: $App" }
     elseif (Get-NewerSource $App) { 'the app is older than its sources: build it first' }
     $sender = Get-ConnectedSender
