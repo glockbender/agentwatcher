@@ -2,7 +2,7 @@ import AgentWatchCore
 import AgentWatchLookup
 import AppKit
 
-/// Installs agent hooks, manages their sender link and helps set up the JetBrains plugin.
+/// Installs agent hooks, manages their sender link and lists the agents' folders.
 ///
 /// Gathered out of `AppDelegate`, which now only puts the menu in front of it. The reason is
 /// the one `SessionSupervisor` gives: that class cannot be built in a test, and a change that
@@ -27,13 +27,6 @@ final class ToolingCoordinator {
     /// Asks the person for a folder. Injected because it is a window, and because a test has
     /// to be able to answer it.
     private let chooseFolder: (AgentSource) -> URL?
-    /// What this sitting has asked of each IDE, by its settings directory name. Never read
-    /// from disk and never remembered past a launch: it is the difference between "the file
-    /// says the plugin was here" and "it answered me a moment ago".
-    private var ideChecks: [String: IDEPluginCheck] = [:]
-    /// Eight seconds, in quarter-second looks. The reply has been seen arriving in under one;
-    /// the rest of the budget is for an IDE that is busy indexing when it is asked.
-    private static let idePluginReplyAttempts = 32
 
     /// Said out loud, for the debug window.
     var onLog: (String) -> Void = { _ in }
@@ -86,7 +79,6 @@ final class ToolingCoordinator {
     /// Everything the Tooling page shows, read in one go. See `ToolingFacts`.
     var facts: ToolingFacts {
         let sender = senderLink()
-        let staged = IDEPluginFiles.staged()
         let hookStates = Dictionary(uniqueKeysWithValues: AgentSource.allCases.map { ($0, hookState(for: $0)) })
         let folders = agentFolders
         let folderReadings = Dictionary(
@@ -109,9 +101,6 @@ final class ToolingCoordinator {
             hooksPath: { [installer] in installer.hooksPath(for: $0).path },
             senderPath: sender.path,
             senderIsTiedToThisBuild: { if case .tiedToThisBuild = sender { true } else { false } }(),
-            idePlugins: idePluginReadings(),
-            stagedPlugin: staged?.plugin,
-            idePluginDirectoryPath: IDEPluginFiles.pluginDirectory()?.path ?? "",
             agentPaths: AgentSource.allCases.reduce(into: [:]) { paths, source in
                 paths[source] = AgentInstallationLookup.executable(for: source)
             },
@@ -171,8 +160,6 @@ final class ToolingCoordinator {
         switch press {
         case .defaultHooks(let source): toggleHooks(for: source)
         case .installHooks(let source): toggleHooks(for: source, allowRemoval: false)
-        case .idePluginsPage(let dataDirectoryName): openIDEPluginsPage(dataDirectoryName: dataDirectoryName)
-        case .idePluginCheck(let dataDirectoryName): checkIDEPlugin(dataDirectoryName: dataDirectoryName)
         case let .folderHooks(source, folder):
             toggleHooks(for: source, in: URL(fileURLWithPath: folder, isDirectory: true))
         case let .addFolder(source): addFolder(for: source)
@@ -197,88 +184,6 @@ final class ToolingCoordinator {
             onLog("Stable sender link unavailable — registering this build directly: \(path)")
         }
         return sender.path
-    }
-
-    /// Every JetBrains IDE on this machine and where the plugin stands in each.
-    ///
-    /// Found again on every reading rather than kept: an IDE updated between two visits to
-    /// the page keeps its settings in a different directory, so a remembered answer would
-    /// describe a plugin the new version never loaded.
-    private func idePluginReadings() -> [IDEPluginReading] {
-        let isDaemonInstalled = JetBrainsInstallation.isDaemonInstalled()
-        return JetBrainsIDEs.installed().map { ide in
-            IDEPluginReading(
-                ide: ide,
-                presence: IDEPluginInstallation.presence(
-                    productScheme: ide.productScheme,
-                    isDaemonInstalled: isDaemonInstalled,
-                    reply: IDEPluginFiles.reply(forDataDirectoryName: ide.product.dataDirectoryName),
-                    check: ideChecks[ide.product.dataDirectoryName] ?? .notAsked
-                )
-            )
-        }
-    }
-
-    private func openIDEPluginsPage(dataDirectoryName: String) {
-        guard
-            let ide = installedIDE(dataDirectoryName: dataDirectoryName),
-            let productScheme = ide.productScheme,
-            let staged = IDEPluginFiles.staged(),
-            let url = IDEPluginInstallation.pluginsPageURL(productScheme: productScheme)
-        else {
-            onLog("Nothing to install into \(dataDirectoryName): no plugin file, or no address for that IDE")
-            return
-        }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(staged.path, forType: .string)
-        _ = NSWorkspace.shared.open(url)
-        onLog("\(staged.plugin.fileName) copied — opened the Plugins page in \(ide.product.name)")
-    }
-
-    /// Asks one IDE whether the plugin is loaded in it, now.
-    ///
-    /// The only honest answer to that question: a directory on disk proves a file was copied,
-    /// not that this IDE read it. So the token goes out in an address and the plugin writes it
-    /// back into a file this app owns, and nothing but that file arriving says yes.
-    private func checkIDEPlugin(dataDirectoryName: String) {
-        guard
-            let ide = installedIDE(dataDirectoryName: dataDirectoryName),
-            let productScheme = ide.productScheme
-        else {
-            return
-        }
-        let token = IDEPluginInstallation.newToken()
-        guard let url = IDEPluginInstallation.pingURL(productScheme: productScheme, token: token) else {
-            return
-        }
-        ideChecks[dataDirectoryName] = .waiting(token: token)
-        // The page shows the wait as it starts; the answer, when it comes, is another change.
-        onChange()
-        _ = NSWorkspace.shared.open(url)
-        Task { [weak self] in
-            await self?.awaitIDEPluginReply(dataDirectoryName: dataDirectoryName, token: token)
-        }
-    }
-
-    /// Waits for the reply, and stops waiting.
-    ///
-    /// Polling rather than watching the directory, because the wait is bounded and short and a
-    /// file-system watch for a file that usually appears in under a second is machinery with
-    /// nothing to do the rest of the time. Whoever shows the answer is told either way: an
-    /// answer that never came is the result the section exists to show.
-    private func awaitIDEPluginReply(dataDirectoryName: String, token: String) async {
-        for _ in 0..<Self.idePluginReplyAttempts {
-            try? await Task.sleep(for: .milliseconds(250))
-            if IDEPluginFiles.reply(forDataDirectoryName: dataDirectoryName)?.token == token {
-                break
-            }
-        }
-        ideChecks[dataDirectoryName] = .done(token: token)
-        onChange()
-    }
-
-    private func installedIDE(dataDirectoryName: String) -> InstalledJetBrainsIDE? {
-        JetBrainsIDEs.installed().first { $0.product.dataDirectoryName == dataDirectoryName }
     }
 
     /// Installs or removes an agent's hooks in one of its folders — the default one unless

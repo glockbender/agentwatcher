@@ -183,12 +183,6 @@ extension ToolingReportRow {
     init(_ row: ToolingCore.Row) {
         self.init(
             title: row.title,
-            status: row.status.map {
-                switch $0 {
-                case .running: .running
-                case .notRunning: .notRunning
-                }
-            },
             state: row.state,
             details: row.details,
             nextStep: row.nextStep,
@@ -205,8 +199,6 @@ extension ToolingPress {
             switch press {
             case let .defaultHooks(source): .defaultHooks(source)
             case let .installHooks(source): .installHooks(source)
-            case let .idePluginsPage(name): .idePluginsPage(dataDirectoryName: name)
-            case let .idePluginCheck(name): .idePluginCheck(dataDirectoryName: name)
             case let .folderHooks(source, folder): .folderHooks(source: source, folder: folder)
             case let .addFolder(source): .addFolder(source)
             case let .forgetFolder(source, folder): .forgetFolder(source: source, folder: folder)

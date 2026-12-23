@@ -447,7 +447,6 @@
 | Codex 0.161.0 | в терминале и у `codex exec` — ближайший `codex` над хуком; в ChatGPT.app не приходит | [agent-integration.md, «Чем два агента отличаются»](agent-integration.md#чем-два-агента-отличаются) |
 | Codex 0.161.0 | Codex, запущенный в терминале, держит один тред за раз, и его хук — прямой дочерний процесс самого `codex`: так было со всеми хуками трёх проверочных сессий. | [agent-processes.md, «Codex в терминале»](agent-processes.md#codex-в-терминале) |
 | Codex 0.161.0 | И на этот сигнал, и на закрытие псевдотерминала, где он ведущий сеанса, он завершается самим сигналом меньше чем за полсекунды и `SessionEnd` не шлёт. | [agent-processes.md, «Codex в терминале»](agent-processes.md#codex-в-терминале) |
-| Codex 0.161.0 | Ссылка клика с номером `codex` вывела вперёд вкладку терминала RustRover, где он шёл, из другой вкладки того же окна. | [session-focus.md, «Codex в терминале»](session-focus.md#codex-в-терминале) |
 | Codex 0.161.0 | Имя у треда появляется только после первого законченного хода, а в одном из двух проверочных тредов с законченным ходом не появилось вовсе; до тех пор клик поднимает Ghostty целиком. | [session-focus.md, «Ghostty»](session-focus.md#ghostty) |
 | Codex 0.161.0 | После хода это `Reply with ok \| work`, во время работы впереди кадр спиннера, а пока он ждёт человека — мигающая надпись `Action Required`. | [session-focus.md, «Ghostty»](session-focus.md#ghostty) |
 | Codex 0.161.0 | `hooks.json` in whichever folder Codex was started with — measured on Codex 0.153.4 and 0.161.0, a Codex started with `CODEX_HOME` reads this file there and no other. | `Sources/AgentWatchApp/ToolingInstaller.swift` |
@@ -514,7 +513,7 @@
 | 1.3.1 | Человек закрыл вкладку сессии, а через полчаса её `claude` всё ещё работал. | [agent-processes.md, «Терминал закрыли, а агент остался»](agent-processes.md#терминал-закрыли-а-агент-остался) |
 | 1.3.1 | Вместе — потому что окно с вкладками или панелью инструментов на весь экран состоит из двух окон: полоса вкладок Ghostty — окно высотой 72 точки наверху, терминал — другое, от 28 точек вниз. | [menu-bar.md, «Маячок ожидающих чатов»](menu-bar.md#маячок-ожидающих-чатов) |
 | 1.3.1 | Ghostty отдаёт по AppleScript ровно этот заголовок: записанный вывод Codex, набранный в обычную zsh-вкладку чистой macOS в виртуальной машине, дал имя терминала `Reply with ok \| work`. | [session-focus.md, «Ghostty»](session-focus.md#ghostty) |
-| 1.3.1 | Своё окно поднимет сам хост: у Ghostty 1.3.1 команда `focus` делает `makeKeyAndOrderFront` для окна терминала и `NSApp.activate`, если приложение ещё не активно (`BaseTerminalController.focusSurface`); у плагина это… | [session-focus.md, «Сколько окон поднимать»](session-focus.md#сколько-окон-поднимать) |
+| 1.3.1 | Своё окно поднимет сам хост: у Ghostty 1.3.1 команда `focus` делает `makeKeyAndOrderFront` для окна терминала и `NSApp.activate`, если приложение ещё не активно (`BaseTerminalController.focusSurface`); у Claude.app и ChatGPT.app — их… | [session-focus.md, «Сколько окон поднимать»](session-focus.md#сколько-окон-поднимать) |
 | 1.3.1 | Успех проверяется по списку терминалов до и после, а не по ответу команды: замерено, Ghostty 1.3.1 создаёт вкладку и затем не может вернуть объект вкладки, отвечая −1708 на вкладку, которая уже есть. | [session-focus.md, «Фоновая сессия»](session-focus.md#фоновая-сессия) |
 | 1.3.1 | - **Ghostty закрыл вкладку, а терминал оставил.** Замерено на Ghostty 1.3.1: ядро видит терминал целым, Ghostty его читает, но не показывает нигде. | [session-model.md, «Фаза сессии и граф активностей»](session-model.md#фаза-сессии-и-граф-активностей) |
 | 1.3.1 | Judged by the terminal list rather than by the command's reply, and that too is measured on Ghostty 1.3.1: it creates the tab and then fails to hand the tab object back, so `new tab` answers −1708 for a tab that is there. | `Sources/AgentWatchApp/GhosttyScripting.swift` |
@@ -534,7 +533,6 @@
 | GoLand версия не записана | Оба живы и выглядят одинаково: | [agent-processes.md, «Терминал закрыли, а агент остался»](agent-processes.md#терминал-закрыли-а-агент-остался) |
 | IntelliJ IDEA 2026.2.3 | В GoLand 2026.1.4 самого механизма нет, в IntelliJ IDEA 2026.2.3 есть только запись источника, и проверка обновлений по ней не фильтрует. | [0019-the-ide-plugin-comes-from-marketplace-and-the-app-plants-the-first-copy.md, «Когда пересмотреть»](adr/0019-the-ide-plugin-comes-from-marketplace-and-the-app-plants-the-first-copy.md#когда-пересмотреть) |
 | PyCharm 2026.2 | Оба живы и выглядят одинаково: | [agent-processes.md, «Терминал закрыли, а агент остался»](agent-processes.md#терминал-закрыли-а-агент-остался) |
-| RustRover 2026.2.3 | Ссылка клика с номером `codex` вывела вперёд вкладку терминала RustRover, где он шёл, из другой вкладки того же окна. | [session-focus.md, «Codex в терминале»](session-focus.md#codex-в-терминале) |
 
 ## macOS
 

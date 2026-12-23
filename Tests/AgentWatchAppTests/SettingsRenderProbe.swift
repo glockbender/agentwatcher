@@ -76,8 +76,7 @@ final class SettingsRenderProbe: XCTestCase {
     }
 
     /// The Tooling page with one of each interesting state on screen at once: an agent that is
-    /// installed and delivering, one whose records have never fired, and three different IDE
-    /// plugin states. The live variant checks what the page draws with the IDEs on this machine.
+    /// installed and delivering, one whose records have never fired.
     /// Drawn at the window's default width and at its narrowest.
     func testDrawTheToolingPage() throws {
         let requested = ProcessInfo.processInfo.environment["SETTINGS_RENDER_DIR"]
@@ -85,7 +84,7 @@ final class SettingsRenderProbe: XCTestCase {
         let directory = try XCTUnwrap(requested)
 
         let fixture = ToolingModel(
-            facts: { [idePlugins] in
+            facts: {
                 ToolingFacts(
                     hookState: { $0 == .claude ? .installed : .unheard },
                     hooksPath: {
@@ -96,9 +95,6 @@ final class SettingsRenderProbe: XCTestCase {
                     },
                     senderPath: "/Users/someone/Library/Application Support/AgentWatch/AgentWatchSend",
                     senderIsTiedToThisBuild: true,
-                    idePlugins: idePlugins(),
-                    stagedPlugin: StagedIDEPlugin(fileName: "agent-watch-ide-0.1.3.zip", version: "0.1.3"),
-                    idePluginDirectoryPath: "/Users/someone/Library/Application Support/AgentWatch/ide-plugin",
                     agentPaths: [.claude: "/Users/someone/.local/bin/claude"],
                     folders: [
                         .codex: [
@@ -125,35 +121,6 @@ final class SettingsRenderProbe: XCTestCase {
         try draw(
             AnyView(ToolingPane(tooling: fixture)), height: 760, width: 510, named: "settings-tooling-guide",
             in: directory)
-
-        let staged = IDEPluginFiles.staged()
-        let isDaemonInstalled = JetBrainsInstallation.isDaemonInstalled()
-        let readings = JetBrainsIDEs.installed().map { ide in
-            IDEPluginReading(
-                ide: ide,
-                presence: IDEPluginInstallation.presence(
-                    productScheme: ide.productScheme,
-                    isDaemonInstalled: isDaemonInstalled,
-                    reply: IDEPluginFiles.reply(forDataDirectoryName: ide.product.dataDirectoryName),
-                    check: .notAsked
-                )
-            )
-        }
-        let here = ToolingModel(
-            facts: {
-                ToolingFacts(
-                    hookState: { _ in .installed },
-                    hooksPath: { _ in "—" },
-                    senderPath: "—",
-                    senderIsTiedToThisBuild: false,
-                    idePlugins: readings,
-                    stagedPlugin: staged?.plugin,
-                    idePluginDirectoryPath: IDEPluginFiles.pluginDirectory()?.path ?? ""
-                )
-            },
-            act: { _ in }
-        )
-        try draw(AnyView(ToolingPane(tooling: here)), height: 1700, named: "settings-tooling-here", in: directory)
     }
 
     func testDrawGitProtection() throws {
@@ -180,54 +147,6 @@ final class SettingsRenderProbe: XCTestCase {
         try draw(
             AnyView(GitProtectionPane(profiles: folders, codexTrust: trust, rulesURL: url)), height: 720,
             width: 510, named: "settings-git-protection", in: directory)
-    }
-
-    /// Three IDEs standing in the three places that read differently: one running with an
-    /// older plugin in it, one running that has never answered, and one that is not running
-    /// at all and so cannot be asked anything.
-    private func idePlugins() -> [IDEPluginReading] {
-        [
-            IDEPluginReading(
-                ide: ide("GoLand", version: "2026.1.4", directory: "GoLand2026.1", scheme: "goland", running: true),
-                presence: .answeredEarlier(
-                    IDEPluginReply(
-                        token: "kh2l0bfzomrpl7o4",
-                        pluginVersion: "0.1.2",
-                        ideBuild: "GO-261.26222.72",
-                        answeredAt: Date(timeIntervalSince1970: 100_000)
-                    )
-                )
-            ),
-            IDEPluginReading(
-                ide: ide("PyCharm", version: "2026.1.4", directory: "PyCharm2026.1", scheme: "pycharm", running: true),
-                presence: .neverAnswered
-            ),
-            IDEPluginReading(
-                ide: ide(
-                    "IntelliJ IDEA",
-                    version: "2026.1.1",
-                    directory: "IntelliJIdea2026.1",
-                    scheme: "idea",
-                    running: false
-                ),
-                presence: .neverAnswered
-            ),
-        ]
-    }
-
-    private func ide(
-        _ name: String,
-        version: String,
-        directory: String,
-        scheme: String,
-        running: Bool
-    ) -> InstalledJetBrainsIDE {
-        InstalledJetBrainsIDE(
-            product: JetBrainsProduct(name: name, version: version, dataDirectoryName: directory),
-            bundlePath: "/Users/someone/Applications/\(name).app",
-            productScheme: scheme,
-            isRunning: running
-        )
     }
 
     /// 570 points: the settings window opens 760 wide, and its sidebar takes about 190 of them.

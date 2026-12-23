@@ -21,10 +21,9 @@
 Two gates, both installed by `task setup`:
 
 - **commit** — `task verify`: format, the document checks, tests, debug and release builds, app
-  bundle. Does not cover `ide-plugin/`.
-- **push** — `task verify-all`: the above plus the IDE plugin (`task plugin-check`) and the
-  network probe of the published release (`task probe-update`). The plugin is skipped where no
-  JetBrains IDE is installed. A tag or a deletion is pushed without the gate.
+  bundle.
+- **push** — `task verify-all`: the above plus the network probe of the published release
+  (`task probe-update`). A tag or a deletion is pushed without the gate.
 
 "Format" covers Rust too: `task lint` runs `task lint-rust`, which needs two components of the
 pinned toolchain — `rustup component add --toolchain 1.98.1 clippy rustfmt`.
@@ -35,8 +34,7 @@ formatting of all nine packages, Clippy on `core`, `sender`, `lookup`, `windows-
 `windows-shell` and `git-protection`, the tests of `core`, `sender`, `lookup`, `windows-app`, `windows-shell`, `devtool`
 and `git-protection` (with its fixture
 invocation), and the three document checks. The
-push gate adds nothing there: the plugin check needs a JetBrains IDE 2026.1 and the release probe
-is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
+push gate adds nothing there: the release probe is Unix only. Git runs the gates in Git Bash, so Cargo has to link there. Where it cannot find the
 C runtime on its own, commit from a Developer prompt (`vcvars64.bat`): `scripts/devtool` then
 names the Visual Studio linker, because Git Bash puts its own `link` first on `PATH`.
 
@@ -44,12 +42,6 @@ Both gates check the working tree and refuse to run when it is not exactly what 
 with unstaged or untracked files beside it, a push with uncommitted changes, or a push of a branch
 that is not checked out. They run `task` without the `GIT_DIR` and `GIT_INDEX_FILE` Git hands a
 hook in a linked worktree: SwiftPM would read its package tags from this repository instead.
-
-The IDE plugin needs nothing installed: its Gradle wrapper fetches Gradle and a JDK. It compiles
-against GoLand or IntelliJ IDEA 2026.1 or newer from this machine, or downloads one when none is
-here (`task plugin-download` forces that). Only `task plugin` and `task plugin-download` stage the
-ZIP, in `~/Library/Application Support/AgentWatch/ide-plugin/` — the one directory Tooling's
-`Open Plugins` offers a plugin from.
 
 Add or update tests for every domain-state transition. Keep UI thin enough that important behaviour
 can be tested in `AgentWatchCoreTests` without launching an application.

@@ -1,7 +1,7 @@
 import AgentWatchCore
 import XCTest
 
-/// The one comparison the app and the IDE plugin both rely on.
+/// How two releases are told apart.
 final class ReleaseVersionTests: XCTestCase {
     /// `0.1.10` is later than `0.1.9`, and no comparison of strings will say so.
     func testVersionsCompareByNumberWhereTheyAreNumbers() {

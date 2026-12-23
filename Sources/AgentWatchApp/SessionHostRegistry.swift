@@ -118,7 +118,7 @@ final class SessionHostRegistry {
     /// What one click achieved.
     ///
     /// Two answers rather than one, because the two steps can disagree: the host is raised
-    /// by us and we know whether that worked, while the tab is selected by the IDE itself
+    /// by us and we know whether that worked, while the tab is selected by the host itself
     /// and all we know is whether we managed to ask. `raised` keeps meaning exactly what it
     /// meant before — the host came forward — and never grows to mean "landed on the tab".
     struct FocusOutcome {
@@ -129,14 +129,12 @@ final class SessionHostRegistry {
     /// The way to this session's tab, found before its host is raised.
     ///
     /// Found first and followed second, because the two are one question. A route ends at a
-    /// window of its own — Ghostty's `focus` raises the terminal's window, the IDE plugin
-    /// picks the project's — and that is exactly the reason not to bring every other window
+    /// window of its own — Ghostty's `focus` raises the terminal's window, a desktop
+    /// client's link its own — and that is exactly the reason not to bring every other window
     /// of the host along on the way there.
     enum TabRoute {
         /// Ghostty focuses this terminal: window and tab in the one call.
         case ghostty(terminalID: String)
-        /// The IDE plugin picks the window and the tab; this is the address it answers to.
-        case jetBrains(URL)
         /// A desktop client shows the session itself — Claude.app or ChatGPT.app, by the link
         /// it answers with one of its sessions (`DesktopSessionLink`).
         case desktopClient(URL)
@@ -151,7 +149,7 @@ final class SessionHostRegistry {
     /// and Agent Watch cannot say which. Where a route exists it is the wrong net — every
     /// window of the host comes forward, and then the route puts the right one on top of the
     /// pile it has just made. What the person sees is the pile: reported for Ghostty with
-    /// several windows open, and true of the IDE plugin in the same way.
+    /// several windows open.
     ///
     /// `activateAllWindows` although it is deprecated, and that is a measurement rather than
     /// inertia: it still works from a background process on macOS 15, and the newer spelling
@@ -159,7 +157,7 @@ final class SessionHostRegistry {
     /// there was only one on screen to test with.
     static func activationOptions(for route: TabRoute) -> NSApplication.ActivationOptions {
         switch route {
-        case .ghostty, .jetBrains, .desktopClient: []
+        case .ghostty, .desktopClient: []
         case .noTab: [.activateAllWindows]
         }
     }
@@ -169,11 +167,9 @@ final class SessionHostRegistry {
     /// The caller is told rather than left to guess: with the row always answering a click,
     /// a click that could do nothing has to be distinguishable from one that did something.
     ///
-    /// The order is deliberate. The plugin's own focus is written on the assumption that the
-    /// application is already forward — it picks the right *window* and leaves the raising
-    /// alone — and raising first also keeps today's behaviour intact for every host that has
-    /// no plugin behind it. The route, though, is decided before the raise: how many windows
-    /// to bring forward is a question only the route can answer.
+    /// The application is raised first, because that is all there is to do for a host whose tab
+    /// cannot be asked for. The route, though, is decided before the raise: how many windows to
+    /// bring forward is a question only the route can answer.
     ///
     /// - Parameter otherSessionNames: what the other rows are called, which is how Ghostty's
     ///   tab titles are shown to carry session names at all (`GhosttyFocus.decision`).
@@ -217,7 +213,7 @@ final class SessionHostRegistry {
             return FocusOutcome(raised: attempt == .asked, tab: attempt)
         case .noTab(let reason):
             return FocusOutcome(raised: false, tab: reason)
-        case .jetBrains, .ghostty:
+        case .ghostty:
             return FocusOutcome(raised: false, tab: .unaddressable)
         }
     }
@@ -309,11 +305,10 @@ final class SessionHostRegistry {
 
     /// Who can be asked for this session's tab, and how.
     ///
-    /// Four hosts can be asked, by three different routes, and which one applies is decided
-    /// by the application rather than by the session: a JetBrains IDE through its plugin,
-    /// Ghostty through its AppleScript dictionary, Claude.app and ChatGPT.app through the link
-    /// each answers with one of its sessions. Everything else has no way to address a tab, and
-    /// that is the ordinary answer rather than a fault.
+    /// Which route applies is decided by the application rather than by the session: Ghostty
+    /// answers through its AppleScript dictionary, Claude.app and ChatGPT.app by the link each
+    /// answers with one of its sessions. Everything else, a JetBrains IDE included (ADR-0068),
+    /// has no way to address a tab, and that is the ordinary answer rather than a fault.
     private func tabRoute(
         of snapshot: SessionSnapshot,
         in application: NSRunningApplication,
@@ -328,7 +323,7 @@ final class SessionHostRegistry {
         case DesktopSessionLink.codexBundleIdentifier:
             return codexDesktopRoute(of: snapshot)
         default:
-            return ideRoute(of: snapshot, in: application)
+            return .noTab(.unaddressable)
         }
     }
 
@@ -395,28 +390,6 @@ final class SessionHostRegistry {
         }
     }
 
-    private func ideRoute(
-        of snapshot: SessionSnapshot,
-        in application: NSRunningApplication
-    ) -> TabRoute {
-        // The plugin looks for the tab whose shell is an ancestor of this process: the
-        // terminal showing a background session, where there is one.
-        guard let bundleURL = application.bundleURL, let agentProcessID = snapshot.hostProcessID else {
-            return .noTab(.unaddressable)
-        }
-        let decision = JetBrainsFocus.decision(
-            dataDirectoryName: JetBrainsInstallation.dataDirectoryName(ofApplicationAt: bundleURL),
-            productScheme: JetBrainsInstallation.productScheme(ofApplicationAt: bundleURL),
-            isDaemonInstalled: JetBrainsInstallation.isDaemonInstalled(),
-            hasAnsweredPing: JetBrainsInstallation.hasAnsweredPing(ofApplicationAt: bundleURL),
-            agentProcessID: agentProcessID
-        )
-        switch decision {
-        case .ask(let url): return .jetBrains(url)
-        case .decline(let refusal): return .noTab(refusal.attempt)
-        }
-    }
-
     /// Walking the route the host has just been raised for.
     private func follow(_ route: TabRoute) -> TabFocusAttempt {
         switch route {
@@ -425,14 +398,8 @@ final class SessionHostRegistry {
                 return .missing("Ghostty refused to focus the tab")
             }
             return .asked
-        case .jetBrains(let url):
-            // Fire and forget, and it cannot be otherwise: the address goes to the JetBrains
-            // daemon, which hands it to the IDE, which runs the plugin. Nothing comes back
-            // along that path. What the plugin did is in the IDE's own log.
-            _ = NSWorkspace.shared.open(url)
-            return .asked
         case .desktopClient(let url):
-            // The same: what the application made of the link is in its own log —
+            // Nothing comes back: what the application made of the link is in its own log —
             // `setFocusedSession` in Claude's, `thread_stream_view_activity_changed` in ChatGPT's.
             guard NSWorkspace.shared.open(url) else {
                 return .missing("macOS found no application for \(url.scheme ?? "the link")")

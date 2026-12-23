@@ -888,7 +888,6 @@ fn the_sender_note_says_what_the_swift_app_says() {
         sender_note("/x/AgentWatchSend", true),
         Some(Row {
             title: "Sender".to_owned(),
-            status: None,
             state: "The hooks name this copy of Agent Watch directly.".to_owned(),
             details: vec!["/x/AgentWatchSend".to_owned()],
             next_step: Some("! They stop working if it is moved or deleted.".to_owned()),

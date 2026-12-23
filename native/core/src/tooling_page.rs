@@ -4,9 +4,6 @@
 //! folder a person listed and one to add another, each with its presses. The shell draws the
 //! rows and performs the presses; it reads the disk and hands the reading in, on every visit
 //! and after every press, because these files belong to other programs.
-//!
-//! The IDE section is built in step 5.6 and only its two presses and a row's running state are
-//! here, so that the type the shell draws does not change then.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,9 +20,6 @@ use crate::wire::AgentSource;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub title: String,
-    /// Whether the thing this row is about is running, when that is a question at all: only an
-    /// IDE's row has it.
-    pub status: Option<RowStatus>,
     /// Where this integration stands, in one sentence.
     pub state: String,
     /// What is on disk: the file this app writes into. A path and nothing else.
@@ -34,13 +28,6 @@ pub struct Row {
     pub next_step: Option<String>,
     /// The presses this row offers, in the order they would be used.
     pub actions: Vec<Action>,
-}
-
-/// Whether an IDE is open right now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RowStatus {
-    Running,
-    NotRunning,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,14 +60,6 @@ pub enum Press {
     /// Installation only: a guide drawn before somebody changed the configuration elsewhere
     /// must never be able to remove a connection.
     InstallHooks(AgentSource),
-    /// Copy the plugin file's path and open this IDE's Plugins page.
-    IdePluginsPage {
-        data_directory_name: String,
-    },
-    /// Ask this IDE whether the plugin is loaded in it, now.
-    IdePluginCheck {
-        data_directory_name: String,
-    },
     /// Install or remove an agent's hooks in a folder a person listed beside its default one.
     FolderHooks {
         source: AgentSource,
@@ -118,8 +97,7 @@ pub struct Section {
     pub rows: Vec<Row>,
 }
 
-/// The agents' sections, one per agent in the order they are declared. The IDE section follows
-/// them on the page and is not one of them.
+/// The agents' sections, one per agent in the order they are declared.
 ///
 /// - `hook_state` and `hooks_path`: the default folder's state and the file this app writes
 ///   into there.
@@ -212,7 +190,6 @@ pub fn offering_codex_trust(
 pub fn sender_note(sender_path: &str, is_tied_to_this_build: bool) -> Option<Row> {
     is_tied_to_this_build.then(|| Row {
         title: "Sender".to_owned(),
-        status: None,
         state: "The hooks name this copy of Agent Watch directly.".to_owned(),
         details: vec![sender_path.to_owned()],
         next_step: Some("! They stop working if it is moved or deleted.".to_owned()),
@@ -223,7 +200,6 @@ pub fn sender_note(sender_path: &str, is_tied_to_this_build: bool) -> Option<Row
 fn hooks_row(source: AgentSource, state: &InstallationState, path: &str) -> Row {
     Row {
         title: "Hooks".to_owned(),
-        status: None,
         state: hook_state_text(state),
         details: vec![format!("Writes {path}")],
         next_step: hook_next_step(state, source, path, None),
@@ -262,7 +238,6 @@ fn folder_hooks_row(source: AgentSource, reading: &FolderReading, home: Option<&
     };
     Row {
         title: folder_hooks_title(&reading.folder, home),
-        status: None,
         state: if reading.exists {
             hook_state_text(&reading.state)
         } else {
@@ -283,7 +258,6 @@ fn folder_hooks_row(source: AgentSource, reading: &FolderReading, home: Option<&
 fn other_folders_row(source: AgentSource) -> Row {
     Row {
         title: OTHER_FOLDERS_TITLE.to_owned(),
-        status: None,
         state: other_folders_text(source),
         details: Vec::new(),
         next_step: None,

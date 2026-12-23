@@ -26,7 +26,7 @@ struct ToolingPane: View {
     }
 }
 
-/// A section per agent, a row per integration, then the IDEs.
+/// A section per agent, a row per integration.
 private struct ToolingOverview: View {
     @ObservedObject var tooling: ToolingModel
 
@@ -80,7 +80,7 @@ private struct ToolingRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                title
+                Text(row.title).fontWeight(.semibold)
                 Text(row.state).foregroundStyle(.secondary)
                 ForEach(row.details, id: \.self) { detail in
                     Text(detail)
@@ -111,19 +111,6 @@ private struct ToolingRow: View {
             }
         }
         .padding(.vertical, 2)
-    }
-
-    /// A dot in front of the name when the row is about something that can be running. Never the
-    /// only carrier: the row says "Not running" in words wherever that changes what can be done.
-    @ViewBuilder private var title: some View {
-        if let status = row.status {
-            (Text("● ").foregroundColor(status == .running ? .green : Color(nsColor: .tertiaryLabelColor))
-                + Text(row.title))
-                .fontWeight(.semibold)
-                .help(toolingStatusHint(status))
-        } else {
-            Text(row.title).fontWeight(.semibold)
-        }
     }
 }
 
@@ -270,11 +257,6 @@ private struct SetupGuide: View {
             Text(
                 "Working → Needs you → Done\nClick a session to return to it. Hover for details. "
                     + ToolingRules.setupWidgetToggleText(shortcut: reading.widgetShortcut))
-        }
-        Section("Using a JetBrains terminal?") {
-            Text(
-                "The optional IDE plugin lets a click select the exact terminal tab. Finish this guide to install it and check it on this page."
-            )
         }
     }
 }

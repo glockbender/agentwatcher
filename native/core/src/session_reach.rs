@@ -254,8 +254,6 @@ pub struct FocusOutcome {
 pub enum TabRoute {
     /// Ghostty focuses this terminal: window and tab in the one call.
     Ghostty { terminal_id: String },
-    /// The IDE plugin picks the window and the tab; this is the address it answers to.
-    JetBrains(String),
     /// A desktop client shows the session itself, by the link it answers with one of its
     /// sessions.
     DesktopClient(String),
@@ -294,12 +292,10 @@ pub fn open_desktop_chat(
             raised: false,
             tab: reason.clone(),
         },
-        TabRoute::Ghostty { .. } | TabRoute::JetBrains(_) | TabRoute::Window { .. } => {
-            FocusOutcome {
-                raised: false,
-                tab: TabFocusAttempt::Unaddressable,
-            }
-        }
+        TabRoute::Ghostty { .. } | TabRoute::Window { .. } => FocusOutcome {
+            raised: false,
+            tab: TabFocusAttempt::Unaddressable,
+        },
     }
 }
 

@@ -59,13 +59,7 @@ final class ToolingModel: ObservableObject {
             hooksPath: reading.hooksPath,
             folders: { reading.folders[$0] ?? [] },
             codexTrust: reading.codexTrust
-        ) + [
-            ToolingReport.ideSection(
-                readings: reading.idePlugins,
-                stagedPlugin: reading.stagedPlugin,
-                directoryPath: reading.idePluginDirectoryPath
-            )
-        ]
+        )
     }
 
     /// A button on one of the overview's rows.
@@ -155,13 +149,6 @@ struct ToolingFacts {
     /// The link could not be made, so the entries name this build's own binary. See
     /// `SenderLink`.
     let senderIsTiedToThisBuild: Bool
-    /// Every JetBrains IDE on this machine and what is known about the plugin in each, found
-    /// again on every visit: an IDE updated since the last one keeps its settings in a
-    /// different directory, so a remembered answer would describe a plugin the new version
-    /// never loaded.
-    let idePlugins: [IDEPluginReading]
-    let stagedPlugin: StagedIDEPlugin?
-    let idePluginDirectoryPath: String
     var agentPaths: [AgentSource: String] = [:]
     /// Every folder of each agent, the default first, and where its hooks stand there.
     var folders: [AgentSource: [ToolingFolderReading]] = [:]
@@ -181,10 +168,7 @@ struct ToolingFacts {
         hookState: { _ in .unreadable },
         hooksPath: { _ in "" },
         senderPath: "",
-        senderIsTiedToThisBuild: false,
-        idePlugins: [],
-        stagedPlugin: nil,
-        idePluginDirectoryPath: ""
+        senderIsTiedToThisBuild: false
     )
 }
 

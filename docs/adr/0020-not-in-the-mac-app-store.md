@@ -12,8 +12,7 @@ Store ([distribution.md](../distribution.md)).
 ([agent-integration.md](../agent-integration.md)). Правило 2.4.5 гайдлайнов Apple требует от
 приложения из Store быть «self-contained, single app installation bundle», запрещает «install code
 or resources in shared locations» и «install … additional code, or resources to add functionality»,
-а чужие данные разрешает менять только через API самой Apple. Ещё одно такое место — каталог
-плагинов IDE ([ADR-0019](0019-the-ide-plugin-comes-from-marketplace-and-the-app-plants-the-first-copy.md)).
+а чужие данные разрешает менять только через API самой Apple.
 
 Закладкой на выбранный человеком каталог это не обходится: песочница и правило ревью — разные слои,
 и запрет здесь во втором.
