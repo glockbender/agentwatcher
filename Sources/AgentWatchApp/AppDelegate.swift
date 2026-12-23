@@ -98,11 +98,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onChange: { [weak self] sessions, usageLimits in
             // Re-read before the widget is told, not after: the complaint travels with the
             // sessions now, so reading it afterwards would draw this report with the previous
-            // answer. Only with no rows, which is the only time the complaint is on screen —
-            // and the one time it can be stale, because `unheard` becomes `arrived` the
+            // answer. Only with no rows shown, which is the only time the complaint is on screen
+            // — and the one time it can be stale, because `unheard` becomes `arrived` the
             // moment an event lands and nothing else here would notice.
-            if sessions.isEmpty {
-                self?.readToolingComplaint()
+            if let self, Self.drawsNoRow(sessions, headlessRunsShown: self.settings.showsHeadlessRuns) {
+                self.readToolingComplaint()
             }
             self?.renderWidget(sessions: sessions, usageLimits: usageLimits)
             self?.updateProjects(sessions)
@@ -457,6 +457,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshToolingComplaint() {
         readToolingComplaint()
         renderWidget()
+    }
+
+    /// Whether the widget has no row to draw, and so says what keeps it empty. A hidden headless
+    /// run is no row, though the app follows it.
+    static func drawsNoRow(_ sessions: [SessionSnapshot], headlessRunsShown: Bool) -> Bool {
+        sessions.shown(includingHeadlessRuns: headlessRunsShown).isEmpty
     }
 
     private func readToolingComplaint() {

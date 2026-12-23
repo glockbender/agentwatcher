@@ -56,7 +56,7 @@ struct ProcessFacts: Sendable {
     var pathChecked = false
     var executablePath: String?
     var hostChecked = false
-    var host: AgentSource?
+    var host: (source: AgentSource, kind: SharedHostKind)?
     var markers: [SessionMarker]?
     var workingDirectoryChecked = false
     var workingDirectory: String?
@@ -104,8 +104,10 @@ private struct Pass {
         let ownProcesses = basics.filter { $0.value.userID == kernel.userID && $0.key != kernel.ownProcessID }
         var hosts: [SharedAgentHost] = []
         for processID in ownProcesses.keys.sorted() {
-            if let source = host(processID) {
-                hosts.append(SharedAgentHost(processID: processID, source: source))
+            if let host = host(processID) {
+                hosts.append(
+                    SharedAgentHost(
+                        processID: processID, source: host.source, inApplication: host.kind == .application))
             }
         }
         for host in hosts {
@@ -188,19 +190,23 @@ private struct Pass {
         }
     }
 
-    private mutating func host(_ processID: Int32) -> AgentSource? {
+    private mutating func host(_ processID: Int32) -> (source: AgentSource, kind: SharedHostKind)? {
         var current = facts(processID)
         if !current.hostChecked {
             let commandName = basics[processID]?.commandName ?? ""
-            current.host =
-                agents.first { agent in
-                    agent.rules.isSharedHost(
+            for agent in agents {
+                guard
+                    let kind = agent.rules.sharedHost(
                         executableName: commandName,
                         executablePath: { kernel.executablePath(processID) },
                         arguments: { kernel.arguments(processID) }
                     )
-                }?
-                .source
+                else {
+                    continue
+                }
+                current.host = (agent.source, kind)
+                break
+            }
             current.hostChecked = true
             store(current, for: processID)
         }

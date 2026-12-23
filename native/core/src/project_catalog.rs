@@ -285,7 +285,7 @@ pub fn wants_reread(
     let same = |left: &SessionSnapshot, right: &SessionSnapshot| {
         left.id() == right.id()
             && left.transcript_label() == right.transcript_label()
-            && left.agent_process_id == right.agent_process_id
+            && left.living_process_id() == right.living_process_id()
             && left.project_name == right.project_name
             && left.git_branch == right.git_branch
     };

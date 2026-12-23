@@ -2,12 +2,12 @@
 //! cases of `AgentProcessLocatorTests` and `AgentProcessRulesTests`, and the two of
 //! `ClaudeUsageProbeTests` about a Claude Code the app started, under the same names. Left on the
 //! Swift side: the two cases that ask the kernel about the test's own process, and Codex's
-//! `liveSessions`, which finds none; the choice of Claude's is in `live_sessions`. `the_desktop_applications_app_server_is_the_shared_host`
-//! is Rust's own: Swift has no case for `isSharedHost`.
+//! `liveSessions`, which finds none; the choice of Claude's is in `live_sessions`. The cases about Codex's
+//! `app-server` are Rust's own.
 
 use agent_watch_core::process::{
     AgentProcessRules, ClaudeProcessRules, CodexProcessRules, PathSpelling, ProcessSnapshot,
-    process_rules,
+    SharedHostKind, process_rules,
 };
 use agent_watch_core::wire::{AgentSource, SessionClientKind};
 
@@ -53,7 +53,10 @@ fn finds_claude_process_among_hook_shell_ancestors() {
         process(200, "goland", None),
     ];
 
-    assert_eq!(by_path_alone().agent_process_id(&ancestors), Some(400));
+    assert_eq!(
+        by_path_alone().agent_process_id(&ancestors, &|_| None),
+        Some(400)
+    );
 }
 
 #[test]
@@ -64,13 +67,16 @@ fn does_not_treat_an_unrelated_ancestor_as_claude() {
         process(200, "goland", None),
     ];
 
-    assert_eq!(by_path_alone().agent_process_id(&ancestors), None);
+    assert_eq!(
+        by_path_alone().agent_process_id(&ancestors, &|_| None),
+        None
+    );
 }
 
 #[test]
 fn does_not_trust_an_ancestor_named_claude_without_an_installation_path() {
     assert_eq!(
-        by_path_alone().agent_process_id(&[process(400, "claude", None)]),
+        by_path_alone().agent_process_id(&[process(400, "claude", None)], &|_| None),
         None
     );
 }
@@ -87,7 +93,10 @@ fn finds_versioned_claude_executable_from_its_installation_layout() {
         process(300, "zsh", None),
     ];
 
-    assert_eq!(by_path_alone().agent_process_id(&ancestors), Some(400));
+    assert_eq!(
+        by_path_alone().agent_process_id(&ancestors, &|_| None),
+        Some(400)
+    );
 }
 
 #[test]
@@ -98,7 +107,10 @@ fn does_not_treat_an_arbitrary_versioned_executable_as_claude() {
         Some("/private/opaque/not-claude/versions/2.1.257"),
     )];
 
-    assert_eq!(by_path_alone().agent_process_id(&ancestors), None);
+    assert_eq!(
+        by_path_alone().agent_process_id(&ancestors, &|_| None),
+        None
+    );
 }
 
 /// Swift asks the kernel for the arguments of process 400, which runs no helper there; here the
@@ -469,8 +481,8 @@ fn a_codex_hook_inside_a_claude_session_names_its_own_process_and_no_original() 
     let claude = process_rules(AgentSource::Claude, &no_record, PathSpelling::default());
     let codex = process_rules(AgentSource::Codex, &no_record, PathSpelling::default());
 
-    assert_eq!(claude.agent_process_id(&ancestors), Some(400));
-    assert_eq!(codex.agent_process_id(&ancestors), Some(700));
+    assert_eq!(claude.agent_process_id(&ancestors, &|_| None), Some(400));
+    assert_eq!(codex.agent_process_id(&ancestors, &|_| None), Some(700));
     assert_eq!(
         codex.forked_from_session_id(&claude_fork, "b95a16c1-0000"),
         None
@@ -499,7 +511,10 @@ fn a_headless_codex_run_names_its_own_process() {
     ];
 
     assert_eq!(
-        CodexProcessRules.headless_run_process_id(&ancestors),
+        CodexProcessRules.headless_run_process_id(&ancestors, &|_| Some(vec![
+            "codex".to_owned(),
+            "exec".to_owned()
+        ])),
         Some(700)
     );
 }
@@ -520,7 +535,10 @@ fn a_codex_thread_in_a_terminal_names_its_own_process() {
         ),
     ];
 
-    assert_eq!(CodexProcessRules.agent_process_id(&ancestors), Some(700));
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &|_| None),
+        Some(700)
+    );
 }
 
 #[test]
@@ -540,7 +558,10 @@ fn a_codex_thread_in_the_desktop_application_names_no_process() {
         ),
     ];
 
-    assert_eq!(CodexProcessRules.agent_process_id(&ancestors), None);
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &|_| None),
+        None
+    );
     assert_eq!(
         CodexProcessRules.client_kind(&ancestors, &no_arguments),
         Some(SessionClientKind::Desktop)
@@ -563,7 +584,10 @@ fn a_codex_thread_in_the_windows_desktop_application_names_no_process() {
         process(46_572, "explorer", Some(r"C:\Windows\explorer.exe")),
     ];
 
-    assert_eq!(CodexProcessRules.agent_process_id(&ancestors), None);
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &|_| None),
+        None
+    );
     assert_eq!(
         CodexProcessRules.client_kind(&ancestors, &no_arguments),
         Some(SessionClientKind::Desktop)
@@ -586,7 +610,10 @@ fn the_same_codex_in_a_windows_terminal_is_the_terminals() {
         ),
     ];
 
-    assert_eq!(CodexProcessRules.agent_process_id(&ancestors), Some(700));
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &|_| None),
+        Some(700)
+    );
     assert_eq!(
         CodexProcessRules.client_kind(&ancestors, &no_arguments),
         Some(SessionClientKind::Cli)
@@ -676,36 +703,276 @@ fn a_claude_under_a_shim_the_app_started_is_not_a_session_either() {
     ));
 }
 
-/// Only the desktop application's `codex app-server` holds many threads; the same program in a
-/// terminal, the desktop's other `codex` processes and any other program do not. Claude never
-/// does: one `claude` process is one session.
+/// The desktop application's `codex app-server` holds many threads, and so does the background
+/// server of the terminals; an `app-server` that is neither, the desktop's other `codex` processes
+/// and any other program are no shared host. Claude never is: one `claude` process is one session.
 #[test]
-fn the_desktop_applications_app_server_is_the_shared_host() {
+fn a_shared_host_says_whose_it_is() {
     let desktop = || {
         Some("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex".to_owned())
     };
-    let terminal = || Some("/opt/homebrew/bin/codex".to_owned());
+    let daemon = || Some(CODEX_DAEMON.to_owned());
     let app_server = || Some(words(&["codex", "app-server"]));
+    let managed = || Some(daemon_words());
     let exec_server = || Some(words(&["codex", "exec-server"]));
+    // It runs beside the server from the same folder and holds no threads.
+    let updater = || Some(words(&["codex", "app-server", "daemon", "pid-update-loop"]));
+    let client = || Some(words(&["codex", "Tidy the notes"]));
     let unasked = || -> Option<String> { panic!("the name alone answers") };
     let no_path = || None;
+    let no_words = || None;
     let alone = Vec::new;
     let codex = CodexProcessRules;
+    let application = Some(SharedHostKind::Application);
+    let server = Some(SharedHostKind::Server);
 
-    assert!(codex.is_shared_host("codex", &desktop, &alone, &app_server));
-    assert!(!codex.is_shared_host("codex", &desktop, &alone, &exec_server));
-    assert!(!codex.is_shared_host("codex", &terminal, &alone, &app_server));
-    assert!(!codex.is_shared_host("codex", &no_path, &alone, &app_server));
-    assert!(!codex.is_shared_host("zsh", &unasked, &alone, &app_server));
-    assert!(!by_path_alone().is_shared_host("claude", &desktop, &alone, &app_server));
+    assert_eq!(
+        codex.shared_host("codex", &desktop, &alone, &app_server),
+        application
+    );
+    assert_eq!(
+        codex.shared_host("codex", &daemon, &alone, &managed),
+        server
+    );
+    assert_eq!(
+        codex.shared_host("codex", &desktop, &alone, &managed),
+        application
+    );
+    assert_eq!(
+        codex.shared_host("codex", &daemon, &alone, &app_server),
+        None
+    );
+    assert_eq!(
+        codex.shared_host("codex", &desktop, &alone, &exec_server),
+        None
+    );
+    assert_eq!(codex.shared_host("codex", &daemon, &alone, &updater), None);
+    assert_eq!(codex.shared_host("codex", &daemon, &alone, &client), None);
+    assert_eq!(codex.shared_host("codex", &daemon, &alone, &no_words), None);
+    assert_eq!(
+        codex.shared_host("codex", &no_path, &alone, &app_server),
+        None
+    );
+    assert_eq!(
+        codex.shared_host("zsh", &unasked, &alone, &app_server),
+        None
+    );
+    assert_eq!(
+        by_path_alone().shared_host("claude", &desktop, &alone, &app_server),
+        None
+    );
 
     // On Windows the host is outside the package and the application's program is above it.
     let outside = || Some(WINDOWS_CODEX.to_owned());
     let under_the_app = || vec![WINDOWS_CODEX_APP.to_owned()];
     let under_a_shell = || vec![r"C:\Windows\System32\cmd.exe".to_owned()];
-    assert!(codex.is_shared_host("codex", &outside, &under_the_app, &app_server));
-    assert!(!codex.is_shared_host("codex", &outside, &under_the_app, &exec_server));
-    assert!(!codex.is_shared_host("codex", &outside, &under_a_shell, &app_server));
+    assert_eq!(
+        codex.shared_host("codex", &outside, &under_the_app, &app_server),
+        application
+    );
+    assert_eq!(
+        codex.shared_host("codex", &outside, &under_the_app, &exec_server),
+        None
+    );
+    assert_eq!(
+        codex.shared_host("codex", &outside, &under_a_shell, &app_server),
+        None
+    );
+    assert_eq!(
+        codex.shared_host("codex", &outside, &under_a_shell, &managed),
+        server
+    );
+}
+
+const CODEX_DAEMON: &str = "/Users/someone/.codex/packages/app-server-daemon/releases/0.179.0-aarch64-apple-darwin/bin/codex";
+
+/// The words of the server, as measured on Codex 0.179.0.
+fn daemon_words() -> Vec<String> {
+    words(&[
+        CODEX_DAEMON,
+        "app-server",
+        "--listen",
+        "unix://",
+        "--analytics-default-enabled",
+        "--managed-daemon",
+    ])
+}
+
+/// Measured on Codex 0.179.0, macOS 26.6.2: plain `codex` is a client, and its hooks are children
+/// of a server with nothing above it but the system. The server is every terminal's.
+#[test]
+fn a_thread_in_the_shared_server_names_the_server_and_no_process_of_its_own() {
+    let ancestors = [process(897, "codex", Some(CODEX_DAEMON))];
+    let arguments = |process_id: i32| (process_id == 897).then(daemon_words);
+
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &arguments),
+        None
+    );
+    assert_eq!(
+        CodexProcessRules.shared_host_process_id(&ancestors, &arguments),
+        Some(897)
+    );
+    assert_eq!(
+        CodexProcessRules.headless_run_process_id(&ancestors, &arguments),
+        None,
+        "ending a run would end the server"
+    );
+    assert_eq!(
+        CodexProcessRules.client_kind(&ancestors, &arguments),
+        Some(SessionClientKind::Cli)
+    );
+}
+
+/// A server a client started may keep standing under it, as a parent's number does on Windows.
+/// The client shows one of the server's threads, and nothing says which.
+#[test]
+fn a_client_above_the_shared_server_is_not_the_threads() {
+    let ancestors = [
+        process(800, "zsh", Some("/bin/zsh")),
+        process(897, "codex", Some(CODEX_DAEMON)),
+        process(700, "codex", Some("/opt/homebrew/bin/codex")),
+        process(600, "zsh", Some("/bin/zsh")),
+    ];
+    let arguments = |process_id: i32| match process_id {
+        897 => Some(daemon_words()),
+        700 => Some(words(&["codex", "Tidy the notes"])),
+        _ => None,
+    };
+
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &arguments),
+        None
+    );
+    assert_eq!(
+        CodexProcessRules.shared_host_process_id(&ancestors, &arguments),
+        Some(897)
+    );
+    assert_eq!(
+        CodexProcessRules.headless_run_process_id(&ancestors, &arguments),
+        None
+    );
+}
+
+/// The client that started the server may have been typed in the desktop application's own
+/// terminal: the threads of every other terminal are not the application's for that.
+#[test]
+fn the_desktop_application_above_the_shared_server_is_not_the_threads() {
+    let mac_app = "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT";
+    for application in [mac_app, WINDOWS_CODEX_APP] {
+        let ancestors = [
+            process(800, "zsh", Some("/bin/zsh")),
+            process(897, "codex", Some(CODEX_DAEMON)),
+            process(700, "codex", Some("/opt/homebrew/bin/codex")),
+            process(600, "zsh", Some("/bin/zsh")),
+            process(500, "ChatGPT", Some(application)),
+        ];
+        let arguments = |process_id: i32| match process_id {
+            897 => Some(daemon_words()),
+            700 => Some(words(&["codex", "Tidy the notes"])),
+            _ => None,
+        };
+        let rules = CodexProcessRules;
+        assert_eq!(rules.agent_process_id(&ancestors, &arguments), None);
+        assert_eq!(
+            rules.shared_host_process_id(&ancestors, &arguments),
+            Some(897),
+            "{application}"
+        );
+        assert_eq!(
+            rules.client_kind(&ancestors, &arguments),
+            Some(SessionClientKind::Cli),
+            "{application}"
+        );
+        assert_eq!(
+            rules.shared_host(
+                "codex",
+                &|| Some(CODEX_DAEMON.to_owned()),
+                &|| vec![application.to_owned()],
+                &|| Some(daemon_words()),
+            ),
+            Some(SharedHostKind::Server),
+            "{application}"
+        );
+    }
+}
+
+/// A server without the mark of the background one is its starter's, as an IDE's extension's
+/// would be: its threads name it, so that a click climbs to the starter's window. Not measured on
+/// an extension. A run, whose process a click ends, names no server at all.
+#[test]
+fn a_server_some_program_started_for_itself_is_named_as_its_threads_process() {
+    let ancestors = [
+        process(
+            700,
+            "codex",
+            Some("/Users/someone/.vscode/extensions/openai.chatgpt/bin/codex"),
+        ),
+        process(
+            600,
+            "Code Helper (Plugin)",
+            Some(
+                "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)",
+            ),
+        ),
+    ];
+    let arguments = |process_id: i32| {
+        (process_id == 700).then(|| words(&["codex", "app-server", "--analytics-default-enabled"]))
+    };
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &arguments),
+        Some(700)
+    );
+    assert_eq!(
+        CodexProcessRules.shared_host_process_id(&ancestors, &arguments),
+        None
+    );
+    assert_eq!(
+        CodexProcessRules.headless_run_process_id(&ancestors, &arguments),
+        None
+    );
+}
+
+/// `codex exec` typed by a thread's own command stands under the server, and is still the run.
+#[test]
+fn a_headless_run_under_the_shared_server_names_itself() {
+    let ancestors = [
+        process(950, "codex", Some("/opt/homebrew/bin/codex")),
+        process(940, "zsh", Some("/bin/zsh")),
+        process(897, "codex", Some(CODEX_DAEMON)),
+    ];
+    let arguments = |process_id: i32| match process_id {
+        897 => Some(daemon_words()),
+        950 => Some(words(&["codex", "exec", "go"])),
+        _ => None,
+    };
+    assert_eq!(
+        CodexProcessRules.headless_run_process_id(&ancestors, &arguments),
+        Some(950)
+    );
+    assert_eq!(
+        CodexProcessRules.shared_host_process_id(&ancestors, &arguments),
+        None
+    );
+}
+
+/// Words the system will not give: a terminal's `codex` is still taken for the thread's own, and
+/// a run names nothing, since its process is one a click ends.
+#[test]
+fn a_codex_whose_arguments_are_not_given_is_never_one_to_end() {
+    let ancestors = [process(700, "codex", Some("/opt/homebrew/bin/codex"))];
+    assert_eq!(
+        CodexProcessRules.agent_process_id(&ancestors, &no_arguments),
+        Some(700)
+    );
+    assert_eq!(
+        CodexProcessRules.shared_host_process_id(&ancestors, &no_arguments),
+        None
+    );
+    assert_eq!(
+        CodexProcessRules.headless_run_process_id(&ancestors, &no_arguments),
+        None
+    );
 }
 
 #[test]

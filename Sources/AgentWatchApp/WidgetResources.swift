@@ -16,8 +16,9 @@ struct WidgetResources {
     var showsInCard = false
     var report: ResourceReport?
 
-    /// The session's total, while watching is on and a reading has it. A thread in ChatGPT.app
-    /// that a reading does not hold has no command running, which is nothing rather than unknown.
+    /// The session's total, while watching is on and a reading has it. A thread in ChatGPT.app or
+    /// in the server terminals share that a reading does not hold has no command running, which
+    /// is nothing rather than unknown.
     func figure(for snapshot: SessionSnapshot) -> ResourceFigure? {
         guard isWatching, let report else {
             return nil
@@ -25,7 +26,8 @@ struct WidgetResources {
         if let session = report.sessions[snapshot.id] {
             return session.figure
         }
-        return Self.isAppThread(snapshot) ? ResourceFigure(footprint: 0, cpuLoad: nil) : nil
+        return Self.isAppThread(snapshot) || snapshot.runsInASharedServer
+            ? ResourceFigure(footprint: 0, cpuLoad: nil) : nil
     }
 
     /// What the session's hover card says, or `nil` for nothing: watching or the card's switch

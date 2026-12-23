@@ -54,6 +54,7 @@ pub fn codex_host(process_id: i32) -> SharedAgentHost {
     SharedAgentHost {
         process_id,
         source: AgentSource::Codex,
+        in_application: true,
     }
 }
 

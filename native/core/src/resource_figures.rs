@@ -69,7 +69,7 @@ impl ResourceReport {
     ///
     /// A chat has no process of its own, so this is the one honest figure of what it costs.
     /// Commands a system ties to a chat stand in that chat's row, and the rest in the server's
-    /// part.
+    /// part. The server that terminals share, and its threads, are not the application's.
     pub fn codex_application(&self) -> Option<ResourceFigure> {
         let applications = self
             .applications
@@ -79,7 +79,7 @@ impl ResourceReport {
         let servers = self
             .hosts
             .iter()
-            .filter(|one| one.host.source == AgentSource::Codex)
+            .filter(|one| one.host.source == AgentSource::Codex && one.host.in_application)
             .map(|one| (one.total.footprint, one.cpu_load));
         let application: Vec<(u64, Option<f64>)> = applications.chain(servers).collect();
         if application.is_empty() {
@@ -89,7 +89,9 @@ impl ResourceReport {
         let chats = self
             .sessions
             .iter()
-            .filter(|(id, chat)| id.starts_with(&ours) && !chat.has_agent_process())
+            .filter(|(id, chat)| {
+                id.starts_with(&ours) && !chat.has_agent_process() && !chat.in_shared_server
+            })
             .map(|(_, chat)| (chat.total.footprint, chat.cpu_load));
         let all: Vec<(u64, Option<f64>)> = application.into_iter().chain(chats).collect();
         Some(ResourceFigure {

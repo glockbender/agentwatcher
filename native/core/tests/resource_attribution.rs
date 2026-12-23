@@ -678,6 +678,7 @@ fn what_is_listed_twice_is_its_first_entry_and_every_entry_is_counted() {
                 SharedAgentHost {
                     process_id: 500,
                     source: AgentSource::Claude,
+                    in_application: true,
                 },
             ],
         )

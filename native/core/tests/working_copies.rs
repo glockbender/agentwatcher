@@ -257,6 +257,19 @@ fn only_a_persons_open_desktop_thread_is_a_chat_to_open() {
     assert!(!is_project_candidate(&window_closed));
 }
 
+/// The server's own folder is no thread's.
+#[test]
+fn a_thread_of_the_shared_server_has_the_folder_its_files_name() {
+    let mut thread = session(AgentSource::Codex, SessionPhase::Executing);
+    thread.client_kind = Some(SessionClientKind::Cli);
+    thread.agent_process_id = None;
+    thread.shared_host_process_id = Some(897);
+    assert_eq!(
+        open_working_folders(&[thread], |_| Some("/work/copy"), |_| Some("/")),
+        Some(BTreeSet::from(["/work/copy"]))
+    );
+}
+
 /// A headless run or a session whose client is not known still has a process and a folder.
 #[test]
 fn runs_outside_a_terminal_report_their_process_folder() {

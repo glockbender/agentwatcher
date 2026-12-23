@@ -6,7 +6,8 @@ import Darwin
 @MainActor
 final class SessionHostRegistry {
     private struct SessionHost {
-        let agentProcessID: Int32
+        /// The process whose exit ends the session: its own, or the server that holds it.
+        let watchedProcessID: Int32
         var applicationProcessID: pid_t?
         /// The terminal showing a background session, as last watched. Compared on every
         /// `associate` so the watch moves when the viewer does and is not remade on every hook.
@@ -25,6 +26,8 @@ final class SessionHostRegistry {
     /// The transcript the app found for a session, by row — the file a Codex thread is named
     /// by, and so the only place its identifier can be read from on this side of the socket.
     private let transcriptOfSession: (SessionSnapshot) -> URL?
+    /// The `codex` programs in terminals that may be showing a thread of the shared server.
+    private let clientsOfThread: (SessionSnapshot) -> [Int32]
     private var hosts: [String: SessionHost] = [:]
     private lazy var exitWatcher = SessionProcessExitWatcher { [weak self] key in
         if let sessionID = Self.sessionID(ofViewerWatch: key) {
@@ -42,11 +45,13 @@ final class SessionHostRegistry {
         extraClaudeFolders: @escaping () -> [URL] = { [] },
         onAgentProcessExit: @escaping (String) -> Void,
         onViewerProcessExit: @escaping (String) -> Void = { _ in },
-        transcriptOfSession: @escaping (SessionSnapshot) -> URL? = { _ in nil }
+        transcriptOfSession: @escaping (SessionSnapshot) -> URL? = { _ in nil },
+        clientsOfThread: @escaping (SessionSnapshot) -> [Int32] = { _ in [] }
     ) {
         self.claudeHome = claudeHome
         self.extraClaudeFolders = extraClaudeFolders
         self.transcriptOfSession = transcriptOfSession
+        self.clientsOfThread = clientsOfThread
         self.onAgentProcessExit = onAgentProcessExit
         self.onViewerProcessExit = onViewerProcessExit
     }
@@ -66,12 +71,12 @@ final class SessionHostRegistry {
         key.hasSuffix(viewerWatchSuffix) ? String(key.dropLast(viewerWatchSuffix.count)) : nil
     }
 
-    /// A Codex row has a process to watch only where the process is its own: a headless run,
-    /// or the program in a terminal. Never under the desktop application, whose one process
-    /// holds every thread.
+    /// A Codex row has a process to watch where the process is its own — a headless run, or the
+    /// program in a terminal — or is the server terminals share, whose end is the end of every
+    /// thread in it. Never under the desktop application, which is watched whole.
     func associate(_ snapshot: SessionSnapshot) {
         guard snapshot.source == .claude || snapshot.clientKind == .headless || snapshot.clientKind == .cli,
-            let agentProcessID = snapshot.agentProcessID
+            let watchedProcessID = snapshot.livingProcessID
         else {
             // A thread begun in a terminal can go on in the desktop application. The terminal's
             // process is then no longer its own: closing that terminal would close a live row,
@@ -81,13 +86,14 @@ final class SessionHostRegistry {
             }
             return
         }
-        if hosts[snapshot.id]?.agentProcessID != agentProcessID {
+        if hosts[snapshot.id]?.watchedProcessID != watchedProcessID {
             hosts[snapshot.id] = SessionHost(
-                agentProcessID: agentProcessID,
-                applicationProcessID: hostApplicationProcessID(for: agentProcessID),
+                watchedProcessID: watchedProcessID,
+                // Nothing is remembered of a server's: what stands above it is not this session's.
+                applicationProcessID: snapshot.agentProcessID.flatMap(hostApplicationProcessID),
                 viewerProcessID: hosts[snapshot.id]?.viewerProcessID
             )
-            exitWatcher.watch(sessionID: snapshot.id, processID: agentProcessID)
+            exitWatcher.watch(sessionID: snapshot.id, processID: watchedProcessID)
         }
         watchViewer(of: snapshot)
     }
@@ -494,6 +500,11 @@ final class SessionHostRegistry {
         guard snapshot.hostKind != .background, snapshot.hostKind != .headless else {
             return nil
         }
+        if snapshot.runsInASharedServer {
+            return Self.onlyApplication(
+                of: clientsOfThread(snapshot).map { hostApplicationProcessID(for: $0) }
+            ).flatMap(NSRunningApplication.init(processIdentifier:))
+        }
         // From the process the session is read in: its own, or the terminal showing a
         // background one — the copy's own tree ends at `launchd` and would answer nothing.
         if let agentProcessID = snapshot.hostProcessID,
@@ -535,6 +546,16 @@ final class SessionHostRegistry {
         return NSWorkspace.shared.runningApplications.first { application in
             application.bundleIdentifier == bundleIdentifier
         }
+    }
+
+    /// The one application every client that may be showing the thread is in, or `nil` when they
+    /// are in several, or one of them is in none this app can raise: the thread may be that
+    /// one's, and a click that opens a window where the thread is not is worse than none.
+    static func onlyApplication(of applications: [pid_t?]) -> pid_t? {
+        guard let first = applications.first, applications.allSatisfy({ $0 == first }) else {
+            return nil
+        }
+        return first
     }
 
     private func hostApplicationProcessID(for agentProcessID: Int32) -> pid_t? {

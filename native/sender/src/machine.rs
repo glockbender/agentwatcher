@@ -233,10 +233,14 @@ impl System {
         };
         let arguments = |process_id: i32| (self.processes.arguments)(process_id);
         let rules = process_rules(source, &live_record, self.processes.spelling);
-        if headless_run {
-            facts.agent_process_id = rules.headless_run_process_id(&ancestors);
+        facts.shared_host_process_id = rules.shared_host_process_id(&ancestors, &arguments);
+        // A thread that `codex exec` began keeps saying so in its transcript after a person
+        // resumes it in a terminal. The server never runs `codex exec` (measured on Codex
+        // 0.179.0), so a thread in it is on somebody's screen.
+        if headless_run && facts.shared_host_process_id.is_none() {
+            facts.agent_process_id = rules.headless_run_process_id(&ancestors, &arguments);
         } else {
-            facts.agent_process_id = rules.agent_process_id(&ancestors);
+            facts.agent_process_id = rules.agent_process_id(&ancestors, &arguments);
             facts.client_kind = rules.client_kind(&ancestors, &arguments);
         }
         facts.forked_from_session_id = string("session_id", payload).and_then(|session_id| {
@@ -630,7 +634,8 @@ mod tests {
                 Some(r"C:\Users\someone\AppData\Local\OpenAI\Codex\bin\0a\codex.exe"),
             ),
         ];
-        let machine = windows_machine("codex", &[], chain, BTreeMap::new(), Some(RECORDED_START));
+        let arguments = BTreeMap::from([(200, vec!["codex".to_owned(), "exec".to_owned()])]);
+        let machine = windows_machine("codex", &[], chain, arguments, Some(RECORDED_START));
         let home = temporary("codex");
         let transcript = |session_id: &str, source: &str| {
             let path = home.join(format!("rollout-{session_id}.jsonl"));
@@ -704,6 +709,44 @@ mod tests {
             .unwrap();
         assert_eq!(exec.client_kind, Some(SessionClientKind::Headless));
         assert_eq!(exec.agent_process_id, None);
+    }
+
+    /// A thread in the background server names the server beside its own process, which it has
+    /// none of. Measured on Codex 0.179.0, macOS 26.6.2: the server is the hook's parent.
+    #[test]
+    fn a_codex_thread_in_the_shared_server_names_the_server_apart() {
+        let words = [
+            "codex",
+            "app-server",
+            "--listen",
+            "unix://",
+            "--managed-daemon",
+        ];
+        let machine = windows_machine(
+            "codex-server",
+            &[],
+            vec![ProcessSnapshot::new(
+                897,
+                "codex",
+                Some(r"C:\Users\someone\.codex\packages\app-server-daemon\bin\codex.exe"),
+            )],
+            BTreeMap::from([(897, words.map(str::to_owned).to_vec())]),
+            Some(RECORDED_START),
+        );
+        // The second began as `codex exec` and was resumed in a terminal.
+        for source in ["cli", "exec"] {
+            let transcript = temporary("codex-server").join(format!("rollout-{source}.jsonl"));
+            let meta = format!(
+                r#"{{"type":"session_meta","payload":{{"id":"{source}","source":"{source}","thread_source":"user"}}}}"#
+            );
+            std::fs::write(&transcript, format!("{meta}\n")).unwrap();
+            let payload = json!({"session_id": source, "transcript_path": transcript.to_str()});
+
+            let facts = machine.facts(AgentSource::Codex, &payload).unwrap();
+            assert_eq!(facts.agent_process_id, None, "{source}");
+            assert_eq!(facts.shared_host_process_id, Some(897), "{source}");
+            assert_eq!(facts.client_kind, Some(SessionClientKind::Cli), "{source}");
+        }
     }
 
     /// Codex's index follows `CODEX_HOME` whenever it is set, and is in the default folder

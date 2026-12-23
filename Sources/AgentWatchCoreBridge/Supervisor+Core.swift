@@ -51,6 +51,14 @@ public enum SupervisorCore {
         ask(.mayTerminate(processID: processID, ownProcessID: ownProcessID), Bool.self)
     }
 
+    /// The programs that may be showing the session's thread, which works in `folder`, by their
+    /// process numbers (`codex_clients::clients_of`).
+    public static func codexClients(
+        of session: SessionSnapshot, folder: String?, among programs: [CodexTerminalProgram]
+    ) -> [Int32]? {
+        ask(.codexClients(session: session, folder: folder, programs: programs), [Int32].self)
+    }
+
     /// `label` as the request carries it; `defaultFolder` is the default folder's canonical path.
     public static func reportingFolder(label: String?, defaultFolder: String) -> Folder? {
         ask(.reportingFolder(label: label, defaultFolder: defaultFolder), Folder.self)
@@ -78,12 +86,13 @@ public enum SupervisorCore {
         case claudeIsWorking(sessions: [SessionSnapshot])
         case endAgentQuestion(session: SessionSnapshot)
         case mayTerminate(processID: Int32, ownProcessID: Int32)
+        case codexClients(session: SessionSnapshot, folder: String?, programs: [CodexTerminalProgram])
         case reportingFolder(label: String?, defaultFolder: String)
         case isHostAlive(session: SessionSnapshot, startedAt: Date?, desktopAppRunning: Bool?)
 
         private enum Keys: String, CodingKey {
             case rule, phases, keepClosedFor, sessions, session, label, defaultFolder, startedAt
-            case desktopAppRunning, processID, ownProcessID
+            case desktopAppRunning, processID, ownProcessID, folder, programs
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -103,6 +112,11 @@ public enum SupervisorCore {
                 try container.encode("mayTerminate", forKey: .rule)
                 try container.encode(processID, forKey: .processID)
                 try container.encode(ownProcessID, forKey: .ownProcessID)
+            case let .codexClients(session, folder, programs):
+                try container.encode("codexClients", forKey: .rule)
+                try container.encode(session, forKey: .session)
+                try container.encode(folder, forKey: .folder)
+                try container.encode(programs, forKey: .programs)
             case let .reportingFolder(label, defaultFolder):
                 try container.encode("reportingFolder", forKey: .rule)
                 try container.encode(label, forKey: .label)

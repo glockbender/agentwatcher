@@ -238,6 +238,7 @@ public enum CardCore {
         let parts: [Share]
         let total: UsageForm
         let cpuLoad: Double?
+        let inSharedServer: Bool
 
         struct Share: Encodable {
             let part: PartForm
@@ -251,6 +252,7 @@ public enum CardCore {
 
         init(_ resources: SessionResources) {
             sessionID = resources.sessionID
+            inSharedServer = resources.inSharedServer
             parts = resources.parts.map { part, usage in
                 let form =
                     switch part {

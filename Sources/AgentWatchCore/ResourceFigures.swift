@@ -31,17 +31,22 @@ extension ResourceReport {
     /// Codex's desktop application whole: its own processes, the server every chat runs in with
     /// the server's helpers, and the commands of the chats. `nil` when none of it runs.
     ///
+    /// The server that terminals share, and its threads, are not the application's.
+    ///
     /// A chat has no process of its own, so this is the one honest figure of what it costs. The
     /// twin of the core's `codex_application`, over the report the app already holds.
     public var codexApplication: ResourceFigure? {
         let application =
             applications.filter { Self.codexApplications.contains($0.name) }.map { ($0.total.footprint, $0.cpuLoad) }
-            + hosts.filter { $0.host.source == .codex }.map { ($0.total.footprint, $0.cpuLoad) }
+            + hosts.filter { $0.host.source == .codex && $0.host.inApplication }
+            .map { ($0.total.footprint, $0.cpuLoad) }
         guard !application.isEmpty else {
             return nil
         }
-        let chats = sessions.filter { $0.key.hasPrefix("\(AgentSource.codex.rawValue):") && !$0.value.hasAgentProcess }
-            .map { ($0.value.total.footprint, $0.value.cpuLoad) }
+        let chats = sessions.filter {
+            $0.key.hasPrefix("\(AgentSource.codex.rawValue):") && !$0.value.hasAgentProcess && !$0.value.inSharedServer
+        }
+        .map { ($0.value.total.footprint, $0.value.cpuLoad) }
         let all = application + chats
         let loads = all.compactMap(\.1)
         return ResourceFigure(

@@ -243,6 +243,38 @@ fn a_thread_taken_up_in_the_desktop_app_lets_go_of_the_terminals_process() {
     assert_eq!(row(&engine).agent_process_id, None);
 }
 
+/// A thread is held by one process at a time: its own, the server terminals share, or the
+/// desktop app's. Whichever its last hook came from replaces the one before.
+#[test]
+fn a_thread_moves_between_its_own_process_the_shared_server_and_the_desktop_app() {
+    let mut engine = SessionStateEngine::new();
+    let start = |kind| from_client(session_start("thread", AgentSource::Codex), kind);
+    let served = || EventEnvelope {
+        shared_host_process_id: Some(897),
+        ..start(SessionClientKind::Cli)
+    };
+    let processes = |engine: &SessionStateEngine| {
+        let row = engine.snapshot("codex:thread").unwrap();
+        (row.agent_process_id, row.shared_host_process_id)
+    };
+
+    ingest(&mut engine, &on_process(start(SessionClientKind::Cli), 700));
+    assert_eq!(processes(&engine), (Some(700), None));
+    ingest(&mut engine, &served());
+    assert_eq!(processes(&engine), (None, Some(897)));
+    ingest(&mut engine, &start(SessionClientKind::Cli));
+    assert_eq!(
+        processes(&engine),
+        (None, Some(897)),
+        "a hook that names no process changes nothing"
+    );
+    ingest(&mut engine, &on_process(start(SessionClientKind::Cli), 701));
+    assert_eq!(processes(&engine), (Some(701), None));
+    ingest(&mut engine, &served());
+    ingest(&mut engine, &start(SessionClientKind::Desktop));
+    assert_eq!(processes(&engine), (None, None));
+}
+
 // MARK: - Loss of signal
 
 #[test]
@@ -983,6 +1015,39 @@ fn a_codex_thread_closed_just_before_another_starts_in_its_terminal_leaves() {
             .map(|row| row.id())
             .collect::<Vec<_>>(),
         ["codex:first"]
+    );
+}
+
+/// One server holds the threads of every terminal, so a start in one says nothing of a thread
+/// just closed in another.
+#[test]
+fn a_thread_closed_in_the_shared_server_stays_when_another_starts_there() {
+    let mut engine = SessionStateEngine::new();
+    let served = |id: &str, kind: EventKind, at: Moment| EventEnvelope {
+        client_kind: Some(SessionClientKind::Cli),
+        shared_host_process_id: Some(897),
+        ..envelope(id, AgentSource::Codex, kind, at)
+    };
+    ingest(
+        &mut engine,
+        &served("first", EventKind::SessionStarted, start()),
+    );
+    ingest(
+        &mut engine,
+        &served("first", EventKind::SessionEnded, start().after(seconds(30))),
+    );
+
+    let next = served(
+        "next",
+        EventKind::SessionStarted,
+        start().after(seconds(31)),
+    );
+    let change = engine.receive(&next).unwrap();
+
+    assert_eq!(retired(&change), nothing_retired());
+    assert_eq!(
+        phase_of(&engine, "codex:first"),
+        Some(SessionPhase::SessionClosed)
     );
 }
 

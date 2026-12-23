@@ -207,6 +207,42 @@ final class RowResourcesTests: XCTestCase {
         }
     }
 
+    /// A terminal's thread runs in a server that is no part of ChatGPT.app: its card names the
+    /// server, and the application's figure leaves both out.
+    func testAThreadInTheSharedServerSpeaksOfTheServerAndNotOfTheApplication() {
+        var thread = testSession(source: .codex, phase: .executing, clientKind: .cli, lastObservedAt: now)
+        thread.sharedHostProcessID = 600
+        let label = thread.sessionLabel
+        let report = ResourceAttribution.report(
+            table: ProcessTable(
+                sampledAt: now,
+                processes: [
+                    SampledProcess(processID: 400, parentProcessID: 1, name: "ChatGPT", footprint: 200 * megabyte),
+                    SampledProcess(processID: 600, parentProcessID: 1, name: "codex", footprint: 300 * megabyte),
+                    SampledProcess(
+                        processID: 601, parentProcessID: 600, name: "go", footprint: 70 * megabyte,
+                        markers: [SessionMarker(source: .codex, label: label)]),
+                ],
+                hosts: [SharedAgentHost(processID: 600, source: .codex, inApplication: false)],
+                applications: [DesktopApplication(processID: 400, name: "ChatGPT.app")]),
+            sessions: [thread], previous: nil)
+        let resources = WidgetResources(isWatching: true, showsInCard: true, report: report)
+
+        XCTAssertEqual(
+            resources.card(for: thread).map(cardResourceLines),
+            ["Commands only: memory 70 MB", "The agent itself runs in Codex's shared server"])
+        XCTAssertEqual(report.codexApplication?.footprint, 200 * megabyte)
+        XCTAssertEqual(report.hosts.map(\.host.inApplication), [false])
+
+        var idle = thread
+        idle.sharedHostProcessID = 700
+        XCTAssertEqual(
+            WidgetResources(
+                isWatching: true, showsInCard: true,
+                report: testReport(footprint: megabyte, cpuTime: 1, sessions: [], at: now)
+            ).figure(for: idle), ResourceFigure(footprint: 0, cpuLoad: nil))
+    }
+
     func testTheCardSaysNothingUnlessWatchingAndItsSwitchAreOn() {
         let session = measuredSession(processID: 100)
         let reading = testReport(footprint: 612 * megabyte, cpuTime: 1, sessions: [session], at: now)

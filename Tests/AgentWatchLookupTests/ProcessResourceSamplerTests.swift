@@ -11,6 +11,29 @@ final class ProcessResourceSamplerTests: XCTestCase {
     private let desktopCodex =
         "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 
+    /// The server terminals share, as measured on Codex 0.179.0, is a host and no part of
+    /// ChatGPT.app; its clients and a server some program started for itself are none.
+    func testTheServerTerminalsShareIsAHostApartFromTheApplication() {
+        let daemon = "/Users/someone/.codex/packages/app-server-daemon/releases/0.179.0-aarch64-apple-darwin/bin/codex"
+        let machine = FakeMachine([
+            500: FakeProcess(
+                parent: 1, name: "codex", path: daemon,
+                arguments: [daemon, "app-server", "--listen", "unix://", "--managed-daemon"]),
+            501: FakeProcess(parent: 500, name: "go", environment: ["CODEX_THREAD_ID": "thread-1"]),
+            600: FakeProcess(parent: 1, name: "codex", path: daemon, arguments: [daemon, "app-server"]),
+            700: FakeProcess(parent: 1, name: "codex", path: daemon, arguments: ["codex", "go"]),
+        ])
+        var sampler = ProcessResourceSampler(kernel: machine.kernel)
+
+        let table = sampler.sample(rootProcessIDs: [], at: moment)
+
+        XCTAssertEqual(table.hosts, [SharedAgentHost(processID: 500, source: .codex, inApplication: false)])
+        XCTAssertEqual(table.applications, [])
+        XCTAssertEqual(
+            table.processes.first { $0.processID == 501 }?.markers,
+            [SessionMarker(source: .codex, label: HookCaptureRedactor.label(forRawIdentifier: "thread-1"))])
+    }
+
     func testHostIsFoundByItsArgumentsAndItsCommandsCarryThreadMarkers() {
         let machine = FakeMachine([
             500: FakeProcess(parent: 1, name: "codex", path: desktopCodex, arguments: [desktopCodex, "app-server"]),

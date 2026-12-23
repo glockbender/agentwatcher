@@ -261,6 +261,7 @@ fn what_the_machine_says_is_carried_beside_the_payload() {
         &payload(r#"{"session_id": "session"}"#),
         SessionFacts {
             agent_process_id: Some(4_242),
+            shared_host_process_id: None,
             client_kind: Some(SessionClientKind::Cli),
             description: Some(description.clone()),
             forked_from_session_id: None,

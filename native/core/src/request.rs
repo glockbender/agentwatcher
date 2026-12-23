@@ -19,6 +19,8 @@ use crate::wire::{
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionFacts {
     pub agent_process_id: Option<i32>,
+    /// The process that holds the session among others, when it has none of its own.
+    pub shared_host_process_id: Option<i32>,
     pub client_kind: Option<SessionClientKind>,
     pub description: Option<SessionDescription>,
     /// The session this one was copied from, raw, as the process's own arguments name it.
@@ -61,6 +63,7 @@ impl RedactedRequest {
         Some(Self {
             request: HookIngressRequest {
                 agent_process_id: facts.agent_process_id,
+                shared_host_process_id: facts.shared_host_process_id,
                 client_kind: facts.client_kind,
                 description: facts.description,
                 tool_runs_in_background: runs_in_background(&payload),

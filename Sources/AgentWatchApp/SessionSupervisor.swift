@@ -88,6 +88,9 @@ final class SessionSupervisor {
         },
         transcriptOfSession: { [weak self] snapshot in
             self?.transcriptOfSession(snapshot)
+        },
+        clientsOfThread: { [weak self] snapshot in
+            self?.codexClients(of: snapshot) ?? []
         }
     )
 
@@ -123,6 +126,52 @@ final class SessionSupervisor {
         return TranscriptLocatorRules.locate(
             sessionLabel: snapshot.transcriptLabel, source: snapshot.source, roots: roots)
     }
+
+    /// The `codex` programs in terminals that may be showing a thread of the shared server, asked
+    /// at the click or the hover. The thread's folder is read from its transcript, so with
+    /// transcripts not read only a client asked by name to resume the thread is known.
+    private func codexClients(of snapshot: SessionSnapshot) -> [Int32] {
+        let programs = codexProgramsNow()
+        guard !programs.isEmpty else {
+            return []
+        }
+        return SupervisorCore.codexClients(
+            of: snapshot, folder: codexFolder(of: snapshot)?.path, among: programs) ?? []
+    }
+
+    /// The menu asks for every row as it opens, and one look at the machine takes 17 ms among
+    /// 1074 processes in a debug build: the rows of one opening share it.
+    private func codexProgramsNow() -> [CodexTerminalProgram] {
+        let now = ContinuousClock.now
+        if let seen = codexProgramsSeen, now - seen.at < .seconds(1) {
+            return seen.programs
+        }
+        let programs = CodexTerminalPrograms.running()
+        codexProgramsSeen = (now, programs)
+        return programs
+    }
+
+    /// Read once for a thread: it is the first record of the transcript, which never changes.
+    private func codexFolder(of snapshot: SessionSnapshot) -> URL? {
+        guard settings.transcriptPollInterval != nil else {
+            return nil
+        }
+        let now = ContinuousClock.now
+        // An open card asks every second, and a search that finds nothing costs what one that
+        // finds does: `transcriptOfSession`.
+        if let known = codexFolders[snapshot.id], known.folder != nil || now - known.at < .seconds(5) {
+            return known.folder
+        }
+        let folder = transcriptOfSession(snapshot).flatMap { transcript in
+            ProjectSessionLookup.codexFolder(
+                transcript: transcript, sessionLabel: snapshot.transcriptLabel, files: .live)
+        }
+        codexFolders[snapshot.id] = (now, folder)
+        return folder
+    }
+
+    private var codexProgramsSeen: (at: ContinuousClock.Instant, programs: [CodexTerminalProgram])?
+    private var codexFolders: [String: (at: ContinuousClock.Instant, folder: URL?)] = [:]
 
     private(set) lazy var transcripts = TranscriptWatcher(
         settings: settings,

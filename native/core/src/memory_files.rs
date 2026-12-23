@@ -290,6 +290,13 @@ pub(crate) struct SessionRecord {
     )]
     agent_process_id: Option<i32>,
     #[serde(
+        rename = "sharedHostProcessID",
+        default,
+        deserialize_with = "whole_number::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    shared_host_process_id: Option<i32>,
+    #[serde(
         rename = "clientKind",
         default,
         skip_serializing_if = "Option::is_none"
@@ -409,6 +416,7 @@ impl SessionRecord {
                 .collect::<Option<_>>()?,
             last_observed_at: file_seconds(snapshot.last_observed_at)?,
             agent_process_id: snapshot.agent_process_id,
+            shared_host_process_id: snapshot.shared_host_process_id,
             client_kind: snapshot.client_kind,
             context_telemetry: snapshot
                 .context_telemetry
@@ -483,6 +491,7 @@ impl SessionRecord {
             .map(|activity| activity.activity(moment_of))
             .collect::<Option<_>>()?;
         snapshot.agent_process_id = self.agent_process_id;
+        snapshot.shared_host_process_id = self.shared_host_process_id;
         snapshot.client_kind = self.client_kind;
         snapshot.context_telemetry = self.context_telemetry.map(Telemetry::telemetry);
         snapshot.model_name = self.model_name;

@@ -305,6 +305,24 @@ fn every_reported_ending_of_a_tool_call_is_recognised() {
 }
 
 #[test]
+fn an_event_names_the_server_that_holds_the_session() {
+    let started = normalize(
+        AgentSource::Codex,
+        "SessionStart",
+        &payload(r#"{"session_id": "id_session"}"#),
+        start(),
+        RequestFacts {
+            shared_host_process_id: Some(897),
+            ..RequestFacts::default()
+        },
+    )
+    .unwrap();
+
+    assert_eq!(started.shared_host_process_id, Some(897));
+    assert_eq!(started.agent_process_id, None);
+}
+
+#[test]
 fn a_shell_the_agent_waits_for_stays_an_ordinary_shell() {
     let started = normalize(
         AgentSource::Claude,

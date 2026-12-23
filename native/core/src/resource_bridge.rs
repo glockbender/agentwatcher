@@ -144,6 +144,8 @@ struct Host {
     #[serde(rename = "processID")]
     process_id: i32,
     source: AgentSource,
+    #[serde(rename = "inApplication")]
+    in_application: bool,
 }
 
 impl Host {
@@ -151,6 +153,7 @@ impl Host {
         Self {
             process_id: host.process_id,
             source: host.source,
+            in_application: host.in_application,
         }
     }
 
@@ -158,6 +161,7 @@ impl Host {
         SharedAgentHost {
             process_id: self.process_id,
             source: self.source,
+            in_application: self.in_application,
         }
     }
 }
@@ -338,6 +342,8 @@ pub(crate) struct SessionCost {
     parts: Vec<SessionShare>,
     total: Usage,
     cpu_load: Option<f64>,
+    #[serde(default)]
+    in_shared_server: bool,
 }
 
 impl SessionCost {
@@ -354,6 +360,7 @@ impl SessionCost {
                 .collect(),
             total: Usage::of(&resources.total),
             cpu_load: resources.cpu_load,
+            in_shared_server: resources.in_shared_server,
         }
     }
 
@@ -367,6 +374,7 @@ impl SessionCost {
                 .collect(),
             total: self.total.usage(),
             cpu_load: self.cpu_load,
+            in_shared_server: self.in_shared_server,
         }
     }
 }

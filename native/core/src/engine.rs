@@ -496,6 +496,11 @@ impl SessionStateEngine {
 
         if let Some(agent_process_id) = event.agent_process_id {
             snapshot.agent_process_id = Some(agent_process_id);
+            snapshot.shared_host_process_id = None;
+        } else if let Some(shared_host_process_id) = event.shared_host_process_id {
+            // Taken up in a server, the session has left the process it had.
+            snapshot.shared_host_process_id = Some(shared_host_process_id);
+            snapshot.agent_process_id = None;
         }
         if let Some(client_kind) = event.client_kind {
             snapshot.client_kind = Some(client_kind);
@@ -511,6 +516,7 @@ impl SessionStateEngine {
             // `codex`, whose end is not the thread's.
             if event.source == AgentSource::Codex && client_kind == SessionClientKind::Desktop {
                 snapshot.agent_process_id = None;
+                snapshot.shared_host_process_id = None;
             }
         }
         if let Some(description) = &event.description {
@@ -891,9 +897,13 @@ impl SessionStateEngine {
     ///
     /// Told rather than found: whether a process still has its terminal is the system's to
     /// say, and the app asks. Only a `Cli` row can lose one, and a closed row is left alone.
+    ///
+    /// So is a thread of the server terminals share: its client's terminal is not its own, and
+    /// after a client quits in the middle of a turn the turn goes on in the server (ADR-0069).
     pub fn mark_terminal_closed(&mut self, id: &str) -> Option<SessionSnapshot> {
         let snapshot = self.live_row(id)?;
         if snapshot.client_kind != Some(SessionClientKind::Cli)
+            || snapshot.runs_in_a_shared_server()
             || snapshot.phase == SessionPhase::TerminalClosed
         {
             return None;

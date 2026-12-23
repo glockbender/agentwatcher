@@ -164,6 +164,20 @@ keep `thread-name` in it; without the setting, Codex includes it.
 
 **Checked on:** Codex 0.161.0.
 
+## A Codex session stays after you quit it, or a click on it does nothing
+
+**Why:** `codex` in a terminal is only a window onto a background server that runs the sessions of
+every terminal. When you quit, a turn that is still going runs to its end, and Codex reports the
+end of an idle session about a minute later. Codex also does not say which terminal shows a
+session. Agent Watch looks for a `codex` started in the session's folder, and a click does nothing
+when there is none, or when two different apps each have one.
+
+**What to do:** Wait a minute, or dismiss the row. To make clicks exact, continue a session with
+`codex resume <session id>`, or start Codex with `codex --no-daemon`: it then runs the session
+itself, and the row ends with it.
+
+**Checked on:** Codex 0.179.0. Older versions, such as 0.161.0, ran the session in the terminal.
+
 ## A Claude app session appears as soon as you open it
 
 **Why:** The Claude desktop app runs each of its sessions as a separate Claude Code process, and it

@@ -84,6 +84,11 @@ pub fn report(
     for process in &table.processes {
         count.take(process, tree.owner(process.process_id));
     }
+    for session in sessions {
+        if let Some(resources) = count.sessions.get_mut(session.id()) {
+            resources.in_shared_server = session.runs_in_a_shared_server();
+        }
+    }
     count.basis.boundaries = tree.boundaries();
 
     let mut agent_watch_load = None;

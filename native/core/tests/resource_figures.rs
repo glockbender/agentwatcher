@@ -12,7 +12,8 @@ use agent_watch_core::resource_attribution::report;
 use agent_watch_core::resource_figures::format;
 use agent_watch_core::{
     AgentSource, DesktopApplication, MachineFigure, MachineMemory, MemoryPressure, ProcessTable,
-    ProcessorTicks, ResourceFigure, ResourcePart, ResourceUsage, SessionResources, SessionSnapshot,
+    ProcessorTicks, ResourceFigure, ResourcePart, ResourceUsage, SessionClientKind,
+    SessionResources, SessionSnapshot, SharedAgentHost,
 };
 use support::resources::{
     MEGABYTE, Sampled, after, assert_close, at_index, codex_host, codex_marker, footprint, helper,
@@ -329,6 +330,43 @@ fn heaviest_parts_skip_what_holds_no_memory_and_keep_one_order_for_ties() {
     );
     assert_eq!(session.figure(), figure(487, Some(0.3)));
     assert!(session.has_agent_process());
+}
+
+/// The server terminals share is not the application, and neither are its threads' commands: the
+/// figure of `ChatGPT.app` holds what a person would quit with it.
+#[test]
+fn codex_application_leaves_out_the_server_terminals_share() {
+    let mut served = at_index(thread("t2", AgentSource::Codex), 1);
+    served.client_kind = Some(SessionClientKind::Cli);
+    served.shared_host_process_id = Some(600);
+    let table = table_with_hosts(
+        after(0),
+        vec![
+            process(500, 1, "codex").megabytes(1000),
+            process(501, 500, "go")
+                .megabytes(40)
+                .marked(codex_marker("t1")),
+            process(600, 1, "codex").megabytes(300),
+            process(601, 600, "go")
+                .megabytes(70)
+                .marked(codex_marker("t2")),
+        ],
+        &[
+            codex_host(500),
+            SharedAgentHost {
+                in_application: false,
+                ..codex_host(600)
+            },
+        ],
+    );
+
+    let report = report(&table, &[thread("t1", AgentSource::Codex), served], None);
+
+    assert_eq!(report.codex_application(), Some(figure(1040, None)));
+    assert_eq!(report.sessions["codex:t2"].figure(), figure(70, None));
+    assert!(report.sessions["codex:t2"].in_shared_server);
+    assert!(!report.sessions["codex:t1"].in_shared_server);
+    assert_eq!(report.hosts.len(), 2);
 }
 
 /// A thread of a shared host has only its commands: the agent is the host's process.

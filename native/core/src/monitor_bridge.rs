@@ -393,7 +393,7 @@ mod tests {
                 "finishedChildrenCPUTime": 0.0, "markers": [], "workingDirectory": folder })
         };
         let table = json!({ "sampledAt": 800_000_010.0, "applications": [], "processor": null,
-            "hosts": [{ "processID": 500, "source": "codex" }],
+            "hosts": [{ "processID": 500, "source": "codex", "inApplication": true }],
             "agentWatch": { "footprint": 83_u64 << 20, "resident": 0, "cpuTime": 0.0,
                 "processCount": 1 },
             "machine": { "physical": 48_u64 << 30, "used": null, "swapUsed": 5_u64 << 30,

@@ -494,7 +494,7 @@ fn headless_run_hint(
 ///
 /// A Codex thread in `ChatGPT.app` owns only its commands — the agent is the app's shared
 /// process — and its lines say so rather than read like a light session, with the whole app's
-/// figure last. Each qualifier stands on a line of its own, so no line is wider than the card at
+/// figure last. So does one in a terminal whose agent is the server all terminals share. Each qualifier stands on a line of its own, so no line is wider than the card at
 /// its widest figures.
 pub fn resource_card_lines(resources: &CardResources) -> Vec<String> {
     resource_card_lines_counting(resources, CardMemory::FootprintInRam)
@@ -523,9 +523,14 @@ pub fn resource_card_lines_counting(resources: &CardResources, memory: CardMemor
         } => (session, source, application),
     };
     if !session.has_agent_process() {
+        let agent = if session.in_shared_server {
+            "The agent itself runs in Codex's shared server"
+        } else {
+            "The agent itself runs inside the app"
+        };
         return [
             format!("Commands only: {}", figures(session.figure())),
-            "The agent itself runs inside the app".to_owned(),
+            agent.to_owned(),
         ]
         .into_iter()
         .chain(application.map(application_line))

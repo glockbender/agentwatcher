@@ -66,7 +66,7 @@ enum SupervisorRules {
         if !usesSwiftRules,
             let answer = SupervisorCore.isHostAlive(
                 session,
-                startedAt: session.agentProcessID.flatMap(processStartedAt),
+                startedAt: session.livingProcessID.flatMap(processStartedAt),
                 desktopAppRunning: session.source.desktopBundleIdentifier.map(isApplicationRunning))
         {
             return answer
@@ -138,7 +138,7 @@ enum SupervisorRules {
             if session.clientKind == .desktop, let bundleIdentifier = session.source.desktopBundleIdentifier {
                 return isApplicationRunning(bundleIdentifier)
             }
-            guard let agentProcessID = session.agentProcessID else {
+            guard let agentProcessID = session.livingProcessID else {
                 return false
             }
             return SessionHostRegistry.isStillTheAgent(

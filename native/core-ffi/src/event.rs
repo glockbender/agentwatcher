@@ -28,6 +28,7 @@ pub fn from_payload(message: &[u8]) -> Option<Vec<u8>> {
     let request = HookIngressRequest::from_message(message).ok()?;
     let facts = RequestFacts {
         agent_process_id: request.agent_process_id,
+        shared_host_process_id: request.shared_host_process_id,
         client_kind: request.client_kind,
         description: request.description,
         tool_runs_in_background: request.tool_runs_in_background,

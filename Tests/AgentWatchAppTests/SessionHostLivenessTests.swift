@@ -266,6 +266,43 @@ final class SessionHostLivenessTests: XCTestCase {
         XCTAssertEqual(registry.watchedSessionIDs, [thread.id])
     }
 
+    /// A thread in the server terminals share is watched by the server, whose end is its end. What
+    /// a click reaches is asked of the clients alone, never of what stands above the server.
+    func testACodexThreadInTheSharedServerIsWatchedByTheServerAndReachedThroughItsClients() {
+        var asked: [String] = []
+        let registry = SessionHostRegistry(
+            onAgentProcessExit: { _ in },
+            clientsOfThread: { thread in
+                asked.append(thread.id)
+                return []
+            })
+        var thread = testSession(source: .codex, clientKind: .cli, lastObservedAt: Date())
+        thread.sharedHostProcessID = getpid()
+
+        registry.associate(thread)
+
+        XCTAssertEqual(registry.watchedSessionIDs, [thread.id])
+        XCTAssertEqual(registry.reach(for: thread), .nowhere)
+        XCTAssertEqual(asked, [thread.id])
+        XCTAssertTrue(
+            SessionHostRegistry.isHostAlive(
+                thread, processStartedAt: { _ in .distantPast }, isApplicationRunning: { _ in false }))
+        XCTAssertFalse(
+            SessionHostRegistry.isHostAlive(
+                thread, processStartedAt: { _ in nil }, isApplicationRunning: { _ in true }))
+    }
+
+    /// Several clients may fit one thread. A click goes on only when all of them are in one
+    /// application: any other window may not hold the thread.
+    func testAClickGoesToTheOneApplicationAllClientsAreIn() {
+        XCTAssertEqual(SessionHostRegistry.onlyApplication(of: [500]), 500)
+        XCTAssertEqual(SessionHostRegistry.onlyApplication(of: [500, 500]), 500)
+        XCTAssertNil(SessionHostRegistry.onlyApplication(of: [500, 600]))
+        XCTAssertNil(SessionHostRegistry.onlyApplication(of: [500, nil]))
+        XCTAssertNil(SessionHostRegistry.onlyApplication(of: [nil, nil]))
+        XCTAssertNil(SessionHostRegistry.onlyApplication(of: []))
+    }
+
     /// A `~/.claude` of this test's own, with the `sessions` folder Claude Code keeps there.
     private func temporaryClaudeHome() throws -> URL {
         let home = FileManager.default.temporaryDirectory

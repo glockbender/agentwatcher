@@ -304,6 +304,11 @@ pub struct SessionSnapshot {
     pub activities: Vec<SessionActivity>,
     pub last_observed_at: Moment,
     pub agent_process_id: Option<i32>,
+    /// The process that holds this session among others: the background server that runs the
+    /// threads of every terminal. Never beside `agent_process_id`. The session ends with it, and
+    /// nothing else may be read from it: it is not this session's to end, and its folder,
+    /// arguments and terminal are not this session's (ADR-0069).
+    pub shared_host_process_id: Option<i32>,
     pub client_kind: Option<SessionClientKind>,
     pub context_telemetry: Option<SessionContextTelemetry>,
     /// The model the session runs on, as its own agent names it.
@@ -362,6 +367,7 @@ impl SessionSnapshot {
             activities: Vec::new(),
             last_observed_at,
             agent_process_id: None,
+            shared_host_process_id: None,
             client_kind: None,
             context_telemetry: None,
             model_name: None,
@@ -444,13 +450,26 @@ impl SessionSnapshot {
     }
 
     /// The process a click walks up from to find the session's window: the terminal showing
-    /// a background session, where there is one, and otherwise the agent's own.
+    /// a background session, where there is one, and otherwise the agent's own. Never the server
+    /// that holds the session: what stands above it may be one client of many, and a click on any
+    /// thread would open that one's window.
     pub fn host_process_id(&self) -> Option<i32> {
         if self.client_kind == Some(SessionClientKind::Background) {
             self.viewer_process_id.or(self.agent_process_id)
         } else {
             self.agent_process_id
         }
+    }
+
+    /// The process the session lives and dies with: its own, or the server that holds it.
+    pub fn living_process_id(&self) -> Option<i32> {
+        self.agent_process_id.or(self.shared_host_process_id)
+    }
+
+    /// A Codex thread that runs in a server apart from the desktop application: its terminal is
+    /// only a client of that server.
+    pub fn runs_in_a_shared_server(&self) -> bool {
+        self.agent_process_id.is_none() && self.shared_host_process_id.is_some()
     }
 
     /// A run a program started with no window: `claude -p`, an Agent SDK run, `codex exec`.

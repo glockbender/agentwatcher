@@ -243,7 +243,8 @@ fn host_is_found_by_its_arguments_and_its_commands_carry_thread_markers() {
         table.hosts,
         vec![SharedAgentHost {
             process_id: 500,
-            source: AgentSource::Codex
+            source: AgentSource::Codex,
+            in_application: true,
         }]
     );
     // The exec-server is the application's own process, not a host.
@@ -311,7 +312,8 @@ fn the_windows_host_is_found_under_its_application() {
         table.hosts,
         vec![SharedAgentHost {
             process_id: 500,
-            source: AgentSource::Codex
+            source: AgentSource::Codex,
+            in_application: true,
         }]
     );
     assert_eq!(

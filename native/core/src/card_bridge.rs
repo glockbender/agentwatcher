@@ -361,7 +361,7 @@ mod tests {
 
     fn held() -> Value {
         json!({ "sessionID": "claude:s1", "total": usage(), "cpuLoad": 0.5,
-            "parts": [{ "part": { "kind": "agent" }, "usage": usage() }] })
+            "inSharedServer": false, "parts": [{ "part": { "kind": "agent" }, "usage": usage() }] })
     }
 
     #[test]

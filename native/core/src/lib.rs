@@ -76,7 +76,8 @@
 //! When the app reads and writes: `history_store` says when the session memory is written
 //! again, `record_watch` when Claude Code's record of a waiting session is read, and
 //! `resource_monitor` when the agents' cost is measured and what the log says about it.
-//! `codex_recovery` reads a Codex transcript backwards after a restart for the questions it
+//! `codex_clients` finds the terminal programs that may be showing a thread of the background
+//! server. `codex_recovery` reads a Codex transcript backwards after a restart for the questions it
 //! left open, and `transcript_watch` which sessions' transcripts are worth reading and what a
 //! read of one found; `transcript_watcher` keeps the watches, hands out the reads and says
 //! when the next one is due.
@@ -122,6 +123,7 @@ pub mod changelog;
 pub mod claude_usage;
 mod claude_usage_bridge;
 mod click_bridge;
+pub mod codex_clients;
 pub mod codex_quota;
 pub mod codex_recovery;
 mod codex_recovery_bridge;

@@ -92,13 +92,17 @@ private struct ApplicationForm: Encodable {
 private struct HostForm: Codable {
     let processID: Int32
     let source: AgentSource
+    let inApplication: Bool
 
     init(_ host: SharedAgentHost) {
         processID = host.processID
         source = host.source
+        inApplication = host.inApplication
     }
 
-    var host: SharedAgentHost { SharedAgentHost(processID: processID, source: source) }
+    var host: SharedAgentHost {
+        SharedAgentHost(processID: processID, source: source, inApplication: inApplication)
+    }
 }
 
 struct UsageForm: Codable {
@@ -200,13 +204,15 @@ struct SessionForm: Decodable {
     let parts: [Share<PartForm>]
     let total: UsageForm
     let cpuLoad: Double?
+    let inSharedServer: Bool
 
     var resources: SessionResources {
         SessionResources(
             sessionID: sessionID,
             parts: merged(parts.map { ($0.part.part, $0.usage.usage) }),
             total: total.usage,
-            cpuLoad: cpuLoad
+            cpuLoad: cpuLoad,
+            inSharedServer: inSharedServer
         )
     }
 }
