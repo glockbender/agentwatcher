@@ -6,8 +6,7 @@
 //!
 //! Which rows the page has and what they say is the core's (`tooling_page`, `tooling_text`);
 //! what a configuration means and how it is written is the core's and `agent_install`'s. The
-//! guide's own sentences are Swift's `SetupGuide`'s, word for word, except where Windows has no
-//! such thing: the IDE plugin is not on Windows yet, so the guide does not offer it.
+//! guide's own sentences are Swift's `SetupGuide`'s, word for word.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +19,7 @@ use agent_watch_core::codex_trust::{Purpose, TRUST_TITLE, TRUSTED, TrustOffer};
 use agent_watch_core::session_reach::heard_folder;
 use agent_watch_core::settings_pages::IconHome;
 use agent_watch_core::tooling_page::{
-    FolderReading, Press, Row, Section, ToolingModel, ToolingReading, agent_sections,
+    FolderReading, Press, Section, ToolingModel, ToolingReading, agent_sections,
     offering_codex_trust, sender_note,
 };
 use agent_watch_core::tooling_text::{
@@ -42,11 +41,6 @@ pub const SENDER_FILE: &str = "agent-watch-send.exe";
 pub const SETUP_TITLE: &str = "Step-by-step setup";
 pub const SETUP_BUTTON: &str = "Set Up Again…";
 pub const SETUP_FOOTNOTE: &str = "Nothing is removed or reinstalled until you press a button.";
-pub const IDE_TITLE: &str = "JetBrains IDEs";
-pub const IDE_ROW: &str = "Terminal tab selection";
-/// Said where macOS offers the IDE plugin: the plugin is a later step on Windows.
-pub const IDE_STATE: &str = "The IDE plugin is not available on Windows yet, so a click on a \
-                             session cannot select its terminal tab.";
 pub const GUIDE_HEADING: &str = "Connect your agents";
 pub const GUIDE_TITLE: &str = "One place to see who needs you";
 pub const GUIDE_TEXT: &str =
@@ -366,16 +360,6 @@ impl Tooling {
                 .map_or(&[], Vec::as_slice),
             |folder| Self::trust_offer(facts, Path::new(folder)),
         );
-        sections.push(Section {
-            title: IDE_TITLE.to_owned(),
-            rows: vec![Row {
-                title: IDE_ROW.to_owned(),
-                state: IDE_STATE.to_owned(),
-                details: Vec::new(),
-                next_step: None,
-                actions: Vec::new(),
-            }],
-        });
         if let Some(note) = sender_note(&self.sender_path(), self.tied_to_this_build) {
             sections.push(Section {
                 title: String::new(),

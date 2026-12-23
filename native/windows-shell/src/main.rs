@@ -623,15 +623,21 @@ fn held_shortcut(settings: &Settings) -> shortcut::Shortcuts {
     shortcuts
 }
 
+/// winit, with the widget's own window attributes.
+fn select_backend() -> Result<(), slint::PlatformError> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .with_winit_window_attributes_hook(window_attributes)
+        .select()
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    system::answer_errors_without_windows();
     update::run_installer_hooks(links::register, leave_on_uninstall);
     if DEBUG && let Some(source) = connect_argument() {
         std::process::exit(connect_and_leave(source));
     }
-    slint::BackendSelector::new()
-        .backend_name("winit".into())
-        .with_winit_window_attributes_hook(window_attributes)
-        .select()?;
+    select_backend()?;
 
     let listening = match listen() {
         Listening::Leave => return Ok(()),

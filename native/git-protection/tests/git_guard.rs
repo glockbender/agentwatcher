@@ -1,6 +1,6 @@
 //! The hook as each system installs it. On macOS that is `git-guard.sh` from the bundle in front
 //! of the executable; on Windows the executable itself, as the hook command of step 1.7 of
-//! `docs/windows-plan.md` calls it: `<executable> hook [--host codex]`.
+//! `docs/research/windows-port-stages.md` calls it: `<executable> hook [--host codex]`.
 
 mod support;
 

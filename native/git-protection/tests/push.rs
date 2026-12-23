@@ -63,6 +63,14 @@ impl Client {
                 .env("GIT_TRACE", "1")
                 .env("GIT_CONFIG_COUNT", "1");
         }
+        // Without what a shell set for its own children: some of them tell Windows to keep its
+        // error windows to itself, and a case would pass or hang by who started the tests.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_DEFAULT_ERROR_MODE: u32 = 0x0400_0000;
+            command.creation_flags(CREATE_DEFAULT_ERROR_MODE);
+        }
         let mut child = command.spawn().unwrap();
         let input = child.stdin.take();
         let mut output = child.stdout.take().unwrap();

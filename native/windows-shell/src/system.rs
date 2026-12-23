@@ -15,6 +15,7 @@ use std::ffi::c_void;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
 use windows_sys::Win32::System::Power::{
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, PowerRegisterSuspendResumeNotification,
 };
@@ -46,6 +47,13 @@ const KEYS_SUBCLASS_ID: usize = 0x4158;
 thread_local! {
     /// Who hears the keys that go down in a watched window.
     static KEY_HEARER: std::cell::Cell<Option<fn(Shortcut)>> = const { std::cell::Cell::new(None) };
+}
+
+/// A damaged `git.exe`, `claude.exe` or `codex.exe` is a failed read, not a window of Windows' own
+/// that holds the read until a person closes it. The programs started from here inherit it.
+pub fn answer_errors_without_windows() {
+    // SAFETY: takes a set of flags and no pointer; called before another thread starts a program.
+    unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
 }
 
 /// Hands each key that goes down in `window`, with the modifiers held as Windows hands over its

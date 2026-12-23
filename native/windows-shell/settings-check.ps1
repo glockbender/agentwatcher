@@ -1836,13 +1836,10 @@ try {
         (Find-Element 'Remove' ([System.Windows.Automation.ControlType]::Button)) -and
         (Test-Path $heard) -and (Get-Content -Raw $heard) -match '"codex"')
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling.png'))
-    # The IDE's section stands under both agents, out of view: the page is turned to its end, since
-    # the row's title can come into view before its state does.
+    # A picture of what stands under both agents, out of view.
     $page = [System.Windows.Automation.AutomationElement]::FromHandle($settings).Current.BoundingRectangle
     Send-Wheel ([int]($page.X + 330)) ([int]($page.Y + $page.Height / 2)) -20
     [SettingsCheck]::Shot($settings, ($Picture -replace '\.png$', '-tooling-end.png'))
-    Test-That 'under the agents, the IDE section says the plugin is not on Windows yet' (
-        Get-Text 'The IDE plugin is not available on Windows yet')
     Show-Element 'Step-by-step setup' ([System.Windows.Automation.ControlType]::Text) 10 | Out-Null
     Press 'Remove'
     $left = if (Test-Path $codexHooks) { Get-Content -Raw $codexHooks } else { '' }

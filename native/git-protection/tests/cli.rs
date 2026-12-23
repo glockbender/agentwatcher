@@ -225,7 +225,7 @@ const WINDOWS_TOOLS: [(&[&str], &str); 3] = [
     (&["hook", "--host", "codex"], "Bash"),
 ];
 
-/// The hook on Windows, as the clients run it (step 1.7 of `docs/windows-plan.md`): it lets a
+/// The hook on Windows, as the clients run it (step 1.7 of `docs/research/windows-port-stages.md`): it lets a
 /// command that pushes nothing through, refuses a push with advice in the language the command
 /// runs in, follows a switched-off table, and answers `--check`.
 #[cfg(windows)]

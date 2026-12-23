@@ -75,7 +75,7 @@
   `settings-tooling-ready.png`, `settings-codex-trust.png` и `settings-tooling.png`). Совпадать обязаны: мастер с заголовком,
   тремя шагами, выбором агента с логотипом и кнопками `Back`, `Finish Later` или `Done` и
   `Continue →`; обзор с `Step-by-step setup`, разделом на агента и кнопками справа от строки.
-  Допустимы отличия выше: «this PC», меню значка, раздел IDE без плагина.
+  Допустимы отличия выше: «this PC», меню значка.
 - **`Git Protection`** (`git-protection-*.png`; у Windows `settings-git.png`,
   `settings-git-question.png`, `settings-git-editor.png`). Совпадать обязаны: переключатель со
   строкой и сноской, `Agent profiles` с точкой состояния и кнопкой справа, `Branch rules` с
@@ -263,7 +263,7 @@ Slint 1.19.1 не принимают выбор от UI Automation — ни `Sel
   данную копии, с отправителем рядом с приложением, и `Continue →` открывается; `Trust in Codex…`
   показывает хуки и их программу, `Cancel` ничего не пишет, `Trust Hooks` доверяет все одиннадцать
   (вместо Codex отвечает `codex-app-server.ps1` из тестов `native/windows-app`); первое событие
-  Codex само ведёт к «✓ Your agent has reported»; `Done` показывает обзор с `Remove`, разделом IDE,
+  Codex само ведёт к «✓ Your agent has reported»; `Done` показывает обзор с `Remove`,
   а `agents-heard.json` помнит Codex; `Remove` убирает записи из файла;
 - вся проверка идёт из папки учётной записи с пробелом и кириллицей в имени,
   `C:\Users\Иван Петров\…`; правило и хук Codex называют исполнитель одним путём, который пишется

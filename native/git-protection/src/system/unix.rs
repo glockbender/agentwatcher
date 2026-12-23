@@ -136,6 +136,9 @@ impl Interrupts {
 #[cfg(test)]
 pub fn interruptible(_command: &mut Command) {}
 
+/// Only Windows reports a program that cannot start in a window of its own.
+pub fn answer_errors_without_windows() {}
+
 /// Asks the process `pid` to stop, the way a client stops a command.
 #[cfg(test)]
 pub fn interrupt(pid: u32) {

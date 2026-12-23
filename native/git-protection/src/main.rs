@@ -17,7 +17,7 @@ const MAX_REQUEST_BYTES: u64 = 1024 * 1024;
 const REQUEST_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The request `push -` reads from standard input: a PowerShell 5.1 argument loses its `"`, a
-/// pipe keeps them (docs/windows-plan.md, step 1.7). PowerShell writes a byte order mark ahead of
+/// pipe keeps them (docs/research/windows-port-stages.md, step 1.7). PowerShell writes a byte order mark ahead of
 /// UTF-8, sometimes two (measured on Claude Code 2.1.335 and Codex 0.174.0-alpha.17, Windows
 /// 10.0.22621), and a line end after it; both are passed over.
 fn request_from_input() -> Result<String, String> {
@@ -77,6 +77,7 @@ fn push_once(request: &str) -> Result<(), String> {
 }
 
 fn main() {
+    system::answer_errors_without_windows();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
         [cmd, arguments @ ..] if cmd == "hook" => hook::run(arguments),

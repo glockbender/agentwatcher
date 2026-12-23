@@ -27,6 +27,7 @@ use windows_sys::Win32::System::Console::{
     CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT, GetStdHandle, STD_ERROR_HANDLE,
     STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleCtrlHandler,
 };
+use windows_sys::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetErrorMode};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
     TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
@@ -51,6 +52,15 @@ pub use dialog::confirmation_dialog;
 pub const GIT_EXECUTABLE: &str = "git.exe";
 
 const GONE: &str = "The calling process is no longer available.";
+
+/// A program that cannot start is an error to answer with, not a window. Without this Windows says
+/// so in a window of its own and the call waits until a person closes it: a damaged `git.exe`
+/// first on `PATH` left the agent without an answer (measured on Windows 10.0.22621). The programs
+/// started from here inherit it.
+pub fn answer_errors_without_windows() {
+    // SAFETY: takes a set of flags and no pointer; called before another thread starts a program.
+    unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
+}
 
 /// The path with every link resolved, in the form a person reads and Git accepts. Windows
 /// resolves a path into the form `\\?\C:\…`, which PowerShell and a person do not expect; it is
