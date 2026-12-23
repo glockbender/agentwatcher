@@ -19,50 +19,50 @@ fn reference_name(plan: &Plan) -> &str {
 fn action(plan: &Plan) -> String {
     let name = reference_name(plan);
     let target = if plan.destination.starts_with("refs/heads/") {
-        "ветку"
+        "branch"
     } else {
-        "метку"
+        "tag"
     };
     if plan.delete {
-        format!("Удалить {target} «{name}»")
+        format!("Delete the {target} “{name}”")
     } else if plan.old.is_empty() {
-        format!("Создать {target} «{name}»")
+        format!("Create the {target} “{name}”")
     } else if plan.risks.contains(&Risk::ForceUpdate) {
-        format!("Принудительно обновить {target} «{name}»")
+        format!("Force-update the {target} “{name}”")
     } else {
-        format!("Обновить {target} «{name}»")
+        format!("Update the {target} “{name}”")
     }
 }
 
 fn context(plan: &Plan) -> String {
     let location = if crate::domain::on_this_computer(&plan.url) {
-        "на этом компьютере"
+        "on this computer"
     } else {
         &plan.url
     };
     let reason = plan
         .reason
         .as_ref()
-        .map_or_else(String::new, |reason| format!("\nЦель запроса: {reason}"));
+        .map_or_else(String::new, |reason| format!("\nReason: {reason}"));
     let kind = plan
         .branch_type
         .as_ref()
-        .map_or_else(String::new, |kind| format!("\nТип ветки: {kind}"));
+        .map_or_else(String::new, |kind| format!("\nBranch rule: {kind}"));
     format!(
-        "Репозиторий: {}\nНазначение: {location}{kind}{reason}",
+        "Repository: {}\nRemote: {location}{kind}{reason}",
         plan.name
     )
 }
 
 fn risk_heading(plan: &Plan, risk: Risk) -> &'static str {
     match risk {
-        Risk::PushBranch => "Отправка в ветку",
-        Risk::ProtectedBranch => "Основная ветка",
-        Risk::ForceUpdate if plan.destination.starts_with("refs/tags/") => "Замена версии метки",
-        Risk::ForceUpdate => "Принудительная отправка",
-        Risk::DeleteBranch => "Удаление ветки",
-        Risk::DeleteProtectedBranch => "Удаление защищённой ветки",
-        Risk::DeleteTag => "Удаление метки",
+        Risk::PushBranch => "Push to a branch",
+        Risk::ProtectedBranch => "Protected branch",
+        Risk::ForceUpdate if plan.destination.starts_with("refs/tags/") => "Replace a tag",
+        Risk::ForceUpdate => "Force push",
+        Risk::DeleteBranch => "Delete a branch",
+        Risk::DeleteProtectedBranch => "Delete a protected branch",
+        Risk::DeleteTag => "Delete a tag",
     }
 }
 
@@ -71,80 +71,85 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
     let heading = risk_heading(plan, risk);
     let (consequence, permission) = match risk {
         Risk::PushBranch => (
-            format!("Изменения будут отправлены в ветку «{name}» на сервере."),
-            "Отправить изменения",
+            format!("The changes will be sent to the branch “{name}” on the remote."),
+            "Push Changes",
         ),
         Risk::ProtectedBranch => (
-            format!("Изменение основной ветки «{name}» может затронуть работу других участников."),
-            "Разрешить изменение основной ветки",
+            format!(
+                "A change to the protected branch “{name}” can affect the work of other people."
+            ),
+            "Allow Changing the Protected Branch",
         ),
         Risk::ForceUpdate if plan.old.is_empty() => (
             format!(
-                "Запрошена принудительная отправка. Ветки или метки «{name}» в назначении пока нет. Если она появится до отправки, операция остановится без её изменения."
+                "This is a force push. The remote has no branch or tag “{name}” yet. If one appears before the push, the operation stops and leaves it unchanged."
             ),
-            "Разрешить принудительную отправку",
+            "Allow Force Push",
         ),
         Risk::ForceUpdate if plan.destination.starts_with("refs/tags/") => (
-            format!("Разрешается заменить версию кода, на которую указывает метка «{name}»."),
-            "Разрешить замену версии метки",
+            format!(
+                "This allows the push to replace the version of the code that the tag “{name}” points to."
+            ),
+            "Allow Replacing the Tag",
         ),
         Risk::ForceUpdate => (
             format!(
-                "Разрешается перезаписать историю ветки «{name}». Коммиты, которые есть только в назначении, могут исчезнуть из истории этой ветки."
+                "This allows the push to overwrite the history of the branch “{name}”. Commits that exist only on the remote can disappear from the history of this branch."
             ),
-            "Разрешить перезапись истории",
+            "Allow Overwriting History",
         ),
         Risk::DeleteBranch | Risk::DeleteProtectedBranch => (
             format!(
-                "В назначении исчезнет ветка «{name}». Локальные копии ветки у участников сохранятся."
+                "The branch “{name}” will disappear from the remote. Local copies that other people have will stay."
             ),
             if risk == Risk::DeleteProtectedBranch {
-                "Разрешить удаление защищённой ветки"
+                "Allow Deleting the Protected Branch"
             } else {
-                "Удалить ветку"
+                "Delete Branch"
             },
         ),
         Risk::DeleteTag => (
             format!(
-                "В назначении исчезнет метка «{name}» — имя, указывающее на версию кода. Копии метки у участников сохранятся."
+                "The tag “{name}”, a name for one version of the code, will disappear from the remote. Copies that other people have will stay."
             ),
-            "Разрешить удаление метки",
+            "Allow Deleting the Tag",
         ),
     };
     let single_click = plan.single_click();
     // The button of a single window runs the push, so it names the push, not a permission.
     let permission = if single_click && risk == Risk::ForceUpdate {
-        "Перезаписать историю ветки"
+        "Overwrite Branch History"
     } else {
         permission
     };
     let total = plan.risks.len() + usize::from(!single_click);
     let next = if single_click {
         format!(
-            "Кнопка «{permission}» выполнит операцию. При отмене появится команда для ручного запуска."
+            "The “{permission}” button runs the operation. If you cancel, you get a command to run it yourself."
         )
     } else if index + 1 == plan.risks.len() {
-        "На этом шаге ничего не меняется. Далее: последний шаг с вводом имени репозитория.".into()
+        "Nothing changes at this step. Next: the last step, where you type the repository name."
+            .into()
     } else {
-        "На этом шаге ничего не меняется. Далее: отдельное подтверждение следующего риска.".into()
+        "Nothing changes at this step. Next: a separate confirmation of the next risk.".into()
     };
     let title = match (single_click, plan.operation) {
-        (true, Operation::Delete) => "Удалить ветку?",
-        (true, Operation::ForcePush) => "Перезаписать историю ветки?",
-        (true, Operation::Push) => "Отправить изменения?",
-        (false, _) => "Можно продолжить?",
+        (true, Operation::Delete) => "Delete the branch?",
+        (true, Operation::ForcePush) => "Overwrite the branch history?",
+        (true, Operation::Push) => "Push the changes?",
+        (false, _) => "Continue?",
     };
     let mut decision = json!({"type":"string","title":title});
     if titled_choices {
         decision["oneOf"] = json!([
-            {"const":"stop","title":"Отменить всю операцию"},
+            {"const":"stop","title":"Cancel the Whole Operation"},
             {"const":"continue","title":permission}
         ]);
     } else {
         // Older clients cannot label choices separately from their wire values.
         decision["enum"] = json!(["stop", "continue"]);
         decision["description"] = json!(format!(
-            "stop — отменить всю операцию. continue — {permission}."
+            "stop: Cancel the Whole Operation. continue: {permission}."
         ));
     }
     // A single window is also the last one, so it carries what the final step would show.
@@ -155,7 +160,7 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
     };
     Form {
         message: format!(
-            "Шаг {} из {total}: {heading}\n\n{}\n{}{address}\n\n{consequence}\n\n{next}",
+            "Step {} of {total}: {heading}\n\n{}\n{}{address}\n\n{consequence}\n\n{next}",
             index + 1,
             action(plan),
             context(plan),
@@ -167,7 +172,7 @@ pub fn risk_form(plan: &Plan, risk: Risk, index: usize, titled_choices: bool) ->
 
 fn local_address(plan: &Plan) -> String {
     if crate::domain::on_this_computer(&plan.url) {
-        format!("\nАдрес назначения: {}", plan.url)
+        format!("\nRemote address: {}", plan.url)
     } else {
         String::new()
     }
@@ -177,7 +182,7 @@ fn version(plan: &Plan) -> String {
     if plan.delete {
         String::new()
     } else {
-        format!("\nВерсия кода: {} ({})", plan.source, &plan.new[..12])
+        format!("\nCommit: {} ({})", plan.source, &plan.new[..12])
     }
 }
 
@@ -187,11 +192,11 @@ pub fn execution_form(plan: &Plan) -> Form {
     let address = local_address(plan);
     Form {
         message: format!(
-            "Шаг {total} из {total}: выполнить операцию\n\n{}\n{}{version}{address}\n\nПосле отправки этой формы операция выполнится один раз. При отказе изменений не будет; появится команда для ручного запуска.",
+            "Step {total} of {total}: Run the operation\n\n{}\n{}{version}{address}\n\nWhen you submit this form, the operation runs once. If you decline, nothing changes, and you get a command to run it yourself.",
             action(plan),
             context(plan),
         ),
-        schema: json!({"type":"object","properties":{"repository_name":{"type":"string","title":format!("Для выполнения введите: {}",plan.name),"description":"Введите имя репозитория точно, без пробелов в начале и конце.","minLength":1}},"required":["repository_name"]}),
+        schema: json!({"type":"object","properties":{"repository_name":{"type":"string","title":format!("To run it, type: {}",plan.name),"description":"Type the repository name exactly, with no spaces before or after it.","minLength":1}},"required":["repository_name"]}),
         window_accepts_program_input: plan.window_accepts_program_input,
     }
 }

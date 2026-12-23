@@ -510,39 +510,35 @@ fn a_person_answers_each_window_by_mouse_and_by_keyboard() {
     use std::process::{Command, Stdio};
 
     let risk = json!({
-        "message": "Шаг 1 из 1: Удаление ветки\n\nУдалить ветку «feature-login»\nРепозиторий: example-app\n\nПроверка окна: Здесь ничего не удаляется.",
+        "message": "Step 1 of 1: Delete a branch\n\nDelete the branch “feature-login”\nRepository: example-app\n\nWindow check: Nothing is deleted here.",
         "schema": {"properties": {"decision": {"oneOf": [
-            {"const": "stop", "title": "Отменить всю операцию"},
-            {"const": "continue", "title": "Удалить ветку"}
+            {"const": "stop", "title": "Cancel the Whole Operation"},
+            {"const": "continue", "title": "Delete Branch"}
         ]}}}
     });
     let name = json!({
-        "message": "Шаг 3 из 3: выполнить операцию\n\nПринудительно обновить ветку «main»\nРепозиторий: example-app\n\nПроверка окна: Здесь ничего не отправляется.",
-        "schema": {"properties": {"repository_name": {"title": "Для выполнения введите: example-app"}}}
+        "message": "Step 3 of 3: Run the operation\n\nForce-update the branch “main”\nRepository: example-app\n\nWindow check: Nothing is pushed here.",
+        "schema": {"properties": {"repository_name": {"title": "To run it, type: example-app"}}}
     });
     let accepted = json!({"action": "accept", "content": {"decision": "continue"}});
     let named = json!({"action": "accept", "content": {"repository_name": "example-app"}});
     let declined = json!({"action": "decline"});
     let cases = [
-        ("Мышью нажмите «Удалить ветку».", &risk, &accepted),
+        ("Click “Delete Branch” with the mouse.", &risk, &accepted),
         (
-            "Клавиатурой: Tab до «Удалить ветку», затем пробел.",
+            "With the keyboard: Tab to “Delete Branch”, then Space.",
             &risk,
             &accepted,
         ),
-        ("Нажмите Escape.", &risk, &declined),
+        ("Press Escape.", &risk, &declined),
         (
-            "Наберите example-app и нажмите мышью «Выполнить».",
+            "Type example-app and click “Run” with the mouse.",
             &name,
             &named,
         ),
+        ("Type example-app, Tab to “Run”, then Enter.", &name, &named),
         (
-            "Наберите example-app, Tab до «Выполнить», затем Enter.",
-            &name,
-            &named,
-        ),
-        (
-            "Вставьте имя через Ctrl+V (оно уже в буфере обмена) и нажмите мышью «Выполнить».",
+            "Paste the name with Ctrl+V (it is on the clipboard already) and click “Run” with the mouse.",
             &name,
             &named,
         ),
@@ -562,8 +558,8 @@ fn a_person_answers_each_window_by_mouse_and_by_keyboard() {
         let mut request = request.clone();
         let message = request["message"].as_str().unwrap().to_owned();
         request["message"] = json!(message.replace(
-            "Проверка окна:",
-            &format!("Проверка {} из 6. {how}", number + 1)
+            "Window check:",
+            &format!("Check {} of 6. {how}", number + 1)
         ));
         let output = Command::new(env!("CARGO_BIN_EXE_agent-watch-git"))
             .args(["--confirmation-window", &request.to_string()])
@@ -650,15 +646,15 @@ fn a_program_press_counts_only_where_the_rules_turn_program_input_on() {
     use std::time::{Duration, Instant};
 
     let risk = json!({
-        "message": "Шаг 1 из 1: Удаление ветки\n\nУдалить ветку «feature-login»\n\nПроверка окна: Здесь ничего не удаляется.",
+        "message": "Step 1 of 1: Delete a branch\n\nDelete the branch “feature-login”\n\nWindow check: Nothing is deleted here.",
         "schema": {"properties": {"decision": {"oneOf": [
-            {"const": "stop", "title": "Отменить всю операцию"},
-            {"const": "continue", "title": "Удалить ветку"}
+            {"const": "stop", "title": "Cancel the Whole Operation"},
+            {"const": "continue", "title": "Delete Branch"}
         ]}}}
     });
     let name = json!({
-        "message": "Шаг 1 из 1: выполнить операцию\n\nПринудительно обновить ветку «main»\n\nПроверка окна: Здесь ничего не отправляется.",
-        "schema": {"properties": {"repository_name": {"title": "Для выполнения введите: example-app"}}}
+        "message": "Step 1 of 1: Run the operation\n\nForce-update the branch “main”\n\nWindow check: Nothing is pushed here.",
+        "schema": {"properties": {"repository_name": {"title": "To run it, type: example-app"}}}
     });
     let cases = [
         (&risk, false, false, None),
