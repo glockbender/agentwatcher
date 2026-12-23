@@ -3,14 +3,9 @@ import AgentWatchCore
 /// One integration, as the Tooling page describes it.
 struct ToolingReportRow: Equatable {
     let title: String
-    /// Whether the thing this row is about is running, when that is a question at all.
-    ///
-    /// Only IDE rows have it: what an IDE can be asked depends on it, and a disabled button
-    /// is not an explanation. `nil` for every row where nothing is running or not running.
-    let status: ToolingRowStatus?
     /// Where this integration stands, in one sentence.
     let state: String
-    /// What is on disk: the file this app writes into, or the bundle it read. A path and
+    /// What is on disk: the file this app writes into. A path and
     /// nothing else — this is the half of the answer the menu had no room for, and the half a
     /// person needs before they trust an app that edits somebody else's configuration.
     let details: [String]
@@ -20,17 +15,10 @@ struct ToolingReportRow: Equatable {
     let actions: [ToolingReportAction]
 }
 
-/// Whether an IDE is open right now.
-enum ToolingRowStatus: Equatable {
-    case running
-    case notRunning
-}
-
 struct ToolingReportAction: Equatable {
     let title: String
     let press: ToolingPress
-    /// Off when the press cannot do its work — no plugin file, an IDE that is not running, an
-    /// answer still on its way. The button stays in place rather than vanishing: a button
+    /// Off when the press cannot do its work — a listed folder that is not there. The button stays in place rather than vanishing: a button
     /// that is not there says nothing, and a row that loses one moves under the hand.
     let isEnabled: Bool
     /// Why it is off, as the button's help tag.
@@ -52,10 +40,6 @@ enum ToolingPress: Hashable {
     case defaultHooks(AgentSource)
     /// Installation-only action: a stale guide button must never remove a connection.
     case installHooks(AgentSource)
-    /// Copy the plugin file's path and open this IDE's Plugins page.
-    case idePluginsPage(dataDirectoryName: String)
-    /// Ask this IDE whether the plugin is loaded in it, now.
-    case idePluginCheck(dataDirectoryName: String)
     /// Install or remove an agent's hooks in a folder a person listed beside its default one.
     case folderHooks(source: AgentSource, folder: String)
     /// Choose another folder this agent is started with, and list it.
@@ -82,40 +66,9 @@ struct ToolingReportSection: Equatable {
     let rows: [ToolingReportRow]
 }
 
-/// One IDE and where its plugin stands, read in one go.
-struct IDEPluginReading: Equatable {
-    let ide: InstalledJetBrainsIDE
-    let presence: IDEPluginPresence
-}
-
 /// The Tooling page as data, so that what it says can be tested without drawing it.
 @MainActor
 enum ToolingReport {
-    /// - Parameters:
-    ///   - hookState: read per agent, from disk, because the files belong to other programs.
-    ///   - hooksPath: where this app writes that agent's hooks.
-    ///   - idePlugins: every JetBrains IDE found on this machine, and what is known about the
-    ///     plugin in each. Empty is an ordinary answer and has its own row.
-    ///   - stagedPlugin: the plugin file waiting to be installed, when there is one.
-    ///   - idePluginDirectoryPath: where that file is looked for, said whether or not one is
-    ///     there — it is the one place a person can put one.
-    static func sections(
-        hookState: (AgentSource) -> ToolingInstallationState,
-        hooksPath: (AgentSource) -> String,
-        folders: (AgentSource) -> [ToolingFolderReading] = { _ in [] },
-        idePlugins: [IDEPluginReading],
-        stagedPlugin: StagedIDEPlugin?,
-        idePluginDirectoryPath: String
-    ) -> [ToolingReportSection] {
-        agentSections(hookState: hookState, hooksPath: hooksPath, folders: folders) + [
-            ideSection(
-                readings: idePlugins,
-                stagedPlugin: stagedPlugin,
-                directoryPath: idePluginDirectoryPath
-            )
-        ]
-    }
-
     /// The agents' sections alone, by the app's own rules: the page asks the core for them
     /// (`ToolingRules.agentSections`) and this answers when it refuses.
     static func agentSections(
@@ -142,7 +95,6 @@ enum ToolingReport {
         guard isTiedToThisBuild else { return nil }
         return ToolingReportRow(
             title: "Sender",
-            status: nil,
             state: "The hooks name this copy of Agent Watch directly.",
             details: [senderPath],
             nextStep: "! They stop working if it is moved or deleted.",
@@ -157,7 +109,6 @@ enum ToolingReport {
     ) -> ToolingReportRow {
         ToolingReportRow(
             title: "Hooks",
-            status: nil,
             state: toolingHookStateText(state: state),
             details: ["Writes \(path)"],
             nextStep: toolingHookNextStep(state: state, source: source, path: path),
@@ -193,7 +144,6 @@ enum ToolingReport {
         )
         return ToolingReportRow(
             title: toolingFolderHooksTitle(folder: reading.folder),
-            status: nil,
             state: reading.exists ? toolingHookStateText(state: reading.state) : "! \(toolingMissingFolderText)",
             details: ["Writes \(reading.hooksPath)"],
             nextStep: toolingHookNextStep(
@@ -206,96 +156,10 @@ enum ToolingReport {
     private static func otherFoldersRow(source: AgentSource) -> ToolingReportRow {
         ToolingReportRow(
             title: toolingOtherFoldersTitle,
-            status: nil,
             state: toolingOtherFoldersText(source: source),
             details: [],
             nextStep: nil,
             actions: [ToolingReportAction(title: toolingAddFolderTitle, press: .addFolder(source))]
-        )
-    }
-
-    /// The IDE half of the page: one plugin, every IDE it could be in, and the two ways it
-    /// gets there.
-    ///
-    /// A section rather than a screen of its own, and that is a decision: the person does the
-    /// installing inside somebody else's program, and everything this app can do is say where
-    /// each IDE stands and open the right page. Marketplace is what will make even that
-    /// unnecessary — see ADR-0019.
-    static func ideSection(
-        readings: [IDEPluginReading],
-        stagedPlugin: StagedIDEPlugin?,
-        directoryPath: String
-    ) -> ToolingReportSection {
-        var rows = [
-            ToolingReportRow(
-                title: "JetBrains plugin",
-                status: nil,
-                state: idePluginPurpose,
-                details: [],
-                nextStep: nil,
-                actions: []
-            )
-        ]
-        if readings.isEmpty {
-            rows.append(
-                ToolingReportRow(
-                    title: "No JetBrains IDE found",
-                    status: nil,
-                    state: noJetBrainsIDEText,
-                    details: [],
-                    nextStep: nil,
-                    actions: []
-                )
-            )
-        } else {
-            rows.append(contentsOf: readings.map { ideRow($0, stagedPlugin: stagedPlugin) })
-        }
-        rows.append(
-            ToolingReportRow(
-                title: "Plugin file",
-                status: nil,
-                state: idePluginFileText(staged: stagedPlugin),
-                details: [directoryPath],
-                nextStep: idePluginFileNextStep(staged: stagedPlugin),
-                actions: []
-            )
-        )
-        return ToolingReportSection(title: "IDE integrations", rows: rows)
-    }
-
-    /// Both presses on every IDE, and neither of them hidden.
-    ///
-    /// A press that cannot work is off and says why on hover, rather than being left out: a
-    /// missing button is indistinguishable from a feature that does not exist, and with five
-    /// IDEs on a machine the column would be a different shape on every row.
-    ///
-    /// `Check` needs a running IDE, and that is not a nicety: the address it opens would
-    /// start an IDE that is not running, and starting somebody's IDE because they opened a
-    /// settings window is not something a press labelled "Check" may do.
-    private static func ideRow(_ reading: IDEPluginReading, stagedPlugin: StagedIDEPlugin?) -> ToolingReportRow {
-        let ide = reading.ide
-        let addressable = ide.productScheme != nil
-        let actions = [
-            ToolingReportAction(
-                title: idePluginPageActionTitle,
-                press: .idePluginsPage(dataDirectoryName: ide.product.dataDirectoryName),
-                isEnabled: addressable && stagedPlugin != nil,
-                hint: idePluginPageHint(ide: ide, staged: stagedPlugin)
-            ),
-            ToolingReportAction(
-                title: "Check",
-                press: .idePluginCheck(dataDirectoryName: ide.product.dataDirectoryName),
-                isEnabled: addressable && ide.isRunning && reading.presence != .checking,
-                hint: idePluginCheckHint(presence: reading.presence, ide: ide)
-            ),
-        ]
-        return ToolingReportRow(
-            title: ide.name,
-            status: ide.isRunning ? .running : .notRunning,
-            state: idePluginStateText(presence: reading.presence, isRunning: ide.isRunning),
-            details: [ide.bundlePath] + idePluginReplyDetails(presence: reading.presence),
-            nextStep: idePluginNextStep(presence: reading.presence, staged: stagedPlugin),
-            actions: actions
         )
     }
 }

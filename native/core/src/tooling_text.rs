@@ -1,8 +1,5 @@
 //! Every word the Tooling page says about agents' hooks, the guide's words, and the one
 //! sentence the empty widget may say about them.
-//!
-//! The IDE half of the page has words of its own; they are step 5.6's, with the rest of the
-//! IDE.
 
 use crate::agent_folders::variable_name;
 use crate::agent_install::InstallationState;

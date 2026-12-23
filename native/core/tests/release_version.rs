@@ -1,5 +1,4 @@
-//! The one comparison the app and the IDE plugin both rely on: Swift's `ReleaseVersionTests`
-//! under the same names.
+//! How two releases are told apart: Swift's `ReleaseVersionTests` under the same names.
 
 use agent_watch_core::release_version::is_newer;
 

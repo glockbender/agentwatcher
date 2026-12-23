@@ -15,12 +15,6 @@ xcuserdata/
 *.moved-aside
 .idea/
 
-# The IDE plugin builds with its own Gradle, out of tree. `.intellijPlatform` is where the
-# plugin's Gradle keeps its sandbox IDE and the artifacts it resolved from the local install.
-ide-plugin/build/
-ide-plugin/.gradle/
-ide-plugin/.intellijPlatform/
-
 # Local products of the development tools.
 __pycache__/
 native/*/target/

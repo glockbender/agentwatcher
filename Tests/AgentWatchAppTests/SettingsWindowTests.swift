@@ -49,8 +49,7 @@ final class SettingsWindowTests: XCTestCase {
         let host = FakeAppHost()
         host.toolingReading = ToolingFacts(
             hookState: { _ in .absent }, hooksPath: { _ in "" },
-            senderPath: "", senderIsTiedToThisBuild: false, idePlugins: [], stagedPlugin: nil,
-            idePluginDirectoryPath: "")
+            senderPath: "", senderIsTiedToThisBuild: false)
         addTeardownBlock { _ = host }
         let controller = SettingsWindowController(
             themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,

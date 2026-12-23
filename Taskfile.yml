@@ -138,7 +138,6 @@ tasks:
     cmds:
       - task: verify
       - task: probe-update
-      - ./scripts/devtool ci local-plugin
 
   readme-images:
     desc: Redraw the README's pictures into docs/images, offscreen
@@ -169,39 +168,6 @@ tasks:
       # A few minutes, in a throwaway clone of the Tart machine aw-golden; nothing opens on this
       # Mac's screen. Not in verify-all for that reason: the release skill runs it before a tag.
       - ./scripts/devtool e2e-update
-
-  plugin-check:
-    desc: Build and test the JetBrains IDE plugin without staging it (the push gate's half)
-    dir: ide-plugin
-    cmds:
-      # Built against an IDE already installed on this machine. Another product:
-      # ./gradlew buildPlugin -Pagentwatch.ide.path=/Applications/PyCharm.app
-      - ./gradlew test buildPlugin
-
-  plugin-verify:
-    desc: Verify the IDE plugin against the oldest supported platform and the build platform
-    dir: ide-plugin
-    cmds:
-      # Downloads are cached. To reproduce one member: task plugin-verify -- -Pagentwatch.verify.versions=2025.1
-      - ./gradlew test buildPlugin verifyPlugin {{.CLI_ARGS}}
-
-  plugin:
-    desc: Build the JetBrains IDE plugin and put it where Agent Watch offers it to IDEs
-    dir: ide-plugin
-    cmds:
-      # `stagePlugin` puts the built file where Agent Watch looks for it. It is a Gradle task
-      # rather than a copy here, so the file comes from the packaging task itself instead of
-      # from the newest name in a directory that keeps every version ever built. Not part of
-      # the push gate: the staged file may be a signed release, and the gate must not replace
-      # it with an unsigned local build under the same name.
-      - ./gradlew test buildPlugin stagePlugin
-
-  plugin-download:
-    desc: Build the IDE plugin against an IDE Gradle fetches, rather than one installed here
-    dir: ide-plugin
-    cmds:
-      # For a machine with no IDE, and for checking that path on a machine that has one.
-      - ./gradlew test buildPlugin stagePlugin -Pagentwatch.ide.download=true
 
   build-sender:
     desc: Build the fail-open local hook sender, the Rust one in native/sender

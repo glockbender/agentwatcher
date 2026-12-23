@@ -7,6 +7,7 @@ the versions newer than itself in its update window.
 
 ### Changed
 
+- After updating, uninstall the Agent Watch plugin in your JetBrains IDE if you have it (**Settings → Plugins**): Agent Watch no longer uses it. A click on a session in a JetBrains terminal brings the IDE forward, not the exact tab.
 - **Settings → Git Protection** now applies the push level you chose to every push an agent makes. If you set **Push → Default** to **Confirm** only to stop being asked for the repository name, set it back to **Allow**: an ordinary push then runs without a window, and **Confirm** asks for one press on every push.
 
 ## [0.7.0] - 2026-12-08

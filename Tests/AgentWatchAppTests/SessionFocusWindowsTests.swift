@@ -21,15 +21,6 @@ final class SessionFocusWindowsTests: XCTestCase {
         )
     }
 
-    /// The IDE plugin picks the window itself, with `ProjectUtil.focusProjectWindow`. Same
-    /// bug, and only visible with more than one project window open — which is why it was
-    /// reported from Ghostty first.
-    func testAnAddressedIDETabBringsOnlyItsOwnWindow() throws {
-        let address = try XCTUnwrap(URL(string: "jetbrains://goland/agent-watch/focus?pid=4242"))
-
-        XCTAssertEqual(SessionHostRegistry.activationOptions(for: .jetBrains(address)), [])
-    }
-
     /// A desktop client's own link shows its main window with the session in it: Claude.app's
     /// handler calls `show()` and `focus()`, ChatGPT.app's makes its primary window visible —
     /// read in their `app.asar` (Claude.app 2.26454.0, ChatGPT.app 26.1002.52244). Every other

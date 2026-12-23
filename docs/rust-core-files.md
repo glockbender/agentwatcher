@@ -125,9 +125,7 @@ Codex не идут нигде, кроме Swift. Не перенесено в �
 Перенесены все 22 случая `ToolingIntegrationTests` и все 5 случаев `SetupJourneyTests`.
 `ToolingInstallerTests` проверяют диск — копию, замок профиля и запись — и в ядро не перенесены: их
 девять случаев идут под теми же именами в `native/windows-app/tests/agent_install.rs`, у писателя
-на Windows ([установка в агентов](agent-install.md), «Запись на Windows»). Установка
-плагина IDE (`IDEPluginInstallation`) не перенесена: она опирается на адрес IDE (`JetBrainsFocus`) и
-переносится вместе с ним, когда плагин придёт на Windows (после 0.8.0). Сравнение версий
+на Windows ([установка в агентов](agent-install.md), «Запись на Windows»). Сравнение версий
 (`ReleaseVersion`, в ядре `release_version`) и непрочитанная часть списка изменений
 (`Changelog.unseen`, в ядре `changelog`) перенесены раньше, для окна обновления Windows: случаи
 `ReleaseVersionTests` и `ChangelogTests` идут под теми же именами в `native/core/tests/`, а Swift

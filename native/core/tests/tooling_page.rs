@@ -1,8 +1,6 @@
 //! The Tooling page as data and its guide — the agent cases of `ToolingReportTests`, the
 //! `ToolingSetupTests` cases that are not about drawing, and the two `HUDRowLayoutTests` cases
 //! about the page's words — with the disk played by a reading the test hands in.
-//!
-//! The IDE cases of `ToolingReportTests` are step 5.6's, with the IDE section.
 
 use std::collections::BTreeSet;
 
@@ -888,7 +886,6 @@ fn the_sender_note_says_what_the_swift_app_says() {
         sender_note("/x/AgentWatchSend", true),
         Some(Row {
             title: "Sender".to_owned(),
-            status: None,
             state: "The hooks name this copy of Agent Watch directly.".to_owned(),
             details: vec!["/x/AgentWatchSend".to_owned()],
             next_step: Some("! They stop working if it is moved or deleted.".to_owned()),

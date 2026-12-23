@@ -88,28 +88,4 @@ public enum AgentWatchPaths {
     public static func socketURL(inDirectory directory: URL) -> URL {
         directory.appendingPathComponent("agent-watch.sock", isDirectory: false)
     }
-
-    /// Where the IDE plugin says it is loaded, one file per IDE.
-    ///
-    /// The same agreement about a name as the socket above, and for the same reason: the two
-    /// sides are different programs in different languages that never meet. The plugin
-    /// arrives at this path from `PathManager.getConfigPath()` inside the IDE; Agent Watch
-    /// arrives at it from `dataDirectoryName` in the IDE's bundle. Neither can ask the other.
-    public static func idePluginReplyFile(inDirectory directory: URL, dataDirectoryName: String) -> URL {
-        directory
-            .appendingPathComponent("ide-plugins", isDirectory: true)
-            .appendingPathComponent("\(dataDirectoryName).json", isDirectory: false)
-    }
-
-    /// Where the IDE plugin's own file waits to be installed from.
-    ///
-    /// Agent Watch does not carry the plugin inside its own bundle: the IDE installs it, the
-    /// two are versioned separately, and a copy welded into the application would go stale
-    /// the moment either moved. So there is one directory the app owns and reads, and how a
-    /// file arrives in it is somebody else's business — a release downloaded from the
-    /// project's page, or a build put there by hand while the plugin is being written. From
-    /// here both look identical, which is the point.
-    public static func idePluginDirectory(inDirectory directory: URL) -> URL {
-        directory.appendingPathComponent("ide-plugin", isDirectory: true)
-    }
 }

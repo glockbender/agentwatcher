@@ -91,11 +91,10 @@ it runs; what differs is where a click on its row takes you.
 | Where the session runs | A click on its row |
 |---|---|
 | **Claude Code or Codex in Ghostty** | Brings forward the exact tab. macOS asks once for Automation permission. A Codex tab is found once Codex has named the thread, after its first answer |
-| **Claude Code or Codex in a JetBrains IDE terminal**, with the [plugin](#jetbrains-ide-plugin) | Brings forward the exact terminal tab |
 | **Claude desktop app** | Opens that session in the app |
 | **Codex in the ChatGPT desktop app** | Opens that thread in the app |
 | **Claude Code sent to the background** (`/bg`) | Opens `claude attach` for it in a new Ghostty tab |
-| **Claude Code or Codex in any other terminal or IDE**: Terminal, iTerm2, VS Code, a JetBrains IDE without the plugin | Brings that app forward with all its windows, not the exact tab |
+| **Claude Code or Codex in any other terminal or IDE**: Terminal, iTerm2, VS Code, a JetBrains IDE | Brings that app forward with all its windows, not the exact tab |
 
 If a terminal was closed and its agent kept running, the click asks whether to end that agent.
 
@@ -176,8 +175,7 @@ protection, updates and all pages of **Settings…** work as on a Mac. What diff
   new console with `claude attach`. A desktop chat opens in its app, Claude or Codex. The terminals
   inside VS Code and JetBrains IDEs have not been tried.
 - **A closed terminal** takes its agent with it, so the row closes and no question follows.
-- **Agent Watch has no** JetBrains plugin on Windows yet, no Notification Center widgets, and no
-  cleanup in **Working Copies**: that page shows what takes the space and leaves the removal to you.
+- **Agent Watch has no** Notification Center widgets on Windows and no cleanup in **Working Copies**: that page shows what takes the space and leaves the removal to you.
 - **App state** lives in `%APPDATA%\AgentWatch\`, and the agents' files are the ones named in
   [Privacy](#privacy), in your user folder. Git protection also writes
   `rules\agent-watch-git.rules` into a Codex folder: it lets Codex start Agent Watch's push tool
@@ -253,16 +251,6 @@ From 50% to 200%, in **Settings… → Appearance**.
 
 <img src="docs/images/clip-size.avif" alt="Choosing 125% makes the widget bigger at once, 75% smaller, and 100% brings it back" width="800">
 
-## JetBrains IDE plugin
-
-Optional. It takes a click to the **exact terminal tab** in a JetBrains IDE (platform 2025.1 or
-newer, classic and reworked terminals), and needs the Agent Watch app.
-
-1. Download `agent-watch-ide-<version>.zip` from the same
-   [Releases](https://github.com/glockbender/agentwatcher/releases) page.
-2. In the IDE: **Settings → Plugins → ⚙ → Install Plugin from Disk**, select the ZIP, restart if asked.
-3. In Agent Watch: **Settings… → Tooling**, press **Check** beside the IDE.
-
 ## Manage projects and Git rules
 
 Open **Projects & Recent…** from the menu bar to find an observed Claude or Codex desktop chat.
@@ -323,7 +311,9 @@ On Windows, see [On Windows](#on-windows). On a Mac:
    moving the support folder to the Trash. [Restore the status-line command](TROUBLESHOOTING.md#claude-still-runs-the-agent-watch-status-line-relay).
 2. Quit Agent Watch and move it to the Trash. To forget settings and sessions too, move
    `~/Library/Application Support/AgentWatch/` to the Trash.
-3. If you installed the IDE plugin, uninstall it in the IDE: **Settings → Plugins**.
+3. If you ever installed the Agent Watch plugin, uninstall it in every JetBrains IDE that has it:
+   **Settings → Plugins**. If you keep Agent Watch itself, move `ide-plugin` and `ide-plugins` in
+   `~/Library/Application Support/AgentWatch/` to the Trash.
 
 ## If something looks wrong
 

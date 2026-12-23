@@ -7,9 +7,7 @@ import Foundation
 public enum ToolingCore {
     /// One row of the page, as the core builds it.
     public struct Row: Decodable, Equatable, Sendable {
-        public enum Status: String, Decodable, Sendable { case running, notRunning }
         public let title: String
-        public let status: Status?
         public let state: String
         public let details: [String]
         public let nextStep: String?
@@ -26,14 +24,12 @@ public enum ToolingCore {
     public enum Press: Decodable, Equatable, Sendable {
         case defaultHooks(AgentSource)
         case installHooks(AgentSource)
-        case idePluginsPage(dataDirectoryName: String)
-        case idePluginCheck(dataDirectoryName: String)
         case folderHooks(source: AgentSource, folder: String)
         case addFolder(AgentSource)
         case forgetFolder(source: AgentSource, folder: String)
         case trustCodexHooks(folder: String)
 
-        private enum Keys: String, CodingKey { case kind, agent, folder, dataDirectoryName }
+        private enum Keys: String, CodingKey { case kind, agent, folder }
 
         public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: Keys.self)
@@ -41,10 +37,6 @@ public enum ToolingCore {
             switch try container.decode(String.self, forKey: .kind) {
             case "defaultHooks": self = .defaultHooks(try agent())
             case "installHooks": self = .installHooks(try agent())
-            case "idePluginsPage":
-                self = .idePluginsPage(dataDirectoryName: try container.decode(String.self, forKey: .dataDirectoryName))
-            case "idePluginCheck":
-                self = .idePluginCheck(dataDirectoryName: try container.decode(String.self, forKey: .dataDirectoryName))
             case "folderHooks":
                 self = .folderHooks(source: try agent(), folder: try container.decode(String.self, forKey: .folder))
             case "addFolder": self = .addFolder(try agent())
