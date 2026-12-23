@@ -808,19 +808,19 @@ mod tests {
 
     #[test]
     fn a_double_click_takes_the_whole_repository_name() {
-        let line = units("Для выполнения введите: example-app.v2_x");
-        let name = 24;
+        let line = units("To run it, type: example-app.v2_x");
+        let name = 17;
         for current in name..line.len() {
             assert_eq!(word_start(&line, current + 1), name, "at {current}");
             assert_eq!(word_end(&line, current), line.len(), "at {current}");
         }
         assert_eq!(
             word_start(&line, name),
-            15,
+            11,
             "Ctrl+Left from the name goes back a word"
         );
         assert_eq!(
-            word_end(&line, 15),
+            word_end(&line, 11),
             name,
             "the word before it ends where the name starts"
         );

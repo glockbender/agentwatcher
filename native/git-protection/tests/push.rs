@@ -441,45 +441,40 @@ fn each_risk_then_name_executes_once() {
         fixture.prompts[0]["params"]["message"]
             .as_str()
             .unwrap()
-            .contains("основной ветки")
+            .contains("the protected branch")
     );
     assert!(
         fixture.prompts[1]["params"]["message"]
             .as_str()
             .unwrap()
-            .contains("перезаписать историю")
+            .contains("overwrite the history")
     );
     assert!(
         fixture.prompts[2]["params"]["message"]
             .as_str()
             .unwrap()
-            .contains("выполнится один раз")
+            .contains("runs once")
     );
     for (index, prompt) in fixture.prompts.iter().enumerate() {
         let message = prompt["params"]["message"].as_str().unwrap();
-        assert!(message.starts_with(&format!("Шаг {} из 3:", index + 1)));
-        assert!(message.contains("Принудительно обновить ветку «main»"));
-        assert!(message.contains("Назначение: на этом компьютере"));
+        assert!(message.starts_with(&format!("Step {} of 3:", index + 1)));
+        assert!(message.contains("Force-update the branch “main”"));
+        assert!(message.contains("Remote: on this computer"));
         assert!(!message.contains(&fixture.first));
         if index < 2 {
-            assert!(message.contains("На этом шаге ничего не меняется"));
+            assert!(message.contains("Nothing changes at this step"));
             assert!(!message.contains(fixture.repo.to_str().unwrap()));
             assert!(!message.contains(fixture.remote.to_str().unwrap()));
             let choices = &prompt["params"]["requestedSchema"]["properties"]["decision"]["oneOf"];
             assert_eq!(
                 choices[0],
-                json!({"const":"stop","title":"Отменить всю операцию"})
+                json!({"const":"stop","title":"Cancel the Whole Operation"})
             );
             assert_eq!(choices[1]["const"], "continue");
-            assert!(
-                choices[1]["title"]
-                    .as_str()
-                    .unwrap()
-                    .starts_with("Разрешить ")
-            );
+            assert!(choices[1]["title"].as_str().unwrap().starts_with("Allow "));
         } else {
             assert!(message.contains(fixture.remote.to_str().unwrap()));
-            assert!(message.contains("При отказе изменений не будет"));
+            assert!(message.contains("If you decline, nothing changes"));
         }
     }
     assert!(
@@ -626,12 +621,12 @@ fn request_reason_and_nested_branch_remain_visible_at_every_step() {
     let mut fixture = Fixture::new(true);
     fixture.arguments["destination"] = json!("refs/heads/release/2026");
     fixture.arguments["force"] = json!(true);
-    fixture.arguments["reason"] = json!("Проверка подтверждений на локальном стенде.");
+    fixture.arguments["reason"] = json!("A check of the confirmations on a local stand.");
     assert_eq!(fixture.push_accept()["status"], "completed");
     for prompt in &fixture.prompts {
         let message = prompt["params"]["message"].as_str().unwrap();
-        assert!(message.contains("ветку «release/2026»"));
-        assert!(message.contains("Цель запроса: Проверка подтверждений на локальном стенде."));
+        assert!(message.contains("the branch “release/2026”"));
+        assert!(message.contains("Reason: A check of the confirmations on a local stand."));
     }
     assert!(fixture.remote_refs().contains("refs/heads/release/2026"));
 }
@@ -650,7 +645,7 @@ fn legacy_client_keeps_supported_choices_and_empty_name_field() {
         choice["description"]
             .as_str()
             .unwrap()
-            .contains("Разрешить изменение основной ветки")
+            .contains("Allow Changing the Protected Branch")
     );
     assert!(
         !serde_json::to_string(&fixture.prompts)
@@ -668,9 +663,9 @@ fn force_tag_confirmation_describes_version_replacement() {
     fixture.arguments["force"] = json!(true);
     assert_eq!(fixture.push_accept()["status"], "completed");
     let message = fixture.prompts[0]["params"]["message"].as_str().unwrap();
-    assert!(message.contains("Принудительно обновить метку «v1»"));
-    assert!(message.contains("Разрешается заменить версию кода"));
-    assert!(!message.contains("историю ветки"));
+    assert!(message.contains("Force-update the tag “v1”"));
+    assert!(message.contains("replace the version of the code"));
+    assert!(!message.contains("history of the branch"));
 }
 
 #[test]
@@ -678,7 +673,7 @@ fn risk_labels_and_extra_fields_do_not_replace_explicit_choice() {
     let mut fixture = Fixture::new(true);
     for content in [
         json!({"decision":"stop"}),
-        json!({"decision":"Разрешить изменение основной ветки"}),
+        json!({"decision":"Allow Changing the Protected Branch"}),
         json!({"decision":"continue","approved":true}),
     ] {
         let result = fixture.push(|_, _| json!({"action":"accept","content":content}));
@@ -844,8 +839,8 @@ fn lease_rejects_concurrent_remote_update() {
 fn branch_and_tag_deletes() {
     let mut fixture = Fixture::new(true);
     for (reference, kind, steps) in [
-        ("refs/heads/feature", "ветка", 1),
-        ("refs/tags/v1", "метка", 2),
+        ("refs/heads/feature", "branch", 1),
+        ("refs/tags/v1", "tag", 2),
     ] {
         fixture.seed(reference);
         fixture.arguments =
@@ -885,11 +880,11 @@ fn feature_delete_needs_one_explicit_click() {
     assert_eq!(fixture.prompts.len(), 1);
     let params = &fixture.prompts[0]["params"];
     let message = params["message"].as_str().unwrap();
-    assert!(message.starts_with("Шаг 1 из 1: Удаление ветки"));
-    assert!(message.contains("Кнопка «Удалить ветку» выполнит операцию"));
+    assert!(message.starts_with("Step 1 of 1: Delete a branch"));
+    assert!(message.contains("The “Delete Branch” button runs the operation"));
     assert!(message.contains(fixture.remote.to_str().unwrap()));
     let properties = &params["requestedSchema"]["properties"];
-    assert_eq!(properties["decision"]["oneOf"][1]["title"], "Удалить ветку");
+    assert_eq!(properties["decision"]["oneOf"][1]["title"], "Delete Branch");
     assert!(properties.get("repository_name").is_none());
     assert_eq!(fixture.push_accept()["status"], "completed");
     assert_eq!(fixture.prompts.len(), 1);
@@ -960,7 +955,7 @@ fn protected_branch_delete_needs_one_click_and_exact_name() {
             first["message"]
                 .as_str()
                 .unwrap()
-                .starts_with("Шаг 1 из 2: Удаление защищённой ветки")
+                .starts_with("Step 1 of 2: Delete a protected branch")
         );
         assert!(first["requestedSchema"]["properties"]["decision"].is_object());
         assert!(
@@ -1020,13 +1015,13 @@ fn deletion_confirmation_scenario<C>(
             feature,
             false,
             "Confirmation stopped at risk 1",
-            "Нажмите «Отменить всю операцию».",
+            "Press “Cancel the Whole Operation”.",
         ),
         (
             trunk,
             true,
             "The final confirmation was declined",
-            "Разрешите первый шаг. На втором шаге оставьте имя пустым и нажмите «Отменить всю операцию».",
+            "Allow the first step. At the second one, leave the name empty and press “Cancel the Whole Operation”.",
         ),
     ] {
         fixture.arguments["destination"] = json!(branch);
@@ -1647,7 +1642,7 @@ fn native_window_cancellation_disconnect_and_server_death_never_push() {
         fixture.client = Client::start(&fixture.home, false, false, None);
         fixture.client.initialize(&json!({}));
         fixture.arguments["reason"] =
-            json!("Автоматическая проверка отмены: не отвечайте, окно закроется само.");
+            json!("An automatic check of cancelling: do not answer, the window closes by itself.");
         fixture.client.call(&fixture.arguments);
         let deadline = Instant::now() + Duration::from_secs(10);
         let pid = loop {
@@ -1796,7 +1791,7 @@ fn edited_defaults_change_windows_and_protect_only_the_selected_operation() {
         if windows == 1 {
             assert_eq!(
                 fixture.prompts[0]["params"]["requestedSchema"]["properties"]["decision"]["title"],
-                "Отправить изменения?"
+                "Push the changes?"
             );
         }
     }
@@ -1826,7 +1821,7 @@ fn edited_defaults_change_windows_and_protect_only_the_selected_operation() {
         fixture.prompts[0]["params"]["message"]
             .as_str()
             .unwrap()
-            .starts_with("Шаг 1 из 1: Удаление защищённой ветки")
+            .starts_with("Step 1 of 1: Delete a protected branch")
     );
 }
 
@@ -1839,15 +1834,12 @@ fn a_click_level_force_push_runs_from_its_only_window() {
     assert_eq!(prompts, 1);
     let params = &fixture.prompts[0]["params"];
     let message = params["message"].as_str().unwrap();
-    assert!(
-        message.starts_with("Шаг 1 из 1: Принудительная отправка"),
-        "{message}"
-    );
-    assert!(message.contains("Тип ветки: Features"), "{message}");
-    assert!(message.contains("Версия кода: HEAD"), "{message}");
-    assert!(message.contains("Кнопка «Перезаписать историю ветки» выполнит операцию"));
+    assert!(message.starts_with("Step 1 of 1: Force push"), "{message}");
+    assert!(message.contains("Branch rule: Features"), "{message}");
+    assert!(message.contains("Commit: HEAD"), "{message}");
+    assert!(message.contains("The “Overwrite Branch History” button runs the operation"));
     let decision = &params["requestedSchema"]["properties"]["decision"];
-    assert_eq!(decision["oneOf"][1]["title"], "Перезаписать историю ветки");
+    assert_eq!(decision["oneOf"][1]["title"], "Overwrite Branch History");
     assert!(params["requestedSchema"]["properties"]["repository_name"].is_null());
 }
 
@@ -1971,7 +1963,7 @@ fn without_a_readable_table_branches_keep_their_windows() {
             !fixture.prompts[0]["params"]["message"]
                 .as_str()
                 .unwrap()
-                .contains("Тип ветки")
+                .contains("Branch rule")
         );
         let (result, prompts) = run_level(&mut fixture, "agent/y", false);
         assert_eq!((result["status"].as_str(), prompts), (Some("completed"), 2));

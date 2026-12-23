@@ -80,7 +80,7 @@ fn prompt(request: &Request) -> Result<Prompt, String> {
         .map(|property| property["title"].as_str().ok_or("Invalid name field."))
         .transpose()?;
     let proceed = if name.is_some() {
-        "Выполнить"
+        "Run"
     } else {
         request.schema["properties"]["decision"]["oneOf"]
             .as_array()
@@ -89,12 +89,12 @@ fn prompt(request: &Request) -> Result<Prompt, String> {
             .ok_or("Invalid risk choice.")?
     };
     Ok(Prompt {
-        title: "Agent Watch — подтверждение операции",
+        title: "Agent Watch — Confirm Operation",
         heading: heading.into(),
         detail: detail.into(),
         field: field.map(Into::into),
-        placeholder: "Имя репозитория",
-        stop: "Отменить всю операцию",
+        placeholder: "Repository name",
+        stop: "Cancel the Whole Operation",
         proceed: proceed.into(),
     })
 }
@@ -191,17 +191,17 @@ mod appkit {
         let application = Submenu::with_items(
             "Agent Watch",
             true,
-            &[&PredefinedMenuItem::quit(Some("Отменить и закрыть"))],
+            &[&PredefinedMenuItem::quit(Some("Cancel and Quit"))],
         )
         .map_err(|_| "The application menu could not be created.")?;
         let edit = Submenu::with_items(
-            "Правка",
+            "Edit",
             true,
             &[
-                &PredefinedMenuItem::cut(Some("Вырезать")),
-                &PredefinedMenuItem::copy(Some("Копировать")),
-                &PredefinedMenuItem::paste(Some("Вставить")),
-                &PredefinedMenuItem::select_all(Some("Выделить всё")),
+                &PredefinedMenuItem::cut(Some("Cut")),
+                &PredefinedMenuItem::copy(Some("Copy")),
+                &PredefinedMenuItem::paste(Some("Paste")),
+                &PredefinedMenuItem::select_all(Some("Select All")),
             ],
         )
         .map_err(|_| "The edit menu could not be created.")?;
@@ -259,7 +259,7 @@ mod tests {
     /// A request shaped as `confirmation.rs` shapes its forms.
     fn request(schema: Value) -> Request {
         Request {
-            message: "Шаг 1 из 2: Основная ветка\n\nОбновить ветку «main»\n\nДалее.".into(),
+            message: "Step 1 of 2: Protected branch\n\nUpdate the branch “main”\n\nNext.".into(),
             schema,
             accepts_program_input: false,
         }
@@ -295,31 +295,28 @@ mod tests {
     fn a_risk_window_is_one_press_named_after_its_permission() {
         let shown = prompt(&request(
             serde_json::json!({"properties":{"decision":{"oneOf":[
-                {"const":"stop","title":"Отменить всю операцию"},
-                {"const":"continue","title":"Разрешить изменение основной ветки"}
+                {"const":"stop","title":"Cancel the Whole Operation"},
+                {"const":"continue","title":"Allow Changing the Protected Branch"}
             ]}}}),
         ))
         .unwrap();
-        assert_eq!(shown.heading, "Шаг 1 из 2: Основная ветка");
-        assert_eq!(shown.detail, "Обновить ветку «main»\n\nДалее.");
+        assert_eq!(shown.heading, "Step 1 of 2: Protected branch");
+        assert_eq!(shown.detail, "Update the branch “main”\n\nNext.");
         assert!(shown.field.is_none());
-        assert_eq!(shown.proceed, "Разрешить изменение основной ветки");
-        assert_eq!(shown.stop, "Отменить всю операцию");
+        assert_eq!(shown.proceed, "Allow Changing the Protected Branch");
+        assert_eq!(shown.stop, "Cancel the Whole Operation");
     }
 
     #[test]
     fn the_last_window_asks_for_the_repository_name() {
         let shown = prompt(&request(
             serde_json::json!({"properties":{"repository_name":{
-                "type":"string","title":"Для выполнения введите: example"
+                "type":"string","title":"To run it, type: example"
             }}}),
         ))
         .unwrap();
-        assert_eq!(
-            shown.field.as_deref(),
-            Some("Для выполнения введите: example")
-        );
-        assert_eq!(shown.proceed, "Выполнить");
+        assert_eq!(shown.field.as_deref(), Some("To run it, type: example"));
+        assert_eq!(shown.proceed, "Run");
     }
 
     #[test]
