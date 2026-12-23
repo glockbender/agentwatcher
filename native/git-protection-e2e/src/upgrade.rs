@@ -127,7 +127,7 @@ fn exercise(p: &Profiles, c: Client, cli: &ObservedCli, branch: &str, probe: &Pa
         let expected = if branch == "release" {
             "Шаг 1 из 2: Удаление защищённой ветки"
         } else {
-            "Шаг 1 из 1: Удаление обычной ветки"
+            "Шаг 1 из 1: Удаление ветки"
         };
         ensure!(
             text.starts_with(expected) && text.contains(branch),

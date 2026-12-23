@@ -146,6 +146,9 @@ public struct TranscriptWatchSchedule {
         public let rememberedWait: SessionHistory.RememberedWait?
         /// The one read a Codex turn gets after its Stop.
         public let isFinalRead: Bool
+        /// The Codex subagents the row waits for a person on behalf of, by the labels their own
+        /// files are found under.
+        public let askingSubagents: [String]
     }
 
     /// What one job's read found.

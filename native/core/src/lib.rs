@@ -126,6 +126,7 @@ pub mod codex_quota;
 pub mod codex_recovery;
 mod codex_recovery_bridge;
 pub mod codex_trust;
+mod codex_trust_bridge;
 pub mod desktop_session_link;
 pub mod end_agent_question;
 pub mod engine;

@@ -125,8 +125,8 @@ On Windows, see [On Windows](#on-windows). On a Mac:
 3. Open Agent Watch. The empty widget offers **Connect Agent →**, which opens a short guide in
    **Settings… → Tooling**. Choose Claude Code or Codex and press **Install Connection**.
 4. **Claude Code:** run `/reload-plugins` in a running session, or start a new one.
-   **Codex:** accept its trust prompt for the hooks; on Windows, **Trust in Codex…** in the guide
-   and in **Tooling** does it for you, after showing the hooks. Then send a short request; the
+   **Codex:** press **Trust in Codex…** in the guide or in **Tooling**, which shows the hooks and
+   asks you first, or accept the trust prompt in Codex itself. Then send a short request; the
    session appears in the widget.
 
 Nothing is written into an agent's configuration until you press an install button. Connect the
@@ -275,7 +275,8 @@ limits and their time for the default Claude profile and configured Codex folder
 
 In **Settings… → Git Protection**, check the hook status beside each Claude Code or Codex
 profile. Click **Install…** to connect a profile or **Repair…** to fix an outdated hook.
-In Codex, approve the hook in **Settings → Hooks** or `/hooks`, then open a new chat. Keep
+For Codex, press **Trust in Codex…** beside the profile, or approve the hook in Codex in
+**Settings → Hooks** or `/hooks`. Then open a new chat. Keep
 Agent Watch at the same path when updating.
 
 **Protect Git commands** turns checks on or off for all connected profiles. Turning them off
@@ -301,7 +302,8 @@ Trash. Each proposed action names the folder and explains why it qualifies.
   Claude transcript and the Codex thread index. **Settings… → General** sets how often.
 - It writes `~/.claude/skills/agent-watch/` for Claude, its own entries in `~/.codex/hooks.json`
   for Codex, and the same in every other folder you add. Where you enable Git protection, it writes
-  a `PreToolUse` entry in that profile. App state lives in `~/Library/Application Support/AgentWatch/`.
+  a `PreToolUse` entry in that profile. **Trust in Codex…** starts Codex for a moment, and after
+  your yes Codex notes the trust in its own `config.toml`. App state lives in `~/Library/Application Support/AgentWatch/`.
 - The updater contacts GitHub to check for and download releases. When handling a push, the Git
   tool contacts the project’s configured remote to check its refs and perform an approved change.
 - While a Claude session is working, Agent Watch can ask Claude Code for updated plan limits

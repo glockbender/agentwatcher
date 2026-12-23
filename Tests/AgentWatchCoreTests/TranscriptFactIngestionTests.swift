@@ -473,6 +473,28 @@ final class TranscriptFactIngestionTests: XCTestCase {
         XCTAssertTrue(engine.snapshots.isEmpty)
     }
 
+    /// Codex tells no hook that the provider refused the turn. From the line it leaves to the row;
+    /// read late, one from before the newest word is of an earlier turn.
+    func testACodexTurnRefusedInTheTranscriptStopsTheRowUnlessANewerTurnBegan() throws {
+        func turn(at moment: Date) -> EventEnvelope {
+            EventEnvelope(source: .codex, sessionID: "alpha", observedAt: moment, kind: .turnStarted, mode: .standard)
+        }
+        for (reason, phase) in [("usage_limit_exceeded", SessionPhase.rateLimited), ("server_overloaded", .failed)] {
+            let line =
+                #"{"type":"event_msg","payload":{"type":"task_complete","error":{"codex_error_info":"\#(reason)"}}}"#
+            let fact = try XCTUnwrap(
+                TranscriptReader.read(increment: Data((line + "\n").utf8), source: .codex, observedAt: start + 3)
+                    .facts.first)
+            var engine = SessionStateEngine()
+            let working = try engine.ingest(turn(at: start))
+            XCTAssertEqual(engine.apply(fact, toSessionWithID: working.id)?.phase, phase, reason)
+
+            try engine.ingest(turn(at: start + 5))
+            XCTAssertNil(engine.apply(fact, toSessionWithID: working.id), reason)
+            XCTAssertEqual(engine.snapshots[working.id]?.phase, .executing, reason)
+        }
+    }
+
     // MARK: - Faults
 
     func testAFaultIsRecordedWithoutTouchingThePhase() throws {

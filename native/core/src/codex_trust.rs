@@ -7,8 +7,8 @@
 //! ours, and the words around the question. Starting the program, its time limit and comparing
 //! two paths are the caller's.
 //!
-//! The server speaks one JSON object a line. Measured on Codex 0.180.0-alpha.5 and
-//! 0.174.0-alpha.17: `hooks/list` answers with every hook that applies in a folder,
+//! The server speaks one JSON object a line.
+//! Measured on Codex 0.180.0-alpha.5, 0.174.0-alpha.17: `hooks/list` answers with every hook that applies in a folder,
 //! `config/batchWrite` with `upsert` adds to the table and leaves its other entries, and the
 //! rest of the file with its comments, as they were.
 
@@ -60,13 +60,18 @@ pub fn reporting_hooks(sender_path: &str, form: HookCommandForm) -> Vec<OwnHook>
         .collect()
 }
 
-/// Git protection's hook on Windows, as its writer writes it for `executor_path`.
-pub fn windows_git_hook(executor_path: &str) -> OwnHook {
+/// Git protection's hook, by the whole command its writer puts into the profile.
+pub const fn git_hook(command: String) -> OwnHook {
     OwnHook {
         event: "PreToolUse",
-        command: codex_windows_hook_command(executor_path),
+        command,
         purpose: Purpose::GitProtection,
     }
+}
+
+/// Git protection's hook on Windows, as its writer writes it for `executor_path`.
+pub fn windows_git_hook(executor_path: &str) -> OwnHook {
+    git_hook(codex_windows_hook_command(executor_path))
 }
 
 /// A hook of ours as Codex lists it.
@@ -118,7 +123,9 @@ impl TrustProblem {
                 "This version of Codex answers in a way Agent Watch does not know.".to_owned()
             }
             Self::NoneListed => {
-                "Codex lists no hooks of Agent Watch in this folder. Repair them first.".to_owned()
+                "Codex lists no such hooks of this copy of Agent Watch in this folder. Remove \
+                 them and install them again."
+                    .to_owned()
             }
             Self::Changed => {
                 "The hooks changed since they were shown, so nothing was trusted. Try again."
@@ -196,6 +203,20 @@ pub fn answer(line: &[u8], id: u32) -> Option<Result<Answer, TrustProblem>> {
         return Some(Err(TrustProblem::Refused(said)));
     }
     Some(Ok(message.get("result").cloned().unwrap_or(Value::Null)))
+}
+
+/// The files the hooks of an answer to `hooks/list` stand in, for a caller that says beforehand
+/// which of them is the folder's own.
+pub fn listed_files(listing: &Answer) -> Vec<String> {
+    let mut files: Vec<String> = foreign_json::as_objects(listing.get("data"))
+        .unwrap_or_default()
+        .iter()
+        .flat_map(|folder| foreign_json::as_objects(folder.get("hooks")).unwrap_or_default())
+        .filter_map(|hook| foreign_json::as_str(hook.get("sourcePath")).map(str::to_owned))
+        .collect();
+    files.sort();
+    files.dedup();
+    files
 }
 
 /// The hooks among an answer to `hooks/list` that are `own` and stand in the file

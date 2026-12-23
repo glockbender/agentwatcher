@@ -100,6 +100,14 @@ final class SettingsRenderProbe: XCTestCase {
                     stagedPlugin: StagedIDEPlugin(fileName: "agent-watch-ide-0.1.3.zip", version: "0.1.3"),
                     idePluginDirectoryPath: "/Users/someone/Library/Application Support/AgentWatch/ide-plugin",
                     agentPaths: [.claude: "/Users/someone/.local/bin/claude"],
+                    folders: [
+                        .codex: [
+                            ToolingFolderReading(
+                                folder: "/Users/someone/.codex", isDefault: true, exists: true, state: .unheard,
+                                hooksPath: "/Users/someone/.codex/hooks.json")
+                        ]
+                    ],
+                    codexTrust: ["/Users/someone/.codex": .ask],
                     lastError: "Could not change the integration: the file is locked"
                 )
             },
@@ -109,6 +117,13 @@ final class SettingsRenderProbe: XCTestCase {
         // The settings window's narrowest: 680 points less a 170-point sidebar.
         try draw(
             AnyView(ToolingPane(tooling: fixture)), height: 1900, width: 510, named: "settings-tooling-narrow",
+            in: directory)
+
+        fixture.startSetup()
+        fixture.choose(.codex)
+        fixture.continueToVerification()
+        try draw(
+            AnyView(ToolingPane(tooling: fixture)), height: 760, width: 510, named: "settings-tooling-guide",
             in: directory)
 
         let staged = IDEPluginFiles.staged()
@@ -154,8 +169,16 @@ final class SettingsRenderProbe: XCTestCase {
             GitBranchType(name: "Releases", patterns: ["release/*"], level: .name)
         ]
         try rules.save(to: url)
+        let command = GitHookInstaller(bundle: Bundle.main.bundleURL).hookCommand(for: .codex).command
+        let entry: [String: Any] = ["type": "command", "command": command, "timeout": 10]
+        let codex = folders.defaultFolder(for: .codex)
+        try FileManager.default.createDirectory(at: codex, withIntermediateDirectories: true)
+        try JSONSerialization.data(
+            withJSONObject: ["hooks": ["PreToolUse": [["matcher": "Bash", "hooks": [entry]]]]]
+        ).write(to: codex.appendingPathComponent("hooks.json"))
+        let trust = CodexTrust(hasProgram: { true }, question: { _ in nil })
         try draw(
-            AnyView(GitProtectionPane(profiles: folders, rulesURL: url)), height: 720,
+            AnyView(GitProtectionPane(profiles: folders, codexTrust: trust, rulesURL: url)), height: 720,
             width: 510, named: "settings-git-protection", in: directory)
     }
 

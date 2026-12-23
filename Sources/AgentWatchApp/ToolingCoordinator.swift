@@ -19,6 +19,8 @@ final class ToolingCoordinator {
     private let sender: SenderLink
     private let executableURL: URL
     private let gitHook: GitHookInstaller
+    /// Having Codex trust the hooks written here (ADR-0067). Shared with the Git Protection page.
+    let codexTrust: CodexTrust
     /// The folders a person listed beside each agent's default one, and how to change the list.
     private let extraFolders: () -> [AgentSource: [String]]
     private let setExtraFolders: (AgentSource, [String]) -> Void
@@ -46,7 +48,8 @@ final class ToolingCoordinator {
         extraFolders: @escaping () -> [AgentSource: [String]] = { [:] },
         setExtraFolders: @escaping (AgentSource, [String]) -> Void = { _, _ in },
         chooseFolder: @escaping (AgentSource) -> URL? = { _ in nil },
-        gitHook: GitHookInstaller = GitHookInstaller(bundle: Bundle.main.bundleURL)
+        gitHook: GitHookInstaller = GitHookInstaller(bundle: Bundle.main.bundleURL),
+        codexProgram: @escaping () -> String? = { CodexTrust.program() }
     ) {
         self.installer = installer
         self.heard = heard
@@ -55,9 +58,24 @@ final class ToolingCoordinator {
         self.setExtraFolders = setExtraFolders
         self.chooseFolder = chooseFolder
         self.gitHook = gitHook
-        self.executableURL =
+        let executableURL =
             (executableURL ?? Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
             .resolvingSymlinksInPath()
+        self.executableURL = executableURL
+        codexTrust = CodexTrust(hasProgram: { codexProgram() != nil }) { folder in
+            guard let program = codexProgram() else { return nil }
+            let folders = installer.agentFolders(extra: extraFolders())
+            return CodexTrustQuestion(
+                program: program,
+                home: folders.home,
+                folder: folder,
+                isDefaultFolder: folders.isDefault(folder, for: .codex),
+                senderPath: sender.current(forExecutableAt: executableURL).path,
+                gitCommand: gitHook.hookCommand(for: .codex).command,
+                gitScript: gitHook.script)
+        }
+        codexTrust.onLog = { [weak self] in self?.onLog($0) }
+        codexTrust.onChange = { [weak self] in self?.onChange() }
     }
 
     /// Every folder each agent keeps its hooks in: the installer's defaults and the person's list.
@@ -98,8 +116,12 @@ final class ToolingCoordinator {
                 paths[source] = AgentInstallationLookup.executable(for: source)
             },
             folders: folderReadings,
+            codexTrust: Dictionary(
+                uniqueKeysWithValues: folders.folders(for: .codex).map {
+                    ($0.path, codexTrust.offer(for: $0, .reporting))
+                }),
             receivedSources: receivedSources,
-            lastError: lastError
+            lastError: lastError ?? codexTrust.problem?.text
         )
     }
 
@@ -107,6 +129,7 @@ final class ToolingCoordinator {
     /// without it; the rows already say what is wrong now, and another press says it again.
     func forgetLastError() {
         lastError = nil
+        codexTrust.pageOpened()
     }
 
     /// The agents something has arrived from, from any of their folders: what moves the guide
@@ -155,6 +178,9 @@ final class ToolingCoordinator {
         case let .addFolder(source): addFolder(for: source)
         case let .forgetFolder(source, folder):
             forgetFolder(URL(fileURLWithPath: folder, isDirectory: true), for: source)
+        case let .trustCodexHooks(folder):
+            lastError = nil
+            codexTrust.press(URL(fileURLWithPath: folder, isDirectory: true), .reporting)
         }
     }
 
@@ -261,6 +287,7 @@ final class ToolingCoordinator {
         perform {
             let folders = agentFolders
             let folder = folder ?? folders.defaultFolder(for: source)
+            if source == .codex { codexTrust.hooksChanged(in: folder) }
             let key = heardFolder(folder, for: source, in: folders)
             let listed: String? = key == .default ? nil : folder.path
             let state = hookState(for: source, in: folder, folders: folders)
@@ -319,6 +346,7 @@ final class ToolingCoordinator {
         guard !folders.isDefault(folder, for: source) else {
             return
         }
+        if source == .codex { codexTrust.hooksChanged(in: folder) }
         let canonical = AgentFolders.canonicalPath(of: folder)
         let others = folders.folders(for: source).filter { AgentFolders.canonicalPath(of: $0) != canonical }
         perform {

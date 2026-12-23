@@ -59,7 +59,7 @@ struct GitHookInstaller {
             throw Failure("Could not identify the volume containing \(location.path).")
         }
         try Self.checkLocation(location, readOnly: fs.f_flags & UInt32(MNT_RDONLY) != 0)
-        let hook = bundle.path + Self.hookSuffix
+        let hook = script
         guard FileManager.default.isReadableFile(atPath: hook) else {
             throw Failure("This build is missing the Git protection hook: \(hook)")
         }
@@ -79,6 +79,9 @@ struct GitHookInstaller {
             )
         }
     }
+
+    /// The script the hook runs, in this copy of the app.
+    var script: String { bundle.path + Self.hookSuffix }
 
     /// The file the hook is kept in: where a link leads, not the link.
     static func profileFile(for source: AgentSource, in profile: URL) -> URL {
@@ -200,7 +203,7 @@ extension GitHookInstaller {
     /// The command the app writes into `source`'s profile, and its test for a command of its
     /// own: this bundle's, one from a bundle that moved, and the older form of either.
     func hookCommand(for source: AgentSource) -> (command: String, isOurs: (String) -> Bool) {
-        let hook = bundle.path + Self.hookSuffix
+        let hook = script
         let legacyPrefix = "/bin/bash "
         let prefix = legacyPrefix + "-c " + ShellWord.quoted(Self.hookLauncher) + " agent-watch-git "
         let hostArgument = source == .codex ? " --host codex" : ""

@@ -318,6 +318,56 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertNil(next.first?.signals.contextWindowTokens)
     }
 
+    /// A permission refused with Escape stops a Codex subagent and is written only into the
+    /// subagent's own file. That file is looked for beside the session's and in the two newest day
+    /// folders, never through the history, and only while the subagent asks.
+    func testAnAskingCodexSubagentsOwnFileIsReadFromTheRecentDays() async throws {
+        let agentUUID = "1c6a4e3f-8d2b-4f9c-a071-3e5d9b2f7c48"
+        let label = HookCaptureRedactor.label(forRawIdentifier: agentUUID)
+        let sessions = home.appendingPathComponent(".codex/sessions/2026", isDirectory: true)
+        // The session's own day is 09/05; the two newest are the last of September and October's.
+        for day in ["09/04", "09/30", "10/01"] {
+            try FileManager.default.createDirectory(
+                at: sessions.appendingPathComponent(day), withIntermediateDirectories: true)
+        }
+        try writeCodex([Self.codexOpening])
+        var row = workingCodex()
+        row.phase = .waitingForUser
+        row.setAwaitedDialogs([AwaitedDialog(agentID: label, kind: .approval)])
+
+        for (day, isRead) in [("09/05", true), ("09/30", true), ("10/01", true), ("09/04", false)] {
+            let file = sessions.appendingPathComponent(day)
+                .appendingPathComponent("rollout-2026-09-05T22-50-16-\(agentUUID).jsonl")
+            let line = { (kind: String) in
+                #"{"timestamp":"2026-09-05T02:09:58Z","type":"event_msg","payload":{"type":"\#(kind)"}}"# + "\n"
+            }
+            let watcher = try makeWatcher()
+            watcher.update(sessions: [row])
+
+            try Data(line("task_started").utf8).write(to: file)
+            let running = try await poll(watcher).flatMap(\.facts)
+            XCTAssertEqual(running, [], "\(day): its turn goes on")
+
+            try Data((line("task_started") + line("turn_aborted")).utf8).write(to: file)
+            let ended = try await facts(ofNextPollOf: watcher)
+            let end = TranscriptFact.workEnded(activityID: label, at: start + 1)
+            XCTAssertEqual(ended, isRead ? [end] : [], day)
+
+            watcher.update(sessions: [workingCodex()])
+            let afterwards = try await facts(ofNextPollOf: watcher)
+            XCTAssertEqual(afterwards, [], "\(day): nobody asks any more")
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// A poll that may find nothing to report.
+    private func facts(ofNextPollOf watcher: TranscriptWatcher) async throws -> [TranscriptFact] {
+        inbox = []
+        watcher.poll()
+        await watcher.readTask?.value
+        return inbox.flatMap(\.facts)
+    }
+
     func testDefaultCodexQuotaComesFromLiveReadsAndClearsWhenReadingStops() async throws {
         try writeCodex([Self.codexOpening, Self.codexQuota(23, minute: "02")])
         let settings = try makeSettings()

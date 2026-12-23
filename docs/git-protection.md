@@ -8,8 +8,8 @@
 1. Поместите Agent Watch в постоянное место, например `/Applications/AgentWatch.app`.
 2. В `Settings… → Git Protection → Agent profiles` нажмите `Install…` у нужного профиля. `Installed`:
    команда актуальна. `Needs repair`: она устарела или настроена вручную. `Remove…` удаляет её.
-3. В Codex нажмите `Trust` у `PreToolUse` от Agent Watch (`Settings → Hooks` или `/hooks`), на Windows —
-   [`Trust in Codex…`](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md) под строкой
+3. В Codex нажмите `Trust` у `PreToolUse` от Agent Watch (`Settings → Hooks` или `/hooks`) или
+   [`Trust in Codex…`](adr/0067-codex-trusts-our-hooks-through-its-own-server-after-a-yes.md) в строке
    профиля. Затем откройте новый чат, в Claude Code тоже.
 
 Claude хранит команду в `settings.json` своего профиля, Codex — в `hooks.json`. Команда указывает
@@ -466,7 +466,7 @@ task test-cli-close
 архивирует целевой чат и проверяет его в списке архивных. После этого сценарий сверяет все ссылки
 репозитория на сервере и проверяет исчезновение окна и обоих процессов Rust. Уборка начинается
 после этих проверок. В обоих клиентах целевая ветка осталась на месте, окно закрылось,
-исполнитель и процесс окна завершились (замер: Claude Code 2.1.326, Codex 0.171.0-alpha.13,
+исполнитель и процесс окна завершились (замер: Claude Code 2.1.354, Codex 0.179.0,
 macOS 26.6.2). Обычное переключение на соседнюю вкладку и закрытие окна настольного
 приложения имеют другую семантику и этим тестом не покрыты.
 

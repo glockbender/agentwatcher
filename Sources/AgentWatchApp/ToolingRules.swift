@@ -17,7 +17,8 @@ enum ToolingRules {
     @MainActor static func agentSections(
         hookState: (AgentSource) -> ToolingInstallationState,
         hooksPath: (AgentSource) -> String,
-        folders: (AgentSource) -> [ToolingFolderReading]
+        folders: (AgentSource) -> [ToolingFolderReading],
+        codexTrust: [String: CodexTrust.Offer] = [:]
     ) -> [ToolingReportSection] {
         if !usesSwiftRules,
             let sections = ToolingCore.agentSections(
@@ -36,7 +37,8 @@ enum ToolingRules {
                             }
                         )
                     }),
-                home: home)
+                home: home,
+                codexTrust: codexTrust.mapValues(\.rawValue))
         {
             return sections.map { ToolingReportSection(title: $0.title, rows: $0.rows.map(ToolingReportRow.init)) }
         }
@@ -208,6 +210,7 @@ extension ToolingPress {
             case let .folderHooks(source, folder): .folderHooks(source: source, folder: folder)
             case let .addFolder(source): .addFolder(source)
             case let .forgetFolder(source, folder): .forgetFolder(source: source, folder: folder)
+            case let .trustCodexHooks(folder): .trustCodexHooks(folder: folder)
             }
     }
 }

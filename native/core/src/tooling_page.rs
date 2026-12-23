@@ -152,8 +152,8 @@ pub fn agent_sections(
 }
 
 /// The sections with the press that has Codex trust Agent Watch's hooks (ADR-0067), in each of
-/// Codex's rows whose hooks are all there. A shell that can ask Codex adds it; the Swift app
-/// cannot yet, so `agent_sections` alone is what it draws.
+/// Codex's rows whose hooks are all there. Apart from `agent_sections`, because only the shell
+/// knows whether Codex can be asked and what it answered.
 ///
 /// The press stands beside hooks that have been heard from as well: they are untrusted again
 /// after a repair, and the row cannot know it without asking.
