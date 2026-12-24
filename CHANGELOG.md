@@ -3,12 +3,35 @@
 What changed in each release of Agent Watch, for the person updating it. An installed copy shows
 the versions newer than itself in its update window.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-24
+
+### Added
+
+- Agent Watch runs on Windows 11 (x64), with the widget, the waiting beacon, **Projects & Recent**, account limits, Git Protection and **Settings**.
+  ([What differs from the Mac](https://github.com/glockbender/agentwatcher/blob/v0.8.0/docs/guide/windows.md#what-differs-from-the-mac))
+- On Windows the installer has no publisher's signature, so SmartScreen warns about it: choose **More info → Run anyway**.
+- An Agent Watch icon stands in the Dock while **Settings** or **Projects & Recent** is open. A click on it brings back the window you used last.
+- A right click on the waiting beacon offers **Reset Beacon**, which clears the open questions of all Codex chats at once.
+  ([The waiting beacon](https://github.com/glockbender/agentwatcher/blob/v0.8.0/docs/guide/watching.md#the-waiting-beacon))
+- **Trust in Codex…** in **Settings → Tooling** and **Settings → Git Protection** shows Agent Watch's hooks and, after your yes, has Codex trust them.
 
 ### Changed
 
 - After updating, uninstall the Agent Watch plugin in your JetBrains IDE if you have it (**Settings → Plugins**): Agent Watch no longer uses it. A click on a session in a JetBrains terminal brings the IDE forward, not the exact tab.
-- **Settings → Git Protection** now applies the push level you chose to every push an agent makes. If you set **Push → Default** to **Confirm** only to stop being asked for the repository name, set it back to **Allow**: an ordinary push then runs without a window, and **Confirm** asks for one press on every push.
+- **Settings → Git Protection** applies the push level you chose to every push an agent makes. If you set **Push → Default** to **Confirm** only to avoid typing the repository name, set it back to **Allow**: ordinary pushes then need no window.
+- Git Protection refuses Codex a shell left open for typed commands, because what is typed there cannot be checked. Codex is told to run each command separately.
+- The window that confirms a Git operation is in English.
+- A narrow widget leaves out whole parts of a row instead of cutting them. The count of hidden sessions stands beside the **Projects** and **Settings** buttons.
+
+### Fixed
+
+- A click on a terminal Codex session finds its application again with recent Codex versions, which run every session in one background server.
+- A Codex session stopped by a usage limit or an error no longer looks as if it were working.
+- A click on a background Claude Code session opens it when it belongs to an agent folder you added.
+- Git Protection sees pushes it used to miss, such as one started inside a container or handed to a shell as text.
+- **Forget Folder** also takes the Git Protection hook out of that folder.
+- The sample rows in **Settings** are no longer empty on macOS 26.
+- **Settings** opens on the desktop you are on instead of taking you back to the one it was last used on.
 
 ## [0.7.0] - 2026-12-08
 
