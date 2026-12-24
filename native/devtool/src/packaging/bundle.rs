@@ -135,6 +135,10 @@ impl Settings {
                 .arg(bin.join("Sparkle.framework"))
                 .arg(frameworks.join("Sparkle.framework")),
         )?;
+        copy(
+            &root.join("Resources/AppIcon.icns"),
+            &resources.join("AppIcon.icns"),
+        )?;
         let info = contents.join("Info.plist");
         copy(&root.join("Resources/Info.plist"), &info)?;
         if self.dev {

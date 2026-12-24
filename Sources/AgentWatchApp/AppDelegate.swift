@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenu: StatusMenu?
     private var projectsWindow: ProjectBrowserWindow?
+    private let dock = DockPresence()
     /// The counts drawn into the status item, or `nil` while it shows the plain app glyph.
     private var menuBarIconView: MenuBarIconView?
     /// What the icon is currently showing. Kept so that the drawing follows a change rather
@@ -225,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApplication.shared.mainMenu = MainMenu.make(settings: #selector(openSettings), target: self)
         // Wired here rather than at construction: the collaborators it reaches are built
         // lazily, and a write during start-up would otherwise build them out of order.
         settings.onChange = { [weak self] setting in
@@ -815,7 +817,12 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if readyForNavigation { showProjects() }
+        guard readyForNavigation, !dock.bringBack() else { return false }
+        if let last = dock.closedLast, last === settingsWindow.window {
+            showWidgetSettings()
+        } else {
+            showProjects()
+        }
         return false
     }
 
@@ -839,6 +846,10 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
                 updateProjects(supervisor.sessions, refresh: true)
             }
         }
+        if let window = projectsWindow?.window {
+            // The list of waiting chats opens from the beacon, which stands over full-screen apps.
+            dock.willShow(window, overFullScreen: filter == .waiting)
+        }
         projectsWindow?.presentRecent(filter: filter, on: screen)
     }
 
@@ -854,6 +865,13 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     func showWidgetSettings() {
+        presentSettings()
+    }
+
+    @objc private func openSettings() { showWidgetSettings() }
+
+    private func presentSettings() {
+        settingsWindow.window.map { dock.willShow($0) }
         settingsWindow.present()
     }
 
@@ -862,7 +880,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     func showSetupGuide() {
         settingsWindow.model.tooling.startSetup()
         settingsWindow.model.go(.tooling)
-        settingsWindow.present()
+        presentSettings()
     }
 
     func toolingFacts() -> ToolingFacts {

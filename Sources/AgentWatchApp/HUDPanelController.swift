@@ -150,6 +150,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.minSize = style.minimumWindowSize
         panel.hidesOnDeactivate = false
+        // “Hide Others” of another app reaches this one while it is in the Dock (`DockPresence`).
+        panel.canHide = false
         // Without this a panel that never becomes key sees no pointer movement, and the
         // hover card is a reaction to pointer movement.
         panel.acceptsMouseMovedEvents = true
