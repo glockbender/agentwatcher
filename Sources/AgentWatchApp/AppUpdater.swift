@@ -170,6 +170,29 @@ extension AppUpdater: SPUUpdaterDelegate {
 }
 
 extension AppUpdater: SPUStandardUserDriverDelegate {
+    nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    /// While a window keeps the app in the Dock, Sparkle holds an offer nobody asked for until the
+    /// person next comes to the app. The badge says that there is something to come back for.
+    nonisolated func standardUserDriverWillHandleShowingUpdate(
+        _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
+    ) {
+        guard !state.userInitiated else { return }
+        MainActor.assumeIsolated {
+            if NSApplication.shared.activationPolicy() == .regular {
+                NSApplication.shared.dockTile.badgeLabel = "1"
+            }
+        }
+    }
+
+    nonisolated func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) {
+        MainActor.assumeIsolated { NSApplication.shared.dockTile.badgeLabel = nil }
+    }
+
+    nonisolated func standardUserDriverWillFinishUpdateSession() {
+        MainActor.assumeIsolated { NSApplication.shared.dockTile.badgeLabel = nil }
+    }
+
     /// The changes since the running version, rather than the whole file the feed carries.
     nonisolated func standardUserDriverWillShowReleaseNotesText(
         _ releaseNotesAttributedString: NSAttributedString,

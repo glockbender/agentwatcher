@@ -5,7 +5,7 @@
 Everything Agent Watch draws can be changed: every colour and every animation of the widget, the
 menu bar icon and the menu, separately for light and dark mode — and what a row shows, the order
 of the rows and the size. It is all in one window: **Settings…** in the menu, or `⌘,` while the
-menu is open. Every change shows at once, on the widget itself.
+menu or a window of Agent Watch is open. Every change shows at once, on the widget itself.
 
 ## Themes
 

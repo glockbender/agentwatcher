@@ -62,6 +62,16 @@ final class WaitingChatsModel: ObservableObject {
         guard rows.contains(where: { $0.id == id && $0.canResetBeacon }) else { return }
         resetBeacon(id)
     }
+
+    /// Whether the ring's own menu has anything to reset.
+    var canResetBeacon: Bool { rows.contains(where: \.canResetBeacon) }
+
+    /// Forgets the open questions of every Codex chat. Waits for a permission and Claude's stay.
+    func resetEveryBeacon() {
+        for row in rows where row.canResetBeacon {
+            resetBeacon(row.id)
+        }
+    }
 }
 
 struct WaitingChatsView: View {

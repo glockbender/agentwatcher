@@ -774,7 +774,7 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     ///
     /// "Main" here is the screen carrying the menu bar — `NSScreen.screens.first`, the same one
     /// a first launch places the widget on. Not `NSScreen.main`, which is the screen of the
-    /// active window: this application is an accessory and is never active, so that would
+    /// active window: this application is seldom the active one, so that would
     /// resolve to wherever some other application happens to be, and the same menu item would
     /// send the widget somewhere different each time.
     ///

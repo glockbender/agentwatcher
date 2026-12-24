@@ -83,7 +83,7 @@ final class EventDebugWindowController: NSWindowController {
         }
 
         if window.isVisible {
-            window.orderOut(nil)
+            window.close()
         } else {
             showWindow(nil)
             // A hidden window is not scrolled as entries arrive, so it opens where it was left;

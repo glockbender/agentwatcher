@@ -171,15 +171,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private lazy var waitingChats = WaitingChatsModel(
         focus: { [weak self] id in
-            self?.supervisor.focusSession(id: id, requireDesktopLink: true) ?? .nothingRaised
+            guard let self else { return .nothingRaised }
+            let click = supervisor.focusSession(id: id, requireDesktopLink: true)
+            if click == .raised {
+                dock.finished(projectsWindow?.window)
+            }
+            return click
         },
         resetBeacon: { [weak self] id in self?.supervisor.resetCodexQuestionBeacon(forSessionWithID: id) })
     private lazy var fullScreenDot = FullScreenDot(
-        openWaiting: { [weak self] screen in self?.navigate(to: .waiting, on: screen) },
-        openSettings: { [weak self] in
-            self?.settingsWindow.model.go(.waitingBeacon)
-            self?.showWidgetSettings()
-        })
+        menu: WaitingBeaconMenu(
+            canReset: { [weak self] in self?.waitingChats.canResetBeacon == true },
+            reset: { [weak self] in self?.waitingChats.resetEveryBeacon() },
+            settings: { [weak self] in
+                self?.settingsWindow.model.go(.waitingBeacon)
+                self?.showWidgetSettings()
+            }),
+        openWaiting: { [weak self] screen in self?.navigate(to: .waiting, on: screen) })
     private var pendingDestination: WatchDestination?
     private var readyForNavigation = false
     private var appearanceObservation: NSKeyValueObservation?
@@ -846,10 +854,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
                 updateProjects(supervisor.sessions, refresh: true)
             }
         }
-        if let window = projectsWindow?.window {
-            // The list of waiting chats opens from the beacon, which stands over full-screen apps.
-            dock.willShow(window, overFullScreen: filter == .waiting)
-        }
+        willShow(projectsWindow?.window, on: filter == .waiting ? ProjectBrowserWindow.waitingScreen(screen) : nil)
         projectsWindow?.presentRecent(filter: filter, on: screen)
     }
 
@@ -871,8 +876,14 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     @objc private func openSettings() { showWidgetSettings() }
 
     private func presentSettings() {
-        settingsWindow.window.map { dock.willShow($0) }
+        willShow(settingsWindow.window)
         settingsWindow.present()
+    }
+
+    private func willShow(_ window: NSWindow?, on screen: NSScreen? = nil) {
+        guard let window else { return }
+        let target = screen ?? window.screen ?? NSScreen.main
+        dock.willShow(window, overFullScreen: target.map(FullScreenDot.isFullScreen) ?? false)
     }
 
     /// `Connect Agent →` in the empty widget: the settings window, on the Tooling page, at the

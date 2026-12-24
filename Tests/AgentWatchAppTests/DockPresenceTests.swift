@@ -3,6 +3,10 @@ import XCTest
 
 @testable import AgentWatchApp
 
+@MainActor private final class AppState {
+    var isActive = true
+}
+
 @MainActor
 final class DockPresenceTests: XCTestCase {
     private var applied: [NSApplication.ActivationPolicy] = []
@@ -54,23 +58,67 @@ final class DockPresenceTests: XCTestCase {
         XCTAssertTrue(dock.closedLast === settings)
     }
 
-    /// An app in the Dock cannot put a window over another app's full screen.
-    func testAWindowOverAFullScreenTakesTheIconOnlyWhenItIsLeft() {
+    /// An update offer or the event log, opened from the settings.
+    func testAnotherWindowUsedBesideTheSettingsKeepsTheIconUntilItCloses() {
         let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        let settings = window()
+        let offer = window()
+        dock.willShow(settings)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: offer)
+        XCTAssertTrue(dock.open.last === offer)
+
+        settings.close()
+        XCTAssertEqual(applied, [.regular])
+        offer.close()
+        XCTAssertEqual(applied, [.regular, .accessory])
+        XCTAssertTrue(dock.closedLast === settings, "An offer cannot be opened again")
+    }
+
+    /// An app in the Dock cannot put a window over another app's full screen.
+    func testAWindowOverAFullScreenTakesTheIconOnlyWhenTheAppIsLeft() async throws {
+        let app = AppState()
+        let dock = DockPresence(apply: { [weak self] in self?.applied.append($0) }, isActive: { app.isActive })
         let settings = window()
         let waiting = window()
         dock.willShow(settings)
         dock.willShow(waiting, overFullScreen: true)
         XCTAssertEqual(applied, [.regular, .accessory])
 
-        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: waiting)
+        // Going out of the Dock deactivates the app for an instant.
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        try await Task.sleep(for: .seconds(0.5))
+        XCTAssertEqual(applied, [.regular, .accessory])
+
+        app.isActive = false
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        try await Task.sleep(for: .seconds(0.5))
         XCTAssertEqual(applied, [.regular, .accessory, .regular])
 
         dock.willShow(waiting, overFullScreen: true)
+        app.isActive = true
         waiting.close()
+        try await Task.sleep(for: .seconds(0.5))
+        XCTAssertEqual(applied, [.regular, .accessory, .regular, .accessory], "Settings are on the desktop")
+        app.isActive = false
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        try await Task.sleep(for: .seconds(0.5))
         XCTAssertEqual(applied, [.regular, .accessory, .regular, .accessory, .regular])
         settings.close()
         XCTAssertEqual(applied.last, .accessory)
+    }
+
+    func testTheListGivesWayToAChatChosenOverAFullScreenOnly() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        let list = window()
+        dock.willShow(list)
+        dock.finished(list)
+        XCTAssertEqual(dock.open, [list])
+
+        dock.willShow(list, overFullScreen: true)
+        dock.finished(nil)
+        XCTAssertEqual(dock.open, [list])
+        dock.finished(list)
+        XCTAssertEqual(dock.open, [])
     }
 
     /// ⌘Q pressed for a window must not end the watching.

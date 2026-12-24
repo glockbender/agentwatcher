@@ -156,9 +156,10 @@ impl Scene {
             .collect()
     }
     pub fn widget(&self) -> Result<[i32; 4]> {
+        // The waiting beacon has no title either; it is 44 points wide, the widget at least 200.
         self.windows()?
             .into_iter()
-            .find(|(_, s)| s.is_empty())
+            .find(|([_, _, w, _], s)| s.is_empty() && *w > 100)
             .map(|(rect, _)| rect)
             .ok_or("The widget is not visible".into())
     }

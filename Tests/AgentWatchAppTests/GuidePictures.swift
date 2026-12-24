@@ -103,26 +103,6 @@ extension DocumentationRenderProbe {
         try write(page(ToolingPane(tooling: tooling), height: 560), "connect-choose", in: root, height: 480)
     }
 
-    /// The beacon at its own size in the corner of a full-screen terminal.
-    func testDrawTheBeaconOnAScreen() throws {
-        let root = try outputDirectory()
-        let screen = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 200))
-        screen.wantsLayer = true
-        screen.layer?.backgroundColor = NSColor(sRGB: "#15171C").cgColor
-        screen.layer?.cornerRadius = 10
-        let lines = NSTextField(wrappingLabelWithString: ReadmeShowcase.terminalText)
-        lines.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        lines.textColor = NSColor(sRGB: "#C9CED6")
-        lines.frame = NSRect(x: 20, y: 14, width: 520, height: 170)
-        screen.addSubview(lines)
-        let beacon = WaitingBeaconButton { _ in }
-        beacon.showCount(2)
-        beacon.setFrameOrigin(NSPoint(x: 640 - WaitingBeaconButton.side - 10, y: 200 - WaitingBeaconButton.side - 10))
-        screen.addSubview(beacon)
-        place(screen, size: screen.frame.size)
-        try write(screen, "waiting-beacon", in: root)
-    }
-
     /// A settings page as the window shows it, dark, without the window around it.
     private func page(_ pane: some View, height: CGFloat) throws -> NSView {
         let size = NSSize(width: 570, height: height)

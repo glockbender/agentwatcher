@@ -270,8 +270,9 @@ not the chat, so capturing that event alone cannot identify which row to clear.
 The exact chat and question were observed inside the interface handler during a manual Skip,
 using a temporary debugger; this is a diagnostic result, not an implemented integration.
 
-**What to do:** Open the waiting chats list, right-click the Codex chat, and choose
-`Reset Beacon`. Sending a regular text message in the same chat also clears the signal for
+**What to do:** Right-click the waiting beacon and choose `Reset Beacon`: it clears the open
+questions of all Codex chats. To clear one chat, open the waiting chats list, right-click the chat
+and choose `Reset Beacon` there. Permission requests and Claude chats stay. Sending a regular text message in the same chat also clears the signal for
 earlier questions. A new question lights the beacon again. Continued work and the end of a
 turn leave the beacon on.
 The [investigation report](docs/research/codex-question-skip.md) records the completed checks

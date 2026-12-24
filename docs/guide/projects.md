@@ -10,8 +10,9 @@ Find an open chat, see which working copies fill the disk, and what the agents c
 
 Open **Projects & Recent…** from the menu bar to find an observed Claude or Codex desktop chat.
 While this window or **Settings** is open, Agent Watch has an icon in the Dock: click it to bring back
-the window you used last. Opening Agent Watch again from Finder or Spotlight does the same, even with
-the menu bar icon hidden.
+the window you used last. A window opened over a full-screen app gets the icon once you go to another
+app. Opening Agent Watch again from Finder or Spotlight does the same, even with the menu bar icon
+hidden.
 Linked Git working folders appear under the same project. Filter by activity, search by branch or
 chat name, and open the matching conversation. **Waiting for you** lists all chats waiting for a
 reply. The other **Recent** filters show up to 20 chats. Closed chats are not listed. **Usage profiles** shows the last observed

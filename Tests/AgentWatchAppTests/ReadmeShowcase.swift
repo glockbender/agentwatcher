@@ -130,16 +130,6 @@ enum ReadmeShowcase {
         }
     }
 
-    static let terminalText = """
-        ⏺ Update(src/cart/checkout.ts)
-          ⎿  Added 14 lines, removed 9 lines
-
-        ⏺ Bash(npm test -- checkout)
-          ⎿  Running…
-
-        ✻ Working… (2m 41s)
-        """
-
     /// Two readings five seconds apart, so that the page has a processor load to show.
     static var resourcePageReport: ResourceReport {
         func table(_ seconds: TimeInterval, _ agent: TimeInterval, _ busy: UInt64) -> ProcessTable {

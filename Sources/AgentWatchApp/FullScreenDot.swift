@@ -5,14 +5,14 @@ import AppKit
 final class FullScreenDot: NSObject {
     private var panels: [WaitingBeaconPanel] = []
     private let openWaiting: (NSScreen?) -> Void
-    private let openSettings: () -> Void
+    private let menu: WaitingBeaconMenu
     private var waitingCount = 0
     private var isEnabled = false
     private var scope = WaitingBeaconScope.fullScreenOnly
 
-    init(openWaiting: @escaping (NSScreen?) -> Void, openSettings: @escaping () -> Void) {
+    init(menu: WaitingBeaconMenu, openWaiting: @escaping (NSScreen?) -> Void) {
+        self.menu = menu
         self.openWaiting = openWaiting
-        self.openSettings = openSettings
         super.init()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
@@ -44,7 +44,7 @@ final class FullScreenDot: NSObject {
         }
         for (index, screen) in screens.enumerated() {
             if index == panels.count {
-                panels.append(WaitingBeaconPanel(openWaiting: openWaiting, openSettings: openSettings))
+                panels.append(WaitingBeaconPanel(menu: menu, openWaiting: openWaiting))
             }
             panels[index].show(waitingCount: waitingCount, on: screen)
         }
@@ -115,6 +115,37 @@ final class FullScreenDot: NSObject {
         }
     }
 
+    /// Whether a window shown on this screen now has to join another app's full screen. The menu bar
+    /// tells the rest from the desktop, two apps sharing a full screen included: measured on
+    /// macOS 26.6.2, its window is on screen on a desktop and gone on a full screen. A menu bar
+    /// set to hide on the desktop reads as a full screen.
+    static func isFullScreen(_ screen: NSScreen) -> Bool {
+        guard let primary = NSScreen.screens.first else { return false }
+        let isOwn = NSApplication.shared.windows.contains {
+            $0.styleMask.contains(.fullScreen) && $0.isOnActiveSpace && $0.screen == screen
+        }
+        guard !isOwn else { return false }
+        let windows =
+            CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        let bars = windows.compactMap { window -> CGRect? in
+            guard window[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.mainMenuWindow)),
+                let bounds = window[kCGWindowBounds as String] as? [String: CGFloat]
+            else { return nil }
+            return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+        }
+        // Displays that share their Spaces have one menu bar, on the primary one.
+        let barred = NSScreen.screensHaveSeparateSpaces ? screen : primary
+        return !hasMenuBar(barred.frame, primaryHeight: primary.frame.height, among: bars)
+            || fullScreenDisplays(NSScreen.screens).contains(screen)
+    }
+
+    static func hasMenuBar(_ frame: CGRect, primaryHeight: CGFloat, among bars: [CGRect]) -> Bool {
+        bars.contains { bar in
+            abs(bar.minX - frame.minX) < 1 && abs(bar.width - frame.width) < 1
+                && abs(bar.minY - (primaryHeight - frame.maxY)) < 1
+        }
+    }
+
     /// Whether one application's windows, taken together, cover the screen edge to edge and top
     /// to bottom — below the notch where the screen has one: measured on macOS 26.5, a
     /// full-screen window there starts under the 33-point band. Together, because a full-screen
@@ -156,8 +187,8 @@ final class FullScreenDot: NSObject {
 private final class WaitingBeaconPanel: NSPanel {
     let button: WaitingBeaconButton
 
-    init(openWaiting: @escaping (NSScreen?) -> Void, openSettings: @escaping () -> Void) {
-        button = WaitingBeaconButton(openSettings: openSettings, openWaiting: openWaiting)
+    init(menu: WaitingBeaconMenu, openWaiting: @escaping (NSScreen?) -> Void) {
+        button = WaitingBeaconButton(menu: menu, openWaiting: openWaiting)
         super.init(
             contentRect: button.bounds, styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: true)
@@ -186,6 +217,44 @@ private final class WaitingBeaconPanel: NSPanel {
     }
 }
 
+/// The ring's right-click menu. Codex says nothing when a question is skipped, so the ring stays
+/// lit until the person puts it out here (`docs/research/codex-question-skip.md`).
+@MainActor
+final class WaitingBeaconMenu: NSMenu, NSMenuDelegate {
+    private let reset = NSMenuItem()
+    private let canReset: () -> Bool
+    private let onReset: () -> Void
+    private let onSettings: () -> Void
+
+    init(canReset: @escaping () -> Bool, reset onReset: @escaping () -> Void, settings: @escaping () -> Void) {
+        self.canReset = canReset
+        self.onReset = onReset
+        onSettings = settings
+        super.init(title: "")
+        autoenablesItems = false
+        delegate = self
+        reset.target = self
+        reset.action = #selector(resetChosen)
+        addItem(reset)
+        let configure = addItem(
+            withTitle: "Waiting Beacon Settings…", action: #selector(settingsChosen), keyEquivalent: "")
+        configure.target = self
+        menuNeedsUpdate(self)
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError() }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        reset.isEnabled = canReset()
+        reset.title = reset.isEnabled ? "Reset Beacon" : "Reset Beacon: No Codex Questions"
+    }
+
+    @objc private func resetChosen() { onReset() }
+
+    @objc private func settingsChosen() { onSettings() }
+}
+
 /// A native button so the whole target can be clicked on the first press or activated with VoiceOver.
 @MainActor
 final class WaitingBeaconButton: NSButton {
@@ -193,11 +262,9 @@ final class WaitingBeaconButton: NSButton {
     private let orbit = CALayer()
     private let light = CALayer()
     private(set) var diameter: CGFloat = WidgetTheme.Timing.Dot().ringDiameter
-    private let openSettings: () -> Void
     private let openWaiting: (NSScreen?) -> Void
 
-    init(openSettings: @escaping () -> Void = {}, openWaiting: @escaping (NSScreen?) -> Void) {
-        self.openSettings = openSettings
+    init(menu: NSMenu? = nil, openWaiting: @escaping (NSScreen?) -> Void) {
         self.openWaiting = openWaiting
         super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
         isBordered = false
@@ -209,12 +276,8 @@ final class WaitingBeaconButton: NSButton {
         orbit.addSublayer(light)
         layer?.addSublayer(orbit)
         setDiameter(diameter)
-        let options = NSMenu()
-        let settings = options.addItem(
-            withTitle: "Waiting Beacon Settings…", action: #selector(configure), keyEquivalent: "")
-        settings.target = self
-        menu = options
-        toolTip = "Click to open waiting chats. Right-click for beacon settings."
+        self.menu = menu
+        toolTip = "Click to open waiting chats. Right-click to reset the beacon or change its settings."
     }
 
     func setDiameter(_ value: CGFloat) {
@@ -233,8 +296,6 @@ final class WaitingBeaconButton: NSButton {
     required init?(coder: NSCoder) { fatalError() }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    @objc private func configure() { openSettings() }
 
     @objc private func openList() { openWaiting(window?.screen) }
 
