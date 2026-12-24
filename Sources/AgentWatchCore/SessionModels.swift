@@ -522,11 +522,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
         workedOnce == true
     }
 
-    /// Whether somebody is still being waited for. The list's own question, named.
-    public var isAwaitingAnswer: Bool {
-        !unansweredDialogs.isEmpty
-    }
-
     public init(
         id: String,
         source: AgentSource,

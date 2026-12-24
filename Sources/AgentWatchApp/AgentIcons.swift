@@ -109,7 +109,7 @@ enum ActivityIcon {
     /// A count and what it counts, for the hover card: `2 shell commands`. The number is in
     /// it because the number beside the symbol is exactly what raises the question.
     ///
-    /// The card puts "waiting on" in front of the whole list, once — see `activitiesText`.
+    /// The card puts "waiting on" in front of the whole list, once — see the core's `activities_text`.
     ///
     /// Compaction is the one entry with no number, for the same reason the row shows none: a
     /// session compacts one context at a time, so the digit never varies and `1 compacting

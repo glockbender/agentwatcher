@@ -47,14 +47,6 @@ public enum TranscriptWatchCore {
         RustCore.ask(Envelope(rule: Rule(rule: "firstReadStart", end: end)), answering: UInt64.self)
     }
 
-    /// Whether each of these sessions needs recurring reads, in its own place: one with an open
-    /// Codex question, and one whose quiet might end without a hook and has not been silent
-    /// long enough to offer its `×`. `nil` in a place the core cannot read the session, as one
-    /// with a moment before 1677.
-    public static func watchable(_ sessions: [SessionSnapshot], now: Date) -> [Bool?]? {
-        RustCore.ask(Envelope(rule: Rule(rule: "watchable", sessions: sessions, now: now)), answering: [Bool?].self)
-    }
-
     /// The bytes from `offset` to the end of the file, read at `observedAt`.
     public static func ordinary(_ bytes: Data, offset: UInt64, source: AgentSource, observedAt: Date) -> Found? {
         RustCore.ask(
@@ -94,8 +86,6 @@ public enum TranscriptWatchCore {
         let rule: String
         var offset: UInt64?
         var end: UInt64?
-        var sessions: [SessionSnapshot]?
-        var now: Date?
     }
 
     private struct Watch: Encodable {

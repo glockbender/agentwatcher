@@ -249,14 +249,14 @@ final class WidgetTextFixtureTests: XCTestCase {
             activityCounts = AgentWatchApp.activityCounts(for: snapshot).map {
                 Counted(kind: $0.kind.rawValue, count: $0.count, text: counterText(for: $0.kind, count: $0.count))
             }
-            activitiesText = AgentWatchApp.activitiesText(for: snapshot)
-            backgroundWorkText = AgentWatchApp.backgroundWorkText(for: snapshot)
+            activitiesText = AgentWatchAppTests.activitiesText(for: snapshot)
+            backgroundWorkText = AgentWatchAppTests.backgroundWorkText(for: snapshot)
             context = Dictionary(
                 uniqueKeysWithValues: [RowLayout.ContextStyle.percent, .tokens, .both].map {
                     ($0.rawValue, widgetContextText(for: snapshot, style: $0))
                 })
-            threadText = AgentWatchApp.threadText(for: snapshot)
-            noNameText = AgentWatchApp.noNameText(for: snapshot)
+            threadText = AgentWatchAppTests.threadText(for: snapshot)
+            noNameText = AgentWatchAppTests.noNameText(for: snapshot)
             let now = WidgetTextFixtureTests.now
             card = hoverCardText(for: snapshot, now: now, layout: .standard)
             cardTitled = hoverCardText(for: snapshot, now: now, layout: RowLayout.standard.changing(nameStyle: .title))

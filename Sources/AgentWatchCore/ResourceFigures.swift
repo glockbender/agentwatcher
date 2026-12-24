@@ -160,46 +160,12 @@ public enum ResourceFormat {
         String(format: "%.0f%%", max(0, cores) * 100)
     }
 
-    /// What a part of a session is called in a card: «agent», an MCP server by its own name.
-    public static func name(of part: ResourcePart) -> String {
-        switch part {
-        case .agent: "agent"
-        case let .helper(name): name
-        case .commands: "commands"
-        case .finishedCommands: "finished commands"
-        case .orphans: "left running"
-        }
-    }
-
     /// «3.4 GB · 140% CPU», or the memory alone before the load is known.
     public static func short(_ figure: ResourceFigure) -> String {
         guard let load = figure.cpuLoad else {
             return memory(figure.footprint)
         }
         return "\(memory(figure.footprint)) · \(self.load(load))"
-    }
-
-    /// «310% of 1400%»: the machine's load beside what all its cores could give.
-    public static func share(_ cores: Double, of total: Int?) -> String {
-        let busy = percent(cores)
-        guard let total else {
-            return busy
-        }
-        return "\(busy) of \(total * 100)%"
-    }
-
-    /// «37.4 GB of 48.0 GB», with the swap and a pressure above normal when there are.
-    public static func memoryInUse(_ machine: MachineFigure) -> String {
-        var parts = ["\(memory(machine.used)) of \(memory(machine.physical))"]
-        if machine.swapUsed > 0 {
-            parts.append("\(memory(machine.swapUsed)) swap")
-        }
-        switch machine.pressure {
-        case .warning: parts.append("pressure high")
-        case .critical: parts.append("pressure critical")
-        case .normal, nil: break
-        }
-        return parts.joined(separator: " · ")
     }
 
     /// What a screen reader says for the same figure.

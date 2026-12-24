@@ -218,28 +218,6 @@ final class TranscriptWatcher {
         apply(schedule.noteHook(at: moment, now: now()))
     }
 
-    /// The sessions that need recurring reads. A watched Codex turn also gets one read after Stop.
-    ///
-    /// Those whose quiet might end without a hook: a session claiming work, and one waiting
-    /// for a person — whose dialog can be dismissed with Esc, which the transcript records and
-    /// no hook does. A session at rest or over changes only by a hook, and reading it would be
-    /// polling in the resting state, which is exactly what the architecture forbids. Whether
-    /// quiet is a *fault* is a different question, which the core asks of `silence::fault` after
-    /// every read.
-    ///
-    /// A wait has an end of its own: once the row has been silent long enough to offer its
-    /// `×`, reading stops. A dialog left open overnight would otherwise be a file read every
-    /// ten seconds all night for a row the person can already clear. A working session gets
-    /// no such bound, because its quiet is the fault being watched for.
-    ///
-    /// The rule is the core's (`transcript_watch::is_watchable`), which the watcher's own reads
-    /// follow. A session it does not answer for is not in the list.
-    static func watchableSessions(_ sessions: some Collection<SessionSnapshot>, now: Date) -> [SessionSnapshot] {
-        let sessions = Array(sessions)
-        return zip(sessions, TranscriptWatchCore.watchable(sessions, now: now) ?? [])
-            .compactMap { session, watched in watched == true ? session : nil }
-    }
-
     func update(sessions: [SessionSnapshot]) {
         self.sessions = sessions
         apply(schedule.update(sessions, now: now()))
@@ -316,7 +294,7 @@ final class TranscriptWatcher {
 
     /// Catches up sessions restored from a previous launch, once and not on the timer.
     ///
-    /// A restored session is `disconnected`, so `watchableSessions` leaves it out — rightly,
+    /// A restored session is `disconnected`, so the recurring reads leave it out — rightly,
     /// because its quiet is accounted for and nothing is going to arrive. What is missing is
     /// not a fact but an age: without this the row would show whatever the memory of the last
     /// launch held, which is the write window plus however long the app was down.
