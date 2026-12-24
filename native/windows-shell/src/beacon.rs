@@ -11,6 +11,7 @@ use agent_watch_core::theme::DotTiming;
 use agent_watch_core::waiting_beacon::{
     OtherWindow, SIDE, accessibility_label, count_title, frame, is_covered, target_screens,
 };
+use agent_watch_core::waiting_chats::WaitingChats;
 use agent_watch_core::widget_settings::WaitingBeaconScope;
 use slint::ComponentHandle;
 
@@ -28,16 +29,18 @@ pub struct Beacons {
 }
 
 impl Beacons {
-    /// Puts the beacon where the core says for `count` waiting chats: on no screen, every screen, or the
+    /// Puts the beacon where the core says for the `waiting` chats: on no screen, every screen, or the
     /// screens an application covers, asked of Windows only then. `make` builds a new window and
     /// `again` is asked once more shortly while a window is not restyled or sized yet.
     pub fn show(
         &mut self,
-        count: usize,
+        waiting: &WaitingChats,
         settings: &Settings,
         make: impl Fn() -> Option<Beacon>,
         again: fn(),
     ) {
+        let count = waiting.rows().len();
+        let (reset_item, can_reset) = waiting.reset_item();
         let screens = system::screens();
         let targets = target_screens(
             count,
@@ -66,6 +69,8 @@ impl Beacons {
             let (window, styled, asked) = &mut self.windows[index];
             window.set_count(count_title(count).into());
             window.set_spoken(accessibility_label(count).into());
+            window.set_reset_item(reset_item.into());
+            window.set_can_reset(can_reset);
             #[expect(
                 clippy::cast_possible_truncation,
                 reason = "a diameter of a few dozen logical pixels"

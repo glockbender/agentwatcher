@@ -22,6 +22,9 @@ pub const UNAVAILABLE: &str = "Couldn’t open this chat. Open it in its app or 
 /// The menu item that resets a Codex chat's beacon.
 pub const RESET_BEACON_TITLE: &str = "Reset Beacon";
 
+/// The same item in the beacon's own menu while no chat's wait may be reset; it is then disabled.
+pub const NOTHING_TO_RESET_TITLE: &str = "Reset Beacon: No Codex Questions";
+
 /// One chat in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingChat {
@@ -156,6 +159,25 @@ impl WaitingChats {
             return;
         }
         self.unavailable_id = if focus(id) { None } else { Some(id.to_owned()) };
+    }
+
+    /// The chats the beacon's own menu resets at once: every one whose wait may be reset. Other
+    /// waits stay, and the beacon with them.
+    pub fn resettable_ids(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter(|row| row.can_reset_beacon)
+            .map(|row| row.id.clone())
+            .collect()
+    }
+
+    /// The title of the reset in the beacon's own menu, and whether it may be chosen.
+    pub fn reset_item(&self) -> (&'static str, bool) {
+        if self.rows.iter().any(|row| row.can_reset_beacon) {
+            (RESET_BEACON_TITLE, true)
+        } else {
+            (NOTHING_TO_RESET_TITLE, false)
+        }
     }
 
     /// Resets a listed chat's beacon with `reset`, when its wait is one that may be reset.

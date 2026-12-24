@@ -852,7 +852,11 @@ export component Beacon inherits Window {
     in property <string> spoken;
     // The theme's ring diameter.
     in property <length> diameter: 24px;
-    // The one line of its menu, the core's words.
+    // The lines of its menu, the core's words: the reset is always there, and chosen only while a
+    // Codex question waits.
+    in property <string> reset-item;
+    in property <bool> can-reset;
+    callback reset-asked();
     in property <string> settings-item;
     callback settings-asked();
     // Off under the system's Reduce Motion: the light then stays at the top.
@@ -907,9 +911,16 @@ export component Beacon inherits Window {
         background: #FF9500;
     }
 
-    // A right click asks for the beacon's settings, as on macOS.
+    // A right click offers the reset and the beacon's settings, as on macOS.
     ContextMenuArea {
         Menu {
+            MenuItem {
+                title: reset-item;
+                enabled: can-reset;
+                activated => {
+                    root.reset-asked();
+                }
+            }
             MenuItem {
                 title: settings-item;
                 activated => {

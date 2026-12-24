@@ -117,6 +117,20 @@ public static class WidgetCheck {
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetMenuStringW(IntPtr menu, uint item, System.Text.StringBuilder text, int most, uint flags);
+  [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint item, uint flags);
+  // The lines of the open menu of `pid`, a disabled one in brackets, joined by ` | `.
+  public static string MenuTexts(uint pid) {
+    IntPtr window = OfClass(pid, "#32768");
+    if (window == IntPtr.Zero) return "";
+    IntPtr menu = SendMessage(window, 0x1E1, IntPtr.Zero, IntPtr.Zero);
+    var lines = new System.Collections.Generic.List<string>();
+    for (uint i = 0; i < GetMenuItemCount(menu); i++) {
+      var text = new System.Text.StringBuilder(300); GetMenuStringW(menu, i, text, 300, 0x400);
+      lines.Add((GetMenuState(menu, i, 0x400) & 3) != 0 ? "[" + text + "]" : text.ToString());
+    }
+    return string.Join(" | ", lines.ToArray());
+  }
   // The window of `pid` with this class, seen or not.
   static IntPtr OfClass(uint pid, string name) {
     IntPtr found = IntPtr.Zero;
@@ -1309,17 +1323,52 @@ $form.Add_Shown({
     Send-Hook 'PermissionRequest' "{`"session_id`":`"$waiter`",`"cwd`":`"C:\\work\\beacon`",`"hook_event_name`":`"PermissionRequest`",`"tool_name`":`"Bash`",`"tool_input`":{`"command`":`"npm test`"}}"
     Start-Sleep -Milliseconds 2500
     Test-That 'with allModes the beacon stands without full screen' ([WidgetCheck]::Titled($process.Id, 'Agent Watch beacon') -ne [IntPtr]::Zero)
-    # Its menu, by a real right click: Down and Enter choose the one line.
-    $beacon = [WidgetCheck]::Titled($process.Id, 'Agent Watch beacon')
-    if ($beacon -ne [IntPtr]::Zero) {
-        [WidgetCheck]::GetWindowRect($beacon, [ref]$r) | Out-Null
-        [WidgetCheck]::SetCursorPos([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) | Out-Null
+    # Its menu, by a real right click. A Codex thread that asked a question while it works on waits
+    # beside Claude's permission: Down and Enter choose the reset, which leaves the permission and
+    # the beacon with it; the reset is then disabled, and the next line opens the settings.
+    function Open-BeaconMenu {
+        $box = New-Object WidgetCheck+RECT
+        [WidgetCheck]::GetWindowRect($beacon, [ref]$box) | Out-Null
+        [WidgetCheck]::SetCursorPos([int](($box.L + $box.R) / 2), [int](($box.T + $box.B) / 2)) | Out-Null
         Start-Sleep -Milliseconds 300
         [WidgetCheck]::mouse_event(0x8, 0, 0, 0, [UIntPtr]::Zero)
         [WidgetCheck]::mouse_event(0x10, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds 800
+        [WidgetCheck]::MenuTexts($process.Id)
+    }
+    function Get-BeaconCount {
+        @([System.Windows.Automation.AutomationElement]::FromHandle($beacon).FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+            ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'waiting for a reply' })[0]
+    }
+    $beacon = [WidgetCheck]::Titled($process.Id, 'Agent Watch beacon')
+    if ($beacon -ne [IntPtr]::Zero) {
         Add-Type -AssemblyName System.Windows.Forms
+        $settingsLine = "Waiting Beacon Settings$([char]0x2026)"
+        $asker = '019a2b3c-1212-7212-8212-121212121212'
+        $asked = Join-Path $support ".codex\sessions\rollout-$asker.jsonl"
+        New-Item -ItemType Directory -Force (Split-Path $asked) | Out-Null
+        [IO.File]::WriteAllText($asked, "{`"type`":`"session_meta`",`"payload`":{`"id`":`"$asker`",`"thread_source`":`"user`",`"source`":`"cli`"}}`n", (New-Object System.Text.UTF8Encoding $false))
+        Send-Hook 'UserPromptSubmit' "{`"session_id`":`"$asker`",`"transcript_path`":`"$($asked.Replace('\', '\\'))`",`"cwd`":`"C:\\work\\asker`",`"hook_event_name`":`"UserPromptSubmit`",`"prompt`":`"Task`"}" 'codex'
+        Start-Sleep -Milliseconds 500
+        $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+        [IO.File]::AppendAllText($asked, "{`"type`":`"event_msg`",`"timestamp`":`"$stamp`",`"payload`":{`"type`":`"item_completed`",`"item`":{`"type`":`"AgentMessage`",`"id`":`"call_1`",`"delivery`":`"async`",`"questions`":[{`"title`":`"Which one?`"}]}}}`n", (New-Object System.Text.UTF8Encoding $false))
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while ($clock.Elapsed.TotalSeconds -lt 15 -and (Get-BeaconCount) -ne '2 chats waiting for a reply') { Start-Sleep -Milliseconds 250 }
+        Test-That "a question Codex asked while it works joins the permission on the beacon: $(Get-BeaconCount)" ((Get-BeaconCount) -eq '2 chats waiting for a reply')
+        $lines = Open-BeaconMenu
+        Test-That "the beacon's menu offers the reset first: $lines" ($lines -eq "Reset Beacon | $settingsLine")
         [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}')
+        Start-Sleep -Milliseconds 1200
+        Test-That "the reset forgets the question and leaves the permission: $(Get-BeaconCount)" ((Get-BeaconCount) -eq '1 chat waiting for a reply')
+        $lines = Open-BeaconMenu
+        Test-That "with no question left the reset is disabled and says why: $lines" ($lines -eq "[Reset Beacon: No Codex Questions] | $settingsLine")
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 300
+        Send-Hook 'Stop' "{`"session_id`":`"$asker`",`"cwd`":`"C:\\work\\asker`",`"hook_event_name`":`"Stop`"}" 'codex'
+        Open-BeaconMenu | Out-Null
+        # From the end: whether Down stops at a disabled line is the menu's business.
+        [System.Windows.Forms.SendKeys]::SendWait('{UP}{ENTER}')
         Start-Sleep -Milliseconds 1500
         $page = [WidgetCheck]::Titled($process.Id, 'Agent Watch Settings')
         $heading = if ($page -ne [IntPtr]::Zero) {
