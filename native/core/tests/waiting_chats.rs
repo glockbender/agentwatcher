@@ -12,7 +12,8 @@ use agent_watch_core::project_catalog::{
     projects, refreshed, title, visible, wants_reread,
 };
 use agent_watch_core::waiting_chats::{
-    NO_MATCH, NOTHING_WAITING, RESET_BEACON_TITLE, UNAVAILABLE, WaitingChat, WaitingChats,
+    NO_MATCH, NOTHING_TO_RESET_TITLE, NOTHING_WAITING, RESET_BEACON_TITLE, UNAVAILABLE,
+    WaitingChat, WaitingChats,
 };
 use agent_watch_core::{
     ActivityKind, AgentSource, Moment, SessionActivity, SessionClientKind, SessionPhase,
@@ -222,6 +223,42 @@ fn only_the_selected_codex_chat_with_an_async_question_can_reset_its_beacon() {
     model.reset_beacon(permission.id(), |id| reset.push(id.to_owned()));
     model.reset_beacon(second.id(), |id| reset.push(id.to_owned()));
     assert_eq!(reset, [second.id()]);
+}
+
+#[test]
+fn beacon_menu_resets_every_codex_question_and_no_other_wait() {
+    let at = moment(100);
+    let row = |index, source, phase| chat(index, source, phase, None, at);
+    let first = asking(
+        row(1, AgentSource::Codex, SessionPhase::Executing),
+        "one",
+        at,
+    );
+    let second = asking(
+        row(2, AgentSource::Codex, SessionPhase::Executing),
+        "two",
+        at,
+    );
+    let permission = row(3, AgentSource::Codex, SessionPhase::WaitingForUser);
+    let claude = row(4, AgentSource::Claude, SessionPhase::WaitingForUser);
+    let mut model = WaitingChats::default();
+    assert_eq!(model.reset_item(), (NOTHING_TO_RESET_TITLE, false));
+
+    model.update(&[
+        first.clone(),
+        second.clone(),
+        permission.clone(),
+        claude.clone(),
+    ]);
+    assert_eq!(model.reset_item(), (RESET_BEACON_TITLE, true));
+    let mut resettable = model.resettable_ids();
+    resettable.sort_unstable();
+    assert_eq!(resettable, [first.id(), second.id()]);
+
+    model.update(&[permission, claude]);
+    assert_eq!(model.rows().len(), 2);
+    assert_eq!(model.reset_item(), (NOTHING_TO_RESET_TITLE, false));
+    assert!(model.resettable_ids().is_empty());
 }
 
 #[test]

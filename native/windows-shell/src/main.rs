@@ -1043,6 +1043,7 @@ fn make_beacon() -> Option<Beacon> {
     let beacon = beacon.ok()?;
     beacon.on_orbit(beacon::orbit);
     beacon.set_settings_item(agent_watch_core::waiting_beacon::SETTINGS_ITEM.into());
+    beacon.on_reset_asked(projects_window::reset_every_beacon);
     beacon.on_settings_asked(|| {
         settings_pages::open_settings();
         settings_pages::walk(|history| {
@@ -1357,12 +1358,8 @@ fn refresh() {
         // The beacon of the chats waiting for a reply, on the clock's tick too: a window going
         // full screen tells nothing, and the clock runs while anyone waits.
         app.waiting.update(&snapshots);
-        app.beacons.show(
-            app.waiting.rows().len(),
-            &app.settings,
-            make_beacon,
-            refresh,
-        );
+        app.beacons
+            .show(&app.waiting, &app.settings, make_beacon, refresh);
         let asks = app.views.is_empty() && fill_empty_widget(app);
         let shows = !app.hidden && (!app.views.is_empty() || app.revealed || asks);
         widget_frame::keep_on_screen(app);

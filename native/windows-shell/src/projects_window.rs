@@ -173,6 +173,20 @@ fn wire(window: &ProjectsWindow) {
     });
 }
 
+/// `Reset Beacon` in the beacon's own menu: forgets the open Codex questions of every waiting chat.
+/// Any other wait stays.
+pub fn reset_every_beacon() {
+    let mut reset = Vec::new();
+    change(|app| {
+        for id in app.waiting.resettable_ids() {
+            reset.extend(app.engine.reset_codex_question_beacon(&id, now()));
+        }
+    });
+    for session in &reset {
+        log_event(&supervisor_log::beacon_reset_note(session));
+    }
+}
+
 /// Changes the app and draws it again.
 fn change(act: impl FnOnce(&mut App)) {
     APP.with(|app| {
