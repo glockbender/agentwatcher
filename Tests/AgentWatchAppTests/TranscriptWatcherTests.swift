@@ -791,8 +791,8 @@ final class TranscriptWatcherTests: XCTestCase {
 
         watcher.foldersChanged()
         await oldRead.value
-        let retry = try XCTUnwrap(watcher.readTask)
-        await retry.value
+        // The retry began before the cancelled read's task ended, and may be over by now.
+        await watcher.readTask?.value
 
         XCTAssertNotNil(watcher.transcriptURL(forSessionWithID: row.id))
         XCTAssertEqual(inbox.first?.sessionID, row.id)
