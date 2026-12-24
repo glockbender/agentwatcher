@@ -13,6 +13,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub(super) struct Take {
+    bin: PathBuf,
     marks: PathBuf,
     movie: PathBuf,
     pub rect: [i32; 4],
@@ -93,6 +94,7 @@ impl Take {
             .map_err(|e| e.to_string())?;
         let interrupted = Arc::new(AtomicBool::new(false));
         let mut take = Self {
+            bin: scene.bin.clone(),
             marks,
             movie,
             rect,
@@ -163,11 +165,8 @@ impl Take {
                 let frame = if pid.is_empty() {
                     String::new()
                 } else {
-                    output(&bin, &["bar"])
-                        .unwrap_or_default()
-                        .lines()
-                        .find(|l| l.split_whitespace().nth(2) == Some(&pid))
-                        .map(|l| l.split_whitespace().take(2).collect::<Vec<_>>().join(" "))
+                    output(&bin, &["icon", &pid])
+                        .map(|place| place.trim().to_owned())
                         .unwrap_or_default()
                 };
                 if last.as_ref() != Some(&frame) {
@@ -229,6 +228,12 @@ impl Take {
         Err(format!("No element on the stage: {name}"))
     }
     pub fn finish(mut self) -> Result {
+        if !output(&self.bin, &["questions"])?.is_empty() {
+            self.end(true)?;
+            return Err(
+                "macOS asks a question over the scene; a person answers it in `vm grant`".into(),
+            );
+        }
         self.end(false)?;
         let size = output(
             "ffprobe",
@@ -307,6 +312,7 @@ mod tests {
             .unwrap();
         let pid = child.id();
         let take = Take {
+            bin: PathBuf::new(),
             marks: marks.clone(),
             movie: marks.with_extension("mov"),
             rect: [0, 0, 16, 16],

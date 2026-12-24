@@ -10,10 +10,30 @@ struct UsageProfilesView: View {
     let defaultClaudeUsage: AgentUsageLimits?
     let sessions: [SessionSnapshot]
     let readsTranscripts: Bool
+    var readCodex: ReadCodex = Self.readCodexFolders
     @State private var codex: [URL: CodexProfileUsage] = [:]
     @State private var indexes: [URL: CodexTranscriptIndex] = [:]
     @State private var loading = false
     @State private var reload = 0
+
+    typealias Indexes = [URL: CodexTranscriptIndex]
+
+    /// The newest limits of each folder, and the indexes to go on from next time.
+    typealias ReadCodex =
+        @Sendable (_ folders: [URL], _ labels: [String], _ known: Indexes) -> ([URL: CodexProfileUsage], Indexes)
+
+    static let readCodexFolders: ReadCodex = { folders, labels, known in
+        var values: [URL: CodexProfileUsage] = [:]
+        var updated = known
+        for folder in folders {
+            guard !Task.isCancelled else { break }
+            var index = updated[folder] ?? CodexTranscriptIndex()
+            index.locate(Set(labels), in: folder)
+            updated[folder] = index
+            values[folder] = CodexProfileUsage.latest(in: index, sessionLabels: labels, transcriptFiles: .live)
+        }
+        return (values, updated)
+    }
 
     enum CodexStatus: Equatable {
         case transcriptsOff, reading, found(CodexProfileUsage), none
@@ -131,18 +151,8 @@ struct UsageProfilesView: View {
                 }
                 loading = true
                 let known = indexes
-                let worker = Task.detached(priority: .utility) {
-                    var values: [URL: CodexProfileUsage] = [:]
-                    var updated = known
-                    for folder in request.folders {
-                        guard !Task.isCancelled else { break }
-                        var index = updated[folder] ?? CodexTranscriptIndex()
-                        index.locate(Set(request.labels), in: folder)
-                        updated[folder] = index
-                        values[folder] = CodexProfileUsage.latest(
-                            in: index, sessionLabels: request.labels, transcriptFiles: .live)
-                    }
-                    return (values, updated)
+                let worker = Task.detached(priority: .utility) { [readCodex] in
+                    readCodex(request.folders, request.labels, known)
                 }
                 let (values, updated) = await withTaskCancellationHandler {
                     await worker.value

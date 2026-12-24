@@ -137,15 +137,10 @@ fn up(scene: &mut Scene) -> Result {
     .map_err(|e| e.to_string())?;
     discard(&scene.support, &scene.home)?;
     let support = scene.support.join("AgentWatch");
-    fs::create_dir_all(support.join("Themes")).map_err(|e| e.to_string())?;
+    themes(scene)?;
     fs::write(
         support.join("settings.json"),
-        r#"{"widgetWidth":340,"widgetHeight":100,"widgetSizeFollowsSessions":false}"#,
-    )
-    .map_err(|e| e.to_string())?;
-    fs::copy(
-        scene.scripts().join("demo-theme.json"),
-        support.join("Themes/demo-theme.json"),
+        r#"{"widgetWidth":340,"widgetHeight":126,"widgetSizeFollowsSessions":false}"#,
     )
     .map_err(|e| e.to_string())?;
     start_copy(scene)?;
@@ -204,6 +199,19 @@ fn up(scene: &mut Scene) -> Result {
     Ok(())
 }
 
+/// The one theme of the takes, as it was before `look` repainted it.
+fn themes(scene: &Scene) -> Result {
+    let folder = scene.support.join("AgentWatch/Themes");
+    discard(&folder, &scene.home)?;
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    fs::copy(
+        scene.scripts().join("demo-theme.json"),
+        folder.join("demo-theme.json"),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn reset(scene: &mut Scene) -> Result {
     let pid = scene
         .demo_pid()
@@ -230,6 +238,7 @@ fn reset(scene: &mut Scene) -> Result {
         return Err("The demo copy did not quit".into());
     }
     discard(&scene.support.join("AgentWatch/settings.json"), &scene.home)?;
+    themes(scene)?;
     start_copy(scene)?;
     scene.save()?;
     let mut before = Vec::new();

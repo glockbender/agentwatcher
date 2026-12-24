@@ -215,13 +215,11 @@ impl Drop for Terminal {
 }
 
 pub(super) fn run(args: &[String]) -> Result {
-    let approve = match args {
-        [] => false,
-        [s] if s == "--approve-managed-settings" => true,
-        _ => return Err("media first-start [--approve-managed-settings]".into()),
-    };
+    if !args.is_empty() {
+        return Err("media first-start takes no arguments".into());
+    }
     let mut terminal = Terminal::start()?;
-    let mut approved = false;
+    let mut asked = false;
     let mut ready = false;
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline && !terminal.interrupted.load(Ordering::Acquire) {
@@ -231,16 +229,10 @@ pub(super) fn run(args: &[String]) -> Result {
             Input::Data => {}
         }
         let flat = visible(&terminal.raw).replace(' ', "");
-        if !approved && flat.contains("Managedsettingsrequireapproval") {
-            if !approve {
-                break;
-            }
-            super::sleep(0.5);
-            if terminal.interrupted.load(Ordering::Acquire) {
-                break;
-            }
-            terminal.send(b"\r")?;
-            approved = true;
+        // Whether to trust an organization's settings is a person's answer: `vm grant` asks for it.
+        if flat.contains("Managedsettingsrequireapproval") {
+            asked = true;
+            break;
         }
         if flat.contains("forshortcuts") {
             ready = true;
@@ -257,7 +249,7 @@ pub(super) fn run(args: &[String]) -> Result {
     for l in &lines[lines.len().saturating_sub(25)..] {
         println!("{l}");
     }
-    println!("--- approved managed settings: {approved}; prompt ready: {ready}");
+    println!("--- managed settings wait for approval: {asked}; prompt ready: {ready}");
     if ready {
         Ok(())
     } else {

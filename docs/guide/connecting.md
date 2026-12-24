@@ -31,8 +31,7 @@ from `~/.claude` or `~/.codex`. Its sessions do not appear until Agent Watch has
 3. **Claude Code:** start a new session with that folder. **Codex:** start it with that folder and
    accept its prompt to trust the hooks; trust given in one folder does not count for another.
 
-<!-- clip-folders takes the place of this picture once it is recorded again. -->
-<img src="../images/tooling-folders.png" alt="Tooling shows the Claude Code hooks, an Install button for ~/.claude-work, and an Add Folder button" width="640">
+<img src="../images/clip-folders.avif" alt="On the Tooling page, Add Folder adds ~/.claude-work and then ~/.claude-personal as rows of their own, and Install in each row installs the hooks there" width="800">
 
 Agent Watch reads the sessions of every listed folder. **Forget Folder** takes the hooks out of
 a folder and removes it from the list.

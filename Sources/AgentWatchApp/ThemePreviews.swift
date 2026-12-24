@@ -92,7 +92,10 @@ struct SampleRowsPreview: NSViewRepresentable {
         let background = look.widgetMaterial.drawn.textBackground(for: look, dark: dark)
         let panel = makeBackdrop(
             cornerRadius: WidgetStyle.windowCornerRadius, tint: look.widgetBackground.color,
-            opacity: look.widgetOpacity, material: look.widgetMaterial)
+            opacity: look.widgetOpacity, material: look.widgetMaterial, contentAboveGlass: true)
+        // The glass too, not the rows alone: in a dark settings window the glass of a light sample
+        // stays dark under the dark text.
+        panel.appearance = background.controlAppearance
         panel.translatesAutoresizingMaskIntoConstraints = false
         holder.addSubview(panel)
         panel.pinToEdges(of: holder)
@@ -103,7 +106,6 @@ struct SampleRowsPreview: NSViewRepresentable {
         stack.spacing = WidgetStyle.standard.rowSpacing
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 6, bottom: 6, right: 6)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.appearance = background.controlAppearance
         panel.content.addSubview(stack)
         stack.pinToEdges(of: holder)
         // One question to the core for the words of every sample row.
