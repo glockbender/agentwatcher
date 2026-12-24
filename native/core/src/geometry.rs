@@ -90,14 +90,6 @@ impl Rect {
             && point.y < self.max_y()
     }
 
-    /// Whether `other` lies wholly inside, edges included.
-    pub fn contains_rect(&self, other: &Self) -> bool {
-        self.min_x() <= other.min_x()
-            && other.max_x() <= self.max_x()
-            && self.min_y() <= other.min_y()
-            && other.max_y() <= self.max_y()
-    }
-
     /// How much of `other` lies inside: the area the two share, 0 when they only touch.
     pub fn shared_area(&self, other: &Self) -> f64 {
         let width = self.max_x().min(other.max_x()) - self.min_x().max(other.min_x());

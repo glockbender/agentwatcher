@@ -204,13 +204,6 @@ impl Look {
         };
     }
 
-    pub fn set_lamp(&mut self, attention: SessionAttention, phase: Option<SessionPhase>) {
-        self.set_colour_source(
-            attention,
-            phase.map_or(ColourSource::Own, ColourSource::Lamp),
-        );
-    }
-
     /// The phase whose lamp the state takes its colour from now, if it takes one at all.
     ///
     /// For `MostSessions`, the phase most of the state's sessions are in. A tie goes to the
@@ -255,10 +248,6 @@ impl Look {
 
     pub fn menu_motion(&self) -> MenuMotion {
         MenuMotion::named(&self.menu.motion).unwrap_or(MenuMotion::Still)
-    }
-
-    pub fn set_menu_motion(&mut self, motion: MenuMotion) {
-        motion.name().clone_into(&mut self.menu.motion);
     }
 
     /// Whether every state shown in the menu bar takes a lamp's colour, and the menu's lines
@@ -375,10 +364,6 @@ impl Look {
         WidgetMaterial::named(&self.material).unwrap_or(WidgetMaterial::Glass)
     }
 
-    pub fn set_widget_material(&mut self, material: WidgetMaterial) {
-        material.name().clone_into(&mut self.material);
-    }
-
     pub fn widget_opacity(&self) -> f64 {
         clamped_or(self.opacity, &OPACITY_RANGE, DEFAULT_OPACITY)
     }
@@ -458,18 +443,6 @@ impl Look {
             },
             cycle: clamped_or(lamp.cycle, &ANIMATION_CYCLE_RANGE, fallback.cycle),
         }
-    }
-
-    /// Whether every lamp is drawn as the built-in theme draws it, alpha aside.
-    pub fn lamps_are_default(&self) -> bool {
-        SessionPhase::ALL.into_iter().all(|phase| {
-            let style = self.lamp_style(phase);
-            let fallback = default_lamp_style(phase);
-            style.motion == fallback.motion
-                && same_rgb(&style.color, &fallback.color)
-                && same_rgb(&style.fade_to, &fallback.fade_to)
-                && style.cycle.total_cmp(&fallback.cycle).is_eq()
-        })
     }
 
     pub fn restore_default_lamps(&mut self) {

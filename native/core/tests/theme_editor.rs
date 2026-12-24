@@ -319,8 +319,16 @@ fn a_lamp_changes_alone_and_the_reset_puts_every_lamp_back() {
 
     window.edit_theme(Look::restore_default_lamps);
 
-    assert!(window.theme().dark.lamps_are_default());
-    assert!(window.theme().light.lamps_are_default());
+    let restored = window.theme();
+    for phase in SessionPhase::ALL {
+        for look in [&restored.dark, &restored.light] {
+            assert_eq!(
+                look.lamp_style(phase),
+                default_lamp_style(phase),
+                "{phase:?}"
+            );
+        }
+    }
 }
 
 /// A file dropped into the folder, or a theme in use corrected there, is read when a page that

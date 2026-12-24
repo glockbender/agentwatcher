@@ -144,14 +144,19 @@ fn a_corner_lights_both_of_its_sides() {
     }
 }
 
+/// Whether `inner` lies wholly inside `outer`, edges included.
+fn holds(outer: &Rect, inner: &Rect) -> bool {
+    outer.min_x() <= inner.min_x()
+        && inner.max_x() <= outer.max_x()
+        && outer.min_y() <= inner.min_y()
+        && inner.max_y() <= outer.max_y()
+}
+
 #[test]
 fn no_band_ever_leaves_the_widget() {
     for edge in ALL_EDGES {
         for rect in highlight(edge, BOUNDS) {
-            assert!(
-                BOUNDS.contains_rect(&rect),
-                "{edge:?} painted outside the widget"
-            );
+            assert!(holds(&BOUNDS, &rect), "{edge:?} painted outside the widget");
         }
     }
 }
@@ -163,7 +168,7 @@ fn a_corner_run_never_exceeds_the_widget() {
     let narrow = Rect::new(0.0, 0.0, 40.0, 30.0);
 
     for rect in highlight(Edge::TopLeft, narrow) {
-        assert!(narrow.contains_rect(&rect));
+        assert!(holds(&narrow, &rect));
     }
 }
 

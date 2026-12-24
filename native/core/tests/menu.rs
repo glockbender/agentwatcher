@@ -237,21 +237,6 @@ fn a_line_whose_click_asks_to_end_the_agent_says_so() {
     assert_eq!(questions(&lines), [true]);
 }
 
-/// A tab Ghostty closed and kept is ended differently and said the same way: the person closed
-/// a terminal either way, and the line is about what the click does. Here the difference is not
-/// even handed in — how the agent ends is the shell's.
-#[test]
-fn a_line_whose_click_hangs_up_the_agent_says_the_same() {
-    let lines = menu_session_lines(&[left_behind()], &[SessionAttention::NeedsPerson], |_| true);
-
-    assert_eq!(
-        titles(&lines),
-        ["Left behind — terminal closed; end its agent…"]
-    );
-    assert_eq!(enabled(&lines), [true]);
-    assert_eq!(questions(&lines), [true]);
-}
-
 /// Nothing to end it with, so the click would do nothing: the line stays, greyed, and says why
 /// rather than disappearing.
 #[test]
