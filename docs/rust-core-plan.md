@@ -33,7 +33,7 @@ Rust 1.98.1, которым их запускает `task test`, и на Windows
   `acrossTheSocket`, а `label(forRawIdentifier:)` и повторное редактирование — записанную метку.
 - `Fixtures/Wire/requests.jsonl` — сообщения, которые пишет Rust. Декодер Swift читает каждую из
   пяти строк как `HookIngressRequest`, равный запросу, который тест собирает из тех же значений,
-  пропуская содержимое через редактирование на Swift. Последняя строка проходит
+  с уже отредактированным содержимым. Последняя строка проходит
   `isRevealExistingInstance`.
 - `Fixtures/Wire/readings.jsonl` — 40 запросов, записанных необычно, каждый с запросом, каким его
   читает Swift, или `null`, если он отвергается (замер: macOS 27.2). Строки написаны руками, их
@@ -303,9 +303,9 @@ Claude (`process`). Время приходит от вызывающего ка
 канонических путей учитывает регистр; так ли нужно, решает шаг 2.4 вместе с ключом раздела
 `repositories`.
 
-Перенесены 8 случаев `AgentFoldersTests` из 9 и все 8 случаев `TranscriptLocatorTests`.
-`testOnlyALabelShapedValueIsKept` уже был в `tests/event.rs` под именем
-`only_a_label_shaped_value_is_kept`. Не перенесён `testOneFolderSpelledTwoWaysHasOneLabel`: он
+Перенесены случаи `AgentFoldersTests` и все 8 случаев `TranscriptLocatorTests`; форму метки
+проверяет `only_a_label_shaped_value_is_kept` в `tests/event.rs`. Не перенесён
+`testOneFolderSpelledTwoWaysHasOneLabel`: он
 проверяет, что ссылка `/tmp` разрешается, а это делает вызывающий. В двух случаях — о корнях по
 умолчанию и о корне каждой папки — имена к папке присоединяет тест, а не ядро. Половина случая
 `testAFolderIsListedOnceAndOnlyWhenItIsAnAbsolutePath` об относительном пути и лишней `/` —
@@ -338,8 +338,8 @@ Claude (`process`). Время приходит от вызывающего ка
 ### Расход Claude
 
 Написаны чтение лимитов из `.claude.json` и из ответа на `get_usage`, сам запрос и правило, когда
-спрашивать (`claude_usage`). Файл читает и Claude Code запускает вызывающий. Перенесены все 22
-случая `ClaudeUsageSnapshotTests`; как Mac спрашивает ядро — [чтения](rust-core-reads.md).
+спрашивать (`claude_usage`). Файл читает и Claude Code запускает вызывающий. Перенесены все случаи
+`ClaudeUsageSnapshotTests`; как Mac спрашивает ядро — [чтения](rust-core-reads.md).
 
 Время сброса Swift читает так: вынимает из текста каждую точку с цифрами после неё и разбирает
 остаток тем же разборщиком, что и запись транскрипта без дроби. Rust делает то же через разбор
@@ -396,6 +396,16 @@ Claude (`process`). Время приходит от вызывающего ка
   `ClaudeProcessRules`. Почти у каждого её правила есть двойник в `process/agent_rules`; у
   `AgentWatchLookup` пока нет моста к ядру.
 - Правила, которые пока есть у обеих сторон:
+  - установка хуков в агентов: что записать, что убрать и как прочитать стоящее (`ToolingHooks`,
+    `ClaudeHookPlugin`, `ToolingInstallation`; в ядре `agent_install`). Некоторые записи стороны
+    читают по-разному ([файлы](rust-core-files.md));
+  - разбор файла правил защиты Git (`GitProtectionRules`, в ядре `git_rules`);
+  - терминал фоновой сессии (`BackgroundSessionAttach`, в ядре `background_session`), показание
+    Codex из хвоста транскрипта (`CodexProfileUsage.latest`, в ядре `codex_quota`), сравнение
+    версий и список изменений (`ReleaseVersion`, `Changelog.unseen`), какие сессии показывает
+    `Projects & Recent` (`ProjectSessionLookup.isCandidate`);
+  - колонка `×` у образцов и у строки, которую ядро не прочло (`RowDecisions.dismissColumn`), и
+    сроки молчания (`SessionFreshnessEvaluator`);
   - `TranscriptLocator` у `AgentWatchLookup` и `DesktopSessionLink`, запрос расхода Claude Code и
     разбор его ответа — в `AgentWatchLookup`, у которого нет моста к ядру;
   - метка идентификатора (`HookCaptureRedactor`) и `HookIngressRequest.sanitized` (часть 3);

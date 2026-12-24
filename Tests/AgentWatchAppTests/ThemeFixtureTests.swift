@@ -14,10 +14,8 @@ import XCTest
 /// files. The core's `theme`, `theme_look` and `theme_store` check themselves against the same
 /// ones (`native/core/tests/theme_fixture.rs`).
 ///
-/// Recorded on macOS 27.2, when Swift decided a look by rules of its own; the core differs from
-/// them in two places on purpose, which `testThemeFilesReadAndDecideWhatWasRecorded` names.
-/// `AGENT_WATCH_RECORD_FIXTURES=ThemeFixtureTests swift test --filter ThemeFixtureTests` writes
-/// the files again with the core's answers, and then both lists of differences are empty.
+/// `AGENT_WATCH_RECORD_FIXTURES=ThemeFixtureTests swift test --filter ThemeFixtureTests` writes the
+/// files again.
 ///
 /// Every text a fixture holds that git or an editor might normalize — the NFC and NFD names, the
 /// odd whitespace — is written here as an escape. `JSONEncoder` writes it into the JSON as it is,
@@ -26,10 +24,7 @@ import XCTest
 final class ThemeFixtureTests: XCTestCase {
     private static let fixtures = FixtureFile.url("Themes")
 
-    /// What the app reads from each file and what each look decides is what was recorded, but where
-    /// the core answers otherwise on purpose: a closed state, recorded grey, which the core answers
-    /// the built-in quiet colour, and the signed digits of one dark look
-    /// (`native/core/tests/theme_fixture.rs`, `KNOWN`).
+    /// What the app reads from each file and what each look decides is what was recorded.
     func testThemeFilesReadAndDecideWhatWasRecorded() throws {
         // The core is compared as on a Mac with glass: built with an older SDK, glass is drawn
         // frosted and the text decides for another background.
@@ -45,30 +40,7 @@ final class ThemeFixtureTests: XCTestCase {
         }
         XCTAssertEqual(read, Self.readFiles)
 
-        let bytes = try FixtureFile.encoder().encode(Self.files.map(fileCase))
-        guard
-            let recorded = try FixtureFile.recorded(
-                bytes, at: Self.fixtures.appendingPathComponent("files.json"), of: Self.self)
-        else { return }
-        let cases = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(recorded.utf8)) as? [[String: Any]])
-        let answers = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [[String: Any]])
-        XCTAssertEqual(cases.map { $0["name"] as? String }, Self.files.map(\.name))
-        var known = (closed: 0, signed: 0)
-        for (file, (recorded, answer)) in zip(Self.files, zip(cases, answers)) {
-            var found: [(String, Any)] = []
-            Self.differences(at: "", recorded, answer, into: &found)
-            for (place, said) in found {
-                if file.name == "signed-digits", place.hasPrefix("dark.") {
-                    known.signed += 1
-                } else if Self.isClosedGrey(place, said) {
-                    known.closed += 1
-                } else {
-                    XCTFail("\(file.name) \(place): recorded \(said), answered another")
-                }
-            }
-        }
-        XCTAssertGreaterThan(known.closed, 0, "the closed state no longer differs: take it off the list")
-        XCTAssertGreaterThan(known.signed, 0, "signed digits no longer differ: take them off the list")
+        try compare(try FixtureFile.encoder().encode(Self.files.map(fileCase)), with: "files.json")
     }
 
     func testTextOnABackgroundIsWhatWasRecorded() throws {
@@ -91,6 +63,7 @@ final class ThemeFixtureTests: XCTestCase {
             for: .idle)
         look.setOwnAccent(NSColor(sRGB: "#FF0000"), for: .needsPerson)
         look.setColor(NSColor(srgbRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.5), for: .ink)
+        look.setBackground(NSColor(sRGB: "#224466"))
         look.widgetMaterial = .solid
         look.widgetOpacity = 0.3
         look.menuMotion = .lamp
@@ -116,6 +89,7 @@ final class ThemeFixtureTests: XCTestCase {
         XCTAssertNotEqual(hex(decided.color(.ink)), hex(WidgetTheme.standard.dark.color(.ink)))
         XCTAssertEqual(decided.material, .solid)
         XCTAssertEqual(Double(decided.opacity), 0.3)
+        XCTAssertEqual(hex(look.widgetBackground.color), "#224466")
         XCTAssertEqual(decided.menuColors, .lamp)
         XCTAssertEqual(decided.menuMotion, .lamp)
         XCTAssertEqual(decided.sphere.swayDegrees, 90)
@@ -165,32 +139,6 @@ final class ThemeFixtureTests: XCTestCase {
                 [",\n", "\n"].contains { written.range(of: Data((line + $0).utf8)) != nil },
                 "\(line) in\n\(String(decoding: written, as: UTF8.self))")
         }
-    }
-
-    /// Every place `answer` differs from what was recorded, with what was recorded there.
-    private static func differences(
-        at place: String, _ recorded: Any, _ answer: Any, into found: inout [(String, Any)]
-    ) {
-        func step(_ key: String) -> String { place.isEmpty ? key : "\(place).\(key)" }
-        switch (recorded, answer) {
-        case let (recorded as [String: Any], answer as [String: Any]):
-            for key in Set(recorded.keys).union(answer.keys) {
-                differences(at: step(key), recorded[key] ?? NSNull(), answer[key] ?? NSNull(), into: &found)
-            }
-        case let (recorded as [Any], answer as [Any]) where recorded.count == answer.count:
-            for (index, pair) in zip(recorded, answer).enumerated() {
-                differences(at: step(String(index)), pair.0, pair.1, into: &found)
-            }
-        case let (recorded as NSObject, answer as NSObject) where recorded.isEqual(answer):
-            break
-        default:
-            found.append((place, recorded))
-        }
-    }
-
-    /// The closed state, recorded grey, which the core answers the built-in quiet colour.
-    private static func isClosedGrey(_ place: String, _ recorded: Any) -> Bool {
-        recorded as? String == "#808080" && (place.hasSuffix(".closed") || place.hasSuffix(".sessionClosed.color"))
     }
 
     /// How many of `files` Swift reads rather than refuses.

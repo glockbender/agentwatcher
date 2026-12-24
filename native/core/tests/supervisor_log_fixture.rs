@@ -1,11 +1,7 @@
-//! What the event log says about sessions, against what the Swift app wrote:
-//! `Fixtures/SupervisorLog/notes.json`, recorded by `SupervisorLogFixtureTests` on macOS 27.2
-//! by the app's own rules before they moved to the core (step 3.6 of the Windows plan). Every line
-//! is compared as Swift left it, except the differences listed in `KNOWN`.
+//! What the event log says about sessions, against `Fixtures/SupervisorLog/notes.json`:
+//! `SupervisorLogFixtureTests` records it on a Mac from this core's answers and holds the app to it.
 
 mod support;
-
-use std::cell::RefCell;
 
 use agent_watch_core::engine::{EventIngestionError, Withholding};
 use agent_watch_core::event::{EventEnvelope, EventKind};
@@ -22,16 +18,6 @@ use agent_watch_core::{
     TranscriptFact,
 };
 use serde_json::Value;
-
-/// Lines where the core and Swift differ on purpose, by the identifier they name: a prefix that
-/// names no agent. Swift capitalizes whatever stands before the colon; the core writes an
-/// agent's name and leaves anything else as it is. No identifier the app makes looks like these.
-const KNOWN: &[(&str, &str, &str)] = &[
-    ("nocolon", "Nocolon · nocolon", "nocolon · nocolon"),
-    ("gemini:x", "Gemini · gemini:x", "gemini · gemini:x"),
-    ("CLAUDE:x", "Claude · CLAUDE:x", "CLAUDE · CLAUDE:x"),
-    ("über:x", "Über · über:x", "über · über:x"),
-];
 
 fn notes() -> Value {
     let path = support::fixture("SupervisorLog/notes.json");
@@ -58,32 +44,15 @@ fn session(id: &str) -> SessionSnapshot {
     SessionSnapshot::new(id, source, 0, Moment::from_unix_seconds(0))
 }
 
-/// Each line of one kind, with the line the core writes for its input beside the recorded one.
-fn each(
-    notes: &Value,
-    kind: &str,
-    count: usize,
-    used: &RefCell<Vec<&str>>,
-    write: impl Fn(&Value) -> String,
-) {
+/// Each line of one kind against the line the core writes for its input.
+fn each(notes: &Value, kind: &str, count: usize, write: impl Fn(&Value) -> String) {
     let lines = notes[kind]
         .as_array()
         .unwrap_or_else(|| panic!("no {kind}"));
     assert_eq!(lines.len(), count, "{kind}");
     for line in lines {
         let input = &line["input"];
-        let recorded = text(&line["line"]);
-        let expected = match KNOWN
-            .iter()
-            .find(|(id, swift, _)| input["id"].as_str() == Some(id) && *swift == recorded)
-        {
-            Some((id, _, core)) => {
-                used.borrow_mut().push(id);
-                *core
-            }
-            None => recorded,
-        };
-        assert_eq!(write(input), expected, "{kind}: {input}");
+        assert_eq!(write(input), text(&line["line"]), "{kind}: {input}");
     }
 }
 
@@ -158,13 +127,12 @@ fn fault(name: Option<&str>) -> Option<MonitoringFault> {
 }
 
 #[test]
-fn every_line_about_a_session_is_as_in_swift() {
+fn every_line_about_a_session_is_what_was_recorded() {
     let notes = notes();
-    let used = RefCell::new(Vec::new());
-    each(&notes, "labels", 11, &used, |input| {
+    each(&notes, "labels", 11, |input| {
         label_of_id(text(&input["id"]))
     });
-    each(&notes, "withheld", 12, &used, |input| {
+    each(&notes, "withheld", 12, |input| {
         let event = EventEnvelope::new(
             source(&input["source"]),
             text(&input["sessionLabel"]),
@@ -173,42 +141,42 @@ fn every_line_about_a_session_is_as_in_swift() {
         );
         withheld_note(&event, withholding(input["withheld"].as_str()))
     });
-    each(&notes, "continued", 4, &used, |input| {
+    each(&notes, "continued", 4, |input| {
         continued_note(
             &session(text(&input["id"])),
             input["inBackground"].as_bool().expect("inBackground"),
             input["foldedOwnRow"].as_bool().expect("foldedOwnRow"),
         )
     });
-    each(&notes, "releases", 6, &used, |input| {
+    each(&notes, "releases", 6, |input| {
         release_note(
             &session(text(&input["id"])),
             usize::try_from(input["copyCount"].as_u64().expect("copyCount")).expect("count"),
             input["rowWasClosed"].as_bool().expect("rowWasClosed"),
         )
     });
-    each(&notes, "unnamedCopies", 2, &used, |input| {
+    each(&notes, "unnamedCopies", 2, |input| {
         unnamed_copy_note(&session(text(&input["id"])))
     });
-    each(&notes, "terminalsClosed", 1, &used, |input| {
+    each(&notes, "terminalsClosed", 1, |input| {
         terminal_closed_note(&session(text(&input["id"])))
     });
-    each(&notes, "viewersGone", 1, &used, |input| {
+    each(&notes, "viewersGone", 1, |input| {
         viewer_gone_note(&session(text(&input["id"])))
     });
-    each(&notes, "viewersFound", 1, &used, |input| {
+    each(&notes, "viewersFound", 1, |input| {
         viewer_found_note(&session(text(&input["id"])))
     });
-    each(&notes, "refused", 62, &used, |input| {
+    each(&notes, "refused", 62, |input| {
         refused_note(source(&input["source"]), &refusal_words(&input["refusal"]))
     });
-    each(&notes, "transcriptFacts", 16, &used, |input| {
+    each(&notes, "transcriptFacts", 16, |input| {
         transcript_fact_note(&session(text(&input["id"])), &fact(&input["fact"]))
     });
-    each(&notes, "refusedFacts", 16, &used, |input| {
+    each(&notes, "refusedFacts", 16, |input| {
         refused_fact_note(text(&input["id"]), &fact(&input["fact"]))
     });
-    each(&notes, "faults", 15, &used, |input| {
+    each(&notes, "faults", 15, |input| {
         fault_note(
             &session(text(&input["id"])),
             fault(input["fault"].as_str()),
@@ -219,14 +187,5 @@ fn every_line_about_a_session_is_as_in_swift() {
         ActivityKind::ALL.len() + 9,
         16,
         "a kind of call the fixture does not list"
-    );
-    let mut used = used.into_inner();
-    used.sort_unstable();
-    used.dedup();
-    let mut known: Vec<&str> = KNOWN.iter().map(|(id, _, _)| *id).collect();
-    known.sort_unstable();
-    assert_eq!(
-        used, known,
-        "every known difference turns up, and only those"
     );
 }

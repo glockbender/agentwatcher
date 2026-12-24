@@ -1,9 +1,8 @@
 //! What a session says about itself: which state a person would put it in, and whether its
 //! quiet is accounted for.
 //!
-//! The cases of `SessionAttentionTests` and `SessionSilenceTests` on the Swift side, under the
-//! same names; of the silence cases, Swift keeps only the one about reading. The cases at the
-//! end have no Swift counterpart.
+//! The cases of `SessionAttentionTests` on the Swift side, under the same names. The rest, the
+//! silence rules among them, have no Swift counterpart.
 
 mod support;
 
@@ -65,6 +64,27 @@ fn claims_work_answers_exactly_as_before() {
     ];
     for phase in SessionPhase::ALL {
         assert_eq!(phase.claims_work(), claiming.contains(&phase), "{phase:?}");
+    }
+}
+
+/// The phases a session reaches only once a turn has begun, written out.
+#[test]
+fn every_phase_says_whether_a_session_in_it_has_worked() {
+    let worked = [
+        SessionPhase::Planning,
+        SessionPhase::Executing,
+        SessionPhase::WaitingForChildren,
+        SessionPhase::WaitingForUser,
+        SessionPhase::Completed,
+        SessionPhase::Failed,
+        SessionPhase::RateLimited,
+    ];
+    for phase in SessionPhase::ALL {
+        assert_eq!(
+            phase.means_the_session_has_worked(),
+            worked.contains(&phase),
+            "{phase:?}"
+        );
     }
 }
 
@@ -189,7 +209,7 @@ fn a_count_is_asked_for_by_state() {
     );
 }
 
-// MARK: - SessionSilenceTests
+// MARK: - Silence
 
 fn start() -> Moment {
     moment(4_000)

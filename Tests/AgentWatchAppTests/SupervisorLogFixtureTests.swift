@@ -10,10 +10,8 @@ import XCTest
 /// name each line starts with, and every line the engine's decisions are told in. The Rust core's
 /// `supervisor_log` checks itself against it (`native/core/tests/supervisor_log_fixture.rs`).
 ///
-/// The four labels in `knownDifferences` stand in the file as the app wrote them before the rule
-/// moved to the core. `AGENT_WATCH_RECORD_FIXTURES=SupervisorLogFixtureTests swift test --filter
-/// SupervisorLogFixtureTests` writes the file again from the core's answers; the differences are
-/// then gone, here and in the Rust test.
+/// `AGENT_WATCH_RECORD_FIXTURES=SupervisorLogFixtureTests swift test --filter
+/// SupervisorLogFixtureTests` writes the file again.
 @MainActor
 final class SupervisorLogFixtureTests: XCTestCase {
     private static let fixtures = FixtureFile.url("SupervisorLog")
@@ -21,24 +19,10 @@ final class SupervisorLogFixtureTests: XCTestCase {
     private typealias Rules = SupervisorLogRules
 
     func testEveryLineIsWhatWasRecorded() throws {
-        let url = Self.fixtures.appendingPathComponent("notes.json")
-        let lines = try FixtureFile.encoder().encode(Notes())
-        guard var expected = try FixtureFile.recorded(lines, at: url, of: Self.self) else { return }
-        for (recorded, core) in Self.knownDifferences {
-            XCTAssertTrue(expected.contains("\"line\" : \"\(recorded)\""), recorded)
-            expected = expected.replacingOccurrences(of: "\"line\" : \"\(recorded)\"", with: "\"line\" : \"\(core)\"")
-        }
-        XCTAssertEqual(Array(lines), Array(expected.utf8), String(decoding: lines, as: UTF8.self))
+        try FixtureFile.assertRecorded(
+            try FixtureFile.encoder().encode(Notes()),
+            at: Self.fixtures.appendingPathComponent("notes.json"), of: Self.self, "notes.json")
     }
-
-    /// Labels the core writes otherwise than the file holds them
-    /// (`native/core/tests/supervisor_log_fixture.rs` lists the same): a prefix that names no agent
-    /// is capitalized in the file, and the core leaves it as it is. No identifier the app makes looks
-    /// like these.
-    private static let knownDifferences = [
-        ("Nocolon · nocolon", "nocolon · nocolon"), ("Gemini · gemini:x", "gemini · gemini:x"),
-        ("Claude · CLAUDE:x", "CLAUDE · CLAUDE:x"), ("Über · über:x", "über · über:x"),
-    ]
 
     // MARK: - Inputs
 

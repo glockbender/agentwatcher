@@ -715,6 +715,8 @@ fn only_a_label_shaped_value_is_kept() {
     assert_eq!(sanitized_folder_label(Some("id_0123456789ABCDEF")), None);
     assert_eq!(sanitized_folder_label(Some("id_0123456789abcdef0")), None);
     assert_eq!(sanitized_folder_label(Some("id_gggggggggggggggg")), None);
+    let full_width = format!("id_{}", "\u{FF10}".repeat(16));
+    assert_eq!(sanitized_folder_label(Some(&full_width)), None);
     assert_eq!(sanitized_folder_label(None), None);
 }
 

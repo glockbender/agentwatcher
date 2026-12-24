@@ -241,7 +241,7 @@ enum ReadmeShowcase {
             clientKind: .cli,
             lastObservedAt: now.addingTimeInterval(-secondsAgo)
         )
-        snapshot.workedOnce = phase.meansTheSessionHasWorked
+        snapshot.workedOnce = ![.idle, .terminalClosed, .disconnected, .sessionClosed].contains(phase)
         return snapshot
     }
 }

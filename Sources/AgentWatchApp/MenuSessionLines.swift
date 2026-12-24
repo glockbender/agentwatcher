@@ -41,8 +41,9 @@ func menuSessionLines(
         }
     }
     guard let lines else {
-        // Every listed session still gets a line a click can use, by its title.
-        return sessions.filter { attentions.contains($0.attention) && $0.attention != .closed }.map {
+        // The sessions as they were handed over, each on a line a click can use: for a person who
+        // keeps the widget hidden the menu is the only way to them.
+        return sessions.map {
             MenuSessionLine(
                 sessionID: $0.id, attention: $0.attention, phase: $0.phase, title: $0.title?.nonEmpty ?? $0.id,
                 isEnabled: true)

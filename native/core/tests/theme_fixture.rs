@@ -1,11 +1,10 @@
-//! Themes against what the Swift app read and decided: `Fixtures/Themes`, recorded by
-//! `ThemeFixtureTests` on macOS 27.2 before the theme rules move to the core (step 3.4 of the
-//! Windows plan). Each file Swift read is read here too, and each look is asked what Swift asked
-//! it; the answers are compared as the colours Swift draws (`#RRGGBB`, `AA` after when not
-//! opaque) and as numbers.
+//! Themes against `Fixtures/Themes`, which `ThemeFixtureTests` records on a Mac: what the app reads
+//! from each file and what each look decides, compared as the colours the app draws (`#RRGGBB`,
+//! `AA` after when not opaque) and as numbers.
 //!
-//! Where the two differ on purpose, the difference is listed by case and place in `KNOWN`, with
-//! why; any other difference fails.
+//! The app answers all of it through this core but the widget's background and the text on it, which
+//! it still decides itself. Where those differ on purpose, `KNOWN` says so; any other difference
+//! fails.
 
 mod support;
 
@@ -19,65 +18,26 @@ use agent_watch_core::theme_store::ThemeShelf;
 use agent_watch_core::{SessionAttention, SessionAttentionCounts, SessionPhase};
 use serde_json::{Value, json};
 
-/// The differences between Swift and the core this fixture shows, each with why it stays: the
-/// test (`files`, `text`, `folders`), the case, the place — `*` stands for one step of it, a last
-/// `**` for everything below — what Swift said there, when only that answer is the known one, and
-/// why. Each one has to turn up, or it is no longer a difference.
-const KNOWN: &[(&str, &str, &str, Option<&str>, &str)] = &[
-    (
-        "files",
-        "*",
-        "*.ownAccents.closed",
-        Some(GREY),
-        "Swift's look has no colour for a closed session and answers grey; the core answers the \
-         built-in quiet colour. Both draw a closed state in the theme's quiet colour \
-         (SessionAttention.accent, attention_accent)",
-    ),
-    (
-        "files",
-        "*",
-        "*.samples.*.accents.closed",
-        Some(GREY),
-        "as ownAccents.closed",
-    ),
-    (
-        "files",
-        "*",
-        "*.samples.*.menuMarks.sessionClosed.color",
-        Some(GREY),
-        "as ownAccents.closed; the menu never lists a closed session (ADR-0002)",
-    ),
+/// Where Swift's own background and text differ from the core's: the test (`files`, `text`,
+/// `folders`), the case, the place, what Swift said there, as JSON, and why it stays. Each one has
+/// to turn up, or it is no longer a difference.
+const KNOWN: &[(&str, &str, &str, &str, &str)] = &[
     (
         "files",
         "signed-digits",
-        "dark.**",
-        None,
+        "dark.background",
+        "\"#F00001\"",
         "Swift reads `#-FFFFF` through Int(_:radix:), which takes the sign, and draws the bits of a \
          negative number; the core reads only hexadecimal digits",
     ),
-    ("text", "text", "#-FFFFF.drawn", None, "as signed-digits"),
+    (
+        "text",
+        "text",
+        "#-FFFFF.drawn",
+        "\"#F00001\"",
+        "as signed-digits",
+    ),
 ];
-
-/// `NSColor.gray`, what Swift's look answers for a state it has no colour for, as JSON.
-const GREY: &str = "\"#808080\"";
-
-/// Whether `place` is what `pattern` describes.
-fn matches(pattern: &str, place: &str) -> bool {
-    let pattern: Vec<_> = pattern.split('.').collect();
-    let place: Vec<_> = place.split('.').collect();
-    let (steps, below) = match pattern.split_last() {
-        Some((&"**", steps)) => (steps, true),
-        _ => (&pattern[..], false),
-    };
-    (if below {
-        place.len() > steps.len()
-    } else {
-        place.len() == steps.len()
-    }) && steps
-        .iter()
-        .zip(&place)
-        .all(|(pattern, step)| *pattern == "*" || pattern == step)
-}
 
 /// Collects what differs, less the known differences, and says which known ones turned up.
 struct Differences {
@@ -102,11 +62,11 @@ impl Differences {
         for (place, swift, line) in found {
             let known = KNOWN
                 .iter()
-                .position(|(test, known_case, pattern, said, _)| {
+                .position(|(test, known_case, known_place, said, _)| {
                     *test == self.test
-                        && (*known_case == "*" || *known_case == case)
-                        && matches(pattern, &place)
-                        && said.is_none_or(|said| said == swift)
+                        && *known_case == case
+                        && *known_place == place
+                        && *said == swift
                 });
             match known {
                 Some(index) => self.used[index] = true,
@@ -353,7 +313,7 @@ fn decisions_json(look: &Look, dark: bool, timing: &Timing, recorded: &Value) ->
 // MARK: - Theme files
 
 #[test]
-fn every_theme_file_reads_and_decides_as_in_swift() {
+fn every_theme_file_reads_and_decides_what_was_recorded() {
     let cases = recorded("files.json");
     let cases = cases.as_array().expect("cases");
     assert_eq!(cases.len(), 33);
