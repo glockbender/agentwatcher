@@ -95,7 +95,7 @@ pub fn run(command: &str) -> Result<(), String> {
 #[cfg(any(windows, test))]
 const TOOLCHAIN: &str = "1.98.1";
 
-/// Every Rust package of the repository. `native/shell-probe` holds none of them (AGENTS.md).
+/// Every Rust package of the repository.
 #[cfg(any(windows, test))]
 const PACKAGES: [&str; 9] = [
     "core",

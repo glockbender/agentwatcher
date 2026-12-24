@@ -166,13 +166,6 @@ the tests of all of them but `windows-shell`, which builds on Windows only.
 - `devtool` — everything behind `scripts/devtool`: the gates, `task setup`, builds, releases, the
   document checks.
 
-`native/shell-probe/` is not one of them: it holds the two packages of probe 5.1, `win32` and
-`slint`, each with its own `Cargo.lock`; `docs/windows-shell-probe.md` says how to build and check
-them. `task test`, `task lint-rust` and the Windows job of `.github/workflows/verify.yml` name
-their packages one by one, and the probe is in none of them on purpose: it is not shipped, it
-builds on Windows only, and its Slint package alone pulls 241 crates and a 1.4 GB build. Format
-it by hand when you change it.
-
 `core`, `sender`, `lookup` and `windows-app` build and test on Windows, and so does the half of `devtool` that checks the
 documents, measures sentences, installs the hooks and runs the gates. The rest of `devtool` is Unix only: on Windows such a command
 answers that it needs a Unix system. To see from Windows that a change did not break the macOS half

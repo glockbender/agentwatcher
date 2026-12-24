@@ -4,7 +4,7 @@
 //! winit recomputes the extended style whenever one of its window flags changes (topmost,
 //! visibility), which drops any bit it does not know. So the widget's window is subclassed: the
 //! bits that keep it from taking focus are put back on every `WM_STYLECHANGING`, and a click
-//! answers `MA_NOACTIVATE` (measured in the probe, `docs/windows-shell-probe.md`).
+//! answers `MA_NOACTIVATE` (measured in the probe, `docs/research/windows-shell-probe.md`).
 #![expect(
     unsafe_code,
     reason = "Win32 is reached only through unsafe calls; this module keeps them in one place"

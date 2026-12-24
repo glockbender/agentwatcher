@@ -18,4 +18,3 @@ xcuserdata/
 # Local products of the development tools.
 __pycache__/
 native/*/target/
-native/shell-probe/*/target/

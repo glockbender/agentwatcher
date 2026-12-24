@@ -5,7 +5,7 @@
 [проверка виджета на Windows](widget-windows-check.md).
 Чего здесь нет: что рисует строка и почему — [widget.md](widget.md) и
 [окно виджета](widget-window.md) на macOS; почему оболочка на Slint — [ADR-0034](adr/0034-the-windows-shell-is-written-with-slint.md)
-и [проба оболочки](windows-shell-probe.md).
+и [проба оболочки](research/windows-shell-probe.md).
 
 ## Что есть
 
