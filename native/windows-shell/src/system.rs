@@ -56,6 +56,63 @@ pub fn answer_errors_without_windows() {
     unsafe { SetErrorMode(SEM_FAILCRITICALERRORS) };
 }
 
+/// Lets the menus Windows draws for this program, the icon's first of all, be dark while the
+/// account's apps are; without it they stay white. Asked before the first menu, and again by
+/// `refresh_menu_colours` after a change.
+///
+/// Windows has no documented call for it. `uxtheme.dll` exports this one by number alone, as
+/// Explorer uses it. A Windows without it leaves the menus white: nothing else depends on it.
+pub fn let_menus_be_dark() {
+    // `SetPreferredAppMode(AllowDark)`: dark when the account asks for dark apps, never forced.
+    const SET_PREFERRED_APP_MODE: u16 = 135;
+    const ALLOW_DARK: i32 = 1;
+    if let Some(set) = uxtheme_function(SET_PREFERRED_APP_MODE) {
+        // SAFETY: under this number uxtheme.dll keeps a function of one number that returns one.
+        unsafe {
+            let set: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(set);
+            set(ALLOW_DARK);
+        }
+    }
+    refresh_menu_colours();
+}
+
+/// Has the next menu read the account's light or dark setting again: Windows keeps both the
+/// setting and a menu's colours for the life of a program.
+pub fn refresh_menu_colours() {
+    const REFRESH_IMMERSIVE_COLOR_POLICY_STATE: u16 = 104;
+    const FLUSH_MENU_THEMES: u16 = 136;
+    for number in [REFRESH_IMMERSIVE_COLOR_POLICY_STATE, FLUSH_MENU_THEMES] {
+        if let Some(refresh) = uxtheme_function(number) {
+            // SAFETY: both functions take nothing and return nothing.
+            unsafe {
+                let refresh: unsafe extern "system" fn() = std::mem::transmute(refresh);
+                refresh();
+            }
+        }
+    }
+}
+
+/// What `uxtheme.dll` exports under `number`, without a name.
+fn uxtheme_function(number: u16) -> Option<unsafe extern "system" fn() -> isize> {
+    use windows_sys::Win32::System::LibraryLoader::{
+        GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+    };
+    let name = wide("uxtheme.dll");
+    // SAFETY: the name ends in a zero, and the library, taken from System32 alone, is never freed.
+    // A function asked for by number is a pointer whose low word is that number and no more.
+    unsafe {
+        let library = LoadLibraryExW(
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
+        if library.is_null() {
+            return None;
+        }
+        GetProcAddress(library, std::ptr::without_provenance(usize::from(number)))
+    }
+}
+
 /// Hands each key that goes down in `window`, with the modifiers held as Windows hands over its
 /// message, to `hear` on the event loop. The shortcut's recorder listens here, not to Slint's key
 /// event, which carries the typed text and no virtual key: a `Ц` would say nothing of the `W` key

@@ -4,10 +4,15 @@
 
 import { Button, ScrollView, ProgressIndicator, Palette } from "std-widgets.slint";
 
-// One line of what changed: a heading of the changelog drawn bold, or a line of text.
+// One line of what changed: a heading of the changelog drawn bold, or a line of text with its own
+// emphasis and links.
 export struct NoteLine {
+    // Without any marks: what a heading shows, and what a screen reader says of every line.
     text: string,
+    styled: styled-text,
     heading: bool,
+    // Kept free above the line.
+    space: length,
 }
 
 export component UpdateWindow inherits Window {
@@ -29,6 +34,7 @@ export component UpdateWindow inherits Window {
     callback install();
     callback cancel();
     callback ok();
+    callback open-link(string);
     title: window-title;
     preferred-width: 520px;
     preferred-height: stage == 0 ? 420px : 160px;
@@ -60,12 +66,22 @@ export component UpdateWindow inherits Window {
                 VerticalLayout {
                     alignment: start;
                     padding: 10px;
-                    spacing: 4px;
-                    for line in notes: Text {
-                        text: line.text;
-                        wrap: word-wrap;
-                        font-weight: line.heading ? 600 : 400;
-                        color: Palette.foreground;
+                    for line in notes: VerticalLayout {
+                        padding-top: line.space;
+                        if line.heading: Text {
+                            text: line.text;
+                            wrap: word-wrap;
+                            font-weight: 600;
+                            color: Palette.foreground;
+                        }
+                        if !line.heading: StyledText {
+                            text: line.styled;
+                            default-color: Palette.foreground;
+                            link-color: Palette.accent-background;
+                            accessible-role: text;
+                            accessible-label: line.text;
+                            link-clicked(address) => { root.open-link(address); }
+                        }
                     }
                 }
             }

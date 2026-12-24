@@ -242,8 +242,10 @@ Set-AutomaticCheck $true
 Start-Settings
 $said = Read-Update 'new version' 30
 Test-That "the app's own check offers $NewVersion with what changed: $said" (
-    $said -like "*Agent Watch $NewVersion is now available*" -and $said.Contains("[$NewVersion]") -and
-    -not $said.Contains("[$OldVersion]"))
+    $said -like "*Agent Watch $NewVersion is now available*" -and $said -match "$NewVersion . \d{4}-" -and
+    $said -notmatch "$OldVersion . \d{4}-")
+Test-That 'its lines have no marks of Markdown' (
+    -not $said.Contains('**') -and -not $said.Contains('](') -and -not $said.Contains([string][char]96))
 $window = [UpdateCheck]::Titled($app.Id, 'Software Update')
 if ($window -ne [IntPtr]::Zero) { [UpdateCheck]::Shot($window, (Join-Path $Out 'update-offered.png')) }
 $before = $app.Id

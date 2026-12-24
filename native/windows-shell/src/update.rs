@@ -25,7 +25,7 @@ use agent_watch_core::JsonValue;
 use agent_watch_core::changelog::{logical_lines, unseen};
 use agent_watch_core::widget_settings::SettingWrite;
 use agent_watch_windows::update_feed::{FeedRefusal, SIGNATURE_SUFFIX, verify};
-use slint::{ComponentHandle, ModelRc, Timer, VecModel};
+use slint::{ComponentHandle, ModelRc, StyledText, Timer, VecModel};
 use velopack::bundle::Manifest;
 use velopack::sources::{FileSource, HttpSource, UpdateSource};
 use velopack::{
@@ -418,6 +418,12 @@ fn window() -> Option<UpdateWindow> {
             window.on_later(later);
             window.on_skip(skip);
             window.on_ok(put_away);
+            window.on_open_link(|address| {
+                // The notes are signed with the feed; still, only a web page is opened from them.
+                if address.starts_with("https://") {
+                    crate::system::open_address(&address);
+                }
+            });
             window.on_cancel(cancel);
             window.on_install(install);
             // Its close button is Remind Me Later, or Cancel while it downloads.
@@ -463,29 +469,58 @@ fn offer(info: UpdateInfo, running: &str, asked: bool) {
     }
 }
 
-/// The changelog's lines as the window sets them: headings bold and without their marks,
-/// bullets as bullets.
+/// The changelog's lines as the window sets them, shaped as `ChangelogText` shapes them on macOS:
+/// a version with its date and a section's name in bold, a bullet as `•`, and inside a line code,
+/// emphasis and links as Markdown has them.
 fn note_lines(text: &str) -> Vec<NoteLine> {
     logical_lines(text)
         .into_iter()
-        .map(|line| {
-            let heading = line.trim_start_matches('#');
-            if heading.len() < line.len() {
-                NoteLine {
-                    text: heading.trim().into(),
-                    heading: true,
-                }
+        .filter(|line| !line.is_empty())
+        .enumerate()
+        .map(|(index, line)| {
+            let (text, heading, space) = if let Some(version) = line.strip_prefix("## ") {
+                let version = version.replace(['[', ']'], "").replace(" - ", " — ");
+                (version, true, 14.0)
+            } else if let Some(section) = line.strip_prefix("### ") {
+                (section.to_owned(), true, 6.0)
+            } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+                (format!("• {item}"), false, 3.0)
             } else {
-                let text = line
-                    .strip_prefix("- ")
-                    .map_or(line.clone(), |item| format!("• {item}"));
-                NoteLine {
-                    text: text.into(),
-                    heading: false,
-                }
+                (line, false, 3.0)
+            };
+            // A line Slint's Markdown does not take is shown as it is written.
+            let styled = StyledText::from_markdown(&text)
+                .unwrap_or_else(|_| StyledText::from_plain_text(&text));
+            NoteLine {
+                text: if heading { text } else { read_aloud(&text) }.into(),
+                styled,
+                heading,
+                space: if index == 0 { 0.0 } else { space },
             }
         })
         .collect()
+}
+
+/// A line without the marks of its Markdown, for a screen reader: Slint gives the reader no text
+/// of a styled line.
+fn read_aloud(line: &str) -> String {
+    let mut text = String::new();
+    let mut rest = line;
+    while let Some((before, link)) = rest.split_once('[') {
+        text.push_str(before);
+        rest = match link.split_once("](") {
+            Some((name, after)) if !name.contains(['[', ']']) => {
+                text.push_str(name);
+                after.split_once(')').map_or("", |(_, after)| after)
+            }
+            _ => {
+                text.push('[');
+                link
+            }
+        };
+    }
+    text.push_str(rest);
+    text.replace("**", "").replace('`', "")
 }
 
 /// One message and OK: the answer to a check a person asked for.
@@ -650,13 +685,32 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("[0.8.0] - 2026-12-20".to_owned(), true),
-                (String::new(), false),
+                ("0.8.0 — 2026-12-20".to_owned(), true),
                 ("Added".to_owned(), true),
-                (String::new(), false),
                 ("• One. Two.".to_owned(), false),
             ]
         );
+    }
+
+    #[test]
+    fn a_line_shows_its_emphasis_code_and_links_without_the_marks() {
+        let lines = note_lines("- **Settings** and `cmd`. ([How](https://example.com/a#b))");
+        assert_eq!(lines[0].text, "• Settings and cmd. (How)");
+        let expected =
+            StyledText::from_markdown("• **Settings** and `cmd`. ([How](https://example.com/a#b))");
+        assert_eq!(Ok(&lines[0].styled), expected.as_ref());
+    }
+
+    /// Every line of the file the feed carries, so that none falls back to its raw marks.
+    #[test]
+    fn the_whole_changelog_is_markdown_the_window_can_set() {
+        for line in logical_lines(include_str!("../../../CHANGELOG.md")) {
+            let line = line.trim_start_matches(['#', '-', ' ']);
+            assert!(StyledText::from_markdown(line).is_ok(), "{line}");
+            if line.starts_with(|first: char| first.is_ascii_uppercase()) {
+                assert!(!read_aloud(line).contains("]("), "{line}");
+            }
+        }
     }
 
     /// Cancel, then Install again while the first download still runs: Velopack would refuse a

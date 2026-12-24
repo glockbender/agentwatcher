@@ -625,8 +625,9 @@ fn held_shortcut(settings: &Settings) -> shortcut::Shortcuts {
     shortcuts
 }
 
-/// winit, with the widget's own window attributes.
+/// winit, with the widget's own window attributes, and Windows' menus in the account's colours.
 fn select_backend() -> Result<(), slint::PlatformError> {
+    system::let_menus_be_dark();
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .with_winit_window_attributes_hook(window_attributes)
@@ -775,7 +776,10 @@ fn started(listening: bool) {
     });
     // With no session open nothing else would draw the widget in the colours just chosen.
     system::on_colours_change(|| {
-        let _ = slint::invoke_from_event_loop(refresh);
+        let _ = slint::invoke_from_event_loop(|| {
+            system::refresh_menu_colours();
+            refresh();
+        });
     });
     open_asked_window();
 }

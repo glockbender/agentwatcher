@@ -6,7 +6,8 @@
 # the test's own (never the owner's):
 #   agent-watch-feed-key new <scratch>\test.key        prints the test's public key
 #   release.ps1 -Version 0.7.90 -KeyFile <scratch>\test.key -Feed C:\aw\feed -FeedKey <public> `
-#       -Notes <a changelog with sections 0.7.90 and 0.7.91> -Output <scratch>\0.7.90
+#       -Notes <a changelog with sections 0.7.90 and 0.7.91, bold words, code and a link in the
+#       newer one> -Output <scratch>\0.7.90
 #   the same with -Version 0.7.91 and -Output <scratch>\0.7.91
 # Then:
 #   update-sandbox.ps1 -Old <scratch>\0.7.90 -New <scratch>\0.7.91 -KeyTool <agent-watch-feed-key.exe>

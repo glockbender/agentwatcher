@@ -55,6 +55,19 @@ public static class TrayCheck {
         }, IntPtr.Zero);
         return found;
     }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+    // How light this process's open menu is, 0 to 255, by its background left of the lines; -1
+    // when no menu is open.
+    public static int MenuShade(int process) {
+        IntPtr window = Find(process, (h, s) => { GetClassNameW(h, s, 200); return s.ToString() == "#32768" && IsWindowVisible(h); });
+        if (window == IntPtr.Zero) return -1;
+        RECT r; GetWindowRect(window, out r);
+        IntPtr dc = GetDC(IntPtr.Zero); uint c = GetPixel(dc, r.L + 7, r.T + 12); ReleaseDC(IntPtr.Zero, dc);
+        return (int)((c & 255) + (c >> 8 & 255) + (c >> 16 & 255)) / 3;
+    }
     // The lines of this process's open menu, asked of its window (MN_GETHMENU); none when none is.
     public static Line[] MenuLines(int process) {
         var lines = new List<Line>();
@@ -161,6 +174,23 @@ try {
     Test-That 'the menu names Projects & Recent with its ampersand' (@($lines.Name) -like 'Projects && Recent*').Count
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
     Start-Sleep -Milliseconds 500
+
+    # The colours of Windows' menus follow the account's apps, also when that changes under a
+    # running program.
+    $personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+    foreach ($light in 0, 1) {
+        Set-ItemProperty $personalize AppsUseLightTheme $light
+        Start-Sleep -Milliseconds 800
+        Open-Menu | Out-Null
+        Start-Sleep -Milliseconds 400
+        $shade = [TrayCheck]::MenuShade($process.Id)
+        if (-not $light) { Save-Screen 'tray-menu-dark' }
+        $name = if ($light) { 'light' } else { 'dark' }
+        Test-That "with $name apps the icon's menu is $name`: $shade of 255" (
+            $shade -ge 0 -and $(if ($light) { $shade -gt 200 } else { $shade -lt 80 }))
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 500
+    }
 
     Test-That 'Hide Widget hides it' ((Select-Line 'Hide Widget*') -and (Wait-Until 5 { -not (Test-Open 'Agent Watch widget') }))
     Test-That 'Show Widget shows it' ((Select-Line 'Show Widget*') -and (Wait-Until 5 { Test-Open 'Agent Watch widget' }))
