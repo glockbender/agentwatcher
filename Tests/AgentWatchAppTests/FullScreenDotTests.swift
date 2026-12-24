@@ -1,7 +1,10 @@
+import AgentWatchTestSupport
 import AppKit
 import XCTest
 
 @testable import AgentWatchApp
+@testable import AgentWatchCore
+@testable import AgentWatchLookup
 
 @MainActor
 final class FullScreenDotTests: XCTestCase {
@@ -52,16 +55,58 @@ final class FullScreenDotTests: XCTestCase {
     func testBeaconSizeKeepsTheClickTargetAndItsContextMenuOpensSettings() throws {
         var settingsOpened = false
         var chatsOpened = false
-        let beacon = WaitingBeaconButton(openSettings: { settingsOpened = true }) { _ in chatsOpened = true }
+        let options = WaitingBeaconMenu(canReset: { false }, reset: {}, settings: { settingsOpened = true })
+        let beacon = WaitingBeaconButton(menu: options) { _ in chatsOpened = true }
         XCTAssertEqual(beacon.diameter, 24)
         beacon.setDiameter(30)
         XCTAssertEqual(beacon.diameter, 30)
         XCTAssertEqual(beacon.bounds.size, NSSize(width: 44, height: 44))
         let menu = try XCTUnwrap(beacon.menu)
-        XCTAssertEqual(menu.items.map(\.title), ["Waiting Beacon Settings…"])
-        menu.performActionForItem(at: 0)
+        XCTAssertEqual(menu.items.map(\.title), ["Reset Beacon: No Codex Questions", "Waiting Beacon Settings…"])
+        XCTAssertEqual(menu.items.map(\.isEnabled), [false, true])
+        menu.performActionForItem(at: 1)
         XCTAssertTrue(settingsOpened)
         XCTAssertFalse(chatsOpened)
+    }
+
+    func testTheContextMenuResetsTheBeaconOnlyWhileACodexQuestionIsOpen() {
+        _ = NSApplication.shared  // A menu item does nothing without it, and this test may run alone.
+        var question = testSession(index: 1, source: .codex, phase: .executing, lastObservedAt: .now)
+        question.pendingCodexQuestions = ["q1": .now]
+        var another = testSession(index: 2, source: .codex, phase: .executing, lastObservedAt: .now)
+        another.pendingCodexQuestions = ["q2": .now]
+        let permission = testSession(index: 3, source: .codex, phase: .waitingForUser, lastObservedAt: .now)
+        let claude = testSession(index: 4, source: .claude, phase: .waitingForUser, lastObservedAt: .now)
+        var reset: Set<String> = []
+        let chats = WaitingChatsModel(focus: { _ in .raised }, resetBeacon: { reset.insert($0) })
+        let menu = WaitingBeaconMenu(
+            canReset: { chats.canResetBeacon }, reset: { chats.resetEveryBeacon() }, settings: {})
+
+        chats.update([question, another, permission, claude])
+        menu.menuNeedsUpdate(menu)
+        XCTAssertEqual(menu.items[0].title, "Reset Beacon")
+        XCTAssertTrue(menu.items[0].isEnabled)
+        menu.performActionForItem(at: 0)
+        XCTAssertEqual(reset, [question.id, another.id])
+
+        chats.update([permission, claude])
+        menu.menuNeedsUpdate(menu)
+        XCTAssertFalse(menu.items[0].isEnabled)
+    }
+
+    /// Bounds measured on macOS 26.6.2: a desktop has Finder's icons over the whole screen or a
+    /// strip at its top, and a full screen has neither.
+    func testTheSystemsWindowsTellADesktopFromAFullScreen() {
+        let main = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let above = CGRect(x: 0, y: 768, width: 1920, height: 1080)
+        for height in [65, 768] {
+            let sign = CGRect(x: 0, y: 0, width: 1024, height: height)
+            XCTAssertTrue(FullScreenDot.isDesktop(main, primaryHeight: 768, signs: [sign]))
+            XCTAssertFalse(FullScreenDot.isDesktop(above, primaryHeight: 768, signs: [sign]))
+        }
+        let signAbove = CGRect(x: 0, y: -1080, width: 1920, height: 65)
+        XCTAssertTrue(FullScreenDot.isDesktop(above, primaryHeight: 768, signs: [signAbove]))
+        XCTAssertFalse(FullScreenDot.isDesktop(main, primaryHeight: 768, signs: []))
     }
 
     func testReduceMotionStopsTheOrbitAndKeepsTheCount() {

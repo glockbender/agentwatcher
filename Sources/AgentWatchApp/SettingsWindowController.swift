@@ -43,6 +43,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.title = "Agent Watch Settings"
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
+        // Opened again on another desktop or over a full screen, it comes there. Without this macOS
+        // takes the person to the desktop the window was last on (measured on macOS 26.6.2).
+        window.collectionBehavior = [.moveToActiveSpace]
         window.contentMinSize = NSSize(width: 680, height: 460)
         window.center()
         super.init(window: window)

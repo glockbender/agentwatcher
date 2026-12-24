@@ -218,6 +218,55 @@ impl Suite {
         self.press(&pid, "Install Update")?;
         self.relaunch("retry-after-failure", &pid, "0.9.2")
     }
+    // The person turns the checks on in Settings: the offer found then waits behind a badge on the
+    // Dock icon, and shows itself when the window closes and takes the icon with it.
+    fn held(&self, url: &str) -> R {
+        self.fresh()?;
+        let support = self.home.join("Library/Application Support/AgentWatch");
+        let settings = support.join("settings.json");
+        mkdir(&support)?;
+        let before = fs::read(&settings).ok();
+        io(fs::write(
+            &settings,
+            r#"{"checkForUpdatesOnLaunch":false,"showsWidget":false}"#,
+        ))?;
+        let test = (|| {
+            let case = "held-offer";
+            let pid = self.launch(case, Some(url))?;
+            // Within its first seconds an app shows an offer at once.
+            thread::sleep(Duration::from_secs(20));
+            self.press(&pid, "showWidgetSettings")?;
+            thread::sleep(Duration::from_secs(2));
+            // In front, the app would show the offer at once.
+            checked(&mut cmd("open", &["-a", "Terminal"]))?;
+            thread::sleep(Duration::from_secs(2));
+            let label = "Check for updates automatically";
+            checked(&mut cmd(&self.ax, &["switch", &pid, label]))?;
+            let badge = || output(&mut cmd(&self.ax, &["badge", "AgentWatch"]));
+            let badged = wait(30, || badge().is_ok_and(|text| text.trim() == "1"));
+            if badged.is_err() {
+                self.evidence(&format!("{case}-badge"), &pid);
+            }
+            badged.map_err(|e| format!("No badge on the Dock icon: {e}"))?;
+            if self.has(&pid, &regex("Install Update")?) {
+                return Err("The offer did not wait".into());
+            }
+            checked(&mut cmd(&self.ax, &["close", &pid]))?;
+            let focused = || output(&mut cmd(&self.ax, &["focused", &pid]));
+            let offered = wait(30, || {
+                focused().is_ok_and(|t| t.trim() == "Software Update")
+            });
+            self.evidence(case, &pid);
+            offered.map_err(|e| format!("No offer in front after the window closed: {e}"))
+        })();
+        let quit = self.quit();
+        if let Some(before) = before {
+            io(fs::write(&settings, before))?;
+        } else {
+            io(fs::remove_file(&settings))?;
+        }
+        test.and(quit)
+    }
     fn published(&self, version: &str) -> R {
         self.fresh()?;
         let pid = self.launch("published", None)?;
@@ -319,6 +368,9 @@ pub(super) fn run(args: &[String]) -> R {
         [command, v] if command == "published" => record("published", suite.published(v))?,
         [] => {
             super::server::start(suite.share.join("serve"))?;
+            // First: a picture of the screen, which other cases take, makes macOS 26 ask about screen
+            // recording, and that question keeps the focus.
+            record("held-offer", suite.held(&url("good")))?;
             for (name, url) in [
                 ("feed-broken", url("broken")),
                 (

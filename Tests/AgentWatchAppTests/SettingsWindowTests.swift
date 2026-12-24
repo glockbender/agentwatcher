@@ -41,6 +41,19 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(controller.model.page, .theme)
     }
 
+    /// Without it, opened once on the desktop, the window takes the person off a full screen.
+    func testTheSettingsWindowComesToTheDesktopItIsOpenedFrom() throws {
+        let preferences = try isolatedPreferences()
+        let settings = WidgetSettingsStore(preferences: preferences)
+        let host = FakeAppHost()
+        addTeardownBlock { _ = host }
+        let controller = SettingsWindowController(
+            themes: ThemeStore(preferences: preferences, folder: nil), settings: settings,
+            rowLayouts: RowLayoutStore(preferences: preferences),
+            shortcuts: FakeShortcutRegistrar.controller(for: settings), host: host, version: nil)
+        XCTAssertEqual(controller.window?.collectionBehavior.contains(.moveToActiveSpace), true)
+    }
+
     /// The settings window lets go of its pages when it closes; a guide followed beside a
     /// terminal is still on its step when the window opens again.
     func testTheGuideOutlivesTheClosedWindow() throws {

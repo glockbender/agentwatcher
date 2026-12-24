@@ -55,7 +55,7 @@ Turn it on, and a small ring shows how many chats wait for your reply. Click it 
 [The waiting beacon →](docs/guide/watching.md#the-waiting-beacon)
 
 </td>
-<td><img src="docs/images/waiting-beacon.png" alt="A full-screen terminal with an orange ring and the number 2 in its top right corner" width="440"></td>
+<td><img src="docs/images/clip-beacon.avif" alt="A question comes up in another tab of a full-screen terminal: an orange ring with the number 1 appears, a right click opens its menu, a click opens the list of waiting chats, and after the answer the ring is gone" width="440"></td>
 </tr>
 <tr>
 <td>

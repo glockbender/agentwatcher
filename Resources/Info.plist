@@ -8,6 +8,8 @@
     <string>Agent Watch</string>
     <key>CFBundleExecutable</key>
     <string>AgentWatch</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.glockbender.agentwatch</string>
     <key>CFBundleInfoDictionaryVersion</key>

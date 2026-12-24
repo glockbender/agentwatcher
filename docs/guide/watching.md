@@ -66,9 +66,10 @@ An orange beacon appears when a chat is waiting for your reply. It is off until 
 shows it over full-screen apps; **All modes** shows it on windowed desktops too.
 
 Click the ring to open **Recent** with the **Waiting for you** filter selected, then choose a chat.
-Right-click the ring to open **Waiting Beacon Settings…**.
+Right-click the ring for its menu: **Reset Beacon** puts out the signal of Codex questions you have
+skipped, and **Waiting Beacon Settings…** opens its settings.
 
-<img src="../images/waiting-beacon.png" alt="A full-screen terminal with the waiting beacon in its top right corner: an orange ring with the number 2" width="640">
+<img src="../images/clip-beacon.avif" alt="A question comes up in another tab of a full-screen terminal: an orange ring with the number 1 appears, a right click opens its menu, a click opens the list of waiting chats, and after the answer the ring is gone" width="640">
 
 ## Notification Center widgets
 

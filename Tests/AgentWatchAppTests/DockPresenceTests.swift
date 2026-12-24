@@ -1,0 +1,158 @@
+import AppKit
+import XCTest
+
+@testable import AgentWatchApp
+
+@MainActor private final class AppState {
+    var isActive = true
+}
+
+@MainActor
+final class DockPresenceTests: XCTestCase {
+    private var applied: [NSApplication.ActivationPolicy] = []
+
+    func testTheDockIconComesWithTheFirstWindowAndGoesWithTheLast() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        let projects = window()
+        let settings = window()
+
+        dock.willShow(projects)
+        dock.willShow(settings)
+        dock.willShow(projects)
+        XCTAssertEqual(applied, [.regular])
+
+        projects.close()
+        XCTAssertEqual(applied, [.regular])
+        settings.close()
+        XCTAssertEqual(applied, [.regular, .accessory])
+
+        dock.willShow(projects)
+        XCTAssertEqual(applied, [.regular, .accessory, .regular])
+    }
+
+    func testTheWidgetAndOtherPanelsDoNotCount() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        let panel = window()
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
+        panel.close()
+        XCTAssertEqual(applied, [])
+        XCTAssertFalse(dock.bringBack())
+    }
+
+    func testTheWindowUsedLastComesBack() {
+        let dock = DockPresence { _ in }
+        let projects = window()
+        let settings = window()
+        dock.willShow(projects)
+        dock.willShow(settings)
+        XCTAssertTrue(dock.open.last === settings)
+
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: projects)
+        XCTAssertTrue(dock.open.last === projects)
+
+        projects.close()
+        XCTAssertTrue(dock.open.last === settings)
+
+        settings.close()
+        XCTAssertFalse(dock.bringBack())
+        XCTAssertTrue(dock.closedLast === settings)
+    }
+
+    /// An update offer or the event log, opened from the settings.
+    func testAnotherWindowUsedBesideTheSettingsKeepsTheIconUntilItCloses() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        let settings = window()
+        let offer = window()
+        dock.willShow(settings)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: offer)
+        XCTAssertTrue(dock.open.last === offer)
+
+        settings.close()
+        XCTAssertEqual(applied, [.regular])
+        offer.close()
+        XCTAssertEqual(applied, [.regular, .accessory])
+        XCTAssertTrue(dock.closedLast === settings, "An offer cannot be opened again")
+    }
+
+    /// An app in the Dock cannot put a window over another app's full screen.
+    func testAWindowOverAFullScreenTakesTheIconOnlyWhenTheAppIsLeft() async throws {
+        let app = AppState()
+        let dock = DockPresence(apply: { [weak self] in self?.applied.append($0) }, isActive: { app.isActive })
+        let settings = window()
+        let waiting = window()
+        dock.willShow(settings)
+        dock.willShow(waiting, overFullScreen: true)
+        XCTAssertEqual(applied, [.regular, .accessory])
+
+        // Going out of the Dock deactivates the app for an instant.
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        try await Task.sleep(for: .seconds(0.5))
+        XCTAssertEqual(applied, [.regular, .accessory])
+
+        app.isActive = false
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        try await Task.sleep(for: .seconds(0.5))
+        XCTAssertEqual(applied, [.regular, .accessory, .regular])
+
+        dock.willShow(waiting, overFullScreen: true)
+        app.isActive = true
+        waiting.close()
+        try await Task.sleep(for: .seconds(0.5))
+        XCTAssertEqual(applied, [.regular, .accessory, .regular, .accessory], "Settings are on the desktop")
+        app.isActive = false
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: nil)
+        try await Task.sleep(for: .seconds(0.5))
+        XCTAssertEqual(applied, [.regular, .accessory, .regular, .accessory, .regular])
+        settings.close()
+        XCTAssertEqual(applied.last, .accessory)
+    }
+
+    func testTheLastWindowClosedIsSaidOnce() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        var said = 0
+        dock.onEmpty = { [weak self] in
+            XCTAssertEqual(self?.applied.last, .accessory)
+            said += 1
+        }
+        let settings = window()
+        let projects = window()
+        dock.willShow(settings)
+        dock.willShow(projects)
+        settings.close()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(said, 0)
+        projects.close()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(said, 1)
+    }
+
+    func testTheListGivesWayToAChatChosenOverAFullScreenOnly() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        let list = window()
+        dock.willShow(list)
+        dock.finished(list)
+        XCTAssertEqual(dock.open, [list])
+
+        dock.willShow(list, overFullScreen: true)
+        dock.finished(nil)
+        XCTAssertEqual(dock.open, [list])
+        dock.finished(list)
+        XCTAssertEqual(dock.open, [])
+    }
+
+    /// ⌘Q pressed for a window must not end the watching.
+    func testQuitHasNoShortcut() throws {
+        let menu = MainMenu.make(settings: #selector(NSText.copy(_:)), target: self)
+        let app = try XCTUnwrap(menu.items.first?.submenu)
+        let quit = try XCTUnwrap(app.items.first { $0.action == #selector(NSApplication.terminate(_:)) })
+        XCTAssertEqual(quit.keyEquivalent, "")
+    }
+
+    private func window() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled, .closable],
+            backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        return window
+    }
+}

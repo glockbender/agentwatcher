@@ -14,6 +14,7 @@
 //                                 centre x y, then x y w h, in points from the top left
 //   ax findm <pid> <text>         as find, inside a menu only
 //   ax findw <pid> <title|-> <text>   as find, inside the window whose title ends with <title>
+//   ax switch <pid> <title> <label>   the switch beside a label of a settings window
 //   ax press <pid> <text>         press the first element whose identifier or title is <text>
 //   ax dismiss <pid> [keep …]     press every row's "×" except on rows whose text holds a kept name
 //   ax windows <pid>              frame and title of every window
@@ -21,7 +22,7 @@
 //   ax move <pid> <title|-> x y w h   set a window's frame; "-" is the untitled one (the widget)
 //   ax fullscreen <pid> <title|-> on|off   enter or leave the window's own full-screen space
 //   activate <pid>                bring an app forward
-//   glide x y [click]             move the pointer along an eased path, then click if asked and
+//   glide x y [click|right]       move the pointer along an eased path, then click if asked and
 //                                 print the wall time of the press
 //   drag x y x2 y2 [seconds]      glide to x y, press, move to x2 y2 along an eased path (0.8 s),
 //                                 release; prints the wall time of the press
@@ -134,6 +135,28 @@ func ax(_ args: [String]) {
         }
         guard let f = hit else { fail("none in \(args[2]): \(args[3])") }
         print(Int(f.midX), Int(f.midY), Int(f.minX), Int(f.minY), Int(f.width), Int(f.height))
+    case "switch":
+        // Measured on macOS 15.7.7: the switch of a settings row has no name, and a click on the
+        // row's label does not turn it. It is the one on the label's line.
+        guard args.count == 4 else { fail("ax switch <pid> <title> <label>") }
+        let page = window(args[2])
+        var label: CGRect?
+        _ = walk(page) { element in
+            guard text(element).hasSuffix(args[3]), let f = frame(element) else { return false }
+            label = f
+            return true
+        }
+        guard let line = label else { fail("none in \(args[2]): \(args[3])") }
+        var hit: CGRect?
+        _ = walk(page) { element in
+            guard attribute(element, kAXRoleAttribute) as? String == kAXCheckBoxRole, let f = frame(element),
+                f.midY >= line.minY, f.midY <= line.maxY
+            else { return false }
+            hit = f
+            return true
+        }
+        guard let f = hit else { fail("no switch beside: \(args[3])") }
+        print(Int(f.midX), Int(f.midY), Int(f.minX), Int(f.minY), Int(f.width), Int(f.height))
     case "press":
         var found: AXUIElement?
         _ = walk(app) { element in
@@ -230,7 +253,7 @@ func pause(until deadline: Date) {
     if wait > 0 { usleep(useconds_t(wait * 1_000_000)) }
 }
 
-func glide(to target: CGPoint, click: Bool) {
+func glide(to target: CGPoint, click: Bool, right: Bool = false) {
     let start = CGEvent(source: nil)!.location
     let began = Date()
     let duration = 0.63
@@ -243,10 +266,10 @@ func glide(to target: CGPoint, click: Bool) {
     }
     guard click else { return }
     usleep(250_000)
-    post(.leftMouseDown, target)
+    post(right ? .rightMouseDown : .leftMouseDown, target)
     let pressed = Date().timeIntervalSince1970
     usleep(90_000)
-    post(.leftMouseUp, target)
+    post(right ? .rightMouseUp : .leftMouseUp, target)
     print(String(format: "%.3f", pressed))
 }
 
@@ -689,8 +712,9 @@ case "activate":
     guard args.count == 2, let pid = pid_t(args[1]) else { fail("activate <pid>") }
     _ = NSRunningApplication(processIdentifier: pid)?.activate()
 case "glide":
-    guard args.count >= 3, let x = Double(args[1]), let y = Double(args[2]) else { fail("glide x y [click]") }
-    glide(to: CGPoint(x: x, y: y), click: args.count > 3 && args[3] == "click")
+    guard args.count >= 3, let x = Double(args[1]), let y = Double(args[2]) else { fail("glide x y [click|right]") }
+    let button = args.count > 3 ? args[3] : ""
+    glide(to: CGPoint(x: x, y: y), click: button == "click" || button == "right", right: button == "right")
 case "drag":
     guard args.count >= 5, let x = Double(args[1]), let y = Double(args[2]), let x2 = Double(args[3]),
         let y2 = Double(args[4])

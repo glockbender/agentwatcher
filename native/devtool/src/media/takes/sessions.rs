@@ -1,5 +1,5 @@
 use super::super::recording::Take;
-use super::super::scene::Scene;
+use super::super::scene::{Scene, numbers};
 use super::super::{NAMES, Result, args, sleep};
 use super::{finish_answer, full, turn};
 
@@ -171,36 +171,84 @@ pub(super) fn icon(s: &Scene, counts: bool) -> Result {
     take.finish()
 }
 
+/// The beacon is off until a person turns it on.
+fn turn_beacon_on(s: &Scene) -> Result {
+    let is_on = || {
+        std::fs::read_to_string(s.support.join("AgentWatch/settings.json")).is_ok_and(|text| {
+            text.replace(' ', "")
+                .contains("\"showsFullScreenDot\":true")
+        })
+    };
+    if !is_on() {
+        s.ax("press", args!["showWidgetSettings"])?;
+        sleep(1.5);
+        let page = s.find("find", "Waiting Beacon")?;
+        s.driver(args!["glide", page[0], page[1], "click"])?;
+        sleep(1.0);
+        let switch = s.ax("switch", args!["Waiting Beacon", "Show waiting beacon"])?;
+        let [x, y, ..] = numbers::<6>(&switch)?;
+        s.driver(args!["glide", x, y, "click"])?;
+        sleep(1.0);
+    }
+    if let Ok((_, title)) = s.settings_window() {
+        s.ax("close", &[title])?;
+    }
+    if is_on() {
+        Ok(())
+    } else {
+        Err("The waiting beacon did not turn on".into())
+    }
+}
+
+/// One tab asks while the person reads another: the ring, its menu, its list, and the way back.
 pub(super) fn fullscreen(s: &Scene) -> Result {
     let stage = full(s)?;
     s.show_widget(false)?;
-    s.end_others()?;
+    if s.last_turn(&s.state.asker) == "userInputRequired" {
+        let before = s.count("turnCompleted", &s.state.asker);
+        s.press(NAMES[0], "enter")?;
+        s.require_event("turnCompleted", before, 60, &s.state.asker)?;
+    }
+    turn(s, "turnCompleted", "Check the task list is not done")?;
+    turn_beacon_on(s)?;
     s.select(NAMES[0])?;
+    sleep(1.0);
     let title = s.window_title()?;
     s.driver(args!["ax", "fullscreen", s.state.ghost, title, "on"])?;
     let result = (|| {
         sleep(3.0);
-        s.driver(args!["glide", 700, 600])?;
-        sleep(1.0);
-        turn(s, "turnCompleted", "Check the task list is not done")?;
+        s.driver(args!["glide", 760, 420])?;
         let take = Take::begin(s, "fullscreen", stage)?;
         sleep(1.5);
         let asked = s.count("userInputRequired", &s.state.asker);
+        let before = s.count("turnCompleted", &s.state.asker);
         take.mark("ask")?;
         s.say(
             NAMES[0],
-            "Run `task --list` and tell me in one line which task builds the app bundle.",
+            "Run `task --list` and tell me in one line which task formats the code.",
         )?;
+        sleep(1.0);
+        take.mark("other-tab")?;
+        s.select(NAMES[2])?;
         s.require_event("userInputRequired", asked, 60, &s.state.asker)?;
         take.mark("waiting")?;
-        let before = s.count("turnCompleted", &s.state.asker);
-        sleep(3.0);
-        s.driver(args!["glide", 850, 0])?;
-        take.mark("bar")?;
-        sleep(2.5);
-        s.driver(args!["glide", 950, 400])?;
-        take.mark("back")?;
-        sleep(3.0);
+        sleep(2.6);
+        let [x, y, ..] = s.find("find", "waiting for a reply")?;
+        take.right_click(s, x, y)?;
+        take.mark("menu")?;
+        sleep(2.8);
+        s.driver(args!["key", 53])?;
+        take.mark("menu-closed")?;
+        sleep(0.8);
+        take.glide_click(s, x, y)?;
+        take.mark("list")?;
+        sleep(2.4);
+        // The only waiting chat; its row reads as one text: name, project, branch.
+        let row = s.ax("findw", args!["Projects & Recent", "agent-watch · main"])?;
+        let [cx, cy, ..] = numbers::<6>(&row)?;
+        take.glide_click(s, cx, cy)?;
+        take.mark("chat")?;
+        sleep(2.4);
         take.mark("approve")?;
         s.press(NAMES[0], "enter")?;
         finish_answer(s, &take, before, &s.state.asker)?;
@@ -208,7 +256,7 @@ pub(super) fn fullscreen(s: &Scene) -> Result {
         take.finish()
     })();
     let exit = s
-        .driver(args!["ax", "fullscreen", s.state.ghost, NAMES[0], "off"])
-        .map(|_| ());
-    result.and(exit)
+        .window_title()
+        .and_then(|title| s.driver(args!["ax", "fullscreen", s.state.ghost, title, "off"]));
+    result.and(exit.map(|_| ()))
 }

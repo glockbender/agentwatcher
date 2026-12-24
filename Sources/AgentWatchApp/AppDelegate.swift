@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenu: StatusMenu?
     private var projectsWindow: ProjectBrowserWindow?
+    private let dock = DockPresence()
     /// The counts drawn into the status item, or `nil` while it shows the plain app glyph.
     private var menuBarIconView: MenuBarIconView?
     /// What the icon is currently showing. Kept so that the drawing follows a change rather
@@ -170,15 +171,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private lazy var waitingChats = WaitingChatsModel(
         focus: { [weak self] id in
-            self?.supervisor.focusSession(id: id, requireDesktopLink: true) ?? .nothingRaised
+            guard let self else { return .nothingRaised }
+            let click = supervisor.focusSession(id: id, requireDesktopLink: true)
+            if click == .raised {
+                dock.finished(projectsWindow?.window)
+            }
+            return click
         },
         resetBeacon: { [weak self] id in self?.supervisor.resetCodexQuestionBeacon(forSessionWithID: id) })
     private lazy var fullScreenDot = FullScreenDot(
-        openWaiting: { [weak self] screen in self?.navigate(to: .waiting, on: screen) },
-        openSettings: { [weak self] in
-            self?.settingsWindow.model.go(.waitingBeacon)
-            self?.showWidgetSettings()
-        })
+        menu: WaitingBeaconMenu(
+            canReset: { [weak self] in self?.waitingChats.canResetBeacon == true },
+            reset: { [weak self] in self?.waitingChats.resetEveryBeacon() },
+            settings: { [weak self] in
+                self?.settingsWindow.model.go(.waitingBeacon)
+                self?.showWidgetSettings()
+            }),
+        openWaiting: { [weak self] screen in self?.navigate(to: .waiting, on: screen) })
     private var pendingDestination: WatchDestination?
     private var readyForNavigation = false
     private var appearanceObservation: NSKeyValueObservation?
@@ -225,6 +234,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        dock.onEmpty = { [weak self] in self?.updater.showHeldOffer() }
+        NSApplication.shared.mainMenu = MainMenu.make(settings: #selector(openSettings), target: self)
         // Wired here rather than at construction: the collaborators it reaches are built
         // lazily, and a write during start-up would otherwise build them out of order.
         settings.onChange = { [weak self] setting in
@@ -325,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        dock.onEmpty = nil
         ingress.stop()
         supervisor.stop()
         resourceMonitor.stop()
@@ -815,7 +827,12 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if readyForNavigation { showProjects() }
+        guard readyForNavigation, !dock.bringBack() else { return false }
+        if let last = dock.closedLast, last === settingsWindow.window {
+            showWidgetSettings()
+        } else {
+            showProjects()
+        }
         return false
     }
 
@@ -839,6 +856,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
                 updateProjects(supervisor.sessions, refresh: true)
             }
         }
+        willShow(projectsWindow?.window, on: filter == .waiting ? ProjectBrowserWindow.waitingScreen(screen) : nil)
         projectsWindow?.presentRecent(filter: filter, on: screen)
     }
 
@@ -854,7 +872,20 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     }
 
     func showWidgetSettings() {
+        presentSettings()
+    }
+
+    @objc private func openSettings() { showWidgetSettings() }
+
+    private func presentSettings() {
+        willShow(settingsWindow.window)
         settingsWindow.present()
+    }
+
+    private func willShow(_ window: NSWindow?, on screen: NSScreen? = nil) {
+        guard let window else { return }
+        let target = screen ?? window.screen ?? NSScreen.main
+        dock.willShow(window, overFullScreen: target.map(FullScreenDot.isFullScreen) ?? false)
     }
 
     /// `Connect Agent →` in the empty widget: the settings window, on the Tooling page, at the
@@ -862,7 +893,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
     func showSetupGuide() {
         settingsWindow.model.tooling.startSetup()
         settingsWindow.model.go(.tooling)
-        settingsWindow.present()
+        presentSettings()
     }
 
     func toolingFacts() -> ToolingFacts {

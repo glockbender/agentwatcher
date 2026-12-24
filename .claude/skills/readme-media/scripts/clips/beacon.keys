@@ -1,0 +1,7 @@
+# The whole screen while the question comes up in a tab the person has left, then twice closer to
+# the ring and its menu, and back out for the list, the chat and its answer.
+@ask-1.0        0 0 2304
+@waiting+0.7    0 0 2304
+@waiting+1.5    1152 0 1152
+@menu-closed+0.2  1152 0 1152
+@menu-closed+1.0  0 0 2304

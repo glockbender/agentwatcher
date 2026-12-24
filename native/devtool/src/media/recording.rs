@@ -209,6 +209,9 @@ impl Take {
     pub fn glide_click(&self, scene: &Scene, x: i32, y: i32) -> Result {
         self.tap(scene, args!["glide", x, y, "click"], x, y)
     }
+    pub fn right_click(&self, scene: &Scene, x: i32, y: i32) -> Result {
+        self.tap(scene, args!["glide", x, y, "right"], x, y)
+    }
     pub fn drag(&self, scene: &Scene, x: i32, y: i32, x2: i32, y2: i32) -> Result {
         self.tap(scene, args!["drag", x, y, x2, y2], x, y)
     }

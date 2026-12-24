@@ -148,6 +148,7 @@ final class SessionHoverCard {
         // card whenever the app is inactive, which for this app is always.
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
+        panel.canHide = false
         // The card must never take the pointer. Under it, the row would see the pointer
         // leave, hide the card, see the pointer return, and show it again — a flicker with
         // no way out.

@@ -18,7 +18,17 @@ const SHARE: &str = "/Volumes/My Shared Files/aw";
 const TOOL: &str = "/Users/admin/.local/bin/agent-watch-devtool";
 const USAGE: &str = "media vm stand | grant | up [bare] | sync [app] | shoot [step] | run <take> | fetch [take ...] | down | sh <command>";
 const STEPS: &[&str] = &[
-    "setup", "stage", "start", "menu", "order", "rows", "look", "folders", "icon", "counts",
+    "setup",
+    "stage",
+    "start",
+    "menu",
+    "order",
+    "rows",
+    "look",
+    "folders",
+    "fullscreen",
+    "icon",
+    "counts",
 ];
 
 fn io<T>(r: std::io::Result<T>) -> R<T> {
@@ -551,7 +561,7 @@ mod tests {
             }
         }
         for (args, most) in [
-            (&["shoot"][..], 45),
+            (&["shoot"][..], 46),
             (&["shoot", "counts"], 1),
             (&["grant"], 7),
             (&["up"], 7),

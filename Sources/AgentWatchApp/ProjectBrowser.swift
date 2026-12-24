@@ -380,15 +380,17 @@ final class ProjectBrowserWindow: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
+    /// The screen the waiting chats open on: the beacon's, or the one with the pointer.
+    static func waitingScreen(_ preferred: NSScreen?) -> NSScreen? {
+        preferred ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+    }
+
     func presentRecent(filter: ProjectBrowserFilter, on preferredScreen: NSScreen?) {
         guard let window else { return }
         model.showRecent(filter: filter)
         let wasKey = window.isKeyWindow
         let showsWaiting = filter == .waiting
-        let targetScreen =
-            showsWaiting
-            ? preferredScreen ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
-            : nil
+        let targetScreen = showsWaiting ? Self.waitingScreen(preferredScreen) : nil
 
         // Waiting can open from another app's full-screen Space, including Split View.
         window.collectionBehavior =

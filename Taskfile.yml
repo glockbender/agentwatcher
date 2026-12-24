@@ -141,8 +141,15 @@ tasks:
       - task: core-ffi
       - DOC_RENDER_DIR=docs/images swift test --filter DocumentationRenderProbe
 
+  app-icon:
+    desc: Redraw the app's icon, Resources/AppIcon.icns, offscreen
+    cmds:
+      - task: core-ffi
+      - ICON_RENDER_DIR=.build/AppIcon.iconset swift test --filter AppIconProbe
+      - iconutil --convert icns --output Resources/AppIcon.icns .build/AppIcon.iconset
+
   readme-menu:
-    desc: Take the README's picture of the menu from a real menu, open on screen for a second
+    desc: Take the README's pictures of the menu and of Projects & Recent from the real ones
     cmds:
       # Keep the pointer away from the menu, or a line under it is highlighted. macOS asks
       # once for Screen Recording permission.

@@ -115,7 +115,8 @@ or a message in one. `docs/paid-checks.md` says which checks are paid and which 
 - **The pictures of the README and `docs/guide` are drawn from code; redraw them in the change that alters what they
   show.** `task readme-images` draws them offscreen from the invented sessions in
   `ReadmeShowcase`. `task readme-menu` opens a real menu for a second and takes only its window,
-  with Screen Recording permission. Both refuse to run unless a Retina display is the main one.
+  and takes Projects & Recent from a real window past the edge of the screen, with Screen Recording
+  permission. Both refuse to run unless a Retina display is the main one.
   The clips (`docs/images/clip-*.avif`) are screen recordings: the `readme-media` skill records and
   cuts them again. The Windows pictures (`docs/images/windows-*.png`) are taken in Windows Sandbox:
   `sandbox-check.ps1 -PicturesOnly` leaves new ones in the run's `out` folder.
