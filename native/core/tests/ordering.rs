@@ -14,6 +14,7 @@
 
 mod support;
 
+use agent_watch_core::presence::RowDismissal;
 use agent_watch_core::{
     AgentSource, Moment, SessionBlock, SessionMode, SessionOrder, SessionOrdering, SessionPhase,
     SessionSnapshot, presence,
@@ -133,14 +134,20 @@ fn each_session_is_in_the_block_its_state_names() {
     }
 }
 
+/// When a session that has no `×` yet gets one.
+fn wakes(session: &SessionSnapshot) -> Moment {
+    match presence::dismissal(session, start()) {
+        RowDismissal::NotOffered { until } => until,
+        other => panic!("no button until a moment: {other:?}"),
+    }
+}
+
 /// A session opened a moment ago is not forgotten yet: it stays among the active until it has
 /// been silent as long as it takes for its `×` to start working.
 #[test]
 fn a_session_that_never_worked_drops_down_when_its_dismiss_button_wakes_up() {
     let session = claude_session(SessionPhase::Idle, start());
-    let wakes = presence::dismissal(&session, start())
-        .becomes_dismissible_at()
-        .expect("a moment the button starts working at");
+    let wakes = wakes(&session);
 
     assert_eq!(
         SessionBlock::of(&session, wakes.before(seconds(1))),
@@ -377,9 +384,7 @@ fn a_session_drops_into_never_started_by_time_alone() {
     let mut ordering = SessionOrdering::new();
     let quiet = session(0, SessionPhase::Idle);
     let busy = worked(session_at(1, SessionPhase::Completed, later(60)));
-    let wakes = presence::dismissal(&quiet, start())
-        .becomes_dismissible_at()
-        .expect("a moment the button starts working at");
+    let wakes = wakes(&quiet);
 
     assert_eq!(
         order_at(

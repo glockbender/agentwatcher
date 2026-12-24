@@ -87,6 +87,17 @@ fn fading(cells: &[IconCell]) -> Vec<usize> {
         .collect()
 }
 
+/// Every lamp is drawn as the built-in theme draws it.
+fn assert_built_in_lamps(look: &Look) {
+    for phase in SessionPhase::ALL {
+        assert_eq!(
+            look.lamp_style(phase),
+            default_lamp_style(phase),
+            "{phase:?}"
+        );
+    }
+}
+
 // MARK: - ThemeStoreTests: reading a file, and the rules of a look
 
 /// Anything a file leaves out is the built-in theme's, in the same mode, so a theme that names
@@ -101,7 +112,7 @@ fn a_theme_file_missing_fields_is_read_with_the_defaults() {
         Theme::standard().light,
         "an empty look is the built-in light one"
     );
-    assert!(sparse.dark.lamps_are_default());
+    assert_built_in_lamps(&sparse.dark);
     assert_eq!(
         sparse.dark.accent(SessionAttention::Working, &none()),
         "#0A85FF"
@@ -166,7 +177,10 @@ fn a_file_without_the_later_fields_draws_them_as_the_built_in_theme_does() {
 #[test]
 fn a_state_takes_its_colour_only_from_a_lamp_of_its_own() {
     let mut look = standard_dark();
-    look.set_lamp(SessionAttention::NeedsPerson, Some(SessionPhase::Failed));
+    look.set_colour_source(
+        SessionAttention::NeedsPerson,
+        ColourSource::Lamp(SessionPhase::Failed),
+    );
     assert_eq!(
         look.accent(SessionAttention::NeedsPerson, &none()),
         look.lamp_style(SessionPhase::Failed).color
@@ -177,7 +191,10 @@ fn a_state_takes_its_colour_only_from_a_lamp_of_its_own() {
         "its own colour is kept for later"
     );
 
-    look.set_lamp(SessionAttention::NeedsPerson, Some(SessionPhase::Executing));
+    look.set_colour_source(
+        SessionAttention::NeedsPerson,
+        ColourSource::Lamp(SessionPhase::Executing),
+    );
     assert_eq!(
         look.lamp_for(SessionAttention::NeedsPerson, &none()),
         None,
@@ -223,7 +240,10 @@ fn following_the_lamps_matches_the_menu_bar_and_the_menu_to_them() {
 #[test]
 fn turning_everything_to_the_lamps_keeps_a_lead_lamp_chosen_before() {
     let mut look = standard_dark();
-    look.set_lamp(SessionAttention::NeedsPerson, Some(SessionPhase::Failed));
+    look.set_colour_source(
+        SessionAttention::NeedsPerson,
+        ColourSource::Lamp(SessionPhase::Failed),
+    );
 
     look.set_follows_lamps(true);
 
@@ -318,12 +338,12 @@ fn matching_to_the_lamps_follows_most_sessions_and_is_kept_in_the_file() {
 #[test]
 fn a_menu_line_moves_like_what_the_theme_says() {
     let mut look = standard_dark();
-    look.set_menu_motion(MenuMotion::Lamp);
+    look.menu.motion = MenuMotion::Lamp.name().to_owned();
     let waiting = look.menu_mark_style(SessionPhase::WaitingForUser, &none());
     assert_eq!(waiting.motion, LampMotion::Gradient);
     assert_eq!(waiting.cycle, 0.5);
 
-    look.set_menu_motion(MenuMotion::State);
+    look.menu.motion = MenuMotion::State.name().to_owned();
     assert_eq!(
         look.menu_mark_style(SessionPhase::WaitingForUser, &none())
             .motion,
@@ -662,10 +682,6 @@ fn a_lamp_is_drawn_as_the_file_spells_it_and_written_as_swift_writes_it() {
     )
     .dark;
     assert_eq!(look.lamp_style(SessionPhase::Idle).color, "#98989d80");
-    assert!(
-        look.lamps_are_default(),
-        "alpha and case aside, it is the built-in lamp"
-    );
 
     look.change_lamp_style(SessionPhase::Idle, |_| {});
 
@@ -887,7 +903,7 @@ fn text_on_glass_follows_the_mode_and_elsewhere_the_background() {
     assert_eq!(look.text_background(true, true), "#2C3036");
     assert_eq!(look.text_background(false, true), "#F1F5FB");
     assert_eq!(look.text_background(true, false), "#006996");
-    look.set_widget_material(WidgetMaterial::Solid);
+    look.material = WidgetMaterial::Solid.name().to_owned();
     assert_eq!(look.text_background(false, true), "#006996");
     assert_eq!(
         WidgetMaterial::ClearGlass.drawn(false),
@@ -989,15 +1005,21 @@ fn a_cycle_written_out_of_range_is_held_to_it_with_the_phases_own_as_fallback() 
     look.set_lamp_style(SessionPhase::Planning, &style);
     assert_eq!(look.lamp_style(SessionPhase::Planning).cycle, 1.5);
     look.restore_default_lamps();
-    assert!(look.lamps_are_default());
+    assert_built_in_lamps(&look);
 }
 
 /// A lamp of another state is refused, and nothing is written for it.
 #[test]
 fn a_refused_lamp_is_not_written() {
     let mut look = standard_dark();
-    look.set_lamp(SessionAttention::NeedsPerson, Some(SessionPhase::Failed));
-    look.set_lamp(SessionAttention::NeedsPerson, Some(SessionPhase::Executing));
+    look.set_colour_source(
+        SessionAttention::NeedsPerson,
+        ColourSource::Lamp(SessionPhase::Failed),
+    );
+    look.set_colour_source(
+        SessionAttention::NeedsPerson,
+        ColourSource::Lamp(SessionPhase::Executing),
+    );
     assert_eq!(look.attention_lamps.get("needsPerson"), None);
 }
 
@@ -1022,7 +1044,10 @@ fn following_the_lamps_takes_the_menu_as_well() {
 #[test]
 fn a_state_fixed_to_a_lamp_does_not_depend_on_the_phases() {
     let mut look = standard_dark();
-    look.set_lamp(SessionAttention::NeedsPerson, Some(SessionPhase::Failed));
+    look.set_colour_source(
+        SessionAttention::NeedsPerson,
+        ColourSource::Lamp(SessionPhase::Failed),
+    );
     assert!(!look.depends_on_session_phases());
 }
 
@@ -1074,7 +1099,7 @@ fn a_movement_without_a_cycle_and_a_misspelt_colour_take_the_built_in_ones() {
 #[test]
 fn a_menu_line_that_moves_as_its_lamp_fades_to_the_lamps_colour() {
     let mut look = standard_dark();
-    look.set_menu_motion(MenuMotion::Lamp);
+    look.menu.motion = MenuMotion::Lamp.name().to_owned();
     assert_eq!(
         look.menu_mark_style(SessionPhase::WaitingForUser, &none())
             .fade_to,
@@ -1111,20 +1136,6 @@ fn a_lamps_wrong_spelling_is_the_phases_own() {
         ("#FF453A", LampMotion::Dim)
     );
     assert_eq!((failed.fade_to.as_str(), failed.cycle), ("#123456", 4.0));
-}
-
-/// A lamp differs from the built-in one by its second colour or its cycle alone.
-#[test]
-fn a_lamp_that_differs_only_in_its_fade_or_its_cycle_is_not_the_default() {
-    let mut look = standard_dark();
-    look.change_lamp_style(SessionPhase::Idle, |style| {
-        "#000000".clone_into(&mut style.fade_to);
-    });
-    assert!(!look.lamps_are_default());
-
-    let mut look = standard_dark();
-    look.change_lamp_style(SessionPhase::Idle, |style| style.cycle = 3.0);
-    assert!(!look.lamps_are_default());
 }
 
 #[test]

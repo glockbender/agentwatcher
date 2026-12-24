@@ -27,21 +27,6 @@ pub enum RowDismissal {
     NotOffered { until: Moment },
 }
 
-impl RowDismissal {
-    /// When this row's `×` starts working, or `None` because it already does.
-    ///
-    /// Carried on the answer so that a caller who has to wake up for the moment takes it from
-    /// here rather than working it out again. The same arithmetic in two places is how a
-    /// threshold changed in one of them leaves a timer firing at the wrong moment, with
-    /// nothing to notice.
-    pub const fn becomes_dismissible_at(self) -> Option<Moment> {
-        match self {
-            Self::Now => None,
-            Self::NotYet { at } | Self::NotOffered { until: at } => Some(at),
-        }
-    }
-}
-
 /// What a person can do about this session's row at `now`.
 ///
 /// A session the app will never revisit on its own needs a way out by hand. `closed` is

@@ -55,18 +55,6 @@ fn a_rectangle_with_a_negative_size_holds_the_points_between_its_ends() {
 }
 
 #[test]
-fn a_rectangle_holds_another_up_to_and_including_its_edges() {
-    let outer = Rect::new(0.0, 0.0, 100.0, 50.0);
-
-    assert!(outer.contains_rect(&outer));
-    assert!(outer.contains_rect(&Rect::new(10.0, 10.0, 90.0, 40.0)));
-    assert!(!outer.contains_rect(&Rect::new(10.0, 10.0, 90.5, 40.0)));
-    assert!(!outer.contains_rect(&Rect::new(10.0, 10.0, 90.0, 40.5)));
-    assert!(!outer.contains_rect(&Rect::new(-0.5, 10.0, 10.0, 10.0)));
-    assert!(!outer.contains_rect(&Rect::new(10.0, -0.5, 10.0, 10.0)));
-}
-
-#[test]
 fn an_inset_takes_the_same_amount_off_both_ends_of_each_side() {
     let rect = Rect::new(10.0, 20.0, 100.0, 50.0).inset_by(6.0, 4.0);
 

@@ -145,14 +145,9 @@ fn every_phase_gets_one_of_the_three_answers() {
     for phase in all_phases() {
         let answer = presence::dismissal(&snapshot(phase), now());
         match answer {
-            RowDismissal::Now => assert_eq!(
-                answer.becomes_dismissible_at(),
-                None,
-                "{phase:?} already offers a working button"
-            ),
+            RowDismissal::Now => {}
             RowDismissal::NotYet { at } | RowDismissal::NotOffered { until: at } => {
                 assert_eq!(at, now().after(DEFAULT_DISCONNECT_AFTER), "{phase:?}");
-                assert_eq!(answer.becomes_dismissible_at(), Some(at), "{phase:?}");
             }
         }
     }
