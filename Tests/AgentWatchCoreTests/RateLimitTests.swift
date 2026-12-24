@@ -8,16 +8,14 @@ import XCTest
 final class RateLimitTests: XCTestCase {
     func testRateLimitArrivesAsInactivityThroughBothRedactions() throws {
         let now = Date(timeIntervalSince1970: 1000)
-        let captured = try HookCaptureRedactor.redact(
-            declaredEvent: "StopFailure",
-            payload: .object([
-                "session_id": .string("limited-session"),
-                "error": .string("rate_limit"),
-            ])
-        )
+        // As the sender's own redaction leaves it; the core redacts it again.
         let event = try RustCore.event(
-            for:
-                HookIngressRequest(source: .claude, declaredEvent: captured.declaredEvent, payload: captured.payload),
+            for: HookIngressRequest(
+                source: .claude, declaredEvent: "StopFailure",
+                payload: .object([
+                    "session_id": .string(HookCaptureRedactor.labelOnTheSocket(forRawIdentifier: "limited-session")),
+                    "error": .string("rate_limit"),
+                ])),
             observedAt: now
         )
         var engine = SessionStateEngine()
@@ -75,7 +73,7 @@ final class RateLimitTests: XCTestCase {
     }
 
     /// The endings that clear a limit are the core's `reducer` cases; what is left here is the
-    /// memory file, which this side still writes.
+    /// memory file.
     func testAnotherEndingOrLossOfStateClearsTheLimitInWhatIsRemembered() {
         let now = Date(timeIntervalSince1970: 1000)
         var limited = testSession(phase: .rateLimited, lastObservedAt: now + 1)
@@ -90,10 +88,8 @@ final class RateLimitTests: XCTestCase {
     ) throws -> EventEnvelope {
         var payload = fields
         payload["session_id"] = .string("limited-session")
-        let captured = try HookCaptureRedactor.redact(declaredEvent: name, payload: .object(payload))
         return try RustCore.event(
-            for:
-                HookIngressRequest(source: .claude, declaredEvent: captured.declaredEvent, payload: captured.payload),
+            for: HookIngressRequest(source: .claude, declaredEvent: name, payload: .object(payload)),
             observedAt: Date(timeIntervalSince1970: 1000 + seconds)
         )
     }

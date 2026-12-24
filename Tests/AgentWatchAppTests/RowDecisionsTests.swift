@@ -7,9 +7,10 @@ import XCTest
 
 @testable import AgentWatchApp
 
-/// The core's decisions about a row (`widget_row_parts`, with the row's words) against the Swift
-/// rules they replaced (`RowDecisions.Swift`): the parts drawn, where the part that gives way
-/// goes, what stands where the `×` goes, the name read aloud and the timer's tone.
+/// The core's decisions about a row (`widget_row_parts`, with the row's words) as they reach the
+/// row the widget draws: the parts drawn, where the part that gives way goes, what stands where
+/// the `×` goes, the name read aloud and the timer's tone. The rules themselves have their cases
+/// in `native/core/tests/widget_row_parts.rs`.
 @MainActor
 final class RowDecisionsTests: XCTestCase {
     private static var sessions: [SessionSnapshot] {
@@ -20,7 +21,7 @@ final class RowDecisionsTests: XCTestCase {
     /// names none is repaired to give the name), the column held and given up, the styles that
     /// change which words a row has, one kind counted, and a template with no part to give way.
     private static var layouts: [RowLayout] {
-        let givingWay = (RowTemplateCore.partsGivingWay() ?? []).compactMap(RowPart.init(rawValue:))
+        let givingWay = RowTemplateCore.partsGivingWay().compactMap(RowPart.init(rawValue:))
         let every = RowPart.allCases
         var layouts: [RowLayout] = [.standard, .standard.changing(reservesDismissColumn: true)]
         for flexible in givingWay {
@@ -48,7 +49,7 @@ final class RowDecisionsTests: XCTestCase {
         Date(timeIntervalSinceReferenceDate: 800_000_400), .init(timeIntervalSinceReferenceDate: 800_010_000),
     ]
 
-    func testTheCoreDecidesARowAsTheAppDid() throws {
+    func testTheCoreDecidesEveryRowUnderEveryTemplate() throws {
         let sessions = try Self.sessions
         var checked = 0
         for layout in Self.layouts {
@@ -57,29 +58,22 @@ final class RowDecisionsTests: XCTestCase {
                     let rows = layout.rows(of: sessions, now: now, watchesResources: watches)
                     for (session, texts) in zip(sessions, rows) {
                         let label =
-                            "\(session.id) \(layout.parts.map(\.rawValue)) \(layout.flexible?.rawValue ?? "-") \(now) \(watches)"
-                        // The core answered, so that a fallback cannot pass for it.
-                        let drawn = try XCTUnwrap(texts.drawn, label).compactMap(RowPart.init(rawValue:))
-                        XCTAssertTrue(
-                            RowDecisions.drawnParts(
-                                texts, snapshot: session, layout: layout, showsResources: texts.showsResources
-                            ).fromCore, label)
-                        XCTAssertEqual(drawn.count, texts.drawn?.count, label)
-                        XCTAssertEqual(
-                            drawn,
-                            RowDecisions.Swift.drawnParts(
-                                texts, snapshot: session, layout: layout, showsResources: texts.showsResources),
-                            label)
+                            "\(session.id) \(layout.parts.map(\.rawValue)) \(layout.flexible?.rawValue ?? "-") "
+                            + "\(now) \(watches)"
+                        let (drawn, fromCore) = RowDecisions.drawnParts(
+                            texts, layout: layout, showsResources: texts.showsResources)
+                        XCTAssertTrue(fromCore, label)
+                        XCTAssertEqual(drawn.map(\.rawValue), texts.drawn, label)
                         // Counted in parts, the counters once.
                         let index = drawn.first { $0 == layout.flexible }.map { flexible in
                             drawn.prefix { $0 != flexible }.count
                         }
                         XCTAssertEqual(texts.flexibleIndex, index, label)
+                        XCTAssertFalse(try XCTUnwrap(texts.accessibleName, label).isEmpty, label)
+                        // The column a preview's row takes, told here, is the one the core gives.
                         XCTAssertEqual(
-                            try XCTUnwrap(texts.dismissColumn, label),
-                            RowDecisions.Swift.dismissColumn(texts.dismissal, layout: layout), label)
-                        XCTAssertEqual(
-                            try XCTUnwrap(texts.accessibleName, label), RowDecisions.Swift.accessibleName(texts), label)
+                            RowDecisions.dismissColumn(.unanswered, dismissal: texts.dismissal, layout: layout),
+                            try XCTUnwrap(texts.dismissColumn, label), label)
                         checked += 1
                     }
                 }
@@ -90,18 +84,26 @@ final class RowDecisionsTests: XCTestCase {
 
     /// Around each edge, a millisecond either side: a moment built from 1970's count lands a
     /// tenth of a microsecond off the exact edge, and which side depends on the number.
-    func testTheTimersMomentsGiveTheToneTheAppGave() throws {
-        let offsets: [TimeInterval] = [-1, 0, 0.001, 14.999, 15.001, 59.999, 60.001, 3_600]
+    func testTheTimersMomentsGiveTheTone() throws {
+        let working: [(offset: TimeInterval, tone: RowDecisions.TimerTone)] = [
+            (-1, .current), (0, .current), (0.001, .current), (14.999, .current), (15.001, .quiet),
+            (59.999, .quiet), (60.001, .stale), (3_600, .stale),
+        ]
         var phases = Set<SessionPhase>()
         for session in try Self.sessions {
             let texts = RowLayout.standard.rows(of: [session], now: moments[0], watchesResources: false)[0]
             let timer = try XCTUnwrap(texts.timer, session.id)
             phases.insert(session.phase)
-            for offset in offsets {
-                let now = session.lastObservedAt.addingTimeInterval(offset)
+            for (offset, tone) in working {
+                let expected: RowDecisions.TimerTone =
+                    switch session.phase {
+                    case .planning, .executing, .waitingForChildren: tone
+                    case .disconnected: .noSignal
+                    default: .current
+                    }
                 XCTAssertEqual(
-                    RowDecisions.timerTone(timer, snapshot: session, now: now),
-                    RowDecisions.Swift.timerTone(session, now: now), "\(session.id) \(offset)")
+                    RowDecisions.timerTone(timer, now: session.lastObservedAt.addingTimeInterval(offset)),
+                    expected, "\(session.id) \(offset)")
             }
         }
         XCTAssertEqual(phases, Set(SessionPhase.allCases), "a phase no session in the fixtures is in")
@@ -109,39 +111,54 @@ final class RowDecisionsTests: XCTestCase {
 
     /// Memory on either side of 1024 MB and of each tenth of a gigabyte, loads around a
     /// percent and past every core, and no figure at all, in every style.
-    func testTheCoreWritesTheFiguresAsTheAppDid() throws {
-        let mib: UInt64 = 1_048_576
-        let footprints: [UInt64] =
-            [
-                0, 1, 512 * 1024, mib - 1, mib, 1023 * mib, 1023 * mib + mib / 2 - 1, 1023 * mib + mib / 2,
-                1024 * mib - 1, 1024 * mib, 1024 * mib + 1, 1536 * mib, 1 << 50, UInt64.max,
-            ]
-            // Either side of where one decimal of gigabytes rounds up.
-            + [1.05, 1.15, 1.25, 2.55, 9.95, 10.05, 99.95].flatMap { gigabytes -> [UInt64] in
-                let edge = UInt64(gigabytes * 1_073_741_824)
-                return [edge - 1, edge, edge + 1]
-            }
-        let loads: [Double?] = [nil, 0, 0.004, 0.005, 0.0051, 0.125, 0.5, 0.995, 1, 9.99, 9.995, 14, 100, -0.5]
-        let figures: [ResourceFigure?] =
-            [nil] + footprints.flatMap { footprint in loads.map { ResourceFigure(footprint: footprint, cpuLoad: $0) } }
-        for style in [RowLayout.ResourceStyle.memory, .processor, .both] {
-            let core = try XCTUnwrap(RowCore.resourceTexts(style: style.rawValue, figures: figures), "\(style)")
-            XCTAssertEqual(core.count, figures.count)
-            for (figure, texts) in zip(figures, core) {
-                XCTAssertEqual(
-                    texts, RowDecisions.Swift.resourceTexts(style, figure: figure),
-                    "\(style) \(String(describing: figure))")
+    func testTheCoreWritesTheFigures() throws {
+        var memory: [(footprint: UInt64, text: String)] = [
+            (0, "0 MB"), (1, "0 MB"), (524_288, "0 MB"), (1_048_575, "1 MB"), (1_048_576, "1 MB"),
+            // 1023 MB, and the last byte before 1023.5 MB and that byte.
+            (1_072_693_248, "1023 MB"), (1_073_217_535, "1023 MB"), (1_073_217_536, "1024 MB"),
+            // The last byte before 1024 MB, 1024 MB, one byte more.
+            (1_073_741_823, "1024 MB"), (1_073_741_824, "1.0 GB"), (1_073_741_825, "1.0 GB"),
+            (1_610_612_736, "1.5 GB"), (1_125_899_906_842_624, "1048576.0 GB"),
+            (UInt64.max, "17179869184.0 GB"),
+        ]
+        // Either side of where one decimal of gigabytes rounds up.
+        let edges: [(gigabytes: Double, below: String, above: String)] = [
+            (1.05, "1.0 GB", "1.1 GB"), (1.15, "1.1 GB", "1.2 GB"), (1.25, "1.2 GB", "1.3 GB"),
+            (2.55, "2.5 GB", "2.6 GB"), (9.95, "9.9 GB", "10.0 GB"), (10.05, "10.0 GB", "10.1 GB"),
+            (99.95, "99.9 GB", "100.0 GB"),
+        ]
+        for (gigabytes, below, above) in edges {
+            let edge = UInt64(gigabytes * 1_073_741_824)
+            memory += [(edge - 1, below), (edge, below), (edge + 1, above)]
+        }
+        let loads: [(load: Double?, text: String)] = [
+            (nil, "–"), (0, "0%"), (0.004, "0%"), (0.005, "0%"), (0.0051, "1%"), (0.125, "12%"), (0.5, "50%"),
+            (0.995, "100%"), (1, "100%"), (9.99, "999%"), (9.995, "999%"), (14, "1400%"), (100, "10000%"),
+            (-0.5, "0%"),
+        ]
+        var figures: [ResourceFigure?] = [nil]
+        var expected = [["–", "–"]]
+        for (footprint, written) in memory {
+            for (load, percent) in loads {
+                figures.append(ResourceFigure(footprint: footprint, cpuLoad: load))
+                expected.append([written, percent])
             }
         }
-        for cores in [1, 2, 8, 9, 10, 14, 64, 1_024] {
-            let core = try XCTUnwrap(RowCore.widestFigures(cores: cores))
-            XCTAssertEqual(core.memory, RowDecisions.Swift.widestMemory)
-            XCTAssertEqual(core.load, RowDecisions.Swift.widestLoad(cores: cores), "\(cores) cores")
+        XCTAssertEqual(RowDecisions.resourceTexts(.both, figures: figures), expected)
+        XCTAssertEqual(RowDecisions.resourceTexts(.memory, figures: figures), expected.map { [$0[0]] })
+        XCTAssertEqual(RowDecisions.resourceTexts(.processor, figures: figures), expected.map { [$0[1]] })
+        // Every core busy, but no more than 999%.
+        for (cores, load) in [
+            (1, "100%"), (2, "200%"), (8, "800%"), (9, "900%"), (10, "999%"), (14, "999%"), (64, "999%"),
+            (1_024, "999%"),
+        ] {
+            let widest = try XCTUnwrap(RowCore.widestFigures(cores: cores))
+            XCTAssertEqual(widest.memory, ["1023 MB", "99.9 GB"])
+            XCTAssertEqual(widest.load, load, "\(cores) cores")
         }
     }
 
-    /// A row built from the core's answer draws what the core listed, its `×` as the core said,
-    /// and the core decided it rather than the Swift rules.
+    /// A row built from the core's answer draws what the core listed, its `×` as the core said.
     func testTheRowDrawsWhatTheCoreDecided() throws {
         let sessions = try Self.sessions
         for layout in Self.layouts {
@@ -166,7 +183,8 @@ final class RowDecisionsTests: XCTestCase {
     }
 
     /// A row offered another `×` or another resources column than the core was asked about — a
-    /// preview does that — is drawn by the Swift rules from what it was given.
+    /// preview does that — is drawn from what it was given, with every part that has something to
+    /// say.
     func testARowGivenOtherThanTheCoreWasAskedIsDrawnFromWhatItWasGiven() throws {
         let busy = try XCTUnwrap(try Self.sessions.first { $0.id == "claude:busy" })
         let layout = RowLayout(parts: RowPart.allCases, flexible: .name, reservesDismissColumn: true)
@@ -177,7 +195,9 @@ final class RowDecisionsTests: XCTestCase {
             showsResources: true, onFocus: {}, dismissal: .now, onRemove: {}, texts: texts)
         XCTAssertEqual(row.dismissColumn, .button(enabled: true))
         XCTAssertFalse(row.partsDecidedByCore)
-        XCTAssertTrue(row.drawnParts.contains(.resources))
+        let watched = layout.rows(of: [busy], now: moments[0], watchesResources: true)[0]
+        XCTAssertTrue(watched.showsResources)
+        XCTAssertEqual(row.drawnParts.map(\.rawValue), watched.drawn, "as the core lists them when asked so")
     }
 
     /// The timer of a row already on screen turns quiet and then stale on later ticks, from the

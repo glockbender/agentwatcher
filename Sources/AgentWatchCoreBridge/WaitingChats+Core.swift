@@ -2,8 +2,7 @@ import AgentWatchCore
 import Foundation
 
 /// The waiting chats, asked of the core (`waiting_chats`). Each answer is `nil` when the core
-/// refused — one session it cannot read refuses the whole list — and the caller then keeps its
-/// own rules.
+/// refused: one session it cannot read refuses the whole list.
 public enum WaitingChatsCore {
     /// One chat in the list, with the words the list shows.
     public struct Row: Decodable, Equatable, Sendable {

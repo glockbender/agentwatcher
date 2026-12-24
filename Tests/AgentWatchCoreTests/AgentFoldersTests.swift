@@ -99,22 +99,6 @@ final class AgentFoldersTests: XCTestCase {
 
     // MARK: - Across the socket
 
-    /// Anything can write to the socket. The field is only compared, but nothing without a
-    /// label's shape — a path above all — is kept.
-    func testOnlyALabelShapedValueIsKept() {
-        let label = AgentFolders.label(of: URL(fileURLWithPath: "/Users/someone/.codex-work"))
-
-        XCTAssertEqual(HookIngressRequest.sanitizedFolderLabel(label), label)
-        XCTAssertNil(HookIngressRequest.sanitizedFolderLabel("/Users/someone/.codex-work"))
-        XCTAssertNil(HookIngressRequest.sanitizedFolderLabel(label.uppercased()))
-        XCTAssertNil(HookIngressRequest.sanitizedFolderLabel(label + "0"))
-        XCTAssertNil(HookIngressRequest.sanitizedFolderLabel("id_" + String(repeating: "g", count: 16)))
-        XCTAssertNil(HookIngressRequest.sanitizedFolderLabel(nil))
-        XCTAssertNil(
-            HookIngressRequest.sanitizedFolderLabel("id_" + String(repeating: "\u{FF10}", count: 16)),
-            "fullwidth digits look like a label and are not one")
-    }
-
     /// A sender that predates the field still delivers, and its events count for the
     /// default folder.
     func testARequestWithoutTheFieldStillDecodes() throws {

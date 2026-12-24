@@ -5,10 +5,9 @@ import XCTest
 @testable import AgentWatchApp
 @testable import AgentWatchCoreBridge
 
-/// The Swift side of `Fixtures/Windows/rules.json`: each window rule as the app asks it, on the
-/// boundaries the rules turn on, with the question the app sends and the answer the Swift rules
-/// give. The core path must give the same answer to the same question; the Rust core replays the
-/// file (`engine_bridge`, `every_window_rule_answers_as_swift_did`).
+/// `Fixtures/Windows/rules.json`: each window rule as the app asks it, on the boundaries the rules
+/// turn on, with the question the app sends and the answer it takes from the core. The Rust core
+/// replays the file (`engine_bridge`, `every_window_rule_answers_as_swift_did`).
 ///
 /// `AGENT_WATCH_RECORD_FIXTURES=WindowRulesFixtureTests swift test --filter WindowRulesFixtureTests`
 /// writes it again.
@@ -68,14 +67,18 @@ final class WindowRulesFixtureTests: XCTestCase {
 
     // MARK: - The answers, in the core's form
 
-    private static func json(_ rect: NSRect) -> JSON {
-        .object([
+    private static func json(_ rect: NSRect?) -> JSON {
+        guard let rect else { return .null }
+        return .object([
             "x": .number(rect.origin.x), "y": .number(rect.origin.y),
             "width": .number(rect.size.width), "height": .number(rect.size.height),
         ])
     }
 
-    private static func json(_ point: NSPoint) -> JSON { .object(["x": .number(point.x), "y": .number(point.y)]) }
+    private static func json(_ point: NSPoint?) -> JSON {
+        guard let point else { return .null }
+        return .object(["x": .number(point.x), "y": .number(point.y)])
+    }
 
     private static func json(_ zone: WidgetEdgeHighlightView.EdgeZone?) -> JSON {
         guard let zone else { return .null }
@@ -336,50 +339,43 @@ final class WindowRulesFixtureTests: XCTestCase {
         var questions: [Data] = []
     }
 
-    private func recorded() throws -> (swift: [Recorded], core: [Recorded]) {
-        var swift: [Recorded] = []
-        var core: [Recorded] = []
-        for item in Self.cases() {
-            let swiftAnswer = WindowRules.$usesSwiftRules.withValue(true) { item.ask() }
+    private func answered() throws -> [Recorded] {
+        try Self.cases().map { item in
             let heard = Heard()
-            let coreAnswer = WindowCore.$hears.withValue({ heard.questions.append($0) }) { item.ask() }
+            let answer = WindowCore.$hears.withValue({ heard.questions.append($0) }) { item.ask() }
             XCTAssertEqual(heard.questions.count, 1, "\(item.name): one question to the core")
             let rule = try heard.questions.first.map { try JSONDecoder().decode(JSON.self, from: $0) } ?? .null
-            swift.append(Recorded(name: item.name, rule: rule, answer: swiftAnswer))
-            core.append(Recorded(name: item.name, rule: rule, answer: coreAnswer))
+            return Recorded(name: item.name, rule: rule, answer: answer)
         }
-        return (swift, core)
     }
 
-    /// The Swift rules write the fixture; the core must answer each question the same, and each
-    /// question must be the one the app sends.
     func testEveryRuleAnswersWhatWasRecorded() throws {
-        let (swift, core) = try recorded()
+        let answered = try answered()
         guard
-            let text = try FixtureFile.recorded(FixtureFile.encoder().encode(swift), at: Self.fixture, of: Self.self)
+            let text = try FixtureFile.recorded(
+                FixtureFile.encoder().encode(answered), at: Self.fixture, of: Self.self)
         else { return }
         let fixture = try JSONDecoder().decode([Recorded].self, from: Data(text.utf8))
-        XCTAssertEqual(fixture.map(\.name), swift.map(\.name))
-        for (recorded, (swift, core)) in zip(fixture, zip(swift, core)) {
-            XCTAssertEqual(swift.answer, recorded.answer, "the Swift rules: \(recorded.name)")
-            XCTAssertEqual(core.answer, recorded.answer, "the core: \(recorded.name)")
-            XCTAssertEqual(core.rule, recorded.rule, "the question: \(recorded.name)")
+        XCTAssertEqual(fixture.map(\.name), answered.map(\.name))
+        for (recorded, answered) in zip(fixture, answered) {
+            XCTAssertEqual(answered.answer, recorded.answer, "the answer: \(recorded.name)")
+            XCTAssertEqual(answered.rule, recorded.rule, "the question: \(recorded.name)")
         }
     }
 
-    /// The sizes the Swift rules hold are the ones the core holds.
+    /// The sizes the views draw with are the ones the core places by.
     func testTheSizesAreTheCores() throws {
         let constants = try XCTUnwrap(WindowCore.constants(cornerRadius: WidgetStyle.windowCornerRadius))
         XCTAssertEqual(constants.edgeThickness, WidgetEdgeHighlightView.edgeThickness)
         XCTAssertEqual(constants.bandDepth, WidgetEdgeHighlightView.bandDepth)
         XCTAssertEqual(constants.cornerRun, WidgetEdgeHighlightView.cornerRun)
         XCTAssertEqual(constants.cardRowGap, SessionHoverCard.rowGap)
-        XCTAssertEqual(constants.hiddenRowFraction, hiddenRowFraction)
+        XCTAssertEqual(constants.hiddenRowFraction, 0.3)
         XCTAssertEqual(constants.beaconSide, WaitingBeaconButton.side)
     }
 
-    /// A number JSON cannot carry is answered by the Swift rules, without a question to the core.
-    func testANumberThatIsNotFiniteStaysWithSwift() {
+    /// A number JSON cannot carry is no question to the core, and the window stays where it is.
+    func testANumberThatIsNotFiniteIsNotAsked() {
         let heard = Heard()
         let frame = WindowCore.$hears.withValue({ heard.questions.append($0) }) {
             WidgetEdgeHighlightView.resizedFrame(
@@ -387,8 +383,7 @@ final class WindowRulesFixtureTests: XCTestCase {
                 delta: NSPoint(x: CGFloat.nan, y: 0), minimum: NSSize(width: 200, height: 84))
         }
         XCTAssertTrue(heard.questions.isEmpty)
-        XCTAssertEqual(frame.width, 200, "the Swift rule: the larger of the minimum and NaN")
-        XCTAssertEqual(frame.height, 120)
+        XCTAssertNil(frame)
     }
 
     /// How `NSRect` holds a point, which the core's rectangles copy (`geometry`): not on the right

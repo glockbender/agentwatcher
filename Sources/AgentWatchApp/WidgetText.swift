@@ -191,10 +191,6 @@ func rowPartText(_ part: RowPart, for snapshot: SessionSnapshot, layout: RowLayo
     layout.words(of: snapshot).parts[part.rawValue]
 }
 
-/// Stands where a name would be, and is not one. In brackets because nothing an agent
-/// writes arrives in brackets, so the row needs no second reading.
-let noNameYet = "[still no name]"
-
 /// The first line of the card when the session has no name to put there.
 ///
 /// Claude's rule is Claude Code's own and moves when it does: a name is asked of a model only
@@ -203,7 +199,7 @@ let noNameYet = "[still no name]"
 /// re-checked when Claude Code updates. Codex has no rule anybody here has found, so its line
 /// claims none.
 func noNameText(for snapshot: SessionSnapshot) -> String {
-    RowCore.session(snapshot)?.noName ?? noNameYet
+    RowCore.session(snapshot)?.noName ?? ""
 }
 
 /// Everything known about a session, as the lines of its hover card.
@@ -411,135 +407,6 @@ extension SessionPhase {
             The end is confirmed: the session was ended, its process exited, or the \
             application it ran in quit.
             """
-        }
-    }
-}
-
-/// How the settings window talks about one part of a row, as this app wrote it before the core
-/// did (`SettingsWords`).
-///
-/// Every switch here is exhaustive, so a part cannot be added without being named and without
-/// saying when it appears — which is the question the window exists to answer for somebody
-/// placing a part they have never seen in a row.
-extension RowPart {
-    var unansweredSettingsName: String {
-        switch self {
-        case .timer: "Elapsed"
-        case .lamp: "Lamp"
-        case .agent: "Agent"
-        case .fault: "Problem"
-        case .name: "Name"
-        case .project: "Project"
-        case .branch: "Branch"
-        case .model: "Model"
-        case .host: "Runs in"
-        case .thread: "Thread"
-        case .counters: "Counters"
-        case .context: "Context"
-        case .resources: "Memory & CPU"
-        case .gap: "Gap"
-        }
-    }
-
-    /// When a row has anything to draw here.
-    ///
-    /// Some parts are in every row and some are in almost none, and the name alone does not
-    /// say which. Without this the fault marker is the trap: placed from a sample row it
-    /// looks like an ordinary part, and then never appears again.
-    var unansweredAppearsWhen: String {
-        switch self {
-        case .timer, .lamp, .agent:
-            "In every row."
-        case .gap:
-            """
-            In every row. Everything after it sits at the right edge, and a row has exactly \
-            one.
-            """
-        case .fault:
-            """
-            Only when this app has lost track of the session — rare, and the mark that says \
-            the row may be out of date.
-            """
-        case .name:
-            """
-            Whenever the agent has named the session. Until it does, the row falls back to \
-            the project, unless you choose Name only.
-            """
-        case .project:
-            "Whenever the session is working in a directory."
-        case .branch:
-            "Only in a git repository."
-        case .model:
-            "Once the session's transcript names the model."
-        case .host:
-            """
-            Once the session says where it runs — a terminal, the desktop app, or the \
-            background.
-            """
-        case .thread:
-            "Only a Codex subagent or a review thread. A person's own session says nothing here."
-        case .counters:
-            "Only while the session has work to count."
-        case .context:
-            "Only when the agent reports how much of its context is used."
-        case .resources:
-            """
-            Only while Agent Watch watches what agents use (Resources), and only while the \
-            session's process runs. Counts the agent and everything it started.
-            """
-        }
-    }
-
-    /// The same answer in a few words, for the column beside the checkbox.
-    ///
-    /// Two lengths rather than one, and found by drawing the window: given the sentence, the
-    /// column squeezed it to `Ir` and `C` — a column whose whole job is to warn that a part
-    /// is rare, saying nothing at all. The sentence stays, one hover away.
-    var unansweredAppearsWhenBriefly: String {
-        switch self {
-        case .timer, .lamp, .agent, .gap: "always"
-        case .fault: "only with a problem"
-        case .name: "once it is named"
-        case .project: "almost always"
-        case .branch: "only in a git repo"
-        case .model: "once it is known"
-        case .host: "almost always"
-        case .thread: "only a subagent"
-        case .counters: "only while at work"
-        case .context: "when reported"
-        case .resources: "while its process runs"
-        }
-    }
-
-    /// What this part can be asked to show, and what each choice is called. Empty where there
-    /// is nothing to choose — the counter block is the exception with a list of its own, in
-    /// `ActivityKind.settingsName`.
-    var unansweredVariantTitles: [String] {
-        switch self {
-        case .name: ["Name, else project", "Name only"]
-        case .model: ["Name", "Name · effort"]
-        case .context: ["Percent", "Tokens", "Percent · tokens"]
-        case .resources: ["Memory", "CPU", "Memory · CPU"]
-        case .timer, .lamp, .agent, .fault, .project, .branch, .host, .thread, .counters, .gap: []
-        }
-    }
-}
-
-/// How the settings window names one kind of work the counter block counts.
-///
-/// The same nouns the hover card uses, in the plural and without a number: a person choosing
-/// what to count is choosing a kind, not looking at one session. Two spellings of one kind —
-/// `tool calls` here and `tool call` there — would read as two different things counted.
-extension ActivityKind {
-    var unansweredSettingsName: String {
-        switch self {
-        case .shell: "Shell commands"
-        case .subagent: "Subagents"
-        case .backgroundTask: "Background tasks"
-        case .compaction: "Compacting context"
-        case .advisor: "Asking the advisor"
-        case .elicitation: "MCP server questions"
-        case .tool: "Tool calls"
         }
     }
 }

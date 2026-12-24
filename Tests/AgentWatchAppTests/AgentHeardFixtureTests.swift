@@ -137,61 +137,56 @@ final class AgentHeardFixtureTests: XCTestCase {
             ]),
     ]
 
-    private func recording(swiftRules: Bool) throws -> Data {
-        let recorded = try AgentHeardStore.$usesSwiftRules.withValue(swiftRules) {
-            try Self.scenarios.map { scenario in
-                let directory = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("agent-heard-fixture-\(UUID().uuidString)")
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                defer { try? FileManager.default.removeItem(at: directory) }
-                if let file = scenario.file {
-                    try Data(file.utf8).write(to: directory.appendingPathComponent("agents-heard.json"))
-                }
-                let store = AgentHeardStore(directoryURL: directory)
-                var wrote = false
-                store.onWrite = { _ in wrote = true }
-                let read = store.document
-                let steps = scenario.steps.map { step -> RecordedStep in
-                    wrote = false
-                    switch step {
-                    case let .edit(edit):
-                        switch edit {
-                        case let .recordInstall(source, label):
-                            store.recordInstall(source, folder: label.map { .listed(label: $0) } ?? .default)
-                        case let .forgetInstall(source, label):
-                            store.forgetInstall(source, folder: label.map { .listed(label: $0) } ?? .default)
-                        case let .record(source, label, at):
-                            store.record(source, folder: label.map { .listed(label: $0) } ?? .default, at: at)
-                        }
-                        return RecordedStep(
-                            change: .edit(edit), answer: .change(write: wrote, document: store.document))
-                    case let .delivery(source, folder):
-                        let delivery =
-                            switch store.delivery(for: source, folder: folder) {
-                            case .arrived: "arrived"
-                            case .nothingSinceInstall: "nothingSinceInstall"
-                            case .unknown: "unknown"
-                            }
-                        return RecordedStep(change: .delivery(source, label: folder.label), answer: .delivery(delivery))
-                    case let .hasHeard(source):
-                        return RecordedStep(change: .hasHeard(source), answer: .heard(store.hasHeard(from: source)))
-                    }
-                }
-                return Recorded(name: scenario.name, file: scenario.file, read: read, steps: steps)
+    private func recording() throws -> Data {
+        let recorded = try Self.scenarios.map { scenario in
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("agent-heard-fixture-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            if let file = scenario.file {
+                try Data(file.utf8).write(to: directory.appendingPathComponent("agents-heard.json"))
             }
+            let store = AgentHeardStore(directoryURL: directory)
+            var wrote = false
+            store.onWrite = { _ in wrote = true }
+            let read = store.document
+            let steps = scenario.steps.map { step -> RecordedStep in
+                wrote = false
+                switch step {
+                case let .edit(edit):
+                    switch edit {
+                    case let .recordInstall(source, label):
+                        store.recordInstall(source, folder: label.map { .listed(label: $0) } ?? .default)
+                    case let .forgetInstall(source, label):
+                        store.forgetInstall(source, folder: label.map { .listed(label: $0) } ?? .default)
+                    case let .record(source, label, at):
+                        store.record(source, folder: label.map { .listed(label: $0) } ?? .default, at: at)
+                    }
+                    return RecordedStep(
+                        change: .edit(edit), answer: .change(write: wrote, document: store.document))
+                case let .delivery(source, folder):
+                    let delivery =
+                        switch store.delivery(for: source, folder: folder) {
+                        case .arrived: "arrived"
+                        case .nothingSinceInstall: "nothingSinceInstall"
+                        case .unknown: "unknown"
+                        }
+                    return RecordedStep(change: .delivery(source, label: folder.label), answer: .delivery(delivery))
+                case let .hasHeard(source):
+                    return RecordedStep(change: .hasHeard(source), answer: .heard(store.hasHeard(from: source)))
+                }
+            }
+            return Recorded(name: scenario.name, file: scenario.file, read: read, steps: steps)
         }
         return try FixtureFile.encoder().encode(recorded)
     }
 
-    /// The Swift rules write the fixture; the store asking the core must hold and write the same.
     func testEveryStepIsWhatWasRecorded() throws {
-        try FixtureFile.assertRecorded(
-            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
-            at: Self.fixture, of: Self.self)
+        try FixtureFile.assertRecorded(try recording(), at: Self.fixture, of: Self.self)
     }
 
-    /// The bytes the store writes are the core's, and the Swift rules read them back as they were.
-    func testTheFileTheCoreWritesReadsBackInSwift() throws {
+    /// The bytes the store writes, and that the next launch reads back what they say.
+    func testTheFileWrittenReadsBackOnTheNextLaunch() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("agent-heard-fixture-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -203,7 +198,6 @@ final class AgentHeardFixtureTests: XCTestCase {
         XCTAssertEqual(
             String(decoding: written, as: UTF8.self),
             #"{"heard":{"codex@id_0123456789abcdef":1778307200.25},"installed":["claude"]}"#)
-        let back = AgentHeardStore.$usesSwiftRules.withValue(true) { AgentHeardStore(directoryURL: directory) }
-        XCTAssertEqual(back.document, store.document)
+        XCTAssertEqual(AgentHeardStore(directoryURL: directory).document, store.document)
     }
 }

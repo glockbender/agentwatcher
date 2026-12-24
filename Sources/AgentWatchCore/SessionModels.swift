@@ -590,11 +590,6 @@ public struct SessionSnapshot: Identifiable, Codable, Equatable, Sendable {
 /// What the memory file and the restored rows need of a row's dialogs and Codex questions.
 /// The rules that change them live in the core's `reducer`.
 extension SessionSnapshot {
-    func canTrackCodexQuestion(askedAt: Date) -> Bool {
-        (codexQuestionsClearedAt.map { askedAt > $0 } ?? true)
-            && (codexTextSubmittedAt.map { askedAt >= $0 } ?? true)
-    }
-
     /// Forgets every dialog at once: nobody is being waited for any more.
     public mutating func clearAwaited() {
         setAwaitedDialogs([])

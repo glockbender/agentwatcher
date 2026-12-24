@@ -50,17 +50,12 @@ enum WidgetSetting: String {
 /// on the background moves it, and once it is resizable one stray drag on an edge
 /// reshapes it. Locking is the only way to make those gestures impossible.
 final class WidgetSettingsStore: PreferenceDefaults {
-    static let defaultClosedSessionRetention: TimeInterval = 120
     static let offeredClosedSessionRetentions: [ClosedSessionRetention] = [
         .after(120),
         .after(600),
         .manual,
     ]
 
-    /// Five seconds. The gap between a call ending and the row saying so, for the endings
-    /// only the transcript reports — chosen because it is the slowest that still reads as
-    /// the widget keeping up, and every tick costs a scan of a growing file.
-    static let defaultTranscriptPollInterval: TimeInterval = 5
     /// `nil` is off. Offered rather than free-form because the honest range is narrow: below
     /// three seconds the reading costs more than the delay it saves, above ten the widget
     /// stops feeling live.
@@ -75,10 +70,6 @@ final class WidgetSettingsStore: PreferenceDefaults {
     /// middle of the range now, not its floor.
     static let minimumScale: CGFloat = 0.5
     static let maximumScale: CGFloat = 2
-    /// What a widget nobody has touched is drawn at. Its own constant, not the floor: while
-    /// the range only went up, the two were the same number, and turning the range downwards
-    /// silently made a fresh install open at half size.
-    static let defaultScale: CGFloat = 1
     /// How far apart the stops the slider snaps to are, in percent.
     ///
     /// The range was offered in quarter steps first, which moves a quarter of the widget in
@@ -128,12 +119,6 @@ final class WidgetSettingsStore: PreferenceDefaults {
         static let listsSessionsInMenu = "listsSessionsInMenu"
     }
 
-    /// Something waiting for the person, and something finished for them to look at: the two
-    /// states where a switch to the session has a next move behind it.
-    static let defaultMenuSessionAttentions: Set<SessionAttention> = [.needsPerson, .done]
-
-    /// Eight: the most lines the menu showed before its list could scroll.
-    static let defaultMenuSessionsBeforeScrolling = 8
     /// Three is the fewest that still reads as a list under the trackpad. Twenty lines are
     /// 440 points, which a laptop's screen holds together with the rest of the menu; a menu
     /// taller than its screen scrolls as a whole, and the list inside it would scroll twice.
@@ -142,11 +127,10 @@ final class WidgetSettingsStore: PreferenceDefaults {
     private let reading: SettingsReading
 
     /// Every key this store owns at the value a file without it should get. Reading and writing
-    /// are the Rust core's (`WidgetSettingsCore`); a core that does not answer seeds nothing.
+    /// are the Rust core's (`WidgetSettingsCore`).
     var defaultValues: [String: JSONValue] {
         WidgetSettingsCore.defaults(
             toggleShortcut: AgentWatchPaths.isDevelopmentBuild ? Self.noToggleShortcut : Self.defaultToggleShortcut)
-            ?? [:]
     }
 
     /// Told after every write, so the follow-up for each setting is written once.
@@ -349,30 +333,5 @@ final class WidgetSettingsStore: PreferenceDefaults {
 
     func setExtraFolders(_ paths: [String], for source: AgentSource) {
         apply(.extraFolders(source: source.rawValue, paths: paths))
-    }
-}
-
-extension WidgetSettingsCore.Values {
-    /// A fresh file, for a core that answers nothing at all: what the core reads from an empty
-    /// file, which a test holds it to. The update check stays on outside a development build, so
-    /// that a broken copy can still be updated by a fixed one.
-    static func unanswered(isDevelopmentBuild: Bool) -> Self {
-        Self(
-            locksPosition: false, locksSize: false,
-            closedSessionRetention: WidgetSettingsStore.defaultClosedSessionRetention,
-            transcriptPollInterval: WidgetSettingsStore.defaultTranscriptPollInterval,
-            scale: Double(WidgetSettingsStore.defaultScale), toggleShortcut: nil,
-            menuBarIconStyle: MenuBarIconStyle.sphere.rawValue, showsWidget: true, showsFullScreenDot: false,
-            waitingBeaconScope: WaitingBeaconScope.fullScreenOnly.rawValue, showsHeadlessRuns: false,
-            menuBarIconAttentions: SessionAttention.counted.map(\.rawValue), showsUsageLimitsInMenu: false,
-            showsMachineResourcesInMenu: false, listsSessionsInMenu: true,
-            menuSessionAttentions: SessionAttention.counted.filter(
-                WidgetSettingsStore.defaultMenuSessionAttentions.contains
-            )
-            .map(\.rawValue),
-            menuSessionsBeforeScrolling: WidgetSettingsStore.defaultMenuSessionsBeforeScrolling,
-            sessionOrder: SessionOrder.arrival.rawValue, sessionBlockOrder: SessionBlock.defaultOrder.map(\.rawValue),
-            claudeFolders: [], codexFolders: [], watchesResources: false, showsResourcesInMenu: true,
-            showsResourcesInCard: true, checksForUpdatesOnLaunch: !isDevelopmentBuild)
     }
 }

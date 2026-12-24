@@ -152,23 +152,20 @@ final class ClaudeUsageFeed {
 
     // MARK: - Rules
 
-    /// The limits in the file, as the core reads them (`claude_usage`); the Swift reading when
-    /// it does not answer or does not read the bytes as JSON — a line nested deeper than the
-    /// core reads would otherwise cost the snapshot until the file changes, and every limit
-    /// would wait for a run. `ClaudeUsageRulesTests` holds the two equal.
+    /// The limits in the file, as the core reads them (`claude_usage`); Foundation's reading when
+    /// the core does not read the bytes as JSON — a line nested deeper than the core reads would
+    /// otherwise cost the snapshot until the file changes, and every limit would wait for a run.
+    /// `ClaudeUsageRulesTests` holds the two equal.
     nonisolated static func limits(inConfigFile data: Data, now: Date) -> AgentUsageLimits? {
         ClaudeUsageCore.limits(inConfigFile: data, now: now)
             ?? ClaudeUsageSnapshot.limits(inConfigFile: data, now: now)
     }
 
-    /// Whether to start Claude Code now, as the core decides; the Swift policy when it does not
-    /// answer.
+    /// Whether to start Claude Code now, as the core decides; no run without its answer.
     static func shouldProbe(
         _ policy: ClaudeUsageProbePolicy, now: Date, knownLimitsObservedAt: Date?, claudeIsWorking: Bool
     ) -> Bool {
         ClaudeUsageCore.shouldProbe(
-            policy, now: now, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking)
-            ?? policy.shouldProbe(
-                now: now, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking)
+            policy, now: now, knownLimitsObservedAt: knownLimitsObservedAt, claudeIsWorking: claudeIsWorking) ?? false
     }
 }

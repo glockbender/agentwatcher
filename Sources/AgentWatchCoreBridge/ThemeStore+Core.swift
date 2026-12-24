@@ -29,36 +29,9 @@ public enum ThemeStoreCore {
         public let kind: String
         /// Where in the file, for `missing` and `wrongKind`.
         public let at: String?
-        /// The core's words for it (`ThemeRefusal::sentence`).
-        public let said: String?
-
-        private enum CodingKeys: String, CodingKey {
-            case kind, at
-            case said = "sentence"
-        }
-
-        public init(kind: String, at: String?, said: String?) {
-            self.kind = kind
-            self.at = at
-            self.said = said
-        }
-
-        /// In words, for a file the app's own reading took and the core's did not: the core's,
-        /// else `unansweredSentence`.
-        public var sentence: String {
-            said ?? unansweredSentence
-        }
-
-        /// This app's own words, kept equal to the core's by `ThemeStoreCoreTests`. No place, or
-        /// an empty one — the file's top — is "A value".
-        public var unansweredSentence: String {
-            let place = at.flatMap { $0.isEmpty ? nil : $0 } ?? "A value"
-            return switch kind {
-            case "notJson": "The file is not JSON."
-            case "missing": "\(place) is missing."
-            default: "\(place) is not the kind of value a theme has there."
-            }
-        }
+        /// The core's words for it (`ThemeRefusal::sentence`), for a file the app's own reading
+        /// took and the core's did not.
+        public let sentence: String
     }
 
     /// The folder read: its themes in order under their names, and the files that are not.
@@ -105,8 +78,8 @@ public enum ThemeStoreCore {
 
     public typealias Write = WidgetSettingsCore.Write
 
-    public static func defaults() -> [String: JSONValue]? {
-        ask(Rule<Never>(rule: "defaults"), answering: [String: JSONValue].self)
+    public static func defaults() -> [String: JSONValue] {
+        RustCore.require(Envelope(rule: Rule<Never>(rule: "defaults")), answering: [String: JSONValue].self)
     }
 
     public static func read<Theme: Encodable>(settings: [String: JSONValue], shelf: [Shelved<Theme>]) -> Reading? {

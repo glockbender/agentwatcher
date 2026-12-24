@@ -42,9 +42,8 @@ struct UsageProfilesView: View {
     /// A reading already shown stays while a newer one is read; with none yet, the page says it
     /// is still reading rather than that there is nothing to find.
     static func codexStatus(readsTranscripts: Bool, usage: CodexProfileUsage?, loading: Bool) -> CodexStatus {
-        let status =
-            PageWordsCore.codexStatus(readsTranscripts: readsTranscripts, hasUsage: usage != nil, loading: loading)
-            ?? unansweredCodexStatus(readsTranscripts: readsTranscripts, hasUsage: usage != nil, loading: loading)
+        let status = PageWordsCore.codexStatus(
+            readsTranscripts: readsTranscripts, hasUsage: usage != nil, loading: loading)
         switch (status, usage) {
         case ("transcriptsOff", _): return .transcriptsOff
         case ("found", let usage?): return .found(usage)
@@ -58,19 +57,12 @@ struct UsageProfilesView: View {
 
     /// The note a Codex folder shows for `status` in place of a reading.
     private func codexNote(_ status: String) -> String {
-        PageWordsRules.usage.codexNotes[status] ?? PageWordsRules.unansweredUsage.codexNotes[status] ?? ""
-    }
-
-    static func unansweredCodexStatus(readsTranscripts: Bool, hasUsage: Bool, loading: Bool) -> String {
-        guard readsTranscripts else { return "transcriptsOff" }
-        if hasUsage { return "found" }
-        return loading ? "reading" : "none"
+        PageWordsRules.usage.codexNotes[status] ?? ""
     }
 
     /// The note a Claude folder shows in place of a reading, or `nil` when it shows one.
     static func claudeNote(isDefaultFolder: Bool, hasReading: Bool) -> String? {
         PageWordsCore.claudeNote(isDefaultFolder: isDefaultFolder, hasReading: hasReading)
-            ?? PageWordsRules.unansweredClaudeNote(isDefaultFolder: isDefaultFolder, hasReading: hasReading)
     }
 
     private struct Request: Equatable {

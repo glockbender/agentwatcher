@@ -27,7 +27,7 @@ struct LookDecisions {
     let opacity: CGFloat
     let sphere: WidgetTheme.Sphere
 
-    // Both initialisers fill every key, so these fallbacks are unreachable rather than
+    // The core's answer fills every key, so these fallbacks are unreachable rather than
     // decisions — stated here because a dictionary cannot promise it in the type.
     func color(_ role: WidgetTheme.Role) -> NSColor { roles[role] ?? .gray }
     func accent(_ attention: SessionAttention) -> NSColor { accents[attention] ?? .gray }
@@ -38,35 +38,32 @@ struct LookDecisions {
     }
     func menuMark(_ phase: SessionPhase) -> LampStyle { menuMarks[phase] ?? phase.defaultLampStyle }
 
-    /// What `look` decides for `phases`. The core's answer, or the app's own rules for the
-    /// whole look when the core has none — never a mix, which would draw two rules at once.
+    /// What `look` decides for `phases`. A look the core has no answer for is drawn as the
+    /// built-in one: these are asked at every drawing, and the rows have to stay visible.
     static func of(_ look: WidgetTheme.Look, phases: [SessionPhase: Int]) -> LookDecisions {
-        // A number that is not a number is never equal to itself, so such a look would miss the
-        // memory every time and push the looks on screen out of it.
-        if usesSwiftRules || !look.numbers.allSatisfy(\.isFinite) {
-            return LookDecisions(rules: SwiftLookRules(look: look), phases: phases)
+        // JSON has no spelling for a number that is not finite. Neither a file nor a control of
+        // the editor gives one, so only a look built in code gets here with it.
+        guard look.numbers.allSatisfy(\.isFinite) else {
+            return builtIn
         }
-        return cache.answer(look, phases) {
-            core(look, phases: phases) ?? LookDecisions(rules: SwiftLookRules(look: look), phases: phases)
-        }
+        return cache.answer(look, phases) { core(look, phases: phases) ?? builtIn }
     }
 
     /// The core's answer, or `nil` when it has none or gives one the app cannot draw.
-    ///
-    /// A number that is not finite cannot be asked about: JSON has no spelling for it. No file
-    /// holds one — `JSONDecoder` refuses `1e999` — so only a look built in code gets here with
-    /// one, and the app's own rules hold it to its range.
     static func core(_ look: WidgetTheme.Look, phases: [SessionPhase: Int]) -> LookDecisions? {
-        guard look.numbers.allSatisfy(\.isFinite) else {
-            return nil
-        }
-        return ThemeCore.decisions(of: look, phases: phases, sphere: WidgetTheme.Sphere.self).flatMap(
+        ThemeCore.decisions(of: look, phases: phases, sphere: WidgetTheme.Sphere.self).flatMap(
             LookDecisions.init(core:))
     }
 
-    /// Set while the app's own rules are to answer instead of the core: what the theme
-    /// fixtures record and what the core is compared with.
-    @TaskLocal static var usesSwiftRules = false
+    /// The built-in theme's decisions, the same for light and dark: its two looks differ only in
+    /// the background, which is not among them. The app stops if the core cannot say what its own
+    /// built-in look decides (ADR-0071).
+    private static let builtIn: LookDecisions = {
+        guard let decisions = core(WidgetTheme.standard.dark, phases: [:]) else {
+            fatalError("The core has no answer to the built-in look")
+        }
+        return decisions
+    }()
 
     private static let cache = Cache()
 
@@ -123,25 +120,6 @@ struct LookDecisions {
             followsLamps: answer.followsLamps, dependsOnSessionPhases: answer.dependsOnSessionPhases,
             menuColors: menuColors, menuMotion: menuMotion, material: material, opacity: CGFloat(answer.opacity),
             sphere: answer.sphere)
-    }
-
-    init(rules: SwiftLookRules, phases: [SessionPhase: Int]) {
-        let attentions = SessionAttention.allCases
-        func each<Key: Hashable, Value>(_ keys: [Key], _ value: (Key) -> Value) -> [Key: Value] {
-            Dictionary(uniqueKeysWithValues: keys.map { ($0, value($0)) })
-        }
-        self.init(
-            lampScheme: rules.lampScheme,
-            roles: each(WidgetTheme.Role.allCases, rules.color),
-            ownAccents: each(attentions, rules.ownAccent),
-            sources: each(attentions, rules.colourSource),
-            lampFor: each(attentions) { rules.lamp(for: $0, phases: phases) }.compactMapValues { $0 },
-            accents: each(attentions) { rules.accent(for: $0, phases: phases) },
-            marks: each(attentions) { rules.markStyle(for: $0, phases: phases) },
-            menuMarks: each(SessionPhase.allCases) { rules.menuMarkStyle(for: $0, phases: phases) },
-            followsLamps: rules.followsLamps, dependsOnSessionPhases: rules.dependsOnSessionPhases,
-            menuColors: rules.menuColors, menuMotion: rules.menuMotion, material: rules.widgetMaterial,
-            opacity: rules.widgetOpacity, sphere: rules.sphereMotion)
     }
 
     private init(
@@ -228,136 +206,5 @@ extension WidgetTheme.Look {
             sphere.haloCycle, sphere.swayDegrees, sphere.swayCycle, sphere.swellSeconds, sphere.swellScale,
             sphere.haloRadius, sphere.haloOpacity, sphere.haloBreathLow, sphere.haloBreathHigh,
         ]
-    }
-}
-
-/// The app's own rules for a look, as they were before the core took them: the answer when the
-/// core has none, and what the theme fixtures record (`Fixtures/Themes`).
-struct SwiftLookRules {
-    let look: WidgetTheme.Look
-
-    func color(_ role: WidgetTheme.Role) -> NSColor {
-        look.colors[role.rawValue].flatMap(NSColor.init(hex:))
-            ?? WidgetTheme.colors[role.rawValue].flatMap(NSColor.init(hex:)) ?? .gray
-    }
-
-    /// The state's colour as it is drawn: its lamp's when it follows one, its own otherwise.
-    func accent(for attention: SessionAttention, phases: [SessionPhase: Int]) -> NSColor {
-        if let phase = lamp(for: attention, phases: phases) {
-            return lampScheme.style(for: phase).color
-        }
-        return ownAccent(for: attention)
-    }
-
-    func ownAccent(for attention: SessionAttention) -> NSColor {
-        look.attention[attention.rawValue].flatMap(NSColor.init(hex:))
-            ?? WidgetTheme.attention[attention.rawValue].flatMap(NSColor.init(hex:)) ?? .gray
-    }
-
-    func colourSource(for attention: SessionAttention) -> WidgetTheme.ColourSource {
-        let stored = look.attentionLamps[attention.rawValue]
-        if stored == WidgetTheme.ColourSource.mostSessionsName, !attention.phases.isEmpty {
-            return .mostSessions
-        }
-        guard let phase = stored.flatMap(SessionPhase.init(rawValue:)), phase.attention == attention else {
-            return .own
-        }
-        return .lamp(phase)
-    }
-
-    /// For `mostSessions`, the phase most of the state's sessions are in. A tie goes to the
-    /// state's lead phase, then to the phases in their order, and a state with no sessions
-    /// takes its lead phase — it shows nowhere then, but its colour in the editor has to be one.
-    func lamp(for attention: SessionAttention, phases: [SessionPhase: Int]) -> SessionPhase? {
-        switch colourSource(for: attention) {
-        case .own:
-            return nil
-        case let .lamp(phase):
-            return phase
-        case .mostSessions:
-            let lead = attention.leadPhase
-            let ranked = attention.phases.sorted { phases[$0, default: 0] > phases[$1, default: 0] }
-            guard let top = ranked.first else { return lead }
-            let topCount = phases[top, default: 0]
-            if let lead, phases[lead, default: 0] == topCount {
-                return lead
-            }
-            return top
-        }
-    }
-
-    var followsLamps: Bool {
-        SessionAttention.counted.allSatisfy { colourSource(for: $0) != .own } && menuColors == .lamp
-    }
-
-    var dependsOnSessionPhases: Bool {
-        SessionAttention.counted.contains { colourSource(for: $0) == .mostSessions }
-    }
-
-    func markStyle(for attention: SessionAttention, phases: [SessionPhase: Int]) -> LampStyle {
-        let stored =
-            look.attentionMotion[attention.rawValue] ?? WidgetTheme.attentionMotion[attention.rawValue]
-        return LampStyle(
-            color: accent(for: attention, phases: phases),
-            motion: stored.flatMap { SessionLampAppearance.Motion(rawValue: $0.motion) } ?? .steady,
-            gradientColor: stored.flatMap { NSColor(hex: $0.fadeTo) } ?? NSColor(sRGB: "#FFFFFF"),
-            animationCycle: (stored?.cycle ?? WidgetTheme.markCycle).clamped(
-                to: LampStyle.animationCycleRange, or: WidgetTheme.markCycle)
-        )
-    }
-
-    var menuColors: WidgetTheme.MenuColors {
-        WidgetTheme.MenuColors(rawValue: look.menu.colors) ?? .state
-    }
-
-    var menuMotion: WidgetTheme.MenuMotion {
-        WidgetTheme.MenuMotion(rawValue: look.menu.motion) ?? .none
-    }
-
-    func menuMarkStyle(for phase: SessionPhase, phases: [SessionPhase: Int]) -> LampStyle {
-        let lamp = lampScheme.style(for: phase)
-        let state = markStyle(for: phase.attention, phases: phases)
-        var style = state
-        style.color = menuColors == .lamp ? lamp.color : state.color
-        switch menuMotion {
-        case .none:
-            style.motion = .steady
-        case .state:
-            break
-        case .lamp:
-            style.motion = lamp.motion
-            style.gradientColor = lamp.gradientColor
-            style.animationCycle = lamp.animationCycle
-        }
-        return style
-    }
-
-    var widgetMaterial: WidgetMaterial {
-        WidgetMaterial(rawValue: look.material) ?? .glass
-    }
-
-    var widgetOpacity: CGFloat {
-        CGFloat(look.opacity.clamped(to: WidgetTheme.opacityRange, or: WidgetTheme.defaultOpacity))
-    }
-
-    var sphereMotion: WidgetTheme.Sphere {
-        look.sphere.clamped
-    }
-
-    var lampScheme: LampScheme {
-        var styles: [SessionPhase: LampStyle] = [:]
-        for phase in SessionPhase.allCases {
-            let fallback = phase.defaultLampStyle
-            guard let lamp = look.lamps[phase.rawValue] else {
-                continue
-            }
-            styles[phase] = LampStyle(
-                color: NSColor(hex: lamp.color) ?? fallback.color,
-                motion: SessionLampAppearance.Motion(rawValue: lamp.motion) ?? fallback.motion,
-                gradientColor: NSColor(hex: lamp.fadeTo) ?? fallback.gradientColor,
-                animationCycle: lamp.cycle.clamped(to: LampStyle.animationCycleRange, or: fallback.animationCycle)
-            )
-        }
-        return LampScheme(styles: styles)
     }
 }

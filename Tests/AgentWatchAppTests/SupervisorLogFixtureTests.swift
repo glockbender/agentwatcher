@@ -10,12 +10,10 @@ import XCTest
 /// name each line starts with, and every line the engine's decisions are told in. The Rust core's
 /// `supervisor_log` checks itself against it (`native/core/tests/supervisor_log_fixture.rs`).
 ///
-/// Recorded on macOS 27.2 by the app's own rules (`SupervisorLogRules.Swift`), those it had before
-/// the lines moved to the core in step 3.6 of the Windows plan. The test checks both: the app's
-/// rules, and the core as the app asks it through the bridge, which differs from Swift only where
-/// `knownDifferences` says.
-/// `AGENT_WATCH_RECORD_FIXTURES=SupervisorLogFixtureTests swift test --filter
-/// SupervisorLogFixtureTests` writes it again from the app's rules.
+/// The four labels in `knownDifferences` stand in the file as the app wrote them before the rule
+/// moved to the core. `AGENT_WATCH_RECORD_FIXTURES=SupervisorLogFixtureTests swift test --filter
+/// SupervisorLogFixtureTests` writes the file again from the core's answers; the differences are
+/// then gone, here and in the Rust test.
 @MainActor
 final class SupervisorLogFixtureTests: XCTestCase {
     private static let fixtures = FixtureFile.url("SupervisorLog")
@@ -24,46 +22,23 @@ final class SupervisorLogFixtureTests: XCTestCase {
 
     func testEveryLineIsWhatWasRecorded() throws {
         let url = Self.fixtures.appendingPathComponent("notes.json")
-        let swift = try SupervisorLogRules.$usesSwiftRules.withValue(true) { try FixtureFile.encoder().encode(Notes()) }
-        guard let recorded = try FixtureFile.recorded(swift, at: url, of: Self.self) else { return }
-        XCTAssertEqual(String(decoding: swift, as: UTF8.self), recorded, "the app's rules")
-        let core = String(decoding: try FixtureFile.encoder().encode(Notes()), as: UTF8.self)
-        var expected = recorded
-        for (swift, core) in Self.knownDifferences {
-            XCTAssertTrue(expected.contains("\"line\" : \"\(swift)\""), swift)
-            expected = expected.replacingOccurrences(of: "\"line\" : \"\(swift)\"", with: "\"line\" : \"\(core)\"")
+        let lines = try FixtureFile.encoder().encode(Notes())
+        guard var expected = try FixtureFile.recorded(lines, at: url, of: Self.self) else { return }
+        for (recorded, core) in Self.knownDifferences {
+            XCTAssertTrue(expected.contains("\"line\" : \"\(recorded)\""), recorded)
+            expected = expected.replacingOccurrences(of: "\"line\" : \"\(recorded)\"", with: "\"line\" : \"\(core)\"")
         }
-        XCTAssertEqual(core, expected, "the core")
+        XCTAssertEqual(Array(lines), Array(expected.utf8), String(decoding: lines, as: UTF8.self))
     }
 
-    /// Labels the core writes otherwise than Swift (`native/core/tests/supervisor_log_fixture.rs`
-    /// lists the same): for a prefix that names no agent, Swift capitalizes it and the core leaves
-    /// it as it is. No identifier the app makes looks like these.
+    /// Labels the core writes otherwise than the file holds them
+    /// (`native/core/tests/supervisor_log_fixture.rs` lists the same): a prefix that names no agent
+    /// is capitalized in the file, and the core leaves it as it is. No identifier the app makes looks
+    /// like these.
     private static let knownDifferences = [
         ("Nocolon · nocolon", "nocolon · nocolon"), ("Gemini · gemini:x", "gemini · gemini:x"),
         ("Claude · CLAUDE:x", "CLAUDE · CLAUDE:x"), ("Über · über:x", "über · über:x"),
     ]
-
-    /// The comparison of the core passes on the app's rules too, should the core refuse in a build
-    /// without the debug stop; this asks the core alone, once for each kind of line.
-    func testTheCoreAnswersEachKindOfLineItself() throws {
-        let at = Date(timeIntervalSinceReferenceDate: 800_000_000)
-        let notes: [SupervisorLogCore.Note] = [
-            .withheld(source: .claude, sessionLabel: "9f2c", withheld: .endedWithoutWorking),
-            .continued(id: "claude:9f2c", inBackground: true, foldedOwnRow: false),
-            .released(id: "claude:9f2c", copyCount: 2, rowWasClosed: false),
-            .unnamedCopy(id: "claude:9f2c"), .terminalClosed(id: "claude:9f2c"), .viewerGone(id: "claude:9f2c"),
-            .viewerFound(id: "claude:9f2c"),
-            .refused(source: .codex, error: EventIngestionError.unsupportedSchemaVersion(3)),
-            .transcriptFact(id: "codex:019a", fact: .callStarted(activityID: "call_1", kind: .subagent, at: at)),
-            .refusedFact(sessionID: "codex:gone", fact: .turnInterrupted(at: at)),
-            .fault(id: "claude:9f2c", fault: .unexplainedSilence, detail: nil),
-        ]
-        for note in notes {
-            XCTAssertNotNil(SupervisorLogRules.Core.line(note), "\(note)")
-        }
-        XCTAssertEqual(SupervisorLogRules.Core.label(sessionID: "codex:019a"), "Codex · codex:019a")
-    }
 
     // MARK: - Inputs
 
@@ -172,7 +147,7 @@ final class SupervisorLogFixtureTests: XCTestCase {
 
     private struct Line<Input: Encodable>: Encodable {
         let input: Input
-        let line: String
+        let line: String?
     }
 
     private struct ID: Encodable { let id: String }

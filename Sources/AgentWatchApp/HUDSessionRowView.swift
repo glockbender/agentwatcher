@@ -57,14 +57,14 @@ final class HUDSessionRowView: NSStackView {
     /// What the timer currently reads, so a tick that changes nothing writes nothing.
     private var shownElapsed: String
     private var shownColor: NSColor?
-    /// When the timer changes tone, as the core answered with the row's words; `nil` leaves the
-    /// tone to the Swift rule.
+    /// When the timer changes tone, as the core answered with the row's words; `nil` leaves it
+    /// plain.
     private let timerMoments: RowCore.TimerMoments?
 
     private let onFocus: () -> Void
     /// What assistive technology hears the row called: the session's name, whatever length the
-    /// row itself could show of it.
-    private var accessibleName: String?
+    /// row itself could show of it. `nil` for a row the core did not answer.
+    private let accessibleName: String?
     /// Where the press landed, in the row's coordinates, while it is still a click in the
     /// making. Cleared by the release and by a drag; a release the row never saw pressed is
     /// not a click.
@@ -151,14 +151,13 @@ final class HUDSessionRowView: NSStackView {
         // leaves room for. It used to be taken from the part that gives way, which is the
         // same string until somebody moves that job elsewhere — and then the row announced
         // itself as `feature/probe` with the name drawn right beside it.
-        accessibleName = RowDecisions.accessibleName(texts)
+        accessibleName = texts.accessibleName
         super.init(frame: .zero)
 
         // A part the session has nothing to put in draws nothing rather than an empty box.
         // Most rows have no fault to show, and a reserved gap for one would spend width on the
         // absence of news. Which parts those are is the core's answer (`RowDecisions`).
-        let toDraw = RowDecisions.drawnParts(
-            texts, snapshot: snapshot, layout: layout, showsResources: showsResources)
+        let toDraw = RowDecisions.drawnParts(texts, layout: layout, showsResources: showsResources)
         partsDecidedByCore = toDraw.fromCore
         for part in toDraw.parts {
             let made = makePieces(
@@ -296,7 +295,8 @@ final class HUDSessionRowView: NSStackView {
 
     /// Holds each row to `width`, margins and `×` included, by the core's one order (ADR-0065).
     /// One question for the whole list. A row is held once, right after it is built: what it gave
-    /// up is gone from it, so a row of another width is another row.
+    /// up is gone from it, so a row of another width is another row. A row the core did not answer
+    /// keeps all its pieces, and the words that give way take what room is left.
     static func fit(_ rows: [HUDSessionRowView], toWidth width: CGFloat, style: WidgetStyle) {
         let measured = rows.map { $0.measured(for: width) }
         let fits = RowCore.fits(
@@ -304,8 +304,7 @@ final class HUDSessionRowView: NSStackView {
             least: style.minimumTitleWidth)
         for (index, row) in rows.enumerated() {
             let answer = fits.flatMap { $0.count == rows.count ? $0[index] : nil }
-            row.apply(
-                answer.flatMap { $0.count == row.pieces.count ? $0 : nil } ?? unansweredFits(measured[index], style))
+            row.apply(answer.flatMap { $0.count == row.pieces.count ? $0 : nil } ?? row.pieces.map { _ in .whole })
         }
     }
 
@@ -331,18 +330,6 @@ final class HUDSessionRowView: NSStackView {
             givesWay: givesWay?.rawValue,
             width: width - edgeInsets.left - edgeInsets.right - end
         )
-    }
-
-    /// Without the core's answer only the name, or the part chosen instead, is cut to what the
-    /// others leave.
-    static func unansweredFits(_ row: RowCore.MeasuredRow, _ style: WidgetStyle) -> [RowCore.PieceFit] {
-        let cut =
-            row.pieces.firstIndex { $0.part == row.givesWay }
-            ?? row.pieces.firstIndex { $0.part == RowPart.name.rawValue }
-        let gaps = style.elementSpacing * CGFloat(max(row.pieces.count - 1, 0))
-        let taken = row.pieces.indices.filter { $0 != cut }.map { row.pieces[$0].width }.reduce(0, +)
-        let left = max(row.width - gaps - taken, 0)
-        return row.pieces.indices.map { $0 == cut && row.pieces[$0].width > left ? .cut(left) : .whole }
     }
 
     private func apply(_ fits: [RowCore.PieceFit]) {
@@ -435,13 +422,17 @@ final class HUDSessionRowView: NSStackView {
 
     /// Restates the memory and CPU numbers, and only where they read differently. Answers
     /// whether it wrote anything. `texts` is what the list asked the core for every row at
-    /// once (`RowDecisions.resourceTexts`); without it the row asks for its own.
+    /// once (`RowDecisions.resourceTexts`); without it the row asks for its own. An empty answer
+    /// is the core's silence, and the labels keep what they show.
     @discardableResult
     func refreshResources(_ figure: ResourceFigure?, texts: [String]? = nil) -> Bool {
         guard let resourceStyle else {
             return false
         }
         let texts = texts ?? RowDecisions.resourceTexts(resourceStyle, figures: [figure])[0]
+        guard !texts.isEmpty else {
+            return false
+        }
         let labels = [memoryLabel, processorLabel].compactMap { $0 }
         guard labels.count == texts.count else {
             assertionFailure("\(texts.count) figures for \(labels.count) labels")
@@ -480,7 +471,7 @@ final class HUDSessionRowView: NSStackView {
         background: WidgetBackground,
         style: WidgetStyle
     ) -> NSTextField {
-        let label = NSTextField(labelWithString: RowDecisions.Swift.noFigure)
+        let label = NSTextField(labelWithString: "")
         label.font = style.figuresFont
         label.textColor = background.foregroundColor
         label.alignment = .right
@@ -660,7 +651,7 @@ final class HUDSessionRowView: NSStackView {
     /// name out or the agent has not written one yet. Not narrowed by the width: what is
     /// spoken is not measured in points.
     override func accessibilityLabel() -> String? {
-        accessibleName ?? "Session"
+        accessibleName
     }
 
     /// The lamp says this by its colour alone.
@@ -727,7 +718,7 @@ final class HUDSessionRowView: NSStackView {
         }
 
         let color = Self.timerColor(
-            for: snapshot, now: now, moments: timerMoments, background: background, lampScheme: lampScheme)
+            now: now, moments: timerMoments, background: background, lampScheme: lampScheme)
         if color != shownColor {
             shownColor = color
             timerLabel.textColor = color
@@ -759,8 +750,7 @@ final class HUDSessionRowView: NSStackView {
         let label = NSTextField(labelWithString: elapsed)
         label.font = style.timerFont
         label.alignment = .right
-        label.textColor = timerColor(
-            for: snapshot, now: now, moments: moments, background: background, lampScheme: lampScheme)
+        label.textColor = timerColor(now: now, moments: moments, background: background, lampScheme: lampScheme)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
         label.setContentHuggingPriority(.required, for: .horizontal)
         let insets = label.alignmentRectInsets
@@ -778,13 +768,12 @@ final class HUDSessionRowView: NSStackView {
     /// reached, so inheriting the colour from freshness would have printed the age of a
     /// session nobody can vouch for in the same grey as one that answered a second ago.
     private static func timerColor(
-        for snapshot: SessionSnapshot,
         now: Date,
         moments: RowCore.TimerMoments?,
         background: WidgetBackground,
         lampScheme: LampScheme
     ) -> NSColor {
-        switch RowDecisions.timerTone(moments, snapshot: snapshot, now: now) {
+        switch RowDecisions.timerTone(moments, now: now) {
         // The lamp's own colour, from the scheme a person can change. `no signal` is a phase,
         // and the lamp two points to the right is already drawing it; a second colour for the
         // same fact meant recolouring that lamp left this number the colour it used to be.

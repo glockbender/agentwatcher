@@ -20,8 +20,8 @@ final class DesktopLinkRulesTests: XCTestCase {
         XCTAssertEqual(link?.absoluteString, "codex://threads/\(Self.thread)")
     }
 
-    /// A core that says there is no link has answered: the Swift rules are not asked again. Here
-    /// they would find a thread in fullwidth letters, which the core does not take.
+    /// A core that says there is no link has answered: `DesktopSessionLink` is not asked after it.
+    /// Here it would find a thread in fullwidth letters, which the core does not take.
     func testNoLinkFromTheCoreIsFinal() {
         let thread = Self.thread.replacingOccurrences(of: "a", with: "\u{FF41}")
         let transcript = Self.transcript(named: "rollout-\(thread)")

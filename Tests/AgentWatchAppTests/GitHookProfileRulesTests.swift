@@ -5,10 +5,10 @@ import XCTest
 
 @testable import AgentWatchApp
 
-/// The core's edit of Git protection's hook (`git_hook_profile`) against the Swift edit it
-/// replaced: the same profile, the same action and the same agent give the same bytes, the same
-/// state and the same refusal. `GitHookProfileFixtureTests` holds a few cases byte for byte;
-/// these are the shapes a person's profile can take around them.
+/// The core's edit of Git protection's hook (`git_hook_profile`) against the edit the app makes
+/// itself of a profile the core does not read: the same profile, the same action and the same agent
+/// give the same bytes, the same state and the same refusal. `GitHookProfileFixtureTests` holds a
+/// few cases byte for byte; these are the shapes a person's profile can take around them.
 final class GitHookProfileRulesTests: XCTestCase {
     private var root: URL!
     private var app: URL!
@@ -261,7 +261,7 @@ final class GitHookProfileRulesTests: XCTestCase {
         }
     }
 
-    func testTheCoreEditsAProfileAsTheAppDid() throws {
+    func testTheCoreEditsAProfileAsTheAppDoes() throws {
         let core = GitHookInstaller(bundle: app)
         var swift = GitHookInstaller(bundle: app)
         swift.asksTheCore = false
@@ -270,8 +270,8 @@ final class GitHookProfileRulesTests: XCTestCase {
                 let utf16 = said == "UTF-16"
                 for action in [GitHookInstaller.Action.status, .install, .remove] {
                     let label = "\(source) \(action) \(said)"
-                    // The question the app sends, so that a run that fell back to Swift cannot
-                    // pass for the core's.
+                    // The question the app sends, so that a profile the core does not read cannot
+                    // pass for one it edits.
                     let answer = core.askTheCore(
                         text.map { Self.bytes($0, utf16: utf16) }, action: action, source: source)
                     XCTAssertNotNil(answer, label)

@@ -3,43 +3,19 @@ import AgentWatchCoreBridge
 import AppKit
 
 enum HUDPlacement {
+    /// Where the widget opens: the place it was left, kept on the screen it stands on, or the
+    /// upper-right corner of the primary screen. `nil` when the core gave no answer, and the
+    /// widget stays where it is.
     static func origin(
         savedOrigin: NSPoint?,
         size: NSSize,
         visibleFrames: [NSRect],
         primaryVisibleFrame: NSRect,
         margin: CGFloat
-    ) -> NSPoint {
-        if !WindowRules.usesSwiftRules,
-            let origin = WindowCore.origin(
-                savedOrigin: savedOrigin, size: size, visibleFrames: visibleFrames,
-                primaryVisibleFrame: primaryVisibleFrame, margin: margin)
-        {
-            return origin
-        }
-        guard
-            let savedOrigin,
-            let savedScreen = screen(holding: savedOrigin, size: size, among: visibleFrames)
-        else {
-            return upperRightOrigin(for: size, in: primaryVisibleFrame, margin: margin)
-        }
-
-        return clamped(savedOrigin, for: size, in: savedScreen, margin: margin)
-    }
-
-    /// The saved place is the lower-left corner, and a widget grows downward: with more rows than
-    /// it was left with, that corner can lie under the screen the widget still stands on. No
-    /// screen holds the corner then, and the one the widget would cover most of is its screen.
-    private static func screen(holding origin: NSPoint, size: NSSize, among frames: [NSRect]) -> NSRect? {
-        if let frame = frames.first(where: { $0.contains(origin) }) {
-            return frame
-        }
-        let widget = NSRect(origin: origin, size: size)
-        let shared = { (frame: NSRect) in
-            let part = frame.intersection(widget)
-            return part.width * part.height
-        }
-        return frames.filter { shared($0) > 0 }.max { shared($0) < shared($1) }
+    ) -> NSPoint? {
+        WindowCore.origin(
+            savedOrigin: savedOrigin, size: size, visibleFrames: visibleFrames,
+            primaryVisibleFrame: primaryVisibleFrame, margin: margin)
     }
 
     /// The middle of a screen, where a widget that has been lost is easiest to find again.
@@ -50,32 +26,10 @@ enum HUDPlacement {
     ///
     /// A widget larger than the screen it is centred on would hang off both edges at once.
     /// It is pinned to the near edge instead, so at least its leading corner is reachable.
-    static func centeredOrigin(for size: NSSize, in visibleFrame: NSRect) -> NSPoint {
-        if !WindowRules.usesSwiftRules, let origin = WindowCore.centeredOrigin(for: size, in: visibleFrame) {
-            return origin
-        }
-        return NSPoint(
-            x: max(visibleFrame.minX, visibleFrame.midX - size.width / 2),
-            y: max(visibleFrame.minY, visibleFrame.midY - size.height / 2)
-        )
-    }
-
-    private static func upperRightOrigin(for size: NSSize, in frame: NSRect, margin: CGFloat) -> NSPoint {
-        NSPoint(
-            x: frame.maxX - size.width - margin,
-            y: frame.maxY - size.height - margin
-        )
-    }
-
-    private static func clamped(_ origin: NSPoint, for size: NSSize, in frame: NSRect, margin: CGFloat) -> NSPoint {
-        let minimumX = frame.minX + margin
-        let maximumX = max(minimumX, frame.maxX - size.width - margin)
-        let minimumY = frame.minY + margin
-        let maximumY = max(minimumY, frame.maxY - size.height - margin)
-        return NSPoint(
-            x: min(max(origin.x, minimumX), maximumX),
-            y: min(max(origin.y, minimumY), maximumY)
-        )
+    ///
+    /// `nil` when the core gave no answer, and the widget stays where it is.
+    static func centeredOrigin(for size: NSSize, in visibleFrame: NSRect) -> NSPoint? {
+        WindowCore.centeredOrigin(for: size, in: visibleFrame)
     }
 }
 

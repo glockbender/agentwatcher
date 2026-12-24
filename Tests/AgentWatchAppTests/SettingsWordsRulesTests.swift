@@ -4,150 +4,204 @@ import XCTest
 
 @testable import AgentWatchApp
 
-/// The core's words of the settings window against the ones this app wrote before
-/// (`SettingsWords.unanswered`), asked of `SettingsWindowCore` directly: through
-/// `SettingsWords` a silent fallback would compare the copies with themselves.
+/// The words of the settings window as the bridge brings them from the core. The words
+/// `Fixtures/Settings/pages.json` holds are checked by `SettingsWordsFixtureTests`; written out
+/// here are the ones it does not: the Edit Theme and Timing pages, the names of the pages and of
+/// the kinds of work, the Gap, and the lines written for a number.
 final class SettingsWordsRulesTests: XCTestCase {
-    func testTheCoreSaysWhatTheAppSaid() throws {
-        let core = try XCTUnwrap(SettingsWindowCore.words())
-        let swift = SettingsWords.unanswered
-        XCTAssertEqual(core.pages, swift.pages)
-        XCTAssertEqual(core.sidebar, swift.sidebar)
-        XCTAssertEqual(core.general, swift.general)
-        XCTAssertEqual(core.rows, swift.rows)
-        XCTAssertEqual(core.order, swift.order)
-        XCTAssertEqual(core.waitingBeacon, swift.waitingBeacon)
-        XCTAssertEqual(core.widget, swift.widget)
-        XCTAssertEqual(core.theme, swift.theme)
-        XCTAssertEqual(core.timing, swift.timing)
-        XCTAssertEqual(core.menuBar, swift.menuBar)
-        XCTAssertEqual(core.appearance, swift.appearance)
-        for part in RowPart.allCases {
-            XCTAssertEqual(core.parts[part.rawValue], swift.parts[part.rawValue], part.rawValue)
-        }
-        XCTAssertEqual(core.parts.count, RowPart.allCases.count)
-        XCTAssertEqual(core.activityKinds, swift.activityKinds)
-        XCTAssertEqual(core.orders, swift.orders)
-        XCTAssertEqual(core.blocks, swift.blocks)
-        XCTAssertEqual(core.beaconScopes, swift.beaconScopes)
-        XCTAssertEqual(core.corners, swift.corners)
-        XCTAssertEqual(core, swift, "a key the comparisons above leave out")
+    private let words = SettingsWords.current
+
+    func testThePagesTheirTitlesAndParents() {
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: words.pages.map { ($0.name, [$0.title, $0.parent]) }),
+            [
+                "widget": ["Widget", "widget"], "rows": ["Rows", "widget"], "order": ["Order", "widget"],
+                "appearance": ["Appearance", "appearance"], "theme": ["Edit Theme", "appearance"],
+                "timing": ["Timing", "appearance"], "themes": ["Your Themes", "appearance"],
+                "menuBar": ["Menu Bar", "menuBar"], "waitingBeacon": ["Waiting Beacon", "waitingBeacon"],
+                "resources": ["Resources", "resources"], "general": ["General", "general"],
+                "tooling": ["Tooling", "tooling"], "gitProtection": ["Git Protection", "gitProtection"],
+                "worktreeDisk": ["Working Copies", "worktreeDisk"], "diagnostics": ["Diagnostics", "diagnostics"],
+            ])
+        XCTAssertEqual(
+            SettingsPage.sidebar,
+            [
+                .general, .tooling, .gitProtection, .worktreeDisk, .appearance, .menuBar, .waitingBeacon, .widget,
+                .resources, .diagnostics,
+            ])
     }
 
-    /// Every order with the steps a theme allows, a fraction included: it is dropped, as `Int()`
-    /// drops it.
-    func testTheCoreWritesTheOrderFootnoteAsTheAppDid() throws {
+    /// Every value this app has finds its word: a lookup that misses draws nothing.
+    func testEveryValueHasAWord() {
+        XCTAssertEqual(words.pages.count, SettingsPage.allCases.count)
+        for page in SettingsPage.allCases {
+            let named = words.pages.first { $0.name == page.rawValue }
+            XCTAssertEqual(page.title, named?.title, page.rawValue)
+            XCTAssertEqual(page.parent.rawValue, named?.parent, page.rawValue)
+        }
+        XCTAssertEqual(words.sidebar, SettingsPage.sidebar.map(\.rawValue))
+        XCTAssertEqual(words.parts.count, RowPart.allCases.count)
+        for part in RowPart.allCases {
+            XCTAssertFalse(part.settingsName.isEmpty, part.rawValue)
+            XCTAssertFalse(part.appearsWhenBriefly.isEmpty, part.rawValue)
+            XCTAssertEqual(
+                part.settingsHelp, "\(part.settingsName): \(words.parts[part.rawValue]?.appearsWhen ?? "-")")
+        }
+        XCTAssertEqual(words.orders.count, SessionOrder.allCases.count)
         for order in SessionOrder.allCases {
-            for step in [1, 1.5, 2, 2.999, 4, 6] as [TimeInterval] {
-                let core = try XCTUnwrap(SettingsWindowCore.caption(order: order.rawValue, stepSeconds: step))
-                XCTAssertEqual(core, SettingsWords.unansweredCaption(for: order, step: step), "\(order) \(step)")
-            }
+            XCTAssertFalse(order.settingsTitle.isEmpty, order.rawValue)
+            XCTAssertFalse(order.settingsExplanation.isEmpty, order.rawValue)
+        }
+        XCTAssertEqual(words.blocks.count, SessionBlock.allCases.count)
+        for block in SessionBlock.allCases {
+            XCTAssertFalse(block.settingsTitle.isEmpty, block.rawValue)
+            XCTAssertFalse(block.settingsExplanation.isEmpty, block.rawValue)
+        }
+        XCTAssertEqual(SettingsWords.scopeTitle(.allModes), "All modes")
+        XCTAssertEqual(SettingsWords.scopeTitle(.fullScreenOnly), "Full screen only")
+        XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: true), "Top right")
+        XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: false), "Top left")
+    }
+
+    func testTheKindsOfWork() {
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: ActivityKind.allCases.map { ($0, $0.settingsName) }),
+            [
+                .shell: "Shell commands", .subagent: "Subagents", .backgroundTask: "Background tasks",
+                .compaction: "Compacting context", .advisor: "Asking the advisor",
+                .elicitation: "MCP server questions", .tool: "Tool calls",
+            ])
+        XCTAssertEqual(words.activityKinds.count, ActivityKind.allCases.count)
+    }
+
+    func testTheGap() {
+        XCTAssertEqual(RowPart.gap.settingsName, "Gap")
+        XCTAssertEqual(
+            words.parts["gap"]?.appearsWhen,
+            "In every row. Everything after it sits at the right edge, and a row has exactly one.")
+        XCTAssertEqual(RowPart.gap.appearsWhenBriefly, "always")
+        XCTAssertEqual(RowPart.gap.variantTitles, [])
+    }
+
+    func testTheEditThemePage() {
+        let theme = words.theme
+        XCTAssertEqual(theme.name, "Name")
+        XCTAssertEqual(theme.changesGoInto, "Changes go into")
+        XCTAssertEqual(theme.timingDetail, "Widget, menu bar, waiting beacon")
+        XCTAssertEqual(
+            theme.timingNote, "How long things take and how far they fade. The same in light and dark.")
+        XCTAssertEqual(theme.widget, "Widget")
+        XCTAssertEqual(theme.background, "Background")
+        XCTAssertEqual(theme.material, "Material")
+        XCTAssertEqual(theme.opacity, "Opacity")
+        XCTAssertEqual(theme.lamps, "Lamps")
+        XCTAssertEqual(
+            theme.lampsHint,
+            "The dot at the start of each row in the widget. Hover a state's name to see when it happens.")
+        XCTAssertEqual(
+            theme.lampsNote,
+            "Dim changes brightness. Two-color fade changes color. Full cycle sets the time out and back.")
+        XCTAssertEqual(theme.restoreLamps, "Restore Default Lamps")
+        XCTAssertEqual(theme.fadeToHelp, "The second color. Used only by Two-color fade.")
+        XCTAssertEqual(theme.cycleHelp, "Seconds for one complete animation, out and back.")
+        XCTAssertEqual(theme.lampColumns, ["State", "Color", "Motion", "To color", "Full cycle"])
+        XCTAssertEqual(
+            theme.statesHint,
+            "The four states the menu bar icon counts. Motion is the Counts icon's, and the menu's if asked.")
+        XCTAssertEqual(theme.followsLamps, "Match the menu bar and the menu to the lamps")
+        XCTAssertEqual(theme.ownColour, "Its own")
+        XCTAssertEqual(theme.mostSessions, "Most sessions")
+        XCTAssertEqual(theme.oneLamp, "One lamp")
+        XCTAssertEqual(
+            theme.sourceHelp,
+            "Most sessions: the lamp of the phase most of this state's sessions are in right now.")
+        XCTAssertEqual(
+            theme.statesNote,
+            "A state can take the colour of one of its own lamps: Needs You from Waiting for you, Failed or "
+                + "Terminal closed, and so on. Lamp colours were chosen for the widget's background, so check "
+                + "them on a light menu bar too.")
+        XCTAssertEqual(theme.stateColumns, ["State", "Color from", "Color"])
+        XCTAssertEqual(theme.motionColumns, ["State", "Motion", "To color", "Full cycle"])
+        XCTAssertEqual(theme.otherColours, "Other colours")
+    }
+
+    func testTheTimingPage() {
+        let timing = words.timing
+        XCTAssertEqual(timing.widget, "Widget")
+        XCTAssertEqual(timing.restore, "Restore Default Timing")
+        XCTAssertEqual(timing.widgetHint, "The outline, the row card, the rows' moves, the lamps' dimming.")
+        XCTAssertEqual(timing.iconHeading, "Menu bar")
+        XCTAssertEqual(timing.iconHint, "The Counts icon's empty marks, and how far its marks dim.")
+    }
+
+    /// Every order's footnote. A fraction of a second is dropped.
+    func testTheOrderFootnote() {
+        let held = "Rows hold their places while the pointer is over the widget."
+        let steps: [(TimeInterval, String)] = [(1, "1"), (1.5, "1"), (2, "2"), (2.999, "2"), (4, "4"), (6, "6")]
+        for (step, seconds) in steps {
+            let change = "A made-up list, one change every \(seconds) seconds. \(held)"
+            XCTAssertEqual(SettingsWords.caption(for: .recentActivity, step: step), change)
+            XCTAssertEqual(SettingsWords.caption(for: .attention, step: step), change)
+            XCTAssertEqual(
+                SettingsWords.caption(for: .arrival, step: step),
+                "A made-up list. A session keeps its place until it closes. \(held)")
+            XCTAssertEqual(
+                SettingsWords.caption(for: .blocks, step: step),
+                "A made-up list, grouped by the blocks below. \(held)")
         }
     }
 
     /// Every count the stepper allows, and a few outside it.
-    func testTheCoreWritesTheStepperLineAsTheAppDid() throws {
+    func testTheStepperLine() {
         for count in [0, 1, 2, 21, 100] + Array(WidgetSettingsStore.menuSessionsBeforeScrollingRange) {
-            let core = try XCTUnwrap(SettingsWindowCore.sessionsBeforeScrolling(count: count))
-            XCTAssertEqual(core, SettingsWords.unansweredSessionsBeforeScrolling(count), "\(count)")
+            XCTAssertEqual(SettingsWords.sessionsBeforeScrolling(count), "Sessions before scrolling: \(count)")
         }
     }
 
-    /// Every set of states the icon can show, the empty one included, against every state.
-    func testTheCoreGreysTheIconSwitchTheAppGreyed() throws {
+    /// Every set of states the icon can show, the empty one included, against every state: only
+    /// the one state still shown is greyed.
+    func testTheIconSwitchOfTheLastStateIsGreyed() {
         let counted = SessionAttention.counted
-        var greyed = 0
         for mask in 0..<(1 << counted.count) {
             let shown = Set(counted.indices.filter { mask & (1 << $0) != 0 }.map { counted[$0] })
             for attention in counted {
-                let core = try XCTUnwrap(
-                    SettingsWindowCore.isLastIconState(attention.rawValue, shown: shown.map(\.rawValue).sorted()))
-                let swift = SettingsWords.unansweredIsLastIconState(attention, shown: shown)
-                XCTAssertEqual(core, swift, "\(attention) in \(shown)")
-                if core { greyed += 1 }
+                XCTAssertEqual(
+                    SettingsWords.isLastIconState(attention, shown: shown), shown == [attention],
+                    "\(attention) in \(shown)")
             }
         }
-        XCTAssertEqual(greyed, counted.count, "one greyed switch for each one-state set")
     }
 
-    /// Every size on offer, and some between them: a half percent rounds away from zero, as
-    /// `rounded()` does.
-    func testTheCoreNamesEachSizeAsTheAppDid() throws {
-        for scale in WidgetSettingsStore.offeredScales + [0.005, 0.875, 1.004, 1.005, 1.115, 2.5] {
-            let core = try XCTUnwrap(SettingsWindowCore.scaleTitle(Double(scale)))
-            XCTAssertEqual(core, SettingsWords.unansweredScaleTitle(scale), "\(scale)")
+    /// Sizes off the list too: a half percent rounds away from zero.
+    func testTheNameOfASize() {
+        let names: [(Double, String)] = [
+            (0.5, "50%"), (0.55, "55%"), (1, "100%"), (1.15, "115%"), (2, "200%"), (0.005, "1%"), (0.875, "88%"),
+            (1.004, "100%"), (1.005, "100%"), (1.115, "112%"), (2.5, "250%"),
+        ]
+        for (scale, name) in names {
+            XCTAssertEqual(SettingsWindowCore.scaleTitle(scale), name, "\(scale)")
         }
+        XCTAssertEqual(
+            WidgetSettingsStore.offeredScales.map(SettingsWords.scaleTitle),
+            stride(from: 50, through: 200, by: 5).map { "\($0)%" })
     }
 
-    /// The Appearance page's samples: the same sessions in the same order, and the `×` on the
-    /// same rows.
+    /// The Appearance page's samples: a lamp of each kind a person meets most, the `×` on the
+    /// finished one.
     @MainActor
-    func testTheCoreShowsTheSamplesTheAppShowed() throws {
-        let core = try XCTUnwrap(SettingsWindowCore.samplePhases())
-        let swift = SampleRowsPreview.unansweredPhases
-        XCTAssertEqual(core.map(\.session), swift.map(\.session))
-        XCTAssertEqual(core.map(\.offersDismiss), swift.map { $0.dismissal == .now })
-        XCTAssertEqual(core.filter(\.offersDismiss).map(\.session.phase), [.completed])
+    func testTheAppearanceSamples() {
+        let core = SettingsWindowCore.samplePhases()
+        XCTAssertEqual(
+            core.map(\.session),
+            [
+                SettingsWindowCore.sampleSession(id: "theme:waitingForUser", phase: "waitingForUser"),
+                SettingsWindowCore.sampleSession(id: "theme:executing", phase: "executing"),
+                SettingsWindowCore.sampleSession(id: "theme:completed", phase: "completed"),
+            ])
+        XCTAssertEqual(core.map(\.offersDismiss), [false, false, true])
         XCTAssertEqual(SampleRowsPreview.phases.map(\.session), core.map(\.session))
-        XCTAssertEqual(SampleRowsPreview.phases.map(\.dismissal), swift.map(\.dismissal))
-        for scale in WidgetSettingsStore.offeredScales {
-            XCTAssertEqual(SettingsWords.scaleTitle(scale), SettingsWords.unansweredScaleTitle(scale), "\(scale)")
-        }
-    }
-
-    /// The window reads the core's words, not the copies.
-    func testTheWindowKeepsTheCoresWords() throws {
-        XCTAssertEqual(SettingsWords.current, try XCTUnwrap(SettingsWindowCore.words()))
-    }
-
-    /// Each lookup finds its word under the key the core gives it: words unlike the copies come
-    /// back as given, so a lookup that missed and fell back would show.
-    func testEachWordIsFoundUnderItsKey() {
-        let copies = SettingsWords.unanswered
-        let marked = Self.words(
-            copies,
-            pages: copies.pages.map { .init(name: $0.name, title: "§" + $0.title, parent: "general") },
-            sidebar: copies.sidebar.reversed(),
-            parts: copies.parts.mapValues {
-                .init(
-                    settingsName: "§" + $0.settingsName, appearsWhen: $0.appearsWhen,
-                    appearsWhenBriefly: $0.appearsWhenBriefly, help: "§" + $0.help, variantTitles: ["§"])
-            },
-            beaconScopes: copies.beaconScopes.mapValues { "§" + $0 }, corners: copies.corners.mapValues { "§" + $0 })
-        for page in SettingsPage.allCases {
-            XCTAssertEqual(SettingsWords.title(of: page, in: marked), "§" + page.unansweredTitle)
-            XCTAssertEqual(SettingsWords.parent(of: page, in: marked), .general)
-        }
-        XCTAssertEqual(SettingsWords.sidebar(in: marked), SettingsPage.unansweredSidebar.reversed())
-        for part in RowPart.allCases {
-            XCTAssertEqual(SettingsWords.part(part, in: marked).settingsName, "§" + part.unansweredSettingsName)
-            XCTAssertEqual(SettingsWords.part(part, in: marked).variantTitles, ["§"])
-        }
-        XCTAssertEqual(SettingsWords.scopeTitle(.allModes, in: marked), "§All modes")
-        XCTAssertEqual(SettingsWords.scopeTitle(.fullScreenOnly, in: marked), "§Full screen only")
-        XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: true, in: marked), "§Top right")
-        XCTAssertEqual(SettingsWords.cornerTitle(onTheRight: false, in: marked), "§Top left")
-    }
-
-    /// A sidebar the app cannot draw falls back whole.
-    func testASidebarWithAnUnknownOrRepeatedPageFallsBack() {
-        for sidebar in [[], ["general", "general"], ["general", "sideways"]] {
-            let words = Self.words(SettingsWords.unanswered, sidebar: sidebar)
-            XCTAssertEqual(SettingsWords.sidebar(in: words), SettingsPage.unansweredSidebar, "\(sidebar)")
-        }
-    }
-
-    private static func words(
-        _ base: SettingsWindowCore.Words, pages: [SettingsWindowCore.Page]? = nil, sidebar: [String]? = nil,
-        parts: [String: SettingsWindowCore.Part]? = nil, beaconScopes: [String: String]? = nil,
-        corners: [String: String]? = nil
-    ) -> SettingsWindowCore.Words {
-        SettingsWindowCore.Words(
-            pages: pages ?? base.pages, sidebar: sidebar ?? base.sidebar, general: base.general, rows: base.rows,
-            order: base.order, waitingBeacon: base.waitingBeacon, widget: base.widget, menuBar: base.menuBar,
-            appearance: base.appearance, theme: base.theme, timing: base.timing,
-            parts: parts ?? base.parts,
-            activityKinds: base.activityKinds, orders: base.orders, blocks: base.blocks,
-            beaconScopes: beaconScopes ?? base.beaconScopes, corners: corners ?? base.corners)
+        XCTAssertEqual(
+            SampleRowsPreview.phases.map(\.dismissal),
+            [.notOffered(until: .distantFuture), .notOffered(until: .distantFuture), .now])
     }
 }

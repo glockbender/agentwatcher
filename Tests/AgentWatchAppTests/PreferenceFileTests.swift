@@ -79,26 +79,27 @@ final class PreferenceFileTests: XCTestCase {
         let moment = Date(timeIntervalSince1970: 1_796_610_449.9)
         let id = try XCTUnwrap(UUID(uuidString: "00010203-0405-0607-0809-ABCDEF0D0EFF"))
         let expected = "settings.json.unreadable-2026-12-07T02-27-29Z-00010203-0405-0607-0809-ABCDEF0D0EFF"
-        XCTAssertEqual(PreferenceFile.unansweredUnreadableFileName("settings.json", at: moment, id: id), expected)
         XCTAssertEqual(WidgetSettingsCore.unreadableFileName("settings.json", at: moment, id: id), expected)
     }
 
-    /// The core names a kept file as Swift did, at the edges of a second and of a day, in
-    /// the span the core holds a moment in (1678–2261): a clock is never outside it, and the
-    /// core takes a moment past either end as that end.
-    func testTheCoreNamesAKeptFileAsSwiftDid() throws {
-        let seconds: [TimeInterval] = [
-            0, -0.0004, -0.5, -1, 0.4994, 0.4995, 0.5, 0.9994, 0.9995, 0.9999, 86_399.9996, 1_796_610_449.9,
-            1_796_610_449.999_5, -2_208_988_800, 9_214_646_399.999_9,
+    /// The moment in that name at the edges of a second and of a day, in the span the core holds a
+    /// moment in (1678–2261): rounded to the millisecond, then cut to the second, as
+    /// `ISO8601DateFormatter` spells it (measured on macOS 27.2).
+    func testAKeptFilesNameSaysItsMomentToTheSecond() throws {
+        let stamps: [(second: TimeInterval, stamp: String)] = [
+            (0, "1970-01-01T00-00-00Z"), (-0.0004, "1970-01-01T00-00-00Z"), (-0.5, "1969-12-31T23-59-59Z"),
+            (-1, "1969-12-31T23-59-59Z"), (0.4994, "1970-01-01T00-00-00Z"), (0.4995, "1970-01-01T00-00-00Z"),
+            (0.5, "1970-01-01T00-00-00Z"), (0.9994, "1970-01-01T00-00-00Z"), (0.9995, "1970-01-01T00-00-01Z"),
+            (0.9999, "1970-01-01T00-00-01Z"), (86_399.9996, "1970-01-02T00-00-00Z"),
+            (1_796_610_449.9, "2026-12-07T02-27-29Z"), (1_796_610_449.999_5, "2026-12-07T02-27-30Z"),
+            (-2_208_988_800, "1900-01-01T00-00-00Z"), (9_214_646_399.999_9, "2262-01-01T00-00-00Z"),
         ]
-        let ids = [UUID(), try XCTUnwrap(UUID(uuidString: "FFFFFFFF-0000-1111-2222-ABCDEF012345"))]
-        for second in seconds {
-            for id in ids {
-                let moment = Date(timeIntervalSince1970: second)
-                XCTAssertEqual(
-                    WidgetSettingsCore.unreadableFileName("settings.json", at: moment, id: id),
-                    PreferenceFile.unansweredUnreadableFileName("settings.json", at: moment, id: id), "\(second)")
-            }
+        let id = try XCTUnwrap(UUID(uuidString: "FFFFFFFF-0000-1111-2222-ABCDEF012345"))
+        for (second, stamp) in stamps {
+            XCTAssertEqual(
+                WidgetSettingsCore.unreadableFileName(
+                    "settings.json", at: Date(timeIntervalSince1970: second), id: id),
+                "settings.json.unreadable-\(stamp)-FFFFFFFF-0000-1111-2222-ABCDEF012345", "\(second)")
         }
     }
 

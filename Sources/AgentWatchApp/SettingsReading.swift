@@ -8,7 +8,8 @@ import AgentWatchCoreBridge
 final class SettingsReading {
     private let preferences: PreferenceFile
     private let isDevelopmentBuild: Bool
-    private var cached: (revision: Int, values: WidgetSettingsCore.Values)?
+    /// `values` is `nil` for a file the core refused to read.
+    private var cached: (revision: Int, values: WidgetSettingsCore.Values?)?
 
     /// - Parameter isDevelopmentBuild: read only by the update check, which a build never
     ///   updated does not run.
@@ -17,25 +18,32 @@ final class SettingsReading {
         self.isDevelopmentBuild = isDevelopmentBuild
     }
 
-    /// The file's values as the core reads them. A core that does not answer reads as a fresh
-    /// file, the way a file that cannot be read does.
+    /// The file's values as the core reads them; those of a fresh file when the core refuses this
+    /// one. A person's file is never written from those: see `apply`.
     var values: WidgetSettingsCore.Values {
+        read ?? WidgetSettingsCore.fresh(isDevelopmentBuild: isDevelopmentBuild)
+    }
+
+    private var read: WidgetSettingsCore.Values? {
         if let cached, cached.revision == preferences.revision {
             return cached.values
         }
-        let values =
-            WidgetSettingsCore.read(settings: preferences.allValues, isDevelopmentBuild: isDevelopmentBuild)
-            ?? WidgetSettingsCore.read(settings: [:], isDevelopmentBuild: isDevelopmentBuild)
-            ?? .unanswered(isDevelopmentBuild: isDevelopmentBuild)
+        let values = WidgetSettingsCore.read(
+            settings: preferences.allValues, isDevelopmentBuild: isDevelopmentBuild)
         cached = (preferences.revision, values)
         return values
     }
 
     /// Writes what the core says `change` writes, and answers the setting the write announces.
     /// A change that writes nothing, or that the core refused, answers `nil`.
+    ///
+    /// Nothing is written while the core refuses to read the file: a change to a list — an added
+    /// folder, a moved block — is made from the list on screen, which is then a fresh file's and
+    /// would replace the person's own.
     @discardableResult
     func apply(_ change: WidgetSettingsCore.Change) -> (written: Bool, announces: WidgetSetting?) {
-        guard let answer = WidgetSettingsCore.write(change, settings: preferences.allValues), let write = answer
+        guard read != nil, let answer = WidgetSettingsCore.write(change, settings: preferences.allValues),
+            let write = answer
         else {
             return (false, nil)
         }

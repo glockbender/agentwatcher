@@ -54,17 +54,11 @@ final class FullScreenDot: NSObject {
         waitingCount: Int, enabled: Bool, scope: WaitingBeaconScope, screens: [Screen],
         fullScreen: ([Screen]) -> [Screen]
     ) -> [Screen] {
-        if !WindowRules.usesSwiftRules,
-            let answer = WindowCore.beaconScreens(waitingCount: waitingCount, enabled: enabled, scope: scope.rawValue)
-        {
-            return switch answer {
-            case .none: []
-            case .all: screens
-            case .fullScreen: fullScreen(screens)
-            }
+        switch WindowCore.beaconScreens(waitingCount: waitingCount, enabled: enabled, scope: scope.rawValue) {
+        case .some(.none), nil: []
+        case .all: screens
+        case .fullScreen: fullScreen(screens)
         }
-        guard enabled, waitingCount > 0 else { return [] }
-        return scope == .allModes ? screens : fullScreen(screens)
     }
 
     @objc private func displayChanged(_ notification: Notification) { refresh() }
@@ -76,16 +70,9 @@ final class FullScreenDot: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refresh() }
     }
 
-    static func frame(on screen: NSRect, menuHeight: CGFloat, right: Bool, inset: CGFloat) -> NSRect {
-        if !WindowRules.usesSwiftRules,
-            let frame = WindowCore.beaconFrame(on: screen, menuHeight: menuHeight, right: right, inset: inset)
-        {
-            return frame
-        }
-        let side = WaitingBeaconButton.side
-        return NSRect(
-            x: right ? screen.maxX - inset - side : screen.minX + inset,
-            y: screen.maxY - menuHeight - 4 - side, width: side, height: side)
+    /// `nil` when the core gave no answer, and the ring stays where it is.
+    static func frame(on screen: NSRect, menuHeight: CGFloat, right: Bool, inset: CGFloat) -> NSRect? {
+        WindowCore.beaconFrame(on: screen, menuHeight: menuHeight, right: right, inset: inset)
     }
 
     /// The screen another application's windows cover edge to edge, which is what a full-screen
@@ -166,30 +153,9 @@ final class FullScreenDot: NSObject {
     static func isCovered(
         _ frame: CGRect, topInset: CGFloat, primaryHeight: CGFloat, by windows: [(owner: pid_t, bounds: CGRect)]
     ) -> Bool {
-        if !WindowRules.usesSwiftRules,
-            let covered = WindowCore.isCovered(
-                frame, topInset: topInset, primaryHeight: primaryHeight,
-                by: windows.map { WindowCore.OtherWindow(owner: Int64($0.owner), bounds: $0.bounds) })
-        {
-            return covered
-        }
-        let top = primaryHeight - frame.maxY
-        let bottom = primaryHeight - frame.minY
-        let spanning = windows.filter { window in
-            abs(window.bounds.minX - frame.minX) < 1 && abs(window.bounds.width - frame.width) < 1
-                && window.bounds.minY >= top - 1 && window.bounds.maxY <= bottom + 1
-        }
-        return Set(spanning.map(\.owner)).contains { owner in
-            // How far down the screen is covered so far; above the notch's band it need not be.
-            var reach = top + topInset
-            for window in spanning.filter({ $0.owner == owner }).sorted(by: { $0.bounds.minY < $1.bounds.minY }) {
-                guard window.bounds.minY <= reach + 1 else {
-                    break
-                }
-                reach = max(reach, window.bounds.maxY)
-            }
-            return reach >= bottom - 1
-        }
+        WindowCore.isCovered(
+            frame, topInset: topInset, primaryHeight: primaryHeight,
+            by: windows.map { WindowCore.OtherWindow(owner: Int64($0.owner), bounds: $0.bounds) }) ?? false
     }
 }
 
@@ -219,10 +185,12 @@ private final class WaitingBeaconPanel: NSPanel {
         button.setRotating(!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         let position = ThemeInUse.timing.dot
         button.setDiameter(position.ringDiameter)
-        setFrame(
-            FullScreenDot.frame(
+        guard
+            let frame = FullScreenDot.frame(
                 on: screen.frame, menuHeight: max(NSStatusBar.system.thickness, screen.safeAreaInsets.top),
-                right: position.isOnTheRight, inset: position.inset), display: true)
+                right: position.isOnTheRight, inset: position.inset)
+        else { return }
+        setFrame(frame, display: true)
         orderFrontRegardless()
     }
 }
@@ -310,14 +278,10 @@ final class WaitingBeaconButton: NSButton {
     @objc private func openList() { openWaiting(window?.screen) }
 
     /// What the beacon shows for a count, and what it says to a screen reader: the exact count.
+    /// The bare number when the core gave no words for it.
     static func countWords(_ count: Int) -> (title: String, accessibilityLabel: String) {
-        if !WindowRules.usesSwiftRules, let words = WindowCore.beaconCount(count) {
-            return (words.title, words.accessibilityLabel)
-        }
-        return (
-            count > 99 ? "99+" : String(count),
-            count == 1 ? "1 chat waiting for a reply" : "\(count) chats waiting for a reply"
-        )
+        let words = WindowCore.beaconCount(count)
+        return (words?.title ?? String(count), words?.accessibilityLabel ?? String(count))
     }
 
     func showCount(_ count: Int) {

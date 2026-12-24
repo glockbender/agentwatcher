@@ -53,32 +53,4 @@ enum AgentEnding: Equatable, Sendable {
 enum EndAgentReason: Equatable, Sendable {
     case closedTerminal
     case headlessRun
-
-    init(for session: SessionSnapshot) {
-        self = SupervisorRules.endAgentQuestion(for: session).reason
-    }
-}
-
-/// The question a click on a broken session or a headless run puts, the same in the widget
-/// and in the menu.
-enum EndAgentQuestion {
-    /// Whether the question still holds: the session is still without its terminal, or still a
-    /// run that has not ended, and something here can still end its agent — a question whose
-    /// yes could do nothing would be a lie. Asked again whenever what is shown is rebuilt.
-    @MainActor
-    static func holds(for session: SessionSnapshot?, reach: (SessionSnapshot) -> SessionReach) -> Bool {
-        guard let session else {
-            return false
-        }
-        switch reach(session) {
-        case .closedTerminal(.some): return session.phase == .terminalClosed
-        case .headlessRun(.some): return session.phase != .sessionClosed
-        case .anApplication, .nowhere, .closedTerminal(nil), .headlessRun(nil): return false
-        }
-    }
-
-    /// What the question calls the session: its name, or its project when it has none.
-    static func name(of session: SessionSnapshot) -> String? {
-        SupervisorRules.endAgentQuestion(for: session).name
-    }
 }

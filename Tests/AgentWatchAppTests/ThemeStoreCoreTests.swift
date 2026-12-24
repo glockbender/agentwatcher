@@ -9,26 +9,31 @@ import XCTest
 /// as "nothing changed", and the edit would be lost — so every field is changed in turn here,
 /// and each change has to be one the core sees.
 final class ThemeStoreCoreTests: XCTestCase {
-    /// Files the core refuses for each reason, the file's top among the places: the core says
-    /// each as this app says it.
-    func testTheCoreSaysWhyAFileIsNotAThemeAsTheAppDid() throws {
+    /// Files the core refuses for each reason, the file's top among the places, each with the
+    /// sentence the settings window shows for it.
+    func testTheCoreSaysWhyAFileIsNotATheme() throws {
         let files = [
-            "nope", "[]", "3", "null", #"{"name": 3}"#, #"{"dark": 3}"#, #"{"dark": {"background": 5}}"#,
-            ##"{"dark": {"lamps": {"executing": {"color": "#FF0000"}}}}"##,
+            ("nope", "The file is not JSON."),
+            ("[]", "A value is not the kind of value a theme has there."),
+            ("3", "A value is not the kind of value a theme has there."),
+            ("null", "A value is missing."),
+            (#"{"name": 3}"#, "name is not the kind of value a theme has there."),
+            (#"{"dark": 3}"#, "dark is not the kind of value a theme has there."),
+            (#"{"dark": {"background": 5}}"#, "dark.background is not the kind of value a theme has there."),
+            (
+                ##"{"dark": {"lamps": {"executing": {"color": "#FF0000"}}}}"##,
+                "dark.lamps.executing.motion is missing."
+            ),
         ]
         let loaded = try XCTUnwrap(
-            ThemeStoreCore.load(files: files.enumerated().map { ("\($0.offset).json", Data($0.element.utf8)) }))
-        XCTAssertEqual(loaded.problems.count, files.count, "\(loaded.problems.map(\.refusal))")
-        for problem in loaded.problems {
-            let said = try XCTUnwrap(problem.refusal.said, problem.file)
-            XCTAssertEqual(said, problem.refusal.unansweredSentence, problem.file)
-        }
+            ThemeStoreCore.load(files: files.enumerated().map { ("\($0.offset).json", Data($0.element.0.utf8)) }))
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: loaded.problems.map { ($0.file, $0.refusal.sentence) }),
+            Dictionary(uniqueKeysWithValues: files.enumerated().map { ("\($0.offset).json", $0.element.1) }))
         XCTAssertEqual(Set(loaded.problems.map(\.refusal.kind)), ["notJson", "missing", "wrongKind"])
         for kind in ["missing", "wrongKind"] {
             XCTAssertTrue(loaded.problems.contains { $0.refusal.kind == kind && $0.refusal.at == "" }, kind)
         }
-        XCTAssertEqual(
-            ThemeStoreCore.Refusal(kind: "missing", at: nil, said: nil).sentence, "A value is missing.")
     }
 
     func testEveryChangeThisAppSeesTheCoreSeesToo() throws {

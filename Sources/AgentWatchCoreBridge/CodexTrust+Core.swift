@@ -5,8 +5,9 @@ import Foundation
 /// mean, which of the listed hooks are ours and the words of the question. Starting the server,
 /// waiting for its lines and comparing paths stay with the app.
 ///
-/// A call that fails answers `nil`, and the debug build stops on it; the caller then asks Codex
-/// nothing.
+/// The words stand in the core alone, so the app does not run without them. Every other call
+/// carries what Codex or the disk said, and answers `nil` when it fails; the caller then asks
+/// Codex nothing.
 public enum CodexTrustCore {
     /// The words around the question, and those Codex is started with.
     public struct Words: Decodable, Sendable {
@@ -60,7 +61,7 @@ public enum CodexTrustCore {
         }
     }
 
-    public static let words: Words? = ask(Rule(rule: "words"), Words.self)
+    public static let words = RustCore.require(Envelope(rule: Rule(rule: "words")), answering: Words.self)
 
     /// The line to write to the server.
     public static func request(_ what: Ask, id: UInt32) -> String? {
@@ -122,15 +123,25 @@ public enum CodexTrustCore {
     }
 
     public static func problem(_ met: Met) -> Problem {
-        let (kind, detail) =
-            switch met {
-            case .noProgram: ("noProgram", "")
-            case .noAnswer: ("noAnswer", "")
-            case .noneListed: ("noneListed", "")
-            case let .didNotStart(error): ("didNotStart", error)
-            }
-        return ask(Rule(rule: "problem", kind: kind, detail: detail), Said.self)?.problem
-            ?? Problem(kind: kind, text: "Codex could not be asked.")
+        switch met {
+        case .noProgram: named("noProgram")
+        case .noAnswer: named("noAnswer")
+        case .noneListed: named("noneListed")
+        case let .didNotStart(error):
+            ask(Rule(rule: "problem", kind: "didNotStart", detail: error), Stated.self)?.problem
+                ?? Problem(kind: "didNotStart", text: error)
+        }
+    }
+
+    /// A problem that is only its name.
+    private static func named(_ kind: String) -> Problem {
+        RustCore.require(
+            Envelope(rule: Rule(rule: "problem", kind: kind, detail: "")), answering: Stated.self
+        ).problem
+    }
+
+    private struct Stated: Decodable {
+        let problem: Problem
     }
 
     private struct Said: Decodable {

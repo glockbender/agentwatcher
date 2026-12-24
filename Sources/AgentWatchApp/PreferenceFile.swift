@@ -185,14 +185,15 @@ final class PreferenceFile {
     /// happened and when, the way `ToolingInstaller` keeps a file it is about to change.
     ///
     /// Fail-open like every other write here: if the file cannot be moved it is left alone
-    /// and nothing is written over it, which loses a setting rather than a file.
+    /// and nothing is written over it, which loses a setting rather than a file. The same when
+    /// the core gives it no name.
     private func keepAsideAFileThatCouldNotBeRead() -> Bool {
         guard let unreadableFile else { return true }
-        let (moment, id) = (Date(), UUID())
-        let name = unreadableFile.lastPathComponent
-        let kept = unreadableFile.deletingLastPathComponent().appendingPathComponent(
-            WidgetSettingsCore.unreadableFileName(name, at: moment, id: id)
-                ?? Self.unansweredUnreadableFileName(name, at: moment, id: id))
+        guard
+            let name = WidgetSettingsCore.unreadableFileName(
+                unreadableFile.lastPathComponent, at: Date(), id: UUID())
+        else { return false }
+        let kept = unreadableFile.deletingLastPathComponent().appendingPathComponent(name)
         do {
             try fileManager.moveItem(at: unreadableFile, to: kept)
             unreadableFileKeptAt = kept
@@ -209,14 +210,6 @@ final class PreferenceFile {
         }
         self.unreadableFile = nil
         return true
-    }
-
-    /// The name the core gives a file that does not read, as Swift gave it, for when the core
-    /// is silent: `<name>.unreadable-<moment>-<id>`, the moment as `ToolingInstaller` stamps a
-    /// backup.
-    static func unansweredUnreadableFileName(_ fileName: String, at moment: Date, id: UUID) -> String {
-        let stamp = ISO8601DateFormatter().string(from: moment).replacingOccurrences(of: ":", with: "-")
-        return "\(fileName).unreadable-\(stamp)-\(id.uuidString)"
     }
 
     /// What was found where the settings live.

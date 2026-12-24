@@ -362,6 +362,7 @@ final class StatusMenuTests: XCTestCase {
         try chooseBrokenRow(in: menu)
 
         host.sessions = [session(0, "Session", .waitingForUser)]
+        host.questionHolds = false
         menu.refreshSessions()
 
         XCTAssertNil(menu.askingAbout)
@@ -679,6 +680,13 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
 
     func reach(for snapshot: SessionSnapshot) -> SessionReach {
         reaches[snapshot.id] ?? .anApplication
+    }
+
+    /// What the supervisor answers about an open question; the rule is the core's.
+    var questionHolds = true
+
+    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool {
+        questionHolds
     }
 
     /// What each session's click comes to; a window comes forward for any other.

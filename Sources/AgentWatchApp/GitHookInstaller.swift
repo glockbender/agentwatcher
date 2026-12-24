@@ -16,8 +16,9 @@ struct GitHookInstaller {
     }
 
     let bundle: URL
-    /// Whether the profile's edit is asked of the core (`git_hook_profile`) first. Off, the
-    /// Swift edit decides alone: the tests record their fixtures this way and hold the core to it.
+    /// Whether the profile's edit is asked of the core (`git_hook_profile`) first. Off, the edit
+    /// through Foundation decides alone, as it does for a profile the core does not read: the
+    /// tests hold the two equal this way.
     var asksTheCore = true
 
     private static let hookSuffix = "/Contents/Resources/GitProtection/hooks/git-guard.sh"
@@ -133,14 +134,15 @@ struct GitHookInstaller {
             else { return false }
             return isOurCommandText(command)
         }
-        if asksTheCore, let answer = askTheCore(original, action: action, source: source) {
-            switch answer {
+        if asksTheCore {
+            switch askTheCore(original, action: action, source: source) {
             case .leave(let state): return State(state)
             case .write(let data, let state):
                 guard try read() == original else { throw changed }
                 try data.write(to: url, options: .atomic)
                 return State(state)
-            case .refused(.invalid): throw invalid
+            // Without an answer the profile is left as it is, and the person is told.
+            case .refused(.invalid), nil: throw invalid
             case .refused(.customized): throw customized
             case .notRead: break
             }

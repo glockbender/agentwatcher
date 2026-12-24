@@ -4,7 +4,7 @@ import Foundation
 ///
 /// One list, because there were three, none derived from the others: what the app asks each
 /// agent to send (`ToolingHooks`), what it will accept off the socket
-/// (`HookCaptureRedactor`), and what it knows how to read (the normalizer). Nothing
+/// (the redaction, `capture` in the core), and what it knows how to read (the normalizer). Nothing
 /// tied them together, and the failure mode was silence — a hook registered but not accepted
 /// is refused in the sending process, where hooks are fail-open by design, so nothing errors,
 /// nothing is logged, and one kind of fact simply stops reaching the widget.
@@ -36,7 +36,4 @@ public enum HookEventName: String, CaseIterable, Sendable {
     /// An MCP server asks the person something, and the answer it got. Claude only.
     case elicitation = "Elicitation"
     case elicitationResult = "ElicitationResult"
-
-    /// Every name, as the agents write them.
-    public static let allNames = Set(allCases.map(\.rawValue))
 }

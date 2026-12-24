@@ -2,48 +2,6 @@ import AgentWatchCore
 import AgentWatchCoreBridge
 import AppKit
 
-extension SessionOrder {
-    var unansweredSettingsTitle: String {
-        switch self {
-        case .arrival: "Arrival"
-        case .recentActivity: "Recent activity"
-        case .attention: "By state"
-        case .blocks: "By blocks"
-        }
-    }
-
-    /// What the order does, said beside its button rather than in a tooltip: the four are
-    /// chosen between by reading them.
-    var unansweredSettingsExplanation: String {
-        switch self {
-        case .arrival: "In the order sessions arrived. A row never moves by itself."
-        case .recentActivity: "Whatever was heard from last goes on top. The busiest of the four."
-        case .attention: "Needs you, working, done, idle, closed — the latest to join a group on top."
-        case .blocks: "Blocks in the order you arrange below — the latest to join a block on top."
-        }
-    }
-}
-
-extension SessionBlock {
-    var unansweredSettingsTitle: String {
-        switch self {
-        case .active: "Active"
-        case .inactive: "Inactive"
-        case .broken: "Broken"
-        case .closed: "Closed"
-        }
-    }
-
-    var unansweredSettingsExplanation: String {
-        switch self {
-        case .active: "alive, in any state"
-        case .inactive: "limit reached, no signal, or never used for half an hour"
-        case .broken: "its turn failed, or its terminal was closed under it"
-        case .closed: "finished"
-        }
-    }
-}
-
 /// The settings window's order preview: a made-up day (`SessionOrderDemo`) played at an even
 /// pace, one change every two seconds, with the rows sliding to their new places. Real rows,
 /// built the way the widget builds them.

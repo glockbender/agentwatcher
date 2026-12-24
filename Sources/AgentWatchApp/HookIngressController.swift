@@ -98,12 +98,12 @@ final class HookIngressController {
             log("Rejected unsupported local hook event")
             return
         }
-        log(Self.describe(event))
+        Self.describe(event).map(log)
     }
 
     /// One log line per accepted event, naming the session it belongs to
-    /// (`EventLogRules.Swift.line(for:)` says why).
-    static func describe(_ event: EventEnvelope) -> String {
+    /// (`EventLogRules.line(for:)`).
+    static func describe(_ event: EventEnvelope) -> String? {
         EventLogRules.line(for: event)
     }
 }

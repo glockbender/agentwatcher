@@ -7,8 +7,9 @@
 //!
 //! What the hook process says to the app: the request (`wire`), the JSON it carries (`json`),
 //! the names of the hooks (`hook_event`) and the redaction every payload goes through before
-//! it crosses (`capture`, ADR-0001). The Swift package holds its own copy of everything here,
-//! and the files under `Fixtures` are what keeps the two from drifting apart.
+//! it crosses (`capture`, ADR-0001). The Swift app asks this crate and keeps no copy of its rules
+//! (ADR-0071); the few still on both sides are listed in `docs/rust-core-plan.md`, and the files
+//! under `Fixtures` keep them from drifting apart.
 //!
 //! `request` is what a sender is given to send: a request that cannot be built without the
 //! redaction. The sender itself, and everything it asks the machine, is `native/sender`;

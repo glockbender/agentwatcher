@@ -1004,7 +1004,9 @@ final class TranscriptWatcherTests: XCTestCase {
             observedAt: start
         )
         let updates = try await catchUp(watcher, sessions: [session], waits: [session.id: wait])
-        XCTAssertTrue(SessionHistory.waitStillHolds(wait, evidence: updates.first?.waitEvidence))
+        let evidence = try XCTUnwrap(updates.first?.waitEvidence)
+        XCTAssertEqual(evidence.dialogs, wait.dialogs.map { .init(dialog: $0, callEndedAt: nil) })
+        XCTAssertLessThan(try XCTUnwrap(evidence.newestInterruptionAt), wait.observedAt)
     }
 
     /// A launch is not an exception to the setting.

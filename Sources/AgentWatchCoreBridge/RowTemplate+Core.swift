@@ -6,7 +6,8 @@ import Foundation
 /// which parts give way when the widget narrows. A template crosses as its spelling, the words
 /// the settings file uses; the app keeps its own typed value.
 ///
-/// A call that fails answers `nil`; the debug build stops on it.
+/// A question about somebody's template answers `nil` when the core refuses it, and the debug
+/// build stops; the standard template and the parts that give way are always there (ADR-0071).
 public enum RowTemplateCore {
     /// A template field by field, its kinds of work in the order the row counts them.
     public struct Spelling: Codable, Equatable, Sendable {
@@ -65,14 +66,19 @@ public enum RowTemplateCore {
         RustCore.ask(Read(settings: settings), answering: Spelling.self)
     }
 
+    /// The template a fresh install gets: what a file with no template reads as.
+    public static func standard() -> Spelling {
+        RustCore.require(Read(settings: [:]), answering: Spelling.self)
+    }
+
     /// Every key of the template as the settings file keeps it.
     public static func values(of template: Spelling) -> [String: JSONValue]? {
         RustCore.ask(Template(op: "rowLayoutValues", template: template), answering: [String: JSONValue].self)
     }
 
     /// The parts that narrow when the widget does.
-    public static func partsGivingWay() -> [String]? {
-        RustCore.ask(GivingWay(), answering: [String].self)
+    public static func partsGivingWay() -> [String] {
+        RustCore.require(GivingWay(), answering: [String].self)
     }
 
     private struct Template: Encodable {

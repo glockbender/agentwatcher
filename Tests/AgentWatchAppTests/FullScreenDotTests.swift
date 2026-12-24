@@ -31,10 +31,10 @@ final class FullScreenDotTests: XCTestCase {
             }, [display])
     }
 
-    func testBeaconBelowMenuHasRoomForTheWholeTargetInEitherCorner() {
+    func testBeaconBelowMenuHasRoomForTheWholeTargetInEitherCorner() throws {
         let display = CGRect(x: -1512, y: 250, width: 1512, height: 982)
-        let right = FullScreenDot.frame(on: display, menuHeight: 37, right: true, inset: 12)
-        let left = FullScreenDot.frame(on: display, menuHeight: 37, right: false, inset: 12)
+        let right = try XCTUnwrap(FullScreenDot.frame(on: display, menuHeight: 37, right: true, inset: 12))
+        let left = try XCTUnwrap(FullScreenDot.frame(on: display, menuHeight: 37, right: false, inset: 12))
         XCTAssertEqual(right.size, NSSize(width: 44, height: 44))
         XCTAssertEqual(right.maxY, display.maxY - 37 - 4)
         XCTAssertEqual(right.maxX, display.maxX - 12)

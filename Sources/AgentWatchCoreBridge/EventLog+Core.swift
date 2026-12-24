@@ -2,8 +2,7 @@ import AgentWatchCore
 import Foundation
 
 /// The event log's text rules, asked of the core (`event_log`). The app keeps the file and
-/// decides when to write it; each answer is `nil` when the core refused, and the caller then
-/// keeps its own rule, so that an event is still taken and logged.
+/// decides when to write it; each answer is `nil` when the core refused.
 public enum EventLogCore {
     /// The line about an accepted event.
     public static func line(for event: EventEnvelope) -> String? {

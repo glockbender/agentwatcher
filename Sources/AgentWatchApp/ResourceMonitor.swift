@@ -21,10 +21,9 @@ final class ResourceSettings: PreferenceDefaults {
         reading = SettingsReading(preferences: preferences)
     }
 
-    /// Reading and writing are the Rust core's (`WidgetSettingsCore`); a core that does not
-    /// answer seeds nothing.
+    /// Reading and writing are the Rust core's (`WidgetSettingsCore`).
     var defaultValues: [String: JSONValue] {
-        WidgetSettingsCore.resourceDefaults() ?? [:]
+        WidgetSettingsCore.resourceDefaults()
     }
 
     var isEnabled: Bool { reading.values.watchesResources }

@@ -37,13 +37,6 @@ protocol StatusMenuHost: AnyObject {
     func quit()
 }
 
-extension StatusMenuHost {
-    /// The Swift rule over `reach`, for a host with no supervisor to ask.
-    func endAgentQuestionHolds(for session: SessionSnapshot) -> Bool {
-        EndAgentQuestion.holds(for: session, reach: reach(for:))
-    }
-}
-
 /// The status item's menu: its lines, and keeping them true each time it opens. What it asks
 /// for goes to the host.
 @MainActor
@@ -211,7 +204,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     /// The widget line's title for whether the widget is on screen.
     nonisolated static func widgetTitle(isWidgetVisible: Bool) -> String {
-        MenuCore.widgetLineTitle(isWidgetVisible: isWidgetVisible) ?? "Widget"
+        MenuCore.widgetLineTitle(isWidgetVisible: isWidgetVisible)
     }
 
     /// The machine line: memory in use and the load of one core, and memory with swap and
@@ -248,9 +241,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let first = (usageItem ?? summaryItem).map { menu.index(of: $0) + 1 } ?? 0
         // Asked again on every rebuild, as the widget does.
         if let askingAbout, let session = host.sessions.first(where: { $0.id == askingAbout }),
-            host.endAgentQuestionHolds(for: session)
+            host.endAgentQuestionHolds(for: session), let item = questionItem(for: session)
         {
-            let item = questionItem(for: session)
             menu.insertItem(item, at: first)
             sessionItem = item
             return
@@ -290,8 +282,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     /// The question, as tall as it needs to be at the menu's width, with the rest of the
     /// menu around it.
-    private func questionItem(for session: SessionSnapshot) -> NSMenuItem {
-        let (reason, name) = SupervisorRules.endAgentQuestion(for: session)
+    private func questionItem(for session: SessionSnapshot) -> NSMenuItem? {
+        guard let (reason, name) = SupervisorRules.endAgentQuestion(for: session) else { return nil }
         let item = NSMenuItem(title: EndAgentDialog.heading(for: reason), action: nil, keyEquivalent: "")
         let id = session.id
         item.view = MenuEndAgentQuestionView(

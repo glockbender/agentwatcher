@@ -5,13 +5,13 @@ import XCTest
 @testable import AgentWatchApp
 
 /// Claude's limits in `.claude.json` and when to start Claude Code for them are the core's
-/// (`claude_usage`); the Swift rules stay for a core that does not answer. Every comparison asks
-/// `ClaudeUsageCore` itself, not the feed's wrapper, which would take the fallback silently.
+/// (`claude_usage`). A file whose bytes are not JSON to the core is read by Foundation
+/// (`ClaudeUsageSnapshot`), and these hold the two readers to one answer.
 final class ClaudeUsageRulesTests: XCTestCase {
     private let fetchedAt = Date(timeIntervalSince1970: 1_795_210_525.765)
     private let account = "11111111-2222-3333-4444-555555555555"
 
-    func testTheCoreReadsTheConfigFileAsTheAppDid() throws {
+    func testTheCoreReadsTheConfigFileAsFoundationDoes() throws {
         let snapshots: [(String, String)] = [
             ("both windows", Self.snapshot(account: account)),
             (
@@ -91,7 +91,7 @@ final class ClaudeUsageRulesTests: XCTestCase {
                 let now = fetchedAt.addingTimeInterval(offset)
                 let data = Data(text.utf8)
                 let swift = ClaudeUsageSnapshot.limits(inConfigFile: data, now: now).map(Self.toTheMicrosecond)
-                // Not JSON to the core: the feed reads it with Foundation, as before.
+                // Not JSON to the core: the feed reads it with Foundation.
                 XCTAssertEqual(
                     ClaudeUsageFeed.limits(inConfigFile: data, now: now).map(Self.toTheMicrosecond), swift,
                     "\(said), \(when)")
@@ -124,25 +124,25 @@ final class ClaudeUsageRulesTests: XCTestCase {
         XCTAssertEqual(ClaudeUsageFeed.limits(inConfigFile: data, now: now), swift)
     }
 
-    func testTheCoreDecidesARunAsTheAppDid() throws {
+    /// The edges of the half hour, for what is known and for the last run alike.
+    func testTheCoreDecidesARun() {
         let now = fetchedAt
-        let moments: [TimeInterval?] = [nil, -1_799, -1_800, -1_801, 10]
+        let moments: [(offset: TimeInterval?, isRecent: Bool)] = [
+            (nil, false), (-1_799, true), (-1_800, false), (-1_801, false), (10, true),
+        ]
         for last in moments {
             for known in moments {
                 for working in [true, false] {
                     for stopped in [true, false] {
                         var policy = ClaudeUsageProbePolicy()
-                        if let last { policy.recordAttempt(at: now.addingTimeInterval(last)) }
+                        if let offset = last.offset { policy.recordAttempt(at: now.addingTimeInterval(offset)) }
                         if stopped { policy.stop() }
-                        let observed = known.map { now.addingTimeInterval($0) }
-                        let core = try XCTUnwrap(
-                            ClaudeUsageCore.shouldProbe(
-                                policy, now: now, knownLimitsObservedAt: observed, claudeIsWorking: working))
                         XCTAssertEqual(
-                            core,
-                            policy.shouldProbe(now: now, knownLimitsObservedAt: observed, claudeIsWorking: working),
-                            "last \(String(describing: last)) known \(String(describing: known)) working \(working) stopped \(stopped)"
-                        )
+                            ClaudeUsageCore.shouldProbe(
+                                policy, now: now, knownLimitsObservedAt: known.offset.map(now.addingTimeInterval),
+                                claudeIsWorking: working),
+                            working && !stopped && !last.isRecent && !known.isRecent,
+                            "last \(last) known \(known) working \(working) stopped \(stopped)")
                     }
                 }
             }

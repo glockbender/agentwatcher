@@ -255,7 +255,7 @@ fn sample_phases() -> Option<Value> {
 /// The made-up list one step on, `step_seconds` long; `None` for a list the core did not count.
 fn advanced(demo: Demo, step_seconds: f64) -> Option<Value> {
     // A list the script cannot play, or an exact count that does not belong to it, is
-    // refused: the shell then plays its own copy instead of a list the core made up.
+    // refused: the shell then leaves its list as it stands.
     let plays_every_step = ORDER_DEMO_SCRIPT
         .iter()
         .all(|(index, _)| *index < demo.sessions.len());

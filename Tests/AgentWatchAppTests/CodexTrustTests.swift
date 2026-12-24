@@ -356,7 +356,7 @@ final class CodexTrustTests: XCTestCase {
         XCTAssertFalse(rows(.unavailable)[0].actions.contains { $0.press == press })
         XCTAssertFalse(rows(.ask, .absent)[0].actions.contains { $0.press == press })
         XCTAssertFalse(rows(.trusted)[0].actions.contains { $0.press == press })
-        XCTAssertEqual(rows(.trusted)[0].nextStep, CodexTrustCore.words?.trusted)
+        XCTAssertEqual(rows(.trusted)[0].nextStep, CodexTrustCore.words.trusted)
     }
 
     // MARK: -

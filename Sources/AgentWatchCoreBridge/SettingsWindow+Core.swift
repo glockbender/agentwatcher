@@ -3,11 +3,12 @@ import Foundation
 
 /// The settings window's words and the Order page's footnote, asked of the core
 /// (`settings_pages`, `settings_window`, `theme_editor::corner_title`,
-/// `WaitingBeaconScope::title`).
+/// `WaitingBeaconScope::title`). A question made only of names both sides hold always has an answer;
+/// one that carries a number, a list or a template answers `nil` when the core refuses it.
 public enum SettingsWindowCore {
     /// Every word of the window that does not depend on a setting's value. Values are keyed by
     /// the names Swift's enums give them (`rawValue`).
-    public struct Words: Codable, Equatable, Sendable {
+    public struct Words: Decodable, Equatable, Sendable {
         public let pages: [Page]
         /// The sidebar, top to bottom, by page name.
         public let sidebar: [String]
@@ -27,175 +28,52 @@ public enum SettingsWindowCore {
         public let beaconScopes: [String: String]
         /// By the corner's side: `left`, `right`.
         public let corners: [String: String]
-
-        public init(
-            pages: [Page], sidebar: [String], general: General, rows: Rows, order: Order,
-            waitingBeacon: WaitingBeacon, widget: Widget, menuBar: MenuBar, appearance: Appearance,
-            theme: Theme, timing: Timing,
-            parts: [String: Part],
-            activityKinds: [String: String],
-            orders: [String: Titled], blocks: [String: Titled], beaconScopes: [String: String],
-            corners: [String: String]
-        ) {
-            self.pages = pages
-            self.sidebar = sidebar
-            self.general = general
-            self.rows = rows
-            self.order = order
-            self.waitingBeacon = waitingBeacon
-            self.widget = widget
-            self.menuBar = menuBar
-            self.appearance = appearance
-            self.theme = theme
-            self.timing = timing
-            self.parts = parts
-            self.activityKinds = activityKinds
-            self.orders = orders
-            self.blocks = blocks
-            self.beaconScopes = beaconScopes
-            self.corners = corners
-        }
     }
 
-    public struct Page: Codable, Equatable, Sendable {
+    public struct Page: Decodable, Equatable, Sendable {
         public let name: String
         public let title: String
         /// The sidebar entry the page sits under.
         public let parent: String
-
-        public init(name: String, title: String, parent: String) {
-            self.name = name
-            self.title = title
-            self.parent = parent
-        }
     }
 
-    public struct General: Codable, Equatable, Sendable {
+    public struct General: Decodable, Equatable, Sendable {
         public let showWidget, lockPosition, lockPositionHelp, lockSize, lockSizeHelp: String
         public let resetPosition, resetSize, headlessRuns, showHeadlessRuns, headlessRunsFootnote: String
         public let closedSessions, transcripts, readTranscripts: String
-
-        public init(
-            showWidget: String, lockPosition: String, lockPositionHelp: String, lockSize: String,
-            lockSizeHelp: String, resetPosition: String, resetSize: String, headlessRuns: String,
-            showHeadlessRuns: String, headlessRunsFootnote: String, closedSessions: String, transcripts: String,
-            readTranscripts: String
-        ) {
-            self.showWidget = showWidget
-            self.lockPosition = lockPosition
-            self.lockPositionHelp = lockPositionHelp
-            self.lockSize = lockSize
-            self.lockSizeHelp = lockSizeHelp
-            self.resetPosition = resetPosition
-            self.resetSize = resetSize
-            self.headlessRuns = headlessRuns
-            self.showHeadlessRuns = showHeadlessRuns
-            self.headlessRunsFootnote = headlessRunsFootnote
-            self.closedSessions = closedSessions
-            self.transcripts = transcripts
-            self.readTranscripts = readTranscripts
-        }
     }
 
-    public struct Rows: Codable, Equatable, Sendable {
+    public struct Rows: Decodable, Equatable, Sendable {
         public let parts, partsHint, gap, shorten, keepDismissColumn, restoreDefaults: String
-
-        public init(
-            parts: String, partsHint: String, gap: String, shorten: String, keepDismissColumn: String,
-            restoreDefaults: String
-        ) {
-            self.parts = parts
-            self.partsHint = partsHint
-            self.gap = gap
-            self.shorten = shorten
-            self.keepDismissColumn = keepDismissColumn
-            self.restoreDefaults = restoreDefaults
-        }
     }
 
-    public struct Order: Codable, Equatable, Sendable {
+    public struct Order: Decodable, Equatable, Sendable {
         public let orderBy, blocks, blocksHint, blocksNote, restoreDefaults: String
-
-        public init(orderBy: String, blocks: String, blocksHint: String, blocksNote: String, restoreDefaults: String) {
-            self.orderBy = orderBy
-            self.blocks = blocks
-            self.blocksHint = blocksHint
-            self.blocksNote = blocksNote
-            self.restoreDefaults = restoreDefaults
-        }
     }
 
-    public struct WaitingBeacon: Codable, Equatable, Sendable {
+    public struct WaitingBeacon: Decodable, Equatable, Sendable {
         public let showWaitingBeacon, showIn, footnote, sizeAndPosition, sizeHint, corner: String
-
-        public init(
-            showWaitingBeacon: String, showIn: String, footnote: String, sizeAndPosition: String, sizeHint: String,
-            corner: String
-        ) {
-            self.showWaitingBeacon = showWaitingBeacon
-            self.showIn = showIn
-            self.footnote = footnote
-            self.sizeAndPosition = sizeAndPosition
-            self.sizeHint = sizeHint
-            self.corner = corner
-        }
     }
 
-    public struct Widget: Codable, Equatable, Sendable {
+    public struct Widget: Decodable, Equatable, Sendable {
         public let sampleFootnote: String
-
-        public init(sampleFootnote: String) {
-            self.sampleFootnote = sampleFootnote
-        }
     }
 
-    public struct MenuBar: Codable, Equatable, Sendable {
+    public struct MenuBar: Decodable, Equatable, Sendable {
         public let icon, style, iconFootnote, menu, listSessions, menuFootnote, menuDetails: String
         public let accountLimits, agentResources, machineResources: String
         /// What the link to the Resources page says while resources are not watched.
         public let resourcesDetail: String
         /// What the link to the Waiting Beacon page says.
         public let beaconDetail: String
-
-        public init(
-            icon: String, style: String, iconFootnote: String, menu: String, listSessions: String,
-            menuFootnote: String, menuDetails: String, accountLimits: String, agentResources: String,
-            machineResources: String, resourcesDetail: String, beaconDetail: String
-        ) {
-            self.icon = icon
-            self.style = style
-            self.iconFootnote = iconFootnote
-            self.menu = menu
-            self.listSessions = listSessions
-            self.menuFootnote = menuFootnote
-            self.menuDetails = menuDetails
-            self.accountLimits = accountLimits
-            self.agentResources = agentResources
-            self.machineResources = machineResources
-            self.resourcesDetail = resourcesDetail
-            self.beaconDetail = beaconDetail
-        }
     }
 
-    public struct Appearance: Codable, Equatable, Sendable {
+    public struct Appearance: Decodable, Equatable, Sendable {
         public let theme, mode, `import`, export, newTheme, widget, size: String
-
-        public init(
-            theme: String, mode: String, import: String, export: String, newTheme: String, widget: String,
-            size: String
-        ) {
-            self.theme = theme
-            self.mode = mode
-            self.import = `import`
-            self.export = export
-            self.newTheme = newTheme
-            self.widget = widget
-            self.size = size
-        }
     }
 
     /// The Edit Theme page: the name field, the scope picker, its groups and the link to Timing.
-    public struct Theme: Codable, Equatable, Sendable {
+    public struct Theme: Decodable, Equatable, Sendable {
         public let name, changesGoInto, timingDetail, timingNote: String
         public let widget, background, material, opacity: String
         public let lamps, lampsHint, lampsNote, restoreLamps, fadeToHelp, cycleHelp: String
@@ -203,53 +81,11 @@ public enum SettingsWindowCore {
         public let statesHint, followsLamps, ownColour, mostSessions, oneLamp, sourceHelp, statesNote: String
         public let stateColumns, motionColumns: [String]
         public let otherColours: String
-
-        public init(
-            name: String, changesGoInto: String, timingDetail: String, timingNote: String, widget: String,
-            background: String, material: String, opacity: String, lamps: String, lampsHint: String, lampsNote: String,
-            restoreLamps: String, fadeToHelp: String, cycleHelp: String, lampColumns: [String], statesHint: String,
-            followsLamps: String, ownColour: String, mostSessions: String, oneLamp: String, sourceHelp: String,
-            statesNote: String, stateColumns: [String], motionColumns: [String], otherColours: String
-        ) {
-            self.name = name
-            self.changesGoInto = changesGoInto
-            self.timingDetail = timingDetail
-            self.timingNote = timingNote
-            self.widget = widget
-            self.background = background
-            self.material = material
-            self.opacity = opacity
-            self.lamps = lamps
-            self.lampsHint = lampsHint
-            self.lampsNote = lampsNote
-            self.restoreLamps = restoreLamps
-            self.fadeToHelp = fadeToHelp
-            self.cycleHelp = cycleHelp
-            self.lampColumns = lampColumns
-            self.statesHint = statesHint
-            self.followsLamps = followsLamps
-            self.ownColour = ownColour
-            self.mostSessions = mostSessions
-            self.oneLamp = oneLamp
-            self.sourceHelp = sourceHelp
-            self.statesNote = statesNote
-            self.stateColumns = stateColumns
-            self.motionColumns = motionColumns
-            self.otherColours = otherColours
-        }
     }
 
     /// The Timing page: its two groups and the button that restores them.
-    public struct Timing: Codable, Equatable, Sendable {
+    public struct Timing: Decodable, Equatable, Sendable {
         public let widget, restore, widgetHint, iconHeading, iconHint: String
-
-        public init(widget: String, restore: String, widgetHint: String, iconHeading: String, iconHint: String) {
-            self.widget = widget
-            self.restore = restore
-            self.widgetHint = widgetHint
-            self.iconHeading = iconHeading
-            self.iconHint = iconHint
-        }
     }
 
     /// One of the Appearance page's sample rows.
@@ -260,7 +96,7 @@ public enum SettingsWindowCore {
     }
 
     /// How the window talks about one part of a row.
-    public struct Part: Codable, Equatable, Sendable {
+    public struct Part: Decodable, Equatable, Sendable {
         public let settingsName: String
         /// When a row has anything to draw here.
         public let appearsWhen: String
@@ -269,31 +105,15 @@ public enum SettingsWindowCore {
         /// What hovering the part's switch says.
         public let help: String
         public let variantTitles: [String]
-
-        public init(
-            settingsName: String, appearsWhen: String, appearsWhenBriefly: String, help: String,
-            variantTitles: [String]
-        ) {
-            self.settingsName = settingsName
-            self.appearsWhen = appearsWhen
-            self.appearsWhenBriefly = appearsWhenBriefly
-            self.help = help
-            self.variantTitles = variantTitles
-        }
     }
 
-    public struct Titled: Codable, Equatable, Sendable {
+    public struct Titled: Decodable, Equatable, Sendable {
         public let title: String
         public let explanation: String
-
-        public init(title: String, explanation: String) {
-            self.title = title
-            self.explanation = explanation
-        }
     }
 
-    public static func words() -> Words? {
-        RustCore.ask(Envelope(rule: Rule(rule: "words")), answering: Words.self)
+    public static func words() -> Words {
+        RustCore.require(Envelope(rule: Rule(rule: "words")), answering: Words.self)
     }
 
     /// The footnote under the made-up list for `order` (its `rawValue`), which plays one change
@@ -304,8 +124,8 @@ public enum SettingsWindowCore {
     }
 
     /// The Appearance page's sample rows, top to bottom.
-    public static func samplePhases() -> [SamplePhase]? {
-        ask(Rule(rule: "samplePhases"))
+    public static func samplePhases() -> [SamplePhase] {
+        require(Rule(rule: "samplePhases"))
     }
 
     /// A size on offer as the Appearance page's list names it.
@@ -320,31 +140,23 @@ public enum SettingsWindowCore {
 
     /// Whether the icon's switch for `attention` is greyed: the one state the icon still shows.
     /// States by their `rawValue`.
-    public static func isLastIconState(_ attention: String, shown: [String]) -> Bool? {
-        RustCore.ask(
-            Envelope(rule: Rule(rule: "lastIconState", shown: shown, attention: attention)), answering: Bool.self)
+    public static func isLastIconState(_ attention: String, shown: [String]) -> Bool {
+        require(Rule(rule: "lastIconState", shown: shown, attention: attention))
     }
 
     // MARK: - The Rows page and the window's history
 
     /// What the Rows page decides for one template.
-    public struct RowsPage: Codable, Equatable, Sendable {
+    public struct RowsPage: Decodable, Equatable, Sendable {
         public let parts: [String: PartSwitch]
         public let counterKindsTitle: String
         /// The parts the row may shorten when the widget is narrow, in the row's order.
         public let shortenable: [String]
         /// What the Widget page's link to Rows says after its title.
         public let rowsDetail: String
-
-        public init(parts: [String: PartSwitch], counterKindsTitle: String, shortenable: [String], rowsDetail: String) {
-            self.parts = parts
-            self.counterKindsTitle = counterKindsTitle
-            self.shortenable = shortenable
-            self.rowsDetail = rowsDetail
-        }
     }
 
-    public struct PartSwitch: Codable, Equatable, Sendable {
+    public struct PartSwitch: Decodable, Equatable, Sendable {
         /// The last part a row draws, which cannot be switched off.
         public let isLast: Bool
         /// What is said beside the part's switch while resources are watched.
@@ -353,13 +165,6 @@ public enum SettingsWindowCore {
         public let noteUnwatched: String
         /// Which of the part's variants the template has chosen.
         public let variantIndex: Int
-
-        public init(isLast: Bool, note: String, noteUnwatched: String, variantIndex: Int) {
-            self.isLast = isLast
-            self.note = note
-            self.noteUnwatched = noteUnwatched
-            self.variantIndex = variantIndex
-        }
     }
 
     /// The window's history by page name; back and forward each nearest last.
@@ -433,29 +238,18 @@ public enum SettingsWindowCore {
         public struct Exact: Codable, Equatable, Sendable {
             public let now: Int64
             public let heard: [Int64]
-
-            public init(now: Int64, heard: [Int64]) {
-                self.now = now
-                self.heard = heard
-            }
-        }
-
-        public init(sessions: [SessionSnapshot], now: Double, step: Int, exact: Exact) {
-            self.sessions = sessions
-            self.now = now
-            self.step = step
-            self.exact = exact
         }
     }
 
     /// What Restore Defaults on the Order page sets, by name.
-    public struct OrderDefaults: Codable, Equatable, Sendable {
+    public struct OrderDefaults: Decodable, Equatable, Sendable {
         public let order: String
         public let blocks: [String]
     }
 
-    public static func orderDemoStart(now: Date) -> Demo? {
-        ask(Rule(rule: "orderDemoStart", now: now.timeIntervalSinceReferenceDate))
+    /// The list before its first step. `now` is the app's own fixed moment, not the clock.
+    public static func orderDemoStart(now: Date) -> Demo {
+        require(Rule(rule: "orderDemoStart", now: now.timeIntervalSinceReferenceDate))
     }
 
     /// The list one step on, the step `step` long.
@@ -464,21 +258,26 @@ public enum SettingsWindowCore {
     }
 
     /// Whether the window plays the made-up list for `order` (its `rawValue`).
-    public static func orderDemoPlays(order: String) -> Bool? {
-        ask(Rule(rule: "orderDemoPlays", order: order))
+    public static func orderDemoPlays(order: String) -> Bool {
+        require(Rule(rule: "orderDemoPlays", order: order))
     }
 
-    public static func orderDefaults() -> OrderDefaults? {
-        ask(Rule(rule: "orderDefaults"))
+    public static func orderDefaults() -> OrderDefaults {
+        require(Rule(rule: "orderDefaults"))
     }
 
-    /// The session the sample rows show, in `phase` (its `rawValue`), under `id`.
-    public static func sampleSession(id: String, phase: String) -> SessionSnapshot? {
-        ask(Rule(rule: "sampleSession", id: id, phase: phase))
+    /// The session the sample rows show, in `phase` (its `rawValue`), under `id`, which the app
+    /// makes up.
+    public static func sampleSession(id: String, phase: String) -> SessionSnapshot {
+        require(Rule(rule: "sampleSession", id: id, phase: phase))
     }
 
     private static func ask<Answer: Decodable>(_ rule: Rule) -> Answer? {
         RustCore.ask(Envelope(rule: rule), answering: Answer.self)
+    }
+
+    private static func require<Answer: Decodable>(_ rule: Rule) -> Answer {
+        RustCore.require(Envelope(rule: rule), answering: Answer.self)
     }
 
     private struct Envelope: Encodable {

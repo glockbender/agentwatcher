@@ -190,7 +190,7 @@ final class WidgetEdgeHighlightTests: XCTestCase {
         let initial = NSRect(x: 100, y: 200, width: 300, height: 120)
         let minimum = NSSize(width: 100, height: 50)
 
-        func resized(_ edge: WidgetEdgeHighlightView.Edge, _ dx: CGFloat, _ dy: CGFloat) -> NSRect {
+        func resized(_ edge: WidgetEdgeHighlightView.Edge, _ dx: CGFloat, _ dy: CGFloat) -> NSRect? {
             WidgetEdgeHighlightView.resizedFrame(
                 from: initial, edge: edge, delta: NSPoint(x: dx, y: dy), minimum: minimum)
         }
@@ -258,12 +258,13 @@ final class WidgetEdgeHighlightTests: XCTestCase {
 
     /// A window that has shrunk as far as it goes must stop, not carry on walking across the
     /// screen: the edge being dragged stops while the opposite edge stays where it was.
-    func testShrinkingPastTheMinimumHoldsTheOppositeEdgeStill() {
+    func testShrinkingPastTheMinimumHoldsTheOppositeEdgeStill() throws {
         let initial = NSRect(x: 100, y: 200, width: 300, height: 120)
         let minimum = NSSize(width: 220, height: 96)
 
-        let frame = WidgetEdgeHighlightView.resizedFrame(
-            from: initial, edge: .bottomLeft, delta: NSPoint(x: 500, y: 500), minimum: minimum)
+        let frame = try XCTUnwrap(
+            WidgetEdgeHighlightView.resizedFrame(
+                from: initial, edge: .bottomLeft, delta: NSPoint(x: 500, y: 500), minimum: minimum))
 
         XCTAssertEqual(frame.size, minimum)
         XCTAssertEqual(frame.maxX, initial.maxX, "the right edge was not being dragged")

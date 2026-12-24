@@ -20,18 +20,6 @@ public enum TranscriptWatchCore {
         /// these.
         public let parsedFrom: Int
         public let parsedTo: Int
-
-        public init(
-            offset: UInt64, facts: [TranscriptFact], newestRecordAt: Date?, signals: TranscriptSignals,
-            parsedFrom: Int, parsedTo: Int
-        ) {
-            self.offset = offset
-            self.facts = facts
-            self.newestRecordAt = newestRecordAt
-            self.signals = signals
-            self.parsedFrom = parsedFrom
-            self.parsedTo = parsedTo
-        }
     }
 
     /// The answer to one read: what it found, or that the bytes were past the reader's limit.
