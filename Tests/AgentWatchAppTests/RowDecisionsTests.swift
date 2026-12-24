@@ -52,6 +52,7 @@ final class RowDecisionsTests: XCTestCase {
     func testTheCoreDecidesEveryRowUnderEveryTemplate() throws {
         let sessions = try Self.sessions
         var checked = 0
+        var showingResources = 0
         for layout in Self.layouts {
             for now in moments {
                 for watches in [false, true] {
@@ -63,23 +64,51 @@ final class RowDecisionsTests: XCTestCase {
                         let (drawn, fromCore) = RowDecisions.drawnParts(
                             texts, layout: layout, showsResources: texts.showsResources)
                         XCTAssertTrue(fromCore, label)
-                        XCTAssertEqual(drawn.map(\.rawValue), texts.drawn, label)
+                        XCTAssertEqual(texts.drawn?.count, drawn.count, label)
+                        XCTAssertEqual(
+                            drawn,
+                            Self.expectedParts(texts, session: session, layout: layout),
+                            label)
                         // Counted in parts, the counters once.
                         let index = drawn.first { $0 == layout.flexible }.map { flexible in
                             drawn.prefix { $0 != flexible }.count
                         }
                         XCTAssertEqual(texts.flexibleIndex, index, label)
-                        XCTAssertFalse(try XCTUnwrap(texts.accessibleName, label).isEmpty, label)
+                        XCTAssertEqual(texts.accessibleName, texts.unmarkedName?.nonEmpty ?? "Session", label)
                         // The column a preview's row takes, told here, is the one the core gives.
                         XCTAssertEqual(
                             RowDecisions.dismissColumn(.unanswered, dismissal: texts.dismissal, layout: layout),
                             try XCTUnwrap(texts.dismissColumn, label), label)
+                        if texts.showsResources {
+                            XCTAssertTrue(watches && layout.parts.contains(.resources), label)
+                            showingResources += 1
+                        }
                         checked += 1
                     }
                 }
             }
         }
         XCTAssertGreaterThan(checked, 1_000)
+        XCTAssertGreaterThan(showingResources, 100)
+    }
+
+    /// What a row draws, told from the session and the words it was given, so that a part list or a
+    /// setting lost on its way across the bridge shows: the part that gives way whatever it holds,
+    /// and of the others those with something to say.
+    private static func expectedParts(
+        _ texts: RowCore.Row, session: SessionSnapshot, layout: RowLayout
+    ) -> [RowPart] {
+        layout.parts.filter { part in
+            guard part != layout.flexible else { return true }
+            return switch part {
+            case .timer, .lamp, .agent, .gap: true
+            case .fault: session.monitoringFault != nil
+            case .name, .project, .branch, .model, .host, .thread: texts.parts[part.rawValue] != nil
+            case .counters: activityCounts(for: session).contains { layout.counterKinds.contains($0.kind) }
+            case .context: texts.context != nil
+            case .resources: texts.showsResources
+            }
+        }
     }
 
     /// Around each edge, a millisecond either side: a moment built from 1970's count lands a

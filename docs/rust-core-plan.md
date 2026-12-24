@@ -406,6 +406,9 @@ Claude (`process`). Время приходит от вызывающего ка
     `Projects & Recent` (`ProjectSessionLookup.isCandidate`);
   - колонка `×` у образцов и у строки, которую ядро не прочло (`RowDecisions.dismissColumn`), и
     сроки молчания (`SessionFreshnessEvaluator`);
+  - имя треда Codex из `session_index.jsonl` (`CodexThreadIndex`, в ядре `session_description`),
+    скрытие запусков без окна (`HeadlessRuns`) и к какому состоянию относится фаза
+    (`SessionPhase.attention`; оба — в ядре `session`);
   - `TranscriptLocator` у `AgentWatchLookup` и `DesktopSessionLink`, запрос расхода Claude Code и
     разбор его ответа — в `AgentWatchLookup`, у которого нет моста к ядру;
   - метка идентификатора (`HookCaptureRedactor`) и `HookIngressRequest.sanitized` (часть 3);
