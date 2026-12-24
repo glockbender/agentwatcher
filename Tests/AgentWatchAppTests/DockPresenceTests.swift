@@ -107,6 +107,25 @@ final class DockPresenceTests: XCTestCase {
         XCTAssertEqual(applied.last, .accessory)
     }
 
+    func testTheLastWindowClosedIsSaidOnce() {
+        let dock = DockPresence { [weak self] in self?.applied.append($0) }
+        var said = 0
+        dock.onEmpty = { [weak self] in
+            XCTAssertEqual(self?.applied.last, .accessory)
+            said += 1
+        }
+        let settings = window()
+        let projects = window()
+        dock.willShow(settings)
+        dock.willShow(projects)
+        settings.close()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(said, 0)
+        projects.close()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(said, 1)
+    }
+
     func testTheListGivesWayToAChatChosenOverAFullScreenOnly() {
         let dock = DockPresence { [weak self] in self?.applied.append($0) }
         let list = window()

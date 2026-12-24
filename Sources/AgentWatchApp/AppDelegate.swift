@@ -234,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        dock.onEmpty = { [weak self] in self?.updater.showHeldOffer() }
         NSApplication.shared.mainMenu = MainMenu.make(settings: #selector(openSettings), target: self)
         // Wired here rather than at construction: the collaborators it reaches are built
         // lazily, and a write during start-up would otherwise build them out of order.
@@ -335,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        dock.onEmpty = nil
         ingress.stop()
         supervisor.stop()
         resourceMonitor.stop()

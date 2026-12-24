@@ -24,6 +24,8 @@ final class DockPresence: NSObject {
     private weak var overlay: NSWindow?
     private var staysOut = false
     private var inDock = false
+    /// Said a moment after the last of the windows has closed, with the app out of the Dock again.
+    var onEmpty: (@MainActor () -> Void)?
     private var returning: (window: NSWindow, until: Date)?
 
     init(
@@ -138,6 +140,12 @@ final class DockPresence: NSObject {
         }
         update()
         left()
+        // Later, for the reason `left` gives: a window shown for it now would lose the focus.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            if let self, open.isEmpty {
+                onEmpty?()
+            }
+        }
     }
 }
 

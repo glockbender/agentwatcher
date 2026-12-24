@@ -256,7 +256,7 @@ pub(super) fn fullscreen(s: &Scene) -> Result {
         take.finish()
     })();
     let exit = s
-        .driver(args!["ax", "fullscreen", s.state.ghost, NAMES[0], "off"])
-        .map(|_| ());
-    result.and(exit)
+        .window_title()
+        .and_then(|title| s.driver(args!["ax", "fullscreen", s.state.ghost, title, "off"]));
+    result.and(exit.map(|_| ()))
 }

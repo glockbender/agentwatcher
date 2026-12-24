@@ -94,17 +94,19 @@ final class FullScreenDotTests: XCTestCase {
         XCTAssertFalse(menu.items[0].isEnabled)
     }
 
-    /// Bounds measured on macOS 26.6.2: the menu bar's window is there on a desktop only.
-    func testTheMenuBarTellsADesktopFromAFullScreen() {
-        let main = CGRect(x: 0, y: 0, width: 1152, height: 720)
-        let above = CGRect(x: 0, y: 720, width: 1920, height: 1080)
-        let bar = CGRect(x: 0, y: 0, width: 1152, height: 30)
-        XCTAssertTrue(FullScreenDot.hasMenuBar(main, primaryHeight: 720, among: [bar]))
-        XCTAssertFalse(FullScreenDot.hasMenuBar(above, primaryHeight: 720, among: [bar]))
-        XCTAssertTrue(
-            FullScreenDot.hasMenuBar(
-                above, primaryHeight: 720, among: [bar, CGRect(x: 0, y: -1080, width: 1920, height: 30)]))
-        XCTAssertFalse(FullScreenDot.hasMenuBar(main, primaryHeight: 720, among: []))
+    /// Bounds measured on macOS 26.6.2: a desktop has Finder's icons over the whole screen or a
+    /// strip at its top, and a full screen has neither.
+    func testTheSystemsWindowsTellADesktopFromAFullScreen() {
+        let main = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let above = CGRect(x: 0, y: 768, width: 1920, height: 1080)
+        for height in [65, 768] {
+            let sign = CGRect(x: 0, y: 0, width: 1024, height: height)
+            XCTAssertTrue(FullScreenDot.isDesktop(main, primaryHeight: 768, signs: [sign]))
+            XCTAssertFalse(FullScreenDot.isDesktop(above, primaryHeight: 768, signs: [sign]))
+        }
+        let signAbove = CGRect(x: 0, y: -1080, width: 1920, height: 65)
+        XCTAssertTrue(FullScreenDot.isDesktop(above, primaryHeight: 768, signs: [signAbove]))
+        XCTAssertFalse(FullScreenDot.isDesktop(main, primaryHeight: 768, signs: []))
     }
 
     func testReduceMotionStopsTheOrbitAndKeepsTheCount() {

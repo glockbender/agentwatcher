@@ -115,10 +115,13 @@ final class FullScreenDot: NSObject {
         }
     }
 
-    /// Whether a window shown on this screen now has to join another app's full screen. The menu bar
-    /// tells the rest from the desktop, two apps sharing a full screen included: measured on
-    /// macOS 26.6.2, its window is on screen on a desktop and gone on a full screen. A menu bar
-    /// set to hide on the desktop reads as a full screen.
+    /// Whether a window shown on this screen now has to join another app's full screen, one shared
+    /// by two apps included. A desktop has two windows of the system's that a full screen lacks:
+    /// Finder's icons and a strip just above them. Either is enough: measured on macOS 26.6.2,
+    /// there are no icons when Finder is told not to draw them. The menu bar tells nothing: it is
+    /// gone from the desktop while the app in front has none, as this one, and there on a full
+    /// screen when macOS is set to keep it. A desktop covered edge to edge by one app still reads
+    /// as a full screen.
     static func isFullScreen(_ screen: NSScreen) -> Bool {
         guard let primary = NSScreen.screens.first else { return false }
         let isOwn = NSApplication.shared.windows.contains {
@@ -127,22 +130,24 @@ final class FullScreenDot: NSObject {
         guard !isOwn else { return false }
         let windows =
             CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        let bars = windows.compactMap { window -> CGRect? in
-            guard window[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.mainMenuWindow)),
+        let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
+        let signs = windows.compactMap { window -> CGRect? in
+            guard let layer = window[kCGWindowLayer as String] as? Int, layer == icons || layer == icons + 1,
                 let bounds = window[kCGWindowBounds as String] as? [String: CGFloat]
             else { return nil }
             return CGRect(dictionaryRepresentation: bounds as CFDictionary)
         }
-        // Displays that share their Spaces have one menu bar, on the primary one.
-        let barred = NSScreen.screensHaveSeparateSpaces ? screen : primary
-        return !hasMenuBar(barred.frame, primaryHeight: primary.frame.height, among: bars)
+        // Displays that share their Spaces go to a full screen together.
+        let asked = NSScreen.screensHaveSeparateSpaces ? screen : primary
+        return !isDesktop(asked.frame, primaryHeight: primary.frame.height, signs: signs)
             || fullScreenDisplays(NSScreen.screens).contains(screen)
     }
 
-    static func hasMenuBar(_ frame: CGRect, primaryHeight: CGFloat, among bars: [CGRect]) -> Bool {
-        bars.contains { bar in
-            abs(bar.minX - frame.minX) < 1 && abs(bar.width - frame.width) < 1
-                && abs(bar.minY - (primaryHeight - frame.maxY)) < 1
+    /// Each of these windows starts at the top of its screen and is as wide.
+    static func isDesktop(_ frame: CGRect, primaryHeight: CGFloat, signs: [CGRect]) -> Bool {
+        signs.contains { sign in
+            abs(sign.minX - frame.minX) < 1 && abs(sign.width - frame.width) < 1
+                && abs(sign.minY - (primaryHeight - frame.maxY)) < 1
         }
     }
 

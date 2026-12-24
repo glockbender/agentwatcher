@@ -27,6 +27,10 @@ final class AppUpdater: NSObject, PreferenceDefaults {
     private let development: Bool
     private var controller: SPUStandardUpdaterController?
     private var launchCheck: Task<Void, Never>?
+    /// Whether Sparkle has an offer it is keeping back until the person comes to the app.
+    private var holdsOffer = false {
+        didSet { NSApplication.shared.dockTile.badgeLabel = holdsOffer ? "1" : nil }
+    }
 
     /// The version of the running copy, or nothing when there is no bundle to ask.
     ///
@@ -104,6 +108,14 @@ final class AppUpdater: NSObject, PreferenceDefaults {
         startedUpdater()?.checkForUpdates()
     }
 
+    /// The Dock icon is going, and the badge with it. Nothing else would bring the person back: a
+    /// click on the widget does not activate the app. Asking again shows the offer kept back.
+    func showHeldOffer() {
+        if holdsOffer {
+            startedUpdater()?.checkForUpdates()
+        }
+    }
+
     /// The one updater, made on first use. Settings that Sparkle would otherwise read from its
     /// own defaults are set here, each time, from this app's preferences.
     @discardableResult
@@ -179,18 +191,16 @@ extension AppUpdater: SPUStandardUserDriverDelegate {
     ) {
         guard !state.userInitiated else { return }
         MainActor.assumeIsolated {
-            if NSApplication.shared.activationPolicy() == .regular {
-                NSApplication.shared.dockTile.badgeLabel = "1"
-            }
+            holdsOffer = NSApplication.shared.activationPolicy() == .regular
         }
     }
 
     nonisolated func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) {
-        MainActor.assumeIsolated { NSApplication.shared.dockTile.badgeLabel = nil }
+        MainActor.assumeIsolated { holdsOffer = false }
     }
 
     nonisolated func standardUserDriverWillFinishUpdateSession() {
-        MainActor.assumeIsolated { NSApplication.shared.dockTile.badgeLabel = nil }
+        MainActor.assumeIsolated { holdsOffer = false }
     }
 
     /// The changes since the running version, rather than the whole file the feed carries.
