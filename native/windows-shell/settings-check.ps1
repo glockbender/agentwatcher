@@ -1595,6 +1595,8 @@ try {
     Press 'Reset Position'
     [SettingsCheck]::GetWindowRect($widget, [ref]$r) | Out-Null
     $values = Read-Settings
+    # Read again: the sandbox's screen grows when somebody enlarges its window during the run.
+    $work = [SettingsCheck]::PrimaryWork()
     $middle = [int](($work.L + $work.R) / 2)
     Test-That "Reset Position centres the widget on the main screen and writes the place: at $($r.L),$($r.T), written $($values.widgetOriginX),$($values.widgetOriginY)" (
         [math]::Abs(($r.L + $r.R) / 2 - $middle) -le 2 -and $values.widgetOriginX -eq $r.L -and $values.widgetOriginY -eq $r.T)

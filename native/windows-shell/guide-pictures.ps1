@@ -44,6 +44,8 @@ public static class Pictures {
     }
     public static IntPtr Titled(int process, string title) { return Find(process, (h, s) => { GetWindowTextW(h, s, 200); return s.ToString() == title; }); }
     public static IntPtr Menu(int process) { return Find(process, (h, s) => { GetClassNameW(h, s, 200); return s.ToString() == "#32768"; }); }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string name, string title);
+    public static bool HasTaskbar() { return FindWindowW("Shell_TrayWnd", null) != IntPtr.Zero; }
     static IntPtr Find(int process, Func<IntPtr, StringBuilder, bool> fits) {
         IntPtr found = IntPtr.Zero;
         EnumWindows((h, p) => {
@@ -83,11 +85,20 @@ function Wait-Until($seconds, $holds) {
     $false
 }
 
+# Dark mode, for the apps and for the taskbar, as the README's other pictures are. Explorer is
+# started again: it reads the setting for the taskbar at its start.
+$look = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+Set-ItemProperty $look -Name AppsUseLightTheme -Value 0 -Type DWord
+Set-ItemProperty $look -Name SystemUsesLightTheme -Value 0 -Type DWord
+Stop-Process -Name explorer -Force
+Test-That 'the taskbar is back in dark mode' (Wait-Until 20 { [Pictures]::HasTaskbar() })
+Start-Sleep -Seconds 3
+
 # A plain colour in place of the wallpaper. The desktop stays at 100%: the sandbox offers its
 # session no other scale (Measured on Windows 10.0.22621), and the menu is drawn by Windows.
 [Pictures]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
 [Pictures]::SystemParametersInfoW(20, 0, '', 3) | Out-Null
-[Pictures]::SetSysColors(1, @(1), @(0xB8A08A)) | Out-Null
+[Pictures]::SetSysColors(1, @(1), @(0x45382E)) | Out-Null
 
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $someone = 'C:\Users\someone'
