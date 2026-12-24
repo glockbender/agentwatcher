@@ -120,8 +120,7 @@ final class FullScreenDot: NSObject {
     /// Finder's icons and a strip just above them. Either is enough: measured on macOS 26.6.2,
     /// there are no icons when Finder is told not to draw them. The menu bar tells nothing: it is
     /// gone from the desktop while the app in front has none, as this one, and there on a full
-    /// screen when macOS is set to keep it. A desktop covered edge to edge by one app still reads
-    /// as a full screen.
+    /// screen when macOS is set to keep it.
     static func isFullScreen(_ screen: NSScreen) -> Bool {
         guard let primary = NSScreen.screens.first else { return false }
         let isOwn = NSApplication.shared.windows.contains {
@@ -130,24 +129,30 @@ final class FullScreenDot: NSObject {
         guard !isOwn else { return false }
         let windows =
             CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-        let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
-        let signs = windows.compactMap { window -> CGRect? in
-            guard let layer = window[kCGWindowLayer as String] as? Int, layer == icons || layer == icons + 1,
-                let bounds = window[kCGWindowBounds as String] as? [String: CGFloat]
-            else { return nil }
-            return CGRect(dictionaryRepresentation: bounds as CFDictionary)
-        }
         // Displays that share their Spaces go to a full screen together.
         let asked = NSScreen.screensHaveSeparateSpaces ? screen : primary
-        return !isDesktop(asked.frame, primaryHeight: primary.frame.height, signs: signs)
-            || fullScreenDisplays(NSScreen.screens).contains(screen)
+        return !isDesktop(
+            asked.frame, primaryHeight: primary.frame.height,
+            windows: windows.compactMap { window in
+                guard let layer = window[kCGWindowLayer as String] as? Int,
+                    let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
+                    let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+                else { return nil }
+                return (layer, rect)
+            })
     }
 
-    /// Each of these windows starts at the top of its screen and is as wide.
-    static func isDesktop(_ frame: CGRect, primaryHeight: CGFloat, signs: [CGRect]) -> Bool {
-        signs.contains { sign in
-            abs(sign.minX - frame.minX) < 1 && abs(sign.width - frame.width) < 1
-                && abs(sign.minY - (primaryHeight - frame.maxY)) < 1
+    /// Each of the system's windows starts at the top of its screen and is as wide. Other windows
+    /// say nothing, however large: with the Dock hidden, one zoomed on the desktop covers it just as
+    /// a full screen does (measured on macOS 27.2).
+    static func isDesktop(
+        _ frame: CGRect, primaryHeight: CGFloat, windows: [(layer: Int, bounds: CGRect)]
+    ) -> Bool {
+        let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
+        return windows.contains { layer, bounds in
+            (layer == icons || layer == icons + 1)
+                && abs(bounds.minX - frame.minX) < 1 && abs(bounds.width - frame.width) < 1
+                && abs(bounds.minY - (primaryHeight - frame.maxY)) < 1
         }
     }
 

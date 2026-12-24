@@ -99,14 +99,24 @@ final class FullScreenDotTests: XCTestCase {
     func testTheSystemsWindowsTellADesktopFromAFullScreen() {
         let main = CGRect(x: 0, y: 0, width: 1024, height: 768)
         let above = CGRect(x: 0, y: 768, width: 1920, height: 1080)
-        for height in [65, 768] {
-            let sign = CGRect(x: 0, y: 0, width: 1024, height: height)
-            XCTAssertTrue(FullScreenDot.isDesktop(main, primaryHeight: 768, signs: [sign]))
-            XCTAssertFalse(FullScreenDot.isDesktop(above, primaryHeight: 768, signs: [sign]))
+        for (layer, height) in [(strip, 65), (icons, 768)] {
+            let sign = (layer: layer, bounds: CGRect(x: 0, y: 0, width: 1024, height: height))
+            XCTAssertTrue(FullScreenDot.isDesktop(main, primaryHeight: 768, windows: [sign]))
+            XCTAssertFalse(FullScreenDot.isDesktop(above, primaryHeight: 768, windows: [sign]))
         }
-        let signAbove = CGRect(x: 0, y: -1080, width: 1920, height: 65)
-        XCTAssertTrue(FullScreenDot.isDesktop(above, primaryHeight: 768, signs: [signAbove]))
-        XCTAssertFalse(FullScreenDot.isDesktop(main, primaryHeight: 768, signs: []))
+        let signAbove = (layer: strip, bounds: CGRect(x: 0, y: -1080, width: 1920, height: 65))
+        XCTAssertTrue(FullScreenDot.isDesktop(above, primaryHeight: 768, windows: [signAbove]))
+        XCTAssertFalse(FullScreenDot.isDesktop(main, primaryHeight: 768, windows: []))
+    }
+
+    /// Bounds measured on macOS 27.2 with the Dock hidden: a window zoomed on the desktop covers all
+    /// of it below the notch. It was taken for a full screen, and the Dock icon did not come.
+    func testAWindowZoomedOverTheWholeDesktopIsNoFullScreen() {
+        let zoomed = (layer: 0, bounds: CGRect(x: 0, y: 33, width: 1728, height: 1084))
+        let sign = (layer: strip, bounds: CGRect(x: 0, y: 0, width: 1728, height: 94))
+        XCTAssertTrue(FullScreenDot.isDesktop(screen, primaryHeight: 1117, windows: [zoomed, sign]))
+        XCTAssertFalse(FullScreenDot.isDesktop(screen, primaryHeight: 1117, windows: [zoomed]))
+        XCTAssertFalse(FullScreenDot.isDesktop(screen, primaryHeight: 1117, windows: [(layer: 0, bounds: screen)]))
     }
 
     func testReduceMotionStopsTheOrbitAndKeepsTheCount() {
@@ -176,4 +186,6 @@ final class FullScreenDotTests: XCTestCase {
     }
 
     private let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+    private let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
+    private var strip: Int { icons + 1 }
 }
