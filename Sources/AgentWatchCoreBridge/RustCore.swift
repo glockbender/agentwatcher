@@ -55,8 +55,18 @@ public enum RustCore {
         }
     }
 
+    /// The result of a question made only of names this app and the core both hold: words, titles,
+    /// what is built in. Nothing from outside is in it, so a refusal means that the two halves of
+    /// one build do not fit together, and the app stops (ADR-0071).
+    static func require<Result: Decodable>(_ question: some Encodable, answering: Result.Type) -> Result {
+        guard let result = ask(question, answering: answering) else {
+            fatalError("The core has no answer to \(type(of: question))")
+        }
+        return result
+    }
+
     /// Reports a question the core did not answer. A release build has nothing else to say it:
-    /// the caller goes on as if the core were silent. Only the question's type is named; the
+    /// the caller then does nothing, or shows what it was given (ADR-0071). Only the question's type is named; the
     /// error stays private in the log, because a question about a transcript carries what a
     /// person wrote. Each type once a launch: an engine that refuses everything would otherwise
     /// write a line for every hook.

@@ -1,8 +1,12 @@
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
 @testable import AgentWatchCore
 
+/// The label this side spells for an identifier it reads off disk, held to the one the core gives
+/// the same identifier off the socket. The redaction itself is the core's
+/// (`native/core/tests/capture.rs`).
 final class HookCaptureRedactorTests: XCTestCase {
     /// Pins the two ways an identifier can reach a snapshot to the same string.
     ///
@@ -13,258 +17,38 @@ final class HookCaptureRedactorTests: XCTestCase {
     func testAnIdentifierOffDiskLandsOnTheSameLabelAsOneOffTheSocket() throws {
         let raw = "toolu_01CePmLevgH5XrWyBCgawVe9"
 
-        let fromTheHook = try HookCaptureRedactor.redact(
-            declaredEvent: "PostToolUse",
-            payload: .object(["tool_use_id": .string(raw)])
-        )
-        let fromTheApp = try HookCaptureRedactor.redact(
-            declaredEvent: fromTheHook.declaredEvent,
-            payload: fromTheHook.payload
-        )
+        let fromTheSocket = try event(
+            "PostToolUse",
+            ["session_id": onTheSocket("s"), "tool_use_id": onTheSocket(raw), "tool_name": .string("Bash")])
 
-        guard case let .object(fields) = fromTheApp.payload else {
-            return XCTFail("Expected an object payload")
-        }
         XCTAssertEqual(
-            fields["tool_use_id"],
-            .string(HookCaptureRedactor.label(forRawIdentifier: raw)),
-            "a transcript reader could correlate nothing if these two drifted apart"
-        )
+            fromTheSocket.activityID, HookCaptureRedactor.label(forRawIdentifier: raw),
+            "a transcript reader could correlate nothing if these two drifted apart")
     }
 
     /// The original a fork was copied from has to land on the very label its own row already
     /// carries, or the two can never be matched. Both keys hold a session identifier, so both
-    /// go the same way — and the documented `source` of such a start, `fork`, is kept as a
-    /// word rather than redacted.
+    /// go the same way.
     func testTheSessionAForkContinuesIsLabelledLikeAnySessionIdentifier() throws {
         let original = "ab007d7a-9ae2-4888-8b57-2920b3cc1bb9"
-        let fromTheHook = try HookCaptureRedactor.redact(
-            declaredEvent: "SessionStart",
-            payload: .object([
-                "session_id": .string("b95a16c1-8449-41f9-8487-5b3e0ad5e052"),
-                "forked_from_session_id": .string(original),
-                "source": .string("fork"),
+
+        let fork = try event(
+            "SessionStart",
+            [
+                "session_id": onTheSocket("b95a16c1-8449-41f9-8487-5b3e0ad5e052"),
+                "forked_from_session_id": onTheSocket(original), "source": .string("fork"),
             ])
-        )
-        let fromTheApp = try HookCaptureRedactor.redact(
-            declaredEvent: fromTheHook.declaredEvent,
-            payload: fromTheHook.payload
-        )
 
-        guard case let .object(fields) = fromTheApp.payload else {
-            return XCTFail("Expected an object payload")
-        }
-        XCTAssertEqual(fields["forked_from_session_id"], .string(HookCaptureRedactor.label(forRawIdentifier: original)))
-        XCTAssertEqual(fields["source"], .string("fork"))
+        XCTAssertEqual(fork.forkedFromSessionID, HookCaptureRedactor.label(forRawIdentifier: original))
     }
 
-    func testRedactsSensitiveContentAndKeepsSafeTechnicalValues() throws {
-        let input = try XCTUnwrap(
-            """
-            {
-              "session_id": "session-secret",
-              "hook_event_name": "PreToolUse",
-              "tool_name": "Bash",
-              "tool_input": {"command": "cat .env"},
-              "tool_response": {"stdout": "secret result"},
-              "toolInput": {"command": "also secret"},
-              "input_tokens": 42,
-              "this-key-contains-arbitrary-user-text": "do not retain me",
-              "user_prompt": "read a secret",
-              "permission_mode": "plan",
-              "duration_ms": 15,
-              "success": true
-            }
-            """.data(using: .utf8)
-        )
-
-        let event = try redacted(declaredEvent: "PreToolUse", input: input)
-
-        XCTAssertEqual(event.declaredEvent, "PreToolUse")
-        guard case let .object(payload) = event.payload else {
-            return XCTFail("Expected an object payload")
-        }
-
-        XCTAssertEqual(payload["hook_event_name"], .string("PreToolUse"))
-        XCTAssertEqual(payload["tool_name"], .string("Bash"))
-        XCTAssertEqual(payload["tool_input"], .string("<redacted>"))
-        XCTAssertEqual(payload["tool_response"], .string("<redacted>"))
-        XCTAssertEqual(payload["tool_input"], .string("<redacted>"))
-        XCTAssertNil(payload["toolInput"])
-        XCTAssertNil(payload["input_tokens"])
-        XCTAssertEqual(payload["user_prompt"], .string("<redacted>"))
-        XCTAssertEqual(payload["permission_mode"], .string("plan"))
-        XCTAssertEqual(payload["duration_ms"], .number(15))
-        XCTAssertEqual(payload["success"], .bool(true))
-        XCTAssertEqual(payload["redacted_sensitive_field_count"], .number(1))
-        XCTAssertEqual(payload["unknown_field_count"], .number(1))
-        XCTAssertNil(payload["this-key-contains-arbitrary-user-text"])
-
-        guard case let .string(sessionID)? = payload["session_id"] else {
-            return XCTFail("Expected a redacted session identifier")
-        }
-        XCTAssertTrue(sessionID.hasPrefix("id_"))
-        XCTAssertNotEqual(sessionID, "session-secret")
+    private func onTheSocket(_ raw: String) -> JSONValue {
+        .string(HookCaptureRedactor.labelOnTheSocket(forRawIdentifier: raw))
     }
 
-    /// The question, the server's name, what it asks for and what the person answered all
-    /// stay in the hook process (ADR-0001). The payloads are the ones Claude Code 2.1.293
-    /// sent, with the paths replaced; a link question carries `url` and `elicitation_id` too.
-    func testAnMCPServersQuestionAndItsAnswerStayOnThisSideOfTheSocket() throws {
-        let question = try redacted(
-            declaredEvent: "Elicitation",
-            input: Data(
-                """
-                {"session_id": "5c1e0b7a-2d4f-4e8a-9b36-7f0a1c2d3e4f",
-                 "transcript_path": "/Users/someone/.claude/projects/p/5c1e0b7a.jsonl",
-                 "cwd": "/Users/someone/project", "hook_event_name": "Elicitation",
-                 "mcp_server_name": "probe", "message": "Which colour?", "mode": "form",
-                 "url": "https://example.com/connect?token=abc", "elicitation_id": "e-1",
-                 "requested_schema": {"type": "object", "properties": {"colour": {"type": "string"}}}}
-                """.utf8)
-        )
-        let answer = try redacted(
-            declaredEvent: "ElicitationResult",
-            input: Data(
-                """
-                {"session_id": "5c1e0b7a-2d4f-4e8a-9b36-7f0a1c2d3e4f", "hook_event_name": "ElicitationResult",
-                 "mcp_server_name": "probe", "mode": "form", "action": "accept",
-                 "content": {"colour": "blue"}}
-                """.utf8)
-        )
-
-        for event in [question, answer] {
-            guard case let .object(payload) = event.payload else {
-                return XCTFail("Expected an object payload")
-            }
-            for key in ["mcp_server_name", "mode", "elicitation_id", "requested_schema", "action"] {
-                XCTAssertNil(payload[key], "\(event.declaredEvent) kept \(key)")
-            }
-            for key in ["message", "url", "content"] where payload[key] != nil {
-                XCTAssertEqual(payload[key], .string("<redacted>"), "\(event.declaredEvent) kept \(key)")
-            }
-            let encoded = String(decoding: try JSONEncoder().encode(event.payload), as: UTF8.self)
-            for word in ["probe", "colour", "Which", "blue", "example.com"] {
-                XCTAssertFalse(encoded.contains(word), "\(event.declaredEvent) carries \(word)")
-            }
-        }
-    }
-
-    func testProducesTheSameIdentifierLabelForTheSameRawIdentifier() throws {
-        let input = Data("{\"session_id\":\"same-session\"}".utf8)
-
-        let first = try redacted(declaredEvent: "Stop", input: input)
-        let second = try redacted(declaredEvent: "Stop", input: input)
-
-        XCTAssertEqual(first.payload, second.payload)
-    }
-
-    func testRejectsPayloadsThatAreNotObjectsAndEventsNotOnTheAllowlist() {
-        XCTAssertThrowsError(
-            try redacted(declaredEvent: "Stop", input: Data("[]".utf8))
-        ) { error in
-            XCTAssertEqual(error as? HookCaptureError, .expectedJSONObject)
-        }
-
-        XCTAssertThrowsError(
-            try redacted(declaredEvent: "SensitiveEvent123", input: Data("{}".utf8))
-        ) { error in
-            XCTAssertEqual(error as? HookCaptureError, .unsupportedDeclaredEvent)
-        }
-    }
-
-    func testRejectsUnknownEnumLikeValues() throws {
-        let input = Data(
-            """
-            {
-              "hook_event_name": "SecretEvent123",
-              "tool_name": "SensitiveValue123",
-              "permission_mode": "SensitiveMode123"
-            }
-            """.utf8
-        )
-
-        let event = try redacted(declaredEvent: "PreToolUse", input: input)
-        guard case let .object(payload) = event.payload else {
-            return XCTFail("Expected an object payload")
-        }
-
-        XCTAssertEqual(payload["hook_event_name"], .string("<redacted>"))
-        XCTAssertEqual(payload["tool_name"], .string("<redacted>"))
-        XCTAssertEqual(payload["permission_mode"], .string("<redacted>"))
-    }
-
-    func testRedactsUnsupportedTypesForIdentifiersAndEnums() throws {
-        let input = Data(
-            """
-            {
-              "session_id": 987654321,
-              "hook_event_name": true,
-              "tool_name": 42,
-              "permission_mode": false,
-              "duration_ms": "15",
-              "success": []
-            }
-            """.utf8
-        )
-
-        let event = try redacted(declaredEvent: "Stop", input: input)
-        guard case let .object(payload) = event.payload else {
-            return XCTFail("Expected an object payload")
-        }
-
-        XCTAssertEqual(payload["session_id"], .string("<redacted:invalid-type>"))
-        XCTAssertEqual(payload["hook_event_name"], .string("<redacted:invalid-type>"))
-        XCTAssertEqual(payload["tool_name"], .string("<redacted:invalid-type>"))
-        XCTAssertEqual(payload["permission_mode"], .string("<redacted:invalid-type>"))
-        XCTAssertEqual(payload["duration_ms"], .string("<redacted:invalid-type>"))
-        XCTAssertEqual(payload["success"], .string("<redacted:invalid-type>"))
-    }
-
-    /// The app redacts what the sender already redacted, and the marker must come through
-    /// that as itself. Under an identifier's key it used to be hashed into an ordinary
-    /// identifier, and the app then kept a session whose identifier had been a number.
-    func testTheMarkerOfAValueOfTheWrongTypeSurvivesASecondRedaction() throws {
-        let input = Data(
-            """
-            {"session_id": 7, "tool_use_id": [], "agent_id": {}, "permission_mode": 1, "duration_ms": "15"}
-            """.utf8
-        )
-
-        let once = try redacted(declaredEvent: "PreToolUse", input: input)
-        let twice = try HookCaptureRedactor.redact(declaredEvent: once.declaredEvent, payload: once.payload)
-
-        XCTAssertEqual(twice.payload, once.payload)
-        guard case let .object(payload) = twice.payload else {
-            return XCTFail("Expected an object payload")
-        }
-        for key in ["session_id", "tool_use_id", "agent_id", "permission_mode", "duration_ms"] {
-            XCTAssertEqual(payload[key], .string("<redacted:invalid-type>"), key)
-        }
-    }
-
-    /// From raw bytes, the way the socket does it: decoded with `JSONDecoder` — which is what
-    /// the ingress uses — and then redacted.
-    ///
-    /// There used to be a function in `AgentWatchCore` doing both steps, written for a capture
-    /// executable that no longer exists. Keeping production code whose only caller is a test
-    /// is how that code comes to rot, so the two steps are spelled out here instead.
-    private func redacted(
-        declaredEvent: String,
-        input: Data
-    ) throws -> (declaredEvent: String, payload: JSONValue) {
-        try HookCaptureRedactor.redact(
-            declaredEvent: declaredEvent,
-            payload: try JSONDecoder().decode(JSONValue.self, from: input)
-        )
-    }
-}
-
-private extension JSONValue {
-    var stringValue: String? {
-        guard case let .string(value) = self else {
-            return nil
-        }
-        return value
+    private func event(_ name: String, _ payload: [String: JSONValue]) throws -> EventEnvelope {
+        try RustCore.event(
+            for: HookIngressRequest(source: .claude, declaredEvent: name, payload: .object(payload)),
+            observedAt: Date(timeIntervalSince1970: 0))
     }
 }

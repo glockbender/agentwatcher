@@ -85,7 +85,7 @@ pub fn folder_hooks_title(folder: &str, home: Option<&str>) -> String {
 /// `folder` with the home folder written as `~`, when it is the home folder or inside it.
 ///
 /// A folder whose name only starts like the home folder's — `/Users/someone-else` beside
-/// `/Users/someone` — is kept whole, as Foundation keeps it (`testFoldersInsideTheHomeAreTitledAlike`
+/// `/Users/someone` — is kept whole, as Foundation keeps it (`testFoldersInsideTheHomeAreTitledFromIt`
 /// of `ToolingRulesFixtureTests`). Foundation also folds a doubled slash, which this keeps: a folder
 /// typed into the settings by hand as `~//work` is titled so here, as
 /// `testAListedFolderReachesTheRuleAsURLPathGivesIt` pins.

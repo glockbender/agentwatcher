@@ -56,24 +56,6 @@ public enum TranscriptFact: Codable, Equatable, Sendable {
         case let .turnRateLimited(at), let .turnFailed(at): at
         }
     }
-
-    /// Whether this fact is the end of the call one dialog is about.
-    ///
-    /// The same rule as a live wait, including its limits: with no call named, any ending
-    /// answers a dialog the main thread is waiting on, and none answers a subagent's. The
-    /// transcript being read is the parent's, so an ending in it that a subagent's dialog
-    /// cannot name belongs to somebody else by definition. The core's `reducer::dialog_ends`
-    /// holds the same rule; this copy goes with `SessionHistory.RememberedWaitEvidence`, which
-    /// calls it.
-    public func ends(_ dialog: AwaitedDialog) -> Bool {
-        switch self {
-        case let .callReturned(id, _), let .callFailed(id, _), let .workEnded(id, _):
-            return dialog.activityID.map { $0 == id } ?? (dialog.agentID == nil)
-        case .callStarted, .turnInterrupted, .turnRateLimited, .turnFailed, .codexQuestionAsked, .codexQuestionAnswered,
-            .codexTextSubmitted:
-            return false
-        }
-    }
 }
 
 /// What one read of a transcript's tail produced.

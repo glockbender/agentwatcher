@@ -11,11 +11,8 @@ import XCTest
 /// keys (`settings_file`, `widget_settings`, `widget_frame`) and checks itself against these
 /// files (`tests/settings_fixtures.rs`).
 ///
-/// Recorded by the Swift readers and writers before the stores moved onto the core, and kept as
-/// that record: the stores now ask the core, so these tests check the path through it against
-/// what Swift wrote on its own. Recording again records the core's own answers, after which
-/// `tests/settings_fixtures.rs` checks the core against itself — do it only for a deliberate
-/// change of the file.
+/// The stores ask the core, so these tests check the path through the bridge, and recording again
+/// writes down the core's own answers: do it only for a deliberate change of the file.
 /// `AGENT_WATCH_RECORD_FIXTURES=SettingsFileFixtureTests swift test --filter SettingsFileFixtureTests`
 /// writes them again.
 @MainActor

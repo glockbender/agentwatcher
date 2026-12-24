@@ -1,4 +1,3 @@
-import CoreFoundation
 import CryptoKit
 import Foundation
 
@@ -28,18 +27,6 @@ public enum JSONValue: Codable, Equatable, Sendable {
         }
     }
 
-    var isString: Bool {
-        if case .string = self { true } else { false }
-    }
-
-    var isNumber: Bool {
-        if case .number = self { true } else { false }
-    }
-
-    var isBool: Bool {
-        if case .bool = self { true } else { false }
-    }
-
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
 
@@ -65,107 +52,14 @@ public enum HookCaptureError: Error, Equatable, Sendable {
     case unsupportedDeclaredEvent
 }
 
+/// What this side needs of the redaction. The redaction itself is the core's (`capture`): the
+/// sender applies it to a payload, and the app asks the core to apply it again to what arrives on
+/// the socket.
 public enum HookCaptureRedactor {
     /// The most a hook payload may be. Enforced by the two places that actually read bytes —
     /// the sender, off standard input, and the listener, off the socket — rather than here,
     /// which never sees any.
     public static let maximumInputByteCount = 1_048_576
-
-    /// The redaction, for a payload that has already been parsed.
-    ///
-    /// Only tests call it: the core redacts what arrives on the socket. It stays until the
-    /// Swift copies of the core's rules go, after the release with the Rust sender
-    /// (`docs/rust-core-plan.md`).
-    public static func redact(
-        declaredEvent: String,
-        payload: JSONValue
-    ) throws -> (declaredEvent: String, payload: JSONValue) {
-        guard supportedEventNames.contains(declaredEvent) else {
-            throw HookCaptureError.unsupportedDeclaredEvent
-        }
-        guard case .object = payload else {
-            throw HookCaptureError.expectedJSONObject
-        }
-        return (redactEventName(declaredEvent), redact(payload))
-    }
-
-    private static func redact(_ value: JSONValue, key: String? = nil) -> JSONValue {
-        if let key {
-            let normalizedKey = canonicalKey(key)
-            if isSensitiveKey(normalizedKey) {
-                return .string("<redacted>")
-            }
-            if requiresStringValue.contains(normalizedKey), !value.isString {
-                return .string(invalidTypeMarker)
-            }
-            if numberValueKeys.contains(normalizedKey), !value.isNumber {
-                return .string(invalidTypeMarker)
-            }
-            if booleanValueKeys.contains(normalizedKey), !value.isBool {
-                return .string(invalidTypeMarker)
-            }
-        }
-
-        switch value {
-        case let .object(fields):
-            var redacted: [String: JSONValue] = [:]
-            var redactedSensitiveFieldCount = 0
-            var unknownFieldCount = 0
-            for (childKey, childValue) in fields {
-                let normalizedKey = canonicalKey(childKey)
-                guard knownPayloadKeys.contains(normalizedKey) else {
-                    if isSensitiveKey(normalizedKey) {
-                        redactedSensitiveFieldCount += 1
-                    } else {
-                        unknownFieldCount += 1
-                    }
-                    continue
-                }
-                redacted[normalizedKey] = redact(childValue, key: normalizedKey)
-            }
-            if redactedSensitiveFieldCount > 0 {
-                redacted["redacted_sensitive_field_count"] = .number(Double(redactedSensitiveFieldCount))
-            }
-            if unknownFieldCount > 0 {
-                redacted["unknown_field_count"] = .number(Double(unknownFieldCount))
-            }
-            return .object(redacted)
-        case let .array(items):
-            return .array(items.map { redact($0, key: key) })
-        case let .string(text):
-            return redact(text, key: key)
-        case .number, .bool, .null:
-            return value
-        }
-    }
-
-    /// What stands in for a value of the wrong type. It means no value, and the normalizer
-    /// reads it so.
-    static let invalidTypeMarker = "<redacted:invalid-type>"
-
-    private static func redact(_ value: String, key: String?) -> JSONValue {
-        // The app redacts what the sender already redacted. Under an identifier's key the
-        // marker would otherwise be hashed into an ordinary identifier, and under any other
-        // into `<redacted>`, which is a word the normalizer reads.
-        if value == invalidTypeMarker {
-            return .string(value)
-        }
-        let normalizedKey = canonicalKey(key ?? "")
-
-        if identifierKeys.contains(normalizedKey) {
-            return .string("id_\(stableLabel(for: value))")
-        }
-
-        if supportedValues(for: normalizedKey).contains(value) {
-            return .string(value)
-        }
-
-        return .string("<redacted>")
-    }
-
-    private static func redactEventName(_ value: String) -> String {
-        supportedEventNames.contains(value) ? value : "<invalid-event-name>"
-    }
 
     /// The label the app ends up knowing a raw identifier by.
     ///
@@ -180,149 +74,13 @@ public enum HookCaptureRedactor {
     /// `HookCaptureRedactorTests` pins the two paths together, because if they drift apart the
     /// symptom is a reader that silently finds nothing rather than an error.
     public static func label(forRawIdentifier value: String) -> String {
-        let acrossTheSocket = "id_\(stableLabel(for: value))"
-        return "id_\(stableLabel(for: acrossTheSocket))"
+        labelOnTheSocket(forRawIdentifier: labelOnTheSocket(forRawIdentifier: value))
     }
 
-    private static func stableLabel(for value: String) -> String {
+    /// The same identifier hashed once, as the sender puts it on the socket.
+    static func labelOnTheSocket(forRawIdentifier value: String) -> String {
         let input = Data("agent-watch-hook-capture-v1:\(value)".utf8)
         let digest = SHA256.hash(data: input)
-        return digest.prefix(8).map { String(format: "%02x", $0) }.joined()
-    }
-
-    private static func canonicalKey(_ key: String) -> String {
-        let camelCaseSeparated = key.replacingOccurrences(
-            of: "([a-z0-9])([A-Z])",
-            with: "$1_$2",
-            options: .regularExpression
-        )
-        return
-            camelCaseSeparated
-            .replacingOccurrences(of: "[^a-zA-Z0-9]+", with: "_", options: .regularExpression)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "_"))
-            .lowercased()
-    }
-
-    private static func isSensitiveKey(_ key: String) -> Bool {
-        if sensitiveKeys.contains(key) {
-            return true
-        }
-
-        return key.split(separator: "_").contains { component in
-            sensitiveKeyComponents.contains(String(component))
-        }
-    }
-
-    private static let identifierKeys: Set<String> = [
-        "session_id",
-        // The session a fork was copied from, added by the sender from the process's own
-        // arguments. A session identifier like the one above, and labelled the same way, so
-        // the engine can match it against the row that identifier already has.
-        "forked_from_session_id",
-        "turn_id",
-        "thread_id",
-        "conversation_id",
-        "prompt_id",
-        "tool_use_id",
-        "parent_tool_use_id",
-        "subagent_id",
-        "agent_id",
-        "call_id",
-    ]
-
-    private static let sensitiveKeys: Set<String> = [
-        "api_key",
-        "arguments",
-        "authorization",
-        "command",
-        "command_line",
-        "content",
-        "cwd",
-        "description",
-        "env",
-        "environment",
-        "file_path",
-        "input",
-        "instructions",
-        "message",
-        "path",
-        "prompt",
-        "query",
-        "secret",
-        "stderr",
-        "stdin",
-        "stdout",
-        "text",
-        "token",
-        "tool_input",
-        "tool_result",
-        "tool_output",
-        "tool_response",
-        "transcript_path",
-        "url",
-        "user_prompt",
-        "last_assistant_message",
-        "background_tasks",
-        "session_crons",
-    ]
-
-    private static let sensitiveKeyComponents: Set<String> = [
-        "credential",
-        "password",
-        "secret",
-        "token",
-        "tokens",
-    ]
-
-    private static let knownPayloadKeys: Set<String> =
-        identifierKeys
-        .union(sensitiveKeys)
-        .union(safeValueKeys)
-        .union(["duration_ms", "stop_hook_active", "success"])
-
-    private static let safeValueKeys: Set<String> = [
-        "hook_event_name",
-        "error",
-        "permission_mode",
-        "source",
-        "tool_name",
-        "tool_use_type",
-    ]
-
-    private static let requiresStringValue = identifierKeys.union(safeValueKeys)
-    private static let numberValueKeys: Set<String> = ["duration_ms"]
-    private static let booleanValueKeys: Set<String> = ["stop_hook_active", "success"]
-
-    /// Every name `HookEventName` knows, and nothing else — one list instead of a second
-    /// copy of it. A name accepted here that the normalizer cannot read would be refused a
-    /// moment later; a name missing here is refused in the sending process, where hooks are
-    /// fail-open, and that is silent.
-    private static let supportedEventNames = HookEventName.allNames
-
-    private static func supportedValues(for key: String) -> Set<String> {
-        switch key {
-        case "error":
-            ["rate_limit"]
-        case "hook_event_name":
-            supportedEventNames
-        case "permission_mode":
-            [
-                "default", "dontAsk", "acceptEdits", "plan", "bypassPermissions", "read-only", "workspace-write",
-                "danger-full-access",
-            ]
-        case "source":
-            // `fork` is the documented start of a session copied with `--fork-session`, which
-            // is how `/bg` and `/fork` continue a conversation in a new process.
-            ["startup", "resume", "clear", "compact", "fork"]
-        case "tool_name":
-            [
-                "AskUserQuestion", "Bash", "Edit", "ExitPlanMode", "Glob", "Grep", "NotebookEdit", "Read", "Skill",
-                "Task", "TaskOutput", "TodoWrite", "WebFetch", "WebSearch", "Write",
-            ]
-        case "tool_use_type":
-            ["function", "shell"]
-        default:
-            []
-        }
+        return "id_" + digest.prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 }

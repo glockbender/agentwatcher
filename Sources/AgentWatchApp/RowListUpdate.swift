@@ -31,7 +31,7 @@ struct RowListUpdate: Equatable {
 /// it moved past.
 ///
 /// Fails open. A row the core gave no fingerprint — its `rows` answer failed as a whole — is
-/// named by what Swift drew it from instead, so that it is rebuilt when that changes and not at
+/// named by what it was drawn from instead, so that it is rebuilt when that changes and not at
 /// every render, where it would lose the pointer and its `×` once a second. When the comparison
 /// itself fails, every row is rebuilt: the list draws what it was given.
 func rowListUpdate(from old: [HUDRowModel], to new: [HUDRowModel]) -> RowListUpdate {

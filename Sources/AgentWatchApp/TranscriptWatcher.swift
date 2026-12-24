@@ -29,8 +29,8 @@ struct TranscriptUpdate: Sendable {
     /// sender resolves it from the same file.
     let description: SessionDescription?
     /// What the file says about a wait the session was remembered in, when one was asked
-    /// about. `nil` means the question could not be answered — see
-    /// `SessionHistory.waitStillHolds`, where that is a complete answer rather than a gap.
+    /// about. `nil` means the file could not answer, which retracts the wait
+    /// (`SessionStateEngine.confirmRememberedWait`).
     let waitEvidence: SessionHistory.RememberedWaitEvidence?
 
     init(
@@ -223,9 +223,9 @@ final class TranscriptWatcher {
     /// Those whose quiet might end without a hook: a session claiming work, and one waiting
     /// for a person — whose dialog can be dismissed with Esc, which the transcript records and
     /// no hook does. A session at rest or over changes only by a hook, and reading it would be
-    /// polling in the resting state, which is exactly what the architecture forbids. The rule
-    /// is `SessionSilence.mayEndWithoutAHook`; whether quiet is a *fault* is a different
-    /// question, which the core asks of `silence::fault` after every read.
+    /// polling in the resting state, which is exactly what the architecture forbids. Whether
+    /// quiet is a *fault* is a different question, which the core asks of `silence::fault` after
+    /// every read.
     ///
     /// A wait has an end of its own: once the row has been silent long enough to offer its
     /// `×`, reading stops. A dialog left open overnight would otherwise be a file read every
@@ -233,16 +233,11 @@ final class TranscriptWatcher {
     /// no such bound, because its quiet is the fault being watched for.
     ///
     /// The rule is the core's (`transcript_watch::is_watchable`), which the watcher's own reads
-    /// follow; `WatchRules` keeps Swift's copy for when the core is silent, about all of them or
-    /// about one it cannot read.
+    /// follow. A session it does not answer for is not in the list.
     static func watchableSessions(_ sessions: some Collection<SessionSnapshot>, now: Date) -> [SessionSnapshot] {
         let sessions = Array(sessions)
-        guard let answers = TranscriptWatchCore.watchable(sessions, now: now), answers.count == sessions.count else {
-            return WatchRules.watchableSessions(sessions, now: now)
-        }
-        return zip(sessions, answers).compactMap { session, watched in
-            watched ?? !WatchRules.watchableSessions([session], now: now).isEmpty ? session : nil
-        }
+        return zip(sessions, TranscriptWatchCore.watchable(sessions, now: now) ?? [])
+            .compactMap { session, watched in watched == true ? session : nil }
     }
 
     func update(sessions: [SessionSnapshot]) {
@@ -338,7 +333,9 @@ final class TranscriptWatcher {
     ///   whose file has to answer that question too.
     /// - Returns: the sessions this call actually took on. A caller holding a question that
     ///   must be answered — a remembered wait does — needs to know which ones were declined,
-    ///   because nothing else will ever come back about them. A call the core refused took none.
+    ///   because nothing else will ever come back about them. A call the core did not answer
+    ///   declines none of the waits: a wait given up here would be gone from the session memory
+    ///   at the next write, with nothing having answered it.
     @discardableResult
     func catchUp(
         sessions restored: [SessionSnapshot],
@@ -346,7 +343,7 @@ final class TranscriptWatcher {
     ) -> Set<String> {
         followTheSetting()
         guard let answer = schedule.catchUp(restored, waits: waits, now: now()) else {
-            return []
+            return Set(waits.keys)
         }
         apply(answer)
         return answer.taken ?? []
@@ -445,10 +442,15 @@ final class TranscriptWatcher {
     /// `nonisolated` and taking only `Sendable` values, so nothing here can reach the widget
     /// while it is being drawn. A scan of a transcript root was measured at 44 ms, which is
     /// three dropped frames if it happens on the main thread every few seconds.
+    ///
+    /// A read the core gave no answer in has no result, here and in `locateAndDate`: the row stays
+    /// as it was, the next read starts where this one did, and a remembered wait is still asked
+    /// about.
     private nonisolated static func perform(_ jobs: [ReadJob], observedAt: Date) -> [ReadResult] {
         jobs.compactMap { job in
             guard !Task.isCancelled else { return nil }
-            var result = job.url.map { read(job, at: $0, observedAt: observedAt) } ?? locateLive(job)
+            let found = if let url = job.url { read(job, at: url, observedAt: observedAt) } else { locateLive(job) }
+            guard var result = found else { return nil }
             result.facts += endedSubagents(of: job, beside: result.url)
             return result
         }
@@ -513,8 +515,7 @@ final class TranscriptWatcher {
     private nonisolated static func locateAndDate(_ jobs: [ReadJob]) -> [ReadResult] {
         jobs.compactMap { job in
             guard !Task.isCancelled else { return nil }
-            var result = locate(job)
-            guard !Task.isCancelled else { return nil }
+            guard var result = locate(job), !Task.isCancelled else { return nil }
             guard let url = result.url else {
                 return result
             }
@@ -526,17 +527,34 @@ final class TranscriptWatcher {
             }
             result.description = currentDescription(tail: tail, at: url, for: job)
             if let wait = job.rememberedWait {
-                let evidence = waitEvidence(inTail: tail, for: wait, source: job.source)
-                if job.source == .codex, !wait.codexQuestions.isEmpty {
-                    let recovered = try? CodexQuestionRecovery.read(
-                        at: url, through: result.offset, questions: Set(wait.codexQuestions.keys))
-                    if let recovered { result.offset = recovered.offset }
-                    result.waitEvidence = SessionHistory.RememberedWaitEvidence(
-                        dialogs: evidence?.dialogs ?? [], newestInterruptionAt: evidence?.newestInterruptionAt,
-                        openCodexQuestions: recovered?.open ?? [])
-                } else {
-                    result.waitEvidence = evidence
+                // A tail that cannot be read says nothing about the wait. Undated records are
+                // historical evidence only: dating them at the wait or at now would turn an old
+                // cancellation into a fresh answer to the remembered dialog.
+                var evidence: SessionHistory.RememberedWaitEvidence?
+                if let tail {
+                    guard
+                        let answer = TranscriptWatchCore.tailWaitEvidence(
+                            tail, source: job.source, dialogs: wait.dialogs)
+                    else { return nil }
+                    evidence = answer
                 }
+                if job.source == .codex, !wait.codexQuestions.isEmpty {
+                    var open: Set<String> = []
+                    do {
+                        guard
+                            let recovered = try CodexQuestionRecovery.read(
+                                at: url, through: result.offset, questions: Set(wait.codexQuestions.keys))
+                        else { return nil }
+                        open = recovered.open
+                        result.offset = recovered.offset
+                    } catch {
+                        // A file that cannot be read back confirms no question.
+                    }
+                    evidence = SessionHistory.RememberedWaitEvidence(
+                        dialogs: evidence?.dialogs ?? [], newestInterruptionAt: evidence?.newestInterruptionAt,
+                        openCodexQuestions: open)
+                }
+                result.waitEvidence = evidence
             }
             return result
         }
@@ -552,20 +570,6 @@ final class TranscriptWatcher {
             return nil
         }
         return TitleFileSystem.live.readTail(url.path, SessionDescriptionResolver.transcriptTailByteCount)
-    }
-
-    /// What the tail says about the wait this session was remembered in.
-    ///
-    /// Undated records are historical evidence only. Dating them at the wait or at now
-    /// would turn an old cancellation into a fresh answer to the remembered dialog.
-    private nonisolated static func waitEvidence(
-        inTail tail: Data?,
-        for wait: SessionHistory.RememberedWait,
-        source: AgentSource
-    ) -> SessionHistory.RememberedWaitEvidence? {
-        guard let tail else { return nil }
-        return TranscriptWatchCore.tailWaitEvidence(tail, source: source, dialogs: wait.dialogs)
-            ?? WatchRules.tailWaitEvidence(tail, source: source, dialogs: wait.dialogs)
     }
 
     /// What the session calls itself right now, and where the two agents differ most.
@@ -619,8 +623,8 @@ final class TranscriptWatcher {
     /// Recover the coalescing window on the first live read. A bounded tail avoids replaying
     /// the whole history; timestamps reject old and undated facts. Catch-up after relaunch
     /// deliberately uses `locate` instead, because its state still awaits a real hook.
-    private nonisolated static func locateLive(_ job: ReadJob) -> ReadResult {
-        var result = locate(job)
+    private nonisolated static func locateLive(_ job: ReadJob) -> ReadResult? {
+        guard var result = locate(job) else { return nil }
         guard !Task.isCancelled, let url = result.url, let boundary = job.liveSince else {
             return result
         }
@@ -628,15 +632,15 @@ final class TranscriptWatcher {
             let handle = try step("open") { try FileHandle(forReadingFrom: url) }
             defer { try? handle.close() }
             let end = try step("size") { try handle.seekToEnd() }
-            let start = TranscriptWatchCore.firstReadStart(end: end) ?? WatchRules.firstReadStart(end: end)
+            guard let start = TranscriptWatchCore.firstReadStart(end: end) else { return nil }
             try step("seek") { try handle.seek(toOffset: start) }
             let data = try step("read") { try handle.read(upToCount: Int(end - start)) ?? Data() }
             // The cap can land inside a record: the read skips that fragment and everything
             // dated before the watch began.
-            let found = try step("parse") {
+            let parsed = try step("parse") {
                 try TranscriptWatchCore.firstRead(data, start: start, source: job.source, boundary: boundary)?.found()
-                    ?? WatchRules.firstRead(data, start: start, source: job.source, boundary: boundary)
             }
+            guard let found = parsed else { return nil }
             result = ReadResult(
                 sessionID: job.sessionID,
                 url: url,
@@ -645,7 +649,7 @@ final class TranscriptWatcher {
                 fault: nil,
                 newestRecordAt: found.newestRecordAt,
                 signals: result.signals.merging(found.signals),
-                codexUsage: job.codexUsage(from: WatchRules.parsed(data, by: found), at: url)
+                codexUsage: job.codexUsage(from: completeLines(of: data, in: found), at: url)
             )
         } catch {
             result = ReadResult(
@@ -655,14 +659,12 @@ final class TranscriptWatcher {
         return result
     }
 
-    private nonisolated static func locate(_ job: ReadJob) -> ReadResult {
+    private nonisolated static func locate(_ job: ReadJob) -> ReadResult? {
         guard
-            let url = TranscriptLocatorRules.locate(
-                sessionLabel: job.sessionLabel,
-                source: job.source,
-                roots: job.roots
-            )
-        else {
+            let search = TranscriptLocatorRules.search(
+                sessionLabel: job.sessionLabel, source: job.source, roots: job.roots)
+        else { return nil }
+        guard let url = search else {
             return ReadResult(
                 sessionID: job.sessionID,
                 url: nil,
@@ -707,7 +709,7 @@ final class TranscriptWatcher {
         )
     }
 
-    private nonisolated static func read(_ job: ReadJob, at url: URL, observedAt: Date) -> ReadResult {
+    private nonisolated static func read(_ job: ReadJob, at url: URL, observedAt: Date) -> ReadResult? {
         do {
             let handle = try step("open") { try FileHandle(forReadingFrom: url) }
             defer { try? handle.close() }
@@ -718,10 +720,10 @@ final class TranscriptWatcher {
             // between two reads. Both are answered by moving to the end and saying so —
             // whatever was in between is genuinely lost, and parsing megabytes to discover
             // that would only spend the time as well.
-            guard
-                !(TranscriptWatchCore.resynchronizes(offset: job.offset, end: end)
-                    ?? WatchRules.resynchronizes(offset: job.offset, end: end))
-            else {
+            guard let resynchronizes = TranscriptWatchCore.resynchronizes(offset: job.offset, end: end) else {
+                return nil
+            }
+            guard !resynchronizes else {
                 return ReadResult(
                     sessionID: job.sessionID,
                     url: url,
@@ -736,11 +738,11 @@ final class TranscriptWatcher {
             // The read moment stands in only for lines that carried no timestamp of their own.
             // It is later than the truth by up to one interval, which is why it is the fallback
             // and not the rule.
-            let found = try step("parse") {
+            let parsed = try step("parse") {
                 try TranscriptWatchCore.ordinary(data, offset: job.offset, source: job.source, observedAt: observedAt)?
                     .found()
-                    ?? WatchRules.ordinary(data, offset: job.offset, source: job.source, observedAt: observedAt)
             }
+            guard let found = parsed else { return nil }
             return ReadResult(
                 sessionID: job.sessionID,
                 url: url,
@@ -749,7 +751,7 @@ final class TranscriptWatcher {
                 fault: nil,
                 newestRecordAt: found.newestRecordAt,
                 signals: found.signals,
-                codexUsage: job.codexUsage(from: WatchRules.parsed(data, by: found), at: url)
+                codexUsage: job.codexUsage(from: completeLines(of: data, in: found), at: url)
             )
         } catch {
             // The file is dropped along with the fault, so the next attempt locates again: a
@@ -761,73 +763,11 @@ final class TranscriptWatcher {
         }
     }
 
-    /// Where a watched transcript is read from and what one read found, as Swift had it, for
-    /// when the core is silent; `TranscriptWatchRulesTests` holds it equal to the core's.
-    enum WatchRules {
-        /// Whether that silence has run out is the row's own rule, asked of the core once for
-        /// every waiting session. A session the core cannot answer for stays watched: a read too
-        /// many costs a file read, a read too few could leave a finished session showing a
-        /// question.
-        static func watchableSessions(_ sessions: [SessionSnapshot], now: Date) -> [SessionSnapshot] {
-            let waiting = sessions.filter { $0.phase == .waitingForUser && SessionSilence.mayEndWithoutAHook($0) }
-            let dismissals = RowCore.dismissals(of: waiting, now: now) ?? []
-            let outwaited = Set(
-                zip(waiting, dismissals).compactMap { snapshot, dismissal in dismissal == .now ? snapshot.id : nil })
-            return sessions.filter { snapshot in
-                snapshot.pendingCodexQuestions?.isEmpty == false
-                    || (SessionSilence.mayEndWithoutAHook(snapshot) && !outwaited.contains(snapshot.id))
-            }
-        }
-
-        static func resynchronizes(offset: UInt64, end: UInt64) -> Bool {
-            end < offset || end - offset > UInt64(TranscriptReader.maximumIncrementByteCount)
-        }
-
-        static func firstReadStart(end: UInt64) -> UInt64 {
-            end > UInt64(TranscriptReader.maximumIncrementByteCount)
-                ? end - UInt64(TranscriptReader.maximumIncrementByteCount) : 0
-        }
-
-        static func ordinary(
-            _ data: Data, offset: UInt64, source: AgentSource, observedAt: Date
-        ) throws -> TranscriptWatchCore.Read {
-            let increment = try TranscriptReader.read(increment: data, source: source, observedAt: observedAt)
-            return TranscriptWatchCore.Read(
-                offset: offset + UInt64(increment.consumedByteCount), facts: increment.facts,
-                newestRecordAt: increment.consumedByteCount > 0 ? (increment.newestRecordAt ?? observedAt) : nil,
-                signals: increment.signals, parsedFrom: 0, parsedTo: increment.consumedByteCount)
-        }
-
-        static func firstRead(
-            _ data: Data, start: UInt64, source: AgentSource, boundary: Date
-        ) throws -> TranscriptWatchCore.Read {
-            let skipped =
-                start > 0
-                ? data.firstIndex(of: 0x0A).map { data.distance(from: data.startIndex, to: $0) + 1 } ?? data.count
-                : 0
-            let increment = try TranscriptReader.read(
-                increment: Data(data.dropFirst(skipped)), source: source, observedAt: boundary)
-            return TranscriptWatchCore.Read(
-                offset: start + UInt64(skipped) + UInt64(increment.consumedByteCount),
-                facts: increment.facts.filter { $0.at > boundary },
-                newestRecordAt: increment.newestRecordAt.flatMap { $0 > boundary ? $0 : nil },
-                signals: increment.signals, parsedFrom: skipped, parsedTo: skipped + increment.consumedByteCount)
-        }
-
-        static func tailWaitEvidence(
-            _ tail: Data, source: AgentSource, dialogs: [AwaitedDialog]
-        ) -> SessionHistory.RememberedWaitEvidence? {
-            guard let increment = try? TranscriptReader.read(increment: tail, source: source, observedAt: .distantPast)
-            else { return nil }
-            return SessionHistory.RememberedWaitEvidence(facts: increment.facts, dialogs: dialogs)
-        }
-
-        /// The bytes of `data` a read took as complete lines.
-        static func parsed(_ data: Data, by read: TranscriptWatchCore.Read) -> Data {
-            let from = min(max(read.parsedFrom, 0), data.count)
-            let to = min(max(read.parsedTo, from), data.count)
-            return data.subdata(in: data.startIndex + from..<data.startIndex + to)
-        }
+    /// The bytes of `data` a read took as complete lines.
+    private nonisolated static func completeLines(of data: Data, in read: TranscriptWatchCore.Read) -> Data {
+        let from = min(max(read.parsedFrom, 0), data.count)
+        let to = min(max(read.parsedTo, from), data.count)
+        return data.subdata(in: data.startIndex + from..<data.startIndex + to)
     }
 
     /// The opening record, read once when a file is first found.

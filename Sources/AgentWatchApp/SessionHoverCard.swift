@@ -281,24 +281,10 @@ final class SessionHoverCard {
     ///
     /// Free of any window, the way `HUDPlacement.origin` is: a card that hangs off the edge
     /// is unreadable exactly when the widget is parked in a corner, which is where a widget
-    /// is usually parked, and that is worth checking without a second display to hand.
+    /// is usually parked, and that is worth checking without a second display to hand. The core
+    /// places it; without an answer it hangs right under the row.
     static func origin(below rowFrameOnScreen: NSRect, size: NSSize, visibleFrame: NSRect?) -> NSPoint {
-        if !WindowRules.usesSwiftRules,
-            let origin = WindowCore.cardOrigin(below: rowFrameOnScreen, size: size, visibleFrame: visibleFrame)
-        {
-            return origin
-        }
-        var origin = NSPoint(x: rowFrameOnScreen.minX, y: rowFrameOnScreen.minY - size.height - rowGap)
-        guard let visible = visibleFrame else {
-            return origin
-        }
-
-        origin.x = min(max(origin.x, visible.minX), max(visible.minX, visible.maxX - size.width))
-        if origin.y < visible.minY {
-            // No room underneath: sit above the row instead of off the bottom of the screen.
-            origin.y = rowFrameOnScreen.maxY + rowGap
-        }
-        origin.y = min(max(origin.y, visible.minY), max(visible.minY, visible.maxY - size.height))
-        return origin
+        WindowCore.cardOrigin(below: rowFrameOnScreen, size: size, visibleFrame: visibleFrame)
+            ?? NSPoint(x: rowFrameOnScreen.minX, y: rowFrameOnScreen.minY - size.height - rowGap)
     }
 }

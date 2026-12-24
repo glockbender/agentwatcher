@@ -66,9 +66,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     /// Asked when a card opens, so its figures are a fresh reading rather than up to five
     /// seconds old.
     var wantsFreshResources: () -> Void = {}
-    /// Whether the question to end an agent still holds, as the supervisor asks the core; `nil`
-    /// asks the Swift rule with `reach`.
-    var questionHolds: ((SessionSnapshot?) -> Bool)?
+    /// Whether the question to end an agent still holds, as the supervisor asks the core.
+    var questionHolds: (SessionSnapshot?) -> Bool = { _ in false }
 
     init(
         reach: @escaping (SessionSnapshot) -> SessionReach,
@@ -434,12 +433,12 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         // Read from what is on screen now: the click has just marked the row, and the widget
         // was redrawn for it before the answer came back.
         guard let session = state.sessions.first(where: { $0.id == id }),
-            session.phase == .terminalClosed || session.hostKind == .headless
+            session.phase == .terminalClosed || session.hostKind == .headless,
+            let question = SupervisorRules.endAgentQuestion(for: session)
         else {
             return
         }
         endHover()
-        let question = SupervisorRules.endAgentQuestion(for: session)
         container.showDialog(
             EndAgentDialog(
                 sessionID: id,
@@ -462,13 +461,13 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         container.dialog
     }
 
-    /// A question that no longer holds closes without an answer (`EndAgentQuestion.holds`).
+    /// A question that no longer holds closes without an answer (`questionHolds`).
     private func closeDialogIfMoot() {
         guard let dialog = container.dialog else {
             return
         }
         let session = state.sessions.first { $0.id == dialog.sessionID }
-        if !(questionHolds?(session) ?? EndAgentQuestion.holds(for: session, reach: reach)) {
+        if !questionHolds(session) {
             container.hideDialog()
         }
     }
@@ -798,7 +797,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
             return
         }
 
-        panel.setFrameOrigin(HUDPlacement.centeredOrigin(for: panel.frame.size, in: visibleFrame))
+        guard let origin = HUDPlacement.centeredOrigin(for: panel.frame.size, in: visibleFrame) else { return }
+        panel.setFrameOrigin(origin)
         // Saved from the window rather than from the arithmetic: the window server rounds an
         // origin to whole points, so on an odd-sized widget the two differ by half a point and
         // the store would hold a position the widget never actually had.
@@ -853,15 +853,16 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
 
         let margin: CGFloat = 16
         let hadSavedOrigin = frameStore.savedOrigin != nil
-        panel.setFrameOrigin(
-            HUDPlacement.origin(
+        guard
+            let origin = HUDPlacement.origin(
                 savedOrigin: preferredOrigin ?? frameStore.savedOrigin,
                 size: panel.frame.size,
                 visibleFrames: visibleFrames,
                 primaryVisibleFrame: primaryVisibleFrame,
                 margin: margin
             )
-        )
+        else { return }
+        panel.setFrameOrigin(origin)
         // The first placement is the first time there is a real answer to where the widget
         // is: the middle of a screen this code has just been told about. Written down so the
         // settings file describes the widget completely, rather than by an absence that only

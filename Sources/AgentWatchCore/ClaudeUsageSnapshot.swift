@@ -154,19 +154,6 @@ public struct ClaudeUsageProbePolicy: Equatable, Sendable {
 
     public init() {}
 
-    public func shouldProbe(now: Date, knownLimitsObservedAt: Date?, claudeIsWorking: Bool) -> Bool {
-        guard !stopped, claudeIsWorking else {
-            return false
-        }
-        if let knownLimitsObservedAt, now.timeIntervalSince(knownLimitsObservedAt) < Self.interval {
-            return false
-        }
-        if let lastAttemptAt, now.timeIntervalSince(lastAttemptAt) < Self.interval {
-            return false
-        }
-        return true
-    }
-
     public mutating func recordAttempt(at moment: Date) {
         lastAttemptAt = moment
     }

@@ -169,7 +169,7 @@ final class HUDOverflowTests: XCTestCase {
             let fits = HUDSessionListView.selfSizedHeight(
                 sessionCount: 4, usageLimits: [], background: .graphite, style: style
             )
-            let allowance = style.rowHeight * hiddenRowFraction
+            let allowance = style.rowHeight * 0.3
             let percent = Int(scale * 100)
 
             let under = listView(sessionCount: 8, style: style)

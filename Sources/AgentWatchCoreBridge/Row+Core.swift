@@ -77,8 +77,8 @@ public enum RowCore {
             }
             drawn = try container.decodeIfPresent([String].self, forKey: .drawn)
             flexibleIndex = try container.decodeIfPresent(Int.self, forKey: .flexibleIndex)
-            // A column or timer this app cannot read leaves that one decision to the app, not
-            // the whole list unanswered.
+            // A column or timer this app cannot read leaves that one decision without an answer,
+            // not the whole list.
             dismissColumn = (try? container.decodeIfPresent(Column.self, forKey: .dismissColumn))?.value
             accessibleName = try container.decodeIfPresent(String.self, forKey: .accessibleName)
             timer = (try? container.decodeIfPresent(Timer.self, forKey: .timer))?.value

@@ -4,9 +4,8 @@
 //! holds.
 //!
 //! What was last written crosses back with each list (`Written`), the identities as this core
-//! spells them, unread by the app, which decides with its own copy only when this core is
-//! silent. A file this core cannot hold reads as an empty one, as the Swift reader reads one
-//! that is not JSON. Writing the text and failing open when that does not work is the app's.
+//! spells them, unread by the app. A file this core cannot hold reads as an empty one. Writing the text
+//! and failing open when that does not work is the app's.
 
 use std::collections::{BTreeMap, BTreeSet};
 

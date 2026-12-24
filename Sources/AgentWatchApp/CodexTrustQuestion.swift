@@ -101,12 +101,10 @@ struct CodexTrustQuestion: Sendable {
         private var nextID: UInt32 = 1
 
         init(_ question: CodexTrustQuestion) throws(Problem) {
-            // Without its arguments the program would be a Codex waiting for a prompt.
-            guard let arguments = CodexTrustCore.words?.arguments else { throw noAnswer }
             deadline = .now() + question.timeout
             grace = question.grace
             process.executableURL = URL(fileURLWithPath: question.program)
-            process.arguments = arguments
+            process.arguments = CodexTrustCore.words.arguments
             process.currentDirectoryURL = question.folder
             var environment = ClaudeUsageProbe.environment(home: question.home, executable: question.program)
             if !question.isDefaultFolder {

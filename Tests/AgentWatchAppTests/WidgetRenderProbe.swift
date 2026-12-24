@@ -172,12 +172,12 @@ final class WidgetRenderProbe: XCTestCase {
         try draw(dismissStates(style: WidgetStyle(scale: 0.5)), named: "dismiss-50", in: directory)
         try draw(emptyState(complaint: nil), named: "empty", in: directory)
         try draw(
-            emptyState(complaint: toolingComplaint(states: [.absent, .absent])),
+            emptyState(complaint: ToolingRules.complaint(states: [.absent, .absent])),
             named: "empty-nothing-installed",
             in: directory
         )
         try draw(
-            emptyState(complaint: toolingComplaint(states: [.absent, .absent]), width: 190),
+            emptyState(complaint: ToolingRules.complaint(states: [.absent, .absent]), width: 190),
             named: "empty-nothing-installed-narrow",
             in: directory
         )

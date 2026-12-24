@@ -6,13 +6,36 @@ import XCTest
 
 @MainActor
 final class WidgetSettingsStoreTests: XCTestCase {
-    /// The copy Swift keeps for a core that answers nothing must say what the core says about an
-    /// empty file, or a broken core would quietly change the settings.
-    func testTheFallbackForASilentCoreIsTheCoresFreshFile() {
+    /// What a fresh file means, which is also what is shown for a file the core refuses to read.
+    func testAFreshFilesValues() {
         for isDevelopmentBuild in [false, true] {
-            XCTAssertEqual(
-                WidgetSettingsCore.Values.unanswered(isDevelopmentBuild: isDevelopmentBuild),
-                WidgetSettingsCore.read(settings: [:], isDevelopmentBuild: isDevelopmentBuild))
+            let fresh = WidgetSettingsCore.fresh(isDevelopmentBuild: isDevelopmentBuild)
+            XCTAssertEqual(fresh, WidgetSettingsCore.read(settings: [:], isDevelopmentBuild: isDevelopmentBuild))
+            XCTAssertFalse(fresh.locksPosition)
+            XCTAssertFalse(fresh.locksSize)
+            XCTAssertEqual(fresh.closedSessionRetention, 120)
+            XCTAssertEqual(fresh.transcriptPollInterval, 5)
+            XCTAssertEqual(fresh.scale, 1)
+            XCTAssertNil(fresh.toggleShortcut)
+            XCTAssertEqual(fresh.menuBarIconStyle, "sphere")
+            XCTAssertTrue(fresh.showsWidget)
+            XCTAssertFalse(fresh.showsFullScreenDot)
+            XCTAssertEqual(fresh.waitingBeaconScope, "fullScreenOnly")
+            XCTAssertFalse(fresh.showsHeadlessRuns)
+            XCTAssertEqual(fresh.menuBarIconAttentions, ["needsPerson", "working", "done", "quiet"])
+            XCTAssertFalse(fresh.showsUsageLimitsInMenu)
+            XCTAssertFalse(fresh.showsMachineResourcesInMenu)
+            XCTAssertTrue(fresh.listsSessionsInMenu)
+            XCTAssertEqual(fresh.menuSessionAttentions, ["needsPerson", "done"])
+            XCTAssertEqual(fresh.menuSessionsBeforeScrolling, 8)
+            XCTAssertEqual(fresh.sessionOrder, "arrival")
+            XCTAssertEqual(fresh.sessionBlockOrder, ["active", "inactive", "broken", "closed"])
+            XCTAssertEqual(fresh.claudeFolders, [])
+            XCTAssertEqual(fresh.codexFolders, [])
+            XCTAssertFalse(fresh.watchesResources)
+            XCTAssertTrue(fresh.showsResourcesInMenu)
+            XCTAssertTrue(fresh.showsResourcesInCard)
+            XCTAssertEqual(fresh.checksForUpdatesOnLaunch, !isDevelopmentBuild)
         }
     }
 
@@ -55,7 +78,7 @@ final class WidgetSettingsStoreTests: XCTestCase {
 
         XCTAssertEqual(
             store.closedSessionRetention,
-            .after(WidgetSettingsStore.defaultClosedSessionRetention)
+            .after(120)
         )
     }
 
@@ -79,7 +102,7 @@ final class WidgetSettingsStoreTests: XCTestCase {
     func testTranscriptsAreReadEveryFiveSecondsUntilAskedOtherwise() throws {
         let store = try makeStore()
 
-        XCTAssertEqual(store.transcriptPollInterval, WidgetSettingsStore.defaultTranscriptPollInterval)
+        XCTAssertEqual(store.transcriptPollInterval, 5)
 
         store.setTranscriptPollInterval(10)
         XCTAssertEqual(store.transcriptPollInterval, 10)

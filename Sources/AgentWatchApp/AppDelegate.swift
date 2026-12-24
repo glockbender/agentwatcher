@@ -465,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// Reading and showing are two steps because they happen at different rates: the files
     /// are read at those four moments, while the widget is drawn on every event. What is read
-    /// here is kept in `toolingComplaint` and travels with the next state.
+    /// here is `ToolingRules.complaint`; it is kept and travels with the next state.
     private func refreshToolingComplaint() {
         readToolingComplaint()
         renderWidget()
@@ -662,7 +662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     private func recordDebug(_ message: String) {
-        let entry = debugLog.makeEntry(for: message)
+        guard let entry = debugLog.makeEntry(for: message) else { return }
         debugLog.append(entry)
         debugController.append(entry)
     }

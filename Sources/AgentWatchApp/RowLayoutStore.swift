@@ -37,6 +37,11 @@ final class RowLayoutStore: PreferenceDefaults {
     }
 
     var layout: RowLayout {
+        stored ?? .standard
+    }
+
+    /// The template in the file, or `nil` when the core gives no answer about it.
+    private var stored: RowLayout? {
         // Strings and flags only: the core reads no other type, and a value nested deep enough
         // by hand would make the whole question unreadable to it, the parts with it.
         let values = Key.all.reduce(into: [String: JSONValue]()) { values, key in
@@ -45,7 +50,7 @@ final class RowLayoutStore: PreferenceDefaults {
             default: break
             }
         }
-        return RowTemplateCore.read(settings: values).flatMap(RowLayout.init(spelling:)) ?? .standard
+        return RowTemplateCore.read(settings: values).flatMap(RowLayout.init(spelling:))
     }
 
     /// Every key this store owns, at the value a file without them should get: the row this
@@ -54,7 +59,7 @@ final class RowLayoutStore: PreferenceDefaults {
     /// Written whole, and written by the seeding, which fills in only the keys a file lacks —
     /// so a row somebody has arranged is never written over on the next launch.
     var defaultValues: [String: JSONValue] {
-        values(of: .standard)
+        values(of: .standard) ?? [:]
     }
 
     /// One write of the whole template, the way the lamp puts its own scheme back.
@@ -62,16 +67,22 @@ final class RowLayoutStore: PreferenceDefaults {
     /// `PreferenceFile` flushes the whole document on every `set`, so the keys written one by
     /// one rewrote `settings.json` seven times for a single click — and between the first and
     /// the last the file held half of one template and half of another.
+    ///
+    /// Nothing is written over a template the core gives no answer about: `layout` was the
+    /// standard one then, and a change made to that would replace the row somebody arranged.
     func setLayout(_ layout: RowLayout) {
-        preferences.replace(values(of: layout))
+        guard stored != nil, let values = values(of: layout) else {
+            return
+        }
+        preferences.replace(values)
         onChange?(.rowLayout)
     }
 
     /// The whole template as the file holds it. One place, so a value written and a value
-    /// seeded cannot drift into different spellings. A core that does not answer writes nothing,
-    /// which leaves the file as it was.
-    private func values(of layout: RowLayout) -> [String: JSONValue] {
-        RowTemplateCore.values(of: layout.spelling) ?? [:]
+    /// seeded cannot drift into different spellings. `nil`, and nothing written, when the core does
+    /// not answer.
+    private func values(of layout: RowLayout) -> [String: JSONValue]? {
+        RowTemplateCore.values(of: layout.spelling)
     }
 }
 

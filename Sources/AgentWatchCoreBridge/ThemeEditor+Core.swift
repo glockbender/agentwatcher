@@ -12,36 +12,16 @@ public enum ThemeEditorCore {
             public let writesDark: Bool
             public let showsDarkOnLight: Bool
             public let showsDarkOnDark: Bool
-
-            public init(
-                title: String, writesLight: Bool, writesDark: Bool, showsDarkOnLight: Bool, showsDarkOnDark: Bool
-            ) {
-                self.title = title
-                self.writesLight = writesLight
-                self.writesDark = writesDark
-                self.showsDarkOnLight = showsDarkOnLight
-                self.showsDarkOnDark = showsDarkOnDark
-            }
         }
 
         public struct Material: Codable, Equatable, Sendable {
             public let note: String
             public let opacityApplies: Bool
-
-            public init(note: String, opacityApplies: Bool) {
-                self.note = note
-                self.opacityApplies = opacityApplies
-            }
         }
 
         public struct Motion: Codable, Equatable, Sendable {
             public let fadeToApplies: Bool
             public let cycleApplies: Bool
-
-            public init(fadeToApplies: Bool, cycleApplies: Bool) {
-                self.fadeToApplies = fadeToApplies
-                self.cycleApplies = cycleApplies
-            }
         }
 
         /// How a Timing number is shown — digits after the point and the unit after a space — and
@@ -50,12 +30,6 @@ public enum ThemeEditorCore {
             public let decimals: Int
             public let suffix: String
             public let whole: Bool
-
-            public init(decimals: Int, suffix: String, whole: Bool) {
-                self.decimals = decimals
-                self.suffix = suffix
-                self.whole = whole
-            }
         }
 
         public struct Counts: Codable, Equatable, Sendable {
@@ -63,13 +37,6 @@ public enum ThemeEditorCore {
             public let working: Int
             public let done: Int
             public let quiet: Int
-
-            public init(_ counts: SessionAttentionCounts) {
-                needsPerson = counts.needsPerson
-                working = counts.working
-                done = counts.done
-                quiet = counts.quiet
-            }
 
             public var counts: SessionAttentionCounts {
                 SessionAttentionCounts(needsPerson: needsPerson, working: working, done: done, quiet: quiet)
@@ -79,11 +46,6 @@ public enum ThemeEditorCore {
         public struct Line: Codable, Equatable, Sendable {
             public let title: String
             public let phase: String
-
-            public init(title: String, phase: String) {
-                self.title = title
-                self.phase = phase
-            }
         }
 
         /// By `ThemeScope` raw value: `both`, `light`, `dark`.
@@ -99,32 +61,11 @@ public enum ThemeEditorCore {
         public let units: [String: Unit]
         /// The beacon's corner as written: `right` and `left`.
         public let corners: [String: String]
-        /// The lamps of the Theme page's sample rows, by phase raw value.
-        public let samplePhases: [String]
         /// The menu bar icon example's day, one count after another.
         public let previewCounts: [Counts]
         public let previewCountsSeconds: Double
         /// The menu example's lines.
         public let previewLines: [Line]
-
-        public init(
-            scopes: [String: Scope], materials: [String: Material], motions: [String: Motion],
-            stateColourHelp: [String: String], folderNote: String, units: [String: Unit], corners: [String: String],
-            samplePhases: [String], previewCounts: [Counts], previewCountsSeconds: Double,
-            previewLines: [Line]
-        ) {
-            self.scopes = scopes
-            self.materials = materials
-            self.motions = motions
-            self.stateColourHelp = stateColourHelp
-            self.folderNote = folderNote
-            self.units = units
-            self.corners = corners
-            self.samplePhases = samplePhases
-            self.previewCounts = previewCounts
-            self.previewCountsSeconds = previewCountsSeconds
-            self.previewLines = previewLines
-        }
     }
 
     /// The note under the theme's name and the one under the Appearance page's themes.
@@ -138,8 +79,8 @@ public enum ThemeEditorCore {
         }
     }
 
-    public static func vocabulary(systemHasLiquidGlass: Bool) -> Vocabulary? {
-        RustCore.ask(
+    public static func vocabulary(systemHasLiquidGlass: Bool) -> Vocabulary {
+        RustCore.require(
             Envelope(rule: Rule(rule: "vocabulary", systemHasLiquidGlass: systemHasLiquidGlass)),
             answering: Vocabulary.self)
     }

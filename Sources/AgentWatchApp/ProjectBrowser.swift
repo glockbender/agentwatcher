@@ -9,14 +9,6 @@ struct ProjectBrowserEntry: Identifiable, Equatable, Sendable {
     let copy: GitWorkingCopy?
     var id: String { session.id }
 
-    func matchesSearch(_ needle: String) -> Bool {
-        let fields = [
-            session.title, session.projectName, session.gitBranch, session.source.rawValue, copy?.root.path,
-            copy?.projectURL.path,
-        ]
-        return fields.compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(needle) }
-    }
-
     /// The entry as the core reads it.
     var core: CatalogCore.Entry {
         CatalogCore.Entry(
@@ -33,16 +25,6 @@ enum ProjectBrowserFilter: String, CaseIterable {
     case working = "Working"
     case waiting = "Waiting for you"
     case quiet = "No recent activity"
-
-    func includes(_ session: SessionSnapshot, now: Date) -> Bool {
-        switch self {
-        case .all: true
-        case .working: session.phase.claimsWork
-        // The same test as the waiting beacon's list, so a Codex question counts in both.
-        case .waiting: session.needsUserReply
-        case .quiet: SessionFreshnessEvaluator.evaluate(session, now: now) == .noRecentActivity
-        }
-    }
 }
 
 enum ProjectBrowserScope: Hashable {
@@ -63,69 +45,30 @@ enum WatchDestination: String, CaseIterable {
 
     /// The page `url` names, asked of the core (`docs/rust-core-decisions.md`, «Каталог чатов»).
     init?(url: URL, development: Bool) {
-        guard !ProjectBrowserCatalog.usesSwiftRules,
-            let answer = CatalogCore.destination(of: url.absoluteString, development: development)
-        else {
-            self.init(swiftRulesFor: url, development: development)
-            return
-        }
-        guard let name = answer, let destination = Self(rawValue: name) else { return nil }
-        self = destination
-    }
-
-    /// The rule as the app had it before the core: the fallback, and what the fixture records.
-    init?(swiftRulesFor url: URL, development: Bool) {
-        let prefix = development ? "agentwatch-dev://" : "agentwatch://"
-        guard let destination = Self.allCases.first(where: { url.absoluteString == prefix + $0.rawValue })
+        guard let name = CatalogCore.destination(of: url.absoluteString, development: development) ?? nil,
+            let destination = Self(rawValue: name)
         else { return nil }
         self = destination
     }
 }
 
-/// The chats the window lists, asked of the core first (`docs/rust-core-decisions.md`, «Каталог
-/// чатов»). If the core refuses, a release build falls back on the Swift rules, and a debug build
-/// stops, as on any refusal of the bridge.
+/// The chats the window lists, asked of the core (`docs/rust-core-decisions.md`, «Каталог чатов»).
+/// Without an answer the window lists every chat it was given.
 enum ProjectBrowserCatalog {
     static let recentLimit = 20
-    /// The rules the fixture is recorded with (`CatalogFixtureTests`).
-    @TaskLocal static var usesSwiftRules = false
 
     static func visible(
         _ entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
         search: String, now: Date
     ) -> [ProjectBrowserEntry] {
-        guard !usesSwiftRules,
+        guard
             let ids = CatalogCore.visibleIDs(
                 of: entries.map(\.core), scope: scope.core, filter: filter.rawValue, search: search, now: now)
         else {
-            return swiftVisible(entries, scope: scope, filter: filter, search: search, now: now)
+            return entries
         }
         let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return ids.compactMap { byID[$0] }
-    }
-
-    /// The rules as the app had them before the core: the fallback, and what the fixture records.
-    static func swiftVisible(
-        _ entries: [ProjectBrowserEntry], scope: ProjectBrowserScope, filter: ProjectBrowserFilter,
-        search: String, now: Date
-    ) -> [ProjectBrowserEntry] {
-        let needle = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matched = entries.filter { entry in
-            let row = entry.session
-            switch scope {
-            case .project(let id) where entry.copy?.commonDirectory != id: return false
-            case .unknown where entry.copy != nil: return false
-            default: break
-            }
-            return filter.includes(row, now: now) && (needle.isEmpty || entry.matchesSearch(needle))
-        }.sorted { left, right in
-            let lhs = left.session
-            let rhs = right.session
-            if (lhs.phase == .completed) != (rhs.phase == .completed) { return lhs.phase != .completed }
-            if lhs.lastObservedAt != rhs.lastObservedAt { return lhs.lastObservedAt > rhs.lastObservedAt }
-            return lhs.id < rhs.id
-        }
-        return scope == .recent ? Array(matched.prefix(recentLimit)) : matched
     }
 }
 

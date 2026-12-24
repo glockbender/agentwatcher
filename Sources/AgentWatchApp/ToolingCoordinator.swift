@@ -215,7 +215,7 @@ final class ToolingCoordinator {
                 // this folder is a fact about records this app put there, which is the only
                 // silence it is entitled to report.
                 heard.recordInstall(source, folder: key)
-                onLog(ToolingRules.hooksInstalledMessage(for: source, folder: listed))
+                ToolingRules.hooksInstalledMessage(for: source, folder: listed).map(onLog)
             } else if allowRemoval {
                 try installer.removeHooks(for: source, in: folder)
                 heard.forgetInstall(source, folder: key)

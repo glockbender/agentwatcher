@@ -155,31 +155,28 @@ final class CatalogFixtureTests: XCTestCase {
         "agentwatch://projects/extra", "agentwatch://waiting%20",
     ]
 
-    private func recording(swiftRules: Bool) throws -> Data {
+    private func recording() throws -> Data {
         let sessions = Self.sessions()
         let entries = Self.entries(sessions)
-        let (visible, destinations) = ProjectBrowserCatalog.$usesSwiftRules.withValue(swiftRules) {
-            let visible = Self.scopes.flatMap { scope in
-                ProjectBrowserFilter.allCases.flatMap { filter in
-                    Self.searches.map { search in
-                        Visible(
-                            scope: scope.core, filter: filter.rawValue, search: search,
-                            ids: ProjectBrowserCatalog.visible(
-                                entries, scope: scope, filter: filter, search: search, now: Self.now
-                            ).map(\.id))
-                    }
+        let visible = Self.scopes.flatMap { scope in
+            ProjectBrowserFilter.allCases.flatMap { filter in
+                Self.searches.map { search in
+                    Visible(
+                        scope: scope.core, filter: filter.rawValue, search: search,
+                        ids: ProjectBrowserCatalog.visible(
+                            entries, scope: scope, filter: filter, search: search, now: Self.now
+                        ).map(\.id))
                 }
             }
-            let destinations = Self.links.flatMap { link in
-                [false, true].compactMap { development in
-                    URL(string: link).map {
-                        Destination(
-                            link: $0.absoluteString, development: development,
-                            destination: WatchDestination(url: $0, development: development)?.rawValue)
-                    }
+        }
+        let destinations = Self.links.flatMap { link in
+            [false, true].compactMap { development in
+                URL(string: link).map {
+                    Destination(
+                        link: $0.absoluteString, development: development,
+                        destination: WatchDestination(url: $0, development: development)?.rawValue)
                 }
             }
-            return (visible, destinations)
         }
         let recording = Recording(
             now: Self.now.timeIntervalSinceReferenceDate,
@@ -192,14 +189,11 @@ final class CatalogFixtureTests: XCTestCase {
         return try FixtureFile.encoder().encode(recording)
     }
 
-    /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
+    /// The app's own path, through the bridge, gives back what the core answers alone.
     func testTheCatalogIsWhatWasRecorded() throws {
-        try FixtureFile.assertRecorded(
-            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
-            at: Self.fixture, of: Self.self)
+        try FixtureFile.assertRecorded(try recording(), at: Self.fixture, of: Self.self)
     }
 
-    /// The core answers itself, not through the fallback.
     func testTheCoreAnswersTheCatalogAndALink() throws {
         let entries = Self.entries(Self.sessions())
         XCTAssertEqual(

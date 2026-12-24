@@ -1,10 +1,10 @@
-import AgentWatchCore
 import AgentWatchLookup
 import AgentWatchTestSupport
 import AppKit
 import XCTest
 
 @testable import AgentWatchApp
+@testable import AgentWatchCore
 
 /// The sweep predicate decides whether a repeating timer runs at all, so getting it wrong
 /// means either a widget that never tidies itself or a process that wakes forever with
@@ -617,7 +617,7 @@ final class SessionSupervisorTests: XCTestCase {
         // A real Claude session identifier, because the file is found by hashing its name.
         let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
         let home = try makeTranscript(named: sessionUUID, in: directory)
-        let sessionID = try senderSideSessionID(sessionUUID)
+        let sessionID = senderSideSessionID(sessionUUID)
 
         clock = Date()
         let firstLaunch = try makeSupervisor(
@@ -673,7 +673,7 @@ final class SessionSupervisorTests: XCTestCase {
         let settings = try makeSettings()
         let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
         let home = try makeTranscript(named: sessionUUID, in: directory)
-        let sessionID = try senderSideSessionID(sessionUUID)
+        let sessionID = senderSideSessionID(sessionUUID)
 
         clock = Date()
         let firstLaunch = try makeSupervisor(
@@ -737,7 +737,7 @@ final class SessionSupervisorTests: XCTestCase {
         let settings = try makeSettings()
         let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
         let home = try makeTranscript(named: sessionUUID, in: directory)
-        let sessionID = try senderSideSessionID(sessionUUID)
+        let sessionID = senderSideSessionID(sessionUUID)
         let startedAt = Date(timeIntervalSince1970: 3_000)
         // This test's own process, because the row gets a process-exit watch: a made-up
         // number is a process that has already exited, and the row would be taken away
@@ -809,7 +809,7 @@ final class SessionSupervisorTests: XCTestCase {
         let settings = try makeSettings()
         let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
         let home = try makeTranscript(named: sessionUUID, in: directory)
-        let sessionID = try senderSideSessionID(sessionUUID)
+        let sessionID = senderSideSessionID(sessionUUID)
         let startedAt = Date(timeIntervalSince1970: 3_000)
         let agentProcessID = ProcessInfo.processInfo.processIdentifier
         let running = DiscoveredAgentProcess(
@@ -874,7 +874,7 @@ final class SessionSupervisorTests: XCTestCase {
         let settings = try makeSettings()
         let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
         let home = try makeTranscript(named: sessionUUID, in: directory)
-        let sessionID = try senderSideSessionID(sessionUUID)
+        let sessionID = senderSideSessionID(sessionUUID)
 
         clock = Date()
         let firstLaunch = try makeSupervisor(
@@ -885,7 +885,7 @@ final class SessionSupervisorTests: XCTestCase {
         )
         firstLaunch.ingest(testRequest(event: "SessionStart", sessionID: sessionID, agentProcessID: getpid()))
         firstLaunch.ingest(testRequest(event: "UserPromptSubmit", sessionID: sessionID, agentProcessID: getpid()))
-        firstLaunch.ingest(toolCall(sessionID: sessionID, toolUseID: try senderSideToolUseID("toolu_01")))
+        firstLaunch.ingest(toolCall(sessionID: sessionID, toolUseID: senderSideToolUseID("toolu_01")))
         firstLaunch.ingest(testRequest(event: "PermissionRequest", sessionID: sessionID, agentProcessID: getpid()))
         XCTAssertEqual(firstLaunch.sessions.first?.phase, .waitingForUser)
         let awaited = try XCTUnwrap(firstLaunch.sessions.first?.unansweredDialogs.first)
@@ -933,7 +933,7 @@ final class SessionSupervisorTests: XCTestCase {
         let settings = try makeSettings()
         let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
         let home = try makeTranscript(named: sessionUUID, in: directory)
-        let sessionID = try senderSideSessionID(sessionUUID)
+        let sessionID = senderSideSessionID(sessionUUID)
 
         clock = Date()
         let firstLaunch = try makeSupervisor(
@@ -944,7 +944,7 @@ final class SessionSupervisorTests: XCTestCase {
         )
         firstLaunch.ingest(testRequest(event: "SessionStart", sessionID: sessionID, agentProcessID: getpid()))
         firstLaunch.ingest(testRequest(event: "UserPromptSubmit", sessionID: sessionID, agentProcessID: getpid()))
-        firstLaunch.ingest(toolCall(sessionID: sessionID, toolUseID: try senderSideToolUseID("toolu_01")))
+        firstLaunch.ingest(toolCall(sessionID: sessionID, toolUseID: senderSideToolUseID("toolu_01")))
         firstLaunch.ingest(testRequest(event: "PermissionRequest", sessionID: sessionID, agentProcessID: getpid()))
         let awaited = try XCTUnwrap(firstLaunch.sessions.first?.unansweredDialogs.first)
         firstLaunch.stop()
@@ -971,7 +971,7 @@ final class SessionSupervisorTests: XCTestCase {
         let settings = try makeSettings()
         let sessionUUID = "bfe119e1-b5de-45e1-9035-d58c671803d0"
         let home = try makeTranscript(named: sessionUUID, in: directory)
-        let sessionID = try senderSideSessionID(sessionUUID)
+        let sessionID = senderSideSessionID(sessionUUID)
 
         clock = Date()
         let firstLaunch = try makeSupervisor(
@@ -982,7 +982,7 @@ final class SessionSupervisorTests: XCTestCase {
         )
         firstLaunch.ingest(testRequest(event: "SessionStart", sessionID: sessionID, agentProcessID: getpid()))
         firstLaunch.ingest(testRequest(event: "UserPromptSubmit", sessionID: sessionID, agentProcessID: getpid()))
-        firstLaunch.ingest(toolCall(sessionID: sessionID, toolUseID: try senderSideToolUseID("toolu_01")))
+        firstLaunch.ingest(toolCall(sessionID: sessionID, toolUseID: senderSideToolUseID("toolu_01")))
         firstLaunch.ingest(testRequest(event: "PermissionRequest", sessionID: sessionID, agentProcessID: getpid()))
         firstLaunch.stop()
 
@@ -1023,16 +1023,8 @@ final class SessionSupervisorTests: XCTestCase {
     /// A tool call identifier as the sender puts it on the socket. The app hashes whatever
     /// arrives a second time, so this is what makes a test's identifier end up as the same
     /// label the transcript reader derives from the raw one.
-    private func senderSideToolUseID(_ rawToolUseID: String) throws -> String {
-        let onTheSocket = try HookCaptureRedactor.redact(
-            declaredEvent: "PreToolUse",
-            payload: .object(["tool_use_id": .string(rawToolUseID)])
-        )
-        guard case let .object(fields) = onTheSocket.payload, case let .string(value)? = fields["tool_use_id"] else {
-            XCTFail("the redactor no longer carries a tool call identifier")
-            throw CocoaError(.coderInvalidValue)
-        }
-        return value
+    private func senderSideToolUseID(_ rawToolUseID: String) -> String {
+        HookCaptureRedactor.labelOnTheSocket(forRawIdentifier: rawToolUseID)
     }
 
     /// A Claude `tool_result` record, in the shape the reader recognises.
@@ -1059,16 +1051,8 @@ final class SessionSupervisorTests: XCTestCase {
     /// once more by the app, which is exactly what makes it equal to the label a transcript's
     /// own file name hashes to. Passing the raw identifier instead lands on a label no
     /// transcript can ever produce, and the symptom is a reader that silently finds nothing.
-    private func senderSideSessionID(_ rawSessionUUID: String) throws -> String {
-        let onTheSocket = try HookCaptureRedactor.redact(
-            declaredEvent: "SessionStart",
-            payload: .object(["session_id": .string(rawSessionUUID)])
-        )
-        guard case let .object(fields) = onTheSocket.payload, case let .string(value)? = fields["session_id"] else {
-            XCTFail("the redactor no longer carries a session identifier")
-            throw CocoaError(.coderInvalidValue)
-        }
-        return value
+    private func senderSideSessionID(_ rawSessionUUID: String) -> String {
+        HookCaptureRedactor.labelOnTheSocket(forRawIdentifier: rawSessionUUID)
     }
 
     /// A thread archived in ChatGPT.app takes its transcript to `archived_sessions` while its row
@@ -1089,7 +1073,7 @@ final class SessionSupervisorTests: XCTestCase {
             HookIngressRequest(
                 source: .codex,
                 declaredEvent: "SessionStart",
-                payload: .object(["session_id": .string(try senderSideSessionID(thread))]),
+                payload: .object(["session_id": .string(senderSideSessionID(thread))]),
                 clientKind: .desktop
             ))
         let snapshot = try XCTUnwrap(supervisor.sessions.first)
@@ -1116,7 +1100,7 @@ final class SessionSupervisorTests: XCTestCase {
             HookIngressRequest(
                 source: .codex,
                 declaredEvent: "SessionStart",
-                payload: .object(["session_id": .string(try senderSideSessionID(thread))])
+                payload: .object(["session_id": .string(senderSideSessionID(thread))])
             ))
         let snapshot = try XCTUnwrap(supervisor.sessions.first)
 

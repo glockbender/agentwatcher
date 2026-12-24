@@ -12,7 +12,7 @@ import XCTest
 /// Recorded on macOS 27.2 by the Swift rules before they moved to the core (step 3.2 of the
 /// Windows plan).
 /// `AGENT_WATCH_RECORD_FIXTURES=MenuFixtureTests swift test --filter MenuFixtureTests` writes
-/// them again; after the move that records the core, which is no longer a check.
+/// them again with the core's answers.
 @MainActor
 final class MenuFixtureTests: XCTestCase {
     private static let fixtures = FixtureFile.url("Menu")

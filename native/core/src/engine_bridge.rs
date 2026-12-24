@@ -2080,7 +2080,7 @@ mod tests {
         assert_eq!(read(b"{\"cut\": ", fetched), json!({ "notJson": true }));
     }
 
-    /// `Fixtures/SupervisorRules/rules.json`, recorded through the Swift rules: each question
+    /// `Fixtures/SupervisorRules/rules.json`, recorded on the Mac: each question
     /// as the app sends it, and the answer it got.
     #[test]
     fn every_supervisor_rule_answers_as_swift_did() {
@@ -2117,7 +2117,7 @@ mod tests {
         }
     }
 
-    /// `Fixtures/Tooling/rules.json`, recorded through the Swift rules: each question about the
+    /// `Fixtures/Tooling/rules.json`, recorded on the Mac: each question about the
     /// Tooling page as the app sends it, and the answer it got.
     #[test]
     fn every_tooling_rule_answers_as_swift_did() {
@@ -2178,7 +2178,7 @@ mod tests {
         }
     }
 
-    /// `Fixtures/Windows/rules.json`, recorded through the Swift rules: each window rule on the
+    /// `Fixtures/Windows/rules.json`, recorded on the Mac: each window rule on the
     /// boundaries it turns on, as the app asks it.
     #[test]
     fn every_window_rule_answers_as_swift_did() {
@@ -2217,7 +2217,7 @@ mod tests {
         }
     }
 
-    /// `Fixtures/Tooling/guide.json`, recorded through the Swift rules: every place the setup guide
+    /// `Fixtures/Tooling/guide.json`, recorded on the Mac: every place the setup guide
     /// can stand, beside readings that move it and ones that do not, with every move.
     #[test]
     fn every_move_of_the_guide_answers_as_swift_did() {
@@ -2248,7 +2248,7 @@ mod tests {
         }
     }
 
-    /// `Fixtures/Tooling/heard.json`, recorded through the Swift rules: a file read, then each
+    /// `Fixtures/Tooling/heard.json`, recorded on the Mac: a file read, then each
     /// change with what the store held after it and whether it wrote, and each question's answer.
     #[test]
     fn every_heard_step_answers_as_swift_did() {
@@ -2320,7 +2320,7 @@ mod tests {
         }
     }
 
-    /// `Fixtures/Click/reach.json`, recorded through the Swift rules: what a click would do, whether
+    /// `Fixtures/Click/reach.json`, recorded on the Mac: what a click would do, whether
     /// the question to end an agent holds, and the yes — each question in order, the lines the rule
     /// writes and its answer. What the app then did about a yes is the shell's, not checked here.
     #[test]

@@ -7,18 +7,14 @@ import XCTest
 /// The Swift side of `Fixtures/Memory/`, which the Rust core in `native/core` reads and writes
 /// too: the two files the app keeps between launches, read through the stores that read them.
 ///
-/// The files written by this app's encoder are the format; the ones ending in `-by-rust` are
-/// what the Rust writer makes of the same sessions, and have to read back as the same values.
-/// `readings.jsonl` holds inputs this app never writes itself and what this reader makes of
-/// each, measured on macOS 27.2. A row that fails here means the reader changed, and the file is
-/// not to be edited to match.
-///
-/// The stores read through the core (`MemoryFilesCore`), so the measurement is held against the
-/// Swift reader they keep for when it is silent, and the stores are held to read every row as
-/// that reader does, but for the rows the core reads otherwise (`docs/rust-core-files.md`).
+/// The files `JSONEncoder` wrote are the format; the ones ending in `-by-rust` are what the core
+/// makes of the same sessions, and have to read back as the same values. `readings.jsonl` holds
+/// inputs neither ever writes and what `JSONDecoder` made of each, measured on macOS 27.2: the
+/// stores read every row the same, but for the ones named here (`docs/rust-core-files.md`). A row
+/// that fails means the reader changed, and the file is not to be edited to match.
 @MainActor
 final class MemoryFileFixtureTests: XCTestCase {
-    /// The rows the core reads as nothing where the Swift reader reads a value: moments outside
+    /// The rows the core reads as nothing where `JSONDecoder` reads a value: moments outside
     /// 1678–2261, and a whole number written from 2^53 on as a fraction or a power.
     private static let theCoreReadsAsNothing: Set<String> = [
         "moment 1e12", "moment -1e12", "moment 1e300", "footprint 1e19",
@@ -57,11 +53,8 @@ final class MemoryFileFixtureTests: XCTestCase {
             switch row.file {
             case "sessions":
                 try Data(row.document.utf8).write(to: directory.appendingPathComponent("sessions-remembered.json"))
-                let stored = SessionHistoryStore(directoryURL: directory).remembered
-                let remembered = SessionHistoryStore.unansweredRead(Data(row.document.utf8)).sessions
-                XCTAssertEqual(
-                    stored, Self.theCoreReadsAsNothing.contains(row.name) ? [] : remembered, "the store, \(row.name)")
-                guard let expected = row.swift else {
+                let remembered = SessionHistoryStore(directoryURL: directory).remembered
+                guard let expected = row.swift, !Self.theCoreReadsAsNothing.contains(row.name) else {
                     XCTAssertEqual(remembered, [], row.name)
                     continue
                 }
@@ -83,11 +76,8 @@ final class MemoryFileFixtureTests: XCTestCase {
                 }
             case "resources":
                 try Data(row.document.utf8).write(to: directory.appendingPathComponent("session-resources.json"))
-                let stored = ResourceHistoryStore(directoryURL: directory).history.records
-                let records = ResourceHistoryStore.unansweredRead(Data(row.document.utf8))
-                XCTAssertEqual(
-                    stored, Self.theCoreReadsAsNothing.contains(row.name) ? [:] : records, "the store, \(row.name)")
-                guard let expected = row.swift else {
+                let records = ResourceHistoryStore(directoryURL: directory).history.records
+                guard let expected = row.swift, !Self.theCoreReadsAsNothing.contains(row.name) else {
                     XCTAssertEqual(records, [:], row.name)
                     continue
                 }
@@ -108,7 +98,7 @@ final class MemoryFileFixtureTests: XCTestCase {
         let swift: Expectation?
     }
 
-    /// What this reader gives back, field by field: a key that is absent is not checked, and a
+    /// What a row gives back, field by field: a key that is absent is not checked, and a
     /// key that is `null` expects no value.
     private struct Expectation: Decodable {
         let title: String??

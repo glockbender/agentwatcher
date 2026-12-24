@@ -62,35 +62,34 @@ struct RowPane: View {
 
 /// Every part in the order a person arranged them, the ones left out included, and how a
 /// switch turns that list back into the row's parts. Asked of the core (`SettingsWindowCore`);
-/// the Swift rules (`RowPartList.Swift`) answer when it does not, and `SettingsDecisionsTests`
-/// holds the two equal.
+/// without an answer the row and the list stay as they are.
 enum RowPartList {
     static func listed(for layout: RowLayout) -> [RowPart] {
-        parts(SettingsWindowCore.syncedList(layout.spelling, listed: [])) ?? Swift.listed(for: layout)
+        parts(SettingsWindowCore.syncedList(layout.spelling, listed: [])) ?? layout.parts
     }
 
     /// The list kept, or read again from the row when the two disagree.
     static func synced(_ listed: [RowPart], in layout: RowLayout) -> [RowPart] {
         parts(SettingsWindowCore.syncedList(layout.spelling, listed: listed.map(\.rawValue)))
-            ?? Swift.synced(listed, in: layout)
+            ?? listed
     }
 
     /// The row's parts in the list's order: a part switched on takes its place in the list.
     static func parts(from listed: [RowPart], in layout: RowLayout) -> [RowPart] {
         parts(SettingsWindowCore.rowParts(layout.spelling, listed: listed.map(\.rawValue)))
-            ?? Swift.parts(from: listed, in: layout)
+            ?? layout.parts
     }
 
     static func parts(from listed: [RowPart], in layout: RowLayout, switching part: RowPart, on: Bool) -> [RowPart] {
         parts(
             SettingsWindowCore.rowParts(
                 layout.spelling, listed: listed.map(\.rawValue), switching: (part.rawValue, on)))
-            ?? Swift.parts(from: listed, in: layout, switching: part, on: on)
+            ?? layout.parts
     }
 
     /// A row has to draw something, so the last part in it stays.
     static func isLast(_ part: RowPart, in layout: RowLayout) -> Bool {
-        RowsPageDecisions.of(layout)?.parts[part.rawValue]?.isLast ?? Swift.isLast(part, in: layout)
+        RowsPageDecisions.of(layout)?.parts[part.rawValue]?.isLast ?? true
     }
 
     /// What is said beside a part's switch, where it can be read without hovering: when the
@@ -100,12 +99,12 @@ enum RowPartList {
     /// person may arrange it first — but a row then draws nothing there, and this says why.
     static func note(for part: RowPart, in layout: RowLayout, watchesResources: Bool = true) -> String {
         RowsPageDecisions.of(layout)?.parts[part.rawValue].map { watchesResources ? $0.note : $0.noteUnwatched }
-            ?? Swift.note(for: part, in: layout, watchesResources: watchesResources)
+            ?? ""
     }
 
     /// The parts the row may shorten when the widget is narrow, in the row's order.
     static func shortenable(in layout: RowLayout) -> [RowPart] {
-        parts(RowsPageDecisions.of(layout)?.shortenable) ?? layout.parts.filter(\.canGiveWay)
+        parts(RowsPageDecisions.of(layout)?.shortenable) ?? []
     }
 
     /// A list naming a part this app does not have is not one to use.
@@ -115,41 +114,6 @@ enum RowPartList {
         }
         let parts = names.compactMap(RowPart.init(rawValue:))
         return parts.count == names.count ? parts : nil
-    }
-
-    /// The rules as the app took them before the core did.
-    enum Swift {
-        static func listed(for layout: RowLayout) -> [RowPart] {
-            layout.parts + RowPart.allCases.filter { !layout.parts.contains($0) }
-        }
-
-        static func synced(_ listed: [RowPart], in layout: RowLayout) -> [RowPart] {
-            listed.isEmpty || parts(from: listed, in: layout) != layout.parts ? self.listed(for: layout) : listed
-        }
-
-        static func parts(from listed: [RowPart], in layout: RowLayout) -> [RowPart] {
-            listed.filter(layout.shows)
-        }
-
-        static func parts(from listed: [RowPart], in layout: RowLayout, switching part: RowPart, on: Bool)
-            -> [RowPart]
-        {
-            listed.filter { $0 == part ? on : layout.shows($0) }
-        }
-
-        static func isLast(_ part: RowPart, in layout: RowLayout) -> Bool {
-            layout.shows(part) && layout.parts.filter { $0 != .gap }.count == 1
-        }
-
-        static func note(for part: RowPart, in layout: RowLayout, watchesResources: Bool) -> String {
-            if isLast(part, in: layout) {
-                return "stays: a row has to draw something"
-            }
-            if part == .resources, !watchesResources {
-                return "off: turn on watching in Resources"
-            }
-            return part.appearsWhenBriefly
-        }
     }
 }
 
@@ -161,8 +125,7 @@ enum RowsPageDecisions {
         (template: RowTemplateCore.Spelling, page: SettingsWindowCore.RowsPage)?
     >(initialState: nil)
 
-    /// What the core decided; `nil` when it did not answer, and each rule then takes its Swift
-    /// copy.
+    /// What the core decided; `nil` when it did not answer.
     static func of(_ layout: RowLayout) -> SettingsWindowCore.RowsPage? {
         let template = layout.spelling
         if let kept = last.withLock({ $0?.template == template ? $0?.page : nil }) {
@@ -245,118 +208,35 @@ private struct PartRow: View {
 
 enum RowPartText {
     static func counterKindsTitle(of layout: RowLayout) -> String {
-        RowsPageDecisions.of(layout)?.counterKindsTitle ?? Swift.counterKindsTitle(layout.counterKinds)
+        RowsPageDecisions.of(layout)?.counterKindsTitle ?? ""
     }
 
     static func variantIndex(of part: RowPart, in layout: RowLayout) -> Int {
-        RowsPageDecisions.of(layout)?.parts[part.rawValue]?.variantIndex ?? Swift.variantIndex(of: part, in: layout)
+        RowsPageDecisions.of(layout)?.parts[part.rawValue]?.variantIndex ?? 0
     }
 
     static func layout(_ layout: RowLayout, choosing index: Int, for part: RowPart) -> RowLayout {
         SettingsWindowCore.choosingVariant(layout.spelling, part: part.rawValue, index: index)
-            .flatMap(RowLayout.init(spelling:)) ?? Swift.layout(layout, choosing: index, for: part)
+            .flatMap(RowLayout.init(spelling:)) ?? layout
     }
 
     /// The Widget page's link to Rows: how many parts the row shows, the gap not counted.
     static func rowsDetail(of layout: RowLayout) -> String {
-        RowsPageDecisions.of(layout)?.rowsDetail ?? Swift.rowsDetail(of: layout)
+        RowsPageDecisions.of(layout)?.rowsDetail ?? ""
     }
 
     /// The template with `kind` counted or not.
     static func layout(_ layout: RowLayout, counting kind: ActivityKind, _ counted: Bool) -> RowLayout {
         SettingsWindowCore.counting(layout.spelling, kind: kind.rawValue, counted: counted)
-            .flatMap(RowLayout.init(spelling:)) ?? Swift.layout(layout, counting: kind, counted)
-    }
-
-    /// The rules as the app took them before the core did.
-    enum Swift {
-        static func counterKindsTitle(_ kinds: Set<ActivityKind>) -> String {
-            kinds.count == ActivityKind.allCases.count
-                ? "All kinds"
-                : "\(kinds.count) of \(ActivityKind.allCases.count) kinds"
-        }
-
-        static func variantIndex(of part: RowPart, in layout: RowLayout) -> Int {
-            switch part {
-            case .name: layout.nameStyle == .title ? 1 : 0
-            case .model: layout.modelStyle == .effort ? 1 : 0
-            case .context:
-                switch layout.contextStyle {
-                case .percent: 0
-                case .tokens: 1
-                case .both: 2
-                }
-            case .resources:
-                switch layout.resourceStyle {
-                case .memory: 0
-                case .processor: 1
-                case .both: 2
-                }
-            default: 0
-            }
-        }
-
-        static func layout(_ layout: RowLayout, choosing index: Int, for part: RowPart) -> RowLayout {
-            let contextStyles: [RowLayout.ContextStyle] = [.percent, .tokens, .both]
-            let resourceStyles: [RowLayout.ResourceStyle] = [.memory, .processor, .both]
-            return layout.changing(
-                nameStyle: part == .name ? (index == 1 ? .title : .fallback) : nil,
-                modelStyle: part == .model ? (index == 1 ? .effort : .plain) : nil,
-                contextStyle: part == .context ? contextStyles[min(max(index, 0), contextStyles.count - 1)] : nil,
-                resourceStyle: part == .resources
-                    ? resourceStyles[min(max(index, 0), resourceStyles.count - 1)] : nil
-            )
-        }
-
-        static func rowsDetail(of layout: RowLayout) -> String {
-            "\(layout.parts.filter { $0 != .gap }.count) parts"
-        }
-
-        static func layout(_ layout: RowLayout, counting kind: ActivityKind, _ counted: Bool) -> RowLayout {
-            var kinds = layout.counterKinds
-            if counted { kinds.insert(kind) } else { kinds.remove(kind) }
-            return layout.changing(counterKinds: kinds)
-        }
+            .flatMap(RowLayout.init(spelling:)) ?? layout
     }
 }
 
 /// One session that has something for every part, so every part can be seen and placed.
 enum SampleSession {
-    /// A fixed moment, so the sample reads the same on every page: its row is drawn 4 s after it,
-    /// and the timer reads `4s`. Not `Date.distantPast`: the core holds a
-    /// moment in nanoseconds since 1970, from September 1677 to 2262, and does not read a session
-    /// outside that span.
-    private static let longAgo = Date(timeIntervalSinceReferenceDate: 0)
-
-    /// The core's sample (`SettingsWindowCore.sampleSession`), else the one below;
-    /// `SettingsDecisionsTests` holds the two equal.
+    /// The core's sample (`SettingsWindowCore.sampleSession`). Its moment is fixed, so it reads
+    /// the same on every page: its row is drawn 4 s after it, and the timer reads `4s`.
     static func make(id: String, phase: SessionPhase) -> SessionSnapshot {
-        SettingsWindowCore.sampleSession(id: id, phase: phase.rawValue) ?? unanswered(id: id, phase: phase)
-    }
-
-    static func unanswered(id: String, phase: SessionPhase) -> SessionSnapshot {
-        var sample = SessionSnapshot(
-            id: id,
-            source: .codex,
-            arrivalIndex: 0,
-            title: "Port the probe to the new API",
-            projectName: "agent-watch",
-            gitBranch: "row-format",
-            mode: .unknown,
-            phase: phase,
-            activities: [
-                SessionActivity(id: "a", kind: .shell, startedAt: longAgo),
-                SessionActivity(id: "b", kind: .tool, startedAt: longAgo),
-            ],
-            lastObservedAt: longAgo,
-            clientKind: .cli
-        )
-        sample.modelName = "gpt-5-codex"
-        sample.reasoningEffort = "high"
-        sample.threadKind = .subagent
-        sample.threadNickname = "Darwin"
-        sample.monitoringFault = .transcriptNotFound
-        sample.contextTelemetry = .init(totalInputTokens: 212_000, usedPercentage: 63)
-        return sample
+        SettingsWindowCore.sampleSession(id: id, phase: phase.rawValue)
     }
 }

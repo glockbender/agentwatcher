@@ -10,6 +10,9 @@ import XCTest
 /// can end it, and no hook announces it a second time — so it is both the most useful state
 /// to restore and the most expensive one to get wrong: the row it produces is the widget's
 /// attention state.
+///
+/// What counts as evidence, and which evidence keeps a wait, are the core's cases
+/// (`native/core/tests/remembered_wait.rs`).
 final class RememberedWaitTests: XCTestCase {
     private let waitedAt = Date(timeIntervalSince1970: 1_700_000_000)
     /// The dialog `waiting()` is waiting on, and what the transcript is asked about.
@@ -46,7 +49,7 @@ final class RememberedWaitTests: XCTestCase {
 
         let restored = engine.confirmRememberedWait(
             forSessionWithID: "claude:abc",
-            evidence: SessionHistory.RememberedWaitEvidence(facts: [], dialogs: [dialog])
+            evidence: evidence(callEndedAt: nil)
         )
 
         XCTAssertEqual(restored?.phase, .waitingForUser)
@@ -68,30 +71,11 @@ final class RememberedWaitTests: XCTestCase {
 
         let restored = engine.confirmRememberedWait(
             forSessionWithID: "claude:abc",
-            evidence: SessionHistory.RememberedWaitEvidence(
-                facts: [.callReturned(activityID: "call-1", at: waitedAt)],
-                dialogs: [dialog]
-            )
+            evidence: evidence(callEndedAt: waitedAt)
         )
 
         XCTAssertNil(restored)
         XCTAssertEqual(engine.snapshots["claude:abc"]?.phase, .disconnected)
-    }
-
-    /// Transcript starts are late observations and preserve waits on the live path too.
-    func testAnObservedCallDoesNotContradictTheRememberedWait() {
-        var engine = SessionStateEngine()
-        engine.restore([SessionHistory.remembered(waiting())])
-
-        let restored = engine.confirmRememberedWait(
-            forSessionWithID: "claude:abc",
-            evidence: SessionHistory.RememberedWaitEvidence(
-                facts: [.callStarted(activityID: "call-9", kind: .shell, at: waitedAt + 3_600)],
-                dialogs: [dialog]
-            )
-        )
-
-        XCTAssertEqual(restored?.phase, .waitingForUser)
     }
 
     /// A transcript that could not be found or read says nothing, and nothing is not weak
@@ -118,7 +102,7 @@ final class RememberedWaitTests: XCTestCase {
         )
         let refused = engine.confirmRememberedWait(
             forSessionWithID: "claude:abc",
-            evidence: SessionHistory.RememberedWaitEvidence(facts: [], dialogs: [dialog])
+            evidence: evidence(callEndedAt: nil)
         )
 
         XCTAssertNil(refused)
@@ -126,48 +110,11 @@ final class RememberedWaitTests: XCTestCase {
         XCTAssertTrue(engine.rememberedWaitsAwaitingEvidence.isEmpty)
     }
 
-    /// A permission request names no call of its own, and when nothing was open there is
-    /// nothing for it to inherit. Such a wait is judged by whether the session did anything
-    /// at all afterwards, which is enough on its own.
-    func testAWaitNamingNoCallIsStillJudgedByWhatFollowedIt() {
-        let unnamed = AwaitedDialog(kind: .approval)
-        let wait = SessionHistory.RememberedWait(dialogs: [unnamed], observedAt: waitedAt)
-
-        XCTAssertTrue(
-            SessionHistory.waitStillHolds(
-                wait,
-                evidence: SessionHistory.RememberedWaitEvidence(facts: [], dialogs: [unnamed])
-            )
-        )
-        XCTAssertFalse(
-            SessionHistory.waitStillHolds(
-                wait,
-                evidence: SessionHistory.RememberedWaitEvidence(
-                    facts: [.callReturned(activityID: "anything", at: waitedAt + 1)],
-                    dialogs: [unnamed]
-                )
-            )
-        )
-    }
-
-    /// A wait naming no dialog at all is not a wait. It is what a memory file written before
-    /// the dialogs were recorded brings back, and there is nothing in it to ask the
-    /// transcript about — so the row keeps the answer that costs nothing.
-    func testAWaitThatNamesNoDialogIsDropped() {
-        let wait = SessionHistory.RememberedWait(dialogs: [], observedAt: waitedAt)
-
-        XCTAssertFalse(
-            SessionHistory.waitStillHolds(
-                wait,
-                evidence: SessionHistory.RememberedWaitEvidence(facts: [], dialogs: [])
-            )
-        )
-    }
-
     /// Every other phase is still left behind, for the reason it always was: a phase claiming
     /// work with no activities and an old age is what the core's silence rule reports as a fault.
+    /// A closed session is not written at all (`testAClosedSessionIsNotKeptForTheNextLaunch`).
     func testNoOtherPhaseIsKept() {
-        for phase in SessionPhase.allCases where phase != .waitingForUser {
+        for phase in SessionPhase.allCases where phase != .waitingForUser && phase != .sessionClosed {
             var snapshot = waiting()
             snapshot.phase = phase
             XCTAssertEqual(SessionHistory.remembered(snapshot).phase, .disconnected, "\(phase)")
@@ -205,8 +152,7 @@ final class RememberedWaitTests: XCTestCase {
         engine.restore([SessionHistory.remembered(waiting())])
         engine.confirmRememberedWait(
             forSessionWithID: "claude:abc",
-            evidence: SessionHistory.RememberedWaitEvidence(
-                facts: [.callReturned(activityID: "call-1", at: waitedAt + 1)], dialogs: [dialog])
+            evidence: evidence(callEndedAt: waitedAt + 1)
         )
 
         let written = SessionHistory.records(
@@ -219,61 +165,22 @@ final class RememberedWaitTests: XCTestCase {
     }
 
     /// A turn that failed takes its open Codex questions with it, a usage limit leaves them.
-    func testARememberedCodexQuestionEndsWithAFailedTurnAndNotWithALimit() {
-        let asked = TranscriptFact.codexQuestionAsked(activityID: "question", at: waitedAt)
-        let failed = SessionHistory.RememberedWaitEvidence(
-            facts: [asked, .turnFailed(at: waitedAt + 1)], dialogs: [])
-        let limited = SessionHistory.RememberedWaitEvidence(
-            facts: [asked, .turnRateLimited(at: waitedAt + 1)], dialogs: [])
-
-        XCTAssertEqual(failed.openCodexQuestions, [])
-        XCTAssertEqual(limited.openCodexQuestions, ["question"])
-    }
-
-    func testLiveAndRestoredWaitsAgreeOnWhichTranscriptFactsAnswerThem() throws {
-        let facts: [TranscriptFact] = [
-            TranscriptFact.callReturned(activityID: "call-2", at: waitedAt + 1),
-            .workEnded(activityID: "call-2", at: waitedAt + 1),
-            .callFailed(activityID: "call-2", at: waitedAt + 1),
-            .callReturned(activityID: "call-1", at: waitedAt + 1),
-            .workEnded(activityID: "call-1", at: waitedAt + 1),
-            .callFailed(activityID: "call-1", at: waitedAt + 1),
-            .callStarted(activityID: "call-2", kind: .advisor, at: waitedAt + 1),
-            .turnInterrupted(at: waitedAt + 1),
-            .turnInterrupted(at: waitedAt),
-            .turnInterrupted(at: waitedAt - 1),
-            .turnRateLimited(at: waitedAt + 1),
-            .turnRateLimited(at: waitedAt - 1),
-            .turnFailed(at: waitedAt + 1),
-            .turnFailed(at: waitedAt - 1),
+    func testARememberedCodexQuestionEndsWithAFailedTurnAndNotWithALimit() throws {
+        let question = HookCaptureRedactor.label(forRawIdentifier: "request_user_input_async:call_fixture:0")
+        let expected: [(error: String, open: Set<String>)] = [
+            ("server_overloaded", []), ("usage_limit_exceeded", [question]),
         ]
-        let awaitedIDs: [String?] = ["call-1", nil]
-        for awaitedID in awaitedIDs {
-            for fact in facts {
-                var live = SessionStateEngine()
-                let waiting = try live.ingest(
-                    EventEnvelope(
-                        source: .claude, sessionID: "abc", activityID: awaitedID,
-                        observedAt: waitedAt, kind: .userInputRequired, userInputRequestKind: .approval
-                    ))
-                var restored = SessionStateEngine()
-                restored.restore([SessionHistory.remembered(waiting)])
+        for (error, open) in expected {
+            let tail = """
+                {"timestamp":"2026-12-22T20:15:00Z","type":"event_msg","payload":{"type":"item_completed",\
+                "item":{"type":"AgentMessage","id":"call_fixture","delivery":"async","questions":[{"title":"Which?"}]}}}
+                {"timestamp":"2026-12-22T20:15:01Z","type":"event_msg","payload":{"type":"task_complete",\
+                "error":{"message":"text","codex_error_info":"\(error)"}}}
 
-                live.apply(fact, toSessionWithID: waiting.id)
-                restored.confirmRememberedWait(
-                    forSessionWithID: waiting.id,
-                    evidence: SessionHistory.RememberedWaitEvidence(
-                        facts: [fact],
-                        dialogs: [AwaitedDialog(activityID: awaitedID, kind: .approval)]
-                    )
-                )
-
-                XCTAssertEqual(
-                    live.snapshots[waiting.id]?.phase == .waitingForUser,
-                    restored.snapshots[waiting.id]?.phase == .waitingForUser,
-                    "awaited=\(String(describing: awaitedID)), fact=\(fact)"
-                )
-            }
+                """
+            let evidence = try XCTUnwrap(
+                TranscriptWatchCore.tailWaitEvidence(Data(tail.utf8), source: .codex, dialogs: []) ?? nil)
+            XCTAssertEqual(evidence.openCodexQuestions, open, error)
         }
     }
 
@@ -304,18 +211,6 @@ final class RememberedWaitTests: XCTestCase {
         }
     }
 
-    func testHistoricalEndingsDoNotAnswerALaterWait() {
-        let ids: [String?] = [nil, "call-1"]
-        for id in ids {
-            let asked = AwaitedDialog(activityID: id, kind: .approval)
-            let wait = SessionHistory.RememberedWait(dialogs: [asked], observedAt: waitedAt)
-            let evidence = SessionHistory.RememberedWaitEvidence(
-                facts: [.callReturned(activityID: "call-1", at: waitedAt - 60)], dialogs: [asked]
-            )
-            XCTAssertTrue(SessionHistory.waitStillHolds(wait, evidence: evidence))
-        }
-    }
-
     /// A word from a session the row has moved on from must not spend the wait.
     ///
     /// After `/bg` the parked original goes on reporting — the end of a turn that finished in
@@ -326,7 +221,7 @@ final class RememberedWaitTests: XCTestCase {
         var engine = SessionStateEngine()
         var waiting = self.waiting()
         waiting.continuedBy = ["copy"]
-        engine.restore([SessionHistory.remembered(waiting, awaiting: nil)])
+        engine.restore([SessionHistory.remembered(waiting)])
         XCTAssertNotNil(engine.rememberedWaitsAwaitingEvidence["claude:abc"], "set aside by the restore")
 
         _ = try engine.ingest(
@@ -365,7 +260,8 @@ final class RememberedWaitTests: XCTestCase {
         let restored = try XCTUnwrap(
             engine.confirmRememberedWait(
                 forSessionWithID: "claude:abc",
-                evidence: SessionHistory.RememberedWaitEvidence(facts: [], dialogs: [asked])
+                evidence: SessionHistory.RememberedWaitEvidence(
+                    dialogs: [.init(dialog: asked, callEndedAt: nil)], newestInterruptionAt: nil)
             )
         )
 
@@ -394,59 +290,10 @@ final class RememberedWaitTests: XCTestCase {
         )
     }
 
-    /// The transcript answering one of two remembered dialogs leaves the other on screen.
-    /// Read as one wait with one awaited call, the first ending it found retracted the whole
-    /// thing — and the row came back saying "no signal" while a person was still being asked.
-    func testAnAnswerToOneRememberedDialogDoesNotRetractTheOther() {
-        let answered = AwaitedDialog(agentID: "reviewer-a", activityID: "a-bash", kind: .approval)
-        let stillOpen = AwaitedDialog(agentID: "reviewer-b", activityID: "b-bash", kind: .approval)
-        let wait = SessionHistory.RememberedWait(dialogs: [answered, stillOpen], observedAt: waitedAt)
-
-        XCTAssertTrue(
-            SessionHistory.waitStillHolds(
-                wait,
-                evidence: SessionHistory.RememberedWaitEvidence(
-                    facts: [.callReturned(activityID: "a-bash", at: waitedAt + 30)],
-                    dialogs: wait.dialogs
-                )
-            )
-        )
-        XCTAssertFalse(
-            SessionHistory.waitStillHolds(
-                wait,
-                evidence: SessionHistory.RememberedWaitEvidence(
-                    facts: [
-                        .callReturned(activityID: "a-bash", at: waitedAt + 30),
-                        .callReturned(activityID: "b-bash", at: waitedAt + 31),
-                    ],
-                    dialogs: wait.dialogs
-                )
-            ),
-            "and once the last of them is answered the wait is over"
-        )
-    }
-
-    /// The same rule as a live wait, on the restart path: with no call named, any ending in
-    /// the transcript answers the dialog — and that is the main thread's rule. The transcript
-    /// being read is the parent's, so for a subagent's dialog every ending in it belongs to
-    /// somebody else by definition.
-    func testTheParentsTranscriptDoesNotAnswerASubagentsDialogItCannotName() {
-        let ending = TranscriptFact.callReturned(activityID: "some-other-call", at: waitedAt + 10)
-
-        let mainThread = SessionHistory.RememberedWaitEvidence(
-            facts: [ending],
-            dialogs: [AwaitedDialog(kind: .approval)]
-        )
-        XCTAssertNotNil(
-            mainThread.dialogs.first?.callEndedAt,
-            "with one agent, any ending is the only evidence there can be"
-        )
-
-        let subagent = SessionHistory.RememberedWaitEvidence(
-            facts: [ending],
-            dialogs: [AwaitedDialog(agentID: "reviewer-a", kind: .approval)]
-        )
-        XCTAssertNil(subagent.dialogs.first?.callEndedAt, "it ended somebody else's call")
+    /// The transcript read about `dialog`, with no interruption in it.
+    private func evidence(callEndedAt moment: Date?) -> SessionHistory.RememberedWaitEvidence {
+        SessionHistory.RememberedWaitEvidence(
+            dialogs: [.init(dialog: dialog, callEndedAt: moment)], newestInterruptionAt: nil)
     }
 
     private func waiting() -> SessionSnapshot {

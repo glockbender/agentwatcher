@@ -81,7 +81,7 @@ final class SettingsModel: ObservableObject {
 
     /// Where the window goes next, remembered as System Settings does: back and forward walk
     /// the pages in the order they were opened. The core walks the history
-    /// (`SettingsWindowCore.history`); the Swift walk below answers when it does not.
+    /// (`SettingsWindowCore.history`).
     func go(_ page: SettingsPage) { walk("go", to: page) }
 
     func goBack() { walk("back") }
@@ -95,39 +95,16 @@ final class SettingsModel: ObservableObject {
         var forward: [SettingsPage]
     }
 
-    /// One step of the history: the core's, else the Swift walk's. The page is set only when it
-    /// moves, as before: setting it ends a shortcut recording and may read the themes again.
+    /// One step of the history; a step the core refuses leaves the window where it is. The page is
+    /// set only when it moves: setting it ends a shortcut recording and may read the themes again.
     private func walk(_ step: String, to target: SettingsPage? = nil) {
         let now = History(page: page, back: back, forward: forward)
-        let walked = Self.walked(now, step: step, to: target) ?? Self.swiftWalked(now, step: step, to: target)
+        let walked = Self.walked(now, step: step, to: target) ?? now
         back = walked.back
         forward = walked.forward
         if walked.page != page {
             page = walked.page
         }
-    }
-
-    /// The walk as the app took it before the core did.
-    nonisolated static func swiftWalked(_ history: History, step: String, to target: SettingsPage? = nil) -> History {
-        var walked = history
-        switch step {
-        case "go":
-            guard let target, target != walked.page else { break }
-            walked.back.append(walked.page)
-            walked.forward.removeAll()
-            walked.page = target
-        case "back":
-            guard let previous = walked.back.popLast() else { break }
-            walked.forward.append(walked.page)
-            walked.page = previous
-        case "forward":
-            guard let next = walked.forward.popLast() else { break }
-            walked.back.append(walked.page)
-            walked.page = next
-        default:
-            break
-        }
-        return walked
     }
 
     /// The history after one step as the core walks it; `nil` when it does not answer, or
@@ -214,26 +191,13 @@ final class SettingsModel: ObservableObject {
     }
 
     func restoreOrderDefaults() {
-        let defaults = Self.orderDefaults
+        let defaults = SettingsWindowCore.orderDefaults()
         update {
-            settings.setSessionOrder(defaults.order)
-            settings.setSessionBlockOrder(defaults.blocks)
+            if let order = SessionOrder(rawValue: defaults.order) {
+                settings.setSessionOrder(order)
+            }
+            settings.setSessionBlockOrder(defaults.blocks.compactMap(SessionBlock.init(rawValue:)))
         }
-    }
-
-    /// What Restore Defaults on the Order page sets: the core's, else the arrival order and the
-    /// blocks' first order.
-    nonisolated static var orderDefaults: (order: SessionOrder, blocks: [SessionBlock]) {
-        guard let answer = SettingsWindowCore.orderDefaults(), let order = SessionOrder(rawValue: answer.order)
-        else {
-            return unansweredOrderDefaults
-        }
-        let blocks = answer.blocks.compactMap(SessionBlock.init(rawValue:))
-        return blocks.count == answer.blocks.count ? (order, blocks) : unansweredOrderDefaults
-    }
-
-    nonisolated static var unansweredOrderDefaults: (order: SessionOrder, blocks: [SessionBlock]) {
-        (.arrival, SessionBlock.defaultOrder)
     }
 
     func restoreRowDefaults() {

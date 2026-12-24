@@ -20,8 +20,8 @@ struct MenuSessionLine: Equatable {
 /// The sessions the menu lists, and what each line says, in the order they are handed over.
 ///
 /// The caller hands them in the widget's order, from the one `SessionOrderBook` both share: a
-/// person who knows where a row sits in the widget finds its line in the same place. A closed
-/// session is never listed, whatever the setting names (ADR-0002).
+/// person who knows where a row sits in the widget finds its line in the same place. The
+/// core never lists a closed session, whatever the setting names (ADR-0002).
 ///
 /// `reach` is asked only about a session whose terminal was closed and about a headless run:
 /// their lines read differently for the answer, and asking about the others walks the process
@@ -41,8 +41,9 @@ func menuSessionLines(
         }
     }
     guard let lines else {
-        // Every listed session still gets a line a click can use, by its title.
-        return sessions.filter { attentions.contains($0.attention) && $0.attention != .closed }.map {
+        // The sessions as they were handed over, each on a line a click can use: for a person who
+        // keeps the widget hidden the menu is the only way to them.
+        return sessions.map {
             MenuSessionLine(
                 sessionID: $0.id, attention: $0.attention, phase: $0.phase, title: $0.title?.nonEmpty ?? $0.id,
                 isEnabled: true)

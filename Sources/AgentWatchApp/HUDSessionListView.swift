@@ -694,18 +694,15 @@ struct HiddenRows: Equatable {
     static let none = HiddenRows(above: 0, below: 0)
 }
 
-/// How much of a row has to lie past an edge before the row counts as hidden that way.
+/// How many rows are out of sight each way, counted vertically by the core
+/// (`WindowCore.hiddenRows`); none when it does not answer.
 ///
-/// Any overhang at all used to be enough, and that read as a false alarm: a last row clipped
-/// by a point or two is a row you can still read, while the counter over it said there was
-/// something further down — which there was not. Nearly a third of a line gone is the point
-/// where a row stops being a row you have read and starts being one you have to scroll to.
-///
-/// On the 19-point row this is 5.7 points. The fraction also covers the half-point a frame
-/// can land off by, which a separate tolerance used to guard.
-let hiddenRowFraction: CGFloat = 0.3
-
-/// How many rows are out of sight each way, counted vertically.
+/// A row counts as hidden once three tenths of it lie past an edge. Any overhang at all used to
+/// be enough, and that read as a false alarm: a last row clipped by a point or two is a row you
+/// can still read, while the counter over it said there was something further down — which there
+/// was not. Nearly a third of a line gone is the point where a row stops being a row you have
+/// read and starts being one you have to scroll to. The fraction also covers the half-point a
+/// frame can land off by, which a separate tolerance used to guard.
 ///
 /// Measured against each edge on its own, so a row hanging off the bottom is counted below
 /// and nowhere else. A row cut at both ends at once therefore counts as neither — that needs
@@ -721,14 +718,8 @@ let hiddenRowFraction: CGFloat = 0.3
 /// ran high would report nothing hidden while sessions were in fact cut off, which is the
 /// one failure this count exists to prevent.
 func hiddenRows(rowFrames: [NSRect], visibleRect: NSRect) -> HiddenRows {
-    if !WindowRules.usesSwiftRules, let hidden = WindowCore.hiddenRows(rowFrames: rowFrames, visible: visibleRect) {
-        return HiddenRows(above: hidden.above, below: hidden.below)
+    guard let hidden = WindowCore.hiddenRows(rowFrames: rowFrames, visible: visibleRect) else {
+        return .none
     }
-    func isPast(_ overhang: CGFloat, of row: NSRect) -> Bool {
-        overhang > row.height * hiddenRowFraction
-    }
-    return HiddenRows(
-        above: rowFrames.filter { isPast(visibleRect.minY - $0.minY, of: $0) }.count,
-        below: rowFrames.filter { isPast($0.maxY - visibleRect.maxY, of: $0) }.count
-    )
+    return HiddenRows(above: hidden.above, below: hidden.below)
 }

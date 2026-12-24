@@ -171,26 +171,3 @@ struct ToolingFacts {
         senderIsTiedToThisBuild: false
     )
 }
-
-func agentInstallationText(_ path: String?) -> String {
-    path == nil ? "○ Not found in common locations · you can still connect it" : "✓ Installed on this Mac"
-}
-
-/// How the guide says the widget is shown and hidden. The combination only while it works: a
-/// guide that printed a dead one would promise what the menu, for the same reason, will not.
-func setupWidgetToggleText(shortcut: String?) -> String {
-    guard let shortcut else {
-        return "Show Widget in the menu bar brings the widget back. A shortcut can be set in Settings → General."
-    }
-    return "\(shortcut) shows or hides the widget (you can change it in Settings → General)."
-}
-
-func setupConnectionText(_ state: ToolingInstallationState) -> String {
-    switch state {
-    case .installed: "✓ Connection installed"
-    case .unheard: "◑ Connection installed · waiting for the first event"
-    case .absent: "○ Not connected yet"
-    case .incomplete, .stale: "! Connection needs repair"
-    case .unreadable: "! Configuration cannot be read"
-    }
-}

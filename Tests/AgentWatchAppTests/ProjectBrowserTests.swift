@@ -218,7 +218,9 @@ final class ProjectBrowserTests: XCTestCase {
         let beacon = WaitingChatsModel(focus: { _ in .raised }, resetBeacon: { _ in })
         for sessions in [[question, reply, working], [answered, reply, working]] {
             beacon.update(sessions)
-            let filtered = sessions.filter { ProjectBrowserFilter.waiting.includes($0, now: now) }
+            let filtered = ProjectBrowserCatalog.visible(
+                sessions.map { ProjectBrowserEntry(session: $0, copy: nil) }, scope: .recent, filter: .waiting,
+                search: "", now: now)
             XCTAssertEqual(Set(filtered.map(\.id)), Set(beacon.rows.map(\.id)))
         }
         XCTAssertEqual(beacon.rows.map(\.id), [reply.id])

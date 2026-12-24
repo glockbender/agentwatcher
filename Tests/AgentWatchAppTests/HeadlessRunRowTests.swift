@@ -108,9 +108,11 @@ final class HeadlessRunRowTests: XCTestCase {
             EndAgentDialog.explanation(naming: "Nightly check", reason: .headlessRun),
             "“Nightly check”: a program started it, and it has no window. End it? Its transcript is kept.")
         XCTAssertEqual(
-            EndAgentReason(for: testSession(clientKind: .headless, lastObservedAt: now)), .headlessRun)
+            SupervisorRules.endAgentQuestion(for: testSession(clientKind: .headless, lastObservedAt: now))?.reason,
+            .headlessRun)
         XCTAssertEqual(
-            EndAgentReason(for: testSession(phase: .terminalClosed, clientKind: .cli, lastObservedAt: now)),
+            SupervisorRules.endAgentQuestion(
+                for: testSession(phase: .terminalClosed, clientKind: .cli, lastObservedAt: now))?.reason,
             .closedTerminal)
     }
 

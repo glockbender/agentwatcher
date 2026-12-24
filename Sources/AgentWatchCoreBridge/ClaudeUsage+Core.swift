@@ -5,16 +5,12 @@ import Foundation
 /// them, asked of the core (`claude_usage`). The policy's two facts — when it last tried and
 /// whether it stopped — go with each question: the core keeps nothing between them.
 public enum ClaudeUsageCore {
-    /// The limits in a `.claude.json`. The outer `nil` is no answer, or bytes the core does not
-    /// read as JSON — Foundation reads nesting deeper than the core does, so the caller asks it;
-    /// the inner, a file that holds none the app can trust.
+    /// The limits in a `.claude.json`. The outer `nil` is bytes the core does not read as JSON —
+    /// Foundation reads nesting deeper than the core does, so the caller asks it; the inner, a
+    /// file that holds none the app can trust, or no answer.
     public static func limits(inConfigFile data: Data, now: Date) -> AgentUsageLimits?? {
-        guard let answer = RustCore.ask(Reading(now: now), about: data, answering: ReadingAnswer.self),
-            answer.notJson != true
-        else {
-            return nil
-        }
-        return .some(answer.limits)
+        let answer = RustCore.ask(Reading(now: now), about: data, answering: ReadingAnswer.self)
+        return answer?.notJson == true ? nil : .some(answer?.limits)
     }
 
     private struct ReadingAnswer: Decodable {
@@ -22,6 +18,7 @@ public enum ClaudeUsageCore {
         let notJson: Bool?
     }
 
+    /// `nil` when the core gave no answer.
     public static func shouldProbe(
         _ policy: ClaudeUsageProbePolicy, now: Date, knownLimitsObservedAt: Date?, claudeIsWorking: Bool
     ) -> Bool? {

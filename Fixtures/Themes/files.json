@@ -76,7 +76,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -97,7 +97,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -203,7 +203,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -340,7 +340,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -361,7 +361,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -467,7 +467,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -933,7 +933,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -954,7 +954,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -1060,7 +1060,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -1197,7 +1197,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -1218,7 +1218,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -1324,7 +1324,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -1790,7 +1790,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -1811,7 +1811,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -1917,7 +1917,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -2054,7 +2054,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -2075,7 +2075,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -2181,7 +2181,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -2647,7 +2647,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -2668,7 +2668,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -2774,7 +2774,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -2911,7 +2911,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D15980",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -2932,7 +2932,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D15980",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -3038,7 +3038,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -3389,9 +3389,9 @@
           "motion" : "dim"
         },
         "idle" : {
-          "color" : "#0FFFFF",
+          "color" : "#98989D",
           "cycle" : 2,
-          "fadeTo" : "#F0000001",
+          "fadeTo" : "#FFFFFF",
           "motion" : "steady"
         },
         "planning" : {
@@ -3434,16 +3434,16 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
-        "working" : "#FF57A1"
+        "working" : "#0A85FF"
       },
       "roles" : {
         "glassDark" : "#2C3036",
         "glassLight" : "#F1F5FB",
-        "highlight" : "#F00610",
+        "highlight" : "#FF9F0A",
         "ink" : "#222933",
         "inkSecondaryOnDark" : "#FFFFFFAD",
         "inkSecondaryOnLight" : "#5C6774",
@@ -3455,11 +3455,11 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
-            "working" : "#FF57A1"
+            "working" : "#0A85FF"
           },
           "cells" : [
             {
@@ -3470,7 +3470,7 @@
               "cycle" : 1.4
             },
             {
-              "accent" : "#FF57A1",
+              "accent" : "#0A85FF",
               "attention" : "working",
               "breathDepth" : 0.45,
               "count" : 2,
@@ -3511,7 +3511,7 @@
               "motion" : "steady"
             },
             "working" : {
-              "color" : "#FF57A1",
+              "color" : "#0A85FF",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "dim"
@@ -3531,7 +3531,7 @@
               "motion" : "steady"
             },
             "executing" : {
-              "color" : "#FF57A1",
+              "color" : "#0A85FF",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -3549,7 +3549,7 @@
               "motion" : "steady"
             },
             "planning" : {
-              "color" : "#FF57A1",
+              "color" : "#0A85FF",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -3561,7 +3561,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -3573,7 +3573,7 @@
               "motion" : "steady"
             },
             "waitingForChildren" : {
-              "color" : "#FF57A1",
+              "color" : "#0A85FF",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -3698,7 +3698,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -3719,7 +3719,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -3825,7 +3825,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -4220,7 +4220,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -4241,7 +4241,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -4347,7 +4347,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -4484,7 +4484,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -4505,7 +4505,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -4611,7 +4611,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -5040,7 +5040,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -5061,7 +5061,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -5167,7 +5167,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -5304,7 +5304,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -5325,7 +5325,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -5431,7 +5431,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -5897,7 +5897,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -5918,7 +5918,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -6024,7 +6024,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -6161,7 +6161,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -6182,7 +6182,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -6288,7 +6288,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -6853,7 +6853,7 @@
       "material" : "glass",
       "opacity" : 1,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -6874,7 +6874,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -6981,7 +6981,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -7118,7 +7118,7 @@
       "material" : "glass",
       "opacity" : 0.05,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -7139,7 +7139,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -7245,7 +7245,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -7647,7 +7647,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -7668,7 +7668,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -7804,7 +7804,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -7950,7 +7950,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8028,7 +8028,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8106,7 +8106,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8184,7 +8184,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8262,7 +8262,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8340,7 +8340,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8418,7 +8418,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8496,7 +8496,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8574,7 +8574,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8652,7 +8652,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8730,7 +8730,7 @@
         },
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -8915,7 +8915,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -8936,7 +8936,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -9042,7 +9042,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -9511,7 +9511,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -10805,7 +10805,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -10826,7 +10826,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -10932,7 +10932,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -11402,7 +11402,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -11423,7 +11423,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF453A",
             "quiet" : "#98989D",
@@ -11666,7 +11666,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -11687,7 +11687,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#CED4D0",
             "needsPerson" : "#FF453A",
             "quiet" : "#98989D",
@@ -11793,7 +11793,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -12265,7 +12265,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -12286,7 +12286,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -12392,7 +12392,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -12529,7 +12529,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -12550,7 +12550,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -12656,7 +12656,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -13050,7 +13050,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -13071,7 +13071,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -13177,7 +13177,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -13314,7 +13314,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -13335,7 +13335,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -13441,7 +13441,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -13907,7 +13907,7 @@
       "material" : "solid",
       "opacity" : 1,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -13928,7 +13928,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -14034,7 +14034,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -14171,7 +14171,7 @@
       "material" : "clearGlass",
       "opacity" : 0.05,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -14192,7 +14192,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -14298,7 +14298,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -14764,7 +14764,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -14785,7 +14785,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -14891,7 +14891,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -15028,7 +15028,7 @@
       "material" : "frosted",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -15049,7 +15049,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -15155,7 +15155,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -15621,7 +15621,7 @@
       "material" : "glass",
       "opacity" : 0.1,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -15642,7 +15642,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -15748,7 +15748,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -15885,7 +15885,7 @@
       "material" : "glass",
       "opacity" : 1,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -15906,7 +15906,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -16012,7 +16012,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -16478,7 +16478,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -16499,7 +16499,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -16605,7 +16605,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -16742,7 +16742,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -16763,7 +16763,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -16869,7 +16869,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -17335,7 +17335,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -17356,7 +17356,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -17462,7 +17462,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"
@@ -17599,7 +17599,7 @@
       "material" : "glass",
       "opacity" : 0.82,
       "ownAccents" : {
-        "closed" : "#808080",
+        "closed" : "#9E9E9E",
         "done" : "#30D159",
         "needsPerson" : "#FF9F0A",
         "quiet" : "#9E9E9E",
@@ -17620,7 +17620,7 @@
       "samples" : [
         {
           "accents" : {
-            "closed" : "#808080",
+            "closed" : "#9E9E9E",
             "done" : "#30D159",
             "needsPerson" : "#FF9F0A",
             "quiet" : "#9E9E9E",
@@ -17726,7 +17726,7 @@
               "motion" : "steady"
             },
             "sessionClosed" : {
-              "color" : "#808080",
+              "color" : "#9E9E9E",
               "cycle" : 1.4,
               "fadeTo" : "#FFFFFF",
               "motion" : "steady"

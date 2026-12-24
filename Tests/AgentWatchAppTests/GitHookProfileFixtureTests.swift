@@ -5,8 +5,8 @@ import XCTest
 
 @testable import AgentWatchApp
 
-/// The Swift side of `Fixtures/GitHook/`: the bytes `GitHookInstaller` writes into an agent's
-/// profile, which the Rust core's `git_hook_profile` has to write the same way.
+/// `Fixtures/GitHook/`: the bytes `GitHookInstaller` writes into an agent's profile, as the Rust
+/// core's `git_hook_profile` edits it.
 ///
 /// Each case is a profile before (none, for a first install), an action, and the file after,
 /// byte for byte. The bundle sits in a scratch folder whose path is written `/ROOT` in the
@@ -104,10 +104,7 @@ final class GitHookProfileFixtureTests: XCTestCase {
 
     func testTheInstallerWritesTheRecordedBytes() throws {
         let record = recordsFixtures(of: Self.self)
-        var installer = GitHookInstaller(bundle: app)
-        // Recorded from the Swift edit alone, so that the core is held to Swift's bytes and
-        // never to its own; compared through the core, which the app asks first.
-        installer.asksTheCore = !record
+        let installer = GitHookInstaller(bundle: app)
         for source in AgentSource.allCases {
             for fixture in Self.cases {
                 let folder = Self.fixtures.appendingPathComponent(source.rawValue)

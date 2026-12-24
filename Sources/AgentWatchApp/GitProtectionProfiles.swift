@@ -67,9 +67,9 @@ private struct GitProtectionProfile: View {
                 switch state {
                 case .registered:
                     if trust == .ask || trust == .asking {
-                        Button(CodexTrustCore.words?.title ?? "") { codexTrust.press(profile, .gitProtection) }
+                        Button(CodexTrustCore.words.title) { codexTrust.press(profile, .gitProtection) }
                             .disabled(trust == .asking)
-                            .help(CodexTrustCore.words?.hint ?? "")
+                            .help(CodexTrustCore.words.hint)
                     }
                     Button("Remove…") { confirmsRemoval = true }
                 case .needsRepair:
@@ -90,7 +90,7 @@ private struct GitProtectionProfile: View {
             } else if state == .registered {
                 Text(
                     trust == .trusted
-                        ? CodexTrustCore.words?.trusted ?? ""
+                        ? CodexTrustCore.words.trusted
                         : source == .codex
                             ? "In Codex, review hook trust in Settings → Hooks or /hooks, then open a new chat."
                             : "Open a new Claude Code chat to load the installed hook."

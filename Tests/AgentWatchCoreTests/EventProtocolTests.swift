@@ -891,29 +891,40 @@ final class EventProtocolTests: XCTestCase {
     /// marker for a session; through the sender, the second redaction hashed that marker
     /// into an ordinary identifier, and a mode of `1` came out as `standard`.
     func testAValueOfTheWrongTypeIsNoValueAtTheIngressEither() throws {
-        for request in try bothWaysIn("Stop", ["session_id": .number(7)]) {
+        let marker = JSONValue.string("<redacted:invalid-type>")
+        func label(_ raw: String) -> JSONValue {
+            .string(HookCaptureRedactor.labelOnTheSocket(forRawIdentifier: raw))
+        }
+        for request in bothWaysIn("Stop", ["session_id": .number(7)], redactedBySender: ["session_id": marker]) {
             XCTAssertThrowsError(try RustCore.event(for: request, observedAt: start)) {
                 XCTAssertEqual($0 as? EventNormalizationError, .missingSessionID)
             }
         }
-        for request in try bothWaysIn(
+        for request in bothWaysIn(
             "PreToolUse",
-            ["session_id": .string("s"), "tool_use_id": .number(7), "tool_name": .string("Bash")]
+            ["session_id": .string("s"), "tool_use_id": .number(7), "tool_name": .string("Bash")],
+            redactedBySender: ["session_id": label("s"), "tool_use_id": marker, "tool_name": .string("Bash")]
         ) {
             XCTAssertThrowsError(try RustCore.event(for: request, observedAt: start)) {
                 XCTAssertEqual($0 as? EventNormalizationError, .missingActivityID)
             }
         }
-        for request in try bothWaysIn("UserPromptSubmit", ["session_id": .string("s"), "permission_mode": .number(1)]) {
+        for request in bothWaysIn(
+            "UserPromptSubmit", ["session_id": .string("s"), "permission_mode": .number(1)],
+            redactedBySender: ["session_id": label("s"), "permission_mode": marker]
+        ) {
             let event = try RustCore.event(for: request, observedAt: start)
             XCTAssertEqual(event.kind, .turnStarted)
             XCTAssertNil(event.mode)
         }
-        for request in try bothWaysIn(
+        for request in bothWaysIn(
             "PreToolUse",
             [
                 "session_id": .string("s"), "tool_use_id": .string("c"), "tool_name": .string("Bash"),
                 "agent_id": .number(7),
+            ],
+            redactedBySender: [
+                "session_id": label("s"), "tool_use_id": label("c"), "tool_name": .string("Bash"), "agent_id": marker,
             ]
         ) {
             let event = try RustCore.event(for: request, observedAt: start)
@@ -923,18 +934,13 @@ final class EventProtocolTests: XCTestCase {
     }
 
     /// The request as a hook would send it straight to the socket, and as the sender sends it
-    /// after redacting it.
-    private func bothWaysIn(_ declaredEvent: String, _ payload: [String: JSONValue]) throws -> [HookIngressRequest] {
-        let raw = JSONValue.object(payload)
-        let redactedBySender = try HookCaptureRedactor.redact(declaredEvent: declaredEvent, payload: raw)
-        return [
-            HookIngressRequest(source: .claude, declaredEvent: declaredEvent, payload: raw),
-            HookIngressRequest(
-                source: .claude,
-                declaredEvent: redactedBySender.declaredEvent,
-                payload: redactedBySender.payload
-            ),
-        ]
+    /// after redacting it (`native/core/tests/capture.rs`).
+    private func bothWaysIn(
+        _ declaredEvent: String, _ payload: [String: JSONValue], redactedBySender: [String: JSONValue]
+    ) -> [HookIngressRequest] {
+        [payload, redactedBySender].map {
+            HookIngressRequest(source: .claude, declaredEvent: declaredEvent, payload: .object($0))
+        }
     }
 
     func testLocalControlRejectsAnUnsupportedSchemaVersion() {

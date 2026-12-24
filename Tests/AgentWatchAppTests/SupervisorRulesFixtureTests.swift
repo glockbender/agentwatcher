@@ -65,7 +65,7 @@ final class SupervisorRulesFixtureTests: XCTestCase {
         return session
     }
 
-    private func cases() -> [Case] {
+    private func cases() throws -> [Case] {
         var cases: [Case] = []
 
         let retentions: [(String, ClosedSessionRetention)] = [
@@ -126,7 +126,7 @@ final class SupervisorRulesFixtureTests: XCTestCase {
             ("a session of unknown kind", Self.session(0, clientKind: nil)),
         ]
         for (said, session) in questions {
-            let question = SupervisorRules.endAgentQuestion(for: session)
+            let question = try XCTUnwrap(SupervisorRules.endAgentQuestion(for: session), said)
             let reason =
                 switch question.reason {
                 case .closedTerminal: "closedTerminal"
@@ -176,7 +176,9 @@ final class SupervisorRulesFixtureTests: XCTestCase {
                 source: .claude, declaredEvent: "Stop", payload: .object(["session_id": .string("s")]),
                 agentFolderLabel: label)
             let folder: Value =
-                switch SupervisorRules.reportingFolder(of: request, defaultFolder: Self.defaultFolder) {
+                switch try XCTUnwrap(
+                    SupervisorRules.reportingFolder(of: request, defaultFolder: Self.defaultFolder), said)
+                {
                 case .default: .object(["kind": .string("default")])
                 case .listed(let label): .object(["kind": .string("listed"), "label": .string(label)])
                 }
@@ -233,29 +235,27 @@ final class SupervisorRulesFixtureTests: XCTestCase {
         return cases
     }
 
-    private func recording(swiftRules: Bool) throws -> Data {
+    private func recording() throws -> Data {
         // Not `let cases`: the GitHub runner's Swift crashed on that line (failed to produce
         // diagnostic), probably over a closure naming the method its own constant shadows.
-        let recorded: [Case] = SupervisorRules.$usesSwiftRules.withValue(swiftRules) { self.cases() }
+        let recorded: [Case] = try self.cases()
         return try FixtureFile.encoder().encode(recorded)
     }
 
-    /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
+    /// The app's own path, through the bridge, gives back what the core answers alone.
     func testEveryRuleAnswersWhatWasRecorded() throws {
-        try FixtureFile.assertRecorded(
-            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
-            at: Self.fixture, of: Self.self)
+        try FixtureFile.assertRecorded(try recording(), at: Self.fixture, of: Self.self)
     }
 
-    /// The core answers itself, not through the fallback.
+    /// The answers of the rules an ending rests on, written out.
     func testTheCoreAnswersEachRule() {
         let session = Self.session(0, clientKind: .headless)
         XCTAssertEqual(SupervisorCore.hasMaintenanceWork(phases: [.executing], keepClosedFor: nil), true)
         XCTAssertEqual(SupervisorCore.claudeIsWorking([session]), false)
         XCTAssertEqual(SupervisorCore.endAgentQuestion(session)?.reason, .headlessRun)
         for (process, may) in [
-            (7_220, true), (2, true), (.max, true), (0, false), (1, false), (-7_220, false),
-            (100, false), (.min, false),
+            (7_220, true), (2, true), (.max, true), (0, false), (1, false), (-1, false),
+            (-7_220, false), (100, false), (.min, false),
         ] as [(Int32, Bool)] {
             XCTAssertEqual(SupervisorCore.mayTerminate(process, ownProcessID: 100), may, "\(process)")
         }

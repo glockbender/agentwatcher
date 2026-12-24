@@ -167,8 +167,8 @@ PostToolUse         tool_name=mcp__probe__ask   тот же tool_use_id
   Claude Code 2.1.293).
 - **Из вопроса через сокет не идёт ничего.** `message`, `url` и `content` вычёркиваются,
   а `mcp_server_name`, `mode`, `requested_schema`, `elicitation_id` и `action` отбрасываются как
-  неизвестные ключи (ADR-0001). Закреплено тестом
-  `testAnMCPServersQuestionAndItsAnswerStayOnThisSideOfTheSocket`.
+  неизвестные ключи (ADR-0001). Закреплено тестом ядра
+  `an_mcp_servers_question_and_its_answer_stay_on_this_side_of_the_socket`.
 
 Строка показывает вопрос двумя способами: лампа ожидания ответа со словами `input needed` (так
 Claude Code сам называет это в записи сессии) и значок `questionmark.bubble` первым в блоке

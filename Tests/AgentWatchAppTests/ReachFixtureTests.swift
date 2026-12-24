@@ -294,15 +294,12 @@ final class ReachFixtureTests: XCTestCase {
         }
     }
 
-    private func recording(swiftRules: Bool) throws -> Data {
-        let recorded = ClickRules.$usesSwiftRules.withValue(swiftRules) { Self.scenarios.map(record) }
-        return try FixtureFile.encoder().encode(recorded)
+    private func recording() throws -> Data {
+        try FixtureFile.encoder().encode(Self.scenarios.map(record))
     }
 
-    /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
+    /// The app's own path, through the bridge, gives back what the core answers alone.
     func testEveryReachAndYesIsWhatWasRecorded() throws {
-        try FixtureFile.assertRecorded(
-            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
-            at: Self.fixture, of: Self.self)
+        try FixtureFile.assertRecorded(try recording(), at: Self.fixture, of: Self.self)
     }
 }

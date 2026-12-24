@@ -11,8 +11,8 @@ import XCTest
 /// the question as the core gets it and the answer. The Rust core checks itself against it
 /// (`engine_bridge`, `every_tooling_rule_answers_as_swift_did`).
 ///
-/// No folder in the fixture is inside a home folder: Swift writes `~` from the account's home,
-/// which differs on every machine. `testFoldersInsideTheHomeAreTitledAlike` checks those live.
+/// No folder in the fixture is inside a home folder: `~` is written from the account's home, which
+/// differs on every machine. `testFoldersInsideTheHomeAreTitledFromIt` checks those live.
 ///
 /// `AGENT_WATCH_RECORD_FIXTURES=ToolingRulesFixtureTests swift test --filter ToolingRulesFixtureTests`
 /// writes it again.
@@ -262,7 +262,7 @@ final class ToolingRulesFixtureTests: XCTestCase {
                             "rule": .string("hooksInstalledMessage"), "agent": .string(source.rawValue),
                             "folder": .text(folder),
                         ],
-                        answer: .string(ToolingRules.hooksInstalledMessage(for: source, folder: folder))))
+                        answer: .text(ToolingRules.hooksInstalledMessage(for: source, folder: folder))))
             }
         }
         for path in [nil, "/opt/homebrew/bin/codex"] {
@@ -287,41 +287,31 @@ final class ToolingRulesFixtureTests: XCTestCase {
         var questions: [Data] = []
     }
 
-    private func recording(
-        swiftRules: Bool, heard: Heard = Heard(), _ cases: () -> [Case] = { ToolingRulesFixtureTests.cases() }
-    ) throws -> Data {
-        let cases = ToolingRules.$usesSwiftRules.withValue(swiftRules) {
-            ToolingRules.$home.withValue(Self.home) {
-                ToolingCore.$hears.withValue({ heard.questions.append($0) }) { cases() }
-            }
+    private func recording(_ cases: () -> [Case] = { ToolingRulesFixtureTests.cases() }) throws -> Data {
+        let heard = Heard()
+        let cases = ToolingRules.$home.withValue(Self.home) {
+            ToolingCore.$hears.withValue({ heard.questions.append($0) }) { cases() }
         }
         let encoder = FixtureFile.encoder()
-        if !swiftRules {
-            // Each case is one question, and the fixture holds it as the core got it.
-            XCTAssertEqual(heard.questions.count, cases.count)
-            for (sent, recorded) in zip(heard.questions, cases) {
-                let asSent = try JSONSerialization.jsonObject(with: sent) as? NSDictionary
-                let asRecorded = try JSONSerialization.jsonObject(with: encoder.encode(recorded.rule)) as? NSDictionary
-                XCTAssertEqual(asSent, asRecorded, recorded.name)
-            }
+        // Each case is one question, and the fixture holds it as the core got it.
+        XCTAssertEqual(heard.questions.count, cases.count)
+        for (sent, recorded) in zip(heard.questions, cases) {
+            let asSent = try JSONSerialization.jsonObject(with: sent) as? NSDictionary
+            let asRecorded = try JSONSerialization.jsonObject(with: encoder.encode(recorded.rule)) as? NSDictionary
+            XCTAssertEqual(asSent, asRecorded, recorded.name)
         }
         return try encoder.encode(cases)
     }
 
-    /// The Swift rules write the fixture; the app's own path, through the core, must give it back.
+    /// The app's own path, through the bridge, gives back what the core answers alone.
     func testEveryRuleAnswersWhatWasRecorded() throws {
-        try FixtureFile.assertRecorded(
-            swift: try recording(swiftRules: true), core: { try recording(swiftRules: false) },
-            at: Self.fixture, of: Self.self)
+        try FixtureFile.assertRecorded(try recording(), at: Self.fixture, of: Self.self)
     }
 
     /// The guide's moves, recorded in `Fixtures/Tooling/guide.json` the same way: every place it can
     /// stand, beside readings that move it and ones that do not, with every move.
     func testEveryMoveOfTheGuideIsWhatWasRecorded() throws {
-        try FixtureFile.assertRecorded(
-            swift: try recording(swiftRules: true, Self.guideCases),
-            core: { try recording(swiftRules: false, Self.guideCases) },
-            at: Self.guideFixture, of: Self.self)
+        try FixtureFile.assertRecorded(try recording(Self.guideCases), at: Self.guideFixture, of: Self.self)
     }
 
     private static func guideCases() -> [Case] {
@@ -407,44 +397,43 @@ final class ToolingRulesFixtureTests: XCTestCase {
     }
 
     /// A listed folder's title is written from this account's home, which the fixture cannot carry:
-    /// the home itself, a folder in it, and one whose name only starts like it (measured on macOS
-    /// 27.2: Foundation keeps that one whole, as the core does).
-    func testFoldersInsideTheHomeAreTitledAlike() {
+    /// the home itself, a folder in it, and one whose name only starts like it, which stays whole
+    /// (measured on macOS 27.2: Foundation's `abbreviatingWithTildeInPath` does the same).
+    func testFoldersInsideTheHomeAreTitledFromIt() {
         let home = NSHomeDirectory()
         let folders = [home, "\(home)/.codex-work", "\(home)/Projects/.claude", "\(home)-else/.codex", "/opt/.codex"]
-        let page = { (swiftRules: Bool) in
-            ToolingRules.$usesSwiftRules.withValue(swiftRules) {
-                ToolingRules.agentSections(
-                    hookState: { _ in .installed }, hooksPath: Self.hooksPath,
-                    folders: { _ in folders.map { Self.listed($0, .unheard) } })
-            }
+        let sections = ToolingRules.agentSections(
+            hookState: { _ in .installed }, hooksPath: Self.hooksPath,
+            folders: { _ in folders.map { Self.listed($0, .unheard) } })
+        XCTAssertEqual(sections.count, AgentSource.allCases.count)
+        for section in sections {
+            XCTAssertEqual(
+                section.rows.map(\.title),
+                [
+                    "Hooks", "Hooks in ~", "Hooks in ~/.codex-work", "Hooks in ~/Projects/.claude",
+                    "Hooks in \(home)-else/.codex", "Hooks in /opt/.codex", "Other folders",
+                ])
         }
-        let swift = page(true)
-        XCTAssertEqual(page(false), swift)
-        XCTAssertTrue(swift[0].rows.contains { $0.title == "Hooks in ~/.codex-work" }, "\(swift[0].rows.map(\.title))")
     }
 
     /// A folder the app lists reaches the rule as `URL.path` gives it. Foundation drops a slash at
     /// the end and the core gets the folder without it; a double slash survives `URL.path`
-    /// (measured on macOS 27.2), and there the titles part: Foundation writes it once, the core
-    /// keeps it. Only a folder typed into the settings by hand has one.
+    /// (measured on macOS 27.2), and the title keeps it. Only a folder typed into the settings by
+    /// hand has one.
     func testAListedFolderReachesTheRuleAsURLPathGivesIt() {
         let home = NSHomeDirectory()
-        let title = { (folder: String, swiftRules: Bool) in
-            ToolingRules.$usesSwiftRules.withValue(swiftRules) {
-                ToolingRules.agentSections(
-                    hookState: { _ in .installed }, hooksPath: Self.hooksPath,
-                    folders: {
-                        $0 == .claude
-                            ? [Self.listed(URL(fileURLWithPath: folder, isDirectory: true).path, .installed)] : []
-                    })[0].rows[1].title
-            }
+        for (folder, title) in [
+            ("\(home)/work/", "Hooks in ~/work"), ("\(home)/./work", "Hooks in ~/./work"),
+            ("/opt/x/", "Hooks in /opt/x"), ("\(home)//work", "Hooks in ~//work"),
+        ] {
+            let sections = ToolingRules.agentSections(
+                hookState: { _ in .installed }, hooksPath: Self.hooksPath,
+                folders: {
+                    $0 == .claude
+                        ? [Self.listed(URL(fileURLWithPath: folder, isDirectory: true).path, .installed)] : []
+                })
+            XCTAssertEqual(sections.first?.rows[1].title, title, folder)
         }
-        for folder in ["\(home)/work/", "\(home)/./work", "/opt/x/"] {
-            XCTAssertEqual(title(folder, false), title(folder, true), folder)
-        }
-        XCTAssertEqual(title("\(home)//work", true), "Hooks in ~/work")
-        XCTAssertEqual(title("\(home)//work", false), "Hooks in ~//work")
     }
 
     /// The page the app shows: the core's sections for the agents.
@@ -465,7 +454,6 @@ final class ToolingRulesFixtureTests: XCTestCase {
         XCTAssertEqual(agents[1].rows.map(\.title), ["Hooks", "Hooks in /srv/codex", "Other folders"])
     }
 
-    /// The core answers itself, not through the fallback.
     func testTheCoreAnswersEachRule() {
         XCTAssertEqual(ToolingCore.hookStateText(.absent), "Not installed")
         XCTAssertEqual(ToolingCore.complaint(states: [.installed]), .some(nil))

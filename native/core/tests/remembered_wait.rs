@@ -471,6 +471,14 @@ fn live_and_restored_waits_agree_on_which_transcript_facts_answer_them() {
         TranscriptFact::TurnInterrupted {
             at: waited_at().before(seconds(1)),
         },
+        TranscriptFact::TurnFailed { at: later },
+        TranscriptFact::TurnFailed {
+            at: waited_at().before(seconds(1)),
+        },
+        TranscriptFact::TurnRateLimited { at: later },
+        TranscriptFact::TurnRateLimited {
+            at: waited_at().before(seconds(1)),
+        },
     ];
     for awaited_id in [Some("call-1"), None] {
         for fact in &facts {

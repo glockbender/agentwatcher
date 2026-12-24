@@ -80,10 +80,9 @@ enum ClosedTerminal {
         return reached
     }
 
-    /// Never zero, one or a negative number, which `kill` reads as a whole group of processes
-    /// or all of them, and never this app.
+    /// Every one of them, or none is sent anything (`SupervisorRules.mayTerminate`).
     static func mayHangUp(_ processIDs: [Int32], ownProcessID: Int32) -> Bool {
-        !processIDs.isEmpty && processIDs.allSatisfy { $0 > 1 && $0 != ownProcessID }
+        !processIDs.isEmpty && processIDs.allSatisfy { SupervisorRules.mayTerminate($0, ownProcessID: ownProcessID) }
     }
 }
 

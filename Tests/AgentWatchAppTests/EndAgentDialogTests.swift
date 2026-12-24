@@ -251,6 +251,15 @@ final class EndAgentDialogTests: XCTestCase {
             settings: WidgetSettingsStore(preferences: preferences),
             rowLayouts: RowLayoutStore(preferences: preferences)
         )
+        // Where the supervisor would ask the core: something can still end the agent.
+        controller.questionHolds = { [ending] session in
+            guard let session else { return false }
+            switch reach?(session) ?? .closedTerminal(ending) {
+            case .closedTerminal(.some): return session.phase == .terminalClosed
+            case .headlessRun(.some): return session.phase != .sessionClosed
+            default: return false
+            }
+        }
         controller.showWindow(nil)
         let broken =
             session ?? testSession(index: 0, title: "Документация проекта", phase: .terminalClosed, lastObservedAt: now)

@@ -6,7 +6,6 @@ final class EventDebugLog {
     /// How many entries the window keeps. Not private so the tests can state the rule in
     /// terms of the cap rather than repeat its value, which is a tuning choice.
     nonisolated static let maximumEntryCount = 500
-    nonisolated static let maximumEntryByteCount = 1024
     static let maximumFileByteCount = 1024 * 1024
     /// How far the file is allowed to run past the cap before it is rewritten. Trimming on
     /// every entry meant reading, joining and atomically rewriting the whole log for each
@@ -44,12 +43,14 @@ final class EventDebugLog {
         } catch {
             fileURL = nil
         }
-        self.fileURL = fileURL
 
         let stored = Self.storedEntries(at: fileURL)
-        linesOnDisk = stored.entries.count
-        entries = Array(stored.entries.suffix(Self.maximumEntryCount))
-        if stored.needsRewrite, let fileURL { rewrite(to: fileURL) }
+        // A file nobody could read is left alone for this launch: a later rewrite would put the
+        // new entries in place of every line it holds.
+        self.fileURL = stored == nil ? nil : fileURL
+        linesOnDisk = stored?.entries.count ?? 0
+        entries = Array((stored?.entries ?? []).suffix(Self.maximumEntryCount))
+        if let stored, stored.needsRewrite, let fileURL { rewrite(to: fileURL) }
     }
 
     private static func defaultDirectoryURL(fileManager: FileManager) -> URL? {
@@ -65,16 +66,15 @@ final class EventDebugLog {
         entries
     }
 
-    func makeEntry(for message: String) -> String {
+    func makeEntry(for message: String) -> String? {
         EventLogRules.entry(time: formatter.string(from: .now), message: message)
     }
 
     func append(_ entry: String) {
-        guard let fileURL else {
+        guard let fileURL, let entry = Self.boundedEntry(entry) else {
             return
         }
 
-        let entry = Self.boundedEntry(entry)
         entries.append(entry)
         if entries.count > Self.maximumEntryCount {
             entries.removeFirst(entries.count - Self.maximumEntryCount)
@@ -129,11 +129,12 @@ final class EventDebugLog {
         }
     }
 
-    static func boundedEntry(_ entry: String) -> String {
+    static func boundedEntry(_ entry: String) -> String? {
         EventLogRules.bounded(entry)
     }
 
-    private static func storedEntries(at fileURL: URL?) -> (entries: [String], needsRewrite: Bool) {
+    /// `nil` when the file's bytes were read and nobody could say what they hold.
+    private static func storedEntries(at fileURL: URL?) -> (entries: [String], needsRewrite: Bool)? {
         guard let fileURL, let handle = try? FileHandle(forReadingFrom: fileURL) else {
             return ([], false)
         }

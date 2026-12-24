@@ -22,7 +22,7 @@ final class ToolingCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(coordinator.hookState(for: .claude), .unheard)
         XCTAssertEqual(changes, 1, "whoever draws the widget has to be told to look again")
-        XCTAssertEqual(logged, [hooksInstalledMessage(for: .claude)])
+        XCTAssertEqual(logged, ["Claude hooks installed — run /reload-plugins or start a new session"])
     }
 
     func testAnOldGuideInstallPressCannotRemoveAnExistingConnection() throws {
@@ -63,7 +63,7 @@ final class ToolingCoordinatorTests: XCTestCase {
             coordinator.complaint(), nothingInstalled,
             "the records are in place now, and that is not the same problem"
         )
-        XCTAssertEqual(coordinator.complaint(), toolingComplaint(states: [.unheard, .absent]))
+        XCTAssertEqual(coordinator.complaint(), "Hooks are installed, but no event has arrived. See Tooling.")
     }
 
     /// A change that could not be made is still a change to what the widget should say: the

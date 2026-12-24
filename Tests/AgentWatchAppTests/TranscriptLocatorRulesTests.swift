@@ -73,8 +73,7 @@ final class TranscriptLocatorRulesTests: XCTestCase {
         }
         XCTAssertGreaterThan(compared, 100)
 
-        // The core itself answers — not the fallback on Swift, which a release build would take
-        // silently — and it answers what it should, for both agents.
+        // The core answers what it should, for both agents.
         let names = [
             "agent-1234abcd.jsonl", "\(claudeSession).jsonl", "rollout-2026-10-09T01-10-29-\(codexSession).jsonl",
         ]

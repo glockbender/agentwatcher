@@ -13,12 +13,6 @@ public enum RecordWatchCore {
         public let id: String
         public let processID: Int32
         public let announced: ClaudeSessionStatus?
-
-        public init(id: String, processID: Int32, announced: ClaudeSessionStatus?) {
-            self.id = id
-            self.processID = processID
-            self.announced = announced
-        }
     }
 
     /// What a session list asks of the timer.
@@ -34,21 +28,11 @@ public enum RecordWatchCore {
     public struct Updated: Codable, Equatable, Sendable {
         public let change: Change
         public let watched: [Watched]
-
-        public init(change: Change, watched: [Watched]) {
-            self.change = change
-            self.watched = watched
-        }
     }
 
     public struct Read: Codable, Equatable, Sendable {
         public let news: Bool
         public let watched: [Watched]
-
-        public init(news: Bool, watched: [Watched]) {
-            self.news = news
-            self.watched = watched
-        }
     }
 
     /// A new session list, with whether the app's timer runs.
