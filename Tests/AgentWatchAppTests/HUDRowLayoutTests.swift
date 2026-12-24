@@ -119,7 +119,7 @@ final class HUDRowLayoutTests: XCTestCase {
 
         let text = hoverCardText(for: faulted, now: now, layout: .standard)
 
-        XCTAssertTrue(text.contains(monitoringFaultText(for: .transcriptNotFound)))
+        XCTAssertTrue(text.contains("No transcript found for this session"))
         XCTAssertFalse(text.contains("transcriptNotFound"), "words, not the name of a symbol")
     }
 

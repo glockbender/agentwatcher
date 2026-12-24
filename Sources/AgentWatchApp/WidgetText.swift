@@ -137,8 +137,9 @@ func compactElapsed(_ interval: TimeInterval) -> String {
 // with it. `AgentIcons.swift` already carries the one-word fix (`nonisolated static func`).
 
 /// The line under the divider for each account, in the order given: its windows, when they start
-/// again, and when the figures were taken. One question to the core (`usage_text`). The core decides every word and which clock each reset gets; the clocks
-/// are written here, in the person's language and time zone.
+/// again, and when the figures were taken. One question to the core (`usage_text`), which decides
+/// every word and which clock each reset gets; the clocks are written here, in the person's
+/// language and time zone.
 func widgetUsageTexts(
     for limits: [AgentUsageLimits],
     timeZone: TimeZone = .current,

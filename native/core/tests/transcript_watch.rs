@@ -130,6 +130,14 @@ fn an_open_codex_question_is_read_at_rest() {
 
     assert!(is_watchable(&finished, start()));
     assert!(!is_watchable(&none_open, start()));
+
+    // A wait beside the question outlives the threshold at which a wait alone is given up.
+    let mut waiting = row(2, SessionPhase::WaitingForUser, start());
+    waiting.set_pending_codex_questions(Some(BTreeMap::from([("q".to_owned(), start())])));
+    assert!(is_watchable(
+        &waiting,
+        start().after(DEFAULT_DISCONNECT_AFTER).after(seconds(10))
+    ));
 }
 
 /// The wait threshold is the moment the row may be cleared, not a moment later.
