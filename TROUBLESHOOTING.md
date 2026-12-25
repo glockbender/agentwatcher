@@ -263,8 +263,8 @@ checks nothing and blocks nothing. The action goes on, and at worst the widget d
 
 **What to do:** Nothing, if it is rare. If it repeats, look at what loads the computer. Hooks
 installed by version 0.8.0 or earlier have a limit of 3 seconds: press **Remove** and then
-**Install** beside the Claude Code hooks in **Settings → Tooling** to get 10 seconds, and start a new
-session.
+**Install** beside the Claude Code hooks in **Settings → Tooling** to get 10 seconds, also for each
+Claude folder you added, and start a new session.
 
 **Checked on:** Claude Code 2.1.354.
 

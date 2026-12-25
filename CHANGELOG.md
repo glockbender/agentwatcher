@@ -7,7 +7,7 @@ the versions newer than itself in its update window.
 
 ### Changed
 
-- After updating, press Remove and then Install beside the Claude Code hooks in Settings → Tooling, and start a new session. The hooks then get 10 seconds to answer instead of 3, so a busy computer loses fewer events.
+- After updating, press Remove and then Install beside the Claude Code hooks in Settings → Tooling, also for each Claude folder you added, and start a new session. The hooks then get 10 seconds to answer instead of 3, so a busy computer loses fewer events.
 
 ## [0.8.0] - 2026-12-24
 
