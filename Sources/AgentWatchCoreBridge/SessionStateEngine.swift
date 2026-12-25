@@ -18,18 +18,99 @@ import Foundation
 public struct SessionStateEngine {
     public var snapshots: [String: SessionSnapshot] { engine.snapshots }
     public var usageLimitsBySource: [AgentSource: AgentUsageLimits] { engine.usageLimits }
+    /// Which session each live agent process runs, by process number: what a hook once said
+    /// (`RememberedAgentProcess`), forgotten when a scan finds the process gone.
+    public var agentProcesses: [RememberedAgentProcess] { engine.agentProcesses }
     private var engine = Engine()
 
     public init() {}
 
-    /// One event, and everything it did to the widget's rows (ADR-0004).
-    public mutating func receive(_ event: EventEnvelope) throws -> RowChange {
+    /// An event and everything it did.
+    public struct Arrival {
+        /// To the widget's rows (ADR-0004).
+        public let change: RowChange
+        /// The event log's lines about it, in order.
+        public let notes: [String]
+        /// What finding the terminal of its row needs, `nil` when it is not to be looked for.
+        public let viewer: ViewerQuestion?
+    }
+
+    /// What finding the terminal that shows a background session needs.
+    public struct ViewerQuestion: Decodable, Equatable {
+        /// The process whose record names the job.
+        public let processID: Int32
+        /// The processes other rows' sessions run in: none of them is this one's viewer.
+        public let runningOtherRows: [Int32]
+    }
+
+    /// One event.
+    public mutating func land(_ event: EventEnvelope) throws -> Arrival {
         let answer = try engine.call(Receive(event: event), answering: Received.self)
         if let version = answer.unsupportedSchemaVersion {
             throw EventIngestionError.unsupportedSchemaVersion(version)
         }
         guard let change = answer.change else { throw RustCore.Failure.unknown(AW_OK) }
-        return change
+        return Arrival(change: change, notes: answer.notes ?? [], viewer: answer.viewer)
+    }
+
+    public mutating func receive(_ event: EventEnvelope) throws -> RowChange {
+        try land(event).change
+    }
+
+    /// What a read of the transcripts found: whether a row changed, and the event log's lines.
+    public mutating func apply(_ updates: [TranscriptWatchSchedule.Update]) -> (changed: Bool, notes: [String]) {
+        let answer = engine.ask(ApplyTranscript(updates: updates), answering: Applied.self)
+        return (answer?.changed ?? false, answer?.notes ?? [])
+    }
+
+    /// The process a session's agent ran in is gone: the session closes, and a row that was never
+    /// more than the process goes. The event log's lines about it, none when nothing ended.
+    public mutating func agentProcessEnded(forSessionWithID id: String, at moment: Date) -> [String] {
+        engine.ask(AgentProcessEnded(id: id, at: moment), answering: Ended.self)?.notes ?? []
+    }
+
+    /// `nil` when the terminal of this session is not worth looking for.
+    public func viewerQuestion(forSessionWithID id: String, evenIfKnown: Bool) -> ViewerQuestion? {
+        engine.ask(AskViewer(id: id, evenIfKnown: evenIfKnown), answering: ViewerQuestion?.self) ?? nil
+    }
+
+    /// The rows built from a process whose session is known, in order: the ones whose transcript
+    /// can be asked for a name.
+    public var recognisedRows: [SessionSnapshot] {
+        (engine.ask(OfSession(call: "recognisedRows"), answering: [String].self) ?? []).compactMap { snapshots[$0] }
+    }
+
+    /// A row that may have lost its terminal, and the process that holds it.
+    public struct TerminalHolder: Decodable, Equatable {
+        public let id: String
+        public let processID: Int32
+    }
+
+    /// The rows whose terminal is worth asking the system about, in order.
+    public var terminalsToAsk: [TerminalHolder] {
+        engine.ask(OfSession(call: "terminalsToAsk"), answering: [TerminalHolder].self) ?? []
+    }
+
+    /// The remembered waits whose session no read was started for are given up: nothing was read,
+    /// so nothing is claimed.
+    public mutating func giveUpUnreadWaits(read: Set<String>) {
+        _ = engine.ask(GiveUpUnreadWaits(read: read), answering: Nothing?.self)
+    }
+
+    /// The pairings the last launch wrote down.
+    public mutating func setAgentProcesses(_ pairings: [RememberedAgentProcess]) {
+        _ = engine.ask(SetAgentProcesses(pairings: pairings), answering: Nothing?.self)
+    }
+
+    /// The session runs in its agent process. `startedAt` is asked only for a pairing not known
+    /// yet: it runs on every hook, and the answer for a known one cannot have changed.
+    public mutating func rememberAgentProcess(
+        ofSessionWithID id: String, startedAt: (Int32) -> Date?
+    ) {
+        let question = engine.ask(RememberAgentProcess(id: id, started: nil), answering: Asked?.self) ?? nil
+        guard let question else { return }
+        let started = RememberAgentProcess.Started(at: startedAt(question.ask))
+        _ = engine.ask(RememberAgentProcess(id: id, started: started), answering: Asked?.self)
     }
 
     @discardableResult
@@ -135,7 +216,7 @@ public struct SessionStateEngine {
     public mutating func reconcileDiscoveredProcesses(_ processes: [DiscoveredAgentProcess]) -> DiscoveredProcessChange
     {
         engine.ask(ReconcileDiscoveredProcesses(processes: processes), answering: DiscoveredProcessChange.self)
-            ?? DiscoveredProcessChange(added: [], removedIDs: [])
+            ?? DiscoveredProcessChange(added: [], removedIDs: [], notes: [])
     }
 
     @discardableResult
@@ -169,6 +250,7 @@ final class Engine {
     private let handle: OpaquePointer?
     private(set) var snapshots: [String: SessionSnapshot] = [:]
     private(set) var usageLimits: [AgentSource: AgentUsageLimits] = [:]
+    private(set) var agentProcesses: [RememberedAgentProcess] = []
 
     init() {
         handle = aw_engine_new()
@@ -209,6 +291,7 @@ final class Engine {
         if let limits = answer.usageLimits {
             usageLimits = Dictionary(limits.map { ($0.source, $0) }, uniquingKeysWith: { $1 })
         }
+        if let pairings = answer.agentProcesses { agentProcesses = pairings }
         return answer.result
     }
 
@@ -219,6 +302,7 @@ final class Engine {
         else { return }
         snapshots = Dictionary(answer.result.rows.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         usageLimits = Dictionary(answer.result.usageLimits.map { ($0.source, $0) }, uniquingKeysWith: { $1 })
+        agentProcesses = answer.result.agentProcesses
     }
 
     private func send(_ message: Data) throws(RustCore.Failure) -> Data {
@@ -237,12 +321,14 @@ private struct Answer<Result: Decodable>: Decodable {
     let changed: [SessionSnapshot]
     let removed: [String]
     let usageLimits: [AgentUsageLimits]?
+    let agentProcesses: [RememberedAgentProcess]?
 }
 
 /// What `snapshots` answers: the whole state the copy holds.
 private struct Everything: Decodable {
     let rows: [SessionSnapshot]
     let usageLimits: [AgentUsageLimits]
+    let agentProcesses: [RememberedAgentProcess]
 }
 
 /// The result of a command that has none: JSON's `null`.
@@ -250,6 +336,8 @@ private struct Nothing: Decodable {}
 
 private struct Received: Decodable {
     let change: RowChange?
+    let notes: [String]?
+    let viewer: SessionStateEngine.ViewerQuestion?
     let unsupportedSchemaVersion: Int?
 }
 
@@ -272,6 +360,62 @@ private struct Receive: Encodable {
     let op = "receive"
     let event: EventEnvelope
 }
+
+private struct OfSession: Encodable {
+    let op = "session"
+    let call: String
+}
+
+private struct ApplyTranscript: Encodable {
+    let op = "session"
+    let call = "applyTranscript"
+    let updates: [TranscriptWatchSchedule.Update]
+}
+
+private struct Applied: Decodable {
+    let changed: Bool
+    let notes: [String]
+}
+
+private struct AgentProcessEnded: Encodable {
+    let op = "session"
+    let call = "agentProcessEnded"
+    let id: String
+    let at: Date
+}
+
+private struct Ended: Decodable { let notes: [String] }
+
+private struct AskViewer: Encodable {
+    let op = "session"
+    let call = "viewerQuestion"
+    let id: String
+    let evenIfKnown: Bool
+}
+
+private struct GiveUpUnreadWaits: Encodable {
+    let op = "session"
+    let call = "giveUpUnreadWaits"
+    let read: Set<String>
+}
+
+private struct SetAgentProcesses: Encodable {
+    let op = "session"
+    let call = "setAgentProcesses"
+    let pairings: [RememberedAgentProcess]
+}
+
+private struct RememberAgentProcess: Encodable {
+    struct Started: Encodable { let at: Date? }
+
+    let op = "session"
+    let call = "rememberAgentProcess"
+    let id: String
+    let started: Started?
+}
+
+/// The process whose start is wanted.
+private struct Asked: Decodable { let ask: Int32 }
 
 private struct MergeUsageLimits: Encodable {
     let op = "mergeUsageLimits"

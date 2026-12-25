@@ -80,11 +80,14 @@ fn only_a_plain_identifier_is_typed_into_a_shell() {
     assert_eq!(job_id(br#"{"jobId":""}"#), None);
     assert_eq!(job_id(br#"{"jobId":"a b"}"#), None);
     assert_eq!(
-        command("3345bfdf").as_deref(),
+        command("3345bfdf", None).as_deref(),
         Some("claude attach 3345bfdf")
     );
-    assert_eq!(command("job_1-A").as_deref(), Some("claude attach job_1-A"));
-    assert_eq!(command("3345bfdf\n"), None);
+    assert_eq!(
+        command("job_1-A", None).as_deref(),
+        Some("claude attach job_1-A")
+    );
+    assert_eq!(command("3345bfdf\n", None), None);
 }
 
 #[test]
@@ -92,4 +95,37 @@ fn an_identifier_shaped_like_an_option_is_refused() {
     assert!(!is_addressable_job_id("-x"));
     assert_eq!(attach_words("--help"), None);
     assert!(is_addressable_job_id("job-1"));
+}
+
+/// A job of an added Claude folder is known only to a Claude Code told of that folder, so the line
+/// names it.
+#[test]
+fn a_job_of_an_added_folder_is_attached_with_that_folder_named() {
+    assert_eq!(
+        command("3345bfdf", Some("/Users/someone/Мои агенты/.claude-work")).as_deref(),
+        Some(
+            "env CLAUDE_CONFIG_DIR='/Users/someone/Мои агенты/.claude-work' claude attach 3345bfdf"
+        )
+    );
+}
+
+/// The path is typed too, through a script and a shell, and each has its own way with these.
+#[test]
+fn a_folder_whose_name_may_not_be_typed_is_refused() {
+    let long = "ы".repeat(500);
+    for name in [
+        "O'Brien",
+        "a\"b",
+        "a\\b",
+        "a!b",
+        "a\nb",
+        "a\u{1B}b",
+        "a\u{2028}b",
+        &long,
+    ] {
+        let folder = format!("/Users/someone/{name}");
+        assert_eq!(command("3345bfdf", Some(&folder)), None, "{name:?}");
+    }
+    assert_eq!(command("3345bfdf", Some("relative/.claude")), None);
+    assert!(command("3345bfdf", Some("/tmp/$(id); x")).is_some());
 }

@@ -90,10 +90,11 @@ enum GhosttyScripting {
     /// Letters, digits, spaces, `_`, `-`, `.` and `=`, and between single quotes anything but a
     /// `"`, a backslash, a `!` and a control character: outside them both places would read a `;` or a
     /// `$` as more than text. The one line typed today is `claude attach`, a job identifier and
-    /// perhaps a folder, already checked by `BackgroundSessionAttach`, so this is a second fence
-    /// around the same fields rather than the first.
+    /// perhaps a folder, already checked by the core (`background_session`), so this is a second
+    /// fence around the same fields rather than the first. `MAX_CANON` is what a terminal takes in
+    /// one line before a shell reads it.
     static func isTypeable(_ line: String) -> Bool {
-        guard !line.isEmpty, line.utf8.count < BackgroundSessionAttach.longestLine else {
+        guard !line.isEmpty, line.utf8.count < Int(MAX_CANON) else {
             return false
         }
         var quoted = false

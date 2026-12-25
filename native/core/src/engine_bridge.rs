@@ -23,6 +23,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::background_session_bridge;
 use crate::card_bridge;
 use crate::catalog_bridge;
 use crate::claude_usage::limits_in_config_file;
@@ -30,9 +31,7 @@ use crate::claude_usage_bridge;
 use crate::click_bridge;
 use crate::codex_recovery_bridge;
 use crate::codex_trust_bridge;
-use crate::engine::{
-    DepartureReason, EventIngestionError, IngestNote, RowChange, SessionStateEngine, Withholding,
-};
+use crate::engine::{DepartureReason, IngestNote, RowChange, SessionStateEngine, Withholding};
 use crate::event::{EventEnvelope, EventKind};
 use crate::event_log_bridge;
 use crate::foreign_json;
@@ -56,6 +55,8 @@ use crate::session::{
     ActivityKind, MonitoringFault, SessionMode, SessionSnapshot, SessionThreadKind,
     UserInputRequestKind,
 };
+use crate::session_bridge;
+use crate::session_reach::AgentProcessPairs;
 use crate::settings_bridge;
 use crate::settings_window_bridge;
 use crate::supervisor_bridge;
@@ -84,6 +85,8 @@ pub struct EngineBridge {
     ordering: SessionOrdering,
     monitor: ResourceMonitor,
     transcripts: TranscriptWatcher<String>,
+    /// Which session each live agent process runs.
+    pairs: AgentProcessPairs,
 }
 
 impl Default for EngineBridge {
@@ -93,6 +96,7 @@ impl Default for EngineBridge {
             ordering: SessionOrdering::default(),
             monitor: ResourceMonitor::new(false, DEFAULT_INTERVAL),
             transcripts: TranscriptWatcher::new(None),
+            pairs: AgentProcessPairs::default(),
         }
     }
 }
@@ -106,21 +110,21 @@ impl EngineBridge {
     /// cannot be written; the engine changes only when there is an answer.
     pub fn call(&mut self, command: &[u8]) -> Option<Vec<u8>> {
         let command: Command = serde_json::from_slice(command).ok()?;
-        let mut engine = self.engine.clone();
-        let mut ordering = self.ordering.clone();
-        let mut monitor = self.monitor.clone();
-        let mut transcripts = self.transcripts.clone();
-        let result = command.run(&mut engine, &mut ordering, &mut monitor, &mut transcripts)?;
-        let mut answer = rows_changed(&self.engine, &engine)?;
+        let mut next = self.clone();
+        let result = command.run(&mut next)?;
+        let mut answer = rows_changed(&self.engine, &next.engine)?;
         answer.insert("result".to_owned(), result);
-        if let Some(limits) = usage_limits_changed(&self.engine, &engine).ok()? {
+        if let Some(limits) = usage_limits_changed(&self.engine, &next.engine).ok()? {
             answer.insert("usageLimits".to_owned(), limits);
         }
+        if self.pairs != next.pairs {
+            answer.insert(
+                "agentProcesses".to_owned(),
+                session_bridge::pairings(&next.pairs)?,
+            );
+        }
         let bytes = serde_json::to_vec(&Value::Object(answer)).ok()?;
-        self.engine = engine;
-        self.ordering = ordering;
-        self.monitor = monitor;
-        self.transcripts = transcripts;
+        *self = next;
         Some(bytes)
     }
 
@@ -262,6 +266,9 @@ enum Command {
     /// changes.
     #[serde(rename = "transcripts")]
     Transcripts(transcript_watcher_bridge::Call),
+    /// What the app asks about its rows beyond the engine's methods (`session_bridge`).
+    #[serde(rename = "session")]
+    Session(session_bridge::Call),
 }
 
 /// The arguments of `order`.
@@ -295,14 +302,18 @@ impl Order {
 impl Command {
     /// The method's result as Swift reads it, or `None` when an argument is not a value the
     /// engine can take.
-    #[expect(clippy::too_many_lines, reason = "one arm for each command")]
-    fn run(
-        self,
-        engine: &mut SessionStateEngine,
-        ordering: &mut SessionOrdering,
-        monitor: &mut ResourceMonitor,
-        transcripts: &mut TranscriptWatcher<String>,
-    ) -> Option<Value> {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm to a command, each a line or two"
+    )]
+    fn run(self, state: &mut EngineBridge) -> Option<Value> {
+        let EngineBridge {
+            engine,
+            ordering,
+            monitor,
+            transcripts,
+            pairs,
+        } = state;
         let row =
             |row: Option<SessionSnapshot>| row.as_ref().map_or(Some(Value::Null), snapshot_value);
         let rows = |rows: Vec<SessionSnapshot>| {
@@ -312,12 +323,7 @@ impl Command {
                 .map(Value::Array)
         };
         match self {
-            Self::Receive { event } => match engine.receive(&event.envelope()?) {
-                Ok(change) => row_change(&change).map(|change| json!({ "change": change })),
-                Err(EventIngestionError::UnsupportedSchemaVersion(version)) => {
-                    Some(json!({ "unsupportedSchemaVersion": version }))
-                }
-            },
+            Self::Receive { event } => session_bridge::receive(engine, &event.envelope()?),
             Self::MergeUsageLimits { limits } => {
                 Some(json!(engine.merge_usage_limits(limits.limits()?)))
             }
@@ -365,11 +371,7 @@ impl Command {
                 row(engine.confirm_remembered_wait(&id, evidence.as_ref()))
             }
             Self::ReconcileDiscoveredProcesses { processes } => {
-                let processes = processes
-                    .into_iter()
-                    .map(DiscoveredProcess::process)
-                    .collect::<Option<Vec<_>>>()?;
-                process_change(&engine.reconcile_discovered_processes(&processes))
+                session_bridge::reconcile(engine, pairs, processes)
             }
             Self::MarkDesktopSessionsClosed { source, at } => {
                 rows(engine.mark_desktop_sessions_closed(source, moment(at)?))
@@ -398,11 +400,13 @@ impl Command {
                 Some(json!({
                     "rows": rows(engine.snapshots().values().cloned().collect())?,
                     "usageLimits": serde_json::to_value(limits).ok()?,
+                    "agentProcesses": session_bridge::pairings(pairs)?,
                 }))
             }
             Self::Order(order) => order.run(ordering),
             Self::Monitor(call) => call.run(monitor),
             Self::Transcripts(call) => call.run(transcripts),
+            Self::Session(call) => call.run(engine, pairs),
         }
     }
 }
@@ -730,7 +734,7 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             catalog_bridge::destination(&link, development)
         }
         Query::SessionLabel { id } => supervisor_log_bridge::label(&id),
-        Query::SessionNote { note } => supervisor_log_bridge::note(*note)?,
+        Query::SessionNote { note } => supervisor_log_bridge::note(*note),
         Query::MenuSummary { counts } => menu_bridge::summary(counts),
         Query::AttentionNames => menu_bridge::attention_names(),
         Query::WidgetLineTitle { is_widget_visible } => {
@@ -815,6 +819,11 @@ enum RuleQuery {
     /// One of the supervisor's small rules (`supervisor_bridge`), answered as the rule's value.
     #[serde(rename = "supervisorRule")]
     Supervisor { rule: supervisor_bridge::Rule },
+    /// The rules about a background session's door and window (`background_session_bridge`).
+    #[serde(rename = "backgroundSessionRule")]
+    BackgroundSession {
+        rule: background_session_bridge::Rule,
+    },
     /// One of the Tooling page's rules (`tooling_bridge`), answered as the rule's value.
     #[serde(rename = "toolingRule")]
     Tooling { rule: tooling_bridge::Rule },
@@ -867,6 +876,7 @@ impl RuleQuery {
             RuleQuery::MemoryFiles { rule } => memory_bridge::answer(rule)?,
             RuleQuery::TranscriptLocator { rule } => transcript_locator_bridge::answer(rule),
             RuleQuery::Supervisor { rule } => supervisor_bridge::answer(rule)?,
+            RuleQuery::BackgroundSession { rule } => background_session_bridge::answer(rule)?,
             RuleQuery::ClaudeUsage { rule } => claude_usage_bridge::answer(rule)?,
             RuleQuery::Tooling { rule } => tooling_bridge::answer(rule)?,
             RuleQuery::CodexTrust { rule } => codex_trust_bridge::answer(rule)?,
@@ -1017,7 +1027,7 @@ fn snapshot_value(snapshot: &SessionSnapshot) -> Option<Value> {
 }
 
 /// `RowChange`, with each enumeration keyed by its case as Swift writes one.
-fn row_change(change: &RowChange) -> Option<Value> {
+pub(crate) fn row_change(change: &RowChange) -> Option<Value> {
     let mut fields = serde_json::Map::new();
     if let Some(row) = &change.row {
         fields.insert("row".to_owned(), snapshot_value(row)?);
@@ -1058,7 +1068,7 @@ fn row_change(change: &RowChange) -> Option<Value> {
     Some(Value::Object(fields))
 }
 
-fn process_change(change: &DiscoveredProcessChange) -> Option<Value> {
+pub(crate) fn process_change(change: &DiscoveredProcessChange) -> Option<Value> {
     let added = change
         .added
         .iter()
@@ -1964,6 +1974,7 @@ mod tests {
         let answer = call(&mut bridge, &json!({ "op": "snapshots" }));
         assert_eq!(answer["result"]["rows"][0]["id"], "claude:s1");
         assert_eq!(answer["result"]["usageLimits"], json!([]));
+        assert_eq!(answer["result"]["agentProcesses"], json!([]));
         assert_eq!(answer["changed"], json!([]));
     }
 
@@ -2597,25 +2608,12 @@ mod tests {
             json!("Codex · codex:019a")
         );
         assert_eq!(
-            note(&json!({ "kind": "transcriptFact", "id": "claude:9f2c",
-                "fact": { "callStarted": { "activityID": "call_1", "kind": "shell", "at": 800_000_000.0 } } })),
-            json!("Claude · claude:9f2c · transcript · shell call started")
+            note(&json!({ "kind": "desktopAppClosed", "source": "codex", "sessions": 3 })),
+            json!("Codex · desktop app closed 3 session(s)")
         );
         assert_eq!(
-            note(
-                &json!({ "kind": "fault", "id": "claude:9f2c", "fault": "transcriptNotFound",
-                "detail": "read · step" })
-            ),
-            json!(format!(
-                "Claude · claude:9f2c · {} · read · step",
-                crate::widget_card::monitoring_fault_summary(
-                    crate::session::MonitoringFault::TranscriptNotFound
-                )
-            ))
-        );
-        assert_eq!(
-            note(&json!({ "kind": "fault", "id": "claude:9f2c" })),
-            json!("Claude · claude:9f2c · monitoring recovered")
+            note(&json!({ "kind": "noSignal", "id": "claude:9f2c" })),
+            json!("Claude · claude:9f2c · no signal")
         );
         assert_eq!(
             note(&json!({ "kind": "refused", "source": "codex",
@@ -2628,19 +2626,13 @@ mod tests {
             ),
             json!("Claude · refused an event this app could not read")
         );
-        assert_eq!(
-            note(&json!({ "kind": "withheld", "source": "claude", "sessionLabel": "9f2c" })),
-            json!(
-                "Claude · claude:9f2c · background session started; no row until it takes a turn"
-            )
-        );
     }
 
-    /// A withholding the core does not spell is refused, not told as the default one.
+    /// A kind the core does not spell is refused, not told as another one.
     #[test]
-    fn a_session_note_refuses_a_withholding_it_does_not_know() {
+    fn a_session_note_refuses_a_kind_it_does_not_know() {
         let question = json!({ "op": "sessionNote", "note": {
-            "kind": "withheld", "source": "claude", "sessionLabel": "9f2c", "withheld": "somethingNew" } });
+            "kind": "somethingNew", "id": "claude:9f2c" } });
         assert!(super::query(question.to_string().as_bytes()).is_none());
     }
 }

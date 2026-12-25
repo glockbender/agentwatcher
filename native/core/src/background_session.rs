@@ -11,6 +11,7 @@
 //! Nothing here opens a record or starts a terminal: the caller hands over the bytes. Which of
 //! Ghostty's tabs shows the session already is Swift's alone.
 
+use crate::agent_install::shell_quoted;
 use crate::foreign_json;
 use crate::process::ClaudeSessionRecord;
 use crate::time::Moment;
@@ -69,8 +70,48 @@ pub fn attach_words(job_id: &str) -> Option<[&str; 2]> {
     is_addressable_job_id(job_id).then_some(["attach", job_id])
 }
 
-/// The line typed into a terminal: `claude` by name, since the person's shell knows where theirs
-/// is.
-pub fn command(job_id: &str) -> Option<String> {
-    attach_words(job_id).map(|words| format!("claude {}", words.join(" ")))
+/// What a terminal takes in one line before a shell reads it, `MAX_CANON` of macOS, in bytes.
+pub const LONGEST_LINE: usize = 1024;
+
+/// The line typed into a terminal of macOS, or `None` for what may not be typed. `claude` by name:
+/// the person's shell knows where theirs is, while the agent's executable would only say which
+/// build the session runs.
+///
+/// `folder` is the Claude folder the job is recorded in, `None` for the default one: a job of
+/// another folder is known only to a Claude Code told of it — `claude agents` under one
+/// `CLAUDE_CONFIG_DIR` lists none of another's sessions, measured on Claude Code 2.1.354. It is
+/// named through `env`, because every shell runs it alike; `env` looks for a program, so a
+/// `claude` that is only an alias of the shell is not found. A folder with a quote, a backslash, a
+/// `!` or a control character is refused: the line passes through a script and a shell, and each
+/// reads those in its own way (`tcsh` expands a `!` even between single quotes). So is one too
+/// long for a terminal's line.
+pub fn command(job_id: &str, folder: Option<&str>) -> Option<String> {
+    let attach = format!("claude {}", attach_words(job_id)?.join(" "));
+    let Some(folder) = folder else {
+        return Some(attach);
+    };
+    let refused = |character: char| {
+        matches!(character, '\'' | '"' | '\\' | '!' | '\u{2028}' | '\u{2029}')
+            || character.is_control()
+    };
+    if !folder.starts_with('/') || folder.chars().any(refused) {
+        return None;
+    }
+    let line = format!("env CLAUDE_CONFIG_DIR={} {attach}", shell_quoted(folder));
+    (line.len() < LONGEST_LINE).then_some(line)
+}
+
+/// The job a click attaches to, by the record found for the session's process, or why there is
+/// none, in the event log's words.
+///
+/// # Errors
+///
+/// With no process, no record of it, or a record that names no job.
+pub fn job_to_attach(process_id: Option<i32>, record: Option<&[u8]>) -> Result<String, String> {
+    let process_id = process_id.ok_or("no agent process to look the job up by")?;
+    let record =
+        record.ok_or_else(|| format!("Claude Code keeps no record of process {process_id}"))?;
+    job_id(record).ok_or_else(|| {
+        format!("Claude Code's record of process {process_id} names no job to attach to")
+    })
 }

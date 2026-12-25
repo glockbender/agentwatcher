@@ -216,6 +216,11 @@ pub fn fault_note(
     }
 }
 
+/// The sessions a launch put back, of those the last one remembered.
+pub fn restored_note(restored: usize, remembered: usize) -> String {
+    format!("restored {restored} of {remembered} session(s) from the last launch")
+}
+
 /// An agent was found running that no hook has spoken for.
 pub fn unheard_agent_note(row: &SessionSnapshot) -> String {
     format!("{} · agent running, nothing heard from it", label(row))

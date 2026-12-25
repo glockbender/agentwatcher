@@ -154,10 +154,13 @@ public struct RememberedAgentProcess: Codable, Equatable, Sendable {
 public struct DiscoveredProcessChange: Codable, Equatable, Sendable {
     public let added: [SessionSnapshot]
     public let removedIDs: [String]
+    /// The event log's lines about them, in order.
+    public let notes: [String]
 
-    public init(added: [SessionSnapshot], removedIDs: [String]) {
+    public init(added: [SessionSnapshot], removedIDs: [String], notes: [String]) {
         self.added = added
         self.removedIDs = removedIDs
+        self.notes = notes
     }
 
     public var isEmpty: Bool {

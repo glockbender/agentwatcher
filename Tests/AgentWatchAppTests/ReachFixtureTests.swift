@@ -263,7 +263,7 @@ final class ReachFixtureTests: XCTestCase {
             supervisor.ingest(testRequest(event: "SessionEnd", sessionID: "reach"))
         }
         if scenario.marked {
-            XCTAssertNotNil(supervisor.markRow(id), scenario.name)
+            XCTAssertNotNil(supervisor.markTerminalClosed(id), scenario.name)
         }
         let session = supervisor.sessions.first { $0.id == id }
         trace.recording = true

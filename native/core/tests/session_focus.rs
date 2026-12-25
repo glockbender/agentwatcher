@@ -6,7 +6,8 @@
 mod support;
 
 use agent_watch_core::session_reach::{
-    FocusOutcome, TabFocusAttempt, TabRoute, focus_by_route, open_desktop_chat, raises_every_window,
+    FocusOutcome, FocusPlan, TabFocusAttempt, TabRoute, focus_by_route, focus_plan,
+    open_desktop_chat, raises_every_window,
 };
 use agent_watch_core::{
     AgentSource, SessionClientKind, SessionMode, SessionPhase, SessionSnapshot,
@@ -396,4 +397,34 @@ fn the_beacon_opens_only_a_chat_link() {
         }
     );
     assert!(asked.is_empty());
+}
+
+/// The plan is the whole of the decision: a shell that takes the steps itself has nothing left to
+/// choose.
+#[test]
+fn a_plan_raises_opens_a_link_or_says_why_not() {
+    let desktop = Some(SessionClientKind::Desktop);
+    let cli = Some(SessionClientKind::Cli);
+    let link = TabRoute::DesktopClient("claude://x".to_owned());
+    let gone = TabRoute::NoTab(TabFocusAttempt::Gone("no tab".to_owned()));
+    let none = TabRoute::NoTab(TabFocusAttempt::Unaddressable);
+    let raise = |every_window| FocusPlan::Raise { every_window };
+    let nothing = |tab| FocusPlan::Nothing(tab);
+
+    assert_eq!(focus_plan(cli, &ghostty(), false, false), raise(false));
+    assert_eq!(focus_plan(desktop, &link, false, false), raise(false));
+    assert_eq!(focus_plan(cli, &none, false, false), raise(true));
+    assert_eq!(
+        focus_plan(cli, &gone, false, false),
+        nothing(TabFocusAttempt::Gone("no tab".to_owned()))
+    );
+    assert_eq!(focus_plan(desktop, &link, true, false), FocusPlan::OpenLink);
+    assert_eq!(focus_plan(cli, &link, true, true), FocusPlan::OpenLink);
+    assert_eq!(focus_plan(cli, &ghostty(), true, false), raise(false));
+    for route in [&none, &ghostty()] {
+        assert_eq!(
+            focus_plan(desktop, route, true, false),
+            nothing(TabFocusAttempt::Unaddressable)
+        );
+    }
 }

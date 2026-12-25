@@ -52,8 +52,7 @@ Codex.
 сессия ли Claude.app и запуск ли без окна, имя сессии внутри Claude.app. От Swift отличается одним:
 `procStart` из одних цифр читается как время создания процесса на Windows, в сотнях наносекунд с
 1601 года ([процессы агентов на Windows](agent-processes-windows.md)). Swift такого `procStart` не
-встречает и брал бы `startedAt`. Случаи `DesktopSessionLinkTests` о записи и случай чтения старта
-из `BackgroundSessionAttachTests` есть на обеих сторонах; в `tests/claude_record.rs` только у Rust
+встречает и брал бы `startedAt`. Случаи `DesktopSessionLinkTests` о записи есть на обеих сторонах; в `tests/claude_record.rs` только у Rust
 — старт Windows, номер процесса, `entrypoint`, нечитаемый старт, допуск в минуту и папка чата
 Claude Desktop из `cwd` записи (`a_desktop_chats_folder_is_read_from_its_record_when_absolute`):
 Swift спрашивает о папке систему, а Windows её не отдаёт. Не сверено
@@ -89,10 +88,10 @@ Claude (`isAgentProcess`), Rust — какой процесс назван (`age
 Swift на сам выбор случая нет: четыре случая `tests/live_sessions.rs` есть только у Rust, один из
 них — имя папки из записи Claude Code (`ClaudeSessionRecord::project_name`), которое Swift
 спрашивает у системы. Конец процесса решает `SessionStateEngine::agent_process_ended`: строка,
-построенная из процесса, уходит, услышанная сессия закрывается. У Swift это
-`SessionSupervisor.handleAgentProcessExit`, и случай там зовётся
+построенная из процесса, уходит, услышанная сессия закрывается. На Mac это решает оно же
+(`session_bridge`), и случай там зовётся
 `testAnAgentThatQuitsTakesItsRowAwayRatherThanClosingIt`. Три строки журнала о таких агентах
-(`supervisor_log`) повторяют слова `SessionSupervisor`. В
+пишет `supervisor_log`. В
 `classifies_claude_hook_as_cli_without_sending_its_host_path` Rust не спрашивает аргументы
 процесса 400 у системы, как Swift, а получает «не знаю». Случай `isSharedHost` есть только у Rust:
 у Swift его нет.

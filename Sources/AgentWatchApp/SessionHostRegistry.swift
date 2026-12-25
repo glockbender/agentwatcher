@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchLookup
 import AppKit
 import Darwin
@@ -71,13 +72,10 @@ final class SessionHostRegistry {
         key.hasSuffix(viewerWatchSuffix) ? String(key.dropLast(viewerWatchSuffix.count)) : nil
     }
 
-    /// A Codex row has a process to watch where the process is its own — a headless run, or the
-    /// program in a terminal — or is the server terminals share, whose end is the end of every
-    /// thread in it. Never under the desktop application, which is watched whole.
+    /// Watches the process the core names for the row. A thread under the desktop application has
+    /// none: the application is watched whole.
     func associate(_ snapshot: SessionSnapshot) {
-        guard snapshot.source == .claude || snapshot.clientKind == .headless || snapshot.clientKind == .cli,
-            let watchedProcessID = snapshot.livingProcessID
-        else {
+        guard let watchedProcessID = SupervisorCore.watchedProcess(of: snapshot) else {
             // A thread begun in a terminal can go on in the desktop application. The terminal's
             // process is then no longer its own: closing that terminal would close a live row,
             // and a click would bring the terminal forward.
@@ -148,29 +146,17 @@ final class SessionHostRegistry {
         /// Ghostty focuses this terminal: window and tab in the one call.
         case ghostty(terminalID: String)
         /// A desktop client shows the session itself — Claude.app or ChatGPT.app, by the link
-        /// it answers with one of its sessions (`DesktopSessionLink`).
+        /// it answers with one of its sessions.
         case desktopClient(URL)
         /// Nothing here addresses a tab, and the reason belongs in the log.
         case noTab(TabFocusAttempt)
-    }
 
-    /// Which of the host's windows come forward.
-    ///
-    /// All of them only when nothing is going to pick one. `activateAllWindows` is the wide
-    /// net for a host whose tab cannot be addressed: the session is in one of those windows
-    /// and Agent Watch cannot say which. Where a route exists it is the wrong net — every
-    /// window of the host comes forward, and then the route puts the right one on top of the
-    /// pile it has just made. What the person sees is the pile: reported for Ghostty with
-    /// several windows open.
-    ///
-    /// `activateAllWindows` although it is deprecated, and that is a measurement rather than
-    /// inertia: it still works from a background process on macOS 15, and the newer spelling
-    /// could not be shown to raise a buried window of the same application any better —
-    /// there was only one on screen to test with.
-    static func activationOptions(for route: TabRoute) -> NSApplication.ActivationOptions {
-        switch route {
-        case .ghostty, .desktopClient: []
-        case .noTab: [.activateAllWindows]
+        var kind: SupervisorCore.Route {
+            switch self {
+            case .ghostty: .ghostty
+            case .desktopClient: .desktopClient
+            case .noTab(let attempt): .noTab(attempt)
+            }
         }
     }
 
@@ -204,29 +190,36 @@ final class SessionHostRegistry {
         let desktop =
             snapshot.hostKind == .desktop || application.bundleIdentifier == DesktopSessionLink.claudeBundleIdentifier
             || application.bundleIdentifier == DesktopSessionLink.codexBundleIdentifier
-        if requireDesktopLink && desktop {
-            return Self.openDesktopChat(route, follow: follow)
+        guard
+            let plan = SupervisorCore.focusPlan(
+                hostKind: snapshot.hostKind, route: route.kind, requireDesktopLink: requireDesktopLink,
+                desktopApplication: desktop)
+        else {
+            return FocusOutcome(raised: false, tab: .unaddressable)
         }
-        // Nothing is raised for a tab that is gone. Ghostty would show whichever window came
-        // forward, and in the case reported that was an empty shell nobody had asked for.
-        if case let .noTab(attempt) = route, case .gone = attempt {
-            return FocusOutcome(raised: false, tab: attempt)
-        }
-        let raised = application.activate(options: Self.activationOptions(for: route))
-        return FocusOutcome(raised: raised, tab: follow(route))
+        return Self.carryOut(plan, along: route, raise: { application.activate(options: $0) }, follow: follow)
     }
 
-    /// The beacon offers a particular conversation. Opening its verified link brings the
-    /// client forward; activating the app separately could show a different chat on failure.
-    static func openDesktopChat(_ route: TabRoute, follow: (TabRoute) -> TabFocusAttempt) -> FocusOutcome {
-        switch route {
-        case .desktopClient:
+    /// Takes the steps of a plan. The core says how many windows come forward: one a route picks,
+    /// or all of them where nothing picks one (`session_reach::raises_every_window`).
+    ///
+    /// `activateAllWindows` although it is deprecated, and that is a measurement rather than
+    /// inertia: it still works from a background process on macOS 15, and the newer spelling
+    /// could not be shown to raise a buried window of the same application any better —
+    /// there was only one on screen to test with.
+    static func carryOut(
+        _ plan: SupervisorCore.FocusPlan, along route: TabRoute,
+        raise: (NSApplication.ActivationOptions) -> Bool, follow: (TabRoute) -> TabFocusAttempt
+    ) -> FocusOutcome {
+        switch plan {
+        case .nothing(let tab):
+            return FocusOutcome(raised: false, tab: tab)
+        case .openLink:
             let attempt = follow(route)
             return FocusOutcome(raised: attempt == .asked, tab: attempt)
-        case .noTab(let reason):
-            return FocusOutcome(raised: false, tab: reason)
-        case .ghostty:
-            return FocusOutcome(raised: false, tab: .unaddressable)
+        case .raise(let everyWindow):
+            let raised = raise(everyWindow ? [.activateAllWindows] : [])
+            return FocusOutcome(raised: raised, tab: follow(route))
         }
     }
 
@@ -251,27 +244,20 @@ final class SessionHostRegistry {
     /// rather than remembered: the record appears when the session is moved to the
     /// background, which can be twenty minutes after its first hook. Each way the trip can
     /// end early is named in the outcome, because a press that does nothing and a log that
-    /// says only that is the one thing this app must not do. `BackgroundSessionAttach` holds
-    /// the rules; this is only the disk, the script and the raise.
+    /// says only that is the one thing this app must not do. The core
+    /// holds the rules (`background_session`); this is only the disk, the script and the raise.
     ///
     /// `raised` is true once the tab is there: the tab *is* the session coming forward, and
     /// bringing Ghostty in front of everything else is the same best effort as for any host.
     private func attachInTerminal(_ snapshot: SessionSnapshot) -> FocusOutcome {
-        guard let agentProcessID = snapshot.agentProcessID else {
-            return FocusOutcome(raised: false, tab: .missing("no agent process to look the job up by"))
-        }
-        guard
-            let record = ClaudeSessionRegistry.recordURL(
-                ofProcess: agentProcessID, inFolders: claudeFolders,
-                startTime: AgentProcessLocator.startTime(of:)),
-            let contents = try? Data(contentsOf: record)
-        else {
-            return FocusOutcome(
-                raised: false, tab: .missing("Claude Code keeps no record of process \(agentProcessID)"))
-        }
-        guard let jobID = BackgroundSessionAttach.jobID(inSessionRecord: contents) else {
-            return FocusOutcome(
-                raised: false, tab: .missing("Claude Code's record of the process names no job to attach to"))
+        let record = snapshot.agentProcessID.flatMap { claudeRecordURL(ofProcess: $0) }
+        let jobID: String
+        switch BackgroundSessionCore.jobToAttach(
+            processID: snapshot.agentProcessID, record: record.flatMap(Self.text(of:)))
+        {
+        case .job(let id): jobID = id
+        case .missing(let reason): return FocusOutcome(raised: false, tab: .missing(reason))
+        case nil: return FocusOutcome(raised: false, tab: .unaddressable)
         }
         // Asked before Ghostty is: an Apple event to an application that is not installed fails
         // the same way one refused by the Automation setting does, and the two need different
@@ -280,17 +266,23 @@ final class SessionHostRegistry {
         else {
             return FocusOutcome(raised: false, tab: .missing("Ghostty is not installed, and the attach opens there"))
         }
+        let folder = record.flatMap { BackgroundSessionAttach.addedFolder(ofRecord: $0, claudeHome: claudeHome) }
+        guard let typed = BackgroundSessionCore.attachLine(job: jobID, folder: folder?.path) else {
+            return FocusOutcome(
+                raised: false,
+                tab: .missing("the job identifier or the path of its Claude folder is not one that may be typed"))
+        }
         // A viewer already on screen is brought forward rather than doubled. Ghostty answers
         // nothing when it is not running or not allowed to be asked, and an empty list then
         // leads to the tab being opened — which is also what launches Ghostty.
         let decision = BackgroundSessionAttach.decision(
             among: GhosttyScripting.terminals() ?? [],
-            jobID: jobID,
-            folder: BackgroundSessionAttach.addedFolder(ofRecord: record, claudeHome: claudeHome),
+            attach: typed.attach,
+            line: typed.line,
             viewerIsRunning: ClaudeProcessRules(
                 registry: ClaudeSessionRegistry(
                     directories: claudeFolders.map(ClaudeSessionRegistry.directory(inFolder:)))
-            ).isRunning(withWords: ["attach", jobID])
+            ).isRunning(withWords: typed.words)
         )
         switch decision {
         case .focus(let terminalID):
@@ -302,10 +294,6 @@ final class SessionHostRegistry {
                 return FocusOutcome(raised: false, tab: .missing("Ghostty opened no tab; check Automation permission"))
             }
             _ = GhosttyScripting.focus(terminalID: terminalID)
-        case .decline:
-            return FocusOutcome(
-                raised: false,
-                tab: .missing("the job identifier or the path of its Claude folder is not one that may be typed"))
         }
         // Without `activateAllWindows`, for the same reason as every other addressed tab: the
         // terminal above has already been focused, and Ghostty's `focus` brings its window
@@ -343,40 +331,38 @@ final class SessionHostRegistry {
     /// read now: the record is there only while the process lives, and a link to a session
     /// that is archived or gone would take Claude.app to the start page of Code instead.
     private func claudeDesktopRoute(of snapshot: SessionSnapshot) -> TabRoute {
-        // A Claude session somebody typed into a terminal that happens to run under another
-        // agent's desktop client — by that agent's shell tool, say — is not Claude.app's own.
-        guard snapshot.source == .claude, let agentProcessID = snapshot.agentProcessID else {
-            return .noTab(.unaddressable)
-        }
-        let registry = ClaudeSessionRegistry(directories: claudeFolders.map(ClaudeSessionRegistry.directory(inFolder:)))
-        guard let record = registry.record(ofLiveProcess: agentProcessID) else {
-            return .noTab(.missing("Claude Code keeps no record of process \(agentProcessID)"))
-        }
-        // `claude` typed into the app's own terminal pane: a session of Claude Code's, running
-        // under the app, that the app does not list. The ordinary case for such a row.
-        guard record.isDesktopSession else {
-            return .noTab(.unaddressable)
-        }
-        guard let link = DesktopSessionLink.claude(record: record, sessionLabel: snapshot.transcriptLabel) else {
-            return .noTab(.missing("Claude Code's record of process \(agentProcessID) names no session of this row's"))
-        }
-        return .desktopClient(link)
+        desktopRoute(
+            of: snapshot,
+            in: .claude(
+                record: snapshot.agentProcessID.flatMap { claudeRecordURL(ofProcess: $0) }.flatMap(Self.text(of:)),
+                startedAt: snapshot.agentProcessID.flatMap(AgentProcessLocator.startTime(of:))))
     }
 
     /// ChatGPT.app's link to the thread, from the name of the transcript found for it. Before
     /// the transcript is found — the first moments of a thread — the application is raised as
     /// it always was.
     private func codexDesktopRoute(of snapshot: SessionSnapshot) -> TabRoute {
-        guard snapshot.source == .codex else {
-            return .noTab(.unaddressable)
+        desktopRoute(
+            of: snapshot,
+            in: .codex(
+                transcriptStem: transcriptOfSession(snapshot)?.deletingPathExtension().lastPathComponent))
+    }
+
+    private func desktopRoute(of snapshot: SessionSnapshot, in client: SupervisorCore.DesktopClient) -> TabRoute {
+        switch SupervisorCore.desktopRoute(of: snapshot, in: client) {
+        case .link(let link): URL(string: link).map(TabRoute.desktopClient) ?? .noTab(.unaddressable)
+        case .noTab(let reason): .noTab(reason)
+        case nil: .noTab(.unaddressable)
         }
-        guard let transcript = transcriptOfSession(snapshot) else {
-            return .noTab(.missing("the thread's transcript has not been found yet"))
-        }
-        guard let link = DesktopLinkRules.codex(transcript: transcript, sessionLabel: snapshot.transcriptLabel) else {
-            return .noTab(.missing("the transcript found for this row is named after another thread"))
-        }
-        return .desktopClient(link)
+    }
+
+    private func claudeRecordURL(ofProcess processID: Int32) -> URL? {
+        ClaudeSessionRegistry.recordURL(
+            ofProcess: processID, inFolders: claudeFolders, startTime: AgentProcessLocator.startTime(of:))
+    }
+
+    private static func text(of file: URL) -> String? {
+        try? String(contentsOf: file, encoding: .utf8)
     }
 
     private func ghosttyRoute(
@@ -466,19 +452,12 @@ final class SessionHostRegistry {
     /// A PID is not an identity: macOS reuses them, and a process that started after this
     /// session's last event cannot be the one that sent it.
     ///
-    /// Its own function because two paths need it. Vouching for a remembered row always
-    /// asked; deciding which application to raise did not, and so walked the process tree
-    /// from whatever now holds the number — which is a stranger's tree once the number has
-    /// been handed out again.
-    static func isStillTheAgent(
-        agentProcessID: Int32,
-        lastObservedAt: Date,
-        processStartedAt: (Int32) -> Date?
-    ) -> Bool {
-        guard let startedAt = processStartedAt(agentProcessID) else {
-            return false
-        }
-        return startedAt <= lastObservedAt
+    /// Asked before walking the process tree from whatever now holds the number, which is a
+    /// stranger's tree once the number has been handed out again. No answer is no, as for a
+    /// number no process holds.
+    private static func isStillTheAgent(_ processID: Int32, of snapshot: SessionSnapshot) -> Bool {
+        SupervisorCore.isStillTheAgent(
+            startedAt: AgentProcessLocator.startTime(of: processID), lastObservedAt: snapshot.lastObservedAt) ?? false
     }
 
     /// The application to raise for this session, decided in the order the answers can be
@@ -510,11 +489,7 @@ final class SessionHostRegistry {
         if let agentProcessID = snapshot.hostProcessID,
             // Before walking it: the tree under a reused number belongs to a stranger, and
             // the answer would be an application this session was never in.
-            Self.isStillTheAgent(
-                agentProcessID: agentProcessID,
-                lastObservedAt: snapshot.lastObservedAt,
-                processStartedAt: AgentProcessLocator.startTime(of:)
-            ),
+            Self.isStillTheAgent(agentProcessID, of: snapshot),
             let applicationProcessID = hostApplicationProcessID(for: agentProcessID),
             let application = NSRunningApplication(processIdentifier: applicationProcessID)
         {

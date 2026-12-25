@@ -854,8 +854,10 @@ fn a_process_is_recognised_only_by_the_run_and_agent_a_pair_names() {
     );
 }
 
+/// No search finds a Codex process, so its pair would be forgotten by the next one and written to
+/// the file again by the next hook.
 #[test]
-fn a_codex_sessions_pair_names_codex() {
+fn a_codex_session_pairs_nothing() {
     let mut thread = SessionSnapshot::new(
         &SessionSnapshot::id_for(AgentSource::Codex, "alpha"),
         AgentSource::Codex,
@@ -864,13 +866,8 @@ fn a_codex_sessions_pair_names_codex() {
     );
     thread.agent_process_id = Some(AGENT);
     let mut pairs = AgentProcessPairs::default();
-
-    assert!(pairs.remember(&thread, |_| Some(now())));
-
-    assert_eq!(
-        pairs.records().map(|pair| pair.source).collect::<Vec<_>>(),
-        [AgentSource::Codex]
-    );
+    assert!(!pairs.remember(&thread, |_| panic!("nothing to ask for")));
+    assert_eq!(pairs.records().count(), 0);
 }
 
 fn request_from(label: Option<&str>) -> HookIngressRequest {

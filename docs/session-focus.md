@@ -53,8 +53,8 @@
 `setFocusedSession` (замер: Claude.app 2.26454.0). Ссылка ChatGPT.app поднимает приложение и
 открывает тред — `thread_stream_view_activity_changed active=true` в журнале приложения (замер:
 ChatGPT.app 26.1002.52244). Обе ссылки не документированы. Правило, что и когда идёт в ссылку, — в
-ядре, его спрашивает `DesktopLinkRules`; маршрут — `TabRoute.desktopClient` в
-`SessionHostRegistry`.
+ядре (`desktop_session_link`), его спрашивает `SessionHostRegistry`; маршрут — его
+`TabRoute.desktopClient`.
 
 - **Claude.app.** Ключ — `hostSessionId` из записи реестра `~/.claude/sessions/<pid>.json`,
   прочитанной при клике со сверкой времени запуска. Ссылка открывается, только если запись говорит
@@ -122,7 +122,8 @@ id>`
 `~/.claude/sessions/<pid>.json`, в момент клика: запись появляется, когда сессию уводят в фон, а
 это бывает через двадцать минут после первого хука (замер: Claude Code 2.1.269). Правила — что
 считать идентификатором и что
-печатать — в `BackgroundSessionAttach`, файл и скрипт — в `SessionHostRegistry`; запись без поля
+печатать — в ядре (`background_session`), какую вкладку Ghostty взять — в `BackgroundSessionAttach`,
+файл и скрипт — в `SessionHostRegistry`; запись без поля
 `jobId` — ответ «нет», не догадка, и каждый такой отказ назван в журнале событий.
 
 Задание из добавленной папки Claude открывается командой `env CLAUDE_CONFIG_DIR='<папка>' claude attach

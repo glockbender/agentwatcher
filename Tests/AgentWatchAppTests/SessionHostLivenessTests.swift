@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import XCTest
 
@@ -147,35 +148,15 @@ final class SessionHostLivenessTests: XCTestCase {
         XCTAssertTrue(registry.watchedSessionIDs.isEmpty)
     }
 
-    /// The same rule, now asked by name, because two paths need it and only one used to ask.
-    ///
-    /// Vouching for a remembered row asked it. Deciding which application to raise did not,
-    /// and walked the tree from whatever process now holds the number — so a session whose
-    /// agent had exited could hand a click a stranger's application to bring forward.
+    /// A number handed out again belongs to a stranger. Vouching for a remembered row asked;
+    /// deciding which application to raise did not, and walked the tree from whatever process now
+    /// held the number — so a session whose agent had exited could hand a click a stranger's
+    /// application to bring forward.
     func testWhetherTheNumberIsStillTheAgentIsOneRuleBothPathsAsk() {
-        XCTAssertTrue(
-            SessionHostRegistry.isStillTheAgent(
-                agentProcessID: 4_242,
-                lastObservedAt: moment,
-                processStartedAt: { _ in self.moment - 3_600 }
-            )
-        )
-        XCTAssertFalse(
-            SessionHostRegistry.isStillTheAgent(
-                agentProcessID: 4_242,
-                lastObservedAt: moment,
-                processStartedAt: { _ in self.moment + 1 }
-            ),
-            "a process younger than the session's last event is a reused number"
-        )
-        XCTAssertFalse(
-            SessionHostRegistry.isStillTheAgent(
-                agentProcessID: 4_242,
-                lastObservedAt: moment,
-                processStartedAt: { _ in nil }
-            ),
-            "and a number the kernel will not name holds nothing"
-        )
+        for (startedAt, expected) in [(moment - 3_600, true), (moment + 1, false), (nil, false)] {
+            XCTAssertEqual(
+                SupervisorCore.isStillTheAgent(startedAt: startedAt, lastObservedAt: moment), expected)
+        }
     }
 
     /// A background session's press opens a terminal tab with `claude attach` instead of
@@ -199,7 +180,7 @@ final class SessionHostLivenessTests: XCTestCase {
     func testABackgroundSessionWhoseRecordNamesNoJobSaysSo() throws {
         let home = try temporaryClaudeHome()
         try Data(#"{"pid":"4242","kind":"interactive","name":"unnamed"}"#.utf8)
-            .write(to: BackgroundSessionAttach.sessionRecordURL(claudeHome: home, agentProcessID: 4_242))
+            .write(to: home.appendingPathComponent("sessions/4242.json"))
         let registry = SessionHostRegistry(claudeHome: home) { _ in }
         var background = testSession(clientKind: .background, lastObservedAt: moment)
         background.agentProcessID = 4_242
@@ -207,7 +188,7 @@ final class SessionHostLivenessTests: XCTestCase {
         let outcome = registry.focus(background)
 
         XCTAssertFalse(outcome.raised)
-        XCTAssertEqual(outcome.tab, .missing("Claude Code's record of the process names no job to attach to"))
+        XCTAssertEqual(outcome.tab, .missing("Claude Code's record of process 4242 names no job to attach to"))
     }
 
     /// A background session shown in a terminal is reached the way a terminal session is:

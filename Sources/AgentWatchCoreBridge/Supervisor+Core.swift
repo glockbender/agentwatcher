@@ -31,6 +31,121 @@ public enum SupervisorCore {
         }
     }
 
+    /// How often the sweep runs, and how long a session nothing vouches for may be silent.
+    public struct Timings: Decodable, Sendable {
+        public let maintenanceInterval: TimeInterval
+        public let disconnectAfter: TimeInterval
+    }
+
+    /// What a click does with the application a session is in.
+    public enum FocusPlan: Decodable, Equatable, Sendable {
+        /// Nothing comes forward, and why.
+        case nothing(TabFocusAttempt)
+        /// The session's own link is sent, and the application is not raised apart from it.
+        case openLink
+        case raise(everyWindow: Bool)
+
+        private enum Keys: String, CodingKey { case plan, tab, everyWindow }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            switch try container.decode(String.self, forKey: .plan) {
+            case "nothing": self = .nothing(try container.decode(TabForm.self, forKey: .tab).attempt())
+            case "openLink": self = .openLink
+            case "raise": self = .raise(everyWindow: try container.decode(Bool.self, forKey: .everyWindow))
+            case let plan:
+                throw DecodingError.dataCorruptedError(
+                    forKey: .plan, in: container, debugDescription: "no plan \(plan)")
+            }
+        }
+    }
+
+    /// The way to a session's tab, without the address an addressed one has.
+    public enum Route: Encodable {
+        case ghostty
+        case desktopClient
+        case noTab(TabFocusAttempt)
+
+        private enum Keys: String, CodingKey { case kind, tab }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: Keys.self)
+            switch self {
+            case .ghostty: try container.encode("ghostty", forKey: .kind)
+            case .desktopClient: try container.encode("desktopClient", forKey: .kind)
+            case .noTab(let tab):
+                try container.encode("noTab", forKey: .kind)
+                try container.encode(TabForm(tab), forKey: .tab)
+            }
+        }
+    }
+
+    /// The desktop client asked for a session, with what names the session there.
+    public enum DesktopClient: Encodable {
+        /// Claude Code's record of the row's process as text, and when the process holding that
+        /// number started.
+        case claude(record: String?, startedAt: Date?)
+        /// The name of the transcript found for the row, without its extension.
+        case codex(transcriptStem: String?)
+
+        private enum Keys: String, CodingKey { case kind, record, startedAt, transcriptStem }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: Keys.self)
+            switch self {
+            case let .claude(record, startedAt):
+                try container.encode("claude", forKey: .kind)
+                try container.encode(record, forKey: .record)
+                try container.encode(startedAt, forKey: .startedAt)
+            case .codex(let stem):
+                try container.encode("codex", forKey: .kind)
+                try container.encode(stem, forKey: .transcriptStem)
+            }
+        }
+    }
+
+    /// The way to a session in its desktop client.
+    public enum DesktopRoute: Decodable, Equatable, Sendable {
+        case link(String)
+        case noTab(TabFocusAttempt)
+
+        private enum Keys: String, CodingKey { case link, noTab }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            if let link = try container.decodeIfPresent(String.self, forKey: .link) {
+                self = .link(link)
+            } else {
+                self = .noTab(try container.decode(TabForm.self, forKey: .noTab).attempt())
+            }
+        }
+    }
+
+    public static let timings = RustCore.require(Envelope(rule: .timings), answering: Timings.self)
+
+    /// The process whose exit ends the session, `nil` when the row is watched another way.
+    public static func watchedProcess(of session: SessionSnapshot) -> Int32? {
+        ask(.watchedProcess(session: session), Int32?.self) ?? nil
+    }
+
+    /// Whether a process started at `startedAt` can be the agent last heard at `lastObservedAt`.
+    public static func isStillTheAgent(startedAt: Date?, lastObservedAt: Date) -> Bool? {
+        ask(.isStillTheAgent(startedAt: startedAt, lastObservedAt: lastObservedAt), Bool.self)
+    }
+
+    public static func focusPlan(
+        hostKind: SessionClientKind?, route: Route, requireDesktopLink: Bool, desktopApplication: Bool
+    ) -> FocusPlan? {
+        ask(
+            .focusPlan(
+                hostKind: hostKind, route: route, requireDesktopLink: requireDesktopLink,
+                desktopApplication: desktopApplication), FocusPlan.self)
+    }
+
+    public static func desktopRoute(of session: SessionSnapshot, in client: DesktopClient) -> DesktopRoute? {
+        ask(.desktopRoute(session: session, client: client), DesktopRoute.self)
+    }
+
     /// Whether the sweep has anything to do, from the rows' phases; `keepClosedFor` is `nil`
     /// while a closed row is kept until dismissed.
     public static func hasMaintenanceWork(phases: [SessionPhase], keepClosedFor: TimeInterval?) -> Bool? {
@@ -89,10 +204,17 @@ public enum SupervisorCore {
         case codexClients(session: SessionSnapshot, folder: String?, programs: [CodexTerminalProgram])
         case reportingFolder(label: String?, defaultFolder: String)
         case isHostAlive(session: SessionSnapshot, startedAt: Date?, desktopAppRunning: Bool?)
+        case timings
+        case watchedProcess(session: SessionSnapshot)
+        case isStillTheAgent(startedAt: Date?, lastObservedAt: Date)
+        case focusPlan(
+            hostKind: SessionClientKind?, route: Route, requireDesktopLink: Bool, desktopApplication: Bool)
+        case desktopRoute(session: SessionSnapshot, client: DesktopClient)
 
         private enum Keys: String, CodingKey {
             case rule, phases, keepClosedFor, sessions, session, label, defaultFolder, startedAt
-            case desktopAppRunning, processID, ownProcessID, folder, programs
+            case desktopAppRunning, processID, ownProcessID, folder, programs, lastObservedAt
+            case hostKind, route, requireDesktopLink, desktopApplication, client
         }
 
         func encode(to encoder: any Encoder) throws {
@@ -126,6 +248,24 @@ public enum SupervisorCore {
                 try container.encode(session, forKey: .session)
                 try container.encode(startedAt, forKey: .startedAt)
                 try container.encode(desktopAppRunning, forKey: .desktopAppRunning)
+            case .timings: try container.encode("timings", forKey: .rule)
+            case .watchedProcess(let session):
+                try container.encode("watchedProcess", forKey: .rule)
+                try container.encode(session, forKey: .session)
+            case let .isStillTheAgent(startedAt, lastObservedAt):
+                try container.encode("isStillTheAgent", forKey: .rule)
+                try container.encode(startedAt, forKey: .startedAt)
+                try container.encode(lastObservedAt, forKey: .lastObservedAt)
+            case let .focusPlan(hostKind, route, requireDesktopLink, desktopApplication):
+                try container.encode("focusPlan", forKey: .rule)
+                try container.encode(hostKind, forKey: .hostKind)
+                try container.encode(route, forKey: .route)
+                try container.encode(requireDesktopLink, forKey: .requireDesktopLink)
+                try container.encode(desktopApplication, forKey: .desktopApplication)
+            case let .desktopRoute(session, client):
+                try container.encode("desktopRoute", forKey: .rule)
+                try container.encode(session, forKey: .session)
+                try container.encode(client, forKey: .client)
             }
         }
     }

@@ -4,55 +4,7 @@ import AgentWatchLookup
 import Foundation
 
 /// What one poll of one session's transcript produced.
-struct TranscriptUpdate: Sendable {
-    let sessionID: String
-    let facts: [TranscriptFact]
-    /// What the app is no longer sure of, or `nil` when the read went normally. Replaces
-    /// whatever the session carried, so a fault that has cleared is cleared here.
-    let fault: MonitoringFault?
-    /// Which step of the read failed and what the system called it, for the log line.
-    ///
-    /// Deliberately not part of the session's state: the row shows the sentence a person can
-    /// act on, and this answers the question that comes later — which step, and what error.
-    let faultDetail: String?
-    /// When the newest line this read picked up was written, or `nil` when the file did not
-    /// grow. Set even when nothing in those lines was a fact: growth is proof of life, and
-    /// that is the whole difference between a session thinking and a session lost.
-    let newestRecordAt: Date?
-    /// Everything the session has said about itself so far, not only what this read found.
-    /// Accumulated per session, so a poll that saw a model but no counts still carries the
-    /// counts an earlier poll saw — the reader is the only source of these, and a gap here
-    /// would blank a row rather than leave it as it was.
-    let signals: TranscriptSignals
-    /// What the session calls itself, read from the end of its file while catching up after a
-    /// restart. `nil` on an ordinary poll: while hooks are arriving they carry this, and the
-    /// sender resolves it from the same file.
-    let description: SessionDescription?
-    /// What the file says about a wait the session was remembered in, when one was asked
-    /// about. `nil` means the file could not answer, which retracts the wait
-    /// (`SessionStateEngine.confirmRememberedWait`).
-    let waitEvidence: SessionHistory.RememberedWaitEvidence?
-
-    init(
-        sessionID: String,
-        facts: [TranscriptFact],
-        fault: MonitoringFault?,
-        faultDetail: String? = nil,
-        newestRecordAt: Date? = nil,
-        signals: TranscriptSignals = TranscriptSignals(),
-        description: SessionDescription? = nil,
-        waitEvidence: SessionHistory.RememberedWaitEvidence? = nil
-    ) {
-        self.sessionID = sessionID
-        self.facts = facts
-        self.fault = fault
-        self.faultDetail = faultDetail
-        self.newestRecordAt = newestRecordAt
-        self.signals = signals
-        self.description = description
-        self.waitEvidence = waitEvidence
-    }
-}
+typealias TranscriptUpdate = TranscriptWatchSchedule.Update
 
 /// Reads the tail of each working session's own transcript, and says so when it cannot.
 ///
@@ -329,7 +281,7 @@ final class TranscriptWatcher {
             case .stopTimer: stopTimer()
             case .read(let read): startRead(read)
             case .cancelRead: readTask?.cancel()
-            case .updates(let batch): updates.append(batch.map(TranscriptUpdate.init))
+            case .updates(let batch): updates.append(batch)
             }
         }
         for batch in updates {
@@ -767,15 +719,5 @@ final class TranscriptWatcher {
         timer = nil
         timerGeneration = nil
         nextReadAt = nil
-    }
-}
-
-extension TranscriptUpdate {
-    /// An update as the core answered it.
-    fileprivate init(_ update: TranscriptWatchSchedule.Update) {
-        self.init(
-            sessionID: update.sessionID, facts: update.facts, fault: update.fault, faultDetail: update.faultDetail,
-            newestRecordAt: update.newestRecordAt, signals: update.signals, description: update.description,
-            waitEvidence: update.waitEvidence)
     }
 }

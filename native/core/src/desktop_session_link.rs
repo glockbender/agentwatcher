@@ -12,6 +12,8 @@
 
 use crate::capture::label_for_raw_identifier;
 use crate::process::ClaudeSessionRecord;
+use crate::session::SessionSnapshot;
+use crate::session_reach::{TabFocusAttempt, TabRoute};
 use crate::transcript_locator::session_identifier;
 use crate::wire::AgentSource;
 
@@ -45,6 +47,54 @@ pub fn claude_for_record(record: &ClaudeSessionRecord, session_label: &str) -> O
         return None;
     }
     claude(record.desktop_session_id.as_deref()?)
+}
+
+/// The way to a session in Claude's desktop client, from Claude Code's record of the session's
+/// process, read now: the record is there only while the process lives, and a link to a session
+/// that is archived or gone would open the client's start page instead.
+///
+/// A session of another agent, or `claude` typed into the client's own terminal pane, runs under
+/// the client and is no chat of its: the ordinary answer, and no fault.
+pub fn claude_route(session: &SessionSnapshot, record: Option<&ClaudeSessionRecord>) -> TabRoute {
+    let Some(process_id) = session
+        .agent_process_id
+        .filter(|_| session.source() == AgentSource::Claude)
+    else {
+        return TabRoute::NoTab(TabFocusAttempt::Unaddressable);
+    };
+    let missing = |why: String| TabRoute::NoTab(TabFocusAttempt::Missing(why));
+    match record {
+        None => missing(format!(
+            "Claude Code keeps no record of process {process_id}"
+        )),
+        Some(record) if !record.is_desktop_session => {
+            TabRoute::NoTab(TabFocusAttempt::Unaddressable)
+        }
+        Some(record) => claude_for_record(record, session.transcript_label()).map_or_else(
+            || {
+                missing(format!(
+                    "Claude Code's record of process {process_id} names no session of this row's"
+                ))
+            },
+            TabRoute::DesktopClient,
+        ),
+    }
+}
+
+/// The way to a thread in ChatGPT.app, from the name of the transcript found for it, without its
+/// extension: `None` before it is found, in the first moments of a thread.
+pub fn codex_route(session: &SessionSnapshot, transcript_stem: Option<&str>) -> TabRoute {
+    if session.source() != AgentSource::Codex {
+        return TabRoute::NoTab(TabFocusAttempt::Unaddressable);
+    }
+    let missing = |why: &str| TabRoute::NoTab(TabFocusAttempt::Missing(why.to_owned()));
+    let Some(stem) = transcript_stem else {
+        return missing("the thread's transcript has not been found yet");
+    };
+    codex(stem, session.transcript_label()).map_or_else(
+        || missing("the transcript found for this row is named after another thread"),
+        TabRoute::DesktopClient,
+    )
 }
 
 /// `^local_[A-Za-z0-9-]{1,64}$`, the pattern Claude.app checks the parameter against.
