@@ -275,14 +275,6 @@ could not be moved aside, so the theme is left as it is.";
 pub const NOT_SAVED: &str = "The settings file could not be written, so the last change is not \
 kept.";
 
-/// What the window says once a settings file that did not read was moved aside, as the file
-/// `name` beside the new one: a file moved in silence is a person's settings reset for no reason.
-pub fn kept_aside_text(name: &str) -> String {
-    format!(
-        "The settings file could not be read, so Agent Watch kept it as “{name}” and started a new one."
-    )
-}
-
 /// The interval chosen at `index` of the offered ones.
 pub fn transcript_write(index: i32) -> Option<SettingWrite> {
     let interval = OFFERED_TRANSCRIPT_POLL_INTERVALS.get(usize::try_from(index).ok()?)?;
@@ -1236,15 +1228,6 @@ mod tests {
                 agent_watch_core::theme_store::ThemeProblem::BuiltIn
             )),
             "The built-in theme cannot be changed; edit a copy of it."
-        );
-    }
-
-    #[test]
-    fn a_settings_file_moved_aside_is_said_by_its_name() {
-        assert_eq!(
-            kept_aside_text("settings.json.unreadable-2026-12-13T09-30-00Z-0A"),
-            "The settings file could not be read, so Agent Watch kept it as \
-             “settings.json.unreadable-2026-12-13T09-30-00Z-0A” and started a new one."
         );
     }
 

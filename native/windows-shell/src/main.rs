@@ -455,7 +455,7 @@ fn note_kept(kept: Option<&std::path::Path>) {
         return;
     };
     let name = name.to_string_lossy();
-    let text = settings_window::kept_aside_text(&name);
+    let text = agent_watch_core::settings_pages::general::kept_aside(&name);
     SETTINGS_NOTE.with(|note| *note.borrow_mut() = text);
     // Said once the app is free: a write runs with the app borrowed, or before it is made.
     let line = supervisor_log::settings_kept_note(&name);
