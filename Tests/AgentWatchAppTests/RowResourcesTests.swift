@@ -38,7 +38,7 @@ final class RowResourcesTests: XCTestCase {
         controller.resourcesChanged()
         XCTAssertTrue(controller.currentRow(for: session.id) === row, "a reading rebuilt the row")
         XCTAssertEqual(row.shownResources, ["1.5 GB", "40%"], "two seconds of CPU over five is 40%")
-        XCTAssertFalse(row.refreshResources(resources.figure(for: session)), "the same figures wrote again")
+        XCTAssertFalse(row.refreshResources(resources.figures(for: [session])[0]), "the same figures wrote again")
     }
 
     /// The label keeps one width whatever it reads, so a number that grows does not push the
@@ -128,7 +128,7 @@ final class RowResourcesTests: XCTestCase {
         let resources = WidgetResources(isWatching: true, showsInCard: true, report: reading)
 
         XCTAssertTrue(HUDRowModel(snapshot: thread, now: now, layout: template, watchesResources: true).showsResources)
-        XCTAssertEqual(resources.figure(for: thread), ResourceFigure(footprint: 0, cpuLoad: nil))
+        XCTAssertEqual(resources.figures(for: [thread])[0], ResourceFigure(footprint: 0, cpuLoad: nil))
         guard case let .measured(session, _, _) = resources.card(for: thread) else {
             return XCTFail("a reading that does not hold the thread says it runs nothing")
         }
@@ -240,7 +240,7 @@ final class RowResourcesTests: XCTestCase {
             WidgetResources(
                 isWatching: true, showsInCard: true,
                 report: testReport(footprint: megabyte, cpuTime: 1, sessions: [], at: now)
-            ).figure(for: idle), ResourceFigure(footprint: 0, cpuLoad: nil))
+            ).figures(for: [idle])[0], ResourceFigure(footprint: 0, cpuLoad: nil))
     }
 
     func testTheCardSaysNothingUnlessWatchingAndItsSwitchAreOn() {

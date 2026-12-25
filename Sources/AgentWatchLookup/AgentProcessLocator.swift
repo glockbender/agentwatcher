@@ -1,91 +1,28 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import Darwin
 import Foundation
 
-public struct ProcessSnapshot: Equatable, Sendable {
-    public let processID: Int32
-    public let executableName: String
-    /// Read only by the rules that decide which process is an agent's. It is never sent to
-    /// Agent Watch.
-    public let executablePath: String?
-
-    public init(processID: Int32, executableName: String, executablePath: String? = nil) {
-        self.processID = processID
-        self.executableName = executableName
-        self.executablePath = executablePath
-    }
-}
-
 /// Asks the kernel about processes, and knows no agent.
 ///
-/// Which process is an agent's, and what it means, is each agent's own rule —
-/// `AgentProcessRules`; everything here is a question any process can be asked. Executable
-/// paths never leave this module (`ProcessSnapshot`).
+/// Which process is an agent's, and what it means, is the core's to say; everything here is a
+/// question any process can be asked. An executable path is read by those rules alone and never
+/// leaves the app.
 public enum AgentProcessLocator {
-    /// A process as the rules look at it, or `nil` when there is no such process.
-    static func snapshot(of processID: Int32) -> ProcessSnapshot? {
-        snapshot(
-            processID: processID,
-            executablePath: executablePath(for: processID),
-            commandName: commandName(of: processID)
-        )
-    }
-
-    /// The same answer from what the kernel said. A process it names no path for is still a
-    /// process — the agent itself, once an update has deleted the version it runs — and goes
-    /// by the name it runs under, which no path rule will take for an agent's.
-    static func snapshot(processID: Int32, executablePath: String?, commandName: String?) -> ProcessSnapshot? {
-        if let executablePath {
-            return ProcessSnapshot(
-                processID: processID,
-                executableName: URL(fileURLWithPath: executablePath).lastPathComponent,
-                executablePath: executablePath
-            )
-        }
-        guard let commandName else {
+    /// What the search for agents wants to know of every process, or `nil` when there is no such
+    /// process: one call for the path, and one record for everything else.
+    static func process(_ processID: Int32) -> ProcessSearch.Process? {
+        guard let record = kernelRecord(of: processID) else {
             return nil
         }
-        return ProcessSnapshot(processID: processID, executableName: commandName, executablePath: nil)
-    }
-
-    /// A process and its ancestors, nearest first.
-    static func ancestorSnapshots(startingAt first: Int32) -> [ProcessSnapshot] {
-        ancestorSnapshots(startingAt: first, snapshotOf: snapshot(of:), parentOf: parentProcessID(of:))
-    }
-
-    /// The same walk with the kernel handed in. It stops where there is no process, not where
-    /// there is no path: it used to stop at the first process the kernel named no path for,
-    /// and past a deleted version that was the agent itself.
-    static func ancestorSnapshots(
-        startingAt first: Int32,
-        snapshotOf: (Int32) -> ProcessSnapshot?,
-        parentOf: (Int32) -> Int32?
-    ) -> [ProcessSnapshot] {
-        var result: [ProcessSnapshot] = []
-        var processID = first
-
-        for _ in 0..<16 {
-            guard processID > 1 else {
-                break
-            }
-            guard let snapshot = snapshotOf(processID) else {
-                break
-            }
-
-            result.append(snapshot)
-            guard let parentProcessID = parentOf(processID), parentProcessID != processID else {
-                break
-            }
-            processID = parentProcessID
-        }
-
-        return result
+        return ProcessSearch.Process(
+            processID: processID, parentProcessID: record.kp_eproc.e_ppid, name: commandName(of: record),
+            path: executablePath(for: processID), startedAt: startTime(of: record))
     }
 
     /// The executable behind a process number, or `nil` when the kernel will not say.
     ///
-    /// Internal for the scanner, which asks it of every process rather than of an ancestor
-    /// chain. The path itself never leaves this module — see `ProcessSnapshot`.
+    /// Internal for the scanner and the resource sampler, which hand it to the core's rules.
     static func executablePath(for processID: Int32) -> String? {
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard proc_pidpath(processID, &path, UInt32(path.count)) > 0 else {
@@ -101,9 +38,10 @@ public enum AgentProcessLocator {
     /// remembered from a previous launch names a PID, and macOS reuses those. A process that
     /// started after the session's last event is somebody else's.
     public static func startTime(of processID: Int32) -> Date? {
-        guard let process = kernelRecord(of: processID) else {
-            return nil
-        }
+        kernelRecord(of: processID).map(startTime(of:))
+    }
+
+    private static func startTime(of process: kinfo_proc) -> Date {
         let startedAt = process.kp_proc.p_starttime
         return Date(
             timeIntervalSince1970: Double(startedAt.tv_sec) + Double(startedAt.tv_usec) / 1_000_000
@@ -113,10 +51,11 @@ public enum AgentProcessLocator {
     /// The name a process runs under, as the kernel keeps it (at most 16 bytes), or `nil` when
     /// there is no such process.
     static func commandName(of processID: Int32) -> String? {
-        guard var process = kernelRecord(of: processID) else {
-            return nil
-        }
-        return withUnsafeBytes(of: &process.kp_proc.p_comm) { bytes in
+        kernelRecord(of: processID).map(commandName(of:))
+    }
+
+    private static func commandName(of process: kinfo_proc) -> String {
+        withUnsafeBytes(of: process.kp_proc.p_comm) { bytes in
             String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
         }
     }
@@ -291,12 +230,9 @@ public enum AgentProcessLocator {
 
     /// The directory a process is working in.
     ///
-    /// The full path, which is why it is here and not beside the scanner's
-    /// `workingDirectoryName`: that one trims to the last component because its answer goes
-    /// into an event, and ADR-0001 lets a project name cross that boundary
-    /// and no path with it. This answer crosses nothing — the app asks it about a process on
-    /// the same machine, matches it against the projects an IDE already lists, and keeps
-    /// only the name it found.
+    /// The full path, which stays in the app: the core gives a row the folder's name alone
+    /// (ADR-0001), and a click matches the path against the projects an IDE already lists and
+    /// keeps only the name it found.
     public static func workingDirectoryPath(of processID: Int32) -> String? {
         var info = proc_vnodepathinfo()
         let size = MemoryLayout<proc_vnodepathinfo>.size
@@ -316,7 +252,7 @@ public enum AgentProcessLocator {
 
     /// The words a process was started with, or `nil` when the kernel will not say.
     ///
-    /// The executable path cannot answer what `ClaudeProcessRules.isHelperCommand` asks: every Claude process
+    /// The executable path cannot say which Claude is one of its own helpers: every Claude process
     /// on the machine runs the same binary, and only the arguments say whether this one is a
     /// session or one of the agent's own helpers.
     ///
@@ -372,8 +308,7 @@ public enum AgentProcessLocator {
     ///
     /// The buffer is laid out as a count, the path the process was executed from, padding, that
     /// many NUL-terminated arguments, then the environment up to an empty string. The path is
-    /// skipped rather than returned — it is the one part of the answer that must not leave
-    /// this module, the same rule `ProcessSnapshot` states.
+    /// skipped rather than returned — nobody here asks for it.
     static func parseStartBuffer(_ buffer: [UInt8]) -> (arguments: [String], environment: [String]) {
         let size = buffer.count
         guard size > MemoryLayout<Int32>.size else {

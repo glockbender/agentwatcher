@@ -16,17 +16,15 @@ struct WidgetResources {
     var showsInCard = false
     var report: ResourceReport?
 
-    /// The session's total, while watching is on and a reading has it. A thread in ChatGPT.app or
-    /// in the server terminals share that a reading does not hold has no command running, which
-    /// is nothing rather than unknown.
-    func figure(for snapshot: SessionSnapshot) -> ResourceFigure? {
-        guard isWatching, let report else {
-            return nil
+    /// Each session's total, in order, while watching is on and there is a reading: the core
+    /// says what a session the reading does not hold reads (`widget_row::row_figure`).
+    func figures(for snapshots: [SessionSnapshot]) -> [ResourceFigure?] {
+        guard isWatching, let report, !snapshots.isEmpty else {
+            return snapshots.map { _ in nil }
         }
-        if let session = report.sessions[snapshot.id] {
-            return session.figure
-        }
-        return snapshot.facts.ownsOnlyCommands ? ResourceFigure(footprint: 0, cpuLoad: nil) : nil
+        let held = snapshots.map { report.sessions[$0.id]?.figure }
+        // The core only fills what is missing, and most readings hold every row.
+        return held.contains { $0 == nil } ? snapshots.rowFigures(holding: held) : held
     }
 
     /// What the session's hover card says, or `nil` for nothing: watching or the card's switch

@@ -13,12 +13,13 @@ use serde_json::{Value, json};
 use crate::freshness::tracks_freshness;
 use crate::memory_files::Swift;
 use crate::resource_attribution::root_process_ids;
+use crate::row_bridge::Figure;
 use crate::session::{
     SessionAttention, SessionAttentionCounts, SessionPhase, SessionSnapshot, SessionThreadKind,
     is_shown,
 };
 use crate::time::Moment;
-use crate::widget_row::{is_app_thread, owns_only_commands};
+use crate::widget_row::{is_app_thread, owns_only_commands, row_figure};
 use crate::wire::{AgentSource, SessionClientKind};
 use crate::working_copies::{is_closed, is_project_candidate, shares_its_process};
 
@@ -36,6 +37,11 @@ pub(crate) enum Rule {
     Shown {
         sessions: Vec<Session>,
         including_headless_runs: bool,
+    },
+    /// What each row says of memory and processor, from what the latest reading holds of it.
+    Figures {
+        sessions: Vec<Session>,
+        held: Vec<Option<Figure>>,
     },
 }
 
@@ -94,6 +100,13 @@ pub(crate) fn answer(rule: Rule) -> Option<Value> {
                     .collect::<Vec<_>>()
             )
         }
+        Rule::Figures { sessions, held } => json!(
+            rows(sessions)?
+                .iter()
+                .zip(held)
+                .map(|(row, held)| row_figure(row, held.map(Figure::figure)).map(Figure::of))
+                .collect::<Vec<_>>()
+        ),
     })
 }
 

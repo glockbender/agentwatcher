@@ -417,6 +417,30 @@ impl ClaudeProcessRules<'_> {
             .collect()
     }
 
+    /// Whether some Claude among `process_ids` was started with exactly these words after the
+    /// program — `["attach", "3345bfdf"]` for a viewer of that job. Helpers count: a viewer is one
+    /// of the processes `live_sessions` drops.
+    pub fn is_running(
+        &self,
+        process_ids: &[i32],
+        words: &[String],
+        snapshot_of: &dyn Fn(i32) -> Option<ProcessSnapshot>,
+        arguments_of: ArgumentsOf<'_>,
+    ) -> bool {
+        process_ids
+            .iter()
+            .filter(|&&process_id| {
+                snapshot_of(process_id).is_some_and(|snapshot| self.is_agent_process(&snapshot))
+            })
+            // Every one is asked, not only up to the first found: over the bridge an answer that
+            // is missing is asked for with all the others.
+            .filter(|&&process_id| {
+                command_words(&arguments_of(process_id).unwrap_or_default(), self.spelling) == words
+            })
+            .count()
+            > 0
+    }
+
     fn may_be_a_session(&self, process_id: i32, machine: &LiveProcesses<'_>) -> bool {
         (machine.snapshot_of)(process_id).is_some_and(|snapshot| self.is_agent_process(&snapshot))
             && !helper_command(

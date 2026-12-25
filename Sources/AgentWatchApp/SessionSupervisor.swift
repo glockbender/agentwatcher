@@ -560,9 +560,10 @@ final class SessionSupervisor {
 
         let event: EventEnvelope
         let snapshot: SessionSnapshot
+        let arrival: SessionStateEngine.Arrival
         do {
             event = try RustCore.event(for: request, observedAt: now())
-            let arrival = try engine.land(event)
+            arrival = try engine.land(event)
             // Whatever left as this event landed: its watcher goes with it, since the row it
             // watched is gone. The watcher the arriving session gets is installed by
             // `associate` below, keyed on its own identifier.
@@ -580,8 +581,11 @@ final class SessionSupervisor {
             say(.refused(source: request.source, error: error))
             return nil
         }
-        hostRegistry.associate(snapshot)
-        rememberAgentProcess(of: snapshot)
+        // Both answered with the event: most hooks change neither.
+        hostRegistry.associate(snapshot, watching: arrival.watchedProcessID)
+        if arrival.hasNewPairing {
+            rememberAgentProcess(of: snapshot)
+        }
         // The reader is told before publishing, so the schedule is already pulled in by the
         // time `publish` hands it the session list.
         transcripts.noteHook(at: event.observedAt)

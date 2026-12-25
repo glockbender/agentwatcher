@@ -116,21 +116,6 @@ final class ClaudeUsageProbeTests: XCTestCase {
         XCTAssertEqual(environment["PATH"]?.split(separator: ":").first, "/opt/node/bin")
     }
 
-    /// The run is a Claude Code at the usual path, and the app's own scan of processes would
-    /// otherwise make a headless row of it.
-    func testAClaudeTheAppStartedIsNotASession() {
-        let parents: [Int32: Int32] = [700: 42, 701: 1]
-        XCTAssertTrue(ClaudeProcessRules.isStartedByThisProcess(700, parentOf: { parents[$0] }, ownProcessID: 42))
-        XCTAssertFalse(ClaudeProcessRules.isStartedByThisProcess(701, parentOf: { parents[$0] }, ownProcessID: 42))
-        XCTAssertFalse(ClaudeProcessRules.isStartedByThisProcess(702, parentOf: { parents[$0] }, ownProcessID: 42))
-    }
-
-    /// A Volta shim starts Node as its own child: Claude Code is then the app's grandchild.
-    func testAClaudeUnderAShimTheAppStartedIsNotASessionEither() {
-        let parents: [Int32: Int32] = [800: 799, 799: 42, 42: 1]
-        XCTAssertTrue(ClaudeProcessRules.isStartedByThisProcess(800, parentOf: { parents[$0] }, ownProcessID: 42))
-    }
-
     private func script(_ body: String) throws -> String {
         let file = root.appendingPathComponent("claude-\(UUID().uuidString)")
         try Data("#!/bin/sh\n\(body)\n".utf8).write(to: file)

@@ -69,6 +69,22 @@ extension Collection where Element == SessionSnapshot {
     }
 }
 
+extension Collection where Element == SessionSnapshot {
+    /// What each row says of memory and processor, in order: what the latest reading holds of it,
+    /// or nothing used for a thread whose agent is a shared host and which runs no command. The
+    /// held figures alone without an answer.
+    public func rowFigures(holding held: [ResourceFigure?]) -> [ResourceFigure?] {
+        let rule = Rule(
+            rule: "figures", sessions: map(FactsSession.init), held: held.map { $0.map(RowCore.Figure.init) })
+        guard let figures = RustCore.ask(Envelope(rule: rule), answering: [RowCore.Figure?].self),
+            figures.count == held.count
+        else {
+            return held
+        }
+        return figures.map { $0?.figure }
+    }
+}
+
 extension SessionAttentionCounts {
     public init(sessions: some Collection<SessionSnapshot>) {
         let rule = Rule(rule: "counts", sessions: sessions.map(FactsSession.init))
@@ -146,6 +162,7 @@ private struct Rule: Encodable {
     let rule: String
     var sessions: [FactsSession]?
     var includingHeadlessRuns: Bool?
+    var held: [RowCore.Figure?]?
 }
 
 private struct FactsSession: Encodable {

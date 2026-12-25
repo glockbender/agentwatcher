@@ -75,7 +75,12 @@ final class SessionHostRegistry {
     /// Watches the process the core names for the row. A thread under the desktop application has
     /// none: the application is watched whole.
     func associate(_ snapshot: SessionSnapshot) {
-        guard let watchedProcessID = SupervisorCore.watchedProcess(of: snapshot) else {
+        associate(snapshot, watching: SupervisorCore.watchedProcess(of: snapshot))
+    }
+
+    /// `watching` is the process the row is watched by, when the caller has the core's answer.
+    func associate(_ snapshot: SessionSnapshot, watching watchedProcessID: Int32?) {
+        guard let watchedProcessID else {
             // A thread begun in a terminal can go on in the desktop application. The terminal's
             // process is then no longer its own: closing that terminal would close a live row,
             // and a click would bring the terminal forward.
@@ -280,10 +285,8 @@ final class SessionHostRegistry {
             among: GhosttyScripting.terminals() ?? [],
             attach: typed.attach,
             line: typed.line,
-            viewerIsRunning: ClaudeProcessRules(
-                registry: ClaudeSessionRegistry(
-                    directories: claudeFolders.map(ClaudeSessionRegistry.directory(inFolder:)))
-            ).isRunning(withWords: typed.words)
+            viewerIsRunning: AgentProcessScanner.isClaudeRunning(
+                withWords: typed.words, claudeFolders: claudeFolders)
         )
         switch decision {
         case .focus(let terminalID):
@@ -341,12 +344,12 @@ final class SessionHostRegistry {
 
     /// ChatGPT.app's link to the thread, from the name of the transcript found for it. Before
     /// the transcript is found — the first moments of a thread — the application is raised as
-    /// it always was.
+    /// it always was. Finding it may walk the whole history, so it is looked for only for a
+    /// thread: a Claude started under ChatGPT.app is refused by the core whatever its transcript.
     private func codexDesktopRoute(of snapshot: SessionSnapshot) -> TabRoute {
-        desktopRoute(
-            of: snapshot,
-            in: .codex(
-                transcriptStem: transcriptOfSession(snapshot)?.deletingPathExtension().lastPathComponent))
+        let transcript = snapshot.source == .codex ? transcriptOfSession(snapshot) : nil
+        return desktopRoute(
+            of: snapshot, in: .codex(transcriptStem: transcript?.deletingPathExtension().lastPathComponent))
     }
 
     private func desktopRoute(of snapshot: SessionSnapshot, in client: SupervisorCore.DesktopClient) -> TabRoute {

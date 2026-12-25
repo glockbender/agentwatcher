@@ -33,6 +33,10 @@ public struct SessionStateEngine {
         public let notes: [String]
         /// What finding the terminal of its row needs, `nil` when it is not to be looked for.
         public let viewer: ViewerQuestion?
+        /// The process its row is watched by, for when it exits.
+        public let watchedProcessID: Int32?
+        /// Whether `rememberAgentProcess` has something to add.
+        public let hasNewPairing: Bool
     }
 
     /// What finding the terminal that shows a background session needs.
@@ -50,7 +54,9 @@ public struct SessionStateEngine {
             throw EventIngestionError.unsupportedSchemaVersion(version)
         }
         guard let change = answer.change else { throw RustCore.Failure.unknown(AW_OK) }
-        return Arrival(change: change, notes: answer.notes ?? [], viewer: answer.viewer)
+        return Arrival(
+            change: change, notes: answer.notes ?? [], viewer: answer.viewer,
+            watchedProcessID: answer.watchedProcessID, hasNewPairing: answer.newPair != nil)
     }
 
     public mutating func receive(_ event: EventEnvelope) throws -> RowChange {
@@ -103,7 +109,7 @@ public struct SessionStateEngine {
     }
 
     /// The session runs in its agent process. `startedAt` is asked only for a pairing not known
-    /// yet: it runs on every hook, and the answer for a known one cannot have changed.
+    /// yet: the answer for a known one cannot have changed.
     public mutating func rememberAgentProcess(
         ofSessionWithID id: String, startedAt: (Int32) -> Date?
     ) {
@@ -338,6 +344,8 @@ private struct Received: Decodable {
     let change: RowChange?
     let notes: [String]?
     let viewer: SessionStateEngine.ViewerQuestion?
+    let watchedProcessID: Int32?
+    let newPair: Int32?
     let unsupportedSchemaVersion: Int?
 }
 

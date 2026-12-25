@@ -1,9 +1,6 @@
-//! A Claude process known by its own record where its path no longer says it — the cases of
-//! `ClaudeRecordRecognitionTests` under the same names. Swift reads the records from a folder;
-//! here the caller's reading is a function that parses the bytes and compares the record's start
-//! with the system's, as the sender does. Left on the Swift side: the one line of
-//! `a_process_without_a_path_is_known_by_its_command_name` that asks the kernel for the test's
-//! own name.
+//! A Claude process known by its own record where its path no longer says it — the caller's
+//! reading of the records is a function that parses the bytes and compares the record's start with
+//! the system's, as the sender does.
 
 use agent_watch_core::Moment;
 use agent_watch_core::capture::label_for_raw_identifier;

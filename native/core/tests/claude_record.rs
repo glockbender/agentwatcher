@@ -1,8 +1,6 @@
 //! Claude Code's own record of one of its processes, `~/.claude/sessions/<pid>.json`, as the
-//! answer to "which process is this, and what kind of session does it run". The case named after
-//! `BackgroundSessionAttachTests` reads the start as Swift does; the rest pin what Swift has no
-//! case for, and the Windows spelling of the start, which Swift never meets
-//! (`docs/agent-processes-windows.md`).
+//! answer to "which process is this, and what kind of session does it run". The
+//! Windows spelling of the start is `docs/agent-processes-windows.md`'s.
 
 use agent_watch_core::Moment;
 use agent_watch_core::process::ClaudeSessionRecord;

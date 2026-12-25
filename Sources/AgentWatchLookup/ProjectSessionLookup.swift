@@ -48,17 +48,18 @@ public struct ProjectSessionLocation: Equatable, Sendable {
 
 public struct ProjectSessionLookup: Sendable {
     private let folders: AgentFolders
-    private let registry: ClaudeSessionRegistry
+    private let startTime: @Sendable (Int32) -> Date?
     private let transcriptFiles: TitleFileSystem?
     private let workingDirectory: @Sendable (Int32) -> String?
 
     public init(
-        folders: AgentFolders, transcriptFiles: TitleFileSystem?, registry: ClaudeSessionRegistry? = nil,
+        folders: AgentFolders, transcriptFiles: TitleFileSystem?,
+        startTime: @escaping @Sendable (Int32) -> Date? = AgentProcessLocator.startTime(of:),
         workingDirectory: @escaping @Sendable (Int32) -> String? = AgentProcessLocator.workingDirectoryPath(of:)
     ) {
         self.folders = folders
         self.transcriptFiles = transcriptFiles
-        self.registry = registry ?? ClaudeSessionRegistry(directories: ClaudeSessionRegistry.directories(in: folders))
+        self.startTime = startTime
         self.workingDirectory = workingDirectory
     }
 
@@ -122,11 +123,11 @@ public struct ProjectSessionLookup: Sendable {
     private func location(of session: SessionSnapshot, label: String, codexFile: URL?) -> ProjectSessionLocation? {
         switch session.source {
         case .claude:
-            guard let pid = session.agentProcessID, let record = registry.record(ofLiveProcess: pid),
+            guard let pid = session.agentProcessID, let record = claudeRecord(of: pid),
                 let link = record.link(toSession: label)
             else { return nil }
             let directory = workingDirectory(pid).flatMap(Self.absoluteDirectory)
-            guard registry.record(ofLiveProcess: pid) == record else { return nil }
+            guard claudeRecord(of: pid) == record else { return nil }
             return ProjectSessionLocation(link: link, directory: directory)
         case .codex:
             guard let file = codexFile, Self.isRegularTranscript(file),
@@ -143,6 +144,11 @@ public struct ProjectSessionLookup: Sendable {
             let directory = Self.codexFolder(transcript: file, sessionLabel: label, files: transcriptFiles)
             return ProjectSessionLocation(link: link, directory: directory)
         }
+    }
+
+    private func claudeRecord(of processID: Int32) -> ClaudeSessionRecord? {
+        ClaudeSessionRegistry.record(
+            ofLiveProcess: processID, inFolders: folders.folders(for: .claude), startTime: startTime)
     }
 
     /// The folder a Codex thread was started for, as its own transcript says.

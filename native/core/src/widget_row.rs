@@ -547,13 +547,8 @@ impl WidgetResources {
             return None;
         }
         let report = self.report.as_ref()?;
-        if let Some(session) = report.sessions.get(snapshot.id()) {
-            return Some(session.figure());
-        }
-        owns_only_commands(snapshot).then_some(ResourceFigure {
-            footprint: 0,
-            cpu_load: None,
-        })
+        let held = report.sessions.get(snapshot.id());
+        row_figure(snapshot, held.map(SessionResources::figure))
     }
 
     /// What the session's hover card says, or `None` for nothing: watching or the card's switch
@@ -582,6 +577,20 @@ impl WidgetResources {
         }
         Some(card)
     }
+}
+
+/// `WidgetResources::figure` for a shell that holds the reading itself: `held` is what the
+/// latest one has of the session.
+pub fn row_figure(
+    snapshot: &SessionSnapshot,
+    held: Option<ResourceFigure>,
+) -> Option<ResourceFigure> {
+    held.or_else(|| {
+        owns_only_commands(snapshot).then_some(ResourceFigure {
+            footprint: 0,
+            cpu_load: None,
+        })
+    })
 }
 
 /// `WidgetResources::card` for a shell that holds the reading itself: `reading` is `None` when

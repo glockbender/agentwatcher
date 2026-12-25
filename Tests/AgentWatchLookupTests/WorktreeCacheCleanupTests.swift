@@ -8,7 +8,7 @@ final class WorktreeCacheCleanupTests: XCTestCase {
 
     func testConfirmedTrashMovesOnlyTheMeasuredCache() throws {
         let fixture = try Fixture(tag: signature)
-        let candidate = try XCTUnwrap(fixture.candidate())
+        let candidate = try fixture.offeredCandidate()
         let verified = try WorktreeCacheCleanup.verifiedTrashURL(candidate, activeFolders: [])
         var destination: NSURL?
         try FileManager.default.trashItem(at: verified, resultingItemURL: &destination)
@@ -25,7 +25,7 @@ final class WorktreeCacheCleanupTests: XCTestCase {
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: false)
         let data = nested.appendingPathComponent("object")
         try Data([1]).write(to: data)
-        let candidate = try XCTUnwrap(fixture.candidate())
+        let candidate = try fixture.offeredCandidate()
         XCTAssertThrowsError(try WorktreeCacheCleanup.verifiedTrashURL(candidate, activeFolders: [fixture.tree]))
         try Data([1, 2]).write(to: data)
         XCTAssertThrowsError(try WorktreeCacheCleanup.verifiedTrashURL(candidate, activeFolders: []))
@@ -52,7 +52,7 @@ final class WorktreeCacheCleanupTests: XCTestCase {
 
     func testNewLockDirtyStateAndStagedDeletionBlockTheMove() throws {
         let fixture = try Fixture(tag: signature)
-        let candidate = try XCTUnwrap(fixture.candidate())
+        let candidate = try fixture.offeredCandidate()
         let lock = fixture.common.appendingPathComponent("MERGE_HEAD")
         try Data().write(to: lock)
         XCTAssertThrowsError(try WorktreeCacheCleanup.verifiedTrashURL(candidate, activeFolders: []))
@@ -70,7 +70,7 @@ final class WorktreeCacheCleanupTests: XCTestCase {
 
     func testWorkingCopyWithOpenFileIsBusyEvenWhenProcessWorksElsewhere() throws {
         let fixture = try Fixture(tag: signature)
-        let candidate = try XCTUnwrap(fixture.candidate())
+        let candidate = try fixture.offeredCandidate()
         // The process need not open the path reported by Git. A hard link in another
         // folder has a different name but holds the very same file open.
         let alias = fixture.root.appendingPathComponent("open-alias")
@@ -169,7 +169,7 @@ final class WorktreeCacheCleanupTests: XCTestCase {
 
     func testIncompleteTreeCannotBeCleanedEvenIfGitReportsItAsClean() throws {
         let fixture = try Fixture(tag: signature)
-        let candidate = try XCTUnwrap(fixture.candidate())
+        let candidate = try fixture.offeredCandidate()
         let unknown = fixture.tree.appendingPathComponent("closed")
         try FileManager.default.createDirectory(at: unknown, withIntermediateDirectories: false)
         try Data([1]).write(to: unknown.appendingPathComponent("user-file"))
@@ -210,6 +210,13 @@ final class WorktreeCacheCleanupTests: XCTestCase {
         }
 
         func candidate() -> WorktreeCacheCandidate? { assessment().candidate }
+
+        /// The candidate a test counts on, or a failure that names the refusal: the check asks the
+        /// whole machine for its open files, so what refused is not always the fixture.
+        func offeredCandidate() throws -> WorktreeCacheCandidate {
+            let assessment = assessment()
+            return try XCTUnwrap(assessment.candidate, assessment.reason)
+        }
 
         func assessment() -> WorktreeCacheAssessment {
             WorktreeCacheCleanup.assess(

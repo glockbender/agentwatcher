@@ -47,6 +47,7 @@ use crate::monitor_bridge;
 use crate::ordering::{SessionBlock, SessionOrder, SessionOrdering};
 use crate::page_words_bridge;
 use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessChange};
+use crate::process_search_bridge;
 use crate::record_watch_bridge;
 use crate::resource_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
@@ -326,7 +327,7 @@ impl Command {
                 .map(Value::Array)
         };
         match self {
-            Self::Receive { event } => session_bridge::receive(engine, &event.envelope()?),
+            Self::Receive { event } => session_bridge::receive(engine, pairs, &event.envelope()?),
             Self::MergeUsageLimits { limits } => {
                 Some(json!(engine.merge_usage_limits(limits.limits()?)))
             }
@@ -942,6 +943,12 @@ enum Reading {
     SessionFile {
         reading: session_files_bridge::Reading,
     },
+    /// Which processes of this machine are an agent's (`process_search_bridge`).
+    #[serde(rename = "searchProcesses")]
+    SearchProcesses {
+        search: process_search_bridge::Search,
+        answers: process_search_bridge::Answers,
+    },
     /// `sessions-remembered.json` read back (`memory_bridge`).
     #[serde(rename = "readSessionMemory")]
     ReadSessionMemory,
@@ -1001,6 +1008,9 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::GitRules { reading } => git_rules_bridge::read(reading, bytes)?,
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
         Reading::SessionFile { reading } => session_files_bridge::read(reading, bytes)?,
+        Reading::SearchProcesses { search, answers } => {
+            process_search_bridge::answer(&search, answers, bytes)?
+        }
         Reading::ReadSessionMemory => memory_bridge::read_sessions(bytes)?,
         Reading::ReadResourceHistory => memory_bridge::read_resources(bytes)?,
         Reading::CodexRecoveryStep { state } => codex_recovery_bridge::take(state, bytes)?,

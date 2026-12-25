@@ -1,27 +1,11 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
 
-/// What one agent's sessions look like from the kernel's side, as the app asks: whether its
-/// processes can be counted as sessions, which variable names a session in the environment of the
-/// processes it starts, and which processes hold many sessions at once.
-///
-/// One conformance per agent, and the only place in this module that tells one agent from
-/// another; `AgentProcessLocator` asks the kernel and knows no agent. Every conformance
-/// answers in the same shared terms — a `DiscoveredAgentProcess`, a variable's name — and an
-/// agent that cannot tell something answers with nothing rather than the question being left
-/// out. Codex's processes do not count sessions; that is said once, in `CodexProcessRules`,
-/// instead of as an `if source == .claude` at every caller.
-///
-/// The hook sender is Rust (`native/sender`) and asks the twins of these rules in
-/// `native/core/src/process/agent_rules.rs`: which ancestor is the session's process, where the
-/// session runs and which session a copy continues. Only the app's scanner and resource sampler
-/// ask these. Why the split is by agent here and by concern elsewhere:
-/// `docs/agent-integration.md`, «Где это живёт в коде».
+/// What one agent's processes look like from the kernel's side, as the resource sampler asks:
+/// which variable names a session in the environment of the processes it starts, and which
+/// processes hold many sessions at once. Which processes are sessions is the core's to say
+/// (`AgentProcessScanner`).
 public protocol AgentProcessRules: Sendable {
-    /// Every live session of this agent that can be found from its processes alone, whether or
-    /// not it has ever sent a hook — empty for an agent whose processes do not count sessions.
-    func liveSessions() -> [DiscoveredAgentProcess]
-
     /// The environment variable in which the agent names its session for every process it
     /// starts. The value is raw, for the redactor.
     var sessionMarkerVariable: String { get }
@@ -53,18 +37,6 @@ extension AgentSource {
     public var processRules: any AgentProcessRules {
         switch self {
         case .claude: ClaudeProcessRules()
-        case .codex: CodexProcessRules()
-        }
-    }
-
-    /// The same rules reading the records of every folder the app was told about. The plain
-    /// `processRules` reads only the folder this process's own environment names; the resource
-    /// sampler uses it because it reads no record at all.
-    public func processRules(in folders: AgentFolders) -> any AgentProcessRules {
-        switch self {
-        case .claude:
-            ClaudeProcessRules(
-                registry: ClaudeSessionRegistry(directories: ClaudeSessionRegistry.directories(in: folders)))
         case .codex: CodexProcessRules()
         }
     }

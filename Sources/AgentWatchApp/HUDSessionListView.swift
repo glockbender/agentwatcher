@@ -32,8 +32,12 @@ class HUDSessionListView: NSView {
     private let restoredScrollOffset: NSPoint?
     private let onScroll: (NSPoint) -> Void
     private let onHoverChanged: (HUDSessionRowView, Bool) -> Void
-    /// A session's memory and CPU now, asked when a row is built and when a reading arrives.
-    private let resourceFigure: (SessionSnapshot) -> ResourceFigure?
+    /// The sessions' memory and CPU now, in order, asked when rows are built and when a reading
+    /// arrives.
+    private let resourceFigures: ([SessionSnapshot]) -> [ResourceFigure?]
+    /// The sessions that need a person, by identifier. Asked with the models: the counters of
+    /// hidden rows are worked out at every layout and every step of a scroll.
+    private var needingYou: Set<String>
 
     /// How many sessions the counters are currently reporting as out of sight, each way.
     private(set) var hiddenSessions: HiddenRows = .none
@@ -66,9 +70,10 @@ class HUDSessionListView: NSView {
         restoredScrollOffset: NSPoint?,
         onScroll: @escaping (NSPoint) -> Void,
         onHoverChanged: @escaping (HUDSessionRowView, Bool) -> Void = { _, _ in },
-        resourceFigure: @escaping (SessionSnapshot) -> ResourceFigure? = { _ in nil }
+        resourceFigures: @escaping ([SessionSnapshot]) -> [ResourceFigure?] = { $0.map { _ in nil } }
     ) {
-        self.resourceFigure = resourceFigure
+        self.resourceFigures = resourceFigures
+        needingYou = Self.needingPerson(models)
         self.models = models
         self.usageLimits = usageLimits
         self.now = now
@@ -258,12 +263,14 @@ class HUDSessionListView: NSView {
         }
 
         var built: [HUDSessionRowView] = []
-        let elapsed = timers(of: newModels.filter { rebuilt.contains($0.id) || rowsByID[$0.id] == nil })
+        let toBuild = newModels.filter { rebuilt.contains($0.id) || rowsByID[$0.id] == nil }
+        let elapsed = timers(of: toBuild)
+        let figures = figures(of: toBuild)
         let rows = newModels.map { model -> HUDSessionRowView in
             if !rebuilt.contains(model.id), let existing = rowsByID[model.id] {
                 return existing
             }
-            let row = makeRow(for: model, elapsed: elapsed[model.id])
+            let row = makeRow(for: model, elapsed: elapsed[model.id], figure: figures[model.id] ?? nil)
             built.append(row)
             return row
         }
@@ -282,6 +289,7 @@ class HUDSessionListView: NSView {
         }
 
         models = newModels
+        needingYou = Self.needingPerson(newModels)
         return true
     }
 
@@ -359,7 +367,7 @@ class HUDSessionListView: NSView {
         var total = 0
         for style in Set(drawing.compactMap(\.resourceStyle)) {
             let rows = drawing.filter { $0.resourceStyle == style }
-            let figures = rows.map { resourceFigure($0.snapshot) }
+            let figures = resourceFigures(rows.map(\.snapshot))
             let texts = RowDecisions.resourceTexts(style, figures: figures)
             for (index, row) in rows.enumerated() {
                 total += row.refreshResources(figures[index], texts: texts[index]) ? 1 : 0
@@ -451,7 +459,8 @@ class HUDSessionListView: NSView {
 
     private func makeRows() -> [HUDSessionRowView] {
         let elapsed = timers(of: models)
-        let rows = models.map { makeRow(for: $0, elapsed: elapsed[$0.id]) }
+        let figures = figures(of: models)
+        let rows = models.map { makeRow(for: $0, elapsed: elapsed[$0.id], figure: figures[$0.id] ?? nil) }
         HUDSessionRowView.fit(rows, toWidth: contentWidth, style: style)
         return rows
     }
@@ -467,13 +476,24 @@ class HUDSessionListView: NSView {
         return Dictionary(zip(models.map(\.id), texts), uniquingKeysWith: { first, _ in first })
     }
 
+    /// The memory and CPU of each of these rows that draws them, in one question like the timers.
+    private func figures(of models: [HUDRowModel]) -> [String: ResourceFigure?] {
+        let drawing = models.filter(\.showsResources)
+        return Dictionary(
+            zip(drawing.map(\.id), resourceFigures(drawing.map(\.snapshot))), uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func needingPerson(_ models: [HUDRowModel]) -> Set<String> {
+        Set(zip(models, models.map(\.snapshot).facts).filter { $1.attention == .needsPerson }.map(\.0.id))
+    }
+
     /// One row, built to show exactly what its model says.
     ///
     /// Every question the row used to answer from the clock — whether it offers a `×`, what
     /// name it carries — is already settled in the model, so two rows built from models with
     /// the same fingerprint are the same row and the diff is allowed to keep the one already on
     /// screen.
-    private func makeRow(for model: HUDRowModel, elapsed: String?) -> HUDSessionRowView {
+    private func makeRow(for model: HUDRowModel, elapsed: String?, figure: ResourceFigure?) -> HUDSessionRowView {
         let snapshot = model.snapshot
         return HUDSessionRowView(
             snapshot: snapshot,
@@ -483,7 +503,7 @@ class HUDSessionListView: NSView {
             layout: model.layout,
             style: style,
             showsResources: model.showsResources,
-            resourceFigure: model.showsResources ? resourceFigure(snapshot) : nil,
+            resourceFigure: figure,
             onFocus: { [focus] in focus(snapshot) },
             dismissal: model.dismissal,
             onRemove: { [remove] in remove(snapshot) },
@@ -553,7 +573,7 @@ class HUDSessionListView: NSView {
         let hidden = hiddenRows(rowFrames: rows.map(\.frame), visibleRect: visible)
         let urgent = hiddenRows(
             rowFrames: rows.filter {
-                ($0 as? HUDSessionRowView)?.snapshot.attention == .needsPerson
+                ($0 as? HUDSessionRowView).map { needingYou.contains($0.snapshot.id) } ?? false
             }.map(\.frame),
             visibleRect: visible
         )

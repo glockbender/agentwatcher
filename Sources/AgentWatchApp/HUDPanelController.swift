@@ -402,8 +402,8 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
                 onHoverChanged: { [weak self] row, isInside in
                     self?.hoverChanged(row, isInside: isInside)
                 },
-                resourceFigure: { [weak self] snapshot in
-                    self?.resources().figure(for: snapshot)
+                resourceFigures: { [weak self] snapshots in
+                    self?.resources().figures(for: snapshots) ?? snapshots.map { _ in nil }
                 }
             )
         )

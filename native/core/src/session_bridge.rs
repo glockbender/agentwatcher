@@ -15,7 +15,7 @@ use crate::memory_files::{DiscoveredProcess, ProcessPairing};
 use crate::process::DiscoveredAgentProcess;
 use crate::session_reach::{
     AgentProcessPairs, ViewerQuestion, event_asks_for_viewer, recognised_rows, terminal_to_ask,
-    viewer_question,
+    viewer_question, watched_process,
 };
 use crate::supervisor_log::{agent_end_note, arrival_notes, unheard_agent_note, withdrawn_note};
 use crate::transcript_updates;
@@ -77,10 +77,9 @@ impl Call {
     ) -> Option<Value> {
         Some(match self {
             Self::ApplyTranscript { updates } => {
-                let updates = updates
-                    .into_iter()
-                    .map(UpdateForm::update)
-                    .collect::<Option<Vec<_>>>()?;
+                // One update that cannot be read costs its session alone: the reader has moved
+                // past all of them, and none is read again.
+                let updates: Vec<_> = updates.into_iter().filter_map(UpdateForm::update).collect();
                 let mut notes = Vec::new();
                 let changed = transcript_updates::apply(engine, &updates, &mut notes);
                 json!({ "changed": changed, "notes": notes })
@@ -116,10 +115,7 @@ impl Call {
             }
             Self::SetAgentProcesses { pairings } => {
                 *pairs = AgentProcessPairs::remembered(
-                    pairings
-                        .into_iter()
-                        .map(ProcessPairing::pairing)
-                        .collect::<Option<Vec<_>>>()?,
+                    pairings.into_iter().filter_map(ProcessPairing::pairing),
                 );
                 Value::Null
             }
@@ -143,9 +139,15 @@ impl Call {
 }
 
 /// An event and everything it did: `{"change": …, "notes": […], "viewer": …}`, the last what
-/// finding the terminal of its row needs, or `null` when it is not to be looked for. A refused
-/// event answers `{"unsupportedSchemaVersion": …}`.
-pub(crate) fn receive(engine: &mut SessionStateEngine, event: &EventEnvelope) -> Option<Value> {
+/// finding the terminal of its row needs, or `null` when it is not to be looked for. Beside them
+/// `watchedProcessID`, the process its row is watched by, and `newPair`, the process whose start
+/// `rememberAgentProcess` wants, so that a hook that changes neither costs no more questions. A
+/// refused event answers `{"unsupportedSchemaVersion": …}`.
+pub(crate) fn receive(
+    engine: &mut SessionStateEngine,
+    pairs: &AgentProcessPairs,
+    event: &EventEnvelope,
+) -> Option<Value> {
     let change = match engine.receive(event) {
         Ok(change) => change,
         Err(EventIngestionError::UnsupportedSchemaVersion(version)) => {
@@ -161,6 +163,8 @@ pub(crate) fn receive(engine: &mut SessionStateEngine, event: &EventEnvelope) ->
         "change": row_change(&change)?,
         "notes": arrival_notes(event, &change),
         "viewer": viewer_value(viewer.as_ref()),
+        "watchedProcessID": change.row.as_ref().and_then(watched_process),
+        "newPair": change.row.as_ref().and_then(|row| pairs.new_pair(row)),
     }))
 }
 
@@ -283,6 +287,30 @@ mod tests {
         start["event"]["clientKind"] = json!("cli");
         let started = ask(&mut bridge, &start);
         assert_eq!(started["result"]["viewer"], Value::Null);
+    }
+
+    /// What the app does after every hook comes with the event, so a hook that brings nothing new
+    /// asks nothing more.
+    #[test]
+    fn an_event_says_which_process_to_watch_and_whether_its_pairing_is_new() {
+        let (mut bridge, landed) = background();
+        assert_eq!(landed["watchedProcessID"], 50);
+        assert_eq!(landed["newPair"], 50);
+        let started = json!({ "id": "claude:job", "started": { "at": NOW - 100.0 } });
+        ask(&mut bridge, &session("rememberAgentProcess", started));
+        let again = ask(&mut bridge, &event("job", "turnCompleted", 50, NOW + 1.0));
+        assert_eq!(again["result"]["watchedProcessID"], 50);
+        assert_eq!(again["result"]["newPair"], Value::Null);
+        let mut thread = event("thread", "turnStarted", 70, NOW);
+        thread["event"]["source"] = json!("codex");
+        thread["event"]["clientKind"] = json!("desktop");
+        let app = ask(&mut bridge, &thread);
+        assert_eq!(
+            app["result"]["watchedProcessID"],
+            Value::Null,
+            "the app is watched instead"
+        );
+        assert_eq!(app["result"]["newPair"], Value::Null);
     }
 
     #[test]

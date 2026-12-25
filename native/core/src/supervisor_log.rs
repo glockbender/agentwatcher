@@ -1,5 +1,4 @@
-//! What the event log says about sessions, in the words the Swift app's `SessionSupervisor`
-//! uses: the name every line about a session starts with, and the lines the engine's decisions
+//! What the event log says about sessions: the name every line about a session starts with, and the lines the engine's decisions
 //! are told in — a row withheld, a copy let go, an event refused, a fact read from a transcript,
 //! a reading fault, a terminal gone.
 //!
@@ -33,8 +32,8 @@ pub fn label_of_id(id: &str) -> String {
     format!("{agent} · {id}")
 }
 
-/// What one event did to the rows beside landing on its own, in the order Swift's
-/// `SessionSupervisor.ingest` tells it: the closed sessions its process pushed out, then why it
+/// What one event did to the rows beside landing on its own, in the order they
+/// are told: the closed sessions its process pushed out, then why it
 /// got no row, or what was decided about copies of its session. Nothing for an ordinary event.
 pub fn arrival_notes(event: &EventEnvelope, change: &RowChange) -> Vec<String> {
     let mut notes: Vec<String> = change

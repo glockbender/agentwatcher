@@ -22,6 +22,14 @@ pub use agent_rules::{
     ancestor_snapshots, process_rules,
 };
 
+/// The name of the folder at `path`, and never the path that leads to it (ADR-0001). The root of
+/// a disk has none.
+pub fn folder_name(path: &str, spelling: PathSpelling) -> Option<String> {
+    let name = spelling.last_component(path);
+    let is_drive = spelling.backslash_separates && name.ends_with(':');
+    (!name.is_empty() && name != "/" && !is_drive).then(|| name.to_owned())
+}
+
 /// A live agent process no session has spoken for yet.
 ///
 /// The app learns of a session only from a hook, so an agent that was already running when the
@@ -277,8 +285,7 @@ impl ClaudeSessionRecord {
     /// The name of the folder the session works in, and never the path that leads to it
     /// (ADR-0001). The root of a disk has none.
     pub fn project_name(&self, spelling: PathSpelling) -> Option<String> {
-        let name = spelling.last_component(self.working_directory.as_deref()?);
-        (!name.is_empty() && name != "/" && !name.ends_with(':')).then(|| name.to_owned())
+        folder_name(self.working_directory.as_deref()?, spelling)
     }
 
     /// The session the process runs, as the label a row and a hook know it by: the identifier

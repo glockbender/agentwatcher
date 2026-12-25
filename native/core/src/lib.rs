@@ -162,6 +162,7 @@ pub mod ordering;
 mod page_words_bridge;
 pub mod presence;
 pub mod process;
+mod process_search_bridge;
 pub mod project_catalog;
 pub mod read_schedule;
 pub mod record_watch;

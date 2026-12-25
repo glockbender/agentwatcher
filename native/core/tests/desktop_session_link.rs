@@ -1,5 +1,5 @@
-//! The address a desktop client answers with one of its sessions, and what may go into it. The
-//! cases named after `DesktopSessionLinkTests` are those cases. Measured on Claude.app 2.26454.0
+//! The address a desktop client answers with one of its sessions, and what may go into it.
+//! Measured on Claude.app 2.26454.0
 //! and ChatGPT.app 26.1002.52244 — `docs/session-focus.md`, «Десктопные клиенты».
 
 mod support;

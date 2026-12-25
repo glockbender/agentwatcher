@@ -744,20 +744,10 @@ impl AgentProcessPairs {
         session: &SessionSnapshot,
         started_at: impl FnOnce(i32) -> Option<Moment>,
     ) -> bool {
-        if session.source() != AgentSource::Claude || session.discovered_process.is_some() {
-            return false;
-        }
-        let Some(process_id) = session.agent_process_id else {
+        let Some(process_id) = self.new_pair(session) else {
             return false;
         };
         let label = session.session_label();
-        if self
-            .by_process
-            .get(&process_id)
-            .is_some_and(|pair| pair.session_label == label)
-        {
-            return false;
-        }
         let Some(started_at) = started_at(process_id) else {
             return false;
         };
@@ -771,6 +761,18 @@ impl AgentProcessPairs {
             },
         );
         true
+    }
+
+    /// The process `remember` would pair the session with, `None` when there is nothing new.
+    pub fn new_pair(&self, session: &SessionSnapshot) -> Option<i32> {
+        if session.source() != AgentSource::Claude || session.discovered_process.is_some() {
+            return None;
+        }
+        let process_id = session.agent_process_id?;
+        self.by_process
+            .get(&process_id)
+            .is_none_or(|pair| pair.session_label != session.session_label())
+            .then_some(process_id)
     }
 
     /// Forgets every pair whose run of the process is not among the live ones. Answers whether

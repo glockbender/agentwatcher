@@ -115,11 +115,13 @@ final class ProjectSessionLookupTests: XCTestCase {
     func testClaudeRequiresMatchingSessionAndLiveProcess() throws {
         let folder = try folder()
         let started = Date(timeIntervalSince1970: 1_000)
-        let registry = ClaudeSessionRegistry(directory: folder, startTime: { _ in started })
+        let folders = AgentFolders(home: folder)
         let lookup = ProjectSessionLookup(
-            folders: AgentFolders(home: folder), transcriptFiles: nil, registry: registry,
+            folders: folders, transcriptFiles: nil, startTime: { _ in started },
             workingDirectory: { _ in folder.path })
-        let file = folder.appendingPathComponent("357.json")
+        let records = ClaudeSessionRegistry.directory(inFolder: folders.defaultFolder(for: .claude))
+        try FileManager.default.createDirectory(at: records, withIntermediateDirectories: true)
+        let file = records.appendingPathComponent("357.json")
         func record(_ id: String, seconds: Double) throws {
             let fields: [String: Any] = [
                 "pid": 357, "startedAt": seconds * 1_000, "entrypoint": "claude-desktop",

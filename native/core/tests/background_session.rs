@@ -1,5 +1,4 @@
-//! The cases of `BackgroundSessionAttachTests` in Swift, under its names, but for the five about
-//! Ghostty's tabs and the one about where a record lies (`ClaudeSessionRecord::file_name` here).
+//! How a background session is reached: the job its record names and the line that attaches to it.
 
 use agent_watch_core::background_session::{
     attach_words, command, is_addressable_job_id, job_id, viewer_process_id,
@@ -121,6 +120,9 @@ fn a_folder_whose_name_may_not_be_typed_is_refused() {
         "a\nb",
         "a\u{1B}b",
         "a\u{2028}b",
+        "\u{1F468}\u{200D}\u{1F4BB}",
+        "a\u{202E}b",
+        "a\u{FEFF}b",
         &long,
     ] {
         let folder = format!("/Users/someone/{name}");

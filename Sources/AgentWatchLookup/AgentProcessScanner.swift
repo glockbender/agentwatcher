@@ -7,10 +7,13 @@ import Foundation
 /// the app.
 ///
 /// The counterpart of `AgentProcessLocator`, which answers the same kind of question about
-/// one process the hook already has in hand. What counts as a session is each agent's rule
-/// (`AgentProcessRules.liveSessions`); this asks every agent's rules and lends them the
-/// listing of the machine. Only Claude's processes count sessions today — why Codex's do not
-/// is written on `CodexProcessRules.liveSessions`.
+/// one process the app already has in hand. This lists the machine's processes and Claude
+/// Code's records of its own; which of them is a session is the core's to say
+/// (`ClaudeProcessRules::live_sessions`, asked through `ProcessSearch`).
+///
+/// Measured on a machine with 156 processes: listing them costs 0.03 ms and reading every
+/// executable path 0.9 ms, which is why this can be done wherever the app already has a reason
+/// to look rather than on a timer of its own.
 public enum AgentProcessScanner {
     /// Every live agent session that can be found from processes, as much as a row can
     /// honestly say about one.
@@ -19,7 +22,26 @@ public enum AgentProcessScanner {
     ///   say which process is which session, and a Claude run from a listed folder keeps them
     ///   there rather than in the default one.
     public static func liveAgentProcesses(in folders: AgentFolders) -> [DiscoveredAgentProcess] {
-        AgentSource.allCases.flatMap { $0.processRules(in: folders).liveSessions() }
+        search(claudeFolders: folders.folders(for: .claude)).liveSessions(ownProcessID: getpid())
+    }
+
+    /// Whether some Claude process was started with exactly these words after the program.
+    ///
+    /// Asked before a background session's press opens a viewer of its own, so that a second
+    /// press finds the first viewer's tab instead of opening another.
+    public static func isClaudeRunning(withWords words: [String], claudeFolders: [URL]) -> Bool {
+        search(claudeFolders: claudeFolders).isClaudeRunning(withWords: words)
+    }
+
+    private static func search(claudeFolders: [URL]) -> ProcessSearch {
+        let processes = allProcessIDs().compactMap(AgentProcessLocator.process(_:))
+        return ProcessSearch(
+            processes: processes,
+            records: ClaudeSessionRegistry.records(
+                of: Set(processes.map(\.processID)), inFolders: claudeFolders),
+            kernel: ProcessSearch.Kernel(
+                arguments: AgentProcessLocator.commandArguments(of:),
+                folder: AgentProcessLocator.workingDirectoryPath(of:)))
     }
 
     static func allProcessIDs() -> [Int32] {
@@ -40,18 +62,5 @@ public enum AgentProcessScanner {
             return []
         }
         return Array(identifiers.prefix(Int(listed))).filter { $0 > 0 }
-    }
-
-    /// The name of the directory a process is working in, and never the path to it.
-    ///
-    /// The trim happens here rather than in a caller on purpose: this is the boundary the
-    /// full path is not allowed to cross, the same discipline `ProcessSnapshot` states for
-    /// executable paths. ADR-0001.
-    static func workingDirectoryName(of processID: Int32) -> String? {
-        guard let path = AgentProcessLocator.workingDirectoryPath(of: processID) else {
-            return nil
-        }
-        let name = URL(fileURLWithPath: path).lastPathComponent
-        return name.isEmpty || name == "/" ? nil : name
     }
 }

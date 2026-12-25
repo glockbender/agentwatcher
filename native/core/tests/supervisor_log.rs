@@ -192,6 +192,11 @@ fn each_transcript_fact_has_a_name() {
             "Codex question answered",
         ),
         (
+            TranscriptFact::TurnRateLimited { at },
+            "usage limit reached",
+        ),
+        (TranscriptFact::TurnFailed { at }, "turn failed"),
+        (
             TranscriptFact::CodexTextSubmitted { at },
             "text submitted in Codex",
         ),

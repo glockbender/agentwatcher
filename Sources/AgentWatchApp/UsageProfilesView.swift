@@ -73,9 +73,12 @@ struct UsageProfilesView: View {
     }
 
     var body: some View {
+        let threads = sessions.filter { $0.source == .codex }
+        let threadsByLabel = Dictionary(
+            zip(threads.facts.map(\.transcriptLabel), threads), uniquingKeysWith: { first, _ in first })
         let request = Request(
             folders: folders.folders(for: .codex),
-            labels: Array(Set(sessions.filter { $0.source == .codex }.facts.map(\.transcriptLabel))).sorted(),
+            labels: threadsByLabel.keys.sorted(),
             reload: reload, readsTranscripts: readsTranscripts)
         VStack(alignment: .leading) {
             HStack {
@@ -115,9 +118,7 @@ struct UsageProfilesView: View {
                                     } else if case .found(let usage) = status {
                                         reading(usage.limits)
                                         if let count = usage.chatTokens,
-                                            let session = sessions.first(where: {
-                                                $0.source == .codex && $0.facts.transcriptLabel == usage.sessionLabel
-                                            })
+                                            let session = threadsByLabel[usage.sessionLabel]
                                         {
                                             Text(
                                                 "Tokens in \(session.title ?? "the observed chat") at this reading: \(count.formatted())"

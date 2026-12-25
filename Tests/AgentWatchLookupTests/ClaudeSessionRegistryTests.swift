@@ -1,99 +1,51 @@
-import AgentWatchCore
+import AgentWatchCoreBridge
 import Foundation
 import XCTest
 
 @testable import AgentWatchLookup
 
-/// Claude Code's own record of a process knows it as the agent's when its path no longer can:
-/// after an update deleted the version it runs, or while the kernel reports it under the second
-/// name a background session gave the file. `docs/agent-processes.md`,
-/// «Почему живой агент находится только у Claude».
+/// Where Claude Code's records of its processes are found. What a record says, and whose it is, is
+/// checked in the core (`claude_record`, `claude_record_recognition`).
 final class ClaudeSessionRegistryTests: XCTestCase {
-    private var directory: URL!
-
-    /// 2026-09-14 15:06:01 UTC, the start the kernel and the record both gave for the agent
-    /// left behind in `mcp-hub`.
-    private let started = Date(timeIntervalSince1970: 1_789_398_361)
+    private var folder: URL!
 
     override func setUpWithError() throws {
-        directory = URL(fileURLWithPath: "/private/tmp")
-            .appendingPathComponent("agent-watch-session-registry-tests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("agent-watch-session-registry-tests-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        try? FileManager.default.removeItem(at: folder)
     }
 
-    func testAProcessIsKnownByItsRecordWhenTheTwoStartsAgree() throws {
-        try record(#"{"pid":39806,"kind":"interactive","procStart":"Mon Sep 14 15:06:01 2026"}"#, as: "39806.json")
-        let registry = registry(starts: [39806: started])
+    /// Beside every record Claude Code keeps a `<pid>.<hash>.key` file, a record can outlive its
+    /// process, and a folder that is not there at all is a machine without Claude Code.
+    func testOnlyRecordsOfRunningProcessesAreReadAndAMissingFolderHoldsNone() throws {
+        try record("kept", as: "39806.json")
+        try record("a key", as: "39806.db773a6c.key")
+        try record("no number", as: "notes.json")
+        try record("gone", as: "7.json")
 
-        XCTAssertTrue(registry.recordsLiveProcess(39806))
-        XCTAssertEqual(registry.liveProcessIDs(), [39806])
-    }
-
-    /// The record is a file, and a file can outlive its process; the number then comes back
-    /// attached to a stranger, who must not become a row.
-    func testANumberHandedOutAgainIsNotTheRecordedProcess() throws {
-        try record(#"{"pid":39806,"procStart":"Mon Sep 14 15:06:01 2026"}"#, as: "39806.json")
-        let registry = registry(starts: [39806: started + 3_600])
-
-        XCTAssertFalse(registry.recordsLiveProcess(39806))
-        XCTAssertEqual(registry.liveProcessIDs(), [])
-    }
-
-    func testAProcessThatHasGoneIsNotKnown() throws {
-        try record(#"{"pid":39806,"procStart":"Mon Sep 14 15:06:01 2026"}"#, as: "39806.json")
-
-        XCTAssertFalse(registry(starts: [:]).recordsLiveProcess(39806))
-    }
-
-    /// Without a start there is no telling the recorded process from a stranger under its
-    /// number — and here the answer builds a row, so it is refused rather than trusted.
-    func testARecordWithoutAStartKnowsNoProcess() throws {
-        try record(#"{"pid":39806,"kind":"interactive"}"#, as: "39806.json")
-
-        XCTAssertFalse(registry(starts: [39806: started]).recordsLiveProcess(39806))
-    }
-
-    func testARecordAboutAnotherProcessSpeaksForNeither() throws {
-        try record(#"{"pid":401,"procStart":"Mon Sep 14 15:06:01 2026"}"#, as: "400.json")
-        let registry = registry(starts: [400: started, 401: started])
-
-        XCTAssertFalse(registry.recordsLiveProcess(400))
-        XCTAssertFalse(registry.recordsLiveProcess(401))
-        XCTAssertEqual(registry.liveProcessIDs(), [])
-    }
-
-    /// Beside every record Claude Code keeps a `<pid>.<hash>.key` file, and a folder that is
-    /// not there at all is a machine without Claude Code.
-    func testOnlyRecordsAreReadAndAMissingFolderKnowsNothing() throws {
-        try record(#"{"pid":39806,"procStart":"Mon Sep 14 15:06:01 2026"}"#, as: "39806.db773a6c.key")
-        try record(#"{"pid":39806,"procStart":"Mon Sep 14 15:06:01 2026"}"#, as: "notes.json")
-        try record("not json", as: "7.json")
-
-        XCTAssertEqual(registry(starts: [39806: started, 7: started]).liveProcessIDs(), [])
-        let started = started
-        let missing = ClaudeSessionRegistry(
-            directory: directory.appendingPathComponent("absent", isDirectory: true),
-            startTime: { _ in started }
-        )
-        XCTAssertEqual(missing.liveProcessIDs(), [])
-        XCTAssertFalse(missing.recordsLiveProcess(39806))
+        XCTAssertEqual(
+            ClaudeSessionRegistry.records(of: [39806, 40], inFolders: [folder]),
+            [ProcessSearch.Record(processID: 39806, text: "kept")])
+        XCTAssertEqual(
+            ClaudeSessionRegistry.records(
+                of: [39806], inFolders: [folder.appendingPathComponent("absent", isDirectory: true)]),
+            [])
     }
 
     /// Measured on Claude Code 2.1.294: a Claude started with `CLAUDE_CONFIG_DIR` keeps its
-    /// record in that folder and none under `~/.claude`. Every listed folder is read.
+    /// record in that folder and none under `~/.claude`. Every listed folder is read, in order.
     func testARecordInAnotherFolderIsFound() throws {
-        let other = directory.appendingPathComponent("other-folder-sessions", isDirectory: true)
-        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-        try Data(#"{"pid":39806,"procStart":"Mon Sep 14 15:06:01 2026"}"#.utf8)
-            .write(to: other.appendingPathComponent("39806.json"))
-        let registry = ClaudeSessionRegistry(directories: [directory, other], startTime: { [started] _ in started })
+        let other = folder.appendingPathComponent("other", isDirectory: true)
+        try record("default", as: "1.json")
+        try record("other", as: "2.json", in: other)
+        try record("left behind", as: "1.json", in: other)
 
-        XCTAssertTrue(registry.recordsLiveProcess(39806))
-        XCTAssertEqual(registry.liveProcessIDs(), [39806])
+        let found = ClaudeSessionRegistry.records(of: [1, 2], inFolders: [folder, other])
+        XCTAssertEqual(found.first, ProcessSearch.Record(processID: 1, text: "default"))
+        XCTAssertEqual(Set(found.map(\.text)), ["default", "other", "left behind"])
     }
 
     /// A process that died without removing its record leaves the file, and its number may go to
@@ -125,27 +77,9 @@ final class ClaudeSessionRegistryTests: XCTestCase {
         XCTAssertEqual(chosen(startedAt: nil), files[0].path)
     }
 
-    /// A hook runs inside the Claude it reports for, with that Claude's environment: the
-    /// variable is how it finds its own process's record.
-    func testAHookLooksWhereItsOwnClaudeKeepsRecords() {
-        let home = URL(fileURLWithPath: "/Users/someone")
-
-        XCTAssertEqual(
-            ClaudeSessionRegistry.defaultDirectories(
-                environment: ["CLAUDE_CONFIG_DIR": "/Users/someone/.claude-work"], home: home
-            )
-            .map(\.path),
-            ["/Users/someone/.claude-work/sessions"])
-        XCTAssertEqual(
-            ClaudeSessionRegistry.defaultDirectories(environment: [:], home: home).map(\.path),
-            ["/Users/someone/.claude/sessions"])
-    }
-
-    private func registry(starts: [Int32: Date]) -> ClaudeSessionRegistry {
-        ClaudeSessionRegistry(directory: directory, startTime: { starts[$0] })
-    }
-
-    private func record(_ contents: String, as name: String) throws {
+    private func record(_ contents: String, as name: String, in folder: URL? = nil) throws {
+        let directory = ClaudeSessionRegistry.directory(inFolder: folder ?? self.folder)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(contents.utf8).write(to: directory.appendingPathComponent(name))
     }
 }

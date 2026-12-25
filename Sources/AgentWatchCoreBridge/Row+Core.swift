@@ -387,9 +387,11 @@ public enum RowCore {
         private enum CodingKeys: String, CodingKey { case op, style, figures }
     }
 
-    private struct Figure: Encodable {
+    struct Figure: Codable {
         let footprint: UInt64
         let cpuLoad: Double?
+
+        var figure: ResourceFigure { ResourceFigure(footprint: footprint, cpuLoad: cpuLoad) }
 
         init(_ figure: ResourceFigure) {
             footprint = figure.footprint

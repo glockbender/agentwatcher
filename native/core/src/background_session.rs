@@ -1,5 +1,4 @@
-//! Reaching a background session, the one row with no window of its own, as Swift's
-//! `BackgroundSessionAttach` does it.
+//! Reaching a background session, the one row with no window of its own.
 //!
 //! Claude Code runs such a session apart from every terminal, and its process tree never leads to
 //! one. What there is instead is a door: `claude attach <job id>` shows the session in whatever
@@ -9,7 +8,7 @@
 //! answered with nothing rather than with a guess.
 //!
 //! Nothing here opens a record or starts a terminal: the caller hands over the bytes. Which of
-//! Ghostty's tabs shows the session already is Swift's alone.
+//! Ghostty's tabs shows the session already is the Mac app's question (`BackgroundSessionAttach`).
 
 use crate::agent_install::shell_quoted;
 use crate::foreign_json;
@@ -82,7 +81,7 @@ pub const LONGEST_LINE: usize = 1024;
 /// `CLAUDE_CONFIG_DIR` lists none of another's sessions, measured on Claude Code 2.1.354. It is
 /// named through `env`, because every shell runs it alike; `env` looks for a program, so a
 /// `claude` that is only an alias of the shell is not found. A folder with a quote, a backslash, a
-/// `!` or a control character is refused: the line passes through a script and a shell, and each
+/// `!`, a control character or an invisible one is refused: the line passes through a script and a shell, and each
 /// reads those in its own way (`tcsh` expands a `!` even between single quotes). So is one too
 /// long for a terminal's line.
 pub fn command(job_id: &str, folder: Option<&str>) -> Option<String> {
@@ -93,12 +92,26 @@ pub fn command(job_id: &str, folder: Option<&str>) -> Option<String> {
     let refused = |character: char| {
         matches!(character, '\'' | '"' | '\\' | '!' | '\u{2028}' | '\u{2029}')
             || character.is_control()
+            || is_format(character)
     };
     if !folder.starts_with('/') || folder.chars().any(refused) {
         return None;
     }
     let line = format!("env CLAUDE_CONFIG_DIR={} {attach}", shell_quoted(folder));
     (line.len() < LONGEST_LINE).then_some(line)
+}
+
+/// A character that changes how others are drawn and shows nothing itself (Unicode's `Cf`), of a
+/// joined emoji or a line that runs right to left. A terminal shows a line with one in another
+/// order or width than it is read. The ranges are Unicode 17's.
+const fn is_format(character: char) -> bool {
+    matches!(character,
+        '\u{AD}' | '\u{600}'..='\u{605}' | '\u{61C}' | '\u{6DD}' | '\u{70F}'
+        | '\u{890}'..='\u{891}' | '\u{8E2}' | '\u{180E}' | '\u{200B}'..='\u{200F}'
+        | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206F}'
+        | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFB}' | '\u{110BD}' | '\u{110CD}'
+        | '\u{13430}'..='\u{1343F}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
+        | '\u{E0001}' | '\u{E0020}'..='\u{E007F}')
 }
 
 /// The job a click attaches to, by the record found for the session's process, or why there is
