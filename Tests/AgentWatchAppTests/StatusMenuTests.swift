@@ -667,7 +667,12 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
     var agentsResources: ResourceReport.AgentsText?
     var usageLimits: [AgentUsageLimits] = []
     var settingsFileNote: String?
-    func openSettingsFileAgain() {}
+    /// What the file turns out to say when it is read again.
+    var editedByHand: () -> Void = {}
+    func openSettingsFileAgain() {
+        calls.append("openSettingsFileAgain")
+        editedByHand()
+    }
     var isWidgetVisible = false
     var isEventDebugVisible = false
     var checksForUpdatesOnLaunch = true
