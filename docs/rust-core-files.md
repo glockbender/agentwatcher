@@ -14,7 +14,8 @@
 `session-resources.json` — история расхода по сессиям. Формат обоих — форма `JSONEncoder` Swift
 без настроек, и Rust пишет её, а не свою. Где лежат файлы и как заменяются, решает вызывающий. Перенесены `testTheViewerIsRememberedWithTheRow`,
 `testAMemoryWrittenBeforeThisFieldExistedStillReads`,
-`testARememberedSessionFromBeforeThisFieldDecodes` и `testARecordSurvivesTheTripThroughAFile`.
+`testARememberedSessionFromBeforeThisFieldDecodes` и `testARecordSurvivesTheTripThroughAFile`; у
+последнего пары на Swift больше нет.
 
 В `Fixtures/Memory/` лежат четыре файла, которые записал Swift (замер: macOS 27.2): сессия со
 всеми полями, она же после отбора хранилища, сессия с одними обязательными полями и история

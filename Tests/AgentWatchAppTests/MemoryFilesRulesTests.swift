@@ -111,22 +111,8 @@ final class MemoryFilesRulesTests: XCTestCase {
             let read = try XCTUnwrap(MemoryFilesCore.readSessionMemory(Data(text.utf8)), text)
             XCTAssertEqual(read.sessions, [], text)
             XCTAssertEqual(read.agentProcesses, [], text)
-            XCTAssertEqual(MemoryFilesCore.readResourceHistory(Data(text.utf8)), [:], text)
         }
         let old = Data("{\"sessions\": []}".utf8)
         XCTAssertEqual(try XCTUnwrap(MemoryFilesCore.readSessionMemory(old)).agentProcesses, [])
-    }
-
-    func testTheResourceFileReadsBackAsItWasWritten() throws {
-        let records = [
-            "a": SessionResourceRecord(
-                peakFootprint: 1_234_567_890, cpuTime: 12.5, lastSeenAt: Date(timeIntervalSinceReferenceDate: 100)),
-            "codex:b": SessionResourceRecord(
-                peakFootprint: 0, cpuTime: 0, lastSeenAt: Date(timeIntervalSinceReferenceDate: -1.5)),
-        ]
-        for written in [records, [:]] {
-            let file = try XCTUnwrap(MemoryFilesCore.resourceHistoryFile(written))
-            XCTAssertEqual(MemoryFilesCore.readResourceHistory(Data(file.utf8)), written)
-        }
     }
 }

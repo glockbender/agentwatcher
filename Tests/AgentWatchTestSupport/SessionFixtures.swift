@@ -158,3 +158,17 @@ extension HookCaptureRedactor {
         return "id_" + digest.prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 }
+
+/// One session's record in `session-resources.json`.
+public struct KeptResourceRecord: Decodable, Equatable, Sendable {
+    public let peakFootprint: UInt64
+    public let cpuTime: TimeInterval
+    public let lastSeenAt: Date
+}
+
+/// The records of `session-resources.json` in `folder`, by session identifier.
+public func keptRecords(in folder: URL) throws -> [String: KeptResourceRecord] {
+    struct File: Decodable { let sessions: [String: KeptResourceRecord] }
+    let bytes = try Data(contentsOf: folder.appendingPathComponent("session-resources.json"))
+    return try JSONDecoder().decode(File.self, from: bytes).sessions
+}

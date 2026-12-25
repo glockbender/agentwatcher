@@ -10,6 +10,8 @@
 
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
+
 use super::{ClaudeSessionRecord, DiscoveredAgentProcess};
 use crate::time::Moment;
 use crate::wire::{AgentSource, SessionClientKind};
@@ -178,7 +180,8 @@ pub trait AgentProcessRules {
 }
 
 /// Whose a process that holds many sessions is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum SharedHostKind {
     /// The agent's desktop application's: its sessions are the application's chats.
     Application,

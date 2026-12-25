@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import AppKit
 import Foundation
 import XCTest
@@ -52,7 +53,8 @@ final class ResourceMonitorTests: XCTestCase {
         await fulfillment(of: [reported], timeout: 10)
         monitor.stop()
 
-        XCTAssertGreaterThan(monitor.report?.sessions["claude:a"]?.parts[.agent]?.footprint ?? 0, 0)
+        let agent = monitor.report?.sessions["claude:a"]?.parts.first { $0.part == .agent }
+        XCTAssertGreaterThan(agent?.usage.footprint ?? 0, 0)
         XCTAssertEqual(lines.count, 1)
     }
 

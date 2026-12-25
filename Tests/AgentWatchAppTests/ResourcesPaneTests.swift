@@ -1,5 +1,6 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
+import AgentWatchTestSupport
 import XCTest
 
 @testable import AgentWatchApp

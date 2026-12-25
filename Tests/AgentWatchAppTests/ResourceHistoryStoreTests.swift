@@ -22,8 +22,10 @@ final class ResourceHistoryStoreTests: XCTestCase {
         closed.phase = .sessionClosed
         store.sessionsChanged([closed])
 
-        let next = ResourceHistoryStore(directoryURL: folder)
-        XCTAssertEqual(next.history.records[session.id]?.peakFootprint, 612 << 20)
+        XCTAssertEqual(try keptRecords(in: folder)[session.id]?.peakFootprint, 612 << 20)
+        ResourceHistoryStore(directoryURL: folder).save()
+        XCTAssertEqual(
+            try keptRecords(in: folder)[session.id]?.peakFootprint, 612 << 20, "the next launch goes on from the file")
     }
 
     /// A row dismissed while its agent still runs has ended for the widget, and is written too.
@@ -48,7 +50,7 @@ final class ResourceHistoryStoreTests: XCTestCase {
 
         store.save()
 
-        XCTAssertNotNil(ResourceHistoryStore(directoryURL: folder).history.records[session.id])
+        XCTAssertNotNil(try keptRecords(in: folder)[session.id])
     }
 
     private func measuredSession() -> SessionSnapshot {

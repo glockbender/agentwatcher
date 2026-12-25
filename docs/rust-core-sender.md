@@ -62,7 +62,8 @@ Codex.
 `/Applications/ChatGPT.app/`, части пути делятся по `/`. К ним у ядра добавлены папки пакетов Windows,
 которых у Swift нет: `desktop_application` называет приложение по пути, а `shared_host` спрашивает
 и программы над хостом, потому что `codex` Codex Desktop лежит вне пакета. Эти случаи — только у Rust,
-в `tests/agent_process_rules.rs` и `tests/resource_sampler.rs` пакета `lookup`. Только у
+в `tests/agent_process_rules.rs` и `tests/resource_sampler.rs` пакета `lookup`. У Swift
+правил о процессах нет, и на Mac проход замера спрашивает те же правила. Только у
 Rust и правило, какой `codex` в терминале может показывать тред общего сервера (`codex_clients`): Swift
 приносит ему список программ и без ядра отвечает, что поднимать нечего. Вызывающий на Windows передаёт
 `PathSpelling`: `\` тоже разделяет, программа кончается на `.exe`, — и командную строку процесса,

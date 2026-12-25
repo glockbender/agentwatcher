@@ -9,17 +9,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::engine_bridge::optional;
 use crate::memory_files::SessionRecord;
-use crate::menu::{
-    attention_name, machine_line, menu_session_lines, summary_line, widget_line_title,
-};
+use crate::menu::{attention_name, menu_session_lines, summary_line, widget_line_title};
 use crate::menu_icon::{breath_fraction, grid_columns, sphere_layout};
-use crate::resource_figures::{MachineFigure, ResourceFigure};
-use crate::resources::MemoryPressure;
 use crate::session::{SessionAttention, SessionAttentionCounts, SessionSnapshot};
 use crate::widget_card::overflow_badge;
 
@@ -87,49 +81,6 @@ pub(crate) fn session_lines(
         "isEnabled": line.is_enabled,
         "leadsToQuestion": line.leads_to_question,
     })).collect::<Vec<_>>() }))
-}
-
-/// The machine's memory and load, as the menu line reads them.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Machine {
-    physical: u64,
-    used: u64,
-    swap_used: u64,
-    #[serde(default)]
-    pressure: Option<String>,
-    #[serde(default)]
-    cores: Option<u32>,
-    #[serde(default)]
-    load: Option<f64>,
-}
-
-/// The machine line and its tooltip, `machine` naming the system. `None` for a pressure this
-/// core does not know.
-pub(crate) fn machine(machine: &str, figure: &Machine) -> Option<Value> {
-    let pressure = optional(figure.pressure.as_deref(), MemoryPressure::named).ok()?;
-    // The line reads none of the shares of the machine: only its memory and load.
-    let nothing = ResourceFigure {
-        footprint: 0,
-        cpu_load: None,
-    };
-    let line = machine_line(
-        machine,
-        &MachineFigure {
-            physical: figure.physical,
-            used: figure.used,
-            swap_used: figure.swap_used,
-            pressure,
-            cores: figure.cores,
-            load: figure.load,
-            agents: nothing,
-            applications: nothing,
-            agent_watch: None,
-            left_behind: nothing,
-            everything_else: nothing,
-        },
-    );
-    Some(json!({ "title": line.title, "tooltip": line.tooltip }))
 }
 
 /// Where each of `count` cells stands, as columns of indices, top first.
@@ -223,14 +174,6 @@ mod tests {
         assert_eq!(
             ask(&json!({ "op": "widgetLineTitle", "isWidgetVisible": true })),
             Some(json!("Hide Widget"))
-        );
-        assert_eq!(
-            ask(&json!({ "op": "machineLine", "machine": "Mac", "figure": {
-                "physical": 17_179_869_184_u64, "used": 10_737_418_240_u64, "swapUsed": 0,
-                "cores": 8, "load": 2.0 } })),
-            Some(
-                json!({ "title": "Mac · 10.0 GB RAM · 25% CPU", "tooltip": "10.0 GB of 16.0 GB" })
-            )
         );
         assert_eq!(
             ask(&json!({ "op": "iconGrid", "count": 3 })),

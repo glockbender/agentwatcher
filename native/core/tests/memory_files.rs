@@ -1,7 +1,7 @@
 //! The files the app keeps between launches, in the form the Swift app writes them.
 //!
-//! The four cases the Swift side tests with its encoder — `testARecordSurvivesTheTripThroughAFile`
-//! from `ResourceHistoryTests`, `testTheViewerIsRememberedWithTheRow` from `SessionForkTests`,
+//! The three cases the Swift side tests too — `testTheViewerIsRememberedWithTheRow` from
+//! `SessionForkTests`,
 //! `testAMemoryWrittenBeforeThisFieldExistedStillReads` from `DiscoveredProcessTests` and
 //! `testARememberedSessionFromBeforeThisFieldDecodes` from `SessionOrderingTests` — under the
 //! same names, and after them the cases only this side has.

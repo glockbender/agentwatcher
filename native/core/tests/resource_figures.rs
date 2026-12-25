@@ -1,7 +1,4 @@
 //! The figure the menu shows beside its summary, and how every figure is written.
-//!
-//! The cases of `ResourceFiguresTests` on the Swift side, under the same names, and the rules
-//! those leave open; which case has no pair there is listed in `docs/rust-core-plan.md`.
 
 mod support;
 

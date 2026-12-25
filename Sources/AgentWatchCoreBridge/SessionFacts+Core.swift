@@ -74,14 +74,13 @@ extension Collection where Element == SessionSnapshot {
     /// or nothing used for a thread whose agent is a shared host and which runs no command. The
     /// held figures alone without an answer.
     public func rowFigures(holding held: [ResourceFigure?]) -> [ResourceFigure?] {
-        let rule = Rule(
-            rule: "figures", sessions: map(FactsSession.init), held: held.map { $0.map(RowCore.Figure.init) })
-        guard let figures = RustCore.ask(Envelope(rule: rule), answering: [RowCore.Figure?].self),
+        let rule = Rule(rule: "figures", sessions: map(FactsSession.init), held: held)
+        guard let figures = RustCore.ask(Envelope(rule: rule), answering: [ResourceFigure?].self),
             figures.count == held.count
         else {
             return held
         }
-        return figures.map { $0?.figure }
+        return figures
     }
 }
 
@@ -162,7 +161,7 @@ private struct Rule: Encodable {
     let rule: String
     var sessions: [FactsSession]?
     var includingHeadlessRuns: Bool?
-    var held: [RowCore.Figure?]?
+    var held: [ResourceFigure?]?
 }
 
 private struct FactsSession: Encodable {

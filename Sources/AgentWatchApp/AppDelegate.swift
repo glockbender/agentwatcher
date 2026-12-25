@@ -675,7 +675,7 @@ extension AppDelegate: StatusMenuHost, SettingsHost {
         menuBarCounts
     }
 
-    var resourceFigure: ResourceFigure? {
+    var agentsResources: ResourceReport.AgentsText? {
         guard resourceSettings.isEnabled, resourceSettings.showsInMenu else {
             return nil
         }

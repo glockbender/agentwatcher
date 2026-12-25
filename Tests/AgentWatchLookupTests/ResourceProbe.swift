@@ -23,65 +23,38 @@ final class ResourceProbe: XCTestCase {
         let roots = Set(open.facts.flatMap(\.rootProcessIDs))
         var sampler = ProcessResourceSampler()
 
-        let (firstTable, coldMilliseconds) = timed { sampler.sample(rootProcessIDs: roots, at: Date()) }
-        let first = ResourceAttribution.report(table: firstTable, sessions: open, previous: nil)
-        Thread.sleep(forTimeInterval: 5)
-        let (table, warmMilliseconds) = timed { sampler.sample(rootProcessIDs: roots, at: Date()) }
-        let (report, attributionMilliseconds) = timed {
-            ResourceAttribution.report(table: table, sessions: open, previous: first)
+        let (cold, coldMilliseconds) = timed {
+            sampler.sample(rootProcessIDs: roots, sessions: open, previous: nil, at: Date())
         }
+        let first = try XCTUnwrap(cold)
+        Thread.sleep(forTimeInterval: 5)
+        let (warm, warmMilliseconds) = timed {
+            sampler.sample(rootProcessIDs: roots, sessions: open, previous: first, at: Date())
+        }
+        let report = try XCTUnwrap(warm)
 
         var lines = [
             "rows \(rows.count), open \(open.count), with a process \(roots.count)",
-            "processes sampled \(table.processes.count), hosts \(table.hosts.map(\.processID))",
-            String(
-                format: "pass: cold %.1f ms, warm %.1f ms, attribution %.2f ms",
-                coldMilliseconds, warmMilliseconds, attributionMilliseconds),
+            String(format: "pass with its report: cold %.1f ms, warm %.1f ms", coldMilliseconds, warmMilliseconds),
+            ResourceMonitorSchedule.summary(of: report, milliseconds: warmMilliseconds),
         ]
         let rootOf = Dictionary(
             open.compactMap { row in row.facts.rootProcessIDs.first.map { (row.id, $0) } }
         ) { first, _ in first
         }
         for session in report.sessions.values.sorted(by: { $0.total.footprint > $1.total.footprint }) {
-            let parts = session.parts.sorted { $0.value.footprint > $1.value.footprint }.prefix(4)
-                .map { "\(describe($0.key)) \(megabytes($0.value.footprint))" }
+            let parts = session.parts.sorted { $0.usage.footprint > $1.usage.footprint }.prefix(4)
+                .map { "\($0.part.name ?? $0.part.kind) \(megabytes($0.usage.footprint))" }
             lines.append(
                 "session \(session.sessionID.prefix(16)) root \(rootOf[session.sessionID].map(String.init) ?? "-")"
                     + " footprint \(megabytes(session.total.footprint)) resident \(megabytes(session.total.resident))"
                     + " load \(session.cpuLoad.map { String(format: "%.3f", $0) } ?? "-") · \(parts.joined(separator: ", "))"
             )
         }
-        for host in report.hosts {
-            let parts = host.parts.sorted { $0.value.footprint > $1.value.footprint }.prefix(6)
-                .map { "\(describe($0.key)) \(megabytes($0.value.footprint))/\($0.value.processCount)p" }
-            lines.append(
-                "host \(host.host.processID) footprint \(megabytes(host.total.footprint))"
-                    + " load \(host.cpuLoad.map { String(format: "%.3f", $0) } ?? "-") · \(parts.joined(separator: ", "))"
-            )
-        }
         lines.append(
-            "totals: agents \(megabytes(report.totals.agents.footprint)), helpers \(megabytes(report.totals.helpers.footprint)),"
-                + " commands \(megabytes(report.totals.commands.footprint)), orphans \(megabytes(report.totals.orphans.footprint)),"
-                + " unattributed \(megabytes(report.totals.unattributed.footprint))/\(report.totals.unattributed.processCount)p"
+            "agents \(report.agents?.short ?? "-"); Codex's application \(megabytes(report.codexApplication?.footprint ?? 0))"
         )
-        lines.append(
-            "this test process \(megabytes(report.agentWatch?.footprint ?? 0)); machine \(String(describing: report.machine))"
-        )
-        for application in report.applications {
-            lines.append(
-                "application \(application.name) \(megabytes(application.total.footprint))"
-                    + "/\(application.total.processCount)p load \(application.cpuLoad.map { String(format: "%.3f", $0) } ?? "-")"
-            )
-        }
-        if let machine = report.machineFigure {
-            let figure = { (figure: ResourceFigure) in ResourceFormat.short(figure) }
-            lines.append(
-                "machine used \(ResourceFormat.memory(machine.used)) of \(ResourceFormat.memory(machine.physical)),"
-                    + " load \(machine.load.map { String(format: "%.2f", $0) } ?? "-") of \(machine.cores ?? 0) cores;"
-                    + " agents \(figure(machine.agents)), applications \(figure(machine.applications)),"
-                    + " left behind \(figure(machine.leftBehind)), everything else \(figure(machine.everythingElse))"
-            )
-        }
+        lines.append("\(report.machineLine?.title ?? "-"); \(report.machineLine?.tooltip ?? "-")")
         print(lines.map { "PROBE " + $0 }.joined(separator: "\n"))
     }
 
@@ -134,23 +107,5 @@ final class ResourceProbe: XCTestCase {
 
     private func megabytes(_ bytes: UInt64) -> String {
         "\(bytes >> 20) MB"
-    }
-
-    private func describe(_ part: ResourcePart) -> String {
-        switch part {
-        case .agent: "agent"
-        case let .helper(name): name
-        case .commands: "commands"
-        case .finishedCommands: "finished"
-        case .orphans: "orphans"
-        }
-    }
-
-    private func describe(_ part: HostPart) -> String {
-        switch part {
-        case .host: "host"
-        case let .helper(name, folder): "\(name)@\(folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "-")"
-        case .unclaimedCommands: "unclaimed"
-        }
     }
 }

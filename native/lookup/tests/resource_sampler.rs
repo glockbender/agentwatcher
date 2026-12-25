@@ -1,5 +1,4 @@
-//! Which processes the sampler reads and what it reads about each: `ProcessResourceSamplerTests`
-//! under the same names. The machine is invented: which session a process belongs to is the
+//! Which processes the core's sampler reads and what it reads about each. The machine is invented: which session a process belongs to is the
 //! core's `resource_attribution` question, not this one's. The case of the start buffer is in
 //! `src/system/start_buffer.rs`, and the live kernel's case is Windows's own.
 
@@ -269,6 +268,53 @@ fn host_is_found_by_its_arguments_and_its_commands_carry_thread_markers() {
     );
     // Only a host's own children are grouped by folder.
     assert_eq!(sampled(&table, 502).working_directory, None);
+}
+
+/// The server terminals share, as measured on Codex 0.179.0, is a host and no part of
+/// ChatGPT.app; its clients and a server some program started for itself are none.
+#[test]
+fn the_server_terminals_share_is_a_host_apart_from_the_application() {
+    const DAEMON: &str = "/Users/someone/.codex/packages/app-server-daemon/releases/\
+         0.179.0-aarch64-apple-darwin/bin/codex";
+    let codex = |arguments: &[&str]| process(1, "codex").path(DAEMON).arguments(arguments);
+    let machine = FakeMachine::new(vec![
+        (
+            500,
+            codex(&[
+                DAEMON,
+                "app-server",
+                "--listen",
+                "unix://",
+                "--managed-daemon",
+            ]),
+        ),
+        (
+            501,
+            process(500, "go").environment("CODEX_THREAD_ID", "thread-1"),
+        ),
+        (600, codex(&[DAEMON, "app-server"])),
+        (700, codex(&["codex", "go"])),
+    ]);
+    let mut sampler = ProcessResourceSampler::new(machine.kernel(999_999));
+
+    let table = sampler.sample(&BTreeSet::new(), moment(0));
+
+    assert_eq!(
+        table.hosts,
+        [SharedAgentHost {
+            process_id: 500,
+            source: AgentSource::Codex,
+            in_application: false,
+        }]
+    );
+    assert_eq!(table.applications, []);
+    assert_eq!(
+        sampled(&table, 501).markers,
+        [SessionMarker::new(
+            AgentSource::Codex,
+            &label_for_raw_identifier("thread-1")
+        )]
+    );
 }
 
 /// Codex Desktop on Windows: the host lies outside the package, under the application's program,

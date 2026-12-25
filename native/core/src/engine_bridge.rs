@@ -50,7 +50,10 @@ use crate::process::{ClaudeSessionState, ClaudeSessionStatus, DiscoveredProcessC
 use crate::process_search_bridge;
 use crate::record_watch_bridge;
 use crate::resource_bridge;
+use crate::resource_history::KeptResources;
+use crate::resource_history_bridge;
 use crate::resource_monitor::{DEFAULT_INTERVAL, ResourceMonitor};
+use crate::resource_sampler_bridge;
 use crate::row_bridge;
 use crate::session::{
     ActivityKind, MonitoringFault, SessionMode, SessionSnapshot, SessionThreadKind,
@@ -88,6 +91,8 @@ pub struct EngineBridge {
     engine: SessionStateEngine,
     ordering: SessionOrdering,
     monitor: ResourceMonitor,
+    /// What sessions used while they were watched.
+    resources: KeptResources,
     transcripts: TranscriptWatcher<String>,
     /// Which session each live agent process runs.
     pairs: AgentProcessPairs,
@@ -99,6 +104,7 @@ impl Default for EngineBridge {
             engine: SessionStateEngine::default(),
             ordering: SessionOrdering::default(),
             monitor: ResourceMonitor::new(false, DEFAULT_INTERVAL),
+            resources: KeptResources::default(),
             transcripts: TranscriptWatcher::new(None),
             pairs: AgentProcessPairs::default(),
         }
@@ -262,6 +268,10 @@ enum Command {
     /// the list given. Only the ordering's memory changes.
     #[serde(rename = "order")]
     Order(Order),
+    /// What sessions used while they were watched, kept between launches
+    /// (`resource_history_bridge`); only that memory changes.
+    #[serde(rename = "resourceHistory")]
+    ResourceHistory(resource_history_bridge::Call),
     /// One method of the resource monitor's schedule (`monitor_bridge`); only the schedule
     /// changes.
     #[serde(rename = "monitor")]
@@ -315,6 +325,7 @@ impl Command {
             engine,
             ordering,
             monitor,
+            resources,
             transcripts,
             pairs,
         } = state;
@@ -409,6 +420,7 @@ impl Command {
             }
             Self::Order(order) => order.run(ordering),
             Self::Monitor(call) => call.run(monitor),
+            Self::ResourceHistory(call) => call.run(resources),
             Self::Transcripts(call) => call.run(transcripts),
             Self::Session(call) => call.run(engine, pairs),
         }
@@ -619,12 +631,6 @@ enum Query {
         #[serde(default)]
         endable: BTreeMap<String, bool>,
     },
-    /// The menu's machine line and its tooltip.
-    #[serde(rename = "machineLine")]
-    MachineLine {
-        machine: String,
-        figure: menu_bridge::Machine,
-    },
     /// Where each cell of the icon's grid stands.
     #[serde(rename = "iconGrid")]
     IconGrid { count: usize },
@@ -749,7 +755,6 @@ pub fn query(command: &[u8]) -> Option<Vec<u8>> {
             listing,
             endable,
         } => menu_bridge::session_lines(&sessions, &listing, &endable)?,
-        Query::MachineLine { machine, figure } => menu_bridge::machine(&machine, &figure)?,
         Query::IconGrid { count } => menu_bridge::grid(count),
         Query::SphereLayout {
             counts,
@@ -949,12 +954,14 @@ enum Reading {
         search: process_search_bridge::Search,
         answers: process_search_bridge::Answers,
     },
+    /// One pass of the resource monitor over the machine (`resource_sampler_bridge`).
+    #[serde(rename = "sampleResources")]
+    SampleResources {
+        answers: resource_sampler_bridge::Answers,
+    },
     /// `sessions-remembered.json` read back (`memory_bridge`).
     #[serde(rename = "readSessionMemory")]
     ReadSessionMemory,
-    /// `session-resources.json` read back (`memory_bridge`).
-    #[serde(rename = "readResourceHistory")]
-    ReadResourceHistory,
     /// The bytes a read back of a Codex transcript asked for (`codex_recovery_bridge`).
     #[serde(rename = "codexRecoveryStep")]
     CodexRecoveryStep {
@@ -1011,8 +1018,8 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         Reading::SearchProcesses { search, answers } => {
             process_search_bridge::answer(&search, answers, bytes)?
         }
+        Reading::SampleResources { answers } => resource_sampler_bridge::answer(answers, bytes)?,
         Reading::ReadSessionMemory => memory_bridge::read_sessions(bytes)?,
-        Reading::ReadResourceHistory => memory_bridge::read_resources(bytes)?,
         Reading::CodexRecoveryStep { state } => codex_recovery_bridge::take(state, bytes)?,
         Reading::WatchTranscript { source, read } => {
             transcript_watch_bridge::read(read, source, bytes)?

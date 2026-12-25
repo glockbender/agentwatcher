@@ -559,9 +559,9 @@ final class WidgetRenderProbe: XCTestCase {
         let claude = SessionResources(
             sessionID: measured[0].id,
             parts: [
-                .agent: ResourceUsage(footprint: 237 << 20),
-                .helper("plata-mcp"): ResourceUsage(footprint: 238 << 20),
-                .commands: ResourceUsage(footprint: 6 << 20),
+                .init(part: .agent, usage: ResourceUsage(footprint: 237 << 20)),
+                .init(part: .helper("plata-mcp"), usage: ResourceUsage(footprint: 238 << 20)),
+                .init(part: .commands, usage: ResourceUsage(footprint: 6 << 20)),
             ],
             total: ResourceUsage(footprint: 481 << 20, resident: 300 << 20),
             cpuLoad: 0.25)
@@ -571,7 +571,7 @@ final class WidgetRenderProbe: XCTestCase {
         // A chat of the Codex app has no process of its own: its commands, then the whole app.
         let commands = ResourceUsage(footprint: 84 << 20)
         let thread = SessionResources(
-            sessionID: measured[1].id, parts: [.commands: commands], total: commands, cpuLoad: 0.02)
+            sessionID: measured[1].id, parts: [.init(part: .commands, usage: commands)], total: commands, cpuLoad: 0.02)
         try draw(
             hoverCard(
                 for: testSession(source: .codex, clientKind: .desktop, lastObservedAt: now),

@@ -200,8 +200,7 @@ final class ResourceMonitor {
         Task.detached(priority: .utility) { [sampler] in
             var sampler = sampler
             let started = DispatchTime.now().uptimeNanoseconds
-            let table = sampler.sample(rootProcessIDs: roots, at: moment)
-            let report = ResourceAttribution.report(table: table, sessions: open, previous: previous)
+            let report = sampler.sample(rootProcessIDs: roots, sessions: open, previous: previous, at: moment)
             let milliseconds = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
             await MainActor.run { [weak self, sampler] in
                 self?.finish(report, sampler: sampler, at: moment, generation: generation, milliseconds: milliseconds)
@@ -210,7 +209,7 @@ final class ResourceMonitor {
     }
 
     private func finish(
-        _ report: ResourceReport, sampler: ProcessResourceSampler, at moment: Date, generation: UInt64,
+        _ report: ResourceReport?, sampler: ProcessResourceSampler, at moment: Date, generation: UInt64,
         milliseconds: Double
     ) {
         self.sampler = sampler

@@ -7,7 +7,7 @@
 //! Apart from the session's snapshot on purpose: a figure that moves with every reading would
 //! make every row look changed, and a row is rebuilt only when its snapshot is.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::resources::ResourceReport;
 use crate::time::Moment;
@@ -106,5 +106,46 @@ impl ResourceHistory {
         for (_, id) in oldest.into_iter().take(excess) {
             self.records.remove(&id);
         }
+    }
+}
+
+/// The history, and which open sessions this launch has measured: it is written when one of them
+/// ends, because the figures of an open session move with every reading.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct KeptResources {
+    history: ResourceHistory,
+    /// Sessions a reading held that have not been seen to end since.
+    measured: BTreeSet<String>,
+}
+
+impl KeptResources {
+    /// Goes on from the records a previous launch wrote.
+    pub fn new(records: BTreeMap<String, SessionResourceRecord>) -> Self {
+        Self {
+            history: ResourceHistory::new(records, ResourceHistory::DEFAULT_LIMIT),
+            measured: BTreeSet::new(),
+        }
+    }
+
+    pub fn records(&self) -> &BTreeMap<String, SessionResourceRecord> {
+        self.history.records()
+    }
+
+    pub fn add(&mut self, report: &ResourceReport) {
+        self.history.add(report);
+        self.measured.extend(report.sessions.keys().cloned());
+    }
+
+    /// Whether some open session was measured: until then its end writes nothing.
+    pub fn awaits_an_end(&self) -> bool {
+        !self.measured.is_empty()
+    }
+
+    /// Takes the sessions that are open now. Whether one that was measured has ended, by closing
+    /// or by its row leaving the list, so that the records go to disk.
+    pub fn open_sessions_changed(&mut self, open: &BTreeSet<String>) -> bool {
+        let before = self.measured.len();
+        self.measured.retain(|id| open.contains(id));
+        self.measured.len() < before
     }
 }

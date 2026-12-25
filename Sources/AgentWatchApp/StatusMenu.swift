@@ -12,7 +12,7 @@ protocol StatusMenuHost: AnyObject {
     var attentionCounts: SessionAttentionCounts { get }
     /// What the agents cost together, while watching is on and the menu is to show it and a
     /// reading exists; `nil` otherwise.
-    var resourceFigure: ResourceFigure? { get }
+    var agentsResources: ResourceReport.AgentsText? { get }
     var resourceReport: ResourceReport? { get }
     var usageLimits: [AgentUsageLimits] { get }
     var isWidgetVisible: Bool { get }
@@ -159,12 +159,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
         let phrase = MenuBarSummaryText.line(for: host.attentionCounts)
         summaryItem.title = phrase
-        guard let figure = host.resourceFigure else {
+        guard let agents = host.agentsResources else {
             summaryItem.view = nil
             return
         }
         let view = summaryItem.view as? MenuSummaryView ?? MenuSummaryView()
-        view.show(phrase: phrase, figure: ResourceFormat.short(figure), spoken: ResourceFormat.spoken(figure))
+        view.show(phrase: phrase, figure: agents.short, spoken: agents.spoken)
         if summaryItem.view !== view {
             summaryItem.view = view
         }
@@ -190,8 +190,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             menu.insertItem(item, at: menu.index(of: summaryItem) + 1)
             usageItem = item
         }
-        if settings.showsMachineResourcesInMenu, let widgetItem, let machine = host.resourceReport?.machineFigure {
-            let line = Self.machineLine(machine)
+        if settings.showsMachineResourcesInMenu, let widgetItem, let line = host.resourceReport?.machineLine {
             let item = NSMenuItem.sectionHeader(title: line.title)
             item.toolTip = line.tooltip
             menu.insertItem(item, at: menu.index(of: widgetItem))
@@ -202,13 +201,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// The widget line's title for whether the widget is on screen.
     nonisolated static func widgetTitle(isWidgetVisible: Bool) -> String {
         MenuCore.widgetLineTitle(isWidgetVisible: isWidgetVisible)
-    }
-
-    /// The machine line: memory in use and the load of one core, and memory with swap and
-    /// pressure in its tooltip. No load until the number of cores is known.
-    nonisolated static func machineLine(_ machine: MachineFigure) -> (title: String, tooltip: String) {
-        // The core writes it (`machine_line`); the name of the system is this app's to give.
-        MenuCore.machineLine(machine: "Mac", figure: machine) ?? ("Mac", "")
     }
 
     /// The listed sessions, read again from the setting and the sessions. Called on opening,

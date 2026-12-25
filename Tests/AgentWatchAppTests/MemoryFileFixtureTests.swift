@@ -76,7 +76,8 @@ final class MemoryFileFixtureTests: XCTestCase {
                 }
             case "resources":
                 try Data(row.document.utf8).write(to: directory.appendingPathComponent("session-resources.json"))
-                let records = ResourceHistoryStore(directoryURL: directory).history.records
+                ResourceHistoryStore(directoryURL: directory).save()
+                let records = try keptRecords(in: directory)
                 guard let expected = row.swift, !Self.theCoreReadsAsNothing.contains(row.name) else {
                     XCTAssertEqual(records, [:], row.name)
                     continue
@@ -138,12 +139,13 @@ final class MemoryFileFixtureTests: XCTestCase {
         return SessionHistoryStore(directoryURL: directory)
     }
 
-    private func resources(from name: String) throws -> [String: SessionResourceRecord] {
+    private func resources(from name: String) throws -> [String: KeptResourceRecord] {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.copyItem(
             at: fixture(name), to: directory.appendingPathComponent("session-resources.json"))
-        return ResourceHistoryStore(directoryURL: directory).history.records
+        ResourceHistoryStore(directoryURL: directory).save()
+        return try keptRecords(in: directory)
     }
 
     private func readings() throws -> [Row] {

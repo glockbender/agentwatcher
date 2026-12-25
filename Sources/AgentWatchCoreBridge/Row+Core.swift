@@ -287,8 +287,7 @@ public enum RowCore {
         guard !figures.isEmpty else {
             return []
         }
-        return RustCore.ask(
-            ResourceTexts(style: style, figures: figures.map { $0.map(Figure.init) }), answering: [[String]].self)
+        return RustCore.ask(ResourceTexts(style: style, figures: figures), answering: [[String]].self)
     }
 
     /// The widest memory and load a row keeps room for on a machine of `cores` cores.
@@ -382,21 +381,9 @@ public enum RowCore {
     private struct ResourceTexts: Encodable {
         let op = "rowResourceTexts"
         let style: String
-        let figures: [Figure?]
+        let figures: [ResourceFigure?]
 
         private enum CodingKeys: String, CodingKey { case op, style, figures }
-    }
-
-    struct Figure: Codable {
-        let footprint: UInt64
-        let cpuLoad: Double?
-
-        var figure: ResourceFigure { ResourceFigure(footprint: footprint, cpuLoad: cpuLoad) }
-
-        init(_ figure: ResourceFigure) {
-            footprint = figure.footprint
-            cpuLoad = figure.cpuLoad
-        }
     }
 
     private struct WidestFigures: Encodable {

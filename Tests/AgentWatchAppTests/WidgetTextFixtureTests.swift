@@ -511,20 +511,15 @@ final class WidgetTextFixtureTests: XCTestCase {
                 footprint: parts.reduce(0) { $0 + $1.1 } * megabyte,
                 resident: parts.reduce(0) { $0 + $1.1 } * megabyte * 3 / 2,
                 cpuLoad: cpuLoad)
-            var usage: [ResourcePart: ResourceUsage] = [:]
-            for part in input.parts {
+            let shares = input.parts.map { part -> SessionResources.Share in
                 let name: ResourcePart =
-                    switch part.part {
-                    case "agent": .agent
-                    case "commands": .commands
-                    case "finishedCommands": .finishedCommands
-                    case "orphans": .orphans
-                    default: .helper(String(part.part.dropFirst("helper:".count)))
-                    }
-                usage[name] = ResourceUsage(footprint: part.footprint, resident: part.resident)
+                    part.part.hasPrefix("helper:")
+                    ? .helper(String(part.part.dropFirst("helper:".count))) : ResourcePart(kind: part.part, name: nil)
+                return SessionResources.Share(
+                    part: name, usage: ResourceUsage(footprint: part.footprint, resident: part.resident))
             }
             let session = SessionResources(
-                sessionID: "claude:busy", parts: usage,
+                sessionID: "claude:busy", parts: shares,
                 total: ResourceUsage(footprint: input.footprint, resident: input.resident), cpuLoad: cpuLoad)
             return (input, session)
         }

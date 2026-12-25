@@ -1,6 +1,7 @@
 import AgentWatchCore
 import AgentWatchCoreBridge
 import AgentWatchGit
+import AgentWatchTestSupport
 import AppKit
 import SwiftUI
 import XCTest

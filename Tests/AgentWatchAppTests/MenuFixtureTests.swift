@@ -94,8 +94,6 @@ final class MenuFixtureTests: XCTestCase {
         let widgetTitles: [WidgetTitle]
         /// The session lines for each listing, with a way to end the agent and without one.
         let sessionLines: [Listing]
-        /// The machine line for each figure.
-        let machineLines: [Machine]
 
         init() {
             let values = [0, 1, 2, 7]
@@ -125,25 +123,6 @@ final class MenuFixtureTests: XCTestCase {
                         reach: { MenuFixtureTests.reach(of: $0, canEnd: canEnd) })
                     return Listing(listing: listing.map(\.rawValue), canEnd: canEnd, lines: lines.map(Line.init))
                 }
-            }
-            let nothing = ResourceFigure(footprint: 0, cpuLoad: nil)
-            let gigabyte: UInt64 = 1 << 30
-            let figures: [(UInt64, UInt64, UInt64, MemoryPressure?, Int?, Double?)] = [
-                (16 * gigabyte, 10 * gigabyte, 0, nil, 8, 2),
-                (16 * gigabyte, 900 << 20, 3 * gigabyte / 2, .warning, nil, 1),
-                (8 * gigabyte, 7 * gigabyte + 300 << 20, gigabyte, .critical, 0, 3),
-                (32 * gigabyte, 0, 0, .normal, 10, 0.004),
-                (64 * gigabyte, 1023 << 20, 1 << 20, nil, 12, nil),
-            ]
-            machineLines = figures.map { physical, used, swap, pressure, cores, load in
-                let figure = MachineFigure(
-                    physical: physical, used: used, swapUsed: swap, pressure: pressure, cores: cores, load: load,
-                    agents: nothing, applications: nothing, agentWatch: nil, leftBehind: nothing,
-                    everythingElse: nothing)
-                let line = StatusMenu.machineLine(figure)
-                return Machine(
-                    physical: physical, used: used, swapUsed: swap, pressure: pressure.map { "\($0)" }, cores: cores,
-                    load: load, title: line.title, tooltip: line.tooltip)
             }
         }
     }
@@ -192,34 +171,6 @@ final class MenuFixtureTests: XCTestCase {
             title = line.title
             isEnabled = line.isEnabled
             leadsToQuestion = line.leadsToQuestion
-        }
-    }
-
-    /// Optionals are written as `null` rather than left out: the Rust side reads every key.
-    private struct Machine: Encodable {
-        let physical: UInt64
-        let used: UInt64
-        let swapUsed: UInt64
-        let pressure: String?
-        let cores: Int?
-        let load: Double?
-        let title: String
-        let tooltip: String
-
-        private enum Keys: String, CodingKey {
-            case physical, used, swapUsed, pressure, cores, load, title, tooltip
-        }
-
-        func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: Keys.self)
-            try container.encode(physical, forKey: .physical)
-            try container.encode(used, forKey: .used)
-            try container.encode(swapUsed, forKey: .swapUsed)
-            try container.encode(pressure, forKey: .pressure)
-            try container.encode(cores, forKey: .cores)
-            try container.encode(load, forKey: .load)
-            try container.encode(title, forKey: .title)
-            try container.encode(tooltip, forKey: .tooltip)
         }
     }
 
