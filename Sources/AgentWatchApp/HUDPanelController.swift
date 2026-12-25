@@ -269,10 +269,30 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
     }
 
     /// Puts the widget where the settings file says, at the size it says, as a launch does: the
-    /// file has just been opened or was edited by hand, and the widget stood somewhere else until
-    /// then. A widget that is there already is not touched.
+    /// file has just been opened, and the widget stood somewhere else until then.
     func returnToSavedFrame(scale: CGFloat) {
-        guard let panel = window as? HUDPanel, !isAtSavedFrame(panel, scale: scale) else {
+        moveToSavedFrame(scale: scale) { _ in (self.frameStore.savedOrigin, self.frameStore.size) }
+    }
+
+    /// Follows an edit of the settings file made by hand, in what was edited alone. A height that
+    /// follows the sessions stays, and so does the top edge of a widget whose place was not edited:
+    /// the file holds the lower corner.
+    func followEditedFrame(placeEdited: Bool, sizeEdited: Bool, scale: CGFloat) {
+        guard placeEdited || sizeEdited || WidgetStyle(scale: scale).scale != style.scale else {
+            return
+        }
+        moveToSavedFrame(scale: scale) { frame in
+            var size = sizeEdited ? self.frameStore.size : frame.size
+            if self.frameStore.sizeFollowsSessions {
+                size.height = frame.height
+            }
+            let origin = placeEdited ? self.frameStore.savedOrigin : NSPoint(x: frame.minX, y: frame.maxY - size.height)
+            return (origin, size)
+        }
+    }
+
+    private func moveToSavedFrame(scale: CGFloat, to place: (NSRect) -> (origin: NSPoint?, size: NSSize)) {
+        guard let panel = window as? HUDPanel else {
             return
         }
         // The scale and its floor before the size, and the place read before the window changes:
@@ -280,18 +300,10 @@ final class HUDPanelController: NSWindowController, NSWindowDelegate {
         style = WidgetStyle(scale: scale)
         frameStore.minimumSize = style.minimumWindowSize
         panel.minSize = style.minimumWindowSize
-        let origin = frameStore.savedOrigin
-        panel.setContentSize(frameStore.size)
+        let (origin, size) = place(panel.frame)
+        panel.setContentSize(size)
         position(panel, preferredOrigin: origin)
         redrawAtScale()
-    }
-
-    /// The height counts only when a hand chose it: otherwise it is the sessions'.
-    private func isAtSavedFrame(_ panel: NSPanel, scale: CGFloat) -> Bool {
-        let saved = frameStore.size
-        return style.scale == WidgetStyle(scale: scale).scale && panel.frame.origin == frameStore.savedOrigin
-            && panel.frame.width == saved.width
-            && (frameStore.sizeFollowsSessions || panel.frame.height == saved.height)
     }
 
     /// Keeps the window at least as large as the current size needs.

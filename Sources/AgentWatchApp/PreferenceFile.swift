@@ -31,8 +31,11 @@ final class PreferenceFile {
     /// The file's bytes as this app last read or wrote them. Other bytes there before a write are
     /// an edit made by hand meanwhile.
     private var lastSeen: Data?
-    /// The write under way found settings edited by hand and took them in. Whoever applies them
-    /// waits for the caller to finish: it is in the middle of a change of its own.
+    /// The keys taken in from an edit made by hand and not applied yet: until `takeEditedKeys` the
+    /// app still shows the values it had.
+    private(set) var editedByHand: Set<String> = []
+    /// `editedByHand` has grown. Whoever applies the edit waits for the caller to finish: it is in
+    /// the middle of a change of its own.
     var onEditedByHand: (() -> Void)?
     /// A file that did not parse was just kept as `unreadableFileKeptAt`.
     var onKeptAside: ((URL) -> Void)?
@@ -134,9 +137,9 @@ final class PreferenceFile {
     /// unless the caller says that one no file holds must not count.
     @discardableResult
     func set(_ value: JSONValue, forKey key: String, countsUnsaved: Bool = true) -> Bool {
-        takeEditsByHand()
+        let changed = takeEditsByHand(before: [key: value])
         let before = values[key]
-        values[key] = value
+        values.merge(changed) { $1 }
         let saved = flush()
         if !saved, !countsUnsaved {
             values[key] = before
@@ -174,15 +177,13 @@ final class PreferenceFile {
 
     /// Puts these values back whatever they are now, in one write. For a reset.
     func replace(_ values: [String: JSONValue]) {
-        takeEditsByHand()
-        self.values.merge(values) { _, replacement in replacement }
+        let changed = takeEditsByHand(before: values)
+        self.values.merge(changed) { $1 }
         flush()
     }
 
     private func write(_ value: JSONValue, forKey key: String) {
-        takeEditsByHand()
-        values[key] = value
-        flush()
+        replace([key: value])
     }
 
     /// Tries once more a file that could not be opened, and answers whether it opened now. Its
@@ -202,8 +203,30 @@ final class PreferenceFile {
             lastSeen = data
         }
         didNotOpen = false
+        editedByHand = []
         flush()
         return true
+    }
+
+    /// The person came to the settings: takes in what they edited in the file, and tries once more a
+    /// write the disk refused.
+    func lookAgain() {
+        takeEditsByHand()
+        if !isSaved, !didNotOpen { flush() }
+    }
+
+    /// The edited keys, for the caller to apply now.
+    func takeEditedKeys() -> Set<String> {
+        defer { editedByHand = [] }
+        return editedByHand
+    }
+
+    /// The part of `change` that changes something, and the edits made by hand taken in before it. A
+    /// store writes several keys at once, and one it only repeats must not undo an edit of that key.
+    private func takeEditsByHand(before change: [String: JSONValue]) -> [String: JSONValue] {
+        let changed = change.filter { values[$0.key] != $0.value }
+        takeEditsByHand()
+        return changed
     }
 
     /// Looks at the file again before a change, and takes in what a person has edited in it since:
@@ -220,6 +243,7 @@ final class PreferenceFile {
             break
         case .unopened:
             didNotOpen = true
+            isSaved = false
         case let .unreadable(data):
             hasUnreadableFile = true
             lastSeen = data
@@ -235,6 +259,7 @@ final class PreferenceFile {
                 values[key] = stored[key]
             }
             revision += 1
+            editedByHand.formUnion(edited)
             onEditedByHand?()
         }
     }

@@ -80,13 +80,21 @@ final class HUDFrameStore: PreferenceDefaults {
     /// hand, because a new session must not resize a window someone has just placed.
     var sizeFollowsSessions: Bool { frame.sizeFollowsSessions }
 
+    /// Not over a place a person has just edited in the file: the widget moves when a session comes
+    /// or goes, and is about to go where the file says.
     func save(_ origin: NSPoint) {
+        preferences.lookAgain()
+        guard preferences.editedByHand.isDisjoint(with: Self.placeKeys) else { return }
         write(.origin(x: origin.x, y: origin.y))
     }
 
     /// A size chosen by hand, which also ends the following: a caller that saved a size without
     /// ending it would have the next refresh undo the drag.
+    ///
+    /// Not over an edited size, as with the place.
     func save(_ size: NSSize) {
+        preferences.lookAgain()
+        guard preferences.editedByHand.isDisjoint(with: Self.sizeKeys) else { return }
         write(.size(form(size), minimum: form(minimumSize)))
     }
 
@@ -95,6 +103,9 @@ final class HUDFrameStore: PreferenceDefaults {
     func resetSize() {
         write(.reset)
     }
+
+    static let placeKeys = Set((WidgetSettingsCore.writes(.origin(x: 0, y: 0)) ?? [:]).keys)
+    static let sizeKeys = Set((WidgetSettingsCore.writes(.reset) ?? [:]).keys)
 
     /// The file's frame, and a fresh file's when the core refuses this one.
     private var frame: WidgetSettingsCore.Frame {

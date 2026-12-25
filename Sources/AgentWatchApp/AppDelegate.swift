@@ -262,17 +262,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rowLayouts.onChange = { [weak self] setting in
             self?.settingChanged(setting)
         }
-        // Both once the run loop is free and nothing is being dragged: the write that found the
-        // file changed is one step of somebody's own work.
+        // Both once the run loop is free: the write that found the file changed is one step of
+        // somebody's own work.
         preferences.onEditedByHand = { [weak self] in
-            RunLoop.main.perform(inModes: [.default]) {
-                MainActor.assumeIsolated { self?.applySettingsFile() }
-            }
+            DispatchQueue.main.async { self?.applyEditsByHand() }
         }
         preferences.onKeptAside = { [weak self] kept in
-            RunLoop.main.perform(inModes: [.default]) {
-                MainActor.assumeIsolated { self?.fileWasKeptAside(kept) }
-            }
+            DispatchQueue.main.async { self?.fileWasKeptAside(kept) }
         }
         // Before anything reads a setting.
         seedDefaults()
@@ -540,18 +536,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openSettingsFileAgain() {
-        if preferences.openAgain() { applySettingsFile() }
+        if preferences.openAgain() { return applySettingsFile() }
+        let wasSaved = preferences.isSaved
+        preferences.lookAgain()
+        applyEditsByHand()
+        if preferences.isSaved != wasSaved { settingsWindow.refresh() }
+    }
+
+    /// Not while a mouse button is down: the person may be dragging the widget or its edge, and the
+    /// frame would change under the pointer.
+    private func applyEditsByHand() {
+        guard !preferences.editedByHand.isEmpty else { return }
+        guard NSEvent.pressedMouseButtons == 0 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.applyEditsByHand() }
+            return
+        }
+        applySettingsFile(edited: preferences.takeEditedKeys())
     }
 
     /// The settings came from the file and not from a control: it would not open earlier and now
-    /// did, or a person edited it while the app ran.
-    private func applySettingsFile() {
+    /// did, or a person edited these keys in it while the app ran.
+    private func applySettingsFile(edited: Set<String>? = nil) {
         seedDefaults()
         // The themes lie beside the file, and may have been as much out of reach.
         themes.reload()
         updater.followSetting()
         // First, before anything makes the widget save the place and size it has meanwhile.
-        hudController.returnToSavedFrame(scale: settings.scale)
+        if let edited {
+            hudController.followEditedFrame(
+                placeEdited: !edited.isDisjoint(with: HUDFrameStore.placeKeys),
+                sizeEdited: !edited.isDisjoint(with: HUDFrameStore.sizeKeys), scale: settings.scale)
+        } else {
+            hudController.returnToSavedFrame(scale: settings.scale)
+        }
         if settings.showsWidget != isWidgetVisible {
             hudController.toggle()
         }

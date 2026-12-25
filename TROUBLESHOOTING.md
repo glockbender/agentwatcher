@@ -232,8 +232,8 @@ session is working.
 ## Settings says "The settings file cannot be opened or written, so changes are not kept."
 
 **Why:** `settings.json` in Agent Watch's folder is there, but macOS does not let the app open or
-change it. Your settings may be in it, so the app leaves the file alone and works with the default
-ones.
+change it. Your settings may be in it, so the app leaves the file alone. It works with the settings
+it had, or with the default ones after a launch.
 
 **What to do:** In Finder choose **Go → Go to Folder…**, open
 `~/Library/Application Support/AgentWatch` and give yourself **Read & Write** for `settings.json`

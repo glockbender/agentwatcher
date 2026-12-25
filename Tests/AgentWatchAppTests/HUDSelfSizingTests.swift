@@ -99,6 +99,111 @@ final class HUDSelfSizingTests: XCTestCase {
         }
     }
 
+    /// The file edited by hand while the widget is on screen. The widget moves by itself when a session
+    /// comes, and must neither save its own frame over the edit nor move for an edit of something else.
+    func testAnEditOfTheFrameByHandIsFollowed() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first).visibleFrame
+        let start = NSPoint(x: screen.minX + 60, y: screen.minY + 420)
+        let edited = NSPoint(x: screen.minX + 90, y: screen.minY + 120)
+        struct Case {
+            let name: String
+            var edit: [String: JSONValue]
+            var scale = 1.0
+            let check: (_ before: NSRect, _ after: NSRect) -> Void
+        }
+        let cases = [
+            Case(name: "a theme", edit: ["themeMode": .string("dark")]) {
+                XCTAssertEqual($1.size.width, $0.size.width)
+            },
+            Case(name: "the scale", edit: ["widgetScale": .number(1.5)], scale: 1.5) {
+                XCTAssertGreaterThan($1.height, $0.height)
+            },
+            Case(name: "the width", edit: ["widgetWidth": .number(480)]) {
+                XCTAssertEqual($1.width, 480)
+                XCTAssertGreaterThan($0.width, 0)
+            },
+            Case(name: "the place", edit: ["widgetOriginX": .number(edited.x), "widgetOriginY": .number(edited.y)]) {
+                XCTAssertEqual($1.minX, edited.x)
+                XCTAssertGreaterThan($0.height, 0)
+            },
+            Case(
+                name: "the size",
+                edit: [
+                    "widgetSizeFollowsSessions": .bool(false), "widgetWidth": .number(500),
+                    "widgetHeight": .number(400),
+                ]
+            ) {
+                XCTAssertEqual($1.size, NSSize(width: 500, height: 400))
+                XCTAssertGreaterThan($0.height, 0)
+            },
+        ]
+        for one in cases {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("AgentWatchEditedFrame.\(UUID().uuidString)", isDirectory: true)
+            addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+            let file = directory.appendingPathComponent("settings.json")
+            let preferences = PreferenceFile(directoryURL: directory)
+            let (controller, frameStore) = try makeController(preferences)
+            defer { controller.shutdown() }
+            controller.render(WidgetState(sessions: sessions(3)))
+            let panel = try XCTUnwrap(controller.window)
+            panel.setFrameOrigin(start)
+            frameStore.save(start)
+
+            try XCTUnwrap(WidgetSettingsCore.file(holding: preferences.allValues.merging(one.edit) { $1 })).write(
+                to: file)
+            // Two more sessions come, and the widget grows downwards before anybody applies the edit.
+            controller.render(WidgetState(sessions: sessions(5)))
+            // AppKit tells of a move only from the event loop, which a test does not run.
+            let moved = Notification(name: NSWindow.didMoveNotification, object: panel)
+            controller.windowDidMove(moved)
+            let before = panel.frame
+            preferences.lookAgain()
+            let keys = preferences.takeEditedKeys()
+            XCTAssertEqual(keys, Set(one.edit.keys), one.name)
+            controller.followEditedFrame(
+                placeEdited: !keys.isDisjoint(with: HUDFrameStore.placeKeys),
+                sizeEdited: !keys.isDisjoint(with: HUDFrameStore.sizeKeys), scale: one.scale)
+
+            controller.windowDidMove(moved)
+
+            one.check(before, panel.frame)
+            if keys.isDisjoint(with: HUDFrameStore.placeKeys) {
+                XCTAssertEqual(panel.frame.maxY, before.maxY, accuracy: 0.5, "\(one.name): the top stays")
+                XCTAssertEqual(panel.frame.minX, before.minX, one.name)
+            } else {
+                XCTAssertEqual(panel.frame.origin, edited, one.name)
+            }
+            XCTAssertEqual(frameStore.savedOrigin, panel.frame.origin, one.name)
+            XCTAssertEqual(frameStore.sizeFollowsSessions, one.edit["widgetSizeFollowsSessions"] == nil, one.name)
+        }
+    }
+
+    /// A size edited by hand survives a new scale chosen in the same moment: the scale makes the
+    /// window grow to its floor, and the growth is not a size a person chose.
+    func testAnEditedSizeSurvivesANewScale() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AgentWatchEditedSize.\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let preferences = PreferenceFile(directoryURL: directory)
+        let (controller, frameStore) = try makeController(preferences)
+        defer { controller.shutdown() }
+        controller.render(WidgetState(sessions: sessions(1)))
+        let edit: [String: JSONValue] = [
+            "widgetSizeFollowsSessions": .bool(false), "widgetWidth": .number(560), "widgetHeight": .number(420),
+        ]
+        try XCTUnwrap(WidgetSettingsCore.file(holding: preferences.allValues.merging(edit) { $1 }))
+            .write(to: directory.appendingPathComponent("settings.json"))
+
+        preferences.set(2, forKey: "widgetScale")
+        controller.setScale(2)
+        XCTAssertEqual(preferences.takeEditedKeys(), Set(edit.keys))
+        controller.followEditedFrame(placeEdited: false, sizeEdited: true, scale: 2)
+
+        XCTAssertEqual(controller.window?.frame.size, NSSize(width: 560, height: 420))
+        XCTAssertEqual(frameStore.size, NSSize(width: 560, height: 420))
+    }
+
     /// A reset goes back to the size a fresh install has, not to the size the widget had
     /// before it was resized by hand — and from there the height follows the sessions again.
     func testResettingTheSizeStartsItFollowingAgain() throws {

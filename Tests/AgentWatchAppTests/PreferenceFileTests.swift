@@ -373,18 +373,18 @@ final class PreferenceFileTests: XCTestCase {
 
         let changes: [(name: String, make: () -> Void)] = [
             ("set", { preferences.set(1.5, forKey: "widgetScale") }),
-            ("replace", { preferences.replace(["widgetScale": .number(1.5)]) }),
+            ("replace", { preferences.replace(["widgetScale": .number(1.75), "mine0": .bool(true)]) }),
             ("seed", { preferences.seed(["widgetScale": .number(1.5)]) }),
             ("remove", { preferences.removeValue(forKey: "absent") }),
         ]
         for (index, change) in changes.enumerated() {
             let revision = preferences.revision
-            // One value changed, one key added, `lockWidgetSize` taken out.
+            // One value changed, one key added, `lockWidgetSize` or the key added before taken out.
             try Data(#"{"widgetBackground":"mint\#(index)","widgetScale":2,"mine\#(index)":true}"#.utf8).write(
                 to: fileURL)
             change.make()
 
-            let scale: JSONValue = .number(index < 2 ? 1.5 : 2)
+            let scale: JSONValue = .number([1.5, 1.75, 2, 2][index])
             for file in [preferences, PreferenceFile(directoryURL: directory)] {
                 XCTAssertEqual(
                     file.allValues,
@@ -402,6 +402,50 @@ final class PreferenceFileTests: XCTestCase {
         preferences.set("graphite", forKey: "widgetBackground")
         XCTAssertEqual(told, changes.count)
         XCTAssertEqual(PreferenceFile(directoryURL: directory).number(forKey: "widgetScale"), 2)
+    }
+
+    /// A store writes its whole group of keys for one change: a key it only repeats is not a change,
+    /// and an edit of it stays. The Rows page, for one, writes the template whole.
+    func testAGroupWrittenForOneChangeKeepsAnEditOfAnotherKey() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        let rows = RowLayoutStore(preferences: preferences)
+        rows.setLayout(RowLayout(parts: [.lamp, .gap, .timer], reservesDismissColumn: false))
+        var edited = preferences.allValues
+        edited["rowLayout.reservesDismissColumn"] = .bool(true)
+        try XCTUnwrap(WidgetSettingsCore.file(holding: edited)).write(to: fileURL)
+
+        rows.setLayout(RowLayout(parts: [.lamp, .gap], reservesDismissColumn: false))
+
+        let stored = RowLayoutStore(preferences: PreferenceFile(directoryURL: directory)).layout
+        XCTAssertEqual(stored, RowLayout(parts: [.lamp, .gap], reservesDismissColumn: true))
+    }
+
+    /// Coming to the settings window takes an edit in without a change to write, and writes what the
+    /// disk refused before.
+    func testComingToTheSettingsTakesAnEditIn() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let preferences = PreferenceFile(directoryURL: directory)
+        preferences.set("slate", forKey: "widgetBackground")
+        let edited = Data(#"{"widgetBackground":"mint"}"#.utf8)
+        try edited.write(to: fileURL)
+
+        preferences.lookAgain()
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "mint")
+        XCTAssertEqual(try Data(contentsOf: fileURL), edited, "a look writes nothing")
+        XCTAssertEqual(preferences.takeEditedKeys(), ["widgetBackground"])
+        XCTAssertEqual(preferences.takeEditedKeys(), [], "applied once")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
+        preferences.set("graphite", forKey: "widgetBackground")
+        let refused = !preferences.isSaved
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        try XCTSkipUnless(refused, "The runner writes into a read-only folder")
+        preferences.lookAgain()
+        XCTAssertTrue(preferences.isSaved)
+        XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "graphite")
     }
 
     /// An edit with a slip in it is kept beside the file, and the settings in force stay.
