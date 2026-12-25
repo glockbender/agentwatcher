@@ -102,8 +102,10 @@ enum WidgetMaterial: String, CaseIterable {
 extension WidgetTheme.Look {
     /// What the widget's text is drawn for. On glass the desktop, not the theme's colour, is
     /// behind the text, so the text follows light and dark mode as the Dock's labels do.
-    @MainActor func textBackground(dark: Bool) -> WidgetBackground {
-        TextBackgrounds.of(self, dark: dark, drawn: widgetMaterial.drawn)
+    /// - Parameter drawn: the material on the screen; a test names it, since this Mac's own answer
+    ///   depends on Reduce Transparency.
+    @MainActor func textBackground(dark: Bool, drawn: WidgetMaterial? = nil) -> WidgetBackground {
+        TextBackgrounds.of(self, dark: dark, drawn: drawn ?? widgetMaterial.drawn)
     }
 }
 

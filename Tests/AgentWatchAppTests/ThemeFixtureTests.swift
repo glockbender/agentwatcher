@@ -407,7 +407,8 @@ final class ThemeFixtureTests: XCTestCase {
 
         let attentions = SessionAttention.allCases
         let background = look.widgetBackground
-        let textBackground = look.textBackground(dark: dark)
+        let textBackground = look.textBackground(
+            dark: dark, drawn: look.widgetMaterial.drawn(reducesTransparency: false))
         let phaseSamples: [[SessionPhase: Int]] =
             look.dependsOnSessionPhases ? Self.phaseSamples : [[:]]
         return RecordedLook(
