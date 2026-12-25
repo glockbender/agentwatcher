@@ -21,7 +21,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "AgentWatchCore"),
-        .target(name: "AgentWatchGit"),
+        .target(name: "AgentWatchGit", dependencies: ["AgentWatchCoreBridge"]),
         .testTarget(name: "AgentWatchGitTests", dependencies: ["AgentWatchGit"]),
         .executableTarget(
             name: "AgentWatchApp",

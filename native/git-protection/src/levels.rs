@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn patterns_follow_the_shared_fixture() {
-        // The Swift side reads the same file, so the two matchers cannot drift apart.
+        // The core's tests read the same file, so the two matchers cannot drift apart.
         let cases: Vec<Value> =
             serde_json::from_str(include_str!("../tests/fixtures/branch-patterns.json")).unwrap();
         assert!(!cases.is_empty());
@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn the_table_the_app_writes_is_read() {
-        // The Swift tests encode a table and compare it with the same file.
+        // The core's tests write a table and compare it with the same file.
         let types =
             BranchTypes::parse(include_str!("../tests/fixtures/branch-types.json")).unwrap();
         assert_eq!(

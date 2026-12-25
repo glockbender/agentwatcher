@@ -292,13 +292,19 @@ Windows лежит в `AppData\Roaming\AgentWatch` учётной записи (
 же его пишет приложение этапа 5.
 ## Правила веток защиты Git
 
-`git_rules` — это `GitBranchTypes` и слова `GitProtectionPane` Swift: файл
-`git-branch-types.json` версии 2 и его перевод из версии 1, уровни трёх операций по шаблонам,
-правила по умолчанию, порядок и правка правил, превью ветки и слова страницы. Читает файл и
-пишет его `git_rules_file` из `windows-app`, а Git о репозитории и ветке спрашивает его
-`git_preview`. Байты файла — как у `JSONEncoder` Swift: ключи по порядку байтов, ` : `, `/` без
-экранирования. Тот же файл и те же правила читает исполнитель (`native/git-protection`), поэтому
-тесты ядра читают его образцы из `native/git-protection/tests/fixtures` под именами
-`GitBranchTypesTests`. Только в Rust: байты файла по умолчанию, поле `windowAcceptsProgramInput`
-([ADR-0037](adr/0037-the-windows-confirmation-window-takes-program-input-by-a-setting.md)) — его
-пишет только Windows, — правка правил и слова превью.
+`git_rules` — файл `git-branch-types.json` версии 2 и его перевод из версии 1, уровни трёх операций
+по шаблонам, правила по умолчанию, порядок и правка правил, превью ветки, что говорит о ветке
+настройка репозитория `mothership.protectedBranch`, и слова страницы. Swift спрашивает всё это через
+`git_rules_bridge` (`GitRulesCore`): держит байты файла, посылает их с каждым вопросом и пишет те,
+что вернула правка. Своей копии правил у него нет. На Mac файл читает и пишет `GitRulesFile`, Git
+спрашивает `GitDeletionPreview`; на Windows это `git_rules_file` и `git_preview` из `windows-app`.
+
+Байты файла — как у `JSONEncoder` Swift: ключи по порядку байтов, ` : `, `/` без экранирования; до
+удаления копии обе стороны сверены байт в байт. Тот же файл своим кодом читает исполнитель
+(`native/git-protection`), поэтому тесты ядра берут его образцы из
+`native/git-protection/tests/fixtures`. Поле `windowAcceptsProgramInput`
+([ADR-0037](adr/0037-the-windows-confirmation-window-takes-program-input-by-a-setting.md)) пишет
+только страница Windows, а правка со страницы Mac его сохраняет.
+
+Ключ правил репозитория — его общая папка Git после `realpath`, как её находит исполнитель. Foundation
+на его месте отбрасывал `/private` в начале пути, и правило для репозитория в `/tmp` не применялось.

@@ -145,6 +145,7 @@ pub mod geometry;
 mod git_hook_bridge;
 pub mod git_hook_profile;
 pub mod git_rules;
+mod git_rules_bridge;
 mod heard_bridge;
 pub mod history;
 pub mod history_store;

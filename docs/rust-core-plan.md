@@ -392,29 +392,28 @@ Claude (`process`). Время приходит от вызывающего ка
 ([ADR-0071](adr/0071-swift-keeps-no-second-copy-of-the-cores-rules.md)). Для правил, которые есть у
 обеих сторон, парные случаи нужны по-прежнему. Осталось:
 
-- По решению владельца 2026-12-14 сканер процессов спрашивает правила агентов у ядра, а не у
-  `ClaudeProcessRules`. Почти у каждого её правила есть двойник в `process/agent_rules`; у
-  `AgentWatchLookup` пока нет моста к ядру.
-- Правила, которые пока есть у обеих сторон:
-  - установка хуков в агентов: что записать, что убрать и как прочитать стоящее (`ToolingHooks`,
-    `ClaudeHookPlugin`, `ToolingInstallation`; в ядре `agent_install`). Некоторые записи стороны
-    читают по-разному ([файлы](rust-core-files.md));
-  - разбор файла правил защиты Git (`GitProtectionRules`, в ядре `git_rules`);
-  - терминал фоновой сессии (`BackgroundSessionAttach`, в ядре `background_session`), показание
-    Codex из хвоста транскрипта (`CodexProfileUsage.latest`, в ядре `codex_quota`), сравнение
-    версий и список изменений (`ReleaseVersion`, `Changelog.unseen`), какие сессии показывает
-    `Projects & Recent` (`ProjectSessionLookup.isCandidate`);
-  - колонка `×` у образцов и у строки, которую ядро не прочло (`RowDecisions.dismissColumn`), и
-    сроки молчания (`SessionFreshnessEvaluator`);
-  - имя треда Codex из `session_index.jsonl` (`CodexThreadIndex`, в ядре `session_description`),
-    скрытие запусков без окна (`HeadlessRuns`) и к какому состоянию относится фаза
-    (`SessionPhase.attention`; оба — в ядре `session`);
-  - `TranscriptLocator` у `AgentWatchLookup` и `DesktopSessionLink`, запрос расхода Claude Code и
-    разбор его ответа — в `AgentWatchLookup`, у которого нет моста к ядру;
-  - метка идентификатора (`HookCaptureRedactor`) и `HookIngressRequest.sanitized` (часть 3);
-  - фон темы, текст на нём и ячейки значка ([темы](rust-core-themes.md));
-  - списки на выбор и часть слов настроек, `monitoringFaultSummary`, `ActivityIcon` и
-    `ResourceFormat.memory` ([настройки](rust-core-settings.md)).
+- **Процессы агентов** (`AgentWatchLookup`): какие процессы — сессии (`ClaudeProcessRules`,
+  `CodexProcessRules`, `ClaudeSessionRecord`, `ClaudeSessionStatus`), расход памяти и процессора
+  (`ProcessResourceSampler`, `ResourceFigures`), записи работающих сессий (`ClaudeSessionRegistry`).
+  По решению владельца 2026-12-14 об этих правилах приложение спрашивает ядро.
+- **Установка хуков в агентов**: что записать, что убрать и как прочитать стоящее (`ToolingHooks`,
+  `ClaudeHookPlugin`, `ToolingInstallation`; в ядре `agent_install`), и правка профиля Git средствами
+  Foundation, когда ядро файл не прочло. Некоторые записи стороны читают по-разному
+  ([файлы](rust-core-files.md)).
+- **Темы**: цвета и сроки по умолчанию, чтение темы из файла, фон и текст на нём, слова
+  ([темы](rust-core-themes.md)).
+- **Сессии**: терминал фоновой сессии (`BackgroundSessionAttach`), пары «процесс и сессия», окно
+  сессии, применение прочитанного из транскрипта, имя треда Codex (`CodexThreadIndex`), описание
+  сессии (`SessionDescriptionResolver`), показание Codex (`CodexProfileUsage.latest`), расход Claude
+  Code (`ClaudeUsageSnapshot`), поиск транскрипта (`TranscriptLocator`), папки агентов
+  (`AgentFolders`), ссылка на чат (`DesktopSessionLink`), список ожидающих чатов.
+- **Настройки и слова**: журнал событий на диске, место окна виджета, списки на выбор,
+  `WidgetText`, страницы проектов и дисков, сравнение версий и список изменений
+  ([настройки](rust-core-settings.md)).
+- **Малые правила типов**: к какому состоянию относится фаза, скрытие запусков без окна, счётчики
+  состояний, колонка `×`, сроки молчания, метка идентификатора, `HookIngressRequest.sanitized`.
+- **Правила, которых нет в ядре, но которые написаны в обеих оболочках**: шаги доверия Codex,
+  порядок действий страницы установки, отказы при щелчке, тексты мастера подключения.
 
 ## Чем проверяется код на Rust
 

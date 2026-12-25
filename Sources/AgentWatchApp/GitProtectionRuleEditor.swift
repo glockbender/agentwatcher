@@ -1,167 +1,150 @@
-import AgentWatchGit
+import AgentWatchCoreBridge
 import SwiftUI
 
+/// What a rule's editor asks of the page.
+enum GitRuleEdit {
+    case save(patterns: String, GitRulesCore.Level)
+    case move(earlier: Bool)
+    case remove
+}
+
 struct GitProtectionRuleEditor: View {
-    let operation: GitBranchOperation
-    let repository: GitProtectionRepository?
-    let rule: GitBranchType?
-    let canMoveEarlier: Bool
-    let canMoveLater: Bool
-    let change: (GitProtectionRules.Change) throws -> Void
+    let editor: GitRulesCore.Editor
+    /// The rule edited, `nil` for a new one.
+    let rule: GitRulesCore.Page.Rule?
+    let change: (GitRuleEdit) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var patterns = ""
-    @State private var level = GitCheckLevel.click
+    @State private var level = GitRulesCore.Level.click
     @State private var errorMessage: String?
     @State private var confirmsRemoval = false
 
-    private var patternList: [String] { GitBranchType.patterns(typed: patterns) }
-    private var choices: [GitCheckLevel] { repository == nil ? GitCheckLevel.allCases : [.click, .name, .forbid] }
+    private let texts = GitRulesCore.texts
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text((rule == nil ? "Add " : "Edit ") + operation.ruleTitle).font(.headline)
-                Text("\(repository?.folder.lastPathComponent ?? "All repositories") · \(operation.title)")
-                    .foregroundStyle(.secondary)
+                Text(editor.title).font(.headline)
+                Text(editor.place).foregroundStyle(.secondary)
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 GridRow {
-                    Text("Branch pattern")
-                    TextField("Branch pattern", text: $patterns, prompt: Text("release/*")).labelsHidden()
+                    Text(texts.patternLabel)
+                    TextField(texts.patternLabel, text: $patterns, prompt: Text(texts.patternPrompt)).labelsHidden()
                 }
                 GridRow {
-                    Text("Agent action")
-                    Picker("Agent action", selection: $level) {
-                        ForEach(choices, id: \.self) { level in
-                            Text(level.title).tag(level)
-                        }
-                    }.labelsHidden()
+                    Text(texts.actionLabel)
+                    LevelPicker(levels: editor.levels, level: $level).labelsHidden()
                 }
             }
-            Text("Use * for any characters, including /. Separate multiple patterns with spaces.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(texts.patternNote).font(.caption).foregroundStyle(.secondary)
             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
-            if rule != nil {
+            if let rule {
                 HStack {
-                    Button("Move Earlier") { submit(.moveEarlier) }.disabled(!canMoveEarlier)
-                    Button("Move Later") { submit(.moveLater) }.disabled(!canMoveLater)
+                    Button(texts.moveEarlier) { submit(.move(earlier: true)) }.disabled(!rule.canMoveEarlier)
+                    Button(texts.moveLater) { submit(.move(earlier: false)) }.disabled(!rule.canMoveLater)
                     Spacer()
-                    Button("Remove Rule…", role: .destructive) { confirmsRemoval = true }
+                    Button(texts.removeRuleAsk, role: .destructive) { confirmsRemoval = true }
                 }
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(rule == nil ? "Add Rule" : "Save Rule") { saveRule() }
+                Button(texts.cancel, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(editor.save) { submit(.save(patterns: patterns, level)) }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(patternList.isEmpty)
+                    .disabled(!GitRulesCore.hasPatterns(patterns))
             }
         }
         .padding(20)
         .frame(width: 420)
         .onAppear {
-            patterns = rule?.patterns.joined(separator: " ") ?? ""
-            level = rule?.level ?? (repository == nil ? operation.defaultLevel : .name)
+            patterns = rule?.patterns ?? ""
+            level = editor.level
         }
-        .alert("Remove this branch rule?", isPresented: $confirmsRemoval) {
-            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Remove Rule", role: .destructive) { submit(.remove) }
+        .alert(texts.removeRuleQuestion, isPresented: $confirmsRemoval) {
+            Button(texts.cancel, role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button(texts.removeRule, role: .destructive) { submit(.remove) }
         }
     }
 
-    private func saveRule() {
-        submit(.save(GitBranchType.saved(rule, patterns: patternList, level: level)))
-    }
-
-    private func submit(_ action: GitProtectionRules.Change) {
+    private func submit(_ edit: GitRuleEdit) {
         do {
-            try change(action)
+            try change(edit)
             dismiss()
         } catch {
-            errorMessage = "Could not save the rule. \(error.localizedDescription)"
+            errorMessage = texts.couldNotSaveRule + error.localizedDescription
         }
     }
 }
 
 struct GitProtectionDefaultEditor: View {
-    let rule: GitProtectionRules.DefaultRule
-    let operation: GitBranchOperation
-    let currentLevel: GitCheckLevel
-    let save: (GitCheckLevel) throws -> Void
+    let rule: GitRulesCore.DefaultRule
+    let operation: GitRulesCore.Operation
+    let currentLevel: GitRulesCore.Level
+    let editor: GitRulesCore.DefaultEditor
+    let save: (GitRulesCore.Level) throws -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var level = GitCheckLevel.name
+    @State private var level: GitRulesCore.Level
     @State private var confirmsChange = false
     @State private var errorMessage: String?
 
+    private let texts = GitRulesCore.texts
+
+    init(
+        rule: GitRulesCore.DefaultRule, operation: GitRulesCore.Operation, currentLevel: GitRulesCore.Level,
+        save: @escaping (GitRulesCore.Level) throws -> Void
+    ) {
+        self.rule = rule
+        self.operation = operation
+        self.currentLevel = currentLevel
+        self.save = save
+        editor = GitRulesCore.defaultEditor(rule, operation)
+        _level = State(initialValue: currentLevel)
+    }
+
     var body: some View {
+        let question = GitRulesCore.defaultQuestion(rule, operation, from: currentLevel, to: level)
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Edit \(rule.title)").font(.headline)
-                Text("All repositories · \(operation.title)").foregroundStyle(.secondary)
+                Text(editor.title).font(.headline)
+                Text(editor.place).foregroundStyle(.secondary)
             }
-            Picker("Agent action", selection: $level) {
-                ForEach(GitCheckLevel.allCases, id: \.self) { level in
-                    Text(level.title).tag(level)
-                }
-            }
+            LevelPicker(levels: editor.levels, level: $level)
             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
             HStack {
-                Button("Use Original Default") { level = rule.factoryLevel(for: operation) }
-                    .disabled(level == rule.factoryLevel(for: operation))
+                Button(texts.originalDefault) { level = editor.original }.disabled(level == editor.original)
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save Rule…") { confirmsChange = true }
+                Button(texts.cancel, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(texts.saveDefault) { confirmsChange = true }
                     .keyboardShortcut(.defaultAction)
                     .disabled(level == currentLevel)
             }
         }
         .padding(20)
         .frame(width: 460)
-        .onAppear { level = currentLevel }
-        .alert("Change \(rule.title) for \(operation.title)?", isPresented: $confirmsChange) {
-            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Change Rule", role: level < currentLevel ? .destructive : nil) {
+        .alert(question.question, isPresented: $confirmsChange) {
+            Button(texts.cancel, role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button(texts.changeRule, role: question.weakens ? .destructive : nil) {
                 do {
                     try save(level)
                     dismiss()
                 } catch {
-                    errorMessage = "Could not save the rule. \(error.localizedDescription)"
+                    errorMessage = texts.couldNotSaveRule + error.localizedDescription
                 }
             }
         } message: {
-            Text(
-                "This changes Git Protection for all repositories and connected agent profiles. \(currentLevel.title) → \(level.title). \(consequence)"
-            )
-        }
-    }
-
-    private var consequence: String {
-        if level < currentLevel {
-            switch operation {
-            case .push: return "Agents may send changes to shared branches with fewer checks."
-            case .forcePush: return "Agents may overwrite shared branch history with fewer checks."
-            case .delete: return "Agents may delete remote branches with fewer checks."
-            }
-        }
-        return "Future matching commands may require an extra confirmation or be blocked."
-    }
-}
-
-extension GitProtectionRules.DefaultRule {
-    var title: String {
-        switch self {
-        case .unmatched: "Default"
-        case .protected: "Protected branches"
+            Text(question.message)
         }
     }
 }
 
-extension GitBranchOperation {
-    var ruleTitle: String {
-        switch self {
-        case .push: "Push Rule"
-        case .forcePush: "Force-Push Rule"
-        case .delete: "Deletion Rule"
+private struct LevelPicker: View {
+    let levels: [GitRulesCore.Choice]
+    @Binding var level: GitRulesCore.Level
+
+    var body: some View {
+        Picker(GitRulesCore.texts.actionLabel, selection: $level) {
+            ForEach(levels, id: \.self) { Text($0.title).tag($0.level) }
         }
     }
 }

@@ -50,8 +50,8 @@ extension DocumentationRenderProbe {
             ).write(to: folder.appendingPathComponent(file))
         }
         let trust = CodexTrust(hasProgram: { true }, question: { _ in nil })
-        let rules = scratch.appendingPathComponent(GitProtectionRules.fileName)
-        try GitProtectionRules().save(to: rules)
+        let rules = scratch.appendingPathComponent(GitRulesCore.fileName)
+        try GitRulesFile.write(GitRulesCore.original, to: rules)
         try write(
             page(GitProtectionPane(profiles: folders, codexTrust: trust, rulesURL: rules), height: 556),
             "git-protection", in: root)

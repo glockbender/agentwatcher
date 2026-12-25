@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchGit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -6,9 +7,8 @@ import UniformTypeIdentifiers
 struct GitProtectionPane: View {
     let profiles: AgentFolders
     var codexTrust = CodexTrust.unavailable()
-    var rulesURL = AgentWatchPaths.supportDirectory()?.appendingPathComponent(GitProtectionRules.fileName)
+    var rulesURL = AgentWatchPaths.supportDirectory()?.appendingPathComponent(GitRulesCore.fileName)
 
-    private enum Scope: Hashable { case all, repository }
     private enum FolderUse { case rules, preview }
     private struct PreviewRequest: Equatable {
         let repository: GitProtectionRepository?
@@ -16,24 +16,26 @@ struct GitProtectionPane: View {
     }
     private struct EditorSelection: Identifiable {
         let id = UUID()
-        let operation: GitBranchOperation
-        let repository: GitProtectionRepository?
-        let rule: GitBranchType?
+        let operation: GitRulesCore.Operation
+        let scope: GitRulesCore.Scope
+        let editor: GitRulesCore.Editor
+        let rule: GitRulesCore.Page.Rule?
         let index: Int?
-        let count: Int
     }
     private struct DefaultSelection: Identifiable {
-        let rule: GitProtectionRules.DefaultRule
-        let operation: GitBranchOperation
-        let level: GitCheckLevel
-        var id: GitProtectionRules.DefaultRule { rule }
+        let id = UUID()
+        let rule: GitRulesCore.DefaultRule
+        let operation: GitRulesCore.Operation
+        let level: GitRulesCore.Level
     }
 
-    @State private var rules: GitProtectionRules?
+    /// The rules file's bytes, `nil` until read and when they cannot be: the page then shows the
+    /// original rules and changes nothing.
+    @State private var document: Data?
     @State private var settingsError: String?
     @State private var confirmsDisable = false
-    @State private var operation = GitBranchOperation.delete
-    @State private var scope = Scope.all
+    @State private var operation = GitRulesCore.Operation.delete
+    @State private var oneRepository = false
     @State private var rulesRepository: GitProtectionRepository?
     @State private var previewRepository: GitProtectionRepository?
     @State private var folderError: String?
@@ -41,35 +43,30 @@ struct GitProtectionPane: View {
     @State private var folderUse = FolderUse.rules
     @State private var readingFolder = false
     @State private var branch = ""
-    @State private var preview: GitDeletionPreview?
+    @State private var evidence: GitRulesCore.Evidence?
     @State private var previewError: String?
     @State private var readingPreview = false
     @State private var confirmsLegacyRemoval = false
     @State private var editor: EditorSelection?
     @State private var defaultEditor: DefaultSelection?
 
-    private var enabled: Bool { rules?.enabled ?? true }
-    private var activeRepository: GitProtectionRepository? { scope == .repository ? rulesRepository : nil }
-    private var currentRules: [GitBranchType] {
-        if scope == .repository {
-            guard let key = activeRepository?.key else { return [] }
-            return rules?.repositories[key]?[operation] ?? []
-        }
-        return rules?.global[operation] ?? []
-    }
-    private var canAddRule: Bool {
-        rules != nil && (scope == .all || activeRepository != nil)
-    }
+    private let texts = GitRulesCore.texts
 
+    private var scope: GitRulesCore.Scope { oneRepository ? .repository(rulesRepository?.key) : .all }
+    private var shownDocument: Data { document ?? GitRulesCore.original }
     private var previewRequest: PreviewRequest { PreviewRequest(repository: previewRepository, branch: branch) }
 
     var body: some View {
+        // A file the core refuses never becomes `document`, so there is always a page.
+        let page = try? GitRulesCore.page(in: shownDocument, operation, scope)
         ScrollViewReader { proxy in
             Form {
-                protectionSwitch
-                GitProtectionProfiles(folders: profiles, codexTrust: codexTrust)
-                branchRules { withAnimation { proxy.scrollTo("branch-preview", anchor: .top) } }
-                branchPreview.id("branch-preview")
+                if let page {
+                    protectionSwitch(page)
+                    GitProtectionProfiles(folders: profiles, codexTrust: codexTrust)
+                    branchRules(page) { withAnimation { proxy.scrollTo("branch-preview", anchor: .top) } }
+                    branchPreview(page).id("branch-preview")
+                }
             }
         }
         .task {
@@ -80,189 +77,156 @@ struct GitProtectionPane: View {
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder], onCompletion: acceptFolder)
         .sheet(item: $editor) { selection in
             GitProtectionRuleEditor(
-                operation: selection.operation,
-                repository: selection.repository,
-                rule: selection.rule,
-                canMoveEarlier: (selection.index ?? 0) > 0,
-                canMoveLater: selection.index.map { $0 + 1 < selection.count } ?? false,
-                change: { try edit(selection, change: $0) }
-            )
+                editor: selection.editor, rule: selection.rule, change: { try edit(selection, $0) })
         }
         .sheet(item: $defaultEditor) { selection in
             GitProtectionDefaultEditor(
                 rule: selection.rule, operation: selection.operation, currentLevel: selection.level
-            ) {
-                level in
-                guard var updated = rules else { throw SettingsError.missingDirectory }
-                updated.setDefaultLevel(level, for: selection.rule, operation: selection.operation)
-                try save(updated)
-            }
+            ) { try change(.default(selection.rule, selection.operation, $0)) }
         }
-        .alert("Turn off Git Protection?", isPresented: $confirmsDisable) {
-            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Turn Off Protection", role: .destructive) { setEnabled(false) }
+        .alert(texts.disableQuestion, isPresented: $confirmsDisable) {
+            Button(texts.cancel, role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button(texts.disableButton, role: .destructive) { setEnabled(false) }
         } message: {
-            Text(
-                "Agent Watch will stop checking Git commands in all connected profiles. Agents can push to protected branches, rewrite history, or delete remote branches without an Agent Watch confirmation. Your hooks and rules are saved."
-            )
+            Text(texts.disableMessage)
         }
-        .alert("Remove this repository’s existing protection for this branch?", isPresented: $confirmsLegacyRemoval) {
-            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Remove Rule", role: .destructive) { removeLegacyRule() }
+        .alert(texts.projectRuleQuestion, isPresented: $confirmsLegacyRemoval) {
+            Button(texts.cancel, role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button(texts.removeRule, role: .destructive) { removeLegacyRule() }
         } message: {
-            Text("Other rules and the remote’s default branch can still require a check.")
+            Text(texts.projectRuleMessage)
         }
     }
 
-    private var protectionSwitch: some View {
+    private func protectionSwitch(_ page: GitRulesCore.Page) -> some View {
         Section {
             Toggle(
                 isOn: Binding(
-                    get: { enabled },
+                    get: { page.enabled },
                     set: { value in
                         if value { setEnabled(true) } else { confirmsDisable = true }
                     })
             ) {
                 Label {
-                    Heading(
-                        title: "Protect Git commands",
-                        hint: enabled
-                            ? "Checks Git commands from connected agent profiles."
-                            : "Protection is off for all profiles. Hooks and rules are saved.")
+                    Heading(title: texts.switchTitle, hint: page.switchHint)
                 } icon: {
-                    Image(systemName: enabled ? "checkmark.shield" : "shield.slash")
-                        .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
+                    Image(systemName: page.enabled ? "checkmark.shield" : "shield.slash")
+                        .foregroundStyle(page.enabled ? Color.accentColor : Color.secondary)
                 }
             }
             .toggleStyle(.switch)
-            .disabled(rules == nil)
-            if let settingsError {
-                Text(settingsError).font(.caption).foregroundStyle(.red)
-            }
+            .disabled(document == nil)
+            if let settingsError { errorText(settingsError) }
         } footer: {
             // The hook judges a command by its text, which can always be written another way
             // (ADR-0045): say so where the person turns it on, so the switch reads as no promise.
-            Footnote(
-                "Agent Watch reads the text of each Git command, and some ways of writing one escape it. To make sure no agent pushes to main, also protect the branch on GitHub or GitLab."
-            )
+            Footnote(texts.switchFootnote)
         }
     }
 
-    private func branchRules(openPreview: @escaping () -> Void) -> some View {
+    private func branchRules(_ page: GitRulesCore.Page, openPreview: @escaping () -> Void) -> some View {
         Section {
             Picker("Git operation", selection: $operation) {
-                ForEach(GitBranchOperation.allCases) { operation in
-                    Text(operation.title).tag(operation)
+                ForEach(GitRulesCore.Operation.allCases) { operation in
+                    Text(operation.words.title).tag(operation)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            Picker("Rule scope", selection: $scope) {
-                Text("All repositories").tag(Scope.all)
-                Text("One repository…").tag(Scope.repository)
+            Picker(texts.ruleScope, selection: $oneRepository) {
+                Text(texts.allRepositories).tag(false)
+                Text(texts.oneRepository).tag(true)
             }
-            if scope == .repository {
-                LabeledContent("Repository") {
+            if oneRepository {
+                LabeledContent(texts.repository) {
                     repositoryButton(rulesRepository, use: .rules)
                 }
                 if let folderError, folderUse == .rules { errorText(folderError) }
             }
-            ForEach(GitProtectionRules.DefaultRule.allCases) { rule in
-                defaultRow(rule)
-            }
-            ForEach(currentRules) { rule in
-                let patterns = rule.patterns.joined(separator: " ")
+            ForEach(page.defaults, id: \.rule) { defaultRow($0) }
+            ForEach(Array(page.rules.enumerated()), id: \.offset) { index, rule in
                 HStack {
-                    Text(patterns)
+                    Text(rule.patterns)
                         .font(.system(.body, design: .monospaced))
                         .lineLimit(2)
-                        .help(patterns)
+                        .help(rule.patterns)
                     Spacer()
-                    Text(rule.level.title)
+                    Text(rule.levelTitle)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: true, vertical: false)
-                    Button("Edit…") { openEditor(for: rule) }
-                        .accessibilityLabel("Edit rule for \(patterns)")
-                        .disabled(rules == nil)
+                    Button(texts.edit) { openEditor(rule, at: index) }
+                        .accessibilityLabel("Edit rule for \(rule.patterns)")
+                        .disabled(document == nil)
                 }
             }
             Button {
                 openEditor()
             } label: {
-                Label("Add \(operation.ruleTitle)…", systemImage: "plus")
+                Label(operation.words.addRule, systemImage: "plus")
             }
-            .disabled(!canAddRule)
+            .disabled(document == nil || !page.canAddRule)
         } header: {
             HStack {
-                Text("Branch rules")
+                Text(texts.rulesHeading)
                 Spacer()
-                Button("Preview a Branch", systemImage: "arrow.down", action: openPreview)
+                Button(texts.previewButton, systemImage: "arrow.down", action: openPreview)
                     .labelStyle(.titleAndIcon)
                     .buttonStyle(.borderless)
             }
         } footer: {
-            Footnote(
-                scope == .all
-                    ? "The first matching pattern applies. Its check can strengthen the Protected branches rule."
-                    : "The first matching repository rule can make the global check stricter. Linked working copies use the same rules."
-            )
+            Footnote(page.footnote)
         }
     }
 
-    private func defaultRow(_ rule: GitProtectionRules.DefaultRule) -> some View {
-        let level = rules?.defaultLevel(rule, for: operation) ?? rule.factoryLevel(for: operation)
-        return LabeledContent {
+    private func defaultRow(_ shown: GitRulesCore.Page.Default) -> some View {
+        LabeledContent {
             HStack {
-                Text(level.title)
-                if scope == .all {
-                    Button("Edit…") {
-                        defaultEditor = DefaultSelection(rule: rule, operation: operation, level: level)
+                Text(shown.levelTitle)
+                if !oneRepository {
+                    Button(texts.edit) {
+                        defaultEditor = DefaultSelection(rule: shown.rule, operation: operation, level: shown.level)
                     }
-                    .accessibilityLabel("Edit \(rule.title) for \(operation.title)")
-                    .disabled(rules == nil)
+                    .accessibilityLabel("Edit \(shown.title) for \(operation.words.title)")
+                    .disabled(document == nil)
                 }
             }
         } label: {
-            Heading(
-                title: rule == .unmatched && scope == .repository ? "Inherited default" : rule.title,
-                hint: rule == .unmatched
-                    ? "Other branches with no matching rule"
-                    : operation == .push
-                        ? "main and master"
-                        : "main, master, the remote’s default branch, and branches protected in Git")
+            Heading(title: shown.rowTitle, hint: shown.hint)
         }
     }
 
-    private var branchPreview: some View {
-        Section("Preview a branch") {
-            LabeledContent("Repository") {
+    private func branchPreview(_ page: GitRulesCore.Page) -> some View {
+        Section(texts.previewHeading) {
+            LabeledContent(texts.repository) {
                 repositoryButton(previewRepository, use: .preview)
             }
-            TextField("Branch", text: $branch, prompt: Text("release/2026.11"))
-            if !enabled {
-                Heading(title: "Protection is off", hint: "Agent Watch skips this check while Git Protection is off.")
+            TextField(texts.branch, text: $branch, prompt: Text(texts.branchPrompt))
+            if !page.enabled {
+                Heading(title: texts.protectionOff, hint: texts.protectionOffHint)
             } else if let folderError, folderUse == .preview {
                 errorText(folderError)
             } else if let previewError {
                 errorText(previewError)
             } else if readingPreview {
                 ProgressView().controlSize(.small)
-            } else if let preview {
-                let result = (rules ?? GitProtectionRules()).preview(
-                    operation, branch: branch, repository: previewRepository?.key, evidence: preview)
-                Heading(title: result.level.title, hint: result.reason)
-                if operation != .push && preview == .projectRule {
-                    Button("Remove Repository’s Existing Rule…", role: .destructive) { confirmsLegacyRemoval = true }
+            } else if let evidence,
+                let result = try? GitRulesCore.preview(
+                    in: shownDocument, operation, branch: branch, repository: previewRepository?.key,
+                    evidence: evidence)
+            {
+                Heading(title: result.title, hint: result.reason)
+                if operation != .push && evidence == .projectRule {
+                    Button(texts.removeProjectRule, role: .destructive) { confirmsLegacyRemoval = true }
                 }
             } else {
-                Footnote("Choose a repository and enter a branch name to preview \(operation.title).")
+                Footnote(operation.words.previewPrompt)
             }
         }
     }
 
     private func repositoryButton(_ repository: GitProtectionRepository?, use: FolderUse) -> some View {
-        Button(repository?.folder.lastPathComponent ?? "Choose Folder…") {
+        Button(repository?.folder.lastPathComponent ?? texts.chooseFolder) {
             folderUse = use
             choosingFolder = true
         }
@@ -298,7 +262,7 @@ struct GitProtectionPane: View {
     }
 
     private func readPreview(_ request: PreviewRequest) async {
-        preview = nil
+        evidence = nil
         previewError = nil
         readingPreview = false
         guard let repository = request.repository, !request.branch.isEmpty else { return }
@@ -317,7 +281,7 @@ struct GitProtectionPane: View {
         guard !Task.isCancelled else { return }
         readingPreview = false
         switch result {
-        case .success(let value): preview = value
+        case .success(let value): evidence = value
         case .failure(let error): previewError = error.localizedDescription
         }
     }
@@ -334,7 +298,7 @@ struct GitProtectionPane: View {
             }.value
             guard previewRequest == request else { return }
             switch result {
-            case .success(let value): preview = value
+            case .success(let value): evidence = value
             case .failure(let error): previewError = error.localizedDescription
             }
         }
@@ -342,10 +306,12 @@ struct GitProtectionPane: View {
 
     private func loadRules() {
         do {
-            rules = try GitProtectionRules.load(from: settingsPath())
+            let read = try GitRulesFile.read(settingsPath())
+            _ = try GitRulesCore.page(in: read, operation, scope)
+            document = read
             settingsError = nil
         } catch {
-            settingsError = "Could not read Git protection rules. Built-in checks apply. \(error.localizedDescription)"
+            settingsError = texts.couldNotRead + error.localizedDescription
         }
     }
 
@@ -354,31 +320,40 @@ struct GitProtectionPane: View {
         return rulesURL
     }
 
-    private func save(_ updated: GitProtectionRules) throws {
-        try updated.save(to: settingsPath())
-        rules = updated
+    private func change(_ change: GitRulesCore.Change) throws {
+        guard let document else { throw SettingsError.missingDirectory }
+        let changed = try GitRulesCore.changed(document, change)
+        try GitRulesFile.write(changed, to: settingsPath())
+        self.document = changed
         settingsError = nil
     }
 
     private func setEnabled(_ value: Bool) {
-        guard var updated = rules else { return }
-        updated.enabled = value
-        do { try save(updated) } catch {
-            settingsError = "Could not change Git Protection. \(error.localizedDescription)"
+        guard document != nil else { return }
+        do { try change(.enabled(value)) } catch {
+            settingsError = texts.couldNotChange + error.localizedDescription
         }
     }
 
-    private func openEditor(for rule: GitBranchType? = nil) {
-        editor = EditorSelection(
-            operation: operation, repository: activeRepository, rule: rule,
-            index: rule.flatMap { rule in currentRules.firstIndex { $0.id == rule.id } }, count: currentRules.count)
+    private func openEditor(_ rule: GitRulesCore.Page.Rule? = nil, at index: Int? = nil) {
+        let name = oneRepository ? rulesRepository?.folder.lastPathComponent : nil
+        editor = GitRulesCore.editor(operation, scope, repository: name, level: rule?.level).map {
+            EditorSelection(operation: operation, scope: scope, editor: $0, rule: rule, index: index)
+        }
     }
 
-    private func edit(_ selection: EditorSelection, change: GitProtectionRules.Change) throws {
-        guard var updated = rules else { throw SettingsError.missingDirectory }
-        updated.edit(
-            selection.operation, repository: selection.repository?.key, index: selection.index, change: change)
-        try save(updated)
+    private func edit(_ selection: EditorSelection, _ edit: GitRuleEdit) throws {
+        let (operation, scope) = (selection.operation, selection.scope)
+        switch (edit, selection.index) {
+        case (.save(let patterns, let level), let index):
+            try change(.save(operation, scope, index: index, patterns: patterns, level))
+        case (.move(let earlier), let index?):
+            try change(.move(operation, scope, index: index, earlier: earlier))
+        case (.remove, let index?):
+            try change(.remove(operation, scope, index: index))
+        case (.move, nil), (.remove, nil):
+            break
+        }
     }
 
     private enum SettingsError: LocalizedError {

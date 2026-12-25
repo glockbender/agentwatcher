@@ -130,13 +130,11 @@ final class SettingsRenderProbe: XCTestCase {
         let directory = try XCTUnwrap(requested)
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("AgentWatchGit.\(UUID())")
         addTeardownBlock { try? FileManager.default.removeItem(at: scratch) }
-        let url = scratch.appendingPathComponent(GitProtectionRules.fileName)
+        let url = scratch.appendingPathComponent(GitRulesCore.fileName)
         let folders = AgentFolders(home: scratch)
-        var rules = GitProtectionRules()
-        rules.global.delete = [
-            GitBranchType(name: "Releases", patterns: ["release/*"], level: .name)
-        ]
-        try rules.save(to: url)
+        let rules = try GitRulesCore.changed(
+            GitRulesCore.original, .save(.delete, .all, index: nil, patterns: "release/*", .name))
+        try GitRulesFile.write(rules, to: url)
         let command = GitHookInstaller(bundle: Bundle.main.bundleURL).hookCommand(for: .codex).command
         let entry: [String: Any] = ["type": "command", "command": command, "timeout": 10]
         let codex = folders.defaultFolder(for: .codex)

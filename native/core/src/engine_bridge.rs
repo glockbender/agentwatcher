@@ -37,6 +37,7 @@ use crate::event::{EventEnvelope, EventKind};
 use crate::event_log_bridge;
 use crate::foreign_json;
 use crate::git_hook_bridge;
+use crate::git_rules_bridge;
 use crate::heard_bridge;
 use crate::history::{DialogEvidence, RememberedWait, RememberedWaitEvidence};
 use crate::json::JsonValue;
@@ -778,6 +779,9 @@ enum RuleQuery {
     /// The words of the Resources and Usage pages and the end-agent question (`page_words_bridge`).
     #[serde(rename = "pageWordsRule")]
     PageWords { rule: page_words_bridge::Rule },
+    /// Git protection's page (`git_rules_bridge`), asked about no file.
+    #[serde(rename = "gitRulesRule")]
+    GitRules { rule: git_rules_bridge::Rule },
     /// The files the app remembers between launches (`memory_bridge`).
     #[serde(rename = "memoryFilesRule")]
     MemoryFiles { rule: memory_bridge::Rule },
@@ -834,6 +838,7 @@ impl RuleQuery {
             RuleQuery::WidgetSetting { rule } => settings_bridge::answer(rule)?,
             RuleQuery::ThemeStore { rule } => theme_store_bridge::answer(rule)?,
             RuleQuery::ThemeEditor { rule } => theme_editor_bridge::answer(rule),
+            RuleQuery::GitRules { rule } => git_rules_bridge::answer(rule)?,
             RuleQuery::PageWords { rule } => page_words_bridge::answer(rule)?,
             RuleQuery::SettingsWindow { rule } => settings_window_bridge::answer(rule)?,
             RuleQuery::RecordWatch { rule } => record_watch_bridge::answer(rule)?,
@@ -884,6 +889,9 @@ enum Reading {
     /// Git protection's hook in an agent's profile (`git_hook_bridge`).
     #[serde(rename = "gitHookProfile")]
     GitHookProfile { reading: git_hook_bridge::Reading },
+    /// Git protection's rules file (`git_rules_bridge`).
+    #[serde(rename = "gitRules")]
+    GitRules { reading: git_rules_bridge::Reading },
     /// `sessions-remembered.json` read back (`memory_bridge`).
     #[serde(rename = "readSessionMemory")]
     ReadSessionMemory,
@@ -940,6 +948,7 @@ pub fn query_about(command: &[u8], bytes: &[u8]) -> Option<Vec<u8>> {
         }
         Reading::StoredEntries { cut } => event_log_bridge::stored(bytes, cut),
         Reading::ReadAgentsHeard => heard_bridge::read(bytes)?,
+        Reading::GitRules { reading } => git_rules_bridge::read(reading, bytes)?,
         Reading::GitHookProfile { reading } => git_hook_bridge::read(reading, bytes)?,
         Reading::ReadSessionMemory => memory_bridge::read_sessions(bytes)?,
         Reading::ReadResourceHistory => memory_bridge::read_resources(bytes)?,
