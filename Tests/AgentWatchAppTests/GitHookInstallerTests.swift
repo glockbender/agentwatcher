@@ -55,6 +55,31 @@ final class GitHookInstallerTests: XCTestCase {
         }
     }
 
+    /// A disk that is away may hold the hook, so the page says so instead of "no hook", and
+    /// nothing is written to the disk's place.
+    func testAProfileBehindALostLinkIsNamedAndLeftAlone() throws {
+        for source in AgentSource.allCases {
+            let away = root.appendingPathComponent("away-" + source.rawValue)
+            let file = root.appendingPathComponent("file-" + source.rawValue)
+            let folder = root.appendingPathComponent("folder-" + source.rawValue)
+            try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+            let name = source == .claude ? "settings.json" : "hooks.json"
+            try FileManager.default.createSymbolicLink(
+                at: file.appendingPathComponent(name), withDestinationURL: away.appendingPathComponent(name))
+            try FileManager.default.createSymbolicLink(at: folder, withDestinationURL: away)
+
+            for profile in [file, folder] {
+                for action in [GitHookInstaller.Action.status, .install, .remove] {
+                    XCTAssertThrowsError(try installer.apply(action, source: source, profile: profile)) { error in
+                        XCTAssertEqual((error as? ToolingInstallerError)?.failure, .linkIsLost)
+                        XCTAssertTrue(error.localizedDescription.contains("leads nowhere"))
+                    }
+                }
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: away.path))
+        }
+    }
+
     func testBothProfilesDenyWhenTheInstalledHookIsMissingOrTimesOut() throws {
         var commands: [String] = []
         for source in AgentSource.allCases {

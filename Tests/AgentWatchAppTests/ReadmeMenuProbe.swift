@@ -40,7 +40,7 @@ final class ReadmeMenuProbe: XCTestCase {
         host.attentionCounts = SessionAttentionCounts(sessions: host.sessions)
         settings.setShowsUsageLimitsInMenu(true)
         settings.setShowsMachineResourcesInMenu(true)
-        host.usageLimits = ReadmeShowcase.usageLimits + [ReadmeShowcase.codexMenuLimit]
+        host.usageLimits = ReadmeShowcase.usageLimits + [ReadmeShowcase.codexLimits]
         host.resourceReport = ReadmeShowcase.menuResourceReport
         let menu = StatusMenu(settings: settings, host: host, now: { ReadmeShowcase.now })
         // The icon installed the way `AppDelegate.applyMenuBarIcon` installs it.

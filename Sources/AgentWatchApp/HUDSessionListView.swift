@@ -14,7 +14,7 @@ class HUDSessionListView: NSView {
     /// What each row is currently showing, in the order the rows are in. Kept so the next
     /// report can be compared against it and only the rows that differ rebuilt.
     private var models: [HUDRowModel]
-    private let usageLimits: [AgentUsageLimits]
+    private var usageLimits: [AgentUsageLimits]
     /// The moment the rows currently on screen were built against, which a row reads for the
     /// age it prints. Moved on by `apply`: a list outlives many events now, and a row rebuilt
     /// against the moment the list was created would state an age nobody asked about.
@@ -48,7 +48,9 @@ class HUDSessionListView: NSView {
     /// The strip with Projects and Settings, which also carries the counters of hidden rows. A
     /// list built without it, as some drawings are, names none.
     private(set) var strip: HUDStrip?
-    /// The lines of limits drawn in the short form, which depends on the moment: a window whose
+    /// The lines of limits under the divider, one an account.
+    private var limitLines: [NSTextField] = []
+    /// The ones drawn in the short form, which depends on the moment: a window whose
     /// reset has passed reads `expired`.
     private var shortLimits: [(label: NSTextField, limits: AgentUsageLimits)] = []
     /// When one of those lines says something else by itself; `nil` when none ever will.
@@ -199,8 +201,8 @@ class HUDSessionListView: NSView {
 
     /// Whether this list can go on being used, or has to give way to one built afresh.
     ///
-    /// What it cannot change once built: the width every row was measured against, the usage
-    /// block under the divider, which is not made of rows, and the look — a lamp reads its
+    /// What it cannot change once built: the width every row was measured against, which accounts
+    /// have a line of limits under the divider, and the look — a lamp reads its
     /// colours once when it is built, so a recoloured phase reaches the screen only through a
     /// row built again. That last one is not reasoning but a measurement: `LampSchemeReachesTheWidgetTests`
     /// caught the diff leaving a repainted lamp on screen in its old colour.
@@ -213,7 +215,7 @@ class HUDSessionListView: NSView {
         style: WidgetStyle
     ) -> Bool {
         abs(width - availableWidth) < 0.5
-            && usageLimits == self.usageLimits
+            && usageLimits.map(\.source) == self.usageLimits.map(\.source)
             && background == self.background
             && lampScheme == self.lampScheme
             && backgroundOpacity == self.backgroundOpacity
@@ -231,7 +233,7 @@ class HUDSessionListView: NSView {
     /// keeps the row it was resting on, the hover card that was counting down survives, and the
     /// scroll position is never touched because the scroll view itself is never replaced.
     @discardableResult
-    func apply(models newModels: [HUDRowModel], now: Date) -> Bool {
+    func apply(models newModels: [HUDRowModel], usageLimits: [AgentUsageLimits]? = nil, now: Date) -> Bool {
         guard let rowStack = scrollView?.documentView as? NSStackView else {
             return false
         }
@@ -243,6 +245,10 @@ class HUDSessionListView: NSView {
         // born with.
         self.now = now
         refreshTimers(now: now)
+        if let usageLimits, usageLimits != self.usageLimits {
+            self.usageLimits = usageLimits
+            writeLimits()
+        }
         refreshShortLimits(now: now)
         strip?.refreshColors()
         guard !update.changesNothing else {
@@ -586,24 +592,43 @@ class HUDSessionListView: NSView {
         hiddenNeedingYou = urgent
     }
 
-    /// Each account's limits in full, or in the menu's short form where that is wider than the
-    /// widget.
     private func makeUsageStack() -> NSStackView? {
         guard let (stack, lines) = Self.makeUsageStack(for: usageLimits, background: background, style: style) else {
             return nil
         }
+        limitLines = lines
+        writeLimits()
+        return stack
+    }
+
+    /// Each account's limits in full, or in the menu's short form where that is wider than the
+    /// widget.
+    private func writeLimits() {
+        let shown = Self.shownLimits(of: usageLimits)
         let room = availableWidth - 2 * horizontalInset
-        let long = lines.filter { labelWidth(of: $0.label.stringValue, font: style.usageFont) > room }
-        for (line, text) in zip(long, widgetUsageTexts(for: long.map(\.limits), compactAt: now)) {
-            let full = line.label.stringValue
-            line.label.stringValue = text
+        var long: [(label: NSTextField, limits: AgentUsageLimits)] = []
+        for (label, (limits, text)) in zip(limitLines, zip(shown, widgetUsageTexts(for: shown))) {
             // What is heard is not measured in points. Said to the cell: that is the element
             // assistive technology is handed, and it does not ask the label.
-            line.label.cell?.setAccessibilityValue(full)
+            label.cell?.setAccessibilityValue(text)
+            if labelWidth(of: text, font: style.usageFont) > room {
+                long.append((label, limits))
+            } else if label.stringValue != text {
+                label.stringValue = text
+            }
+        }
+        for (line, text) in zip(long, widgetUsageTexts(for: long.map(\.limits), compactAt: now))
+        where line.label.stringValue != text {
+            line.label.stringValue = text
         }
         shortLimits = long
         limitsChangeAt = CardCore.shortUsageChange(long.map(\.limits), after: now)
-        return stack
+    }
+
+    /// The accounts that have a line, in the order of the lines. Without an answer every one has.
+    private static func shownLimits(of usageLimits: [AgentUsageLimits]) -> [AgentUsageLimits] {
+        CardCore.widgetUsage(of: usageLimits.map(\.source))?.filter(usageLimits.indices.contains)
+            .map { usageLimits[$0] } ?? usageLimits
     }
 
     /// How tall the widget should be for this many sessions.
@@ -652,13 +677,9 @@ class HUDSessionListView: NSView {
         for usageLimits: [AgentUsageLimits],
         background: WidgetBackground,
         style: WidgetStyle
-    ) -> (stack: NSStackView, lines: [(label: NSTextField, limits: AgentUsageLimits)])? {
-        // Without an answer every account keeps its line.
-        let shown =
-            CardCore.widgetUsage(of: usageLimits.map(\.source))?.filter(usageLimits.indices.contains)
-            .map { usageLimits[$0] } ?? usageLimits
+    ) -> (stack: NSStackView, lines: [NSTextField])? {
         let usageRows =
-            widgetUsageTexts(for: shown)
+            widgetUsageTexts(for: shownLimits(of: usageLimits))
             .map { text -> NSTextField in
                 let label = NSTextField(labelWithString: text)
                 label.font = style.usageFont
@@ -675,7 +696,7 @@ class HUDSessionListView: NSView {
         usageStack.alignment = .leading
         usageStack.spacing = style.points(2)
         usageStack.translatesAutoresizingMaskIntoConstraints = false
-        return (usageStack, Array(zip(usageRows, shown)).map { ($0.0, $0.1) })
+        return (usageStack, usageRows)
     }
 }
 

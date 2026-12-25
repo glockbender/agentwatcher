@@ -167,21 +167,88 @@ final class PreferenceFileTests: XCTestCase {
         XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "graphite")
     }
 
-    func testAFileWithoutReadPermissionIsKeptBeforeWriting() throws {
+    /// A file that does not open may hold a person's settings, so it stays where it is, and they
+    /// are back as soon as it opens.
+    func testAFileThatCannotBeOpenedIsLeftAloneAndComesBack() throws {
         let directory = try makeDirectory()
         let fileURL = directory.appendingPathComponent("settings.json")
-        let original = Data(#"{"widgetBackground":"slate"}"#.utf8)
+        let original = Data(#"{"claudeFolders":["/a"],"widgetBackground":"slate"}"#.utf8)
         try original.write(to: fileURL)
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: fileURL.path)
+        func allow(_ permissions: Int) throws {
+            try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: fileURL.path)
+        }
+        try allow(0)
         guard (try? Data(contentsOf: fileURL)) == nil else { throw XCTSkip("The runner can read mode 000 files") }
 
         let preferences = PreferenceFile(directoryURL: directory)
-        preferences.set("mint", forKey: "widgetBackground")
+        var opened = 0
+        preferences.onOpened = { opened += 1 }
+        preferences.seed(["widgetBackground": .string("graphite"), "scale": .number(1)])
+        XCTAssertFalse(preferences.isSaved)
+        XCTAssertFalse(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "mint", "until the app quits")
+        XCTAssertNil(preferences.unreadableFileKeptAt)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["settings.json"])
 
-        let kept = try XCTUnwrap(preferences.unreadableFileKeptAt)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: kept.path)
-        XCTAssertEqual(try Data(contentsOf: kept), original)
+        try allow(0o600)
+        XCTAssertEqual(try Data(contentsOf: fileURL), original)
+        XCTAssertFalse(
+            preferences.set(.array([.string("/b")]), forKey: "claudeFolders"),
+            "a list made without the person's own does not replace it")
+        XCTAssertEqual(opened, 1)
+        XCTAssertTrue(preferences.isSaved)
+        let reopened = PreferenceFile(directoryURL: directory)
+        XCTAssertEqual(reopened.strings(forKey: "claudeFolders"), ["/a"])
+        XCTAssertEqual(reopened.string(forKey: "widgetBackground"), "slate")
+        XCTAssertEqual(reopened.number(forKey: "scale"), 1)
+
+        XCTAssertTrue(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertFalse(preferences.openAgain(), "nothing to open again")
+        XCTAssertEqual(opened, 1)
         XCTAssertEqual(PreferenceFile(directoryURL: directory).string(forKey: "widgetBackground"), "mint")
+    }
+
+    /// People keep the file on another disk behind a link; without the disk the link stays.
+    func testALinkToADiskThatIsAwayIsNotReplaced() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        let away = directory.appendingPathComponent("away/settings.json")
+        try FileManager.default.createSymbolicLink(at: fileURL, withDestinationURL: away)
+        let preferences = PreferenceFile(directoryURL: directory)
+
+        XCTAssertFalse(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path), away.path)
+
+        try FileManager.default.createDirectory(
+            at: away.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"widgetBackground":"slate"}"#.utf8).write(to: away)
+        XCTAssertTrue(preferences.openAgain())
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "slate")
+        XCTAssertTrue(preferences.set(.string("graphite"), forKey: "widgetBackground"))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path), away.path)
+        XCTAssertTrue(try String(contentsOf: away, encoding: .utf8).contains("graphite"), "written behind the link")
+
+        // The disk goes while the app runs.
+        try FileManager.default.removeItem(at: away.deletingLastPathComponent())
+        XCTAssertFalse(preferences.set(.string("mint"), forKey: "widgetBackground"))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path), away.path)
+    }
+
+    /// Opening the settings window tries the file again without a change to write.
+    func testAFileThatOpensAgainIsTakenWithoutAChange() throws {
+        let directory = try makeDirectory()
+        let fileURL = directory.appendingPathComponent("settings.json")
+        // A folder in the file's place does not open as a file either.
+        try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
+        let preferences = PreferenceFile(directoryURL: directory)
+        XCTAssertFalse(preferences.openAgain())
+        XCTAssertFalse(preferences.isSaved)
+
+        try FileManager.default.removeItem(at: fileURL)
+        try Data(#"{"widgetBackground":"slate"}"#.utf8).write(to: fileURL)
+        XCTAssertTrue(preferences.openAgain())
+        XCTAssertTrue(preferences.isSaved)
+        XCTAssertEqual(preferences.string(forKey: "widgetBackground"), "slate")
     }
 
     func testWritesIntoAFolderThatDoesNotExistYet() throws {
@@ -272,17 +339,19 @@ final class PreferenceFileTests: XCTestCase {
         return directory
     }
 
-    /// A list of folders that did not reach the disk must not be reported as saved.
+    /// A list of folders that did not reach the disk is not reported as saved, and gets no row:
+    /// hooks installed there would outlive it.
     func testAChangeTheDiskDidNotTakeIsNotSaved() throws {
         let blocked = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: blocked) }
         try Data().write(to: blocked)
         let settings = WidgetSettingsStore(preferences: PreferenceFile(directoryURL: blocked))
         XCTAssertFalse(settings.setExtraFolders(["/work"], for: .claude))
-        XCTAssertEqual(settings.extraAgentFolders[.claude], ["/work"])
+        XCTAssertEqual(settings.extraAgentFolders[.claude], [])
 
         try FileManager.default.removeItem(at: blocked)
         XCTAssertTrue(settings.setExtraFolders(["/work"], for: .claude))
+        XCTAssertEqual(settings.extraAgentFolders[.claude], ["/work"])
     }
 }
 

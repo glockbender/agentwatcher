@@ -25,6 +25,13 @@ final class PreferenceFile {
     /// A file that was there and could not be read, waiting to be kept aside before the first
     /// write replaces it. `nil` once it has been, or when there was nothing wrong.
     private var unreadableFile: URL?
+    /// The file is there and could not be opened: no permission, or a disk that is away. It may
+    /// hold a person's settings, so it is left as it is and every write tries it again first.
+    private var didNotOpen = false
+    /// Told once a write has opened such a file, with its values in place.
+    var onOpened: () -> Void = {}
+    /// Whether the file took the last write.
+    private(set) var isSaved = true
     /// Where a file this app could not read was put, once it has been put there.
     ///
     /// Read by whoever says things out loud: a file kept aside in silence is a person's
@@ -50,6 +57,9 @@ final class PreferenceFile {
         case .unreadable:
             values = [:]
             unreadableFile = fileURL
+        case .unopened:
+            values = [:]
+            didNotOpen = true
         }
     }
 
@@ -111,11 +121,18 @@ final class PreferenceFile {
     }
 
     /// A value of whatever type the caller judged it to be: for a store whose values the core
-    /// writes. Answers whether the file took it: until the app quits the value counts either way.
+    /// writes. Answers whether the file took it: until the app quits the value counts either way,
+    /// unless the caller says that one no file holds must not count.
     @discardableResult
-    func set(_ value: JSONValue, forKey key: String) -> Bool {
+    func set(_ value: JSONValue, forKey key: String, countsUnsaved: Bool = true) -> Bool {
+        let before = values[key]
         values[key] = value
-        return flush()
+        let saved = flush()
+        if !isSaved, !countsUnsaved, values[key] == value {
+            values[key] = before
+            revision += 1
+        }
+        return saved
     }
 
     /// Every value the file holds, for a store to hand to the core.
@@ -154,12 +171,50 @@ final class PreferenceFile {
         flush()
     }
 
+    /// Tries once more a file that could not be opened, and answers whether it opened now, which
+    /// `onOpened` is not told. Nothing to do for any other file.
+    func openAgain() -> Bool {
+        guard didNotOpen else { return false }
+        save()
+        return !didNotOpen
+    }
+
+    /// Takes the values of a file that opens at last. They win over the ones used meanwhile, the
+    /// change being written now included: it was made to what was on the screen, and a list with a
+    /// line added there would replace the person's own.
+    private func takeInTheFile() -> Bool {
+        guard didNotOpen else { return true }
+        switch Self.read(fileURL) {
+        case .unopened: return false
+        case .none: break
+        case .unreadable: unreadableFile = fileURL
+        case let .values(stored):
+            values.merge(stored) { _, stored in stored }
+        }
+        didNotOpen = false
+        return true
+    }
+
     /// The whole file on every write. It holds a couple of dozen short values and every write
     /// comes from a person operating a control, so the cost is invisible — and one write of a
     /// complete document cannot leave the file half updated.
     @discardableResult
     private func flush() -> Bool {
+        let wasShut = didNotOpen
+        let saved = save()
+        if wasShut, !didNotOpen { onOpened() }
+        return saved
+    }
+
+    @discardableResult
+    private func save() -> Bool {
+        let asked = values
+        isSaved = takeInTheFile() && writeOut()
         revision += 1
+        return isSaved && values == asked
+    }
+
+    private func writeOut() -> Bool {
         guard let fileURL else {
             return true
         }
@@ -174,8 +229,9 @@ final class PreferenceFile {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        guard keepAsideAFileThatCouldNotBeRead() else { return false }
-        return (try? data.write(to: fileURL, options: .atomic)) != nil
+        guard keepAsideAFileThatCouldNotBeRead(), !ToolingInstaller.isBehindALostLink(fileURL) else { return false }
+        // Written where a link leads: an atomic write to a link puts a plain file in its place.
+        return (try? data.write(to: fileURL.resolvingSymlinksInPath(), options: .atomic)) != nil
     }
 
     /// Moves a file this app could not read out of the way of the one it is about to write.
@@ -220,6 +276,8 @@ final class PreferenceFile {
         case values([String: JSONValue])
         /// A file that is there and is not this file: kept, never overwritten in silence.
         case unreadable
+        /// A file that is there and could not be opened, so nobody knows what it holds.
+        case unopened
     }
 
     private static func read(_ fileURL: URL?) -> StoredValues {
@@ -228,9 +286,9 @@ final class PreferenceFile {
             let data = try Data(contentsOf: fileURL)
             return WidgetSettingsCore.values(inFile: data).map(StoredValues.values) ?? .unreadable
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return .none
+            return ToolingInstaller.isBehindALostLink(fileURL) ? .unopened : .none
         } catch {
-            return .unreadable
+            return .unopened
         }
     }
 }

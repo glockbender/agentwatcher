@@ -39,7 +39,7 @@ sessions in the widget's order — by default only those that need you and the f
 choosing one is the same as clicking its row. **Show Widget** or **Hide Widget** stays at the same
 place in the menu. In **Settings… → Menu Bar**, choose which sessions to list and which optional
 details to show. Available account limits for the default Claude and Codex profiles share one
-line below the status counts. Agent and Mac memory and CPU use the readings from **Settings… →
+line below the status counts; the widget writes the same limits under its rows, a line for each. Agent and Mac memory and CPU use the readings from **Settings… →
 Resources** and stay unavailable until you turn on **Watch what agents use** there.
 
 <img src="../images/clip-menu.avif" alt="The menu shows who needs you; choosing that session opens its terminal tab, and after the answer the menu shows it done" width="800">

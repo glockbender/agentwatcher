@@ -229,6 +229,18 @@ session is working.
 
 **Checked on:** Claude Code 2.1.326.
 
+## Settings says "The settings file cannot be opened or written, so changes are not kept."
+
+**Why:** `settings.json` in Agent Watch's folder is there, but macOS does not let the app open or
+change it. Your settings may be in it, so the app leaves the file alone and works with the default
+ones.
+
+**What to do:** In Finder choose **Go → Go to Folder…**, open
+`~/Library/Application Support/AgentWatch` and give yourself **Read & Write** for `settings.json`
+in **File → Get Info**. Then open **Settings…** again: your settings are back.
+
+**Checked on:** not recorded.
+
 ## Claude still runs the Agent Watch status-line relay
 
 **Why:** A previous version of Agent Watch set `statusLine.command` to run `statusline-relay.sh`.

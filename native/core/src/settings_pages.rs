@@ -202,6 +202,9 @@ pub mod general {
     pub const LOCK_SIZE_HELP: &str = "Stops an accidental drag on an edge from resizing the widget";
     pub const RESET_POSITION: &str = "Reset Position";
     pub const RESET_SIZE: &str = "Reset Size";
+    /// Over every page while the settings file takes no changes.
+    pub const NOT_SAVED: &str =
+        "The settings file cannot be opened or written, so changes are not kept.";
     pub const HEADLESS_RUNS: &str = "Headless runs";
     pub const SHOW_HEADLESS_RUNS: &str = "Show headless runs";
     /// What a headless run is, and what showing one gives: a click on it offers to end it.

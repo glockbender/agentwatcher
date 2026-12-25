@@ -13,6 +13,9 @@ pub enum Failure {
     /// A configuration file that is there and does not read. What it holds cannot be known, so
     /// what a write would destroy cannot be either.
     Unreadable,
+    /// The way to the file goes through a link whose target is not there, such as a disk that is
+    /// away. What stands behind it comes back with the disk.
+    LinkIsLost,
     /// A listed folder that is not on the disk. Installing would make a folder no agent reads.
     MissingFolder,
     /// Somebody else saved the file while it was being edited here. Theirs stays.
@@ -27,6 +30,9 @@ impl Failure {
         match self {
             Self::NotOurs => format!("{path} was not written by Agent Watch"),
             Self::Unreadable => format!("{path} cannot be read"),
+            Self::LinkIsLost => {
+                format!("{path} cannot be read: it is behind a link that leads nowhere")
+            }
             Self::MissingFolder => format!("{path} does not exist"),
             Self::ChangedMeanwhile => {
                 format!("{path} changed while it was being edited; try again")

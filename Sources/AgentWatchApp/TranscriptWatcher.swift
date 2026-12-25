@@ -97,6 +97,8 @@ final class TranscriptWatcher {
     /// planned so a folder added in Tooling is searched from the next attempt.
     private let extraAgentFolders: () -> [AgentSource: [String]]
     private let now: () -> Date
+    /// The quota changed, whether or not a row did.
+    private let onCodexUsage: () -> Void
     private let onUpdates: ([TranscriptUpdate]) -> Void
 
     init(
@@ -104,12 +106,14 @@ final class TranscriptWatcher {
         home: URL = AgentWatchPaths.homeDirectory(),
         extraAgentFolders: @escaping () -> [AgentSource: [String]] = { [:] },
         now: @escaping () -> Date = { .now },
+        onCodexUsage: @escaping () -> Void = {},
         onUpdates: @escaping ([TranscriptUpdate]) -> Void
     ) {
         self.settings = settings
         self.home = home
         self.extraAgentFolders = extraAgentFolders
         self.now = now
+        self.onCodexUsage = onCodexUsage
         self.onUpdates = onUpdates
         appliedInterval = settings.transcriptPollInterval
         schedule = TranscriptWatchSchedule(interval: appliedInterval)
@@ -272,6 +276,7 @@ final class TranscriptWatcher {
             return
         }
         files = answer.files.mapValues { URL(filePath: $0, directoryHint: .notDirectory) }
+        let codexUsageChanged = defaultCodexUsage != answer.defaultCodexUsage
         defaultCodexUsage = answer.defaultCodexUsage
         var updates: [[TranscriptUpdate]] = []
         for step in answer.steps {
@@ -285,6 +290,9 @@ final class TranscriptWatcher {
         }
         for batch in updates {
             onUpdates(batch)
+        }
+        if codexUsageChanged {
+            onCodexUsage()
         }
     }
 

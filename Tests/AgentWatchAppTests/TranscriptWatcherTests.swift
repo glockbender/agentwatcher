@@ -381,6 +381,31 @@ final class TranscriptWatcherTests: XCTestCase {
         XCTAssertNil(watcher.defaultCodexUsage)
     }
 
+    /// The widget writes the quota under its rows, so a read that changes nothing else reaches it,
+    /// and so does switching the reading off.
+    func testAQuotaAloneReachesTheWidget() async throws {
+        try writeCodex([Self.codexOpening, Self.codexQuota(23, minute: "02")])
+        let settings = try makeSettings()
+        let scratch = home.appendingPathComponent("support")
+        var shown: [[AgentUsageLimits]] = []
+        let supervisor = SessionSupervisor(
+            settings: settings, home: home,
+            heard: AgentHeardStore(directoryURL: scratch), history: SessionHistoryStore(directoryURL: scratch),
+            now: { [weak self] in self?.clock ?? Date() }, liveAgentProcesses: { [] },
+            onChange: { _, limits in shown.append(limits) }, onNotableEvent: { _ in })
+        let watcher = supervisor.transcripts
+        addTeardownBlock { await MainActor.run { watcher.stop() } }
+        watcher.update(sessions: [workingCodex()])
+        watcher.poll()
+        await watcher.readTask?.value
+        XCTAssertEqual(shown.last?.map(\.fiveHour?.usedPercentage), [23])
+        XCTAssertEqual(shown.last?.map(\.source), [.codex])
+
+        settings.setTranscriptPollInterval(nil)
+        supervisor.transcriptSettingsChanged()
+        XCTAssertEqual(shown.last, [])
+    }
+
     func testRestoringAnObservedCodexChatReadsQuotaBeforeTheMenuIsEnabled() async throws {
         try writeCodex([Self.codexQuota(23, minute: "02")])
         let settings = try makeSettings()

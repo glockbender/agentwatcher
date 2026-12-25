@@ -12,6 +12,8 @@ struct WorktreeSessionReading {
 /// writes itself. A protocol for the reason `StatusMenuHost` is one.
 @MainActor
 protocol SettingsHost: AnyObject {
+    /// Whether the settings file took the last change.
+    var isSettingsFileSaved: Bool { get }
     var isWidgetVisible: Bool { get }
     var isEventDebugVisible: Bool { get }
     var checksForUpdatesOnLaunch: Bool { get set }
@@ -153,6 +155,8 @@ final class SettingsModel: ObservableObject {
         )
         listedParts = RowPartList.listed(for: rowLayouts.layout)
     }
+
+    var isSettingsFileSaved: Bool { host?.isSettingsFileSaved ?? true }
 
     func refresh() {
         syncListedParts()

@@ -29,7 +29,7 @@ enum ClosedSessionRetention: Equatable {
 ///
 /// One vocabulary across both preference stores, so `AppDelegate` has one function that
 /// knows the follow-up for every setting rather than one per store.
-enum WidgetSetting: String {
+enum WidgetSetting: String, CaseIterable {
     case interactionLocks
     case closedSessionRetention
     case transcriptPollInterval
@@ -117,8 +117,8 @@ final class WidgetSettingsStore: PreferenceDefaults {
     /// Writes what the core says `change` writes, and announces the setting it names. Answers whether
     /// the file took it.
     @discardableResult
-    private func apply(_ change: WidgetSettingsCore.Change) -> Bool {
-        let (_, saved, announces) = reading.apply(change)
+    private func apply(_ change: WidgetSettingsCore.Change, countsUnsaved: Bool = true) -> Bool {
+        let (_, saved, announces) = reading.apply(change, countsUnsaved: countsUnsaved)
         if let announces {
             onChange?(announces)
         }
@@ -303,9 +303,10 @@ final class WidgetSettingsStore: PreferenceDefaults {
         return [.claude: values.claudeFolders, .codex: values.codexFolders]
     }
 
-    /// Whether the list was saved.
+    /// Whether the list was saved. One that was not does not count: hooks installed into a folder
+    /// that leaves the list at the next launch would stay there with no row to remove them.
     @discardableResult
     func setExtraFolders(_ paths: [String], for source: AgentSource) -> Bool {
-        apply(.extraFolders(source: source.rawValue, paths: paths))
+        apply(.extraFolders(source: source.rawValue, paths: paths), countsUnsaved: false)
     }
 }

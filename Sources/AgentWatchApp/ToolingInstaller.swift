@@ -238,19 +238,19 @@ final class ToolingInstaller {
 
     // MARK: - The disk
 
-    /// A link on the way from a folder to its hook file that leads nowhere, such as to a disk that is
+    /// Whether the way to a file goes through a link that leads nowhere, such as to a disk that is
     /// not mounted. What lies behind it cannot be told from a file that is not there.
-    func linkToNowhere(for source: AgentSource, in folder: URL) -> URL? {
-        var place = hooksPath(for: source, in: folder)
-        while place.pathComponents.count > folder.pathComponents.count {
+    nonisolated static func isBehindALostLink(_ file: URL, fileManager: FileManager = .default) -> Bool {
+        var place = file
+        while place.pathComponents.count > 1 {
             if (try? fileManager.destinationOfSymbolicLink(atPath: place.path)) != nil,
                 !fileManager.fileExists(atPath: place.path)
             {
-                return place
+                return true
             }
             place.deleteLastPathComponent()
         }
-        return nil
+        return false
     }
 
     /// A configuration file, or `nil` when there is none — and a thrown error when there is

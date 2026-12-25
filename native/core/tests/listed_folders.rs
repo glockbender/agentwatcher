@@ -60,8 +60,21 @@ fn one_shared_file_is_told_of_once() {
 
 #[test]
 fn the_default_folder_is_never_forgotten() {
-    assert_eq!(forgetting(&HOME, &[HOME], &["/h"]), None);
+    assert_eq!(forgetting(&HOME, &[HOME], &["/w"]), None);
     assert_eq!(forgetting(&HOME, &[], &["/h"]), None);
+}
+
+/// A listed folder that became a link to the default one has the default one's canonical path.
+#[test]
+fn a_link_to_the_default_folder_leaves_the_list_and_its_hooks_stay() {
+    assert_eq!(
+        forgetting(&HOME, &[HOME], &["/w", "/h"]),
+        Some(Forgetting {
+            hooks: Leaving::SharedWith(0),
+            profile: Leaving::SharedWith(0),
+            kept: vec![0],
+        })
+    );
 }
 
 #[test]

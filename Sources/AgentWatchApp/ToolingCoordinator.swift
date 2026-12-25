@@ -267,7 +267,9 @@ final class ToolingCoordinator {
             say(hooks, of: installer.installedItem(for: source, in: folder), among: known, about: source)
             if profile.takeOut { try removeGitHook(for: source, in: folder) }
             say(profile, of: GitHookInstaller.profileFile(for: source, in: folder), among: known, about: source)
-            heard.forgetInstall(source, folder: heardFolder(folder, for: source, in: folders))
+            // A folder that became a link to the default one shares its hooks, which stay.
+            let key = heardFolder(folder, for: source, in: folders)
+            if key != .default { heard.forgetInstall(source, folder: key) }
             guard setExtraFolders(source, kept.filter(listed.indices.contains).map { listed[$0] }) else {
                 throw FolderListNotSaved()
             }
@@ -299,8 +301,9 @@ final class ToolingCoordinator {
             throw ToolingChangeUnanswered()
         }
         // The hooks may lie behind a link that leads nowhere now, and would come back with its disk.
-        if let link = installer.linkToNowhere(for: source, in: folder) {
-            throw ToolingInstallerError(.unreadable, at: link)
+        let hooks = installer.hooksPath(for: source, in: folder)
+        if ToolingInstaller.isBehindALostLink(hooks) {
+            throw ToolingInstallerError(.linkIsLost, at: hooks)
         }
         switch leaving {
         case .nothing: break
@@ -321,12 +324,6 @@ final class ToolingCoordinator {
     private func removeGitHook(for source: AgentSource, in folder: URL) throws {
         do {
             guard try gitHook.apply(.status, source: source, profile: folder) != .absent else {
-                // A link that leads nowhere, such as to a disk that is not mounted: the hook may
-                // be in the file, and would come back with it.
-                let profile = GitHookInstaller.profileFile(for: source, in: folder)
-                if (try? FileManager.default.destinationOfSymbolicLink(atPath: profile.path)) != nil {
-                    throw ToolingInstallerError(.unreadable, at: profile)
-                }
                 return
             }
         } catch {

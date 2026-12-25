@@ -164,6 +164,7 @@ final class SessionSupervisor {
         home: home,
         extraAgentFolders: extraAgentFolders,
         now: now,
+        onCodexUsage: { [weak self] in self?.publish() },
         onUpdates: { [weak self] updates in
             self?.applyTranscript(updates)
         }
@@ -235,16 +236,17 @@ final class SessionSupervisor {
     }
 
     /// The newest dated quota read from a default Codex profile transcript during this launch.
-    var defaultCodexUsage: AgentUsageLimits? {
+    private var defaultCodexUsage: AgentUsageLimits? {
         settings.transcriptPollInterval == nil ? nil : transcripts.defaultCodexUsage
     }
 
-    /// What each agent's account has left, as the widget shows it under the divider.
+    /// What each agent's account has left, as the widget shows it under the divider and the menu
+    /// under its summary: Claude's as the engine holds it, Codex's as its chats' files say.
     ///
     /// Read directly as well as published, so a redraw that no event asked for — a tooling
     /// change, say — can assemble the widget's whole state without waiting for one.
     var usageLimits: [AgentUsageLimits] {
-        Array(engine.usageLimitsBySource.values)
+        engine.usageLimitsBySource.values + [defaultCodexUsage].compactMap { $0 }
     }
 
     /// Whether the maintenance timer is currently running.

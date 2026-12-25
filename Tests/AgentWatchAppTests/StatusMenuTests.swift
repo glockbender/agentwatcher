@@ -75,7 +75,7 @@ final class StatusMenuTests: XCTestCase {
 
     func testMenuDetailsAreOptInAndReadAgainOnlyOnOpening() throws {
         let (menu, host, settings) = try makeMenu()
-        host.usageLimits = [ReadmeShowcase.codexMenuLimit] + ReadmeShowcase.usageLimits
+        host.usageLimits = [ReadmeShowcase.codexLimits] + ReadmeShowcase.usageLimits
         host.resourceReport = ReadmeShowcase.menuResourceReport
         menu.menuWillOpen(menu.menu)
         XCTAssertEqual(Array(outline(menu.menu).prefix(2)), ["No active sessions", "Show Widget"])
@@ -89,7 +89,7 @@ final class StatusMenuTests: XCTestCase {
         let expected = ["No active sessions", limits, "Finished the port", machine, "Show Widget"]
         XCTAssertEqual(Array(outline(menu.menu).prefix(expected.count)), expected)
         let limitsItem = try XCTUnwrap(item(titled: limits, in: menu.menu))
-        let fullLimits = (ReadmeShowcase.usageLimits + [ReadmeShowcase.codexMenuLimit])
+        let fullLimits = (ReadmeShowcase.usageLimits + [ReadmeShowcase.codexLimits])
             .map { widgetUsageText(for: $0) }.joined(separator: "\n")
         XCTAssertEqual(limitsItem.toolTip, fullLimits)
         XCTAssertNil(item(titled: machine, in: menu.menu)?.action)
@@ -112,7 +112,7 @@ final class StatusMenuTests: XCTestCase {
         let limits = AgentUsageLimits(
             source: .codex,
             fiveHour: UsageWindow(usedPercentage: 31, resetsAt: moment - 60),
-            sevenDay: ReadmeShowcase.codexMenuLimit.sevenDay,
+            sevenDay: ReadmeShowcase.codexLimits.sevenDay,
             observedAt: moment - 600
         )
         settings.setShowsUsageLimitsInMenu(true)
@@ -666,6 +666,7 @@ final class FakeAppHost: StatusMenuHost, SettingsHost {
     var attentionCounts = SessionAttentionCounts.empty
     var agentsResources: ResourceReport.AgentsText?
     var usageLimits: [AgentUsageLimits] = []
+    var isSettingsFileSaved = true
     var isWidgetVisible = false
     var isEventDebugVisible = false
     var checksForUpdatesOnLaunch = true

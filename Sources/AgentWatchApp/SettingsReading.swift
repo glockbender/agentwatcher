@@ -42,13 +42,15 @@ final class SettingsReading {
     /// folder, a moved block — is made from the list on screen, which is then a fresh file's and
     /// would replace the person's own.
     @discardableResult
-    func apply(_ change: WidgetSettingsCore.Change) -> (written: Bool, saved: Bool, announces: WidgetSetting?) {
+    func apply(
+        _ change: WidgetSettingsCore.Change, countsUnsaved: Bool = true
+    ) -> (written: Bool, saved: Bool, announces: WidgetSetting?) {
         guard read != nil, let answer = WidgetSettingsCore.write(change, settings: preferences.allValues),
             let write = answer
         else {
             return (false, false, nil)
         }
-        let saved = preferences.set(write.value, forKey: write.key)
+        let saved = preferences.set(write.value, forKey: write.key, countsUnsaved: countsUnsaved)
         return (true, saved, write.announces.flatMap(WidgetSetting.init(rawValue:)))
     }
 }

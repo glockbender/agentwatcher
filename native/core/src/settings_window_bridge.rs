@@ -629,6 +629,7 @@ fn general_words() -> Value {
         "lockSizeHelp": general::LOCK_SIZE_HELP,
         "resetPosition": general::RESET_POSITION,
         "resetSize": general::RESET_SIZE,
+        "notSaved": general::NOT_SAVED,
         "headlessRuns": general::HEADLESS_RUNS,
         "showHeadlessRuns": general::SHOW_HEADLESS_RUNS,
         "headlessRunsFootnote": general::HEADLESS_RUNS_FOOTNOTE,

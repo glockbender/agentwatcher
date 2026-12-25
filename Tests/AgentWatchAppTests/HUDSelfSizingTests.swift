@@ -1,4 +1,5 @@
 import AgentWatchCore
+import AgentWatchCoreBridge
 import AgentWatchTestSupport
 import AppKit
 import XCTest
@@ -13,7 +14,7 @@ import XCTest
 @MainActor
 final class HUDSelfSizingTests: XCTestCase {
     func testTheHeightFollowsTheSessionCount() throws {
-        let (controller, _) = try makeController()
+        let (controller, _, _) = try makeController()
 
         controller.render(WidgetState(sessions: sessions(1)))
         let withOne = try height(of: controller)
@@ -24,7 +25,7 @@ final class HUDSelfSizingTests: XCTestCase {
     }
 
     func testASizeChosenByHandStopsTheHeightFromMoving() throws {
-        let (controller, frameStore) = try makeController()
+        let (controller, frameStore, _) = try makeController()
         controller.render(WidgetState(sessions: sessions(5)))
 
         // The order a finished drag happens in: the window is already the new size, and the
@@ -36,10 +37,61 @@ final class HUDSelfSizingTests: XCTestCase {
         XCTAssertEqual(try height(of: controller), 300, accuracy: 0.5)
     }
 
+    /// A press on an edge that moves nothing chose no size.
+    func testAPressOnAnEdgeWithoutAMoveKeepsTheHeightFollowing() throws {
+        let (controller, frameStore, _) = try makeController()
+        controller.render(WidgetState(sessions: sessions(1)))
+        let panel = try XCTUnwrap(controller.window)
+        let container = try XCTUnwrap(panel.contentView as? HUDContentContainer)
+
+        container.onResizeBegan()
+        controller.render(WidgetState(sessions: sessions(5)))
+        let held = try height(of: controller)
+        container.onResizeEnded()
+
+        XCTAssertTrue(frameStore.sizeFollowsSessions)
+        XCTAssertGreaterThan(try height(of: controller), held, "the session that came during the press")
+
+        container.onResizeBegan()
+        panel.setContentSize(NSSize(width: 400, height: 300))
+        container.onResizeEnded()
+        XCTAssertFalse(frameStore.sizeFollowsSessions)
+        XCTAssertEqual(frameStore.size, NSSize(width: 400, height: 300))
+    }
+
+    /// The settings file opened late: the widget goes where it says, and nothing the widget did
+    /// meanwhile is written over the person's own place and size.
+    func testAFileThatOpensLateGivesItsPlaceAndSizeBack() throws {
+        // The smaller scale allows a widget that the standard one would grow.
+        for (scale, size) in [(1.5, NSSize(width: 420, height: 310)), (0.5, NSSize(width: 120, height: 60))] {
+            let (controller, frameStore, preferences) = try makeController()
+            defer { controller.shutdown() }
+            controller.render(WidgetState(sessions: sessions(1)))
+            let screen = try XCTUnwrap(NSScreen.screens.first).visibleFrame
+            let origin = NSPoint(x: screen.minX + 40, y: screen.minY + 50)
+            let panel = try XCTUnwrap(controller.window)
+            XCTAssertNotEqual(panel.frame.origin, origin)
+
+            let floor = WidgetStyle(scale: scale).minimumWindowSize
+            let form = { (size: NSSize) in WidgetSettingsCore.Frame.Size(width: size.width, height: size.height) }
+            XCTAssertTrue(size.width >= floor.width && size.height >= floor.height, "\(floor)")
+            preferences.replace(try XCTUnwrap(WidgetSettingsCore.writes(.origin(x: origin.x, y: origin.y))))
+            preferences.replace(
+                try XCTUnwrap(WidgetSettingsCore.writes(.size(form(size), minimum: form(floor)))))
+            controller.returnToSavedFrame(scale: scale)
+            controller.render(WidgetState(sessions: sessions(5)))
+
+            XCTAssertEqual(panel.frame, NSRect(origin: origin, size: size))
+            XCTAssertEqual(frameStore.savedOrigin, origin)
+            XCTAssertEqual(frameStore.size, size)
+            XCTAssertFalse(frameStore.sizeFollowsSessions)
+        }
+    }
+
     /// A reset goes back to the size a fresh install has, not to the size the widget had
     /// before it was resized by hand — and from there the height follows the sessions again.
     func testResettingTheSizeStartsItFollowingAgain() throws {
-        let (controller, frameStore) = try makeController()
+        let (controller, frameStore, _) = try makeController()
         try XCTUnwrap(controller.window).setContentSize(NSSize(width: 380, height: 300))
         frameStore.save(NSSize(width: 380, height: 300))
         controller.render(WidgetState(sessions: sessions(1)))
@@ -65,7 +117,7 @@ final class HUDSelfSizingTests: XCTestCase {
         }
     }
 
-    private func makeController() throws -> (HUDPanelController, HUDFrameStore) {
+    private func makeController() throws -> (HUDPanelController, HUDFrameStore, PreferenceFile) {
         let preferences = try isolatedPreferences()
         let frameStore = HUDFrameStore(preferences: preferences)
         preferences.seed(frameStore.defaultValues)
@@ -81,6 +133,6 @@ final class HUDSelfSizingTests: XCTestCase {
             rowLayouts: RowLayoutStore(preferences: preferences)
         )
         controller.showWindow(nil)
-        return (controller, frameStore)
+        return (controller, frameStore, preferences)
     }
 }
